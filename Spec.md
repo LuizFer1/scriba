@@ -1,0 +1,159 @@
+# Scriba — Spec
+
+> **Status:** aprovado pelo usuário em 2026-12-09, após grilling de 5 rodadas (48 decisões). Base para o plano de implementação.
+> **Última atualização:** 2026-12-09
+
+## 1. Objetivo (declarado pelo usuário)
+
+Leitor/editor de Markdown desktop, escrito em Rust, que junta notas e gestão de tempo/tarefas num só aplicativo.
+
+### 1.1 Funcionalidades pedidas
+
+| Área | Funcionalidade |
+|---|---|
+| Notas | Criação de nota |
+| Notas | Modo de edição |
+| Notas | Modo de visualização |
+| Leitor | Personalização (tamanho da fonte, formatação…) |
+| Tempo | Eventos |
+| Tempo | Alarmes |
+| Tempo | Timers |
+| Tempo | Pomodoros |
+| Tempo | Calendário |
+| Tarefas | Tarefas |
+| Tarefas | Rastreio de tempo por tarefa |
+| Tarefas | Mapa de nodes para tarefas que se ligam (estilo Obsidian) |
+| Extra | Outras funções do Obsidian (ver D7) |
+
+### 1.2 Restrições técnicas declaradas
+
+- Linguagem: **Rust**
+- UI: **GPUI**
+- Plataformas: **Windows e Linux** (macOS fora)
+- Executável **sem assinatura** de código
+- **Atualização automática** seguindo os releases do GitHub
+
+## 2. Decisões confirmadas
+
+| # | Decisão | Confirmado em |
+|---|---|---|
+| D1 | **Fonte da verdade:** arquivos `.md` puros numa pasta (vault). Nenhum banco é dono do conteúdo. | Rodada 1 |
+| D2 | **Dados estruturados** (tarefas, eventos, alarmes, tempo) vivem em texto dentro do vault. SQLite só como índice descartável, reconstruível a partir dos arquivos e guardado fora do vault (pasta de cache do usuário), para não ser sincronizado. | Rodada 1 |
+| D3 | **Compatibilidade com Obsidian:** abre um vault Obsidian existente sem estragar nada (wikilinks, tags, frontmatter, embeds). Sem compatibilidade com plugins. | Rodada 1 |
+| D4 | **Edição com live preview desde o início.** O modo de edição já renderiza o Markdown enquanto se digita. (Decisão do usuário, contra a proposta de adiar.) | Rodada 1 |
+| D5 | **Segundo plano:** fechar a janela minimiza para a bandeja; o processo segue vivo e dispara notificações nativas. Iniciar com o sistema é opção, desligada por padrão. | Rodada 1 |
+| D6 | **Fases:** v0.1 leitor/editor + auto-update → conhecimento → tarefas → tempo → calendário → grafo (ver §4). | Rodada 1 |
+| D7 | **Escopo estilo Obsidian** conforme §5, incluindo os não-objetivos. | Rodada 1 |
+| D8 | **Vaults:** um vault por janela, com troca de vault e lista de recentes. | Rodada 1 |
+| D9 | **Idioma:** pt-BR e inglês desde o início, strings externalizadas. | Rodada 1 |
+| D10 | ~~Nome: Textus (binário `textus`).~~ Substituída por D42. | Rodada 1 |
+| D11 | **Projeto pessoal, repositório público no GitHub, licença open-source.** Licença definida em D29. | Rodada 1 |
+| D12 | **Modos do editor:** Live preview (padrão), Fonte (texto cru) e Leitura (somente leitura). | Rodada 2 |
+| D13 | **Alcance do live preview na v0.1:** tudo renderiza no live preview já na v0.1, incluindo tabelas, imagens e embeds. Ordem: elementos de texto dentro do portão de duas semanas (D24); tabelas, imagens e embeds em seguida, ainda na v0.1. | Rodada 3 |
+| D14 | **Salvamento:** autosave ligado por padrão, com opção de desligar (aí vale salvar manual, com indicador de "não salvo"). O app vigia o disco e recarrega mudanças externas; em conflito, a versão do disco ganha e a local vai para um arquivo de conflito ao lado. | Rodada 2 |
+| D15 | **Tarefas:** checkbox `- [ ]` em qualquer nota, com metadados de prazo, agendamento, início, recorrência, prioridade, conclusão, id e dependência. **Sem emojis** (decisão do usuário); sintaxe textual em D31. | Rodada 2 |
+| D16 | **Tempo e pomodoros:** logs em texto dentro do vault (`.scriba/time/AAAA-MM.md`), uma linha por sessão, referenciando a tarefa pelo id. A nota não é reescrita a cada start/stop; a tarefa ganha id automático na primeira cronometragem. | Rodada 2 |
+| D17 | **Eventos:** uma nota por evento, com frontmatter (`start`, `end`, `repeat`, `reminder`), em pasta configurável (padrão `Eventos/`). | Rodada 2 |
+| D18 | **Alarmes e timers:** alarme = lembrete com data/hora preso a evento ou tarefa, ou avulso (evento sem duração, salvo no vault). O formato de nota de evento nasce na v0.4, junto com os alarmes; a v0.5 acrescenta as visões de calendário. Timer regressivo e cronômetro avulsos são efêmeros: estado do app, sobrevivem a reinício, fora do vault. | Rodada 2 |
+| D19 | **Calendário externo:** sem integração na v1 (Google/Outlook/CalDAV). Import/export `.ics` é item futuro. | Rodada 2 |
+| D20 | **Grafo:** dois grafos. Notas (aresta = link) e tarefas (aresta = dependência, agrupadas e coloridas pela nota de origem). | Rodada 2 |
+| D21 | **Personalização:** tema claro/escuro/sistema, fonte de texto e de código, tamanho, altura de linha, largura máxima da linha, cor de destaque. Aparência é global (config do usuário no SO); o que é do vault fica em `.scriba/`. `.obsidian/` nunca é lida nem alterada. Sem temas CSS/snippets. | Rodada 2 |
+| D22 | **Teclado:** atalhos reconfiguráveis e paleta de comandos. Sem modo vim. | Rodada 2 |
+| D23 | **Base técnica:** GPUI Kit (`gpui-component`) sobre a linhagem `gpui-pre`, versões travadas; `gpui-tray` para bandeja; `pulldown-cmark` como parser, com passe próprio para embeds, tags e block-ids. | Rodada 2 |
+| D24 | **Live preview com portão:** editor próprio. Primeira tarefa do projeto é um protótipo com prazo fixo de duas semanas; se não ficar utilizável, a v0.1 sai com Fonte + Leitura e o live preview vai para a v0.2. | Rodada 2 |
+| D25 | **Empacotamento:** Windows com instalador por usuário (sem admin, `%LocalAppData%`) + zip portátil. Linux com tarball em `~/.local`. AppImage depois; deb/rpm/Flatpak fora. | Rodada 2 |
+| D26 | **Updater:** `self_update` lendo o GitHub Releases; checa ao abrir e a cada 6 h, baixa em segundo plano, avisa e aplica ao reiniciar; pode ser desligado; só canal estável. | Rodada 2 |
+| D27 | **Autenticidade das atualizações:** assinatura própria ed25519 (zipsign); chave pública embutida, privada em secret do GitHub Actions. "Sem assinatura" = sem certificado de código do SO. | Rodada 2 |
+| D28 | **Limitações de não assinar** aceitas e documentadas no README: aviso do SmartScreen; bloqueio com Smart App Control ativo no Windows 11. | Rodada 2 |
+| D29 | **Licença:** Apache-2.0; nenhum código GPL do Zed é reutilizado. | Rodada 2 |
+| D30 | **Instância única.** Sem bandeja disponível (ex.: GNOME padrão), o app só segue em segundo plano se a opção estiver ligada; abrir de novo traz a janela de volta. | Rodada 2 |
+| D31 | **Sintaxe da tarefa:** campos inline no formato Dataview: `[due:: 2026-12-15]`, `[scheduled::]`, `[start::]`, `[repeat::]`, `[priority:: lowest/low/medium/high/highest]`, `[completion::]`, `[id::]`, `[dependsOn::]`. No live preview aparecem como etiquetas compactas. | Rodada 3 |
+| D32 | **Matemática (LaTeX) e diagramas (Mermaid):** fora da v0.1 em todos os modos; aparecem como bloco de código. Entram depois, se houver renderizador viável em Rust. | Rodada 3 |
+| D33 | **Chaves gravadas nos arquivos sempre em inglês** (`due`, `start`, `end`, `reminder`…), independente do idioma da interface. | Rodada 3 |
+| D34 | **Recorrência:** tarefa concluída gera a próxima ocorrência na linha de baixo. Evento: diária/semanal/mensal/anual, com intervalo e data final opcionais. Sem regras exóticas. | Rodada 3 |
+| D35 | **Pomodoro:** 25/5, pausa longa de 15 a cada 4 ciclos, tudo configurável. Tarefa vinculada é opcional. Só o foco conta como tempo da tarefa; pomodoro interrompido registra o tempo parcial. | Rodada 3 |
+| D36 | **Visão de tarefas:** painel do vault inteiro com filtros fixos (hoje, próximas, atrasadas, sem data, concluídas) e agrupamento por nota, data ou prioridade. Sem kanban e sem linguagem de consulta na v1. | Rodada 3 |
+| D37 | **Relatórios de tempo:** totais por dia/semana/mês, por tarefa, nota e tag; exportação CSV; entregues junto com o rastreio. **Dashboard** fica como item futuro (pedido do usuário). | Rodada 3 |
+| D38 | **Arquivos e links:** apagar manda para a lixeira do sistema; renomear/mover atualiza os links; imagem colada vai para pasta de anexos configurável. | Rodada 3 |
+| D39 | **Plataformas mínimas:** Windows 10 e 11 x64; Linux x86_64 (glibc), X11 e Wayland, com GPU compatível. ARM fora. | Rodada 3 |
+| D40 | **Desempenho-alvo** (metas, não promessas da v0.1): vault de 10 mil notas abre em até 2 s com índice em cache; digitação sem atraso perceptível em nota de 1 MB; busca full-text em até 200 ms. | Rodada 3 |
+| D41 | **Arquitetura, testes e CI:** workspace com `scriba-core` (parser, índice, tarefas, tempo; sem GPUI, coberto por testes) e `scriba-app` (UI). GitHub Actions em Windows e Ubuntu; tag `v*` compila, assina e publica o release. | Rodada 3 |
+| D42 | **Trocar de nome antes do primeiro release**, por colisão com outro app Markdown chamado Textus. Novo nome em D48. | Rodada 4 |
+| D43 | **Índice de links na v0.1:** resolução de wikilinks e embeds, clique para navegar e atualização de links ao renomear. Backlinks, tags, busca full-text e quick switcher seguem na v0.2. | Rodada 4 |
+| D44 | **Tarefas em emoji de vaults existentes:** o Scriba lê os dois formatos (emoji e Dataview), grava só Dataview e nunca converte uma tarefa não editada. Ressalva aceita: o Obsidian Tasks em formato emoji deixa de ler os metadados das tarefas editadas no Scriba. | Rodada 4 |
+| D45 | **Grafo de tarefas:** arestas de dependência (`dependsOn`) e de subtarefa (checkbox indentado). Arrastar de um nó a outro cria dependência e grava `id`/`dependsOn` nas notas. | Rodada 4 |
+| D46 | **Alarmes:** alarme vencido com o app fechado aparece como "perdido" ao abrir. Som opcional (padrão do sistema). Soneca de 5/10/15 min. | Rodada 4 |
+| D47 | **Dashboard (futuro, após v0.6):** tela inicial com tarefas de hoje e atrasadas, próximos eventos, tempo rastreado no dia/semana e pomodoros concluídos. | Rodada 4 |
+| D48 | **Nome: Scriba** (escolha do usuário); binário `scriba`. Checagem de 2026-12-09: o crate `scriba` no crates.io está ocupado (utilitário de terminal, v0.5.0), então o app não é publicado no crates.io e os crates do workspace são `scriba-core` e `scriba-app`. No GitHub só há homônimos pequenos de outras áreas. Marcas e produtos comerciais não verificados. | Rodada 5 |
+
+## 3. Decisões em aberto
+
+Nenhuma.
+
+## 3.1 Pendências sem decisão de produto
+
+**Verificar**
+- Notificações nativas na linhagem `gpui-pre` em Windows e Linux; se faltar, usar `notify-rust`.
+- Comportamento em Linux sem GPU/Vulkan funcional e em VM.
+- Qualidade real dos renderizadores Rust de LaTeX e Mermaid (D32).
+
+**Definir no plano de implementação**
+- Formato exato da linha de log de tempo e esquema completo do frontmatter de evento.
+- Formato de nome e pasta das notas diárias; variáveis de template.
+- Sintaxe da busca full-text.
+- Critério objetivo de "utilizável" para o portão do live preview (D24).
+
+## 4. Fases (D6)
+
+| Fase | Entrega |
+|---|---|
+| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando |
+| v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias |
+| v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV |
+| v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja |
+| v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário |
+| v0.6 — Grafo | Mapa de nodes de notas e de tarefas |
+| Futuro | Dashboard, AppImage, import/export `.ics`, matemática e diagramas, modo vim |
+
+## 5. Escopo estilo Obsidian (D7)
+
+**Dentro:** wikilinks `[[nota]]`, backlinks, tags `#tag`, frontmatter YAML (properties), embeds `![[nota]]`, quick switcher, paleta de comandos, busca full-text, notas diárias, templates, abas e painéis divididos, outline da nota, favoritos.
+
+**Fora (não-objetivos):** sistema de plugins, sync/nuvem, mobile, canvas, publish, colaboração em tempo real, macOS.
+
+## 6. Fatos levantados (pesquisa de 2026-12-09)
+
+Confiança média salvo indicação: as fontes foram lidas por resumo, não na íntegra.
+
+| Tema | Achado | Fonte |
+|---|---|---|
+| GPUI | Agora é repositório e crate próprios (`zed-industries/gpui`, Apache-2.0, pré-1.0, com quebras de API). `gpui` 0.3.0 saiu em 2026-12-09, primeira versão desde 0.2.2 (2025-10). Windows usa DirectX 11; Linux usa wgpu | github.com/zed-industries/gpui, crates.io/crates/gpui |
+| Linhagens | Existem três incompatíveis entre si: `gpui` 0.3.0 oficial, `gpui-pre` (snapshot usado pelo GPUI Kit) e `gpui-ce`. GPUI Kit e `gpui-tray` hoje não combinam com o 0.3.0 oficial | crates.io/crates/gpui-component |
+| GPUI Kit | Antigo gpui-component (longbridge), Apache-2.0, releases semanais. Tem editor de código, renderização Markdown somente leitura, listas virtuais, tabelas, gráficos, docks | github.com/longbridge/gpui-component |
+| Live preview | O editor do GPUI Kit usa um tamanho de fonte e uma altura de linha. Fontes mistas, widgets inline e ocultar trechos não estão documentados. Não há editor Markdown com live preview pronto para GPUI | gpui-kit.com/component/editor |
+| Editor do Zed | Não reutilizável: GPL-3.0-or-later e cerca de 40 dependências internas (confiança alta) | zed/crates/editor/Cargo.toml |
+| Grafo | Há canvas e desenho de paths, mas sem transformação geral de elementos: pan/zoom é feito à mão. Sem exemplo nem dado de desempenho para milhares de nós | gpui/crates/gpui/examples |
+| Bandeja | GPUI não tem; PRs foram recusados. `gpui-tray` 0.3.0 funciona no loop do GPUI (Windows e StatusNotifierItem no Linux) | github.com/domenkozar/gpui-tray |
+| Notificações | `gpui` 0.3.0 tem API de notificação do sistema; não verificado em quais plataformas funciona nem se existe no `gpui-pre`. Alternativa: `notify-rust` | docs.rs/gpui/0.3.0 |
+| Autostart | `auto-launch` 0.6.1: chave Run no Windows; `.desktop` ou systemd de usuário no Linux | github.com/zzzgydi/auto-launch |
+| Self-update | `self_update` 1.3.4 (MIT): GitHub Releases, checksums, verificação zipsign, troca com rollback; não eleva privilégio. Velopack pressupõe assinatura de código e exige .NET para empacotar | github.com/jaemk/self_update |
+| Formatos Linux | Tarball em pasta do usuário e AppImage conseguem se autoatualizar. deb/rpm/Flatpak pertencem ao gerenciador de pacotes | docs.appimage.org |
+| Sem assinatura | SmartScreen avisa em arquivo sem reputação baixado da internet; cada build novo começa do zero. Smart App Control (Windows 11) em modo ativo bloqueia código não assinado (confiança alta) | learn.microsoft.com |
+| Integridade | SHA-256 do próprio release dá integridade, não autenticidade. Chave ed25519 embutida (zipsign ou minisign) dá autenticidade | github.com/jaemk/self_update |
+| Parsers | `pulldown-cmark` 0.13.6: wikilinks, frontmatter, tarefas, tabelas, notas de rodapé, matemática e offsets de origem. Embeds, `#tags`, `^block-ids` e `%%comentários%%` não verificados em nenhum parser | docs.rs/pulldown-cmark |
+
+| Obsidian Tasks | Formato Dataview: `due`, `scheduled`, `start`, `created`, `completion`, `cancelled`, `repeat`, `priority`, `id`, `dependsOn`, `onCompletion`; lê `[]` e `()`, grava `[]`. O formato é uma configuração global: **só um por vez**, e o padrão é emoji (confiança alta) | publish.obsidian.md/tasks |
+| Nome | Existe CatVinci-Studio/Textus: ambiente de escrita Markdown open-source (MIT), ativo, dono de textus.md e do cask Homebrew `textus`. O crate `textus` está ocupado (macro de templates). Há também TextUs, produto comercial de SMS (confiança alta) | github.com/CatVinci-Studio/Textus, crates.io/crates/textus |
+| Matemática e diagramas | Existem renderizadores que se declaram Rust puro: `ratex-svg` (LaTeX para SVG, MIT), `merman` e `mermaid-rs-renderer` (Mermaid para SVG). `katex-rs` embute motor JS. Qualidade e cobertura não avaliadas | crates.io |
+
+**Não verificado:** registros de marca para "Scriba"; comportamento do GPUI em Linux sem GPU/Vulkan funcional ou em VM; IME e escala fracionária no Wayland; `self_update` com AppImage.
+
+## 7. Riscos identificados
+
+- **Live preview completo na v0.1 (D4, D13):** é o item mais caro do projeto e está no caminho crítico da primeira entrega; não existe componente pronto. Mitigação: portão de duas semanas (D24). O portão cobre só os elementos de texto; tabelas, imagens e embeds inline não têm rede de segurança e podem atrasar a v0.1.
+- **Renderizador do modo Leitura:** o Markdown do GPUI Kit usa o crate `markdown`, que não tem wikilinks. O modo Leitura (que também é o plano B de D24) provavelmente precisa de renderizador próprio sobre `pulldown-cmark`.
+- **Escopo:** a lista equivale a três produtos (editor, gestor de tarefas/tempo, calendário). As fases de §4 são o que segura isso.
+- **Sem assinatura:** aviso do SmartScreen no Windows e bloqueio total com Smart App Control ativo; o updater precisa de verificação própria (D27).
+- **Ecossistema GPUI instável:** três linhagens incompatíveis e releases semanais com quebra. Travar versões e reservar tempo para upgrades.
+- **Dependência de GPU no Linux:** falhas de driver Vulkan/wgpu são um problema conhecido do Zed.
+- **Grafo:** desempenho com milhares de nós não comprovado em GPUI; precisa de protótipo antes da v0.6.
