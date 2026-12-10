@@ -119,15 +119,15 @@ Fora do portão, mas dentro da v0.1: tabelas, imagens e embeds no live preview (
 
 ## 4. Fases (D6)
 
-| Fase | Entrega |
-|---|---|
-| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando |
-| v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias |
-| v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV |
-| v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja |
-| v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário |
-| v0.6 — Grafo | Mapa de nodes de notas e de tarefas |
-| Futuro | Dashboard, AppImage, import/export `.ics`, matemática e diagramas, modo vim |
+| Fase | Entrega | Situação (2026-12-09) |
+|---|---|---|
+| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando | Em desenvolvimento: scaffold e modelo do preview prontos; shell, editor e núcleo de vault/links em andamento |
+| v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias | Núcleo (links, busca) em andamento; interface não iniciada |
+| v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV | Núcleo em andamento; interface não iniciada |
+| v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja | Núcleo em andamento; interface não iniciada |
+| v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário | Núcleo em andamento; interface não iniciada |
+| v0.6 — Grafo | Mapa de nodes de notas e de tarefas | Não iniciada |
+| Futuro | Dashboard, AppImage, import/export `.ics`, matemática e diagramas, modo vim | — |
 
 ## 5. Escopo estilo Obsidian (D7)
 
@@ -146,6 +146,7 @@ Confiança média salvo indicação: as fontes foram lidas por resumo, não na �
 | GPUI Kit | Antigo gpui-component (longbridge), Apache-2.0, releases semanais. Tem editor de código, renderização Markdown somente leitura, listas virtuais, tabelas, gráficos, docks | github.com/longbridge/gpui-component |
 | Live preview | O editor do GPUI Kit usa um tamanho de fonte e uma altura de linha. Fontes mistas, widgets inline e ocultar trechos não estão documentados. Não há editor Markdown com live preview pronto para GPUI | gpui-kit.com/component/editor |
 | API para editor externo | O `gpui-base` 0.13 tem um módulo `text::editor_host` feito para editores que mantêm o próprio documento: o editor entrega a árvore de blocos (a mesma que o visualizador de Markdown desenha, com títulos, tabelas, imagens e blocos de código) e recebe a geometria de cada trecho de texto para posicionar cursor, clique e IME. Lido no código-fonte em 2026-12-09 (confiança alta quanto à existência; não exercitado ainda) | gpui-base-0.13.0/src/text/editor_host.rs |
+| Tempo de abertura | Medido em 2026-12-09 no Windows, build `--release`, só o visualizador de leitura: a janela aparece em 1 a 2 s com notas de 20, 174 e 2.000 linhas. No build de debug a mesma nota de 174 linhas levou 26 s, então desempenho só se avalia em release. Mede o surgimento da janela, não o primeiro quadro pintado | medição local |
 | Editor do Zed | Não reutilizável: GPL-3.0-or-later e cerca de 40 dependências internas (confiança alta) | zed/crates/editor/Cargo.toml |
 | Grafo | Há canvas e desenho de paths, mas sem transformação geral de elementos: pan/zoom é feito à mão. Sem exemplo nem dado de desempenho para milhares de nós | gpui/crates/gpui/examples |
 | Bandeja | GPUI não tem; PRs foram recusados. `gpui-tray` 0.3.0 funciona no loop do GPUI (Windows e StatusNotifierItem no Linux) | github.com/domenkozar/gpui-tray |

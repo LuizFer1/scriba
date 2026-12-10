@@ -1,0 +1,122 @@
+//! Caminhos relativos à raiz do vault.
+
+use std::fmt;
+
+use super::VaultError;
+
+/// Caminho relativo à raiz do vault, sempre com `/` como separador e sem `.`,
+/// `..`, raiz ou unidade. É a chave usada pelos índices em qualquer sistema.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct VaultPath(String);
+
+impl VaultPath {
+    pub fn new(path: &str) -> Result<Self, VaultError> {
+        let invalid = || VaultError::InvalidPath(path.to_owned());
+        // No Linux `\` é um caractere de nome como outro qualquer.
+        let unified = if cfg!(windows) {
+            path.replace('\\', "/")
+        } else {
+            path.to_owned()
+        };
+        if unified.starts_with('/') || unified.contains('\0') {
+            return Err(invalid());
+        }
+        let mut parts = Vec::new();
+        for part in unified.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => return Err(invalid()),
+                // Unidade (`C:`) ou fluxo alternativo do NTFS.
+                _ if cfg!(windows) && part.contains(':') => return Err(invalid()),
+                // O Windows ignora pontos e espaços finais: `.. ` viraria `..`.
+                _ if cfg!(windows) && part.trim_end_matches(['.', ' ']).is_empty() => {
+                    return Err(invalid());
+                }
+                _ => parts.push(part),
+            }
+        }
+        if parts.is_empty() {
+            return Err(invalid());
+        }
+        Ok(Self(parts.join("/")))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Último componente, com extensão.
+    pub fn name(&self) -> &str {
+        self.0.rsplit('/').next().unwrap_or(&self.0)
+    }
+
+    /// Último componente, sem extensão.
+    pub fn stem(&self) -> &str {
+        let name = self.name();
+        match name.rfind('.') {
+            Some(dot) if dot > 0 => &name[..dot],
+            _ => name,
+        }
+    }
+
+    pub fn extension(&self) -> Option<&str> {
+        let name = self.name();
+        match name.rfind('.') {
+            Some(dot) if dot > 0 => Some(&name[dot + 1..]),
+            _ => None,
+        }
+    }
+
+    pub fn is_note(&self) -> bool {
+        self.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    }
+
+    /// Pasta que contém o caminho; `None` na raiz do vault.
+    pub fn parent(&self) -> Option<VaultPath> {
+        self.0
+            .rsplit_once('/')
+            .map(|(parent, _)| Self(parent.to_owned()))
+    }
+
+    /// Caminho de `name` dentro da pasta `parent` (`None` é a raiz).
+    pub fn child(parent: Option<&VaultPath>, name: &str) -> Result<Self, VaultError> {
+        match parent {
+            Some(parent) => Self::new(&format!("{}/{name}", parent.0)),
+            None => Self::new(name),
+        }
+    }
+}
+
+impl fmt::Display for VaultPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Recusa nomes novos que não funcionariam no Windows e no Linux, notas que
+/// ficariam ocultas e nomes que um wikilink não conseguiria citar (`#^[]|`).
+/// Arquivos já existentes não passam por aqui.
+pub(super) fn check_new_name(name: &str) -> Result<(), VaultError> {
+    const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
+    let device = name.split('.').next().unwrap_or("").trim_end();
+    let device = device.to_ascii_lowercase();
+    let numbered = device.len() == 4
+        && (device.starts_with("com") || device.starts_with("lpt"))
+        && device.as_bytes()[3].is_ascii_digit();
+    // Pastas ocultas (`.scriba`, `.trash`) são usadas pelo app; uma nota oculta
+    // sumiria da árvore.
+    let hidden_note = name.starts_with('.') && name.to_ascii_lowercase().ends_with(".md");
+    let bad = hidden_note
+        || name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|c| c.is_control() || "<>:\"|?*\\/#^[]".contains(c))
+        || RESERVED.contains(&device.as_str())
+        || numbered;
+    if bad {
+        Err(VaultError::InvalidName(name.to_owned()))
+    } else {
+        Ok(())
+    }
+}

@@ -5,12 +5,20 @@
 //! o leitor vê) ou marcador (`**`, `## `, `](url)`…), que o editor esconde
 //! enquanto o cursor está fora do bloco.
 //!
-//! [`DisplayText`] monta o texto exibido de um bloco e converte posições entre
-//! origem e exibição, que é o que o editor precisa para posicionar o cursor.
+//! [`units`] completa os blocos com o que fica entre eles (marcadores de lista
+//! e citação, linhas em branco, quebras de linha), de modo que as unidades
+//! cobrem o documento inteiro e o cursor alcança qualquer byte.
+//!
+//! [`DisplayText`] monta o texto exibido de um bloco ou unidade e converte
+//! posições entre origem e exibição, que é o que o editor precisa para
+//! posicionar o cursor.
 
 use std::ops::Range;
 
-use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+
+/// Caractere que representa, no texto exibido, um objeto (imagem).
+pub const OBJECT: char = '\u{FFFC}';
 
 /// Formatação acumulada de um trecho de conteúdo.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,6 +71,26 @@ pub enum Container {
     },
 }
 
+/// Link dentro de um bloco.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Intervalo do link inteiro na origem, marcadores inclusive.
+    pub range: Range<usize>,
+    /// URL, ou o alvo do wikilink.
+    pub target: String,
+    pub wiki: bool,
+}
+
+/// Imagem (`![alt](caminho)`) ou embed (`![[alvo]]`) dentro de um bloco.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    pub range: Range<usize>,
+    pub target: String,
+    pub alt: String,
+    /// Escrito como `![[…]]`.
+    pub embed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Block {
     /// Intervalo do bloco no texto de origem, sem a quebra de linha final.
@@ -71,6 +99,8 @@ pub struct Block {
     pub containers: Vec<Container>,
     /// Segmentos em ordem, cobrindo `range` sem buracos nem sobreposição.
     pub segments: Vec<Segment>,
+    pub links: Vec<Link>,
+    pub images: Vec<Image>,
 }
 
 fn parser_options() -> Options {
@@ -107,6 +137,11 @@ struct OpenBlock {
     segments: Vec<Segment>,
     cursor: usize,
     styles: Vec<InlineStyle>,
+    links: Vec<Link>,
+    images: Vec<Image>,
+    /// Parágrafo sem evento próprio (item de lista "apertado"): o fim cresce a
+    /// cada evento.
+    implicit: bool,
 }
 
 impl OpenBlock {
@@ -117,14 +152,14 @@ impl OpenBlock {
             kind,
             segments: Vec::new(),
             styles: vec![InlineStyle::default()],
+            links: Vec::new(),
+            images: Vec::new(),
+            implicit: false,
         }
     }
 
     fn style(&self) -> InlineStyle {
-        *self
-            .styles
-            .last()
-            .expect("a pilha de estilos nunca fica vazia")
+        self.styles.last().copied().unwrap_or_default()
     }
 
     fn push(&mut self, range: Range<usize>, role: Role, style: InlineStyle) {
@@ -144,12 +179,7 @@ impl OpenBlock {
 
     fn push_raw(&mut self, range: Range<usize>, role: Role, style: InlineStyle) {
         self.cursor = range.end;
-        if let Some(last) = self.segments.last_mut()
-            && last.role == role && last.style == style && last.range.end == range.start {
-                last.range.end = range.end;
-                return;
-            }
-        self.segments.push(Segment { range, role, style });
+        push_segment(&mut self.segments, range, role, style);
     }
 
     fn content(&mut self, range: Range<usize>) {
@@ -178,7 +208,10 @@ impl OpenBlock {
         self.push(inner.end..range.end, Role::Marker, InlineStyle::default());
     }
 
-    fn finish(mut self, containers: Vec<Container>) -> Block {
+    fn finish(mut self, source: &str, containers: Vec<Container>) -> Block {
+        if self.implicit {
+            self.range = trim_line_end(source, self.range);
+        }
         if self.cursor < self.range.end {
             self.push_raw(
                 self.cursor..self.range.end,
@@ -186,137 +219,150 @@ impl OpenBlock {
                 InlineStyle::default(),
             );
         }
+        clip_segments(&mut self.segments, &self.range);
         Block {
             range: self.range,
             kind: self.kind,
             containers,
             segments: self.segments,
+            links: self.links,
+            images: self.images,
         }
     }
 }
 
-/// Divide o Markdown em blocos e segmentos.
-pub fn analyze(source: &str) -> Vec<Block> {
-    let mut blocks = Vec::new();
-    let mut containers: Vec<Container> = Vec::new();
-    let mut open: Option<OpenBlock> = None;
-    // Profundidade de um bloco tratado como texto cru (tabela, HTML…).
-    let mut raw_depth = 0usize;
+/// Junta o segmento ao anterior quando os dois têm o mesmo papel e estilo.
+fn push_segment(segments: &mut Vec<Segment>, range: Range<usize>, role: Role, style: InlineStyle) {
+    if range.start >= range.end {
+        return;
+    }
+    if let Some(last) = segments.last_mut()
+        && last.role == role
+        && last.style == style
+        && last.range.end == range.start
+    {
+        last.range.end = range.end;
+        return;
+    }
+    segments.push(Segment { range, role, style });
+}
 
-    for (event, range) in Parser::new_ext(source, parser_options()).into_offset_iter() {
-        if raw_depth > 0 {
+fn clip_segments(segments: &mut Vec<Segment>, range: &Range<usize>) {
+    for segment in segments.iter_mut() {
+        segment.range.start = segment.range.start.clamp(range.start, range.end);
+        segment.range.end = segment.range.end.clamp(range.start, range.end);
+    }
+    segments.retain(|segment| segment.range.start < segment.range.end);
+}
+
+/// Percorre os eventos do parser montando os blocos.
+struct Walker<'a> {
+    source: &'a str,
+    blocks: Vec<Block>,
+    containers: Vec<Container>,
+    open: Option<OpenBlock>,
+    /// Profundidade de um bloco tratado como texto cru (tabela, HTML…).
+    raw_depth: usize,
+    /// Com `true`, cada célula de tabela vira um bloco.
+    cells: bool,
+    /// Início da imagem aberta, para recolher o texto alternativo.
+    image: Option<usize>,
+    aligns: Vec<Alignment>,
+    rows: Vec<Vec<Block>>,
+}
+
+impl<'a> Walker<'a> {
+    fn new(source: &'a str, cells: bool) -> Self {
+        Self {
+            source,
+            blocks: Vec::new(),
+            containers: Vec::new(),
+            open: None,
+            raw_depth: 0,
+            cells,
+            image: None,
+            aligns: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// Analisa `source[range]`, com posições relativas ao documento inteiro.
+    fn run(&mut self, range: Range<usize>) {
+        let base = range.start;
+        let source = self.source;
+        for (event, found) in Parser::new_ext(&source[range], parser_options()).into_offset_iter() {
+            self.event(event, found.start + base..found.end + base);
+        }
+        self.close();
+    }
+
+    fn close(&mut self) {
+        if let Some(block) = self.open.take() {
+            self.blocks
+                .push(block.finish(self.source, self.containers.clone()));
+        }
+    }
+
+    fn close_implicit(&mut self) {
+        if self.open.as_ref().is_some_and(|block| block.implicit) {
+            self.close();
+        }
+    }
+
+    /// Devolve o bloco aberto ou abre um parágrafo implícito, que é o caso do
+    /// texto de um item de lista "apertado".
+    fn inline(&mut self, range: &Range<usize>) -> &mut OpenBlock {
+        let block = self.open.get_or_insert_with(|| {
+            let mut block = OpenBlock::new(range.start..range.start, BlockKind::Paragraph);
+            block.implicit = true;
+            block
+        });
+        if block.implicit {
+            block.range.end = block.range.end.max(range.end);
+        }
+        block
+    }
+
+    fn open(&mut self, range: Range<usize>, kind: BlockKind) {
+        self.close();
+        self.open = Some(OpenBlock::new(trim_line_end(self.source, range), kind));
+    }
+
+    fn push_style(&mut self, range: &Range<usize>, change: impl FnOnce(&mut InlineStyle)) {
+        let block = self.inline(range);
+        let mut style = block.style();
+        change(&mut style);
+        block.styles.push(style);
+    }
+
+    fn event(&mut self, event: Event<'_>, range: Range<usize>) {
+        if self.raw_depth > 0 {
             match event {
-                Event::Start(_) => raw_depth += 1,
-                Event::End(_) => raw_depth -= 1,
+                Event::Start(_) => self.raw_depth += 1,
+                Event::End(_) => self.raw_depth -= 1,
                 _ => {}
             }
-            continue;
+            return;
         }
-
         match event {
-            Event::Start(tag) => match tag {
-                Tag::Paragraph => {
-                    open = Some(OpenBlock::new(
-                        trim_line_end(source, range),
-                        BlockKind::Paragraph,
-                    ));
-                }
-                Tag::Heading { level, .. } => {
-                    let kind = BlockKind::Heading(heading_level(level));
-                    open = Some(OpenBlock::new(trim_line_end(source, range), kind));
-                }
-                Tag::CodeBlock(kind) => {
-                    let language = match kind {
-                        pulldown_cmark::CodeBlockKind::Fenced(info) => info
-                            .split_whitespace()
-                            .next()
-                            .map(str::to_owned)
-                            .filter(|language| !language.is_empty()),
-                        pulldown_cmark::CodeBlockKind::Indented => None,
-                    };
-                    let range = trim_line_end(source, range);
-                    let mut block = OpenBlock::new(range, BlockKind::CodeBlock { language });
-                    block.styles[0].code = true;
-                    open = Some(block);
-                }
-                Tag::BlockQuote(_) => containers.push(Container::Quote),
-                Tag::List(_) => {}
-                Tag::Item => {
-                    let marker = source[range.clone()].trim_start();
-                    let ordered = marker.starts_with(|c: char| c.is_ascii_digit());
-                    containers.push(Container::ListItem {
-                        ordered,
-                        task: None,
-                    });
-                }
-                Tag::Emphasis => push_style(&mut open, |style| style.italic = true),
-                Tag::Strong => push_style(&mut open, |style| style.bold = true),
-                Tag::Strikethrough => push_style(&mut open, |style| style.strikethrough = true),
-                Tag::Link { link_type, .. } => {
-                    let wikilink = matches!(link_type, LinkType::WikiLink { .. });
-                    push_style(&mut open, |style| {
-                        style.link = true;
-                        style.wikilink = wikilink;
-                    });
-                }
-                Tag::Image { .. } => push_style(&mut open, |_| {}),
-                Tag::Table(_)
-                | Tag::HtmlBlock
-                | Tag::MetadataBlock(_)
-                | Tag::FootnoteDefinition(_) => {
-                    if let Some(block) = open.take() {
-                        blocks.push(block.finish(containers.clone()));
-                    }
-                    let range = trim_line_end(source, range);
-                    let mut block = OpenBlock::new(range.clone(), BlockKind::Raw);
-                    block.content(range);
-                    blocks.push(block.finish(containers.clone()));
-                    raw_depth = 1;
-                }
-                _ => {}
-            },
-            Event::End(tag) => match tag {
-                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock => {
-                    if let Some(block) = open.take() {
-                        blocks.push(block.finish(containers.clone()));
-                    }
-                }
-                TagEnd::BlockQuote(_) => {
-                    containers.pop();
-                }
-                TagEnd::Item => {
-                    // Item "apertado": o texto vem direto no item, sem parágrafo.
-                    if let Some(block) = open.take() {
-                        blocks.push(block.finish(containers.clone()));
-                    }
-                    containers.pop();
-                }
-                TagEnd::Emphasis
-                | TagEnd::Strong
-                | TagEnd::Strikethrough
-                | TagEnd::Link
-                | TagEnd::Image => {
-                    if let Some(block) = open.as_mut()
-                        && block.styles.len() > 1 {
-                            block.styles.pop();
-                        }
-                }
-                _ => {}
-            },
+            Event::Start(tag) => self.start(tag, range),
+            Event::End(tag) => self.end(tag),
             Event::TaskListMarker(done) => {
-                if let Some(Container::ListItem { task, .. }) = containers.last_mut() {
+                if let Some(Container::ListItem { task, .. }) = self.containers.last_mut() {
                     *task = Some(done);
                 }
             }
             Event::Rule => {
-                let range = trim_line_end(source, range);
+                self.close_implicit();
+                let range = trim_line_end(self.source, range);
                 let mut block = OpenBlock::new(range.clone(), BlockKind::Rule);
                 block.push(range, Role::Marker, InlineStyle::default());
-                blocks.push(block.finish(containers.clone()));
+                self.blocks
+                    .push(block.finish(self.source, self.containers.clone()));
             }
             Event::Code(_) => {
-                let block = inline_block(&mut open, source, &range);
-                block.inline_code(source, range);
+                let source = self.source;
+                self.inline(&range).inline_code(source, range);
             }
             Event::Text(_)
             | Event::SoftBreak
@@ -326,57 +372,483 @@ pub fn analyze(source: &str) -> Vec<Block> {
             | Event::InlineMath(_)
             | Event::DisplayMath(_)
             | Event::FootnoteReference(_) => {
-                let block = inline_block(&mut open, source, &range);
+                self.inline(&range).content(range);
+            }
+        }
+    }
+
+    fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
+        match tag {
+            Tag::Paragraph => self.open(range, BlockKind::Paragraph),
+            Tag::Heading { level, .. } => {
+                self.open(range, BlockKind::Heading(heading_level(level)));
+            }
+            Tag::CodeBlock(kind) => {
+                let language = match kind {
+                    pulldown_cmark::CodeBlockKind::Fenced(info) => info
+                        .split_whitespace()
+                        .next()
+                        .map(str::to_owned)
+                        .filter(|language| !language.is_empty()),
+                    pulldown_cmark::CodeBlockKind::Indented => None,
+                };
+                self.open(range, BlockKind::CodeBlock { language });
+                if let Some(block) = self.open.as_mut() {
+                    block.styles[0].code = true;
+                }
+            }
+            Tag::BlockQuote(_) => {
+                self.close_implicit();
+                self.containers.push(Container::Quote);
+            }
+            Tag::List(_) => self.close_implicit(),
+            Tag::Item => {
+                self.close_implicit();
+                let marker = self.source[range].trim_start();
+                let ordered = marker.starts_with(|c: char| c.is_ascii_digit());
+                self.containers.push(Container::ListItem {
+                    ordered,
+                    task: None,
+                });
+            }
+            Tag::Emphasis => self.push_style(&range, |style| style.italic = true),
+            Tag::Strong => self.push_style(&range, |style| style.bold = true),
+            Tag::Strikethrough => self.push_style(&range, |style| style.strikethrough = true),
+            Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            } => {
+                let wiki = matches!(link_type, LinkType::WikiLink { .. });
+                self.push_style(&range, |style| {
+                    style.link = true;
+                    style.wikilink = wiki;
+                });
+                self.inline(&range).links.push(Link {
+                    range,
+                    target: dest_url.into_string(),
+                    wiki,
+                });
+            }
+            Tag::Image { dest_url, .. } => {
+                self.push_style(&range, |_| {});
+                let embed = self.source[range.clone()].starts_with("![[");
+                self.image = Some(range.start);
+                self.inline(&range).images.push(Image {
+                    range,
+                    target: dest_url.into_string(),
+                    alt: String::new(),
+                    embed,
+                });
+            }
+            Tag::Table(aligns) if self.cells => self.aligns = aligns,
+            Tag::TableHead | Tag::TableRow if self.cells => self.rows.push(Vec::new()),
+            Tag::TableCell if self.cells => self.open(range, BlockKind::Paragraph),
+            Tag::Table(_)
+            | Tag::HtmlBlock
+            | Tag::MetadataBlock(_)
+            | Tag::FootnoteDefinition(_) => {
+                self.close();
+                let range = trim_line_end(self.source, range);
+                let mut block = OpenBlock::new(range.clone(), BlockKind::Raw);
                 block.content(range);
+                self.blocks
+                    .push(block.finish(self.source, self.containers.clone()));
+                self.raw_depth = 1;
             }
+            _ => {}
         }
     }
 
-    if let Some(block) = open.take() {
-        blocks.push(block.finish(containers));
-    }
-    blocks
-}
-
-fn push_style(open: &mut Option<OpenBlock>, change: impl FnOnce(&mut InlineStyle)) {
-    if let Some(block) = open.as_mut() {
-        let mut style = block.style();
-        change(&mut style);
-        block.styles.push(style);
-    }
-}
-
-/// Devolve o bloco aberto ou abre um parágrafo implícito, que é o caso do
-/// texto de um item de lista "apertado".
-fn inline_block<'a>(
-    open: &'a mut Option<OpenBlock>,
-    source: &str,
-    range: &Range<usize>,
-) -> &'a mut OpenBlock {
-    open.get_or_insert_with(|| {
-        let line_end = source[range.start..]
-            .find('\n')
-            .map_or(source.len(), |offset| range.start + offset);
-        let mut end = line_end;
-        // Um item apertado pode continuar em várias linhas: o bloco vai até a
-        // primeira linha em branco ou até o próximo item.
-        let mut rest = &source[line_end..];
-        while let Some(stripped) = rest.strip_prefix('\n') {
-            let line = stripped.split('\n').next().unwrap_or("");
-            let text = line.trim_start();
-            let starts_item =
-                text.starts_with(['-', '*', '+']) || text.starts_with(|c: char| c.is_ascii_digit());
-            if text.is_empty() || starts_item {
-                break;
+    fn end(&mut self, tag: TagEnd) {
+        match tag {
+            TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock => self.close(),
+            TagEnd::TableCell if self.cells => {
+                if let Some(block) = self.open.take()
+                    && let Some(row) = self.rows.last_mut()
+                {
+                    row.push(block.finish(self.source, self.containers.clone()));
+                }
             }
-            end += 1 + line.len();
-            rest = &source[end..];
+            TagEnd::BlockQuote(_) => {
+                self.close_implicit();
+                self.containers.pop();
+            }
+            TagEnd::List(_) => self.close_implicit(),
+            TagEnd::Item => {
+                // Item "apertado": o texto vem direto no item, sem parágrafo.
+                self.close();
+                self.containers.pop();
+            }
+            TagEnd::Emphasis
+            | TagEnd::Strong
+            | TagEnd::Strikethrough
+            | TagEnd::Link
+            | TagEnd::Image => {
+                let source = self.source;
+                let image = if matches!(tag, TagEnd::Image) {
+                    self.image.take()
+                } else {
+                    None
+                };
+                if let Some(block) = self.open.as_mut() {
+                    if let Some(start) = image
+                        && let Some(image) = block.images.iter_mut().find(|i| i.range.start == start)
+                    {
+                        image.alt = block
+                            .segments
+                            .iter()
+                            .filter(|segment| {
+                                segment.role == Role::Content && segment.range.start >= start
+                            })
+                            .map(|segment| &source[segment.range.clone()])
+                            .collect();
+                    }
+                    if block.styles.len() > 1 {
+                        block.styles.pop();
+                    }
+                }
+            }
+            _ => {}
         }
-        OpenBlock::new(
-            trim_line_end(source, range.start..end),
-            BlockKind::Paragraph,
-        )
+    }
+}
+
+/// Divide o Markdown em blocos e segmentos.
+pub fn analyze(source: &str) -> Vec<Block> {
+    let mut walker = Walker::new(source, false);
+    walker.run(0..source.len());
+    walker.blocks
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnAlign {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
+/// Células de uma tabela; cada uma é um bloco com seus segmentos.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableModel {
+    pub aligns: Vec<ColumnAlign>,
+    /// A primeira linha é o cabeçalho.
+    pub rows: Vec<Vec<Block>>,
+}
+
+/// As células de uma unidade [`UnitKind::Table`].
+pub fn table(source: &str, unit: &Unit) -> Option<TableModel> {
+    table_in(source, unit.range.clone())
+}
+
+fn table_in(source: &str, range: Range<usize>) -> Option<TableModel> {
+    let mut walker = Walker::new(source, true);
+    walker.run(range);
+    let aligns = walker
+        .aligns
+        .iter()
+        .map(|align| match align {
+            Alignment::None => ColumnAlign::None,
+            Alignment::Left => ColumnAlign::Left,
+            Alignment::Center => ColumnAlign::Center,
+            Alignment::Right => ColumnAlign::Right,
+        })
+        .collect();
+    (!walker.rows.is_empty()).then_some(TableModel {
+        aligns,
+        rows: walker.rows,
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnitKind {
+    /// Linha sem conteúdo (em branco ou só com marcadores).
+    Blank,
+    Paragraph,
+    Heading(u8),
+    Code {
+        language: Option<String>,
+    },
+    Rule,
+    Table,
+    Frontmatter,
+    /// Texto mostrado como está (HTML, definição de link, nota de rodapé).
+    Raw,
+}
+
+/// Marcador que abre um item de lista.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListMarker {
+    Bullet,
+    /// O número como foi escrito, com o delimitador (`3.`).
+    Ordered(String),
+    Task {
+        done: bool,
+        /// Posição do caractere entre os colchetes.
+        state: Range<usize>,
+    },
+}
+
+/// Pedaço do documento que o editor desenha como uma linha ou bloco próprio.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unit {
+    /// Linhas inteiras, com a quebra final. As unidades cobrem o documento.
+    pub range: Range<usize>,
+    pub kind: UnitKind,
+    pub quote_depth: u8,
+    pub list_depth: u8,
+    /// Presente quando a unidade abre um item de lista.
+    pub marker: Option<ListMarker>,
+    /// Cobrem `range` sem buracos nem sobreposição.
+    pub segments: Vec<Segment>,
+    pub links: Vec<Link>,
+    pub images: Vec<Image>,
+}
+
+impl Unit {
+    fn empty(range: Range<usize>) -> Self {
+        Self {
+            range,
+            kind: UnitKind::Blank,
+            quote_depth: 0,
+            list_depth: 0,
+            marker: None,
+            segments: Vec::new(),
+            links: Vec::new(),
+            images: Vec::new(),
+        }
+    }
+
+    /// O intervalo sem a quebra de linha final: onde o cursor pode ficar.
+    pub fn body(&self, source: &str) -> Range<usize> {
+        let text = &source[self.range.clone()];
+        let end = text
+            .strip_suffix('\n')
+            .map_or(text, |text| text.strip_suffix('\r').unwrap_or(text));
+        self.range.start..self.range.start + end.len()
+    }
+
+    /// Só imagens ou embeds, sem texto em volta.
+    pub fn is_media_only(&self, source: &str) -> bool {
+        !self.images.is_empty()
+            && self
+                .segments
+                .iter()
+                .filter(|segment| segment.role == Role::Content)
+                .all(|segment| {
+                    source[segment.range.clone()].char_indices().all(|(at, c)| {
+                        let at = segment.range.start + at;
+                        c.is_whitespace()
+                            || self.images.iter().any(|image| image.range.contains(&at))
+                    })
+                })
+    }
+}
+
+/// Marcadores no começo de uma linha: citações, lista e tarefa.
+#[derive(Default)]
+struct Prefix {
+    quote_depth: u8,
+    indent: usize,
+    marker: Option<ListMarker>,
+    len: usize,
+}
+
+/// `at` é a posição de `line` no documento.
+fn parse_prefix(line: &str, at: usize) -> Prefix {
+    let mut prefix = Prefix::default();
+    let mut rest = line;
+    loop {
+        let trimmed = rest.trim_start_matches([' ', '\t']);
+        prefix.indent = rest.len() - trimmed.len();
+        rest = trimmed;
+        let Some(after) = rest.strip_prefix('>') else {
+            break;
+        };
+        prefix.quote_depth = prefix.quote_depth.saturating_add(1);
+        rest = after.strip_prefix(' ').unwrap_or(after);
+    }
+
+    let separated = |text: &str| text.is_empty() || text.starts_with([' ', '\t', '\r', '\n']);
+    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marker = if let Some(after) = rest.strip_prefix(['-', '*', '+']) {
+        separated(after).then_some((ListMarker::Bullet, after))
+    } else if (1..=9).contains(&digits) {
+        rest[digits..]
+            .strip_prefix(['.', ')'])
+            .filter(|after| separated(after))
+            .map(|after| (ListMarker::Ordered(rest[..=digits].to_owned()), after))
+    } else {
+        None
+    };
+    if let Some((mut marker, after)) = marker {
+        rest = after.trim_start_matches([' ', '\t']);
+        let mut chars = rest.chars();
+        if let (Some('['), Some(state @ (' ' | 'x' | 'X')), Some(']')) =
+            (chars.next(), chars.next(), chars.next())
+            && separated(chars.as_str())
+        {
+            let state_at = at + (line.len() - rest.len()) + 1;
+            marker = ListMarker::Task {
+                done: state != ' ',
+                state: state_at..state_at + 1,
+            };
+            rest = chars.as_str().trim_start_matches([' ', '\t']);
+        }
+        prefix.marker = Some(marker);
+    }
+    prefix.len = line.len() - rest.len();
+    prefix
+}
+
+fn line_start(source: &str, offset: usize) -> usize {
+    source[..offset].rfind('\n').map_or(0, |at| at + 1)
+}
+
+/// Fim da linha que contém `offset`, com a quebra.
+fn line_end(source: &str, offset: usize) -> usize {
+    source[offset..]
+        .find('\n')
+        .map_or(source.len(), |at| offset + at + 1)
+}
+
+/// Unidades para um trecho que nenhum bloco cobre, uma por linha.
+fn gap_units(source: &str, gap: Range<usize>, units: &mut Vec<Unit>) {
+    let mut start = gap.start;
+    while start < gap.end {
+        let end = line_end(source, start).min(gap.end);
+        let mut unit = Unit::empty(start..end);
+        let body = unit.body(source);
+        let prefix = parse_prefix(&source[body.clone()], start);
+        let blank = source[start + prefix.len..body.end].trim().is_empty();
+        unit.quote_depth = prefix.quote_depth;
+        if prefix.marker.is_some() {
+            unit.list_depth = u8::try_from(prefix.indent / 2 + 1).unwrap_or(u8::MAX);
+        }
+        unit.marker = prefix.marker;
+        let style = InlineStyle::default();
+        if blank {
+            push_segment(&mut unit.segments, start..end, Role::Marker, style);
+        } else {
+            unit.kind = UnitKind::Raw;
+            push_segment(&mut unit.segments, body.clone(), Role::Content, style);
+            push_segment(&mut unit.segments, body.end..end, Role::Marker, style);
+        }
+        units.push(unit);
+        start = end;
+    }
+}
+
+/// Tira do conteúdo de um bloco de código a quebra antes da cerca de
+/// fechamento, que senão vira uma linha vazia no preview.
+fn hide_last_newline(source: &str, segments: &mut Vec<Segment>) {
+    let Some(ix) = segments
+        .iter()
+        .rposition(|segment| segment.role == Role::Content)
+    else {
+        return;
+    };
+    let range = segments[ix].range.clone();
+    let trimmed = trim_line_end(source, range.clone());
+    if trimmed.end < range.end {
+        segments[ix].range.end = trimmed.end;
+        segments.insert(
+            ix + 1,
+            Segment {
+                range: trimmed.end..range.end,
+                role: Role::Marker,
+                style: InlineStyle::default(),
+            },
+        );
+        segments.retain(|segment| segment.range.start < segment.range.end);
+    }
+}
+
+/// Divide o documento inteiro em unidades contíguas.
+///
+/// Há sempre pelo menos uma, e um texto terminado em quebra de linha ganha uma
+/// unidade vazia no fim, onde o cursor fica.
+pub fn units(source: &str) -> Vec<Unit> {
+    let blocks = analyze(source);
+    let mut units = Vec::with_capacity(blocks.len() * 2 + 1);
+    let mut cursor = 0;
+    let mut blocks = blocks.into_iter().peekable();
+    while let Some(block) = blocks.next() {
+        if block.range.end <= cursor {
+            continue;
+        }
+        let start = line_start(source, block.range.start).max(cursor);
+        gap_units(source, cursor..start, &mut units);
+        let mut end = line_end(source, block.range.end);
+        if let Some(next) = blocks.peek()
+            && next.range.start < end
+        {
+            end = next.range.start.max(start);
+        }
+        if end <= start {
+            continue;
+        }
+
+        let first_line = &source[start..line_end(source, start).min(end)];
+        let prefix = parse_prefix(first_line.trim_end_matches(['\n', '\r']), start);
+        let quote_depth = block
+            .containers
+            .iter()
+            .filter(|container| **container == Container::Quote)
+            .count();
+        let list_depth = block.containers.len() - quote_depth;
+
+        let style = InlineStyle::default();
+        let mut segments = Vec::with_capacity(block.segments.len() + 2);
+        push_segment(
+            &mut segments,
+            start..block.range.start.max(start),
+            Role::Marker,
+            style,
+        );
+        for segment in block.segments {
+            push_segment(&mut segments, segment.range, segment.role, segment.style);
+        }
+        push_segment(&mut segments, block.range.end..end, Role::Marker, style);
+        clip_segments(&mut segments, &(start..end));
+
+        let kind = match block.kind {
+            BlockKind::Paragraph => UnitKind::Paragraph,
+            BlockKind::Heading(level) => UnitKind::Heading(level),
+            BlockKind::CodeBlock { language } => {
+                hide_last_newline(source, &mut segments);
+                UnitKind::Code { language }
+            }
+            BlockKind::Rule => UnitKind::Rule,
+            BlockKind::Raw if table_in(source, start..end).is_some() => UnitKind::Table,
+            BlockKind::Raw if start == 0 && source.starts_with("---") => UnitKind::Frontmatter,
+            BlockKind::Raw => UnitKind::Raw,
+        };
+        units.push(Unit {
+            range: start..end,
+            kind,
+            quote_depth: u8::try_from(quote_depth).unwrap_or(u8::MAX),
+            list_depth: u8::try_from(list_depth).unwrap_or(u8::MAX),
+            marker: prefix.marker.filter(|_| list_depth > 0),
+            segments,
+            links: block.links,
+            images: block.images,
+        });
+        cursor = end;
+    }
+    gap_units(source, cursor..source.len(), &mut units);
+    if source.is_empty() || source.ends_with('\n') {
+        units.push(Unit::empty(source.len()..source.len()));
+    }
+    units
+}
+
+/// Índice da unidade onde fica o cursor na posição `offset`.
+pub fn unit_at(units: &[Unit], offset: usize) -> usize {
+    units
+        .partition_point(|unit| unit.range.end <= offset)
+        .min(units.len().saturating_sub(1))
 }
 
 /// Trecho do texto exibido com um único estilo.
@@ -385,6 +857,26 @@ pub struct DisplayRun {
     pub range: Range<usize>,
     pub role: Role,
     pub style: InlineStyle,
+    /// O trecho é um [`OBJECT`] no lugar de uma imagem; o valor é o índice
+    /// dela em `images`.
+    pub image: Option<usize>,
+}
+
+/// Correspondência de um trecho da origem com o texto exibido. Trechos
+/// escondidos entram com intervalo de exibição vazio.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Mapping {
+    source: Range<usize>,
+    display: Range<usize>,
+    kind: MappingKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MappingKind {
+    Text,
+    Object,
+    /// O `\r` de um `\r\n`: nunca aparece e o cursor não passa depois dele.
+    CarriageReturn,
 }
 
 /// Texto exibido de um bloco e a correspondência com o texto de origem.
@@ -392,47 +884,184 @@ pub struct DisplayRun {
 pub struct DisplayText {
     pub text: String,
     pub runs: Vec<DisplayRun>,
-    /// Para cada run: onde ele começa na origem. Marcadores escondidos entram
-    /// com intervalo de exibição vazio.
-    map: Vec<(Range<usize>, Range<usize>)>,
+    map: Vec<Mapping>,
     source_range: Range<usize>,
+    body_end: usize,
+}
+
+struct DisplayBuilder<'a> {
+    source: &'a str,
+    display: DisplayText,
+    revealed: bool,
+}
+
+impl DisplayBuilder<'_> {
+    fn hide(&mut self, source: Range<usize>, kind: MappingKind) {
+        if source.start < source.end {
+            let at = self.display.text.len();
+            self.display.map.push(Mapping {
+                source,
+                display: at..at,
+                kind,
+            });
+        }
+    }
+
+    fn show(&mut self, source: Range<usize>, segment: &Segment) {
+        if source.start >= source.end {
+            return;
+        }
+        let start = self.display.text.len();
+        self.display.text.push_str(&self.source[source.clone()]);
+        let end = self.display.text.len();
+        self.display.map.push(Mapping {
+            source,
+            display: start..end,
+            kind: MappingKind::Text,
+        });
+        match self.display.runs.last_mut() {
+            Some(run)
+                if run.range.end == start
+                    && run.role == segment.role
+                    && run.style == segment.style
+                    && run.image.is_none() =>
+            {
+                run.range.end = end;
+            }
+            _ => self.display.runs.push(DisplayRun {
+                range: start..end,
+                role: segment.role,
+                style: segment.style,
+                image: None,
+            }),
+        }
+    }
+
+    fn object(&mut self, source: Range<usize>, segment: &Segment, image: usize) {
+        let start = self.display.text.len();
+        self.display.text.push(OBJECT);
+        let end = self.display.text.len();
+        self.display.map.push(Mapping {
+            source,
+            display: start..end,
+            kind: MappingKind::Object,
+        });
+        self.display.runs.push(DisplayRun {
+            range: start..end,
+            role: Role::Content,
+            style: segment.style,
+            image: Some(image),
+        });
+    }
+
+    fn emit(&mut self, range: Range<usize>, segment: &Segment) {
+        if range.start >= range.end {
+            return;
+        }
+        if !self.revealed && segment.role == Role::Marker {
+            self.hide(range, MappingKind::Text);
+            return;
+        }
+        let visible_end = range.end.min(self.display.body_end).max(range.start);
+        let mut start = range.start;
+        let bytes = self.source.as_bytes();
+        for at in range.start..visible_end {
+            if bytes[at] == b'\r' && bytes.get(at + 1) == Some(&b'\n') {
+                self.show(start..at, segment);
+                self.hide(at..at + 1, MappingKind::CarriageReturn);
+                start = at + 1;
+            }
+        }
+        self.show(start..visible_end, segment);
+        self.hide(visible_end..range.end, MappingKind::Text);
+    }
 }
 
 impl DisplayText {
     /// Monta o texto exibido. Com `revealed`, os marcadores aparecem (bloco sob
     /// o cursor); sem, só o conteúdo.
     pub fn build(source: &str, block: &Block, revealed: bool) -> Self {
-        let mut text = String::new();
-        let mut runs = Vec::new();
-        let mut map = Vec::new();
-        for segment in &block.segments {
-            let start = text.len();
-            if revealed || segment.role == Role::Content {
-                text.push_str(&source[segment.range.clone()]);
-                runs.push(DisplayRun {
-                    range: start..text.len(),
-                    role: segment.role,
-                    style: segment.style,
-                });
+        Self::assemble(
+            source,
+            block.range.clone(),
+            block.range.end,
+            &block.segments,
+            &block.images,
+            revealed,
+        )
+    }
+
+    /// Como [`DisplayText::build`], para uma unidade. A quebra de linha final
+    /// nunca aparece.
+    pub fn for_unit(source: &str, unit: &Unit, revealed: bool) -> Self {
+        Self::assemble(
+            source,
+            unit.range.clone(),
+            unit.body(source).end,
+            &unit.segments,
+            &unit.images,
+            revealed,
+        )
+    }
+
+    fn assemble(
+        source: &str,
+        source_range: Range<usize>,
+        body_end: usize,
+        segments: &[Segment],
+        images: &[Image],
+        revealed: bool,
+    ) -> Self {
+        let mut builder = DisplayBuilder {
+            source,
+            revealed,
+            display: DisplayText {
+                text: String::new(),
+                runs: Vec::new(),
+                map: Vec::new(),
+                source_range,
+                body_end,
+            },
+        };
+        // Fim da última imagem já substituída por um objeto.
+        let mut done = 0;
+        for segment in segments {
+            let mut start = segment.range.start.max(done);
+            if !revealed {
+                for (ix, image) in images.iter().enumerate() {
+                    if image.range.start >= start && image.range.start < segment.range.end {
+                        builder.emit(start..image.range.start, segment);
+                        builder.object(image.range.clone(), segment, ix);
+                        start = image.range.end;
+                        done = image.range.end;
+                    }
+                }
             }
-            map.push((segment.range.clone(), start..text.len()));
+            builder.emit(start..segment.range.end, segment);
         }
-        Self {
-            text,
-            runs,
-            map,
-            source_range: block.range.clone(),
-        }
+        builder.display
+    }
+
+    /// O trecho da origem que este texto representa.
+    pub fn source_range(&self) -> Range<usize> {
+        self.source_range.clone()
     }
 
     /// Posição no texto exibido de uma posição da origem. Posições dentro de um
     /// marcador escondido caem na borda onde o marcador estaria.
     pub fn to_display(&self, source_offset: usize) -> usize {
         let offset = source_offset.clamp(self.source_range.start, self.source_range.end);
-        for (source, display) in &self.map {
-            if offset < source.end || (offset == source.end && offset == self.source_range.end) {
-                let within = offset.saturating_sub(source.start);
-                return display.start + within.min(display.len());
+        for mapping in &self.map {
+            if offset < mapping.source.end {
+                if mapping.kind == MappingKind::Object {
+                    return if offset <= mapping.source.start {
+                        mapping.display.start
+                    } else {
+                        mapping.display.end
+                    };
+                }
+                let within = offset.saturating_sub(mapping.source.start);
+                return mapping.display.start + within.min(mapping.display.len());
             }
         }
         self.text.len()
@@ -441,16 +1070,33 @@ impl DisplayText {
     /// Posição na origem de uma posição do texto exibido. Numa borda com um
     /// marcador escondido, fica do lado do conteúdo.
     pub fn to_source(&self, display_offset: usize) -> usize {
+        // Sem nada visível, o cursor vai para depois dos marcadores.
+        if self.text.is_empty() {
+            return self.body_end;
+        }
         let offset = display_offset.min(self.text.len());
         let mut fallback = self.source_range.start;
-        for (source, display) in &self.map {
-            if display.is_empty() {
+        let mut carriage_return: Option<&Mapping> = None;
+        for mapping in &self.map {
+            if mapping.display.is_empty() {
+                if mapping.kind == MappingKind::CarriageReturn {
+                    carriage_return = Some(mapping);
+                }
                 continue;
             }
-            if offset < display.end {
-                return source.start + (offset - display.start);
+            if offset < mapping.display.end {
+                if let Some(cr) = carriage_return
+                    && offset == mapping.display.start
+                    && cr.source.end == mapping.source.start
+                {
+                    return cr.source.start;
+                }
+                return match mapping.kind {
+                    MappingKind::Object => mapping.source.start,
+                    _ => mapping.source.start + (offset - mapping.display.start),
+                };
             }
-            fallback = source.end;
+            fallback = mapping.source.end;
         }
         fallback
     }
@@ -474,6 +1120,249 @@ mod tests {
             .filter(|segment| segment.role == Role::Content)
             .map(|segment| (source[segment.range].to_owned(), segment.style))
             .collect()
+    }
+
+    /// Documentos variados para as invariantes de cobertura.
+    const DOCUMENTS: &[&str] = &[
+        "",
+        "\n",
+        "\n\n\n",
+        "a",
+        "a\n",
+        "# Título\n\ntexto **forte**\n",
+        "linha um\nlinha dois\n",
+        "- [ ] a fazer\n- [x] feita\n- \n- [ ] \n",
+        "- **negrito** e [[Link]]\n  continua\n    - filho\n\n      parágrafo do filho\n",
+        "1. um\n2) dois\n10. dez\n",
+        "> citação\n> segue\n>\n> - item\n\n> > dentro\n",
+        "```rust\nfn main() {}\n\n```\n",
+        "```\n",
+        "    indentado\n    mais\n\ntexto",
+        "| a | **b** |\n|:--|--:|\n| 1 | `2` |\n\nfim",
+        "---\ntitle: x\n---\n\n# h\n",
+        "Título\n===\n\n---\n***\n- - -\n",
+        "![[nota]]\n\n![img](a/b.png) texto\n",
+        "[ref]: http://x \"t\"\n\n[usa][ref]\n\n<div>\nhtml\n</div>\n",
+        "nota[^1]\n\n[^1]: rodapé\n",
+        "## com cerquilha ##\n#\n##### \n",
+        "a  \nb\\\nc &amp; \\* d\n",
+        "- a\n\n  ```sh\n  ls\n  ```\n",
+        "> ```\n> x\n> ```\n",
+        "á é í ó ú ç ã 中文 👍🏽 e\u{301}\n",
+        "   \n\t\n  texto   \n",
+    ];
+
+    fn crlf(source: &str) -> String {
+        source.replace('\n', "\r\n")
+    }
+
+    /// Posições em que o cursor pode ficar: todo limite de caractere, menos o
+    /// meio de um `\r\n`.
+    fn caret_offsets(source: &str) -> impl Iterator<Item = usize> + '_ {
+        (0..=source.len()).filter(|&offset| {
+            source.is_char_boundary(offset)
+                && !(offset > 0
+                    && source.as_bytes()[offset - 1] == b'\r'
+                    && source.as_bytes().get(offset) == Some(&b'\n'))
+        })
+    }
+
+    fn check_tiling(source: &str) {
+        let units = units(source);
+        assert!(!units.is_empty(), "sem unidades: {source:?}");
+        let mut cursor = 0;
+        for (ix, unit) in units.iter().enumerate() {
+            assert_eq!(unit.range.start, cursor, "buraco antes de {ix} em {source:?}");
+            assert!(
+                unit.range.end > unit.range.start || ix + 1 == units.len(),
+                "unidade vazia no meio de {source:?}"
+            );
+            cursor = unit.range.end;
+            let mut inside = unit.range.start;
+            for segment in &unit.segments {
+                assert_eq!(segment.range.start, inside, "{unit:?} em {source:?}");
+                inside = segment.range.end;
+            }
+            assert_eq!(inside, unit.range.end, "{unit:?} em {source:?}");
+        }
+        assert_eq!(cursor, source.len(), "sobrou texto em {source:?}");
+
+        for offset in caret_offsets(source) {
+            let ix = unit_at(&units, offset);
+            let unit = &units[ix];
+            let body = unit.body(source);
+            assert!(
+                body.start <= offset && offset <= body.end,
+                "{offset} fora de {body:?} em {source:?}"
+            );
+            let shown = DisplayText::for_unit(source, unit, true);
+            assert_eq!(shown.text, source[body.clone()].replace('\r', ""), "{source:?}");
+            let display = shown.to_display(offset);
+            assert!(shown.text.is_char_boundary(display));
+            assert_eq!(shown.to_source(display), offset, "{unit:?} em {source:?}");
+
+            let hidden = DisplayText::for_unit(source, unit, false);
+            let display = hidden.to_display(offset);
+            assert!(hidden.text.is_char_boundary(display), "{source:?}");
+            assert!(!hidden.text.contains('\r'));
+        }
+        for unit in &units {
+            let hidden = DisplayText::for_unit(source, unit, false);
+            for (display, _) in hidden.text.char_indices() {
+                let back = hidden.to_source(display);
+                assert!(unit.range.contains(&back) && source.is_char_boundary(back));
+            }
+        }
+    }
+
+    #[test]
+    fn units_tile_every_document() {
+        for source in DOCUMENTS {
+            check_tiling(source);
+            check_tiling(&crlf(source));
+        }
+    }
+
+    #[test]
+    fn units_tile_random_documents() {
+        const PIECES: &[&str] = &[
+            "a", " ", "  ", "\n", "\n", "\r\n", "#", "-", "- ", "* ", "1. ", "> ", "[", "]", "(",
+            ")", "**", "*", "_", "`", "```", "~~", "|", "---", "[ ] ", "[x]", "!", "[[", "]]", "<",
+            ">", "\\", "ç", "👍", "\t", "=", ":", "^",
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |bound: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % bound as u64) as usize
+        };
+        for _ in 0..4000 {
+            let source: String = (0..next(40)).map(|_| PIECES[next(PIECES.len())]).collect();
+            check_tiling(&source);
+        }
+    }
+
+    fn unit_texts(source: &str) -> Vec<String> {
+        units(source)
+            .iter()
+            .map(|unit| DisplayText::for_unit(source, unit, false).text)
+            .collect()
+    }
+
+    #[test]
+    fn keeps_blank_lines_and_the_final_empty_line() {
+        assert_eq!(unit_texts("a\n\nb\n"), ["a", "", "b", ""]);
+        assert_eq!(units("a\n\nb\n")[1].kind, UnitKind::Blank);
+        assert_eq!(units("")[0].kind, UnitKind::Blank);
+    }
+
+    #[test]
+    fn tight_list_items_keep_inline_styles() {
+        let source = "- **negrito** e [[Nota]]\n";
+        let unit = &units(source)[0];
+        let shown = DisplayText::for_unit(source, unit, false);
+        assert_eq!(shown.text, "negrito e Nota");
+        assert!(shown.runs[0].style.bold);
+        assert!(shown.runs.iter().any(|run| run.style.wikilink));
+    }
+
+    #[test]
+    fn list_and_quote_prefixes_become_unit_metadata() {
+        let source = "- um\n  - [x] dois\n3. três\n> citado\n- \n";
+        let units = units(source);
+        assert_eq!(units[0].marker, Some(ListMarker::Bullet));
+        assert_eq!((units[0].list_depth, units[0].quote_depth), (1, 0));
+        assert_eq!(units[1].list_depth, 2);
+        let state = source.find('x').expect("marcador");
+        assert_eq!(
+            units[1].marker,
+            Some(ListMarker::Task {
+                done: true,
+                state: state..state + 1
+            })
+        );
+        assert_eq!(units[2].marker, Some(ListMarker::Ordered("3.".to_owned())));
+        let quoted = units
+            .iter()
+            .find(|unit| unit.quote_depth == 1)
+            .expect("citação");
+        assert_eq!(DisplayText::for_unit(source, quoted, false).text, "citado");
+        let empty = &units[units.len() - 2];
+        assert_eq!(empty.marker, Some(ListMarker::Bullet), "item recém-aberto");
+    }
+
+    #[test]
+    fn code_unit_hides_fences_and_the_last_newline() {
+        let source = "```rust\nlet a = 1;\n```\n";
+        let unit = &units(source)[0];
+        assert!(matches!(unit.kind, UnitKind::Code { .. }));
+        assert_eq!(DisplayText::for_unit(source, unit, false).text, "let a = 1;");
+        assert_eq!(
+            DisplayText::for_unit(source, unit, true).text,
+            "```rust\nlet a = 1;\n```"
+        );
+    }
+
+    #[test]
+    fn classifies_tables_frontmatter_and_rules() {
+        let source = "---\na: 1\n---\n\n| a |\n|---|\n| 1 |\n\n---\n";
+        let kinds: Vec<_> = units(source).into_iter().map(|unit| unit.kind).collect();
+        assert_eq!(kinds[0], UnitKind::Frontmatter);
+        assert!(kinds.contains(&UnitKind::Table));
+        assert!(kinds.contains(&UnitKind::Rule));
+    }
+
+    #[test]
+    fn reads_table_cells_with_source_offsets() {
+        let source = "> | a | **b** |\n> |:--|--:|\n> | 1 | 2 |\n";
+        let unit = &units(source)[0];
+        assert_eq!(unit.kind, UnitKind::Table);
+        let table = table(source, unit).expect("tabela");
+        assert_eq!(table.aligns, [ColumnAlign::Left, ColumnAlign::Right]);
+        let texts: Vec<Vec<String>> = table
+            .rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|cell| DisplayText::build(source, cell, false).text)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(texts, [["a", "b"], ["1", "2"]]);
+        let bold = &table.rows[0][1];
+        let shown = DisplayText::build(source, bold, false);
+        assert_eq!(shown.to_source(0), source.find('b').expect("b"));
+    }
+
+    #[test]
+    fn reports_links_with_their_targets() {
+        let source = "[site](http://x) [[Nota|apelido]] [[Outra]]\n";
+        let links = &units(source)[0].links;
+        assert_eq!(links.len(), 3);
+        assert_eq!((links[0].target.as_str(), links[0].wiki), ("http://x", false));
+        assert_eq!((links[1].target.as_str(), links[1].wiki), ("Nota", true));
+        assert_eq!(&source[links[2].range.clone()], "[[Outra]]");
+    }
+
+    #[test]
+    fn images_and_embeds_become_one_object_when_hidden() {
+        let source = "antes ![alt](a.png) depois\n\n![[nota]]\n";
+        let units = units(source);
+        let mixed = DisplayText::for_unit(source, &units[0], false);
+        assert_eq!(mixed.text, "antes \u{FFFC} depois");
+        assert_eq!(units[0].images[0].target, "a.png");
+        assert_eq!(units[0].images[0].alt, "alt");
+        assert!(!units[0].images[0].embed);
+        assert!(!units[0].is_media_only(source));
+        let after = source.find(" depois").expect("depois");
+        assert_eq!(mixed.to_source(6 + 3), after);
+        assert_eq!(mixed.to_display(after), 6 + 3);
+
+        let embed = &units[2];
+        assert!(embed.is_media_only(source));
+        assert!(embed.images[0].embed);
+        assert_eq!(embed.images[0].target, "nota");
     }
 
     #[test]

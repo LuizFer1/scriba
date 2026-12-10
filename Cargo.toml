@@ -13,3 +13,12 @@ publish = false
 scriba-core = { path = "crates/scriba-core" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
+jiff = "=0.2.46"
+tempfile = "3"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+notify = "=9.0.0"
+trash = "=5.4.0"
+sys-locale = "=0.3.2"
+async-channel = "=2.5.0"
+unicode-segmentation = "=1.14.0"

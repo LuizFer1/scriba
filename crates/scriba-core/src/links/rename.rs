@@ -1,0 +1,274 @@
+//! Edições que mantêm os links apontando para o mesmo arquivo depois de
+//! renomear ou mover (D38).
+
+use std::collections::HashMap;
+use std::fmt;
+use std::ops::Range;
+
+use crate::vault::VaultPath;
+
+use super::resolve::{Names, is_relative};
+use super::{Link, LinkIndex, LinkKind};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextEdit {
+    pub range: Range<usize>,
+    /// Texto esperado em `range`; protege contra aplicar sobre outra versão.
+    pub original: String,
+    pub replacement: String,
+}
+
+/// Edições de uma nota. `path` é o caminho **depois** da movimentação.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteEdits {
+    pub path: VaultPath,
+    pub edits: Vec<TextEdit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditError {
+    /// Intervalo fora do texto ou no meio de um caractere.
+    OutOfBounds(Range<usize>),
+    Overlap(Range<usize>),
+    /// O texto no intervalo não é o esperado.
+    Mismatch(Range<usize>),
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// Aplica as edições, em qualquer ordem. Ou aplica todas, ou nenhuma.
+pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Result<String, EditError> {
+    let mut ordered: Vec<_> = edits.iter().collect();
+    ordered.sort_by_key(|e| (e.range.start, e.range.end));
+    let mut result = String::with_capacity(content.len());
+    let mut copied = 0;
+    for edit in ordered {
+        let range = edit.range.clone();
+        let Some(current) = content.get(range.clone()) else {
+            return Err(EditError::OutOfBounds(range));
+        };
+        if range.start < copied {
+            return Err(EditError::Overlap(range));
+        }
+        if current != edit.original {
+            return Err(EditError::Mismatch(range));
+        }
+        result.push_str(&content[copied..range.start]);
+        result.push_str(&edit.replacement);
+        copied = range.end;
+    }
+    result.push_str(&content[copied..]);
+    Ok(result)
+}
+
+/// Caminho de `to` visto de dentro da pasta `folder`.
+fn relative(folder: Option<&VaultPath>, to: &str) -> String {
+    let mut from: Vec<&str> = folder.map_or_else(Vec::new, |f| f.as_str().split('/').collect());
+    let mut parts: Vec<&str> = to.split('/').collect();
+    let common = from
+        .iter()
+        .zip(&parts[..parts.len() - 1])
+        .take_while(|(a, b)| a == b)
+        .count();
+    from.drain(..common);
+    parts.drain(..common);
+    let mut result = "../".repeat(from.len());
+    result.push_str(&parts.join("/"));
+    result
+}
+
+fn encode(target: &str, angle_brackets: bool) -> String {
+    let mut encoded = String::with_capacity(target.len());
+    for c in target.chars() {
+        match c {
+            '%' => encoded.push_str("%25"),
+            '#' => encoded.push_str("%23"),
+            '<' => encoded.push_str("%3C"),
+            '>' => encoded.push_str("%3E"),
+            ' ' if !angle_brackets => encoded.push_str("%20"),
+            '(' if !angle_brackets => encoded.push_str("%28"),
+            ')' if !angle_brackets => encoded.push_str("%29"),
+            _ => encoded.push(c),
+        }
+    }
+    encoded
+}
+
+/// Uma ocorrência que precisa apontar para `expected` a partir de `new_source`.
+struct Retarget<'a> {
+    link: &'a Link,
+    source: &'a VaultPath,
+    new_source: &'a VaultPath,
+    before: &'a VaultPath,
+    expected: &'a VaultPath,
+    names: &'a Names,
+}
+
+impl Retarget<'_> {
+    fn resolves(&self, target: &str) -> bool {
+        let found = self.names.resolve(self.new_source, target, self.link.kind);
+        found.as_ref() == Some(self.expected)
+    }
+
+    /// Se `text`, em minúsculas, é o caminho completo do destino antigo.
+    fn is_before_path(&self, text: &str) -> bool {
+        let before = self.before.as_str().to_lowercase();
+        text == before || format!("{text}.md") == before
+    }
+
+    /// Se o link foi escrito a partir da pasta da nota (`../x.md`, ou um link
+    /// Markdown para um arquivo vizinho ou numa subpasta).
+    fn relative_style(&self) -> bool {
+        let old = self.link.target.replace('\\', "/").to_lowercase();
+        if is_relative(&old) {
+            return true;
+        }
+        self.link.kind == LinkKind::Markdown
+            && !old.starts_with('/')
+            && !self.is_before_path(&old)
+            && self.source.parent().is_some_and(|folder| {
+                self.is_before_path(&format!("{}/{old}", folder.as_str().to_lowercase()))
+            })
+    }
+
+    /// Se o link, sem mudar, continua certo. Um link relativo precisa continuar
+    /// valendo como relativo, não só ser achado pelo nome.
+    fn still_valid(&self) -> bool {
+        let target = &self.link.target;
+        self.resolves(target)
+            && (!self.relative_style()
+                || is_relative(target)
+                || self.resolves(&format!("./{target}")))
+    }
+
+    /// Novo destino, no estilo do antigo, sem codificação.
+    fn target(&self) -> String {
+        let link = self.link;
+        let old = link.target.replace('\\', "/");
+        let rooted = old.starts_with('/');
+        let old = old.trim_start_matches('/');
+        let old_lower = old.to_lowercase();
+
+        // A extensão `.md` só aparece se já aparecia.
+        let hide_extension = self.expected.is_note()
+            && !(link.kind == LinkKind::Markdown || old_lower.ends_with(".md"));
+        let full = self.expected.as_str();
+        let full = match full.rfind('.') {
+            Some(dot) if hide_extension => &full[..dot],
+            _ => full,
+        };
+
+        if self.relative_style() {
+            let path = relative(self.new_source.parent().as_ref(), full);
+            return if old.starts_with("./") && !path.starts_with("../") {
+                format!("./{path}")
+            } else {
+                path
+            };
+        }
+
+        let parts: Vec<&str> = full.split('/').collect();
+        let depth = old.split('/').count();
+        let from_root = depth > 1 && self.is_before_path(&old_lower);
+        let shortest = if from_root {
+            parts.len()
+        } else {
+            depth.min(parts.len())
+        };
+        let found = (shortest..=parts.len())
+            .map(|n| parts[parts.len() - n..].join("/"))
+            .find(|candidate| self.resolves(candidate))
+            .unwrap_or_else(|| full.to_owned());
+        if rooted { format!("/{found}") } else { found }
+    }
+
+    fn replacement(&self) -> String {
+        let link = self.link;
+        let target = self.target();
+        if link.kind == LinkKind::Markdown {
+            return encode(&target, link.angle_brackets);
+        }
+        // Link por apelido que deixa de funcionar: o texto exibido continua.
+        let path = self.before.as_str().to_lowercase();
+        let named = link.target.trim_start_matches(['.', '/']).to_lowercase();
+        let by_alias = !path.ends_with(&named) && !path.ends_with(&format!("{named}.md"));
+        if by_alias && link.alias.is_none() && link.fragment.is_none() {
+            let pipe = if link.context.trim_start().starts_with('|') {
+                "\\|"
+            } else {
+                "|"
+            };
+            return format!("{target}{pipe}{}", link.target);
+        }
+        target
+    }
+}
+
+impl LinkIndex {
+    /// Edições para que todo link continue apontando para o mesmo arquivo
+    /// depois de mover `moves` (pares antigo → novo; uma pasta é a lista dos
+    /// seus arquivos). Chame antes de atualizar o índice; não grava nada.
+    ///
+    /// Inclui os links relativos das próprias notas movidas e os links para
+    /// outros arquivos que o novo nome passaria a encobrir.
+    pub fn rename_edits(&self, moves: &[(VaultPath, VaultPath)]) -> Vec<NoteEdits> {
+        let moved: HashMap<&VaultPath, &VaultPath> = moves.iter().map(|(a, b)| (a, b)).collect();
+        let mut names = self.names.clone();
+        for (old, _) in moves {
+            names.remove_file(old);
+            if let Some(data) = self.notes.get(old) {
+                names.remove_aliases(old, &data.aliases);
+            }
+        }
+        for (old, new) in moves {
+            names.add_file(new);
+            if let Some(data) = self.notes.get(old) {
+                names.add_aliases(new, &data.aliases);
+            }
+        }
+
+        let mut result = Vec::new();
+        for (source, data) in &self.notes {
+            let new_source = moved.get(source).copied().unwrap_or(source);
+            let mut edits = Vec::new();
+            for link in data.links.iter().filter(|l| !l.target.is_empty()) {
+                let Some(before) = self.names.resolve(source, &link.target, link.kind) else {
+                    continue;
+                };
+                let expected = moved.get(&before).copied().unwrap_or(&before);
+                let retarget = Retarget {
+                    link,
+                    source,
+                    new_source,
+                    before: &before,
+                    expected,
+                    names: &names,
+                };
+                if retarget.still_valid() {
+                    continue;
+                }
+                let replacement = retarget.replacement();
+                if replacement != link.written {
+                    edits.push(TextEdit {
+                        range: link.target_range.clone(),
+                        original: link.written.clone(),
+                        replacement,
+                    });
+                }
+            }
+            if !edits.is_empty() {
+                result.push(NoteEdits {
+                    path: new_source.clone(),
+                    edits,
+                });
+            }
+        }
+        result
+    }
+}

@@ -1,0 +1,368 @@
+use std::fs;
+
+use tempfile::TempDir;
+
+use super::*;
+
+fn vault() -> (TempDir, Vault) {
+    let dir = TempDir::new().unwrap();
+    let vault = Vault::open(dir.path()).unwrap();
+    (dir, vault)
+}
+
+fn p(path: &str) -> VaultPath {
+    VaultPath::new(path).unwrap()
+}
+
+fn put(dir: &TempDir, path: &str, bytes: &[u8]) {
+    let full = dir.path().join(path);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(full, bytes).unwrap();
+}
+
+fn get(dir: &TempDir, path: &str) -> Vec<u8> {
+    fs::read(dir.path().join(path)).unwrap()
+}
+
+#[test]
+fn rejects_paths_that_escape_the_vault() {
+    for path in [
+        "",
+        "..",
+        "../a.md",
+        "a/../../b.md",
+        "a/..",
+        "/etc/passwd",
+        "a\0b",
+    ] {
+        assert!(VaultPath::new(path).is_err(), "{path:?}");
+    }
+    if cfg!(windows) {
+        for path in [
+            "C:/x.md",
+            "C:x.md",
+            "\\x.md",
+            "..\\x.md",
+            "a.md:stream",
+            ".. /x",
+        ] {
+            assert!(VaultPath::new(path).is_err(), "{path:?}");
+        }
+    }
+}
+
+#[test]
+fn normalizes_paths() {
+    assert_eq!(p("./a//b/./c.md").as_str(), "a/b/c.md");
+    assert_eq!(p("Pasta/Ação.md").name(), "Ação.md");
+    assert_eq!(p("Pasta/Ação.md").stem(), "Ação");
+    assert_eq!(p("Pasta/Ação.md").parent().unwrap().as_str(), "Pasta");
+    assert_eq!(p("a.md").parent(), None);
+    assert!(p("a.MD").is_note());
+    assert!(!p("a.png").is_note());
+}
+
+#[test]
+fn open_requires_an_existing_folder() {
+    let dir = TempDir::new().unwrap();
+    assert!(Vault::open(dir.path().join("missing")).is_err());
+    put(&dir, "file", b"x");
+    assert!(Vault::open(dir.path().join("file")).is_err());
+}
+
+#[test]
+fn lists_tree_without_dot_folders() {
+    let (dir, vault) = vault();
+    put(&dir, "b.md", b"");
+    put(&dir, "A.md", b"");
+    put(&dir, "img/foto.png", b"");
+    put(&dir, "Zeta/nota.md", b"");
+    put(&dir, ".obsidian/app.json", b"{}");
+    put(&dir, ".scriba/time/2026-01.md", b"");
+    put(&dir, ".git/HEAD", b"");
+    put(&dir, ".trash/old.md", b"");
+    fs::create_dir(dir.path().join("vazia")).unwrap();
+
+    let tree = vault.tree().unwrap();
+    let names: Vec<_> = tree.iter().map(|e| e.path.as_str()).collect();
+    // Pastas primeiro, depois arquivos, sem diferenciar maiúsculas.
+    assert_eq!(names, ["img", "vazia", "Zeta", "A.md", "b.md"]);
+    assert_eq!(tree[0].children[0].kind, EntryKind::File);
+    assert_eq!(tree[2].children[0].kind, EntryKind::Note);
+
+    let files: Vec<_> = vault.files().unwrap();
+    let files: Vec<_> = files.iter().map(VaultPath::as_str).collect();
+    assert_eq!(files, ["img/foto.png", "Zeta/nota.md", "A.md", "b.md"]);
+}
+
+#[test]
+fn reads_and_strips_bom() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", "\u{feff}olá\r\n".as_bytes());
+    let note = vault.read(&p("a.md")).unwrap();
+    assert_eq!(note.content, "olá\r\n");
+}
+
+#[test]
+fn refuses_non_utf8_notes() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", &[0x61, 0xff, 0xfe]);
+    assert!(matches!(
+        vault.read(&p("a.md")),
+        Err(VaultError::NotUtf8(_))
+    ));
+}
+
+#[test]
+fn write_keeps_crlf_and_bom() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", "\u{feff}um\r\ndois\r\n".as_bytes());
+    let note = vault.read(&p("a.md")).unwrap();
+    vault
+        .write(&p("a.md"), "um\r\ndois\ntrês\n", &note.stamp)
+        .unwrap();
+    assert_eq!(
+        get(&dir, "a.md"),
+        "\u{feff}um\r\ndois\r\ntrês\r\n".as_bytes()
+    );
+}
+
+#[test]
+fn write_keeps_lf() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"um\ndois\n");
+    let note = vault.read(&p("a.md")).unwrap();
+    vault
+        .write(&p("a.md"), "um\r\ntres\r\n", &note.stamp)
+        .unwrap();
+    assert_eq!(get(&dir, "a.md"), b"um\ntres\n");
+}
+
+#[test]
+fn write_leaves_mixed_line_endings_as_given() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"um\r\ndois\n");
+    let note = vault.read(&p("a.md")).unwrap();
+    vault
+        .write(&p("a.md"), "um\r\ndois\ntres", &note.stamp)
+        .unwrap();
+    assert_eq!(get(&dir, "a.md"), b"um\r\ndois\ntres");
+}
+
+#[test]
+fn unchanged_content_does_not_touch_the_file() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"um\r\n");
+    let file = fs::File::options()
+        .write(true)
+        .open(dir.path().join("a.md"))
+        .unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    file.set_modified(old).unwrap();
+    drop(file);
+
+    let note = vault.read(&p("a.md")).unwrap();
+    // Só a quebra de linha difere, e ela é convertida para o estilo do disco.
+    let stamp = vault.write(&p("a.md"), "um\n", &note.stamp).unwrap();
+    assert_eq!(stamp, note.stamp);
+    let modified = fs::metadata(dir.path().join("a.md"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert_eq!(modified, old);
+}
+
+#[test]
+fn write_detects_external_change() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"base");
+    let note = vault.read(&p("a.md")).unwrap();
+    assert!(!vault.has_changed(&p("a.md"), &note.stamp).unwrap());
+    put(&dir, "a.md", b"disk");
+    assert!(vault.has_changed(&p("a.md"), &note.stamp).unwrap());
+
+    let error = vault.write(&p("a.md"), "local", &note.stamp);
+    assert!(matches!(error, Err(VaultError::Conflict(_))));
+    assert_eq!(get(&dir, "a.md"), b"disk");
+}
+
+#[test]
+fn write_detects_external_deletion() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"base");
+    let note = vault.read(&p("a.md")).unwrap();
+    fs::remove_file(dir.path().join("a.md")).unwrap();
+    assert!(vault.has_changed(&p("a.md"), &note.stamp).unwrap());
+    let error = vault.write(&p("a.md"), "local", &note.stamp);
+    assert!(matches!(error, Err(VaultError::Conflict(_))));
+    assert!(!dir.path().join("a.md").exists());
+}
+
+#[test]
+fn write_returns_a_stamp_usable_for_the_next_write() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"1");
+    let note = vault.read(&p("a.md")).unwrap();
+    let stamp = vault.write(&p("a.md"), "2", &note.stamp).unwrap();
+    vault.write(&p("a.md"), "3", &stamp).unwrap();
+    assert_eq!(get(&dir, "a.md"), b"3");
+    // Nenhum temporário sobra.
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn writes_conflict_copy_next_to_the_note_without_overwriting() {
+    let (dir, vault) = vault();
+    put(&dir, "sub/a.md", b"disk");
+    put(&dir, "sub/a (conflito).md", b"older");
+    let written = vault
+        .write_conflict_copy(&p("sub/a.md"), "a (conflito).md", "local")
+        .unwrap();
+    assert_eq!(written.as_str(), "sub/a (conflito) 2.md");
+    assert_eq!(get(&dir, "sub/a (conflito).md"), b"older");
+    assert_eq!(get(&dir, "sub/a (conflito) 2.md"), b"local");
+    assert!(
+        vault
+            .write_conflict_copy(&p("sub/a.md"), "../x.md", "local")
+            .is_err()
+    );
+}
+
+/// Um nome que já existe no disco pode não valer para uma nota nova, mas a
+/// cópia de conflito não pode falhar por isso.
+#[test]
+fn writes_conflict_copy_of_notes_with_unusual_names() {
+    let (dir, vault) = vault();
+    put(&dir, "C# [1].md", b"disk");
+    let written = vault
+        .write_conflict_copy(&p("C# [1].md"), "C# [1] (conflito).md", "local")
+        .unwrap();
+    assert_eq!(get(&dir, written.as_str()), b"local");
+}
+
+#[test]
+fn creates_notes_and_folders() {
+    let (dir, vault) = vault();
+    vault.create_folder(&p("Pasta/Sub")).unwrap();
+    vault.create_note(&p("Pasta/Sub/Nova.md"), "oi\n").unwrap();
+    assert_eq!(get(&dir, "Pasta/Sub/Nova.md"), b"oi\n");
+    assert!(matches!(
+        vault.create_note(&p("Pasta/Sub/Nova.md"), ""),
+        Err(VaultError::AlreadyExists(_))
+    ));
+    // Como no Obsidian, nomes que só diferem em maiúsculas colidem.
+    assert!(matches!(
+        vault.create_note(&p("Pasta/Sub/NOVA.md"), ""),
+        Err(VaultError::AlreadyExists(_))
+    ));
+    assert!(matches!(
+        vault.create_folder(&p("pasta")),
+        Err(VaultError::AlreadyExists(_))
+    ));
+}
+
+#[test]
+fn refuses_names_that_are_not_portable() {
+    let (_dir, vault) = vault();
+    for name in [
+        "a?.md",
+        "a|b.md",
+        "a#b.md",
+        "a[1].md",
+        "a^.md",
+        "CON.md",
+        "nul",
+        "a./x.md",
+        "x /a.md",
+        ".oculta.md",
+    ] {
+        assert!(
+            matches!(
+                vault.create_note(&p(name), ""),
+                Err(VaultError::InvalidName(_))
+            ),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn moves_notes_and_folders_without_overwriting() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"a");
+    put(&dir, "b.md", b"b");
+    put(&dir, "f/c.md", b"c");
+
+    assert!(matches!(
+        vault.move_to(&p("a.md"), &p("b.md")),
+        Err(VaultError::AlreadyExists(_))
+    ));
+    assert_eq!(get(&dir, "b.md"), b"b");
+
+    vault.move_to(&p("a.md"), &p("g/h/a.md")).unwrap();
+    assert_eq!(get(&dir, "g/h/a.md"), b"a");
+
+    vault.move_to(&p("f"), &p("g/f")).unwrap();
+    assert_eq!(get(&dir, "g/f/c.md"), b"c");
+
+    assert!(vault.move_to(&p("g"), &p("g/f/g")).is_err());
+    assert!(matches!(
+        vault.move_to(&p("nada.md"), &p("x.md")),
+        Err(VaultError::NotFound(_))
+    ));
+}
+
+#[test]
+fn renames_changing_only_the_case() {
+    let (dir, vault) = vault();
+    put(&dir, "nota.md", b"x");
+    vault.move_to(&p("nota.md"), &p("Nota.md")).unwrap();
+    let names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["Nota.md"]);
+}
+
+#[test]
+fn deletes_notes_and_folders() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"a");
+    put(&dir, "f/c.md", b"c");
+    vault.delete(&p("a.md")).unwrap();
+    vault.delete(&p("f")).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert!(matches!(
+        vault.delete(&p("a.md")),
+        Err(VaultError::NotFound(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_symlinks_that_leave_the_vault() {
+    let outside = TempDir::new().unwrap();
+    put(&outside, "secret.md", b"s");
+    let (dir, vault) = vault();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
+    assert!(matches!(
+        vault.read(&p("out/secret.md")),
+        Err(VaultError::OutsideVault(_))
+    ));
+    assert!(vault.create_note(&p("out/new.md"), "").is_err());
+    assert!(vault.tree().unwrap().is_empty());
+}
+
+#[test]
+fn allows_dot_folders_used_by_the_app() {
+    let (dir, vault) = vault();
+    // D16: os logs de tempo ficam em `.scriba/`, dentro do vault.
+    vault
+        .create_note(&p(".scriba/time/2026-12.md"), "x")
+        .unwrap();
+    vault.create_folder(&p(".trash")).unwrap();
+    put(&dir, "a.md", b"a");
+    vault.move_to(&p("a.md"), &p(".trash/a.md")).unwrap();
+    assert_eq!(get(&dir, ".trash/a.md"), b"a");
+    assert!(vault.tree().unwrap().is_empty());
+}
