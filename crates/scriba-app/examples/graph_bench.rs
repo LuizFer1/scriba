@@ -184,6 +184,7 @@ fn main() {
                     let data = index.read(cx).data();
                     let filter = Filter {
                         ghosts: true,
+                        properties: true,
                         ..Filter::default()
                     };
                     let start = Instant::now();

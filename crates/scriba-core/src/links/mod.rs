@@ -72,6 +72,9 @@ pub struct NoteData {
     pub tags: Vec<TagUse>,
     pub frontmatter_tags: Vec<String>,
     pub aliases: Vec<String>,
+    /// Valores das outras chaves do frontmatter; ver
+    /// [`LinkIndex::property_links`].
+    pub properties: Vec<String>,
 }
 
 impl NoteData {
@@ -410,6 +413,19 @@ impl LinkIndex {
             })
             .map(|(path, _)| path.clone())
             .collect()
+    }
+
+    /// Pares (nota, nota citada numa propriedade): um valor do frontmatter que
+    /// leva a uma nota pelas regras do wikilink. Só para o grafo: não são
+    /// links, então não entram nos backlinks nem são reescritos ao renomear.
+    pub fn property_links(&self) -> impl Iterator<Item = (&VaultPath, VaultPath)> {
+        self.notes.iter().flat_map(move |(source, entry)| {
+            entry.data.properties.iter().filter_map(move |value| {
+                let target = self.resolve(source, value, LinkKind::Wiki)?;
+                let note = target != *source && self.notes.contains_key(&target);
+                note.then_some((source, target))
+            })
+        })
     }
 
     pub fn graph(&self) -> Graph {

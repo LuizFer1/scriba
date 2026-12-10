@@ -8,7 +8,7 @@ use gpui_kit::{Context, Window};
 use jiff::civil::Date;
 use scriba_core::tasks::{
     FieldEdit, LineEdit, Task, TaskError, add_dependency, apply_edits, new_id, parse_note,
-    set_description, set_fields, toggle_status,
+    remove_dependency, set_description, set_fields, toggle_status,
 };
 use scriba_core::vault::VaultPath;
 
@@ -173,14 +173,15 @@ fn write_task(
 }
 
 /// Faz a tarefa `from` depender da tarefa `to` (D45): escreve o `id` na nota de
-/// `to`, se ela não tinha, e o `dependsOn` na de `from`.
+/// `to`, se ela não tinha, e o `dependsOn` na de `from`. Devolve as duas como
+/// ficaram, ou `None` se a dependência já existia.
 pub fn link_tasks(
     workspace: &mut Workspace,
     from: &TaskKey,
     to: &TaskKey,
     window: &mut Window,
     cx: &mut Context<Workspace>,
-) -> Result<(), EditError> {
+) -> Result<Option<(TaskKey, TaskKey)>, EditError> {
     let scan = cx.global::<Services>().scan.clone();
     // Um `id` novo só é seguro conhecendo todos os do vault.
     if !scan.read(cx).is_ready() {
@@ -227,6 +228,13 @@ pub fn link_tasks(
         return Err(EditError::Stale);
     };
     let edits = add_dependency(&tasks, from_at, to_at).map_err(EditError::Task)?;
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    // As linhas só são trocadas, não mudam de lugar.
+    let (mut from_new, mut to_new) = (from.clone(), to.clone());
+    (from_new.line, to_new.line) = (tasks[from_at].line, tasks[to_at].line);
+    (from_new.raw, to_new.raw) = (tasks[from_at].raw.clone(), tasks[to_at].raw.clone());
     for path in notes {
         let own: Vec<LineEdit> = edits
             .iter()
@@ -262,8 +270,61 @@ pub fn link_tasks(
         let Some(text) = written else {
             return Err(EditError::Stale);
         };
+        let written = parse_note(Path::new(path.as_str()), &text);
+        for key in [&mut from_new, &mut to_new] {
+            if key.path == path
+                && let Some(task) = written.iter().find(|task| task.line == key.line)
+            {
+                key.raw = task.raw.clone();
+            }
+        }
         scan.update(cx, |scan, cx| scan.put(&path, &text, cx));
     }
+    Ok(Some((from_new, to_new)))
+}
+
+/// Tira de `from` a dependência de `to`. O `id` de `to` fica.
+pub fn unlink_tasks(
+    workspace: &mut Workspace,
+    from: &TaskKey,
+    to: &TaskKey,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<(), EditError> {
+    let mut tasks = Vec::new();
+    let mut found = [None, None];
+    for (slot, key) in [from, to].into_iter().enumerate() {
+        let source = workspace
+            .read_note(&key.path, cx)
+            .map_err(EditError::File)?;
+        let parsed = parse_note(Path::new(key.path.as_str()), &source);
+        let line = key.find(&parsed).ok_or(EditError::Stale)?.line;
+        let at = parsed.iter().position(|task| task.line == line);
+        found[slot] = at.map(|at| tasks.len() + at);
+        tasks.extend(parsed);
+    }
+    let [Some(from_at), Some(to_at)] = found else {
+        return Err(EditError::Stale);
+    };
+    let edits = remove_dependency(&tasks, from_at, to_at).map_err(EditError::Task)?;
+    if edits.is_empty() {
+        return Ok(());
+    }
+    let depends_on: Vec<String> = {
+        let id = &tasks[to_at].fields.id;
+        let all = &tasks[from_at].fields.depends_on;
+        all.iter()
+            .filter(|dependency| Some(*dependency) != id.as_ref())
+            .cloned()
+            .collect()
+    };
+    let current = TaskKey {
+        path: from.path.clone(),
+        line: tasks[from_at].line,
+        raw: tasks[from_at].raw.clone(),
+    };
+    let change = TaskChange::Fields(vec![FieldEdit::DependsOn(depends_on)]);
+    edit_task(workspace, &current, &change, window, cx)?;
     Ok(())
 }
 

@@ -748,3 +748,57 @@ fn incremental_updates_equal_a_rebuild() {
         }
     }
 }
+
+#[test]
+fn reads_the_values_of_the_other_properties() {
+    let data = extract(
+        "---\ntags: [x]\nProjetos: [Connectsys, \"Portal, novo\"]\nTasks:\n  - 3767\n  - '4012'\n\
+         cliente: Rua X, 10 # nota\nrel: \"[[Outra]]\"\nsolto: [[Outra]]\nobj:\n  dentro: não\n\
+         texto: |\n  Connectsys\naberta: [a\nalias: Apelido\n---\n",
+    );
+    assert_eq!(
+        data.properties,
+        [
+            "Connectsys",
+            "Portal, novo",
+            "3767",
+            "4012",
+            "Rua X, 10",
+            "a",
+        ]
+    );
+    // A lista sem fechar não engole as chaves seguintes.
+    assert_eq!(data.aliases, ["Apelido"]);
+    assert_eq!(data.frontmatter_tags, ["x"]);
+}
+
+#[test]
+fn property_values_link_notes_only_in_the_graph() {
+    let path = |p: &str| VaultPath::new(p).unwrap();
+    let mut index = LinkIndex::default();
+    index.update_note(
+        &path("dia.md"),
+        "---\nProjetos: [connectsys, Nada, dia, foto.png]\nTasks: [3767]\n---\n",
+    );
+    index.update_note(&path("Projetos/Connectsys.md"), "");
+    index.update_note(&path("Tasks/3767.md"), "");
+    index.add_file(&path("foto.png"));
+
+    let links: Vec<(String, String)> = index
+        .property_links()
+        .map(|(from, to)| (from.to_string(), to.to_string()))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            ("dia.md".to_owned(), "Projetos/Connectsys.md".to_owned()),
+            ("dia.md".to_owned(), "Tasks/3767.md".to_owned()),
+        ]
+    );
+    // Não são links: nada de backlinks, inexistentes ou edições ao renomear.
+    assert!(index.backlinks(&path("Tasks/3767.md")).is_empty());
+    assert!(index.unresolved().is_empty());
+    assert!(index.graph().edges.is_empty());
+    let moves = [(path("Tasks/3767.md"), path("Tasks/9999.md"))];
+    assert!(index.rename_edits(&moves).is_empty());
+}

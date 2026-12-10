@@ -12,7 +12,9 @@ mod recurrence;
 mod syntax;
 mod write;
 
-pub use graph::{Dangling, DuplicateId, Edge, EdgeKind, Graph, add_dependency, build_graph};
+pub use graph::{
+    Dangling, DuplicateId, Edge, EdgeKind, Graph, add_dependency, build_graph, remove_dependency,
+};
 pub use model::{
     FieldKey, Fields, Format, LineEdit, OnCompletion, Priority, Status, Task, TaskError,
     apply_edits,

@@ -350,5 +350,6 @@ pub fn extract(content: &str) -> NoteData {
         tags: tags(content, body, &merged(excluded)),
         frontmatter_tags: properties.tags,
         aliases: properties.aliases,
+        properties: properties.values,
     }
 }

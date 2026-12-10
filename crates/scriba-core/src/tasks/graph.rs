@@ -251,6 +251,29 @@ pub fn add_dependency(tasks: &[Task], from: usize, to: usize) -> Result<Vec<Line
     Ok(edits)
 }
 
+/// Edições que fazem `tasks[from]` deixar de depender de `tasks[to]`. O `id` de
+/// `to` fica: outras linhas e outros programas podem citá-lo. Vazio se não há o
+/// que tirar.
+pub fn remove_dependency(
+    tasks: &[Task],
+    from: usize,
+    to: usize,
+) -> Result<Vec<LineEdit>, TaskError> {
+    let (Some(source), Some(target)) = (tasks.get(from), tasks.get(to)) else {
+        return Err(TaskError::UnknownTask);
+    };
+    let Some(id) = &target.fields.id else {
+        return Ok(Vec::new());
+    };
+    let mut depends_on = source.fields.depends_on.clone();
+    depends_on.retain(|dependency| dependency != id);
+    if depends_on.len() == source.fields.depends_on.len() {
+        return Ok(Vec::new());
+    }
+    let line = set_fields(&source.raw, &[FieldEdit::DependsOn(depends_on)])?;
+    Ok(vec![LineEdit::new(source, vec![line])])
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;
@@ -360,6 +383,30 @@ mod tests {
         let edits = add_dependency(&tasks, 0, 1).expect("pode depender");
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].new, ["- [ ] a [dependsOn:: k,z9]"]);
+    }
+
+    #[test]
+    fn remove_dependency_takes_one_id_and_leaves_the_rest() {
+        let source = "- [ ] a [dependsOn:: b1,c1] [due:: 2026-01-02]\n\
+                      - [ ] b [id:: b1]\n- [ ] c [id:: c1]\n- [ ] d\n";
+        let tasks = parse(source);
+        let remove = |tasks: &[Task], from, to| {
+            let edits = remove_dependency(tasks, from, to).unwrap();
+            apply_edits(source, &edits).unwrap()
+        };
+        let text = remove(&tasks, 0, 1);
+        assert_eq!(text, source.replace("b1,c1", "c1"));
+        // Sem dependência (ou sem `id` no destino) não há o que editar.
+        assert!(remove_dependency(&tasks, 1, 2).unwrap().is_empty());
+        assert!(remove_dependency(&tasks, 0, 3).unwrap().is_empty());
+        assert_eq!(remove_dependency(&tasks, 0, 9), Err(TaskError::UnknownTask));
+
+        // A última dependência leva o campo junto; o `id` do destino fica.
+        let tasks = parse(&text);
+        let edits = remove_dependency(&tasks, 0, 2).unwrap();
+        let after = apply_edits(&text, &edits).unwrap();
+        assert!(after.starts_with("- [ ] a [due:: 2026-01-02]\n"), "{after}");
+        assert!(after.contains("[id:: c1]"));
     }
 
     #[test]

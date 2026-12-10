@@ -209,6 +209,16 @@ impl Layout {
         self.alpha < ALPHA_MIN
     }
 
+    /// Quanto o layout ainda está quente, de 0 a 1.
+    pub fn alpha(&self) -> f32 {
+        self.alpha
+    }
+
+    /// Impõe o calor; 0 para tudo onde está.
+    pub fn set_alpha(&mut self, alpha: f32) {
+        self.alpha = alpha.clamp(0., 1.);
+    }
+
     pub fn is_pinned(&self, node: usize) -> bool {
         self.pinned.get(node).copied().unwrap_or(false)
     }

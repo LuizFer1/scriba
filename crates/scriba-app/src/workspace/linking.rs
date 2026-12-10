@@ -199,6 +199,26 @@ pub(crate) fn install_resolvers(
     });
 }
 
+/// Onde um link para `file`, escrito em `source`, criaria a nota. `None` para
+/// um anexo ou um nome que não pode ser de arquivo.
+fn missing_path(source: &VaultPath, file: &str, wiki: bool) -> Option<VaultPath> {
+    let extension = file.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    if extension
+        .as_deref()
+        .is_some_and(|e| ATTACHMENTS.contains(&e))
+    {
+        return None;
+    }
+    // Um link Markdown é relativo à nota; um wikilink, à raiz.
+    let folder = source.parent().filter(|_| !wiki);
+    let name = if file.to_lowercase().ends_with(".md") {
+        file.to_owned()
+    } else {
+        format!("{file}.md")
+    };
+    VaultPath::child(folder.as_ref(), name.trim_start_matches('/')).ok()
+}
+
 /// Os pares antigo → novo ao mover `old` (arquivo ou pasta) para `new`.
 fn moves(files: &[VaultPath], old: &VaultPath, new: &VaultPath) -> Vec<(VaultPath, VaultPath)> {
     files
@@ -412,21 +432,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let extension = file.rsplit_once('.').map(|(_, e)| e.to_lowercase());
-        let attachment = extension
-            .as_deref()
-            .is_some_and(|e| ATTACHMENTS.contains(&e));
-        // Um link Markdown é relativo à nota; um wikilink, à raiz.
-        let folder = source.parent().filter(|_| !wiki);
-        let name = if file.to_lowercase().ends_with(".md") {
-            file.to_owned()
-        } else {
-            format!("{file}.md")
-        };
-        let path = (!attachment)
-            .then(|| VaultPath::child(folder.as_ref(), name.trim_start_matches('/')).ok())
-            .flatten();
-        let Some(path) = path else {
+        let Some(path) = missing_path(source, file, wiki) else {
             let message = tf("link.missing_file", &[("name", file)]);
             self.toast_error(message, window, cx);
             return;
@@ -459,6 +465,26 @@ impl Workspace {
                     true
                 })
         });
+    }
+
+    /// Cria, sem perguntar, a nota que falta para um link de `source` para
+    /// `file`, e a abre: o clique num nó inexistente do grafo.
+    pub(crate) fn create_missing(
+        &mut self,
+        source: &VaultPath,
+        file: &str,
+        wiki: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = missing_path(source, file, wiki) else {
+            let message = tf("link.missing_file", &[("name", file)]);
+            self.toast_error(message, window, cx);
+            return;
+        };
+        if self.create_with(&path, "", window, cx) {
+            self.open_note(&path, false, window, cx);
+        }
     }
 
     /// Cria a nota (e as pastas que faltarem) com `content`.
