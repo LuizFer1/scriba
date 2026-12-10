@@ -20,7 +20,7 @@ use scriba_core::update::{Checked, Error, Fetch, Platform, PublicKey, Updater, V
 
 use crate::app::{self, AppState};
 use crate::i18n::{t, tf};
-use crate::settings::{CONFIG_DIR_VAR, config_dir};
+use crate::settings::local_dir;
 
 /// D26: ao abrir e a cada 6 horas.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
@@ -55,21 +55,7 @@ fn key() -> Option<PublicKey> {
 /// Onde ficam os downloads e o estado da atualização: fora da instalação e, no
 /// Windows, fora do perfil que é sincronizado.
 fn state_dir() -> PathBuf {
-    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if var(CONFIG_DIR_VAR).is_none() {
-        let cache = if cfg!(windows) {
-            var("LOCALAPPDATA").map(PathBuf::from)
-        } else {
-            var("XDG_CACHE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        };
-        if let Some(cache) = cache {
-            let name = if cfg!(windows) { "Scriba" } else { "scriba" };
-            return cache.join(name).join("update");
-        }
-    }
-    config_dir().join("update")
+    local_dir().join("update")
 }
 
 /// A rede de verdade.

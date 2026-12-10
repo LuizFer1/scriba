@@ -75,6 +75,9 @@ pub struct Workspace {
     right_view: Option<&'static str>,
     /// Vistas registradas já construídas nesta janela.
     views: HashMap<&'static str, AnyView>,
+    /// O foco que cada vista tomou ao ser construída, devolvido quando a sua
+    /// aba volta a ser a ativa.
+    view_focus: HashMap<&'static str, FocusHandle>,
     watch: Option<watcher::Handle>,
     bounds_task: Option<Task<()>>,
     /// Vira a data dos prazos vencidos à meia-noite.
@@ -159,6 +162,7 @@ impl Workspace {
             left_view: "files",
             right_view: None,
             views: HashMap::new(),
+            view_focus: HashMap::new(),
             watch: None,
             bounds_task: None,
             _midnight: cx.spawn(async move |this, cx| {
@@ -576,7 +580,13 @@ impl Workspace {
             index: self.index.clone(),
             store: self.store.clone(),
         };
+        let before = window.focused(cx);
         let view = (spec.build)(&context, window, cx);
+        if let Some(focus) = window.focused(cx)
+            && before.as_ref() != Some(&focus)
+        {
+            self.view_focus.insert(spec.id, focus);
+        }
         self.views.insert(spec.id, view.clone());
         Some(view)
     }

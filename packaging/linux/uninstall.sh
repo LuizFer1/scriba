@@ -13,5 +13,6 @@ rm -f "$prefix/bin/scriba" "$prefix/bin/scriba.new" "$prefix/bin/scriba.old" \
     "$prefix/bin/scriba.failed" "$prefix/share/applications/scriba.desktop"
 rm -f "$prefix"/share/icons/hicolor/*/apps/scriba.png \
     "$prefix"/share/icons/hicolor/scalable/apps/scriba.svg
-rm -rf "${XDG_CACHE_HOME:-"$HOME/.cache"}/scriba/update" "$prefix/share/scriba"
+cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/scriba
+rm -rf "$cache/update" "$cache/index" "$prefix/share/scriba"
 echo "Scriba removido de $prefix."

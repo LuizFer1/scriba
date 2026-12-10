@@ -173,16 +173,14 @@ fn hit(path: &VaultPath, doc: &Doc, rank: MatchRank, terms: &[String]) -> Search
     }
 }
 
-/// Índice de busca de um vault. Não faz E/S: quem lê entrega o conteúdo.
-#[derive(Clone, Debug, Default)]
-pub struct SearchIndex {
-    docs: BTreeMap<VaultPath, Doc>,
-}
+/// O que a busca guarda de uma nota, montado sem tocar no índice.
+#[derive(Debug)]
+pub struct Prepared(Doc);
 
-impl SearchIndex {
-    /// Indexa uma nota nova ou alterada.
-    pub fn update(&mut self, path: &VaultPath, content: &str) {
-        let folded = fold(content);
+impl Prepared {
+    /// `tags` são as de [`crate::links::NoteData::all_tags`].
+    pub fn new(path: &VaultPath, content: String, tags: &[String]) -> Self {
+        let folded = fold(&content);
         let headings = headings(&folded);
         let mut wanted = headings.iter().peekable();
         let mut heading_text = String::new();
@@ -193,12 +191,8 @@ impl SearchIndex {
             }
         }
         let mut doc = Doc {
-            content: content.to_owned(),
-            tags: extract(content)
-                .all_tags()
-                .iter()
-                .map(|t| fold(t))
-                .collect(),
+            tags: tags.iter().map(|t| fold(t)).collect(),
+            content,
             folded,
             title: String::new(),
             path: String::new(),
@@ -206,7 +200,26 @@ impl SearchIndex {
             heading_text,
         };
         set_names(&mut doc, path);
-        self.docs.insert(path.clone(), doc);
+        Self(doc)
+    }
+}
+
+/// Índice de busca de um vault. Não faz E/S: quem lê entrega o conteúdo.
+#[derive(Clone, Debug, Default)]
+pub struct SearchIndex {
+    docs: BTreeMap<VaultPath, Doc>,
+}
+
+impl SearchIndex {
+    /// Indexa uma nota nova ou alterada.
+    pub fn update(&mut self, path: &VaultPath, content: &str) {
+        let tags = extract(content).all_tags();
+        self.insert(path, Prepared::new(path, content.to_owned(), &tags));
+    }
+
+    /// Guarda uma nota preparada, talvez noutra thread.
+    pub fn insert(&mut self, path: &VaultPath, prepared: Prepared) {
+        self.docs.insert(path.clone(), prepared.0);
     }
 
     pub fn remove(&mut self, path: &VaultPath) {

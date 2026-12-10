@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
-use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir};
+use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir, local_dir};
 use crate::single_instance::{self, Claim, Request};
 use crate::workspace::Workspace;
 use crate::{commands, i18n, settings_page, theme, update, workspace};
@@ -30,6 +30,18 @@ pub fn settings(cx: &App) -> &Settings {
 /// (arquivos, registro, bandeja) deve ser tocado.
 pub fn persists(cx: &App) -> bool {
     cx.global::<AppState>().dir.is_some()
+}
+
+/// Onde guardar o cache do índice; `None` não guarda (testes).
+pub fn index_cache_dir(cx: &App) -> Option<PathBuf> {
+    let dir = cx.try_global::<AppState>()?.dir.as_ref()?;
+    // Só o aplicativo de verdade usa a pasta de cache do usuário.
+    let base = if *dir == config_dir() {
+        local_dir()
+    } else {
+        dir.clone()
+    };
+    Some(base.join("index"))
 }
 
 /// Altera as configurações, grava e aplica o que mudou na aparência.

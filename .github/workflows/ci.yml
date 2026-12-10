@@ -26,7 +26,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Dependências do Linux
         if: runner.os == 'Linux'
@@ -38,11 +38,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # Os três passos rodam mesmo que um anterior falhe: uma formatação fora do
+      # lugar não pode esconder um erro de compilação de outro sistema.
       - name: Formatação
         run: cargo fmt --check
 
       - name: Clippy
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Testes
+        if: ${{ !cancelled() }}
         run: cargo test --workspace

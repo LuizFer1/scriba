@@ -7,7 +7,8 @@
 //! ```
 //!
 //! Cenas: `tasks`, `report`, `timers`, `calendar`, `week`, `event`,
-//! `alarm-dialog`, `unfinished`, `background`, `autostart`. As duas pastas são
+//! `alarm-dialog`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
+//! `graph-tasks`, `background`, `autostart`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -90,6 +91,107 @@ fn demo_vault(root: &Path) -> std::io::Result<()> {
         append_session(root, &session).map_err(std::io::Error::other)?;
     }
     Ok(())
+}
+
+/// Notas ligadas entre si e tarefas com dependências, para o grafo.
+fn demo_graph(root: &Path) -> std::io::Result<()> {
+    if root.join("Índice.md").exists() {
+        return Ok(());
+    }
+    let topics = [
+        (
+            "Estudos",
+            "Rust",
+            ["Posse", "Empréstimos", "Traços", "Async", "Macros"],
+        ),
+        (
+            "Estudos",
+            "Redes",
+            ["TCP", "DNS", "HTTP", "TLS", "Roteamento"],
+        ),
+        (
+            "Projetos",
+            "Casa nova",
+            ["Planta", "Orçamento", "Fornecedores", "Pintura", "Mudança"],
+        ),
+        (
+            "Projetos",
+            "Scriba",
+            ["Editor", "Grafo", "Calendário", "Tarefas", "Sincronia"],
+        ),
+        (
+            "Pessoal",
+            "Viagem",
+            ["Roteiro", "Passagens", "Hotel", "Mala", "Seguro"],
+        ),
+    ];
+    let mut index = String::from(
+        "# Índice
+
+",
+    );
+    for (t, (folder, hub, leaves)) in topics.iter().enumerate() {
+        std::fs::create_dir_all(root.join(folder))?;
+        index.push_str(&format!(
+            "- [[{hub}]]
+"
+        ));
+        let mut body = format!(
+            "# {hub}
+
+#mapa
+
+"
+        );
+        for (i, leaf) in leaves.iter().enumerate() {
+            body.push_str(&format!(
+                "- [[{leaf}]]
+"
+            ));
+            let next = leaves[(i + 1) % leaves.len()];
+            let mut note = format!(
+                "# {leaf}
+
+"
+            );
+            if i % 2 == 0 {
+                note.push_str(&format!(
+                    "Ver [[{next}]].
+"
+                ));
+            }
+            if i == 3 {
+                // Ponte para outro assunto, e uma nota que não existe.
+                note.push_str(&format!(
+                    "[[{}]] e [[Ideias soltas]]
+",
+                    topics[(t + 1) % topics.len()].1
+                ));
+            }
+            std::fs::write(root.join(folder).join(format!("{leaf}.md")), note)?;
+        }
+        std::fs::write(root.join(folder).join(format!("{hub}.md")), body)?;
+    }
+    std::fs::write(root.join("Índice.md"), index)?;
+    std::fs::write(
+        root.join("Rascunho.md"),
+        "sem ligações
+",
+    )?;
+    std::fs::write(
+        root.join("Projetos").join("Lançamento.md"),
+        concat!(
+            "# Lançamento\n\n",
+            "- [ ] Publicar [dependsOn:: rev, site]\n",
+            "- [ ] Revisar texto [id:: rev] [dependsOn:: draft]\n",
+            "- [x] Escrever rascunho [id:: draft]\n",
+            "- [ ] Site [id:: site]\n",
+            "  - [ ] Página inicial\n",
+            "  - [ ] Página de preços\n",
+            "- [ ] Ovo [id:: ovo] [dependsOn:: galinha]\n",
+            "- [ ] Galinha [id:: galinha] [dependsOn:: ovo]\n",
+        ),
+    )
 }
 
 /// Eventos em volta de hoje, com sobreposição, dia inteiro e repetição.
@@ -246,6 +348,39 @@ async fn play(
                 }
             });
         }
+        "graph" => open(views::GRAPH_VIEW, cx),
+        "graph-zoom" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 1500).await;
+            press(window, "+ + +", cx);
+        }
+        "graph-local" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Projetos/Casa nova.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+            pause(cx, 600).await;
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            press(window, "l", cx);
+        }
+        "graph-tasks" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            press(window, "t", cx);
+        }
+        "properties" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Ata.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
         "alarm-dialog" => {
             let _ = window.update(cx, |_, window, cx| {
                 new_alarm_dialog("Regar as plantas".into(), None, window, cx);
@@ -313,6 +448,16 @@ fn main() {
         .and_then(|()| match scene.as_str() {
             "timers" => due_alarm(&vault),
             "unfinished" => left_running(&vault),
+            graph if graph.starts_with("graph") => demo_graph(&vault),
+            "properties" => std::fs::write(
+                vault.join("Ata.md"),
+                concat!(
+                    "---\ntitle: Ata da reunião\ndate: 2026-12-10\n",
+                    "tags: [trabalho, planejamento/trimestre]\n",
+                    "attendees:\n  - Ana\n  - Bruno\nstatus: rascunho\n---\n\n",
+                    "# Ata\n\n- [ ] Enviar o resumo\n- Próxima reunião na [[Casa]]\n",
+                ),
+            ),
             _ => Ok(()),
         });
     if let Err(error) = prepared {

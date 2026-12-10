@@ -105,8 +105,25 @@ impl Raster {
         let shrink = stretch.recip();
         let half = width / 2.;
         let reach = (half + 0.5) * stretch;
-        let first = (from.0 - 0.5).floor().max(0.) as usize;
-        let last = (to.0 + 0.5).ceil().min(major_limit as f32);
+        // Só o trecho que passa dentro do bitmap: numa rede densa e ampliada a
+        // maior parte das arestas longas passa por fora.
+        let (mut low_end, mut high_end) = (from.0, to.0);
+        let (below, above) = (-reach, minor_limit as f32 + reach);
+        if slope.abs() < 1e-6 {
+            if from.1 < below || from.1 > above {
+                return;
+            }
+        } else {
+            let at = |minor: f32| from.0 + (minor - from.1) / slope;
+            let (a, b) = (at(below), at(above));
+            low_end = low_end.max(a.min(b));
+            high_end = high_end.min(a.max(b));
+            if low_end > high_end {
+                return;
+            }
+        }
+        let first = (low_end - 0.5).floor().max(0.) as usize;
+        let last = (high_end + 0.5).ceil().min(major_limit as f32);
         let mut major = first;
         while (major as f32) < last {
             let center = major as f32 + 0.5;
@@ -127,7 +144,11 @@ impl Raster {
                         coverage = 0.;
                     }
                 }
-                let (x, y) = if steep { (minor, major) } else { (major, minor) };
+                let (x, y) = if steep {
+                    (minor, major)
+                } else {
+                    (major, minor)
+                };
                 self.blend(x, y, color, coverage);
                 minor += 1;
             }
@@ -155,8 +176,7 @@ impl Raster {
         while (y as f32) < bottom {
             let mut x = left;
             while (x as f32) < right {
-                let distance =
-                    (x as f32 + 0.5 - center.0).hypot(y as f32 + 0.5 - center.1);
+                let distance = (x as f32 + 0.5 - center.0).hypot(y as f32 + 0.5 - center.1);
                 let inside = (radius + 0.5 - distance).clamp(0., 1.);
                 self.blend(x, y, fill, inside);
                 if let Some((color, _)) = ring {
@@ -207,12 +227,38 @@ mod tests {
 
     #[test]
     fn discs_have_a_fill_and_a_ring() {
-        let green = Color { r: 0, g: 255, ..RED };
+        let green = Color {
+            r: 0,
+            g: 255,
+            ..RED
+        };
         let mut raster = Raster::new(20, 20);
         raster.disc((10., 10.), 4., RED, Some((green, 2.)));
         assert_eq!(raster.pixel(10, 10), [0, 0, 255, 255]);
         assert_eq!(raster.pixel(15, 10)[1], 255);
         assert_eq!(raster.pixel(19, 19), [0; 4]);
+    }
+
+    #[test]
+    fn a_line_from_far_outside_draws_the_same_part_inside() {
+        // O mesmo traço num bitmap grande e num recorte dele.
+        for (a, b) in [
+            ((-80., -23.), (90., 61.)),
+            ((13., -200.), (21., 200.)),
+            ((-60., 37.), (70., 2.)),
+        ] {
+            let mut whole = Raster::new(40, 40);
+            whole.line(a, b, 1.5, RED, Some((6., 3.)));
+            let mut part = Raster::new(10, 10);
+            let moved = |p: (f32, f32)| (p.0 - 12., p.1 - 18.);
+            part.line(moved(a), moved(b), 1.5, RED, Some((6., 3.)));
+            for y in 0..10 {
+                for x in 0..10 {
+                    let (inside, full) = (part.pixel(x, y)[3], whole.pixel(x + 12, y + 18)[3]);
+                    assert!(inside.abs_diff(full) <= 2, "{a:?}{b:?} em {x},{y}");
+                }
+            }
+        }
     }
 
     #[test]

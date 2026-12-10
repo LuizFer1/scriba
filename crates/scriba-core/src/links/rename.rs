@@ -1,14 +1,15 @@
 //! Edições que mantêm os links apontando para o mesmo arquivo depois de
 //! renomear ou mover (D38).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::ops::Range;
 
 use crate::vault::VaultPath;
 
 use super::resolve::{Names, is_relative};
-use super::{Link, LinkIndex, LinkKind};
+use super::reverse::Sources;
+use super::{Entry, Link, LinkIndex, LinkKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextEdit {
@@ -210,6 +211,28 @@ impl Retarget<'_> {
     }
 }
 
+/// As tabelas de nomes como ficarão depois de `moves`.
+pub(super) fn names_after(
+    current: &Names,
+    notes: &BTreeMap<VaultPath, Entry>,
+    moves: &[(VaultPath, VaultPath)],
+) -> Names {
+    let mut names = current.clone();
+    for (old, _) in moves {
+        names.remove_file(old);
+        if let Some(entry) = notes.get(old) {
+            names.remove_aliases(old, &entry.data.aliases);
+        }
+    }
+    for (old, new) in moves {
+        names.add_file(new);
+        if let Some(entry) = notes.get(old) {
+            names.add_aliases(new, &entry.data.aliases);
+        }
+    }
+    names
+}
+
 impl LinkIndex {
     /// Edições para que todo link continue apontando para o mesmo arquivo
     /// depois de mover `moves` (pares antigo → novo; uma pasta é a lista dos
@@ -219,56 +242,68 @@ impl LinkIndex {
     /// outros arquivos que o novo nome passaria a encobrir.
     pub fn rename_edits(&self, moves: &[(VaultPath, VaultPath)]) -> Vec<NoteEdits> {
         let moved: HashMap<&VaultPath, &VaultPath> = moves.iter().map(|(a, b)| (a, b)).collect();
-        let mut names = self.names.clone();
-        for (old, _) in moves {
-            names.remove_file(old);
-            if let Some(data) = self.notes.get(old) {
-                names.remove_aliases(old, &data.aliases);
-            }
-        }
+        let names = names_after(&self.names, &self.notes, moves);
+
+        // Só podem mudar: quem aponta para um arquivo movido, quem escreve um
+        // dos nomes novos ou um apelido de nota movida, e as próprias movidas.
+        let mut candidates = Sources::new();
         for (old, new) in moves {
-            names.add_file(new);
-            if let Some(data) = self.notes.get(old) {
-                names.add_aliases(new, &data.aliases);
+            candidates.insert(old.clone());
+            candidates.extend(self.reverse.sources(old).cloned());
+            self.reverse
+                .file_changed(&new.name().to_lowercase(), &mut candidates);
+            if let Some(entry) = self.notes.get(old) {
+                for alias in &entry.data.aliases {
+                    self.reverse
+                        .alias_changed(&alias.to_lowercase(), &mut candidates);
+                }
             }
         }
 
-        let mut result = Vec::new();
-        for (source, data) in &self.notes {
-            let new_source = moved.get(source).copied().unwrap_or(source);
-            let mut edits = Vec::new();
-            for link in data.links.iter().filter(|l| !l.target.is_empty()) {
-                let Some(before) = self.names.resolve(source, &link.target, link.kind) else {
-                    continue;
-                };
-                let expected = moved.get(&before).copied().unwrap_or(&before);
-                let retarget = Retarget {
-                    link,
-                    source,
-                    new_source,
-                    before: &before,
-                    expected,
-                    names: &names,
-                };
-                if retarget.still_valid() {
-                    continue;
-                }
-                let replacement = retarget.replacement();
-                if replacement != link.written {
-                    edits.push(TextEdit {
-                        range: link.target_range.clone(),
-                        original: link.written.clone(),
-                        replacement,
-                    });
-                }
-            }
-            if !edits.is_empty() {
-                result.push(NoteEdits {
-                    path: new_source.clone(),
-                    edits,
-                });
-            }
-        }
-        result
+        candidates
+            .iter()
+            .filter_map(|source| self.notes.get_key_value(source))
+            .filter_map(|(source, entry)| edits_for(source, entry, &moved, &names))
+            .collect()
     }
+}
+
+/// As edições de uma nota, se algum dos seus links precisar mudar.
+pub(super) fn edits_for(
+    source: &VaultPath,
+    entry: &Entry,
+    moved: &HashMap<&VaultPath, &VaultPath>,
+    names: &Names,
+) -> Option<NoteEdits> {
+    let new_source = moved.get(source).copied().unwrap_or(source);
+    let mut edits = Vec::new();
+    for (link, before) in entry.links() {
+        let Some(before) = before.filter(|_| !link.target.is_empty()) else {
+            continue;
+        };
+        let expected = moved.get(before).copied().unwrap_or(before);
+        let retarget = Retarget {
+            link,
+            source,
+            new_source,
+            before,
+            expected,
+            names,
+        };
+        if retarget.still_valid() {
+            continue;
+        }
+        let replacement = retarget.replacement();
+        if replacement != link.written {
+            edits.push(TextEdit {
+                range: link.target_range.clone(),
+                original: link.written.clone(),
+                replacement,
+            });
+        }
+    }
+    (!edits.is_empty()).then(|| NoteEdits {
+        path: new_source.clone(),
+        edits,
+    })
 }

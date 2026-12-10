@@ -18,6 +18,7 @@ use scriba_core::preview::{
     self, ColumnAlign as ModelAlign, DisplayText, Image, Link, ListMarker, Role, Unit, UnitKind,
 };
 use scriba_core::tasks::FieldKey;
+use scriba_core::time::frontmatter::{self, Property, Value};
 
 use super::resources::Embed;
 use super::{EditorMode, Frame, LeafText, MarkdownEditor, Pending, leaf_key};
@@ -96,14 +97,22 @@ fn percent_decode(target: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| target.to_owned())
 }
 
+/// As chaves do frontmatter, quando dá para mostrá-las como propriedades. Um
+/// bloco vazio ou com linhas que não se entendem fica como texto.
+fn properties(source: &str, unit: &Unit) -> Option<Vec<Property>> {
+    if unit.kind != UnitKind::Frontmatter {
+        return None;
+    }
+    frontmatter::properties(&source[unit.range.clone()]).filter(|found| !found.is_empty())
+}
+
 impl MarkdownEditor {
     /// As folhas de texto que a unidade desenha neste modo.
     pub(super) fn parts(&self, source: &str, unit: &Unit, revealed: bool) -> Vec<Part> {
-        let mode = self.mode;
         if !revealed {
             match unit.kind {
                 UnitKind::Rule => return Vec::new(),
-                UnitKind::Frontmatter if mode == EditorMode::Reading => return Vec::new(),
+                UnitKind::Frontmatter if properties(source, unit).is_some() => return Vec::new(),
                 UnitKind::Table => {
                     if let Some(table) = preview::table(source, unit) {
                         return table
@@ -561,8 +570,10 @@ impl MarkdownEditor {
                         .child(div().h(px(1.)).w_full().bg(cx.theme().border))
                         .into_any_element();
                 }
-                UnitKind::Frontmatter if self.mode == EditorMode::Reading => {
-                    return Empty.into_any_element();
+                UnitKind::Frontmatter => {
+                    if let Some(found) = properties(row.source, unit) {
+                        return self.render_properties(found, cx);
+                    }
                 }
                 UnitKind::Table => {
                     if let Some(table) = self.render_table(row, window, cx) {
@@ -913,6 +924,79 @@ impl MarkdownEditor {
         }
     }
 
+    /// O frontmatter como linhas de chave e valor; as listas viram etiquetas.
+    fn render_properties(&self, found: Vec<Property>, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let base = self.appearance.font_size;
+        let chips = |items: Vec<String>| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(4.))
+                .children(items.into_iter().map(|item| {
+                    div()
+                        .px(px(6.))
+                        .rounded(px(4.))
+                        .bg(theme.muted)
+                        .child(SharedString::from(item))
+                }))
+        };
+        let rows = found.into_iter().map(|property| {
+            let tags = matches!(property.key.as_str(), "tags" | "tag" | "aliases");
+            let value = match property.value {
+                Some(Value::List(items)) => chips(items).into_any_element(),
+                Some(Value::Scalar(text)) if tags => chips(
+                    text.split(',')
+                        .map(|item| item.trim().to_owned())
+                        .filter(|item| !item.is_empty())
+                        .collect(),
+                )
+                .into_any_element(),
+                Some(Value::Scalar(text)) => {
+                    div().child(SharedString::from(text)).into_any_element()
+                }
+                // O que não se entende aparece como foi escrito.
+                Some(Value::Unsupported) => div()
+                    .font_family(self.mono_family(cx))
+                    .children(
+                        property
+                            .raw
+                            .lines()
+                            .map(|line| div().child(SharedString::from(line.to_owned()))),
+                    )
+                    .into_any_element(),
+                None => div().into_any_element(),
+            };
+            div()
+                .flex()
+                .items_start()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .w(base * 8.)
+                        .flex_none()
+                        .truncate()
+                        .text_color(theme.muted_foreground)
+                        .child(SharedString::from(property.key)),
+                )
+                .child(div().flex_1().min_w_0().child(value))
+        });
+        div()
+            .debug_selector(|| "properties".to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .px(px(12.))
+            .py(px(8.))
+            .border_1()
+            .border_color(theme.border)
+            .rounded(px(6.))
+            .text_size(base * 0.9)
+            .child(div().flex().flex_col().gap(px(4.)).children(rows))
+            .into_any_element()
+    }
+
     fn render_embed(
         &mut self,
         embed: &Embed,
@@ -928,7 +1012,12 @@ impl MarkdownEditor {
             .border_l_2()
             .border_color(cx.theme().border)
             .pl(px(12.));
-        for (ix, unit) in embed.units.iter().take(EMBED_LIMIT).enumerate() {
+        // As propriedades são da nota, não do trecho incorporado.
+        let shown = embed
+            .units
+            .iter()
+            .filter(|unit| unit.kind != UnitKind::Frontmatter);
+        for (ix, unit) in shown.take(EMBED_LIMIT).enumerate() {
             let row = Row {
                 source: &embed.source,
                 unit,

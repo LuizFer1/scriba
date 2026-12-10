@@ -1,26 +1,31 @@
 //! Índice de links e tags em memória (D3, D43).
 //!
 //! Não faz E/S: quem lê o vault entrega caminho e conteúdo. Cada nota guarda os
-//! links como foram escritos e a resolução acontece na consulta, então criar,
-//! apagar ou renomear uma nota não exige reler as outras.
+//! links como foram escritos, então criar, apagar ou renomear uma nota não exige
+//! reler as outras. O destino de cada link fica resolvido, e um índice reverso
+//! diz o que resolver de novo a cada mudança de nomes.
 
 mod extract;
 mod frontmatter;
 mod rename;
 mod resolve;
+mod reverse;
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
+use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
 
 use resolve::Names;
+use reverse::{Reverse, Sources};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkKind {
@@ -126,13 +131,6 @@ pub struct Graph {
     pub edges: Vec<(usize, usize)>,
 }
 
-/// Igualdade sem diferenciar maiúsculas, sem alocar.
-fn same_lowercase(a: &str, b: &str) -> bool {
-    // `str::to_lowercase`, usado na resolução, produz o sigma final grego.
-    let lower = |c: char| c.to_lowercase().map(|c| if c == 'ς' { 'σ' } else { c });
-    a.chars().flat_map(lower).eq(b.chars().flat_map(lower))
-}
-
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let hex = |i: usize| bytes.get(i).and_then(|&b| char::from(b).to_digit(16));
@@ -154,53 +152,183 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Entry {
+    data: NoteData,
+    /// Para onde cada link de `data` leva, na mesma ordem.
+    targets: Vec<Option<VaultPath>>,
+}
+
+impl Entry {
+    fn links(&self) -> impl Iterator<Item = (&Link, Option<&VaultPath>)> {
+        let targets = self.targets.iter().map(Option::as_ref);
+        self.data.links.iter().zip(targets)
+    }
+}
+
+/// O que mudou e ainda não foi resolvido.
+#[derive(Default)]
+struct Pending {
+    notes: Sources,
+    files: HashSet<String>,
+    aliases: HashSet<String>,
+}
+
 /// Índice de um vault. Alimente com [`LinkIndex::update_note`] para as notas e
 /// [`LinkIndex::add_file`] para os anexos.
 #[derive(Clone, Debug, Default)]
 pub struct LinkIndex {
-    notes: BTreeMap<VaultPath, NoteData>,
+    notes: BTreeMap<VaultPath, Entry>,
     names: Names,
+    reverse: Reverse,
 }
 
 impl LinkIndex {
     /// Indexa uma nota nova ou alterada.
     pub fn update_note(&mut self, path: &VaultPath, content: &str) {
-        let data = extract(content);
-        if let Some(old) = self.notes.get(path) {
-            self.names.remove_aliases(path, &old.aliases);
+        let mut pending = Pending::default();
+        self.put(path, extract(content), &mut pending);
+        self.settle(pending);
+    }
+
+    /// Muitas mudanças de uma vez, resolvendo cada link uma vez só: arquivos
+    /// que sumiram, notas já extraídas e arquivos de que só o nome interessa
+    /// (anexos, ou uma nota que não é UTF-8).
+    pub fn update_all<'a>(
+        &mut self,
+        removed: impl IntoIterator<Item = &'a VaultPath>,
+        notes: impl IntoIterator<Item = (VaultPath, NoteData)>,
+        others: impl IntoIterator<Item = &'a VaultPath>,
+    ) {
+        let mut pending = Pending::default();
+        for path in removed {
+            self.take(path, &mut pending);
+            self.drop_file(path, &mut pending);
         }
-        self.names.add_file(path);
-        self.names.add_aliases(path, &data.aliases);
-        self.notes.insert(path.clone(), data);
+        for path in others {
+            self.take(path, &mut pending);
+            self.put_file(path, &mut pending);
+        }
+        for (path, data) in notes {
+            self.put(&path, data, &mut pending);
+        }
+        self.settle(pending);
     }
 
     /// Registra um anexo, para que embeds e links o encontrem.
     pub fn add_file(&mut self, path: &VaultPath) {
-        self.names.add_file(path);
+        let mut pending = Pending::default();
+        self.put_file(path, &mut pending);
+        self.settle(pending);
     }
 
     pub fn remove(&mut self, path: &VaultPath) {
-        if let Some(old) = self.notes.remove(path) {
-            self.names.remove_aliases(path, &old.aliases);
-        }
-        self.names.remove_file(path);
+        let mut pending = Pending::default();
+        self.take(path, &mut pending);
+        self.drop_file(path, &mut pending);
+        self.settle(pending);
     }
 
     /// Move uma entrada já indexada. Se as edições de
     /// [`LinkIndex::rename_edits`] mudarem notas, atualize-as depois.
     pub fn rename(&mut self, old: &VaultPath, new: &VaultPath) {
-        let data = self.notes.remove(old);
-        self.names.remove_file(old);
-        self.names.add_file(new);
-        if let Some(data) = data {
-            self.names.remove_aliases(old, &data.aliases);
-            self.names.add_aliases(new, &data.aliases);
-            self.notes.insert(new.clone(), data);
+        self.rename_all([(old, new)]);
+    }
+
+    /// Várias movimentações de uma vez, como as de uma pasta.
+    pub fn rename_all<'a>(
+        &mut self,
+        moves: impl IntoIterator<Item = (&'a VaultPath, &'a VaultPath)>,
+    ) {
+        let mut pending = Pending::default();
+        for (old, new) in moves {
+            let data = self.take(old, &mut pending);
+            self.drop_file(old, &mut pending);
+            self.put_file(new, &mut pending);
+            if let Some(data) = data {
+                self.put(new, data, &mut pending);
+            }
+        }
+        self.settle(pending);
+    }
+
+    fn put_file(&mut self, path: &VaultPath, pending: &mut Pending) {
+        if self.names.add_file(path) {
+            pending.files.insert(path.name().to_lowercase());
+        }
+    }
+
+    fn drop_file(&mut self, path: &VaultPath, pending: &mut Pending) {
+        if self.names.remove_file(path) {
+            pending.files.insert(path.name().to_lowercase());
+        }
+    }
+
+    /// Tira a nota do índice; o arquivo continua nos nomes.
+    fn take(&mut self, path: &VaultPath, pending: &mut Pending) -> Option<NoteData> {
+        let entry = self.notes.remove(path)?;
+        self.reverse.remove(path, &entry.data.links, &entry.targets);
+        self.names.remove_aliases(path, &entry.data.aliases);
+        let aliases = entry.data.aliases.iter().map(|a| a.to_lowercase());
+        pending.aliases.extend(aliases);
+        pending.notes.remove(path);
+        Some(entry.data)
+    }
+
+    fn put(&mut self, path: &VaultPath, data: NoteData, pending: &mut Pending) {
+        let old = self.notes.remove(path);
+        if let Some(old) = &old {
+            self.reverse.remove(path, &old.data.links, &old.targets);
+        }
+        let before = old
+            .as_ref()
+            .map_or(&[][..], |old| old.data.aliases.as_slice());
+        // Salvar uma nota sem mexer nos apelidos não afeta as outras.
+        if before != data.aliases {
+            self.names.remove_aliases(path, before);
+            self.names.add_aliases(path, &data.aliases);
+            let aliases = before.iter().chain(&data.aliases);
+            pending.aliases.extend(aliases.map(|a| a.to_lowercase()));
+        }
+        self.put_file(path, pending);
+        let targets = Vec::new();
+        self.notes.insert(path.clone(), Entry { data, targets });
+        pending.notes.insert(path.clone());
+    }
+
+    /// Resolve os links das notas alteradas e das que citam um nome alterado.
+    fn settle(&mut self, pending: Pending) {
+        let mut sources = pending.notes;
+        for name in &pending.files {
+            self.reverse.file_changed(name, &mut sources);
+        }
+        for alias in &pending.aliases {
+            self.reverse.alias_changed(alias, &mut sources);
+        }
+        let entries: Vec<(&VaultPath, &Entry)> = sources
+            .iter()
+            .filter_map(|source| self.notes.get_key_value(source))
+            .collect();
+        let names = &self.names;
+        let resolved = parallel_map(&entries, |(source, entry)| {
+            let links = entry.data.links.iter();
+            let targets: Vec<_> = links
+                .map(|link| names.resolve(source, &link.target, link.kind))
+                .collect();
+            ((*source).clone(), targets)
+        });
+        for (source, targets) in resolved {
+            if let Some(entry) = self.notes.get_mut(&source) {
+                let links = &entry.data.links;
+                self.reverse.remove(&source, links, &entry.targets);
+                self.reverse.insert(&source, links, &targets);
+                entry.targets = targets;
+            }
         }
     }
 
     pub fn note(&self, path: &VaultPath) -> Option<&NoteData> {
-        self.notes.get(path)
+        self.notes.get(path).map(|entry| &entry.data)
     }
 
     /// Arquivo para onde `target`, escrito na nota `from`, leva.
@@ -209,64 +337,49 @@ impl LinkIndex {
     }
 
     pub fn outgoing(&self, path: &VaultPath) -> Vec<Outgoing<'_>> {
-        let links = self.notes.get(path).map(|d| d.links.as_slice());
+        let links = self.notes.get(path).into_iter().flat_map(Entry::links);
         links
-            .unwrap_or_default()
-            .iter()
-            .map(|link| Outgoing {
+            .map(|(link, target)| Outgoing {
                 link,
-                resolved: self.names.resolve(path, &link.target, link.kind),
+                resolved: target.cloned(),
             })
             .collect()
     }
 
-    fn all_links(&self) -> impl Iterator<Item = LinkRef<'_>> {
-        self.notes
-            .iter()
-            .flat_map(|(source, data)| data.links.iter().map(move |link| LinkRef { source, link }))
+    fn all_links(&self) -> impl Iterator<Item = (LinkRef<'_>, Option<&VaultPath>)> {
+        self.notes.iter().flat_map(|(source, entry)| {
+            let links = entry.links();
+            links.map(move |(link, target)| (LinkRef { source, link }, target))
+        })
     }
 
     /// Links de outras notas que chegam a `path`.
     pub fn backlinks(&self, path: &VaultPath) -> Vec<LinkRef<'_>> {
-        // Só vale resolver quem cita o arquivo pelo nome ou por um apelido.
-        let aliases = self.notes.get(path).map(|d| d.aliases.as_slice());
-        let aliases = aliases.unwrap_or_default().iter().map(String::as_str);
-        let names: Vec<&str> = [path.name(), path.stem()]
-            .into_iter()
-            .chain(aliases)
-            .collect();
-        let named = |target: &str| {
-            let target = target.trim();
-            let last = target.rsplit(['/', '\\']).next().unwrap_or(target);
-            names
-                .iter()
-                .any(|name| same_lowercase(last, name) || same_lowercase(target, name))
-        };
-        self.all_links()
-            .filter(|r| r.source != path && named(&r.link.target))
-            .filter(|r| {
-                let found = self.names.resolve(r.source, &r.link.target, r.link.kind);
-                found.as_ref() == Some(path)
+        self.reverse
+            .sources(path)
+            .filter(|source| *source != path)
+            .filter_map(|source| self.notes.get_key_value(source))
+            .flat_map(|(source, entry)| {
+                entry
+                    .links()
+                    .filter(|(_, target)| *target == Some(path))
+                    .map(move |(link, _)| LinkRef { source, link })
             })
             .collect()
     }
 
     pub fn unresolved(&self) -> Vec<LinkRef<'_>> {
         self.all_links()
-            .filter(|r| {
-                self.names
-                    .resolve(r.source, &r.link.target, r.link.kind)
-                    .is_none()
-            })
+            .filter_map(|(link, target)| target.is_none().then_some(link))
             .collect()
     }
 
     /// Todas as tags, com as tags-mãe das aninhadas, em ordem alfabética.
     pub fn tags(&self) -> Vec<TagCount> {
         let mut counts: BTreeMap<String, TagCount> = BTreeMap::new();
-        for data in self.notes.values() {
+        for entry in self.notes.values() {
             let mut in_note = BTreeMap::new();
-            for tag in data.all_tags() {
+            for tag in entry.data.all_tags() {
                 let ends = tag.match_indices('/').map(|(i, _)| i);
                 for end in ends.chain([tag.len()]) {
                     let name = &tag[..end];
@@ -289,8 +402,8 @@ impl LinkIndex {
         let nested = format!("{wanted}/");
         self.notes
             .iter()
-            .filter(|(_, data)| {
-                data.all_tags().iter().any(|t| {
+            .filter(|(_, entry)| {
+                entry.data.all_tags().iter().any(|t| {
                     let t = t.to_lowercase();
                     t == wanted || t.starts_with(&nested)
                 })
@@ -301,8 +414,8 @@ impl LinkIndex {
 
     pub fn graph(&self) -> Graph {
         let mut graph = Graph::default();
-        let mut ids: HashMap<String, usize> = HashMap::new();
-        let mut node = |graph: &mut Graph, key: String, id: &str, kind| {
+        let mut ids: HashMap<Cow<'_, str>, usize> = HashMap::new();
+        let mut node = |graph: &mut Graph, key, id: &str, kind| {
             *ids.entry(key).or_insert_with(|| {
                 graph.nodes.push(Node {
                     id: id.to_owned(),
@@ -311,19 +424,20 @@ impl LinkIndex {
                 graph.nodes.len() - 1
             })
         };
+        let borrowed = |path| Cow::Borrowed(VaultPath::as_str(path));
         for path in self.notes.keys() {
-            node(&mut graph, path.to_string(), path.as_str(), NodeKind::Note);
+            node(&mut graph, borrowed(path), path.as_str(), NodeKind::Note);
         }
         let mut edges = BTreeSet::new();
-        for LinkRef { source, link } in self.all_links() {
-            let from = node(&mut graph, source.to_string(), "", NodeKind::Note);
-            let to = match self.names.resolve(source, &link.target, link.kind) {
-                Some(path) => node(&mut graph, path.to_string(), path.as_str(), NodeKind::File),
+        for (LinkRef { source, link }, target) in self.all_links() {
+            let from = node(&mut graph, borrowed(source), "", NodeKind::Note);
+            let to = match target {
+                Some(path) => node(&mut graph, borrowed(path), path.as_str(), NodeKind::File),
                 None => {
                     // `/` não aparece no início de um caminho: não colide.
                     let key = link.target.to_lowercase();
                     let key = format!("/{}", key.strip_suffix(".md").unwrap_or(&key));
-                    node(&mut graph, key, &link.target, NodeKind::Unresolved)
+                    node(&mut graph, key.into(), &link.target, NodeKind::Unresolved)
                 }
             };
             if from != to {

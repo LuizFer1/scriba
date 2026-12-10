@@ -60,13 +60,15 @@ impl<'a> Document<'a> {
     }
 
     fn entry(&self, key: &str) -> Option<Entry<'a>> {
-        let (start, token, inline, comment) = (1..self.close).find_map(|index| {
-            let (token, rest) = split_key(content(self.lines[index]))?;
-            (unquote(token) == key).then(|| {
-                let (inline, comment) = split_comment(rest);
-                (index, token, inline, comment)
-            })
-        })?;
+        (1..self.close)
+            .filter_map(|index| self.entry_at(index))
+            .find(|entry| unquote(entry.token) == key)
+    }
+
+    /// A chave escrita na linha `start`, se a linha abre uma.
+    fn entry_at(&self, start: usize) -> Option<Entry<'a>> {
+        let (token, rest) = split_key(content(self.lines[start]))?;
+        let (inline, comment) = split_comment(rest);
         let mut end = start + 1;
         let inside = self.lines.iter().enumerate().take(self.close);
         for (index, &line) in inside.skip(start + 1) {
@@ -343,6 +345,51 @@ pub fn get(text: &str, key: &str) -> Option<Value> {
     let document = Document::parse(text)?;
     let entry = document.entry(key)?;
     document.value(&entry)
+}
+
+/// Uma chave do topo, para mostrar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Property {
+    pub key: String,
+    /// `None` quando vazia ou nula.
+    pub value: Option<Value>,
+    /// O valor como escrito, sem o recuo: é o que mostrar quando não se entende.
+    pub raw: String,
+}
+
+/// As chaves do bloco, na ordem do arquivo. `None` sem bloco, ou quando há
+/// linhas que não são de chave nenhuma: mostrar só o resto esconderia texto.
+pub fn properties(text: &str) -> Option<Vec<Property>> {
+    let document = Document::parse(text)?;
+    let mut properties = Vec::new();
+    let mut index = 1;
+    while index < document.close {
+        let Some(entry) = document.entry_at(index) else {
+            if !is_comment_or_blank(document.lines[index]) {
+                return None;
+            }
+            index += 1;
+            continue;
+        };
+        let rest = document.lines[entry.start + 1..entry.end]
+            .iter()
+            .filter(|line| !is_comment_or_blank(line))
+            .map(|line| line.trim());
+        let raw: Vec<&str> = std::iter::once(entry.inline)
+            .filter(|inline| !inline.is_empty())
+            .chain(rest)
+            .collect();
+        properties.push(Property {
+            key: unquote(entry.token),
+            value: document.value(&entry),
+            raw: raw.join(
+                "
+",
+            ),
+        });
+        index = entry.end;
+    }
+    Some(properties)
 }
 
 /// O texto depois do frontmatter (o texto todo, se não houver).

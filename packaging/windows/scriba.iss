@@ -61,6 +61,7 @@ Type: files; Name: "{app}\scriba.exe.new"
 Type: files; Name: "{app}\scriba.exe.failed"
 Type: dirifempty; Name: "{app}"
 Type: filesandordirs; Name: "{localappdata}\Scriba\update"
+Type: filesandordirs; Name: "{localappdata}\Scriba\index"
 Type: dirifempty; Name: "{localappdata}\Scriba"
 
 [Code]

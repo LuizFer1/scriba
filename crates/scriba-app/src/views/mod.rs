@@ -9,6 +9,8 @@ pub mod calendar;
 pub mod calendar_model;
 pub mod edit;
 pub mod event_dialog;
+pub mod graph;
+pub mod graph_model;
 pub mod graph_raster;
 pub mod host;
 pub mod report_view;
@@ -27,8 +29,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::*;
-use scriba_core::time::Stamp;
 use scriba_core::tasks::parse_note;
+use scriba_core::time::Stamp;
 use scriba_core::time::alarms::Snooze;
 use scriba_core::time::pomodoro::Status;
 use scriba_core::time::timers::CountdownStatus;
@@ -44,6 +46,7 @@ use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
 use alarms::Alarms;
 use edit::TaskKey;
 use host::{StatusItem, TrayCommand, TrayItem, TrayModel};
+use scriba_core::vault::VaultPath;
 use timers::{Alert, Timers, phase_name};
 use tracking::{Resume, Tracker};
 use vault_scan::VaultScan;
@@ -52,6 +55,7 @@ pub const TASKS_VIEW: &str = "tasks";
 pub const REPORT_VIEW: &str = "report";
 pub const TIMERS_VIEW: &str = "pomodoro";
 pub const CALENDAR_VIEW: &str = "calendar";
+pub const GRAPH_VIEW: &str = "graph";
 
 const TICK: Duration = Duration::from_secs(1);
 /// De quantos em quantos segundos a sessão em andamento dá sinal de vida.
@@ -75,6 +79,8 @@ struct Runtime {
     tray: bool,
     autostart: bool,
     links: Vec<Subscription>,
+    /// A última nota em foco: abrir uma vista tira o foco dela.
+    last_note: Option<VaultPath>,
 }
 
 impl Global for Runtime {}
@@ -366,13 +372,23 @@ fn timing_changed(cx: &mut App) {
     refresh_tray(cx);
 }
 
+fn last_note(cx: &App) -> Option<VaultPath> {
+    cx.try_global::<Runtime>()?.last_note.clone()
+}
+
 fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
     let fs = vault.read(cx).fs.clone();
     let root = fs.as_ref().map(|fs| fs.root().to_owned());
-    if cx.global::<Runtime>().root == root {
+    let active = vault.read(cx).active.clone();
+    let runtime = cx.global_mut::<Runtime>();
+    if runtime.root == root {
+        if active.is_some() {
+            runtime.last_note = active;
+        }
         return;
     }
-    cx.global_mut::<Runtime>().root = root.clone();
+    runtime.root = root.clone();
+    runtime.last_note = active;
     let services = cx.global::<Services>().clone();
     let now = host::now(cx);
     services.scan.update(cx, |scan, cx| scan.reset(fs, cx));
@@ -539,6 +555,12 @@ fn register_commands(cx: &mut App) {
         title_key: "calendar.cmd.open",
         default_keys: &[],
         run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
+    });
+    registry.register(Command {
+        id: "graph.open",
+        title_key: "graph.cmd.open",
+        default_keys: &["ctrl-shift-g"],
+        run: |workspace, window, cx| workspace.open_view(GRAPH_VIEW, window, cx),
     });
     registry.register(Command {
         id: "calendar.new",
@@ -763,6 +785,19 @@ fn register_view_specs(cx: &mut App) {
     register_view(
         cx,
         ViewSpec {
+            id: GRAPH_VIEW,
+            title_key: "graph.title",
+            icon: IconName::Network,
+            placement: Placement::Main,
+            build: |context, window, cx| {
+                cx.new(|cx| graph::GraphView::new(context, window, cx))
+                    .into()
+            },
+        },
+    );
+    register_view(
+        cx,
+        ViewSpec {
             id: CALENDAR_VIEW,
             title_key: "calendar.title",
             icon: IconName::CalendarDays,
@@ -816,6 +851,7 @@ pub fn register(cx: &mut App) {
     register_view_specs(cx);
     task_panel::bind_keys(cx);
     calendar::bind_keys(cx);
+    graph::bind_keys(cx);
     for (id, render) in [
         (
             "tracking",

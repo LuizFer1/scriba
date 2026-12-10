@@ -19,6 +19,7 @@ use crate::commands::display_keys;
 use crate::commands::shell::{Commands, KEY_CONTEXT};
 use crate::i18n::{t, tf};
 use crate::update;
+use crate::views::{Services, TIMERS_VIEW, clock, host};
 
 const RAIL_WIDTH: f32 = 44.;
 const TAB_BAR_HEIGHT: f32 = 34.;
@@ -442,9 +443,56 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// O cronômetro avulso (D18), que não está entre os indicadores das vistas:
+    /// aparece enquanto corre ou guarda um tempo.
+    fn render_stopwatch_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let timers = cx.try_global::<Services>()?.timers.clone();
+        let now = host::now(cx).timestamp();
+        let stopwatch = timers.read(cx).stopwatch();
+        let running = stopwatch.is_running();
+        let seconds = stopwatch.elapsed_seconds(now);
+        if !running && seconds == 0 {
+            return None;
+        }
+        let label = format!("{}  {}", t("pomodoro.stopwatch"), clock(seconds));
+        let toggle = if running {
+            (IconName::Pause, "time.tray.pause_stopwatch")
+        } else {
+            (IconName::Play, "time.tray.start_stopwatch")
+        };
+        Some(
+            div()
+                .h_flex()
+                .gap_1()
+                .items_center()
+                .debug_selector(|| "status-stopwatch".to_owned())
+                .child(
+                    div()
+                        .id("status-stopwatch")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_view(TIMERS_VIEW, window, cx)
+                        }))
+                        .child(label),
+                )
+                .child(
+                    Button::new("status-stopwatch-toggle")
+                        .xsmall()
+                        .ghost()
+                        .icon(toggle.0)
+                        .tooltip(t(toggle.1))
+                        .on_click(move |_, _, cx| {
+                            timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
     fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
-        let indicators = crate::views::host::render_status_items(window, cx);
+        let mut indicators = crate::views::host::render_status_items(window, cx);
+        indicators.extend(self.render_stopwatch_status(cx));
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
         let state = note.map(|note| {

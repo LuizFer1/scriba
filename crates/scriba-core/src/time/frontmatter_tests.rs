@@ -159,3 +159,58 @@ fn a_comment_on_a_key_without_inline_value_keeps_its_space() {
         "---\ntags: # c\n- a\nstart: 1 # d\n---\n"
     );
 }
+
+#[test]
+fn properties_follow_the_file_and_refuse_what_they_would_hide() {
+    let text = "---
+title: \"Ação\"
+# nota
+tags:
+- a
+- b
+vazia:
+mapa:
+  x: 1
+  y: 2
+---
+corpo
+";
+    let found = properties(text).unwrap();
+    let keys: Vec<&str> = found.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, ["title", "tags", "vazia", "mapa"]);
+    assert_eq!(found[0].value, Some(scalar("Ação")));
+    assert_eq!(found[1].value, Some(list(&["a", "b"])));
+    assert_eq!(found[2].value, None);
+    assert_eq!(found[3].value, Some(Value::Unsupported));
+    assert_eq!(
+        found[3].raw,
+        "x: 1
+y: 2"
+    );
+
+    assert_eq!(
+        properties(
+            "corpo
+"
+        ),
+        None
+    );
+    assert_eq!(
+        properties(
+            "---
+a: 1
+linha solta
+---
+"
+        ),
+        None
+    );
+    assert_eq!(
+        properties(
+            "---
+---
+"
+        ),
+        Some(Vec::new())
+    );
+}

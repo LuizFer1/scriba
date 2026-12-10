@@ -321,8 +321,15 @@ fn leaf_key(unit: usize, part: usize) -> u64 {
 impl MarkdownEditor {
     pub fn new(text: impl Into<String>, cx: &mut Context<Self>) -> Self {
         bind_keys(cx);
-        let buffer = Buffer::new(text.into());
+        let mut buffer = Buffer::new(text.into());
         let units = Rc::new(preview::units(buffer.text()));
+        // O cursor começa depois do frontmatter, para ele abrir como
+        // propriedades e não como texto cru.
+        if let [first, next, ..] = units.as_slice()
+            && first.kind == UnitKind::Frontmatter
+        {
+            buffer.set_selection(next.range.start, next.range.start);
+        }
         let unit_hashes = hash_units(buffer.text(), &units);
         let source = SharedString::from(buffer.text().to_owned());
         let list = ListState::new(units.len(), ListAlignment::Top, px(300.));

@@ -293,16 +293,20 @@ impl Workspace {
             });
         }
         self.after_tab_change(window, cx);
-        self.focus.focus(window, cx);
+        self.focus_active(window, cx);
     }
 
     // ----- Estado que segue as abas -----
 
-    /// Leva o foco do teclado para a nota visível, ou para a janela.
+    /// Leva o foco do teclado para a nota ou a vista visível, ou para a janela.
     pub(crate) fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.focus(window, cx));
+        } else if let Some(Content::View(id)) = self.panes.active().map(|tab| &tab.content)
+            && let Some(focus) = self.view_focus.get(id)
+        {
+            focus.focus(window, cx);
         }
     }
 

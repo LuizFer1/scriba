@@ -12,6 +12,7 @@ jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ed25519-dalek.workspace = true
+rusqlite.workspace = true
 sha2.workspace = true
 semver = { workspace = true, features = ["serde"] }
 flate2.workspace = true

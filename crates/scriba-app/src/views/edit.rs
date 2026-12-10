@@ -7,8 +7,8 @@ use std::path::Path;
 use gpui_kit::{Context, Window};
 use jiff::civil::Date;
 use scriba_core::tasks::{
-    FieldEdit, LineEdit, Task, TaskError, apply_edits, new_id, parse_note, set_description,
-    set_fields, toggle_status,
+    FieldEdit, LineEdit, Task, TaskError, add_dependency, apply_edits, new_id, parse_note,
+    set_description, set_fields, toggle_status,
 };
 use scriba_core::vault::VaultPath;
 
@@ -158,6 +158,93 @@ pub fn edit_task(
         scan.update(cx, |scan, cx| scan.put(&key.path, &text, cx));
     }
     outcome
+}
+
+/// Faz a tarefa `from` depender da tarefa `to` (D45): escreve o `id` na nota de
+/// `to`, se ela não tinha, e o `dependsOn` na de `from`.
+pub fn link_tasks(
+    workspace: &mut Workspace,
+    from: &TaskKey,
+    to: &TaskKey,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<(), EditError> {
+    let scan = cx.global::<Services>().scan.clone();
+    // Um `id` novo só é seguro conhecendo todos os do vault.
+    if !scan.read(cx).is_ready() {
+        return Err(EditError::NotReady);
+    }
+    // Primeiro a nota que ganha o `id`: se a outra falhar, sobra só um `id`.
+    let mut notes = vec![to.path.clone()];
+    if from.path != to.path {
+        notes.push(from.path.clone());
+    }
+    let blocked = workspace.tab_ids().into_iter().any(|id| {
+        workspace
+            .tab(id)
+            .and_then(Tab::note)
+            .is_some_and(|note| notes.contains(&note.path) && (note.blocked || note.failed))
+    });
+    if blocked {
+        return Err(EditError::Blocked);
+    }
+    let mut tasks: Vec<Task> = scan
+        .read(cx)
+        .tasks()
+        .filter(|task| {
+            notes
+                .iter()
+                .all(|path| Path::new(path.as_str()) != task.path)
+        })
+        .cloned()
+        .collect();
+    let (mut from_at, mut to_at) = (None, None);
+    for path in &notes {
+        let source = workspace.read_note(path, cx).map_err(EditError::File)?;
+        let parsed = parse_note(Path::new(path.as_str()), &source);
+        let position = |key: &TaskKey| {
+            let found = (key.path == *path).then(|| key.find(&parsed)).flatten()?;
+            let line = found.line;
+            parsed.iter().position(|task| task.line == line)
+        };
+        from_at = from_at.or(position(from).map(|i| tasks.len() + i));
+        to_at = to_at.or(position(to).map(|i| tasks.len() + i));
+        tasks.extend(parsed);
+    }
+    let (Some(from_at), Some(to_at)) = (from_at, to_at) else {
+        return Err(EditError::Stale);
+    };
+    let edits = add_dependency(&tasks, from_at, to_at).map_err(EditError::Task)?;
+    for path in notes {
+        let own: Vec<LineEdit> = edits
+            .iter()
+            .filter(|edit| edit.path == Path::new(path.as_str()))
+            .cloned()
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        let mut written = None;
+        workspace
+            .edit_note(
+                &path,
+                |source| match apply_edits(source, &own) {
+                    Ok(text) => {
+                        written = Some(text.clone());
+                        text
+                    }
+                    Err(_) => source.to_owned(),
+                },
+                window,
+                cx,
+            )
+            .map_err(EditError::File)?;
+        let Some(text) = written else {
+            return Err(EditError::Stale);
+        };
+        scan.update(cx, |scan, cx| scan.put(&path, &text, cx));
+    }
+    Ok(())
 }
 
 /// O `id` da tarefa, criado na primeira vez que é preciso (D16). Devolve também

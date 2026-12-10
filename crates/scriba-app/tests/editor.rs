@@ -202,6 +202,8 @@ fn backspace_and_delete_cross_markers_and_blocks(cx: &mut TestAppContext) {
 fn arrows_visit_every_position_of_the_document(cx: &mut TestAppContext) {
     let source = FIXTURE.replace('\n', "\r\n");
     let (editor, cx) = open(cx, &source);
+    // O editor abre depois do frontmatter; o percurso é do documento todo.
+    set_cursor(&editor, cx, 0);
     let expected = boundaries(&source);
     let mut visited = vec![cursor(&editor, cx)];
     for _ in 1..expected.len() {
@@ -222,6 +224,7 @@ fn up_and_down_walk_through_every_block(cx: &mut TestAppContext) {
     let lines = FIXTURE.split('\n').count();
     let line_of = |offset: usize| FIXTURE[..offset].matches('\n').count();
 
+    set_cursor(&editor, cx, 0);
     let mut previous = cursor(&editor, cx);
     let mut visited = vec![line_of(previous)];
     for _ in 0..lines * 2 {
@@ -1290,4 +1293,38 @@ fim",
     place(&editor, cx, "dois");
     keys(cx, "f3");
     assert_eq!(status(&editor, cx), Some((2, 3)));
+}
+
+#[gpui_kit::test]
+fn frontmatter_shows_as_properties_until_the_caret_enters_it(cx: &mut TestAppContext) {
+    const NOTE: &str = "---
+title: Ata
+tags: [a, b]
+---
+Primeira linha
+";
+    let (editor, cx) = open(cx, NOTE);
+    let body = NOTE.find("Primeira").unwrap();
+    // Abre com o cursor no corpo, e o bloco como propriedades.
+    assert_eq!(cursor(&editor, cx), body);
+    let shown = cx.debug_bounds("properties").expect("propriedades");
+
+    // Um clique no bloco revela o YAML.
+    click(cx, shown.center());
+    assert!(cursor(&editor, cx) < body);
+    assert!(cx.debug_bounds("properties").is_none());
+
+    // Voltando ao corpo e subindo, o cursor entra no bloco outra vez.
+    set_cursor(&editor, cx, body);
+    assert!(cx.debug_bounds("properties").is_some());
+    keys(cx, "up");
+    assert!(cursor(&editor, cx) < body);
+    assert!(cx.debug_bounds("properties").is_none());
+    assert_eq!(text(&editor, cx), NOTE);
+
+    // Em leitura continuam sendo propriedades.
+    set_cursor(&editor, cx, 4);
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    assert!(cx.debug_bounds("properties").is_some());
 }

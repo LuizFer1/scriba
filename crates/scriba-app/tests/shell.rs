@@ -12,6 +12,7 @@ use scriba_app::commands::shell::{Commands, rebind};
 use scriba_app::editor::EditorMode;
 use scriba_app::i18n::{Lang, t_in};
 use scriba_app::settings::{PaneSession, Settings, VaultSession};
+use scriba_app::views::{CALENDAR_VIEW, Services, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_app::workspace::panels::{Placement, ViewRegistry};
@@ -1091,4 +1092,60 @@ fn the_status_bar_says_while_the_vault_is_being_indexed(cx: &mut TestAppContext)
     assert!(cx.debug_bounds("status-indexing").is_some());
     settle(cx);
     assert!(cx.debug_bounds("status-indexing").is_none());
+}
+
+#[gpui_kit::test]
+fn reopening_a_view_tab_gives_it_the_focus_back(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let open_calendar = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.open_view(CALENDAR_VIEW, window, cx));
+        });
+        settle(cx);
+        cx.update(|window, cx| window.focused(cx))
+            .expect("algo em foco")
+    };
+    let view = open_calendar(cx);
+
+    open_note(&shell, cx, "a.md");
+    assert_ne!(
+        cx.update(|window, cx| window.focused(cx)),
+        Some(view.clone())
+    );
+    // A aba já existe: a vista não é construída de novo.
+    assert_eq!(open_calendar(cx), view);
+}
+
+#[gpui_kit::test]
+fn the_plain_stopwatch_shows_in_the_status_bar(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um\n")]);
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    let at = |cx: &mut VisualTestContext, time: &'static str| {
+        cx.update(|_, cx| {
+            host::set_clock(cx, move || time.parse().expect("uma data"));
+        });
+    };
+    let toggle = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let timers = cx.global::<Services>().timers.clone();
+            timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
+        });
+        settle(cx);
+    };
+    assert!(cx.debug_bounds("status-stopwatch").is_none());
+
+    at(cx, "2026-03-02T10:00:00-03:00[America/Sao_Paulo]");
+    toggle(cx);
+    assert!(cx.debug_bounds("status-stopwatch").is_some(), "correndo");
+    at(cx, "2026-03-02T10:01:30-03:00[America/Sao_Paulo]");
+    toggle(cx);
+    assert!(cx.debug_bounds("status-stopwatch").is_some(), "pausado");
+
+    cx.update(|_, cx| {
+        let timers = cx.global::<Services>().timers.clone();
+        timers.update(cx, |timers, cx| timers.reset_stopwatch(cx));
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("status-stopwatch").is_none(), "zerado");
 }

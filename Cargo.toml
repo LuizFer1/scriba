@@ -27,6 +27,8 @@ gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-ki
 auto-launch = "=0.6.0"
 windows-sys = "=0.61.2"
 raw-window-handle = "=0.6.2"
+# Cache do índice (D2).
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
 # Atualização (D26, D27).
 ed25519-dalek = "=3.0.0"
 sha2 = "=0.11.3"

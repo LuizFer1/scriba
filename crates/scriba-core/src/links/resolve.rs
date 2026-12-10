@@ -18,20 +18,26 @@ pub(super) struct Names {
     aliases: Table,
 }
 
-fn insert(table: &mut Table, key: String, path: &VaultPath) {
+fn insert(table: &mut Table, key: String, path: &VaultPath) -> bool {
     let paths = table.entry(key).or_default();
-    if !paths.iter().any(|(_, p)| p == path) {
-        paths.push((path.as_str().to_lowercase(), path.clone()));
+    if paths.iter().any(|(_, p)| p == path) {
+        return false;
     }
+    paths.push((path.as_str().to_lowercase(), path.clone()));
+    true
 }
 
-fn delete(table: &mut Table, key: &str, path: &VaultPath) {
-    if let Some(paths) = table.get_mut(key) {
-        paths.retain(|(_, p)| p != path);
-        if paths.is_empty() {
-            table.remove(key);
-        }
+fn delete(table: &mut Table, key: &str, path: &VaultPath) -> bool {
+    let Some(paths) = table.get_mut(key) else {
+        return false;
+    };
+    let before = paths.len();
+    paths.retain(|(_, p)| p != path);
+    let removed = paths.len() != before;
+    if paths.is_empty() {
+        table.remove(key);
     }
+    removed
 }
 
 /// A melhor entre as candidatas: caminho exato, depois o menos profundo, a
@@ -78,13 +84,49 @@ pub(super) fn is_relative(target: &str) -> bool {
     target.starts_with("./") || target.starts_with("../")
 }
 
+/// O destino como a resolução o compara.
+fn normalized(target: &str) -> String {
+    target.trim().replace('\\', "/").to_lowercase()
+}
+
+/// As entradas das tabelas de nomes que decidem para onde um destino leva. Só
+/// uma mudança nelas muda o resultado, para a mesma nota de origem.
+pub(super) struct Keys {
+    /// Último segmento: procurado nos arquivos, como está e com `.md`.
+    pub name: String,
+    /// Procurado nos apelidos; um destino relativo não passa por eles.
+    pub alias: Option<String>,
+}
+
+impl Keys {
+    /// O destino termina numa pasta: o arquivo procurado depende de onde se
+    /// parte.
+    pub fn unpredictable(&self) -> bool {
+        matches!(self.name.as_str(), "" | "." | "..")
+    }
+}
+
+/// `None` para um link para a própria nota, que não depende de nomes.
+pub(super) fn keys(target: &str) -> Option<Keys> {
+    let target = normalized(target);
+    if target.is_empty() {
+        return None;
+    }
+    Some(Keys {
+        name: target.rsplit('/').next().unwrap_or(&target).to_owned(),
+        alias: (!is_relative(&target)).then(|| target.trim_start_matches('/').to_owned()),
+    })
+}
+
 impl Names {
-    pub fn add_file(&mut self, path: &VaultPath) {
-        insert(&mut self.files, path.name().to_lowercase(), path);
+    /// `true` se o arquivo ainda não estava lá.
+    pub fn add_file(&mut self, path: &VaultPath) -> bool {
+        insert(&mut self.files, path.name().to_lowercase(), path)
     }
 
-    pub fn remove_file(&mut self, path: &VaultPath) {
-        delete(&mut self.files, &path.name().to_lowercase(), path);
+    /// `true` se o arquivo estava lá.
+    pub fn remove_file(&mut self, path: &VaultPath) -> bool {
+        delete(&mut self.files, &path.name().to_lowercase(), path)
     }
 
     pub fn add_aliases(&mut self, path: &VaultPath, aliases: &[String]) {
@@ -119,7 +161,7 @@ impl Names {
     }
 
     pub fn resolve(&self, from: &VaultPath, target: &str, kind: LinkKind) -> Option<VaultPath> {
-        let target = target.trim().replace('\\', "/").to_lowercase();
+        let target = normalized(target);
         if target.is_empty() {
             return Some(from.clone());
         }

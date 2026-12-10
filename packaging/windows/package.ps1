@@ -24,15 +24,28 @@ if (-not $OutDir) { $OutDir = Join-Path $root 'target\dist' }
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 
 if (-not $Binary) {
+    $flags = $env:RUSTFLAGS
     Push-Location $root
     try {
+        # O runtime do C vai dentro do executável: o Windows não traz o
+        # VCRUNTIME140.dll, e o pacote e a atualização são esse arquivo só.
+        $env:RUSTFLAGS = "$flags -C target-feature=+crt-static".Trim()
         cargo build --release --locked -p scriba-app
         if ($LASTEXITCODE -ne 0) { throw "cargo build falhou ($LASTEXITCODE)" }
     } finally {
+        $env:RUSTFLAGS = $flags
         Pop-Location
     }
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
     $Binary = Join-Path $target 'release\scriba.exe'
+}
+
+# Um executável que ainda pede a DLL não abre num Windows sem o redistribuível.
+$image = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Binary).Path))
+if ($image -match 'VCRUNTIME\d+\.dll') {
+    $problem = "o executável depende de $($Matches[0]): compile com -C target-feature=+crt-static"
+    if ($RequireInstaller) { throw $problem }
+    Write-Warning $problem
 }
 
 # A saída redirecionada faz o PowerShell esperar um programa sem console.

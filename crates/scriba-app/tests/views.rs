@@ -17,16 +17,20 @@ use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::calendar::CalendarView;
+use scriba_app::views::graph::{GraphView, Mode as GraphMode};
 use scriba_app::views::host::{self, Effects, TrayCommand, TrayModel};
 use scriba_app::views::task_panel::TaskPanel;
 use scriba_app::views::timers_panel::TimersPanel;
-use scriba_app::views::{self, CALENDAR_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW};
+use scriba_app::views::{
+    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW,
+};
 use scriba_app::workspace::Workspace;
 use scriba_core::tasks::{Filter, GroupBy};
 use scriba_core::time::Stamp;
 use scriba_core::time::timelog::{
     RunningSession, Session, append_session, load_running, read_range, save_running,
 };
+use scriba_core::vault::VaultPath;
 use tempfile::TempDir;
 
 /// Quinta-feira.
@@ -66,6 +70,7 @@ struct Harness<'a> {
     now: Rc<RefCell<Zoned>>,
     tasks: Rc<RefCell<Option<Entity<TaskPanel>>>>,
     calendar: Rc<RefCell<Option<Entity<CalendarView>>>>,
+    graph: Rc<RefCell<Option<Entity<GraphView>>>>,
     vault: TempDir,
     state: TempDir,
 }
@@ -114,6 +119,7 @@ fn open_in<'a>(
     let now = Rc::new(RefCell::new(start_time()));
     let tasks: Rc<RefCell<Option<Entity<TaskPanel>>>> = Rc::default();
     let calendar: Rc<RefCell<Option<Entity<CalendarView>>>> = Rc::default();
+    let graph: Rc<RefCell<Option<Entity<GraphView>>>> = Rc::default();
     cx.update(|cx| {
         gpui_kit::init(cx);
         app::init(cx, settings, None);
@@ -126,6 +132,9 @@ fn open_in<'a>(
             .detach();
         let slot = calendar.clone();
         cx.observe_new::<CalendarView>(move |_, _, cx| *slot.borrow_mut() = Some(cx.entity()))
+            .detach();
+        let slot = graph.clone();
+        cx.observe_new::<GraphView>(move |_, _, cx| *slot.borrow_mut() = Some(cx.entity()))
             .detach();
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
@@ -148,6 +157,7 @@ fn open_in<'a>(
         now,
         tasks,
         calendar,
+        graph,
         vault,
         state,
     }
@@ -168,6 +178,37 @@ impl Harness<'_> {
     fn calendar(&mut self) -> Entity<CalendarView> {
         self.view(CALENDAR_VIEW);
         self.calendar.borrow().clone().unwrap()
+    }
+
+    fn graph(&mut self) -> Entity<GraphView> {
+        self.view(GRAPH_VIEW);
+        self.graph.borrow().clone().unwrap()
+    }
+
+    /// Os rótulos dos nós mostrados, em ordem alfabética.
+    fn nodes(&mut self) -> Vec<String> {
+        let graph = self.graph.borrow().clone().unwrap();
+        let mut labels: Vec<String> = self.cx.read(|cx| {
+            let data = graph.read(cx).data();
+            data.nodes.iter().map(|node| node.label.clone()).collect()
+        });
+        labels.sort();
+        labels
+    }
+
+    /// Onde o nó de rótulo `label` está na janela.
+    fn node(&mut self, label: &str) -> Point<Pixels> {
+        let graph = self.graph.borrow().clone().unwrap();
+        self.cx.read(|cx| {
+            let graph = graph.read(cx);
+            let node = graph
+                .data()
+                .nodes
+                .iter()
+                .position(|node| node.label == label)
+                .expect(label);
+            graph.node_on_screen(node).unwrap()
+        })
     }
 
     fn titles(&mut self, day: i8) -> Vec<String> {
@@ -657,6 +698,7 @@ fn open_late<'a>(cx: &'a mut TestAppContext, vault: TempDir, state: TempDir) -> 
         now,
         tasks: Rc::default(),
         calendar: Rc::default(),
+        graph: Rc::default(),
         vault,
         state,
     }
@@ -1042,4 +1084,122 @@ fn week_start_comes_from_the_settings(cx: &mut TestAppContext) {
         h.cx.read(|cx| calendar.read(cx).range()),
         (date(2026, 3, 8), date(2026, 3, 14))
     );
+}
+
+const LINKED: &[(&str, &str)] = &[
+    ("Casa.md", "# Casa\n\n[[Obra]] e [[Sumida]] #lar\n"),
+    ("projetos/Obra.md", "[[Orçamento]]\n"),
+    ("projetos/Orçamento.md", "valores\n"),
+    ("Solta.md", "sem ligações\n"),
+];
+
+#[gpui_kit::test]
+fn the_notes_graph_filters_goes_local_and_opens_a_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        let path = VaultPath::new("projetos/Obra.md").unwrap();
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    let graph = h.graph();
+    assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta", "Sumida"]);
+    assert!(h.cx.read(|cx| graph.read(cx).is_idle()));
+    assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 3);
+
+    h.click("graph-ghosts");
+    assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta"]);
+
+    // Um salto em volta da nota que estava aberta.
+    h.click("graph-local");
+    assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento"]);
+    h.cx.update(|_, cx| graph.update(cx, |graph, cx| graph.set_local(false, 1, cx)));
+    settle(h.cx);
+    assert_eq!(h.nodes().len(), 4);
+
+    let at = h.node("Solta");
+    h.cx.simulate_click(at, Modifiers::none());
+    settle(h.cx);
+    let open = h.cx.read(|cx| shell.read(cx).active_path());
+    assert_eq!(open.unwrap().as_str(), "Solta.md");
+}
+
+#[gpui_kit::test]
+fn zoom_pan_and_dragged_nodes_stay_and_are_remembered(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    let graph = h.graph();
+    let before = h.cx.read(|cx| graph.read(cx).camera());
+    h.keys("+");
+    let zoomed = h.cx.read(|cx| graph.read(cx).camera());
+    assert!(zoomed.zoom > before.zoom);
+    h.keys("left");
+    assert!(h.cx.read(|cx| graph.read(cx).camera()).center[0] < zoomed.center[0]);
+    h.keys("0");
+    assert_eq!(h.cx.read(|cx| graph.read(cx).camera()), before);
+
+    let from = h.node("Solta");
+    let to = from + point(px(60.), px(40.));
+    h.drag(from, to);
+    let at = h.node("Solta");
+    assert!(
+        (at.x - to.x).abs() < px(1.) && (at.y - to.y).abs() < px(1.),
+        "{at:?} {to:?}"
+    );
+    let saved = h.read(".scriba/graph/notes.json");
+    assert!(saved.contains(r#""Solta.md":{"#) && saved.contains(r#""pinned":true"#));
+    // As notas não mudam por causa do grafo.
+    assert_eq!(h.read("Solta.md"), "sem ligações\n");
+
+    h.keys("u");
+    assert!(!h.read(".scriba/graph/notes.json").contains("pinned"));
+}
+
+#[gpui_kit::test]
+fn dragging_one_task_onto_another_writes_the_dependency(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            (
+                "a.md",
+                "# A\r\n\r\n- [ ] pintar\r\n  - [ ] comprar tinta\r\n",
+            ),
+            ("b.md", "- [ ] lixar\n\ntexto que fica\n"),
+        ],
+    );
+    let graph = h.graph();
+    h.click("graph-tasks");
+    assert_eq!(h.cx.read(|cx| graph.read(cx).mode()), GraphMode::Tasks);
+    assert_eq!(h.nodes(), ["comprar tinta", "lixar", "pintar"]);
+    assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 1);
+
+    // "pintar" depende de "lixar": o id vai para uma nota, o dependsOn para a outra.
+    let (from, to) = (h.node("pintar"), h.node("lixar"));
+    h.drag(from, to);
+    let (a, b) = (h.read("a.md"), h.read("b.md"));
+    let id = b
+        .split("[id:: ")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .expect("id");
+    assert_eq!(
+        a,
+        format!("# A\r\n\r\n- [ ] pintar [dependsOn:: {id}]\r\n  - [ ] comprar tinta\r\n")
+    );
+    assert_eq!(b, format!("- [ ] lixar [id:: {id}]\n\ntexto que fica\n"));
+    assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 2);
+    assert!(h.cx.read(|cx| graph.read(cx).notice().is_none()));
+
+    // O caminho de volta fecharia um ciclo: nada é escrito.
+    let (from, to) = (h.node("lixar"), h.node("pintar"));
+    h.drag(from, to);
+    assert!(h.cx.read(|cx| graph.read(cx).notice().is_some()));
+    assert_eq!((h.read("a.md"), h.read("b.md")), (a, b));
+
+    // Clicar abre a nota da tarefa na linha dela.
+    let at = h.node("lixar");
+    h.cx.simulate_click(at, Modifiers::none());
+    settle(h.cx);
+    let shell = h.shell.clone();
+    let open = h.cx.read(|cx| shell.read(cx).active_path());
+    assert_eq!(open.unwrap().as_str(), "b.md");
 }

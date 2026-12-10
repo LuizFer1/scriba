@@ -274,6 +274,27 @@ pub fn config_dir_from(windows: bool, var: impl Fn(&str) -> Option<OsString>) ->
         .map(|dir| dir.join("scriba"))
 }
 
+/// Pasta do que pode ser refeito (cache do índice, downloads): fora do vault e
+/// do que é sincronizado. Com [`CONFIG_DIR_VAR`], a própria pasta de
+/// configuração.
+pub fn local_dir() -> PathBuf {
+    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    if var(CONFIG_DIR_VAR).is_none() {
+        let cache = if cfg!(windows) {
+            var("LOCALAPPDATA").map(PathBuf::from)
+        } else {
+            var("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        };
+        if let Some(cache) = cache {
+            let name = if cfg!(windows) { "Scriba" } else { "scriba" };
+            return cache.join(name);
+        }
+    }
+    config_dir()
+}
+
 /// Pasta de configuração deste processo.
 pub fn config_dir() -> PathBuf {
     config_dir_from(cfg!(windows), |name| std::env::var_os(name))
