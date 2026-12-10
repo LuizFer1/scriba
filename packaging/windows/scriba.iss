@@ -60,9 +60,9 @@ Type: files; Name: "{app}\scriba.exe.old"
 Type: files; Name: "{app}\scriba.exe.new"
 Type: files; Name: "{app}\scriba.exe.failed"
 Type: dirifempty; Name: "{app}"
-Type: filesandordirs; Name: "{localappdata}\Scriba\update"
-Type: filesandordirs; Name: "{localappdata}\Scriba\index"
-Type: dirifempty; Name: "{localappdata}\Scriba"
+; Só o que se refaz mora aqui. A pasta inteira: uma versão atualizada sozinha
+; continua com este desinstalador, que não conheceria uma subpasta nova.
+Type: filesandordirs; Name: "{localappdata}\Scriba"
 
 [Code]
 const

@@ -738,14 +738,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cached = tempfile::tempdir().unwrap();
         let (root, cache) = (dir.path(), cached.path().join("c.sqlite"));
-        let now = SystemTime::now();
+        // Uma data à frente nunca é de confiança, por mais que a máquina demore
+        // até a leitura.
+        let recent = SystemTime::now() + Duration::from_secs(3600);
         write(root, "antigo.md", b"um", long_ago());
-        write(root, "recente.md", b"um", now);
+        write(root, "recente.md", b"um", recent);
         open(root, &cache);
 
         // Mesmo tamanho e mesma data: só se percebe lendo.
         write(root, "antigo.md", b"eu", long_ago());
-        write(root, "recente.md", b"eu", now);
+        write(root, "recente.md", b"eu", recent);
         let data = open(root, &cache);
         let found = data.search.search("eu", 10);
         let paths: Vec<_> = found.iter().map(|hit| hit.path.to_string()).collect();

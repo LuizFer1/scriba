@@ -13,6 +13,7 @@ rm -f "$prefix/bin/scriba" "$prefix/bin/scriba.new" "$prefix/bin/scriba.old" \
     "$prefix/bin/scriba.failed" "$prefix/share/applications/scriba.desktop"
 rm -f "$prefix"/share/icons/hicolor/*/apps/scriba.png \
     "$prefix"/share/icons/hicolor/scalable/apps/scriba.svg
-cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/scriba
-rm -rf "$cache/update" "$cache/index" "$prefix/share/scriba"
+# Só o que se refaz mora no cache: a pasta inteira, para uma versão atualizada
+# sozinha não deixar nela o que este script não conhece.
+rm -rf "${XDG_CACHE_HOME:-"$HOME/.cache"}/scriba" "$prefix/share/scriba"
 echo "Scriba removido de $prefix."
