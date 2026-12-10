@@ -273,6 +273,24 @@ impl Workspace {
         note.document.set_text(text);
     }
 
+    /// Insere `chunk` em `at` sem que o desfazer o tire; `text` é a nota já
+    /// com ele.
+    pub(crate) fn insert_permanent(
+        &mut self,
+        id: u64,
+        at: usize,
+        chunk: &str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(note) = self.note_mut(id) else {
+            return;
+        };
+        let view = note.view.clone();
+        view.update(cx, |view, cx| view.insert_permanent(at, chunk, cx));
+        note.document.set_text(text);
+    }
+
     pub(crate) fn open_view_tab(
         &mut self,
         view: &'static str,

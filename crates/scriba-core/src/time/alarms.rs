@@ -13,6 +13,10 @@
 //!   recente), com a contagem dos anteriores em `earlier_missed`.
 //! - Um aviso fica pendente, inclusive entre reinícios, até ser dispensado.
 //! - Na primeira execução (`last_checked` vazio) o passado não é avisado.
+//! - Um aviso que chega atrasado (a nota veio pela sincronização depois da hora
+//!   dele) é "perdido", se for de até 7 dias atrás. Chegou quem a agenda não
+//!   previa na conferência anterior: uma fonte nova, que não seja outra apenas
+//!   renomeada, ou uma sem repetição que mudou de hora.
 //! - Se o relógio voltar, o que já foi disparado nos últimos 7 dias não se
 //!   repete.
 
@@ -131,11 +135,25 @@ struct Handled {
     fire_at: Timestamp,
 }
 
+/// Um aviso que a agenda previa.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Known {
+    id: String,
+    minutes_before: u32,
+    /// Hora e repetição, em texto.
+    schedule: String,
+    /// Última conferência em que apareceu.
+    seen: Timestamp,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AlarmState {
     last_checked: Option<Timestamp>,
     pending: Vec<Firing>,
     handled: Vec<Handled>,
+    /// `None` enquanto não houve conferência que registrasse a agenda (a
+    /// primeira, ou a de um estado gravado antes disto).
+    known: Option<Vec<Known>>,
 }
 
 impl Source {
@@ -150,6 +168,21 @@ impl Source {
             Self::Event { event, .. } if event.kind == EventKind::Alarm => SourceKind::Alarm,
             Self::Event { .. } => SourceKind::Event,
             Self::Task { .. } => SourceKind::Task,
+        }
+    }
+
+    fn repeats(&self) -> bool {
+        matches!(self, Self::Event { event, .. } if event.repeat.is_some())
+    }
+
+    /// Quando acontece, sem o nome: é o que sobrevive a renomear a nota.
+    fn schedule(&self) -> String {
+        match self {
+            Self::Event { event, .. } => {
+                let repeat = event.repeat.map(|r| r.to_string()).unwrap_or_default();
+                format!("{} {} {repeat}", self.kind().name(), event.start)
+            }
+            Self::Task { at, .. } => format!("task {at}"),
         }
     }
 
@@ -253,9 +286,25 @@ impl AlarmState {
             .map(|h| h.key.clone())
             .chain(self.pending.iter().map(|f| f.key.clone()))
             .collect();
+        let present: HashSet<&str> = sources.iter().map(Source::id).collect();
+        let late = Timestamp::from_second(now.as_second() - KEEP_HANDLED_SECONDS).unwrap_or(now);
         let mut fresh = Vec::new();
+        let mut known = Vec::new();
         for source in sources {
             for before in source.offsets() {
+                let entry = Known {
+                    id: source.id().to_owned(),
+                    minutes_before: before,
+                    schedule: source.schedule(),
+                    seen: now,
+                };
+                // Quem acabou de chegar pode trazer avisos já passados.
+                let lower = if self.arrived(&entry, source.repeats(), &present) {
+                    lower.min(late)
+                } else {
+                    lower
+                };
+                known.push(entry);
                 let mut missed: Option<Firing> = None;
                 for mut firing in source
                     .firings(before, lower, tz)
@@ -288,10 +337,44 @@ impl AlarmState {
             check.push(firing);
         }
 
+        // Quem sumiu há pouco fica lembrado: um arquivo que vai e volta na
+        // sincronização não é novidade.
+        let listed: HashSet<(&str, u32)> = known
+            .iter()
+            .map(|k| (k.id.as_str(), k.minutes_before))
+            .collect();
+        let gone: Vec<Known> = self
+            .known
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|k| !listed.contains(&(k.id.as_str(), k.minutes_before)))
+            .filter(|k| k.seen >= late)
+            .collect();
+        known.extend(gone);
+        self.known = Some(known);
         self.last_checked = Some(now);
         let oldest = now.as_second() - KEEP_HANDLED_SECONDS;
         self.handled.retain(|h| h.fire_at.as_second() >= oldest);
         check
+    }
+
+    /// Se a agenda anterior não previa `entry`.
+    fn arrived(&self, entry: &Known, repeats: bool, present: &HashSet<&str>) -> bool {
+        let (Some(known), Some(_)) = (&self.known, self.last_checked) else {
+            return false;
+        };
+        let same_offset = || {
+            known
+                .iter()
+                .filter(|k| k.minutes_before == entry.minutes_before)
+        };
+        match same_offset().find(|k| k.id == entry.id) {
+            // Mexer na hora de uma série não revive a semana que passou.
+            Some(old) => !repeats && old.schedule != entry.schedule,
+            None => !same_offset()
+                .any(|k| k.schedule == entry.schedule && !present.contains(k.id.as_str())),
+        }
     }
 
     /// `false` se o aviso não está pendente.
@@ -358,6 +441,18 @@ impl AlarmState {
                 escape(&f.key.source),
             ));
         }
+        if let Some(known) = &self.known {
+            out.push_str("catalog\n");
+            for k in known {
+                out.push_str(&format!(
+                    "known\t{}\t{}\t{}\t{}\n",
+                    k.seen,
+                    k.minutes_before,
+                    k.schedule,
+                    escape(&k.id),
+                ));
+            }
+        }
         for h in &self.handled {
             out.push_str(&format!(
                 "handled\t{}\t{}\t{}\t{}\n",
@@ -415,6 +510,17 @@ impl AlarmState {
                         "-" => None,
                         until => Some(until.parse().ok()?),
                     },
+                });
+            }
+            ["catalog"] => {
+                self.known.get_or_insert_default();
+            }
+            ["known", seen, before, schedule, id] => {
+                self.known.get_or_insert_default().push(Known {
+                    id: unescape(id),
+                    minutes_before: before.parse().ok()?,
+                    schedule: schedule.to_owned(),
+                    seen: seen.parse().ok()?,
                 });
             }
             ["handled", fire_at, occurrence, before, source] => self.handled.push(Handled {

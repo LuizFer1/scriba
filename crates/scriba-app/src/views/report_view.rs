@@ -346,9 +346,8 @@ impl ReportView {
 }
 
 impl Render for ReportView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tz = host::now(cx).time_zone().clone();
-        let status = host::render_status_items(window, cx);
         let (seconds, [by_task, by_note, by_tag]) = self.summary(cx);
         let bars = self.bars(&tz);
         let periods = PERIODS
@@ -386,16 +385,9 @@ impl Render for ReportView {
             .p_3()
             .gap_3()
             .child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t("report.title")),
-                    )
-                    .child(div().flex_1())
-                    .children(status),
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t("report.title")),
             )
             .child(
                 h_flex()

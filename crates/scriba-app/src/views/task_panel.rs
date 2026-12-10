@@ -936,11 +936,10 @@ impl Focusable for TaskPanel {
 }
 
 impl Render for TaskPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.today != host::today(cx) {
             self.rebuild(cx);
         }
-        let status = host::render_status_items(window, cx);
         let filters = FILTERS
             .iter()
             .zip(self.counts)
@@ -1002,18 +1001,11 @@ impl Render for TaskPanel {
             .size_full()
             .text_sm()
             .child(
-                h_flex()
+                div()
                     .px_3()
                     .py_2()
-                    .gap_3()
-                    .items_center()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t("tasks.title")),
-                    )
-                    .child(div().flex_1())
-                    .children(status),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t("tasks.title")),
             )
             .child(
                 h_flex()

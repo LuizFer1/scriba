@@ -236,6 +236,13 @@ impl NoteView {
         cx.notify();
     }
 
+    /// Insere um trecho que o Ctrl+Z não tira: o `id` de uma tarefa.
+    pub fn insert_permanent(&mut self, at: usize, text: &str, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.insert_permanent(at, text, cx));
+        cx.notify();
+    }
+
     pub fn mode(&self) -> NoteMode {
         self.mode
     }

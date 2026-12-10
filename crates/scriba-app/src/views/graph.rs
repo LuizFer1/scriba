@@ -27,7 +27,7 @@ use super::Services;
 use super::edit::{EditError, link_tasks};
 use super::graph_model::{
     Camera, EdgeStyle, Filter, GraphData, NodeKind, NodeSource, Positions, Saved, hit, notes_graph,
-    task_graph,
+    task_graph, visible_labels,
 };
 use super::graph_raster::{Color, Raster};
 use crate::i18n::{t, tf};
@@ -1343,30 +1343,38 @@ impl Overlay {
             ring(window, node, self.primary, 2.);
         }
 
-        // Primeiro o foco e os vizinhos; depois, de perto, o resto por grau.
+        // Em ordem de prioridade: o nó sob o ponteiro, o ativo, os vizinhos
+        // do foco e, de perto, o resto por grau. Numa colisão vence o primeiro.
         let visible = |node: &usize| {
             on(*node).is_some_and(|p| {
                 p[0] > -60. && p[1] > -20. && p[0] < size[0] + 60. && p[1] < size[1] + 20.
             })
         };
-        let mut labelled: Vec<usize> = focus
+        let mut labelled: Vec<usize> = Vec::new();
+        for node in self
+            .hover
             .into_iter()
             .chain(self.link.map(|(node, _)| node))
+            .chain(self.active)
             .chain(near.iter().map(|&n| n as usize).take(40))
             .filter(&visible)
-            .collect();
+        {
+            if !labelled.contains(&node) {
+                labelled.push(node);
+            }
+        }
         let important = labelled.len();
         if self.camera.zoom >= LABEL_ZOOM {
             let mut rest: Vec<usize> = (0..self.data.nodes.len())
                 .filter(|node| !labelled.contains(node) && visible(node))
                 .collect();
-            if rest.len() > LABEL_LIMIT {
-                rest.sort_by_key(|&node| std::cmp::Reverse(self.data.degree(node)));
-                rest.truncate(LABEL_LIMIT);
-            }
+            // A ordem também decide as colisões, então vale sempre.
+            rest.sort_by_key(|&node| (std::cmp::Reverse(self.data.degree(node)), node));
+            rest.truncate(LABEL_LIMIT);
             labelled.append(&mut rest);
         }
         let font = window.text_style().font();
+        let (mut lines, mut boxes) = (Vec::new(), Vec::new());
         for (order, node) in labelled.into_iter().enumerate() {
             let (Some(center), Some(info)) = (on(node), self.data.nodes.get(node)) else {
                 continue;
@@ -1400,11 +1408,16 @@ impl Overlay {
             let line = window
                 .text_system()
                 .shape_line(text.into(), px(11.), &[run], None);
-            let origin = place([
-                center[0] - f32::from(line.width) / 2.,
-                center[1] + radius(node) + 3.,
-            ]);
-            let _ = line.paint(origin, px(14.), TextAlign::Left, None, window, cx);
+            let width = f32::from(line.width);
+            let corner = [center[0] - width / 2., center[1] + radius(node) + 3.];
+            // Com uma folga dos lados, para dois nomes não se emendarem.
+            boxes.push([corner[0] - 2., corner[1], width + 4., 14.]);
+            lines.push((line, place(corner)));
+        }
+        for ((line, origin), shown) in lines.into_iter().zip(visible_labels(&boxes)) {
+            if shown {
+                let _ = line.paint(origin, px(14.), TextAlign::Left, None, window, cx);
+            }
         }
     }
 }

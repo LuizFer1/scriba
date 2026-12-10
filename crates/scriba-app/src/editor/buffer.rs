@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use scriba_core::preview::{ListMarker, line_prefix};
 use unicode_segmentation::GraphemeCursor;
 
 /// Seleção em bytes; `head` é a ponta que se move (o cursor).
@@ -42,6 +43,33 @@ struct Edit {
     at: usize,
     removed: String,
     inserted: String,
+}
+
+impl Edit {
+    /// Tira o começo e o fim que o que saiu e o que entrou têm em comum.
+    fn minimize(&mut self) {
+        let same = |(a, b): &(char, char)| a == b;
+        let tail: usize = self
+            .inserted
+            .chars()
+            .rev()
+            .zip(self.removed.chars().rev())
+            .take_while(same)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
+        self.inserted.truncate(self.inserted.len() - tail);
+        self.removed.truncate(self.removed.len() - tail);
+        let head: usize = self
+            .inserted
+            .chars()
+            .zip(self.removed.chars())
+            .take_while(same)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
+        self.inserted.drain(..head);
+        self.removed.drain(..head);
+        self.at += head;
+    }
 }
 
 struct Transaction {
@@ -232,6 +260,12 @@ impl Buffer {
         }
     }
 
+    /// Troca um trecho que fica todo depois da seleção, sem mexer nela.
+    pub fn replace_after_selection(&mut self, range: Range<usize>, new: &str) {
+        debug_assert!(range.start >= self.selection.range().end);
+        self.apply(range, new, EditKind::Other, self.selection);
+    }
+
     /// Troca a seleção por `new`.
     pub fn insert(&mut self, new: &str, kind: EditKind) {
         self.replace(self.selection.range(), new, kind);
@@ -349,6 +383,65 @@ impl Buffer {
         }
         self.end_group();
         true
+    }
+
+    /// Insere `new` em `at` de um jeito que desfazer não tira: o trecho passa
+    /// a existir também nos estados anteriores do histórico, enquanto neles
+    /// houver uma linha de tarefa para recebê-lo. Desfazer a criação da tarefa
+    /// leva o trecho junto. O refazer pendente se perde.
+    ///
+    /// Serve para o `id` que o aplicativo dá a uma tarefa: o registro de tempo
+    /// e as dependências passam a apontar para ele.
+    pub fn insert_permanent(&mut self, at: usize, new: &str) {
+        self.end_group();
+        let at = self.clip(at);
+        let length = new.len();
+        // `place` é onde o trecho entra no estado em que a seleção vale.
+        let shifted = |selection: Selection, place: usize| {
+            let moved = |at: usize| if at > place { at + length } else { at };
+            Selection {
+                anchor: moved(selection.anchor),
+                head: moved(selection.head),
+            }
+        };
+        // Anda para trás no histórico, com o texto de cada estado sem o trecho.
+        let mut text = self.text.clone();
+        self.text.insert_str(at, new);
+        self.selection = shifted(self.selection, at);
+        self.redo.clear();
+        self.coalesce = false;
+        let mut place = at;
+        for transaction in self.undo.iter_mut().rev() {
+            transaction.after = shifted(transaction.after, place);
+            for edit in transaction.edits.iter_mut().rev() {
+                // Perto do trecho, vale só o que a edição mudou de fato: quem
+                // troca a linha inteira não é dono do que ficou igual.
+                if (edit.at..=edit.at + edit.inserted.len()).contains(&place) {
+                    edit.minimize();
+                }
+                let end = edit.at + edit.inserted.len();
+                // O trecho fica antes do que a edição mexeu.
+                let ahead = place < edit.at
+                    || (place == edit.at
+                        && (end > edit.at || edit.removed.starts_with(['\r', '\n'])));
+                text.replace_range(edit.at..end, &edit.removed);
+                if ahead {
+                    edit.at += length;
+                    continue;
+                }
+                let earlier =
+                    (place >= end).then(|| place + edit.removed.len() - edit.inserted.len());
+                match earlier {
+                    Some(earlier) if place > end || in_task(&text, earlier) => place = earlier,
+                    _ => {
+                        // Antes desta edição não havia a tarefa: o trecho é dela.
+                        edit.inserted.insert_str(place - edit.at, new);
+                        return;
+                    }
+                }
+            }
+            transaction.before = shifted(transaction.before, place);
+        }
     }
 
     pub fn begin_group(&mut self) {
@@ -485,6 +578,14 @@ impl Buffer {
     }
 }
 
+/// Se `at` cai numa linha de tarefa.
+fn in_task(text: &str, at: usize) -> bool {
+    let start = text[..at].rfind('\n').map_or(0, |found| found + 1);
+    let end = text[at..].find('\n').map_or(text.len(), |found| at + found);
+    let line = text[start..end].trim_end_matches('\r');
+    matches!(line_prefix(line).marker, Some(ListMarker::Task { .. }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -557,6 +658,79 @@ mod tests {
         buffer_.set_selection(0, 0);
         assert!(buffer_.delete_word());
         assert_eq!(buffer_.text(), "  , três\nfim");
+    }
+
+    const ID: &str = " [id:: x]";
+
+    /// Os textos pelos quais o desfazer passa, do atual ao primeiro.
+    fn undone(buffer: &mut Buffer) -> Vec<String> {
+        let mut states = vec![buffer.text().to_owned()];
+        while buffer.undo() {
+            states.push(buffer.text().to_owned());
+        }
+        states
+    }
+
+    #[test]
+    fn a_permanent_insert_survives_undo_while_the_task_exists() {
+        let task = "- [ ] um dois";
+        let mut control = buffer("", 0);
+        typed(&mut control, task);
+        let plain = undone(&mut control);
+
+        let mut buffer = buffer("", 0);
+        typed(&mut buffer, task);
+        buffer.insert_permanent(task.len(), ID);
+        assert_eq!(buffer.text(), "- [ ] um dois [id:: x]");
+        assert_eq!(buffer.selection().head, task.len(), "o cursor não pula");
+        let states = undone(&mut buffer);
+        // Tirando o trecho, é o mesmo histórico de sempre.
+        let without: Vec<_> = states.iter().map(|text| text.replace(ID, "")).collect();
+        assert_eq!(without, plain);
+        for text in &states {
+            let is_task = in_task(&text.replace(ID, ""), 0);
+            assert_eq!(text.contains(ID), is_task, "{text:?}");
+        }
+        while buffer.redo() {}
+        assert_eq!(buffer.text(), "- [ ] um dois [id:: x]");
+    }
+
+    #[test]
+    fn a_permanent_insert_stays_on_its_line_through_other_edits() {
+        // Enter depois da tarefa.
+        let mut after_enter = buffer("- [ ] a", 7);
+        after_enter.insert("\n- [ ] ", EditKind::Other);
+        after_enter.insert_permanent(7, ID);
+        assert!(after_enter.undo());
+        assert_eq!(after_enter.text(), "- [ ] a [id:: x]");
+
+        // Apagar o fim da linha.
+        let mut after_delete = buffer("- [ ] abc\nfim", 9);
+        assert!(after_delete.backspace());
+        after_delete.insert_permanent(8, ID);
+        assert!(after_delete.undo());
+        assert_eq!(after_delete.text(), "- [ ] abc [id:: x]\nfim");
+
+        // A linha inteira reescrita, como faz a troca vinda de fora.
+        let old = "- [ ] a 📅 2026-01-02\n";
+        let mut rewritten = buffer(old, 0);
+        rewritten.replace(
+            0..old.len(),
+            "- [ ] a [due:: 2026-01-02]\n",
+            EditKind::Other,
+        );
+        rewritten.insert_permanent("- [ ] a [due:: 2026-01-02]".len(), ID);
+        assert!(rewritten.undo());
+        assert_eq!(rewritten.text(), "- [ ] a 📅 2026-01-02 [id:: x]\n");
+
+        // Colar a tarefa pronta: desfazer a leva inteira, sem resto.
+        let mut pasted = buffer("antes\n", 6);
+        pasted.paste("- [ ] colada\ndepois");
+        pasted.insert_permanent("antes\n- [ ] colada".len(), ID);
+        assert!(pasted.undo());
+        assert_eq!(pasted.text(), "antes\n");
+        assert!(pasted.redo());
+        assert_eq!(pasted.text(), "antes\n- [ ] colada [id:: x]\ndepois");
     }
 
     #[test]

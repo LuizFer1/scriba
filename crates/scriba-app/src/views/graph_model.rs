@@ -482,6 +482,25 @@ impl Positions {
     }
 }
 
+/// Quais rótulos mostrar quando há colisão. As caixas (`[esquerda, topo,
+/// largura, altura]`) vêm em ordem de prioridade: cada uma só aparece se não
+/// cobre nenhuma das já aceitas.
+pub fn visible_labels(boxes: &[[f32; 4]]) -> Vec<bool> {
+    let mut kept: Vec<[f32; 4]> = Vec::with_capacity(boxes.len());
+    boxes
+        .iter()
+        .map(|&[x, y, width, height]| {
+            let free = kept.iter().all(|&[kx, ky, kw, kh]| {
+                x >= kx + kw || kx >= x + width || y >= ky + kh || ky >= y + height
+            });
+            if free {
+                kept.push([x, y, width, height]);
+            }
+            free
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use scriba_core::links::LinkIndex;
@@ -658,6 +677,21 @@ mod tests {
         let right = fit.to_screen([1000., 100.], size);
         assert!(left[0] >= 0. && right[0] <= 800. && fit.center == [0., 50.]);
         assert_eq!(Camera::fit(&[], size), Camera::default());
+    }
+
+    #[test]
+    fn a_colliding_label_yields_to_the_one_before_it() {
+        let boxes = [
+            [0., 0., 50., 14.],
+            // Cobre o primeiro: some.
+            [40., 5., 50., 14.],
+            // Só cobria o que sumiu: aparece.
+            [60., 5., 50., 14.],
+            // Encostado não é sobreposto.
+            [0., 14., 50., 14.],
+        ];
+        assert_eq!(visible_labels(&boxes), [true, false, true, true]);
+        assert!(visible_labels(&[]).is_empty());
     }
 
     #[test]

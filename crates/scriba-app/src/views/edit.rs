@@ -122,6 +122,18 @@ pub fn edit_task(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Result<Applied, EditError> {
+    write_task(workspace, key, change, None, window, cx)
+}
+
+/// `keep` é um trecho novo que o desfazer não pode tirar.
+fn write_task(
+    workspace: &mut Workspace,
+    key: &TaskKey,
+    change: &TaskChange,
+    keep: Option<String>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<Applied, EditError> {
     // Mexer numa aba em conflito apagaria a escolha que o usuário ainda deve.
     let blocked = workspace.tab_ids().into_iter().any(|id| {
         workspace
@@ -136,17 +148,17 @@ pub fn edit_task(
     let mut outcome = Err(EditError::Stale);
     let mut written = None;
     workspace
-        .edit_note(
+        .edit_note_keeping(
             &key.path,
             |source| match rewrite(source, key, change, today) {
                 Ok((text, applied)) => {
                     outcome = Ok(applied);
                     written = Some(text.clone());
-                    text
+                    (text, keep)
                 }
                 Err(error) => {
                     outcome = Err(error);
-                    source.to_owned()
+                    (source.to_owned(), None)
                 }
             },
             window,
@@ -225,15 +237,23 @@ pub fn link_tasks(
             continue;
         }
         let mut written = None;
+        // O `id` novo da tarefa de destino fica mesmo que se desfaça o resto.
+        let new_id =
+            (path == to.path && tasks[to_at].fields.id.is_none()).then(|| tasks[to_at].line);
         workspace
-            .edit_note(
+            .edit_note_keeping(
                 &path,
                 |source| match apply_edits(source, &own) {
                     Ok(text) => {
                         written = Some(text.clone());
-                        text
+                        let keep = new_id.and_then(|line| {
+                            let after = parse_note(Path::new(path.as_str()), &text);
+                            let task = after.into_iter().find(|task| task.line == line)?;
+                            task.fields.id.map(|id| id_field(&id))
+                        });
+                        (text, keep)
                     }
-                    Err(_) => source.to_owned(),
+                    Err(_) => (source.to_owned(), None),
                 },
                 window,
                 cx,
@@ -245,6 +265,11 @@ pub fn link_tasks(
         scan.update(cx, |scan, cx| scan.put(&path, &text, cx));
     }
     Ok(())
+}
+
+/// Como o `id` é escrito na linha.
+fn id_field(id: &str) -> String {
+    format!("[id:: {id}]")
 }
 
 /// O `id` da tarefa, criado na primeira vez que é preciso (D16). Devolve também
@@ -276,10 +301,11 @@ pub fn ensure_id(
     let mut ids: HashSet<String> = scan.read(cx).ids();
     ids.extend(tasks.iter().filter_map(|task| task.fields.id.clone()));
     let id = new_id(&ids);
-    let applied = edit_task(
+    let applied = write_task(
         workspace,
         &current,
         &TaskChange::Fields(vec![FieldEdit::Id(Some(id.clone()))]),
+        Some(id_field(&id)),
         window,
         cx,
     )?;

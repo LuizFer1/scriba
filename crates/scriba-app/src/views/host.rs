@@ -60,7 +60,7 @@ struct NoEffects;
 
 impl Effects for NoEffects {}
 
-/// Um indicador para a barra de status (o shell ainda não tem o gancho).
+/// Um indicador das vistas para a barra de status.
 #[derive(Clone, Copy)]
 pub struct StatusItem {
     pub id: &'static str,
@@ -181,8 +181,8 @@ pub fn register_status_item(cx: &mut App, item: StatusItem) {
     }
 }
 
-/// Os indicadores ativos, na ordem de registro. O shell deve incluí-los na
-/// barra de status; enquanto isso as vistas os mostram no cabeçalho.
+/// Os indicadores ativos, na ordem de registro; o shell os desenha na barra de
+/// status.
 pub fn render_status_items(window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let items = cx.global::<Host>().status.clone();
     items

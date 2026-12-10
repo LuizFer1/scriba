@@ -309,6 +309,8 @@ fn hash_units(source: &str, units: &[Unit]) -> Vec<u64> {
             source[unit.range.clone()].hash(&mut hasher);
             std::mem::discriminant(&unit.kind).hash(&mut hasher);
             (unit.quote_depth, unit.list_depth).hash(&mut hasher);
+            // Um `[ref]: url` escrito em outro lugar muda o que este mostra.
+            unit.links.len().hash(&mut hasher);
             hasher.finish()
         })
         .collect()
@@ -568,6 +570,16 @@ impl MarkdownEditor {
     /// para a barra de ferramentas e os atalhos do app.
     pub fn format(&mut self, format: Format, cx: &mut Context<Self>) {
         self.edit(cx, |buffer| format::apply(buffer, format));
+    }
+
+    /// Insere um trecho que o desfazer não tira (o `id` de uma tarefa), em
+    /// qualquer modo. Emite [`MarkdownEditorEvent::Changed`].
+    pub fn insert_permanent(&mut self, at: usize, text: &str, cx: &mut Context<Self>) {
+        self.buffer.insert_permanent(at, text);
+        self.marked = None;
+        self.rebuild(cx);
+        cx.emit(MarkdownEditorEvent::Changed);
+        cx.notify();
     }
 
     /// Passa uma edição do usuário pelo buffer, se o modo permitir.

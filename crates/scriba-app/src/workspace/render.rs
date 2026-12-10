@@ -489,12 +489,21 @@ impl Workspace {
         )
     }
 
-    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    /// `None` quando não há o que mostrar (uma vista no lugar da nota, sem
+    /// indicadores nem avisos): uma barra vazia só ocuparia espaço.
+    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
         let mut indicators = crate::views::host::render_status_items(window, cx);
         indicators.extend(self.render_stopwatch_status(cx));
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
+        if note.is_none()
+            && indicators.is_empty()
+            && self.index.read(cx).is_ready()
+            && !matches!(update::status(cx), update::Status::Ready(_))
+        {
+            return None;
+        }
         let state = note.map(|note| {
             if note.document.is_dirty() && (!autosave || note.failed || note.blocked) {
                 t("status.unsaved")
@@ -536,7 +545,8 @@ impl Workspace {
             })
             .collect();
         let theme = cx.theme();
-        div()
+        let bar = div()
+            .debug_selector(|| "status-bar".to_owned())
             .h_flex()
             .flex_none()
             .w_full()
@@ -583,7 +593,8 @@ impl Workspace {
             }))
             .children(cursor)
             .children(words)
-            .child(div().h_flex().gap_0p5().children(modes))
+            .child(div().h_flex().gap_0p5().children(modes));
+        Some(bar.into_any_element())
     }
 
     fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -701,7 +712,7 @@ impl Render for Workspace {
         } else {
             self.render_welcome(cx)
         };
-        let status = has_vault.then(|| self.render_status(window, cx).into_any_element());
+        let status = has_vault.then(|| self.render_status(window, cx)).flatten();
         let theme = cx.theme();
         div()
             .v_flex()

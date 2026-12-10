@@ -204,6 +204,97 @@ fn snooze_that_expires_while_closed_is_missed() {
     assert!(!state.snooze(&unknown, Snooze::Five, &now(10, 9, 0)));
 }
 
+/// Um estado que já conferiu uma agenda sem nada, como num aparelho em uso.
+fn in_use() -> AlarmState {
+    let mut state = AlarmState::default();
+    state.check(&[], &now(9, 12, 0));
+    // Passa pelo disco, como entre duas execuções.
+    AlarmState::from_text(&state.to_text()).unwrap()
+}
+
+#[test]
+fn a_reminder_that_arrives_late_is_shown_once_as_missed() {
+    let mut state = in_use();
+    let sources = [alarm("sync.md", civil(8, 9, 0), "")];
+    let check = state.check(&sources, &now(9, 12, 1));
+    assert_eq!(fired(&check), (vec![], vec!["sync.md".to_owned()]));
+    assert_eq!(fired(&state.check(&sources, &now(9, 12, 2))), NONE);
+
+    let key = state.pending()[0].key.clone();
+    assert!(state.dismiss(&key));
+    // Some e volta, como num sincronizador: dispensado continua dispensado.
+    state.check(&[], &now(9, 13, 0));
+    let mut state = AlarmState::from_text(&state.to_text()).unwrap();
+    assert_eq!(fired(&state.check(&sources, &now(9, 14, 0))), NONE);
+    assert!(state.pending().is_empty());
+}
+
+#[test]
+fn a_late_series_gives_one_missed_notice() {
+    let mut state = in_use();
+    let sources = [alarm("diario.md", civil(1, 8, 0), "every day")];
+    let check = state.check(&sources, &now(9, 12, 1));
+    // Só os últimos 7 dias contam: do dia 3 ao 9.
+    assert_eq!(check.missed.len(), 1);
+    assert_eq!(
+        (
+            check.missed[0].key.occurrence,
+            check.missed[0].earlier_missed
+        ),
+        (civil(9, 8, 0), 6)
+    );
+    assert_eq!(fired(&state.check(&sources, &now(9, 12, 2))), NONE);
+}
+
+#[test]
+fn a_late_reminder_older_than_a_week_is_left_alone() {
+    let mut state = in_use();
+    let sources = [alarm("velho.md", civil(1, 8, 0), "")];
+    assert_eq!(fired(&state.check(&sources, &now(9, 12, 1))), NONE);
+}
+
+#[test]
+fn a_state_from_before_the_catalog_does_not_report_the_past() {
+    let sources = [alarm("a.md", civil(8, 9, 0), "")];
+    let mut state =
+        AlarmState::from_text("scriba-alarms 1\nlast-checked\t2026-12-09T15:00:00Z\n").unwrap();
+    assert_eq!(fired(&state.check(&sources, &now(9, 12, 1))), NONE);
+    // Daí em diante a agenda está registrada.
+    assert_eq!(fired(&state.check(&sources, &now(9, 12, 2))), NONE);
+}
+
+#[test]
+fn renaming_a_note_does_not_report_it_again() {
+    let mut state = in_use();
+    state.check(&[alarm("antes.md", civil(9, 12, 30), "")], &now(9, 12, 1));
+    let key = state
+        .check(&[alarm("antes.md", civil(9, 12, 30), "")], &now(9, 12, 30))
+        .due[0]
+        .key
+        .clone();
+    state.dismiss(&key);
+    let renamed = [alarm("depois.md", civil(9, 12, 30), "")];
+    assert_eq!(fired(&state.check(&renamed, &now(9, 15, 0))), NONE);
+}
+
+#[test]
+fn only_a_single_reminder_moved_into_the_past_is_reported() {
+    let mut state = in_use();
+    let before = [
+        alarm("unico.md", civil(20, 9, 0), ""),
+        alarm("serie.md", civil(20, 9, 0), "every day"),
+    ];
+    state.check(&before, &now(9, 12, 1));
+    let after = [
+        alarm("unico.md", civil(8, 9, 0), ""),
+        alarm("serie.md", civil(1, 10, 0), "every day"),
+    ];
+    assert_eq!(
+        fired(&state.check(&after, &now(9, 12, 2))),
+        (vec![], vec!["unico.md".to_owned()])
+    );
+}
+
 #[test]
 fn next_wake_is_the_earliest_future_firing() {
     let mut yearly = Event::new(When::DateTime(civil(8, 10, 0)));

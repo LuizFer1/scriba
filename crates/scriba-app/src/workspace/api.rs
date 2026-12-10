@@ -50,10 +50,23 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
+        self.edit_note_keeping(path, |text| (change(text), None), window, cx)
+    }
+
+    /// Como [`Workspace::edit_note`]; `change` pode apontar um trecho novo do
+    /// texto que o Ctrl+Z não deve tirar (o `id` de uma tarefa). O resto da
+    /// mudança continua a poder ser desfeito.
+    pub fn edit_note_keeping(
+        &mut self,
+        path: &VaultPath,
+        change: impl FnOnce(&str) -> (String, Option<String>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), FsError> {
         let Some(id) = self.tab_showing(path) else {
             let fs = self.fs(cx).ok_or(FsError::NotFound)?;
             let note = fs.read(path)?;
-            let text = change(&note.content);
+            let (text, _) = change(&note.content);
             if text != note.content {
                 fs.write(path, &text, &note.stamp)?;
                 self.index
@@ -67,11 +80,20 @@ impl Workspace {
             return Err(FsError::Conflict);
         }
         let (before, dirty) = (note.document.text().to_owned(), note.document.is_dirty());
-        let text = change(&before);
+        let (text, keep) = change(&before);
         if text == before {
             return Ok(());
         }
-        self.edit_text(id, text, window, cx);
+        let kept = keep.and_then(|token| split_off(&before, &text, &token));
+        match kept {
+            Some((base, at, chunk)) => {
+                if base != before {
+                    self.edit_text(id, base, window, cx);
+                }
+                self.insert_permanent(id, at, &chunk, text, cx);
+            }
+            None => self.edit_text(id, text, window, cx),
+        }
         let keep_unsaved = dirty && !app::settings(cx).autosave;
         if keep_unsaved || self.save_tab(id, window, cx) {
             Ok(())
@@ -79,4 +101,17 @@ impl Workspace {
             Err(FsError::Io)
         }
     }
+}
+
+/// Separa de `text` o `token` que `before` não tinha, com os espaços antes
+/// dele: devolve o texto sem o trecho, onde ele entra e o trecho.
+fn split_off(before: &str, text: &str, token: &str) -> Option<(String, usize, String)> {
+    if token.is_empty() || before.contains(token) {
+        return None;
+    }
+    let found = text.find(token)?;
+    let at = text[..found].trim_end_matches(' ').len();
+    let chunk = text[at..found + token.len()].to_owned();
+    let base = format!("{}{}", &text[..at], &text[found + token.len()..]);
+    Some((base, at, chunk))
 }

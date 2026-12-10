@@ -17,6 +17,7 @@ use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::calendar::CalendarView;
+use scriba_app::views::edit::TaskKey;
 use scriba_app::views::graph::{GraphView, Mode as GraphMode};
 use scriba_app::views::host::{self, Effects, TrayCommand, TrayModel};
 use scriba_app::views::task_panel::TaskPanel;
@@ -497,6 +498,74 @@ fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "a.md",
+            "- [ ] Escrever
+",
+        )],
+    );
+    let path = VaultPath::new("a.md").unwrap();
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    h.keys("ctrl-home end");
+    h.type_text(" o relatório");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let text = shell.read_note(&path, cx).unwrap();
+            let task = scriba_core::tasks::parse_note(Path::new("a.md"), &text).remove(0);
+            let key = TaskKey {
+                path: path.clone(),
+                line: task.line,
+                raw: task.raw,
+            };
+            scriba_app::views::start_tracking(shell, &key, window, cx);
+        });
+    });
+    settle(h.cx);
+    let id = load_running(h.vault.path())
+        .unwrap()
+        .and_then(|running| running.task)
+        .expect("contando");
+    let field = format!(" [id:: {id}]");
+    let read = |h: &mut Harness| {
+        h.cx.update(|_, cx| shell.read(cx).read_note(&path, cx).unwrap())
+    };
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever o relatório{field}
+"
+        )
+    );
+
+    // Mais desfazeres do que passos: o que foi digitado volta, o id fica.
+    for _ in 0..6 {
+        h.keys("ctrl-z");
+    }
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever{field}
+"
+        )
+    );
+    h.keys("ctrl-shift-z ctrl-shift-z ctrl-shift-z");
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever o relatório{field}
+"
+        )
+    );
+}
+
+#[gpui_kit::test]
 fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
     let vault = tempfile::tempdir().unwrap();
     write_notes(vault.path(), &[("a.md", "- [ ] Antiga [id:: t1]\n")]);
@@ -661,6 +730,37 @@ fn alarms_missed_while_closed_are_shown_on_open(cx: &mut TestAppContext) {
     assert_eq!(pending.len(), 1);
     assert!(pending[0].missed);
     assert_eq!(h.notifications().len(), 1);
+}
+
+#[gpui_kit::test]
+fn an_alarm_that_arrives_by_sync_after_its_time_is_shown_as_missed(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "a.md", "nada
+",
+        )],
+    );
+    h.wait(5);
+    assert!(h.notifications().is_empty());
+
+    // Chega de outro aparelho com a hora já passada.
+    let note = alarm_note("2026-03-11 09:00");
+    write_notes(h.vault.path(), &[("Eventos/Consulta.md", &note)]);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.refresh_from_disk(window, cx));
+    });
+    settle(h.cx);
+    let services = h.services();
+    let now = h.now.borrow().clone();
+    let pending = h.cx.read(|cx| services.alarms.read(cx).pending(&now));
+    assert_eq!(pending.len(), 1);
+    assert!(pending[0].missed);
+    assert_eq!(h.notifications().len(), 1);
+
+    h.wait(120);
+    assert_eq!(h.notifications().len(), 1, "uma vez só");
 }
 
 fn open_late<'a>(cx: &'a mut TestAppContext, vault: TempDir, state: TempDir) -> Harness<'a> {

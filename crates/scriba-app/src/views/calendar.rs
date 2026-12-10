@@ -1028,6 +1028,7 @@ impl CalendarView {
     ) -> AnyElement {
         let theme = cx.theme();
         let (primary, muted) = (theme.primary, theme.muted_foreground);
+        let background = theme.background;
         let (start, end) = span;
         let top = start as f32 / 60. * HOUR_HEIGHT;
         // Curto demais não daria para ler nem pegar.
@@ -1085,25 +1086,29 @@ impl CalendarView {
             .left(relative(column as f32 / of as f32))
             .w(relative(1. / of as f32))
             .px_px()
+            // Fundo opaco por baixo da cor: a linha do agora e as das horas
+            // passam por trás do bloco em vez de riscar o título.
             .child(
-                v_flex()
-                    .size_full()
-                    .overflow_hidden()
-                    .px_1()
-                    .rounded(px(4.))
-                    .bg(color.opacity(0.18))
-                    .border_1()
-                    .border_color(if selected {
-                        primary
-                    } else {
-                        color.opacity(0.5)
-                    })
-                    .text_xs()
-                    .child(div().truncate().child(item.title.clone()))
-                    // Em bloco curto só cabe o título.
-                    .when(height >= 34., |block| {
-                        block.child(div().truncate().text_color(muted).child(times))
-                    }),
+                div().size_full().rounded(px(4.)).bg(background).child(
+                    v_flex()
+                        .size_full()
+                        .overflow_hidden()
+                        .px_1()
+                        .rounded(px(4.))
+                        .bg(color.opacity(0.18))
+                        .border_1()
+                        .border_color(if selected {
+                            primary
+                        } else {
+                            color.opacity(0.5)
+                        })
+                        .text_xs()
+                        .child(div().truncate().child(item.title.clone()))
+                        // Em bloco curto só cabe o título.
+                        .when(height >= 34., |block| {
+                            block.child(div().truncate().text_color(muted).child(times))
+                        }),
+                ),
             )
             .cursor_pointer()
             .on_mouse_down(

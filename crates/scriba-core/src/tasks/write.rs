@@ -341,6 +341,11 @@ fn next_occurrence(line: &str, rule: &str, today: Date) -> Option<String> {
             reference
         };
         let next = recurrence.next_date(base)?;
+        edits.extend(
+            recurrence
+                .pinned(base, next)
+                .map(|rule| FieldEdit::Repeat(Some(rule))),
+        );
         let shift = |date: Option<Date>| -> Option<Option<Date>> {
             match date {
                 None => Some(None),
@@ -584,9 +589,16 @@ mod tests {
     #[test]
     fn recurrence_month_end_and_reference_order() {
         let next = |line: &str| complete(line).next.expect("recorrente");
+        // O mês curto leva o dia original para a regra; a ocorrência seguinte
+        // volta a ele.
+        let february = next("- [ ] a [repeat:: every month] [due:: 2027-01-31]");
         assert_eq!(
-            next("- [ ] a [repeat:: every month] [due:: 2027-01-31]"),
-            "- [ ] a [repeat:: every month] [due:: 2027-02-28]"
+            february,
+            "- [ ] a [repeat:: every month on the 31st] [due:: 2027-02-28]"
+        );
+        assert_eq!(
+            next(&february),
+            "- [ ] a [repeat:: every month on the 31st] [due:: 2027-03-31]"
         );
         // Sem prazo, o agendamento é a referência.
         assert_eq!(

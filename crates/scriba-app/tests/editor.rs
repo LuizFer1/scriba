@@ -556,6 +556,46 @@ fn clicking_a_checkbox_toggles_the_task(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn reference_links_are_rendered_and_clickable(cx: &mut TestAppContext) {
+    let source = "[um][ref] fim\n\n- [Ref][]\n\n| [tres][ref] |\n|---|\n| ref |\n\n[ref]: http://exemplo.com\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    let events = events(&editor, cx);
+    place(&editor, cx, "cursor");
+
+    for needle in ["um", "Ref", "tres"] {
+        let inside = source.find(needle).expect("alvo") + 1;
+        let at = position(&editor, cx, inside);
+        click(cx, at);
+    }
+    let expected = MarkdownEditorEvent::LinkClicked("http://exemplo.com".to_owned());
+    assert_eq!(*events.borrow(), vec![expected.clone(); 3]);
+
+    // A definição digitada depois vale para o que já estava na tela.
+    let definition = source.find("[ref]: ").expect("definição");
+    editor.update(cx, |editor, cx| {
+        editor.select(definition..definition + 1, cx)
+    });
+    keys(cx, "delete");
+    place(&editor, cx, "cursor");
+    events.borrow_mut().clear();
+    let at = position(&editor, cx, 2);
+    click(cx, at);
+    assert_eq!(*events.borrow(), [], "sem definição não é link");
+
+    set_cursor(&editor, cx, definition);
+    type_text(cx, "[");
+    place(&editor, cx, "cursor");
+    assert_eq!(text(&editor, cx), source);
+    events.borrow_mut().clear();
+    for needle in ["um", "tres"] {
+        let inside = source.find(needle).expect("alvo") + 1;
+        let at = position(&editor, cx, inside);
+        click(cx, at);
+    }
+    assert_eq!(*events.borrow(), vec![expected; 2]);
+}
+
+#[gpui_kit::test]
 fn clicking_a_rendered_link_reports_its_target(cx: &mut TestAppContext) {
     let source = "[site](http://exemplo.com) e [[Outra nota|apelido]] fim\n\ncursor";
     let (editor, cx) = open(cx, source);

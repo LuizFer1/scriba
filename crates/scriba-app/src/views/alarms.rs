@@ -33,6 +33,9 @@ pub struct Alarms {
     /// O vault já foi conferido uma vez desde que abriu.
     checked: bool,
     sources: Vec<Source>,
+    /// `sources` já saiu de uma leitura do vault. Conferir antes disso daria a
+    /// agenda inteira por nova na conferência seguinte.
+    loaded: bool,
     /// Chaves dos avisos enviados; a posição é o número da etiqueta.
     keys: Vec<Key>,
     wake: Option<Job<()>>,
@@ -134,13 +137,14 @@ impl Alarms {
                 event: event.clone(),
             })
             .collect();
+        self.loaded = true;
         self.check(cx);
     }
 
     /// Confere o que venceu, avisa e marca a próxima hora de acordar.
     pub fn check(&mut self, cx: &mut Context<Self>) {
         let scan = cx.global::<Services>().scan.clone();
-        if self.file.is_none() || !scan.read(cx).is_ready() {
+        if self.file.is_none() || !self.loaded || !scan.read(cx).is_ready() {
             return;
         }
         let now = host::now(cx);

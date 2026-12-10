@@ -14,6 +14,11 @@ pub enum Rule {
     WeeklyOn(Vec<Weekday>),
     /// Dia do mês; meses curtos usam o último dia.
     MonthlyOn(u8),
+    /// A cada tantos meses, no dia dado; meses curtos usam o último dia.
+    MonthsOn {
+        every: u32,
+        day: u8,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +72,10 @@ impl Recurrence {
                     .filter(|days| !days.is_empty())?,
             ),
             ["every", "month", "on", "the", day] => Rule::MonthlyOn(ordinal_day(day)?),
+            ["every", count, "month" | "months", "on", "the", day] => Rule::MonthsOn {
+                every: count.parse().ok().filter(|&n| n > 0)?,
+                day: ordinal_day(day)?,
+            },
             ["every", count, unit] => {
                 let count: u32 = count.parse().ok().filter(|&n| n > 0)?;
                 match *unit {
@@ -95,18 +104,45 @@ impl Recurrence {
             }),
             Rule::WeeklyOn(days) => next_matching(from, |day| days.contains(&day)),
             Rule::MonthlyOn(day) => {
-                let in_month = |month: Date| {
-                    let day = i8::try_from(*day).ok()?.min(month.days_in_month());
-                    Date::new(month.year(), month.month(), day).ok()
-                };
-                let this = in_month(from)?;
+                let this = on_day(from, *day)?;
                 if this > from {
                     return Some(this);
                 }
-                in_month(from.last_of_month().tomorrow().ok()?)
+                on_day(from.last_of_month().tomorrow().ok()?, *day)
+            }
+            Rule::MonthsOn { every, day } => {
+                on_day(add(Span::new().try_months(i64::from(*every)))?, *day)
             }
         }
     }
+
+    /// A regra a gravar na próxima ocorrência quando um mês curto encurtou a
+    /// data de `from` para `next`: a linha só guarda a data, então sem o dia
+    /// original "31/01 → 28/02" seguiria para sempre no dia 28. `None` quando a
+    /// regra continua a mesma.
+    pub fn pinned(&self, from: Date, next: Date) -> Option<String> {
+        let months = match self.rule {
+            Rule::Months(n) => n,
+            Rule::Years(n) => n.checked_mul(12)?,
+            _ => return None,
+        };
+        // Contada da conclusão, não há dia original a guardar.
+        if self.when_done || next.day() >= from.day() {
+            return None;
+        }
+        let day = from.day();
+        let suffix = if day == 31 { "st" } else { "th" };
+        Some(match months {
+            1 => format!("every month on the {day}{suffix}"),
+            n => format!("every {n} months on the {day}{suffix}"),
+        })
+    }
+}
+
+/// O dia `day` no mês de `month`, ou o último, se o mês é mais curto.
+fn on_day(month: Date, day: u8) -> Option<Date> {
+    let day = i8::try_from(day).ok()?.min(month.days_in_month());
+    Date::new(month.year(), month.month(), day).ok()
 }
 
 fn next_matching(from: Date, accept: impl Fn(Weekday) -> bool) -> Option<Date> {
@@ -182,6 +218,52 @@ mod tests {
         let last = "every month on the 31st";
         assert_eq!(next(last, date(2027, 1, 31)), Some(date(2027, 2, 28)));
         assert_eq!(next(last, date(2027, 2, 28)), Some(date(2027, 3, 31)));
+    }
+
+    #[test]
+    fn a_clamped_date_keeps_the_original_day_in_the_rule() {
+        // A cadeia que a conclusão da tarefa percorre: regra e data novas.
+        let walk = |rule: &str, from: Date, steps: usize| {
+            let (mut rule, mut date) = (rule.to_owned(), from);
+            (0..steps)
+                .map(|_| {
+                    let parsed = Recurrence::parse(&rule).expect(&rule);
+                    let next = parsed.next_date(date).expect("data");
+                    if let Some(pinned) = parsed.pinned(date, next) {
+                        rule = pinned;
+                    }
+                    date = next;
+                    date
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            walk("every month", date(2027, 1, 31), 4),
+            [
+                date(2027, 2, 28),
+                date(2027, 3, 31),
+                date(2027, 4, 30),
+                date(2027, 5, 31),
+            ]
+        );
+        assert_eq!(
+            walk("every 2 months", date(2026, 12, 31), 4),
+            [
+                date(2027, 2, 28),
+                date(2027, 4, 30),
+                date(2027, 6, 30),
+                date(2027, 8, 31),
+            ]
+        );
+        assert_eq!(
+            walk("every year", date(2028, 2, 29), 4),
+            [
+                date(2029, 2, 28),
+                date(2030, 2, 28),
+                date(2031, 2, 28),
+                date(2032, 2, 29),
+            ]
+        );
     }
 
     #[test]

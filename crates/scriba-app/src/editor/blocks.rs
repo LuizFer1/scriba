@@ -36,6 +36,50 @@ fn next_marker(written: &str, marker: &ListMarker) -> String {
     }
 }
 
+/// O número de um item ordenado.
+fn number(prefix: &LinePrefix) -> Option<u64> {
+    match &prefix.marker {
+        Some(ListMarker::Ordered(marker)) => marker[..marker.len() - 1].parse().ok(),
+        _ => None,
+    }
+}
+
+/// Depois de um item `n` entrar (`added`) ou sair da lista na linha do cursor:
+/// renumera os irmãos de baixo que seguiam a contagem a partir de `n + 1`. Uma
+/// lista numerada de outro jeito (todos `1.`, por exemplo) fica como está.
+fn renumber(buffer: &mut Buffer, indent: usize, quote: u8, n: u64, added: bool) {
+    let mut expected = n.saturating_add(1);
+    let mut current = buffer.line_at(buffer.selection().head);
+    while let Some(next) = next_line(buffer, &current) {
+        current = next.clone();
+        let item = level(buffer, next.clone());
+        if item.quote != quote {
+            break;
+        }
+        // Linhas em branco e o que está dentro do item não contam.
+        if item.blank || item.indent > indent {
+            continue;
+        }
+        let prefix = line_prefix(&buffer.text()[next.clone()]);
+        if item.indent < indent || number(&prefix) != Some(expected) {
+            break;
+        }
+        let start = next.start + prefix.quote_len + prefix.indent;
+        let digits = buffer.text()[start..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let new = if added {
+            expected.saturating_add(1)
+        } else {
+            expected - 1
+        };
+        buffer.replace_after_selection(start..start + digits, &new.to_string());
+        current = buffer.line_at(next.start);
+        expected = expected.saturating_add(1);
+    }
+}
+
 /// Enter: continua a lista ou citação; num item vazio, encerra.
 pub fn enter(buffer: &mut Buffer) {
     buffer.begin_group();
@@ -47,6 +91,11 @@ pub fn enter(buffer: &mut Buffer) {
     let text = &buffer.text()[range.clone()];
     let listed = prefix.marker.is_some() || prefix.quote_len > 0;
     let eol = buffer.eol();
+    let ordered = number(&prefix);
+    let (quote, indent) = (
+        prefix.quote_depth,
+        columns(&text[prefix.quote_len..prefix.quote_len + prefix.indent]),
+    );
     if !listed || head - range.start < prefix.len {
         buffer.insert(eol, EditKind::Typing);
     } else if text[prefix.len..].trim().is_empty() {
@@ -57,6 +106,9 @@ pub fn enter(buffer: &mut Buffer) {
             String::new()
         };
         buffer.replace(range, &kept, EditKind::Other);
+        if let Some(n) = ordered {
+            renumber(buffer, indent, quote, n, false);
+        }
     } else {
         let before = prefix.quote_len + prefix.indent;
         let continuation = match &prefix.marker {
@@ -68,6 +120,9 @@ pub fn enter(buffer: &mut Buffer) {
             None => text[..prefix.len].to_owned(),
         };
         buffer.insert(&format!("{eol}{continuation}"), EditKind::Other);
+        if let Some(n) = ordered {
+            renumber(buffer, indent, quote, n, true);
+        }
     }
     buffer.end_group();
 }
@@ -91,7 +146,13 @@ pub fn remove_marker(buffer: &mut Buffer) -> bool {
     } else {
         return false;
     };
+    let item = number(&prefix).map(|n| (n, level(buffer, range.clone())));
+    buffer.begin_group();
     buffer.replace(range.start + start..head, "", EditKind::Other);
+    if let Some((n, item)) = item {
+        renumber(buffer, item.indent, item.quote, n, false);
+    }
+    buffer.end_group();
     true
 }
 
@@ -322,6 +383,126 @@ mod tests {
             assert!(!remove_marker(&mut buffer), "{other:?}");
             assert_eq!(shown(&buffer), other);
         }
+    }
+
+    #[test]
+    fn ordered_lists_are_renumbered_around_enter() {
+        check(
+            enter,
+            &[
+                (
+                    "1. a|
+2. b
+3. c",
+                    "1. a
+2. |
+3. b
+4. c",
+                ),
+                (
+                    "1) a|b
+2) c",
+                    "1) a
+2) |b
+3) c",
+                ),
+                (
+                    "9. a|
+10. b",
+                    "9. a
+10. |
+11. b",
+                ),
+                // O que está dentro do item e as linhas em branco não contam.
+                (
+                    "1. a|
+   - x
+   1. y
+
+2. b",
+                    "1. a
+2. |
+   - x
+   1. y
+
+3. b",
+                ),
+                (
+                    "> 1. a|
+> 2. b",
+                    "> 1. a
+> 2. |
+> 3. b",
+                ),
+                // Numerada de outro jeito, fica como está; outra lista também.
+                (
+                    "1. a|
+1. b",
+                    "1. a
+2. |
+1. b",
+                ),
+                (
+                    "1. a|
+
+texto
+
+2. b",
+                    "1. a
+2. |
+
+texto
+
+2. b",
+                ),
+                (
+                    "1. a
+2. |
+3. b
+4. c",
+                    "1. a
+|
+2. b
+3. c",
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn ordered_lists_are_renumbered_when_a_marker_is_removed() {
+        let remove = |buffer: &mut Buffer| {
+            assert!(remove_marker(buffer));
+        };
+        check(
+            remove,
+            &[
+                (
+                    "1. a
+2. |b
+3. c
+4. d",
+                    "1. a
+|b
+2. c
+3. d",
+                ),
+                (
+                    "1. |a
+2. b
+",
+                    "|a
+1. b
+",
+                ),
+                (
+                    "1. |a
+1. b",
+                    "|a
+1. b",
+                ),
+            ],
+        );
     }
 
     #[test]

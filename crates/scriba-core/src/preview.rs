@@ -16,7 +16,9 @@
 use crate::tasks::FieldKey;
 use std::ops::Range;
 
-use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, BrokenLink, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
+};
 
 /// Caractere que representa, no texto exibido, um objeto (imagem).
 pub const OBJECT: char = '\u{FFFC}';
@@ -384,6 +386,8 @@ struct Walker<'a> {
     raw_depth: usize,
     /// Com `true`, cada célula de tabela vira um bloco.
     cells: bool,
+    /// Com `true`, `[texto][ref]` num trecho procura a definição no documento todo.
+    references: bool,
     /// Início da imagem aberta, para recolher o texto alternativo.
     image: Option<usize>,
     aligns: Vec<Alignment>,
@@ -399,6 +403,7 @@ impl<'a> Walker<'a> {
             open: None,
             raw_depth: 0,
             cells,
+            references: false,
             image: None,
             aligns: Vec::new(),
             rows: Vec::new(),
@@ -409,7 +414,22 @@ impl<'a> Walker<'a> {
     fn run(&mut self, range: Range<usize>) {
         let base = range.start;
         let source = self.source;
-        for (event, found) in Parser::new_ext(&source[range], parser_options()).into_offset_iter() {
+        let references = self.references;
+        // Um trecho (as células de uma tabela) não enxerga os `[ref]: url` do
+        // resto do documento.
+        let mut document = None;
+        let resolve = |link: BrokenLink<'a>| {
+            if !references || !source.contains("]:") {
+                return None;
+            }
+            let document =
+                document.get_or_insert_with(|| Parser::new_ext(source, parser_options()));
+            let definition = document.reference_definitions().get(&link.reference)?;
+            Some((definition.dest.to_string().into(), "".into()))
+        };
+        let parser =
+            Parser::new_with_broken_link_callback(&source[range], parser_options(), Some(resolve));
+        for (event, found) in parser.into_offset_iter() {
             self.event(event, found.start + base..found.end + base);
         }
         self.close();
@@ -656,11 +676,12 @@ pub struct TableModel {
 
 /// As células de uma unidade [`UnitKind::Table`].
 pub fn table(source: &str, unit: &Unit) -> Option<TableModel> {
-    table_in(source, unit.range.clone())
+    table_in(source, unit.range.clone(), true)
 }
 
-fn table_in(source: &str, range: Range<usize>) -> Option<TableModel> {
+fn table_in(source: &str, range: Range<usize>, references: bool) -> Option<TableModel> {
     let mut walker = Walker::new(source, true);
+    walker.references = references;
     walker.run(range);
     let aligns = walker
         .aligns
@@ -967,7 +988,7 @@ pub fn units(source: &str) -> Vec<Unit> {
                 UnitKind::Code { language }
             }
             BlockKind::Rule => UnitKind::Rule,
-            BlockKind::Raw if table_in(source, start..end).is_some() => UnitKind::Table,
+            BlockKind::Raw if table_in(source, start..end, false).is_some() => UnitKind::Table,
             BlockKind::Raw if start == 0 && source.starts_with("---") => UnitKind::Frontmatter,
             BlockKind::Raw => UnitKind::Raw,
         };
@@ -1411,6 +1432,25 @@ mod tests {
             .filter(|segment| segment.role == Role::Content)
             .map(|segment| (source[segment.range].to_owned(), segment.style))
             .collect()
+    }
+
+    #[test]
+    fn reference_links_are_links() {
+        let source =
+            "[usa][ref] e [Ref][] e [ref]\n\n| [t][ref] |\n|---|\n\n[ref]: http://x \"t\"\n";
+        let units = units(source);
+        let targets: Vec<_> = units[0].links.iter().map(|l| l.target.as_str()).collect();
+        assert_eq!(targets, ["http://x", "http://x", "http://x"]);
+        assert_eq!(
+            DisplayText::for_unit(source, &units[0], false).text,
+            "usa e Ref e ref"
+        );
+        let table = units
+            .iter()
+            .find(|unit| unit.kind == UnitKind::Table)
+            .expect("tabela");
+        let cell = &super::table(source, table).expect("células").rows[0][0];
+        assert_eq!(cell.links.len(), 1, "na célula");
     }
 
     /// Documentos variados para as invariantes de cobertura.
