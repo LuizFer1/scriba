@@ -1,0 +1,202 @@
+//! Estado do aplicativo (configurações), abertura da janela e ciclo de vida.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::component::TitleBar;
+use gpui_kit::*;
+
+use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir};
+use crate::single_instance::{self, Claim, Request};
+use crate::workspace::Workspace;
+use crate::{commands, i18n, settings_page, theme, workspace};
+
+/// As configurações em uso. Quem as mostra observa este global.
+pub struct AppState {
+    settings: Settings,
+    /// Onde gravar; `None` não grava (testes).
+    dir: Option<PathBuf>,
+}
+
+impl Global for AppState {}
+
+pub fn settings(cx: &App) -> &Settings {
+    &cx.global::<AppState>().settings
+}
+
+/// Altera as configurações, grava e aplica o que mudou na aparência.
+pub fn update_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    let state = cx.global_mut::<AppState>();
+    let before = state.settings.appearance.clone();
+    change(&mut state.settings);
+    state.settings.sanitize();
+    if let Some(dir) = &state.dir
+        && let Err(error) = state.settings.save(dir)
+    {
+        eprintln!("scriba: não foi possível gravar as configurações: {error}");
+    }
+    if cx.global::<AppState>().settings.appearance != before {
+        apply_appearance(None, cx);
+    }
+}
+
+/// Onde as configurações são gravadas, para quem quiser editá-las à mão.
+pub fn settings_file(cx: &mut App) -> Option<PathBuf> {
+    let file = cx.global::<AppState>().dir.as_ref()?.join(FILE_NAME);
+    // Garante que há o que abrir.
+    update_settings(cx, |_| {});
+    Some(file)
+}
+
+/// Aplica tema, cor de destaque e idioma escolhidos.
+pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
+    let appearance = settings(cx).appearance.clone();
+    i18n::set_language(match appearance.language {
+        LanguageChoice::System => i18n::Lang::system(),
+        LanguageChoice::PtBr => i18n::Lang::PtBr,
+        LanguageChoice::En => i18n::Lang::En,
+    });
+    theme::apply(appearance.theme, appearance.accent.as_deref(), window, cx);
+    cx.refresh_windows();
+}
+
+/// Prepara temas, idioma, vistas, comandos e atalhos. `gpui_kit::init` vem antes.
+pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    cx.set_global(AppState { settings, dir });
+    apply_appearance(None, cx);
+    workspace::register_views(cx);
+    settings_page::register(cx);
+    commands::shell::init(cx);
+}
+
+/// O que abrir, conforme a linha de comando.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Launch {
+    pub path: Option<PathBuf>,
+}
+
+impl Launch {
+    /// O primeiro argumento que não é opção, como caminho absoluto.
+    pub fn from_args(args: impl IntoIterator<Item = std::ffi::OsString>, cwd: &Path) -> Self {
+        let path = args
+            .into_iter()
+            .find(|arg| !arg.to_string_lossy().starts_with("--"))
+            .map(|arg| cwd.join(arg));
+        Self { path }
+    }
+
+    fn request(&self) -> Request {
+        self.path.clone().map_or(Request::Activate, Request::Open)
+    }
+}
+
+/// Posição salva da janela, se ainda cai em alguma tela.
+fn saved_bounds(rect: WindowRect, cx: &App) -> Option<WindowBounds> {
+    let bounds = Bounds::new(
+        point(px(rect.x), px(rect.y)),
+        size(px(rect.width), px(rect.height)),
+    );
+    let visible = cx.displays().iter().any(|display| {
+        let overlap = display.bounds().intersect(&bounds);
+        overlap.size.width >= px(120.) && overlap.size.height >= px(80.)
+    });
+    visible.then_some(if rect.maximized {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    })
+}
+
+fn window_options(cx: &App) -> WindowOptions {
+    let bounds = settings(cx)
+        .window
+        .and_then(|rect| saved_bounds(rect, cx))
+        .unwrap_or_else(|| {
+            WindowBounds::Windowed(Bounds::centered(None, size(px(1100.), px(720.)), cx))
+        });
+    WindowOptions {
+        window_bounds: Some(bounds),
+        window_min_size: Some(size(px(640.), px(420.))),
+        app_id: Some("scriba".into()),
+        ..TitleBar::window_options()
+    }
+}
+
+/// Executa o aplicativo até a última janela fechar.
+pub fn run(launch: Launch) {
+    let dir = config_dir();
+    // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
+    let (guard, requests) = match single_instance::claim(&dir, &launch.request()) {
+        Ok(Claim::Forwarded) => return,
+        Ok(Claim::Primary { guard, requests }) => (Some(guard), Some(requests)),
+        Err(error) => {
+            eprintln!("scriba: instância única indisponível: {error}");
+            (None, None)
+        }
+    };
+
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::AllAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            init(cx, Settings::load(&dir), Some(dir));
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+
+            let options = window_options(cx);
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| Workspace::launch(launch, window, cx))
+            });
+            cx.spawn(async move |cx| {
+                // O arquivo travado vive enquanto o aplicativo.
+                let _guard = guard;
+                let (window, workspace) = match opened.await {
+                    Ok(opened) => opened,
+                    Err(error) => {
+                        eprintln!("scriba: não foi possível abrir a janela: {error}");
+                        cx.update(|cx| cx.quit());
+                        return;
+                    }
+                };
+                let Some(requests) = requests else {
+                    // Sem canal, só resta segurar a trava.
+                    std::future::pending::<()>().await;
+                    return;
+                };
+                while let Ok(request) = requests.recv().await {
+                    let delivered = window.update(cx, |_, window, cx| {
+                        cx.activate(true);
+                        window.activate_window();
+                        if let Request::Open(path) = request {
+                            workspace.update(cx, |workspace, cx| {
+                                workspace.open_external(&path, window, cx);
+                            });
+                        }
+                    });
+                    if delivered.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+            cx.activate(true);
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::Launch;
+
+    #[test]
+    fn the_first_argument_that_is_not_an_option_is_the_path() {
+        let cwd = Path::new("/home/eu");
+        let launch = Launch::from_args(["--x".into(), "notas/a.md".into()], cwd);
+        assert_eq!(launch.path, Some(cwd.join("notas/a.md")));
+        assert_eq!(Launch::from_args([], cwd), Launch::default());
+    }
+}

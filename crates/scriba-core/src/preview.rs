@@ -13,6 +13,7 @@
 //! posições entre origem e exibição, que é o que o editor precisa para
 //! posicionar o cursor.
 
+use crate::tasks::FieldKey;
 use std::ops::Range;
 
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
@@ -444,10 +445,7 @@ impl<'a> Walker<'a> {
             Tag::Table(aligns) if self.cells => self.aligns = aligns,
             Tag::TableHead | Tag::TableRow if self.cells => self.rows.push(Vec::new()),
             Tag::TableCell if self.cells => self.open(range, BlockKind::Paragraph),
-            Tag::Table(_)
-            | Tag::HtmlBlock
-            | Tag::MetadataBlock(_)
-            | Tag::FootnoteDefinition(_) => {
+            Tag::Table(_) | Tag::HtmlBlock | Tag::MetadataBlock(_) | Tag::FootnoteDefinition(_) => {
                 self.close();
                 let range = trim_line_end(self.source, range);
                 let mut block = OpenBlock::new(range.clone(), BlockKind::Raw);
@@ -493,7 +491,8 @@ impl<'a> Walker<'a> {
                 };
                 if let Some(block) = self.open.as_mut() {
                     if let Some(start) = image
-                        && let Some(image) = block.images.iter_mut().find(|i| i.range.start == start)
+                        && let Some(image) =
+                            block.images.iter_mut().find(|i| i.range.start == start)
                     {
                         image.alt = block
                             .segments
@@ -629,6 +628,24 @@ impl Unit {
         self.range.start..self.range.start + end.len()
     }
 
+    /// Quantos bytes do começo da unidade são recuo e marcadores de citação,
+    /// lista, tarefa e título, com os espaços que os separam do texto.
+    pub fn prefix_len(&self, source: &str) -> usize {
+        let line = &source[self.body(source)];
+        let len = parse_prefix(line, self.range.start).len;
+        if !matches!(self.kind, UnitKind::Heading(_)) {
+            return len;
+        }
+        let rest = &line[len..];
+        let title = rest.trim_start_matches('#');
+        // Um título sublinhado (`===`) pode começar por `#` sem ser marcador.
+        let spaced = title.is_empty() || title.starts_with([' ', '\t', '\r', '\n']);
+        if title.len() == rest.len() || !spaced {
+            return len;
+        }
+        line.len() - title.trim_start_matches([' ', '\t']).len()
+    }
+
     /// Só imagens ou embeds, sem texto em volta.
     pub fn is_media_only(&self, source: &str) -> bool {
         !self.images.is_empty()
@@ -647,17 +664,27 @@ impl Unit {
 }
 
 /// Marcadores no começo de uma linha: citações, lista e tarefa.
-#[derive(Default)]
-struct Prefix {
-    quote_depth: u8,
-    indent: usize,
-    marker: Option<ListMarker>,
-    len: usize,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinePrefix {
+    pub quote_depth: u8,
+    /// Bytes até o fim dos marcadores de citação.
+    pub quote_len: usize,
+    /// Espaços e tabulações entre a citação e o marcador de lista.
+    pub indent: usize,
+    pub marker: Option<ListMarker>,
+    /// Bytes até o começo do texto.
+    pub len: usize,
+}
+
+/// Os marcadores no começo de `line`, que não traz a quebra. As posições são
+/// relativas à linha.
+pub fn line_prefix(line: &str) -> LinePrefix {
+    parse_prefix(line, 0)
 }
 
 /// `at` é a posição de `line` no documento.
-fn parse_prefix(line: &str, at: usize) -> Prefix {
-    let mut prefix = Prefix::default();
+fn parse_prefix(line: &str, at: usize) -> LinePrefix {
+    let mut prefix = LinePrefix::default();
     let mut rest = line;
     loop {
         let trimmed = rest.trim_start_matches([' ', '\t']);
@@ -668,6 +695,7 @@ fn parse_prefix(line: &str, at: usize) -> Prefix {
         };
         prefix.quote_depth = prefix.quote_depth.saturating_add(1);
         rest = after.strip_prefix(' ').unwrap_or(after);
+        prefix.quote_len = line.len() - rest.len();
     }
 
     let separated = |text: &str| text.is_empty() || text.starts_with([' ', '\t', '\r', '\n']);
@@ -877,6 +905,93 @@ enum MappingKind {
     Object,
     /// O `\r` de um `\r\n`: nunca aparece e o cursor não passa depois dele.
     CarriageReturn,
+    /// Um campo trocado por uma etiqueta: o cursor só para nas pontas.
+    Chip,
+}
+
+/// Campo inline do formato Dataview numa tarefa, como `[due:: 2026-12-15]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InlineField {
+    /// Com os colchetes ou parênteses.
+    pub range: Range<usize>,
+    pub key: FieldKey,
+    /// A chave como escrita.
+    pub name: String,
+    pub value: String,
+}
+
+/// O campo que começa em `at`, com as regras de [`crate::tasks`].
+fn inline_field(text: &str, at: usize) -> Option<InlineField> {
+    // `[[…]]` é wikilink e a barra invertida deixa o colchete literal.
+    if text[..at].ends_with(['[', '\\']) {
+        return None;
+    }
+    let open = *text.as_bytes().get(at)?;
+    let close = match open {
+        b'[' => b']',
+        b'(' => b')',
+        _ => return None,
+    };
+    let (name, after) = text[at + 1..].split_once("::")?;
+    let name = name.trim();
+    let key = FieldKey::ALL
+        .into_iter()
+        .find(|key| key.name().eq_ignore_ascii_case(name))?;
+    let value_at = text.len() - after.len();
+    let mut depth = 0usize;
+    for (ix, byte) in after.bytes().enumerate() {
+        if byte == open {
+            depth += 1;
+        } else if byte == close {
+            if depth == 0 {
+                return Some(InlineField {
+                    range: at..value_at + ix + 1,
+                    key,
+                    name: name.to_owned(),
+                    value: after[..ix].trim().to_owned(),
+                });
+            }
+            depth -= 1;
+        }
+    }
+    None
+}
+
+/// Os campos de uma tarefa, em ordem. Fora de tarefas e dentro de código não
+/// há campos.
+pub fn inline_fields(source: &str, unit: &Unit) -> Vec<InlineField> {
+    if !matches!(unit.marker, Some(ListMarker::Task { .. })) {
+        return Vec::new();
+    }
+    let body = unit.body(source);
+    let text = &source[..body.end];
+    let mut fields = Vec::new();
+    let mut at = body.start + unit.prefix_len(source);
+    while at < body.end {
+        let visible = unit.segments.iter().any(|segment| {
+            segment.range.contains(&at) && segment.role == Role::Content && !segment.style.code
+        });
+        match visible.then(|| inline_field(text, at)).flatten() {
+            Some(field) => {
+                at = field.range.end;
+                fields.push(field);
+            }
+            None => at += text[at..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    fields
+}
+
+/// Se `date`, no formato `AAAA-MM-DD`, é anterior a `today`.
+pub fn is_past(date: &str, today: &str) -> bool {
+    let iso = |text: &str| {
+        text.len() == 10
+            && text.bytes().enumerate().all(|(ix, byte)| match ix {
+                4 | 7 => byte == b'-',
+                _ => byte.is_ascii_digit(),
+            })
+    };
+    iso(date) && iso(today) && date < today
 }
 
 /// Texto exibido de um bloco e a correspondência com o texto de origem.
@@ -954,6 +1069,23 @@ impl DisplayBuilder<'_> {
         });
     }
 
+    fn chip(&mut self, source: Range<usize>, label: &str, segment: &Segment) {
+        let start = self.display.text.len();
+        self.display.text.push_str(label);
+        let end = self.display.text.len();
+        self.display.map.push(Mapping {
+            source,
+            display: start..end,
+            kind: MappingKind::Chip,
+        });
+        self.display.runs.push(DisplayRun {
+            range: start..end,
+            role: Role::Content,
+            style: segment.style,
+            image: None,
+        });
+    }
+
     fn emit(&mut self, range: Range<usize>, segment: &Segment) {
         if range.start >= range.end {
             return;
@@ -987,6 +1119,7 @@ impl DisplayText {
             block.range.end,
             &block.segments,
             &block.images,
+            &[],
             revealed,
         )
     }
@@ -1000,7 +1133,26 @@ impl DisplayText {
             unit.body(source).end,
             &unit.segments,
             &unit.images,
+            &[],
             revealed,
+        )
+    }
+
+    /// O texto de uma unidade não revelada com cada trecho de `chips` trocado
+    /// pelo rótulo dado. Os trechos vêm em ordem e sem sobreposição.
+    pub fn for_unit_with_chips(
+        source: &str,
+        unit: &Unit,
+        chips: &[(Range<usize>, String)],
+    ) -> Self {
+        Self::assemble(
+            source,
+            unit.range.clone(),
+            unit.body(source).end,
+            &unit.segments,
+            &unit.images,
+            chips,
+            false,
         )
     }
 
@@ -1010,6 +1162,7 @@ impl DisplayText {
         body_end: usize,
         segments: &[Segment],
         images: &[Image],
+        chips: &[(Range<usize>, String)],
         revealed: bool,
     ) -> Self {
         let mut builder = DisplayBuilder {
@@ -1023,7 +1176,7 @@ impl DisplayText {
                 body_end,
             },
         };
-        // Fim da última imagem já substituída por um objeto.
+        // Fim da última imagem ou etiqueta já substituída.
         let mut done = 0;
         for segment in segments {
             let mut start = segment.range.start.max(done);
@@ -1035,6 +1188,14 @@ impl DisplayText {
                         start = image.range.end;
                         done = image.range.end;
                     }
+                }
+            }
+            for (chip, label) in chips {
+                if chip.start >= start && chip.start < segment.range.end {
+                    builder.emit(start..chip.start, segment);
+                    builder.chip(chip.clone(), label, segment);
+                    start = chip.end;
+                    done = chip.end;
                 }
             }
             builder.emit(start..segment.range.end, segment);
@@ -1053,7 +1214,7 @@ impl DisplayText {
         let offset = source_offset.clamp(self.source_range.start, self.source_range.end);
         for mapping in &self.map {
             if offset < mapping.source.end {
-                if mapping.kind == MappingKind::Object {
+                if matches!(mapping.kind, MappingKind::Object | MappingKind::Chip) {
                     return if offset <= mapping.source.start {
                         mapping.display.start
                     } else {
@@ -1093,6 +1254,13 @@ impl DisplayText {
                 }
                 return match mapping.kind {
                     MappingKind::Object => mapping.source.start,
+                    MappingKind::Chip => {
+                        if (offset - mapping.display.start) * 2 < mapping.display.len() {
+                            mapping.source.start
+                        } else {
+                            mapping.source.end
+                        }
+                    }
                     _ => mapping.source.start + (offset - mapping.display.start),
                 };
             }
@@ -1172,7 +1340,10 @@ mod tests {
         assert!(!units.is_empty(), "sem unidades: {source:?}");
         let mut cursor = 0;
         for (ix, unit) in units.iter().enumerate() {
-            assert_eq!(unit.range.start, cursor, "buraco antes de {ix} em {source:?}");
+            assert_eq!(
+                unit.range.start, cursor,
+                "buraco antes de {ix} em {source:?}"
+            );
             assert!(
                 unit.range.end > unit.range.start || ix + 1 == units.len(),
                 "unidade vazia no meio de {source:?}"
@@ -1196,7 +1367,11 @@ mod tests {
                 "{offset} fora de {body:?} em {source:?}"
             );
             let shown = DisplayText::for_unit(source, unit, true);
-            assert_eq!(shown.text, source[body.clone()].replace('\r', ""), "{source:?}");
+            assert_eq!(
+                shown.text,
+                source[body.clone()].replace('\r', ""),
+                "{source:?}"
+            );
             let display = shown.to_display(offset);
             assert!(shown.text.is_char_boundary(display));
             assert_eq!(shown.to_source(display), offset, "{unit:?} em {source:?}");
@@ -1213,6 +1388,89 @@ mod tests {
                 assert!(unit.range.contains(&back) && source.is_char_boundary(back));
             }
         }
+    }
+
+    fn fields(source: &str) -> Vec<(String, String, String)> {
+        let unit = &units(source)[0];
+        inline_fields(source, unit)
+            .into_iter()
+            .map(|field| (field.name, field.value, source[field.range].to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn finds_dataview_fields_in_task_lines() {
+        let source = "- [ ] ligar [due:: 2026-12-15] (Priority:: high) [dependsOn:: a, b] fim\n";
+        assert_eq!(
+            fields(source),
+            [
+                ("due", "2026-12-15", "[due:: 2026-12-15]"),
+                ("Priority", "high", "(Priority:: high)"),
+                ("dependsOn", "a, b", "[dependsOn:: a, b]"),
+            ]
+            .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+        );
+        for other in [
+            "texto [due:: 2026-12-15]\n",
+            "- item [due:: 2026-12-15]\n",
+            "- [ ] `[due:: 2026-12-15]`\n",
+            "- [ ] \\[due:: 2026-12-15]\n",
+            "- [ ] [[due:: x]]\n",
+            "- [ ] [outro:: x] [due: x] [due:: x\n",
+        ] {
+            assert!(fields(other).is_empty(), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn chips_replace_fields_and_map_to_their_edges() {
+        let source = "- [ ] ação [due:: 2026-12-15] fim";
+        let unit = &units(source)[0];
+        let field = inline_fields(source, unit)[0].range.clone();
+        let shown =
+            DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "d 15".to_owned())]);
+        assert_eq!(shown.text, "ação d 15 fim");
+        let start = "ação ".len();
+        assert_eq!(shown.to_display(field.start), start);
+        assert_eq!(shown.to_display(field.start + 5), start + 4);
+        assert_eq!(shown.to_display(field.end), start + 4);
+        assert_eq!(shown.to_source(start), field.start);
+        assert_eq!(shown.to_source(start + 1), field.start);
+        assert_eq!(shown.to_source(start + 3), field.end);
+        assert_eq!(shown.to_source(start + 4), field.end);
+        assert_eq!(shown.to_source(shown.text.len()), source.len());
+        // Um campo no começo ou no fim da linha também.
+        let source = "- [ ] [id:: x]";
+        let unit = &units(source)[0];
+        let field = inline_fields(source, unit)[0].range.clone();
+        let shown =
+            DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "x".to_owned())]);
+        assert_eq!(shown.text, "x");
+        assert_eq!(shown.to_source(0), field.start);
+        assert_eq!(shown.to_source(1), field.end);
+    }
+
+    #[test]
+    fn compares_iso_dates() {
+        assert!(is_past("2026-12-09", "2026-12-10"));
+        assert!(!is_past("2026-12-10", "2026-12-10"));
+        assert!(!is_past("2027-01-01", "2026-12-10"));
+        assert!(!is_past("amanhã", "2026-12-10"));
+        assert!(!is_past("2026-12-09", ""));
+    }
+
+    #[test]
+    fn prefix_covers_indent_and_markers() {
+        let source = "- [ ] **x**\n  1. um\n\n> - na citação\n\ntexto\n\n## dois\n\n> ###  três\n\n#tag\n===\n";
+        let prefixes: Vec<&str> = units(source)
+            .iter()
+            .filter(|unit| !unit.body(source).is_empty())
+            .map(|unit| &source[unit.range.start..][..unit.prefix_len(source)])
+            .collect();
+        assert_eq!(
+            prefixes,
+            ["- [ ] ", "  1. ", "> - ", "", "## ", "> ###  ", ""]
+        );
     }
 
     #[test]
@@ -1297,7 +1555,10 @@ mod tests {
         let source = "```rust\nlet a = 1;\n```\n";
         let unit = &units(source)[0];
         assert!(matches!(unit.kind, UnitKind::Code { .. }));
-        assert_eq!(DisplayText::for_unit(source, unit, false).text, "let a = 1;");
+        assert_eq!(
+            DisplayText::for_unit(source, unit, false).text,
+            "let a = 1;"
+        );
         assert_eq!(
             DisplayText::for_unit(source, unit, true).text,
             "```rust\nlet a = 1;\n```"
@@ -1340,7 +1601,10 @@ mod tests {
         let source = "[site](http://x) [[Nota|apelido]] [[Outra]]\n";
         let links = &units(source)[0].links;
         assert_eq!(links.len(), 3);
-        assert_eq!((links[0].target.as_str(), links[0].wiki), ("http://x", false));
+        assert_eq!(
+            (links[0].target.as_str(), links[0].wiki),
+            ("http://x", false)
+        );
         assert_eq!((links[1].target.as_str(), links[1].wiki), ("Nota", true));
         assert_eq!(&source[links[2].range.clone()], "[[Outra]]");
     }

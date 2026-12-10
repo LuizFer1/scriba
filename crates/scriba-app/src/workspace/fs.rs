@@ -1,0 +1,335 @@
+//! Todo o acesso a arquivos do vault passa por aqui.
+//!
+//! A leitura e a gravação são do `scriba_core::vault`; o que se acrescenta é o
+//! que a interface precisa: nomes digitados pelo usuário, nomes livres,
+//! lixeira do sistema e o filtro do que a árvore mostra.
+
+use std::path::{Path, PathBuf};
+
+use scriba_core::vault::{EntryKind, FileStamp, Note, Vault, VaultError, VaultPath};
+
+/// Uma pasta ou nota do vault.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Node {
+    pub path: VaultPath,
+    pub is_dir: bool,
+    pub children: Vec<Node>,
+}
+
+impl Node {
+    /// Nome mostrado na árvore: notas sem a extensão.
+    pub fn label(&self) -> &str {
+        if self.is_dir {
+            self.path.name()
+        } else {
+            self.path.stem()
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FsError {
+    NameEmpty,
+    /// Nome que algum sistema recusa, com separador ou começando com ponto.
+    NameInvalid,
+    Exists,
+    /// O arquivo mudou ou sumiu desde a leitura.
+    Conflict,
+    NotFound,
+    NotUtf8,
+    /// Falha de disco; o detalhe vai para o log.
+    Io,
+}
+
+impl From<VaultError> for FsError {
+    fn from(error: VaultError) -> Self {
+        match error {
+            VaultError::InvalidName(_) | VaultError::InvalidPath(_) => FsError::NameInvalid,
+            VaultError::AlreadyExists(_) => FsError::Exists,
+            VaultError::Conflict(_) => FsError::Conflict,
+            VaultError::NotFound(_) => FsError::NotFound,
+            VaultError::NotUtf8(_) => FsError::NotUtf8,
+            error => {
+                eprintln!("scriba: {error}");
+                FsError::Io
+            }
+        }
+    }
+}
+
+/// Um nome digitado vale como um único item, visível.
+fn typed_name(name: &str) -> Result<&str, FsError> {
+    let name = name.trim();
+    if name.is_empty() {
+        Err(FsError::NameEmpty)
+    } else if name.starts_with('.') || name.contains(['/', '\\']) {
+        Err(FsError::NameInvalid)
+    } else {
+        Ok(name)
+    }
+}
+
+fn with_note_extension(name: &str) -> String {
+    if name.to_lowercase().ends_with(".md") {
+        name.to_owned()
+    } else {
+        format!("{name}.md")
+    }
+}
+
+#[derive(Clone)]
+pub struct VaultFs {
+    vault: Vault,
+}
+
+impl VaultFs {
+    pub fn open(root: &Path) -> Result<Self, FsError> {
+        Ok(Self {
+            vault: Vault::open(root)?,
+        })
+    }
+
+    pub fn root(&self) -> &Path {
+        self.vault.root()
+    }
+
+    /// Pastas e notas, pastas primeiro.
+    pub fn tree(&self) -> Result<Vec<Node>, FsError> {
+        fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
+            entries
+                .into_iter()
+                .filter(|entry| entry.kind != EntryKind::File)
+                .map(|entry| Node {
+                    is_dir: entry.kind == EntryKind::Folder,
+                    path: entry.path,
+                    children: convert(entry.children),
+                })
+                .collect()
+        }
+        Ok(convert(self.vault.tree()?))
+    }
+
+    /// O caminho relativo de um arquivo do vault, se ele aparece na árvore.
+    pub fn relative(&self, path: &Path) -> Option<VaultPath> {
+        let relative = path.strip_prefix(self.root()).ok()?;
+        let mut parts = Vec::new();
+        for part in relative.components() {
+            let part = part.as_os_str().to_str()?;
+            if part.starts_with('.') {
+                return None;
+            }
+            parts.push(part);
+        }
+        VaultPath::new(&parts.join("/")).ok()
+    }
+
+    pub fn absolute(&self, path: &VaultPath) -> Result<PathBuf, FsError> {
+        Ok(self.vault.absolute_path(path)?)
+    }
+
+    pub fn read(&self, path: &VaultPath) -> Result<Note, FsError> {
+        Ok(self.vault.read(path)?)
+    }
+
+    pub fn write(
+        &self,
+        path: &VaultPath,
+        text: &str,
+        expected: &FileStamp,
+    ) -> Result<FileStamp, FsError> {
+        Ok(self.vault.write(path, text, expected)?)
+    }
+
+    pub fn write_conflict_copy(
+        &self,
+        original: &VaultPath,
+        name: &str,
+        content: &str,
+    ) -> Result<VaultPath, FsError> {
+        Ok(self.vault.write_conflict_copy(original, name, content)?)
+    }
+
+    /// Primeiro nome livre em `folder`: `Base`, `Base 2`, `Base 3`...
+    pub fn free_name(&self, folder: Option<&VaultPath>, base: &str, note: bool) -> String {
+        let mut number = 1;
+        loop {
+            let name = if number > 1 {
+                format!("{base} {number}")
+            } else {
+                base.to_owned()
+            };
+            let file = if note {
+                format!("{name}.md")
+            } else {
+                name.clone()
+            };
+            if !self.exists(folder, &file) {
+                return name;
+            }
+            number += 1;
+        }
+    }
+
+    /// Se `folder` já tem algo chamado `name`, sem diferenciar maiúsculas.
+    fn exists(&self, folder: Option<&VaultPath>, name: &str) -> bool {
+        let dir = match folder {
+            Some(folder) => match self.vault.absolute_path(folder) {
+                Ok(dir) => dir,
+                Err(_) => return false,
+            },
+            None => self.root().to_owned(),
+        };
+        let wanted = name.to_lowercase();
+        std::fs::read_dir(dir).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().to_lowercase() == wanted)
+        })
+    }
+
+    /// Cria uma nota vazia; `.md` é acrescentado se faltar.
+    pub fn create_note(
+        &self,
+        folder: Option<&VaultPath>,
+        name: &str,
+    ) -> Result<VaultPath, FsError> {
+        let name = with_note_extension(typed_name(name)?);
+        let path = VaultPath::child(folder, &name)?;
+        Ok(self.vault.create_note(&path, "")?.0)
+    }
+
+    pub fn create_folder(
+        &self,
+        folder: Option<&VaultPath>,
+        name: &str,
+    ) -> Result<VaultPath, FsError> {
+        let path = VaultPath::child(folder, typed_name(name)?)?;
+        Ok(self.vault.create_folder(&path)?)
+    }
+
+    /// Renomeia no mesmo lugar, sem sobrescrever nada. Notas continuam `.md`.
+    pub fn rename(
+        &self,
+        path: &VaultPath,
+        new_name: &str,
+        is_dir: bool,
+    ) -> Result<VaultPath, FsError> {
+        let name = typed_name(new_name)?;
+        let name = if !is_dir && path.is_note() {
+            with_note_extension(name)
+        } else {
+            name.to_owned()
+        };
+        let target = VaultPath::child(path.parent().as_ref(), &name)?;
+        Ok(self.vault.move_to(path, &target)?)
+    }
+
+    /// Manda para a lixeira do sistema (D38).
+    pub fn trash(&self, path: &VaultPath) -> Result<(), FsError> {
+        let full = self.absolute(path)?;
+        trash::delete(full).map_err(|error| {
+            eprintln!("scriba: lixeira: {error}");
+            FsError::Io
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vault() -> (tempfile::TempDir, VaultFs) {
+        let dir = tempfile::tempdir().unwrap();
+        let fs = VaultFs::open(dir.path()).unwrap();
+        (dir, fs)
+    }
+
+    fn path(path: &str) -> VaultPath {
+        VaultPath::new(path).unwrap()
+    }
+
+    #[test]
+    fn the_tree_shows_folders_and_notes_only() {
+        let (dir, fs) = vault();
+        for folder in ["zeta", "Alfa", ".obsidian", ".scriba"] {
+            std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        for file in ["b.md", "foto.png", "Alfa/ç.md", ".obsidian/app.json"] {
+            std::fs::write(dir.path().join(file), "x").unwrap();
+        }
+        let tree = fs.tree().unwrap();
+        let labels: Vec<_> = tree.iter().map(Node::label).collect();
+        assert_eq!(labels, ["Alfa", "zeta", "b"]);
+        assert_eq!(tree[0].children[0].path, path("Alfa/ç.md"));
+    }
+
+    #[test]
+    fn only_visible_files_inside_the_vault_have_a_relative_path() {
+        let (dir, fs) = vault();
+        let root = fs.root().to_owned();
+        assert_eq!(
+            fs.relative(&root.join("p").join("a.md")),
+            Some(path("p/a.md"))
+        );
+        assert_eq!(fs.relative(&root.join(".obsidian").join("a.json")), None);
+        assert_eq!(fs.relative(&root.join("p").join(".scriba-1-0.tmp")), None);
+        assert_eq!(fs.relative(&root), None);
+        assert_eq!(fs.relative(&dir.path().join("..").join("fora.md")), None);
+    }
+
+    #[test]
+    fn typed_names_are_a_single_visible_item() {
+        let (_dir, fs) = vault();
+        assert_eq!(fs.create_note(None, "  "), Err(FsError::NameEmpty));
+        for name in ["a/b", "a\\b", ".oculta", "..", "a:b", "CON", "a|b"] {
+            assert_eq!(
+                fs.create_note(None, name),
+                Err(FsError::NameInvalid),
+                "{name}"
+            );
+            assert_eq!(
+                fs.create_folder(None, name),
+                Err(FsError::NameInvalid),
+                "{name}"
+            );
+        }
+        assert!(fs.tree().unwrap().is_empty());
+    }
+
+    #[test]
+    fn creating_never_overwrites() {
+        let (dir, fs) = vault();
+        assert_eq!(fs.create_note(None, "Ideia"), Ok(path("Ideia.md")));
+        std::fs::write(dir.path().join("Ideia.md"), "conteúdo").unwrap();
+        assert_eq!(fs.create_note(None, "ideia.md"), Err(FsError::Exists));
+        assert_eq!(fs.free_name(None, "Ideia", true), "Ideia 2");
+        assert_eq!(fs.free_name(None, "Outra", true), "Outra");
+
+        let folder = fs.create_folder(None, "Pasta").unwrap();
+        assert_eq!(fs.create_folder(None, "PASTA"), Err(FsError::Exists));
+        assert_eq!(fs.free_name(None, "Pasta", false), "Pasta 2");
+        assert_eq!(
+            fs.create_note(Some(&folder), "Dentro"),
+            Ok(path("Pasta/Dentro.md"))
+        );
+    }
+
+    #[test]
+    fn renaming_keeps_the_extension_and_refuses_taken_names() {
+        let (_dir, fs) = vault();
+        let a = fs.create_note(None, "a").unwrap();
+        fs.create_note(None, "b").unwrap();
+        assert_eq!(fs.rename(&a, "B", false), Err(FsError::Exists));
+        assert_eq!(fs.rename(&a, "A", false), Ok(path("A.md")));
+        assert_eq!(
+            fs.rename(&path("A.md"), "Nota v1.2", false),
+            Ok(path("Nota v1.2.md"))
+        );
+        let folder = fs.create_folder(None, "p").unwrap();
+        assert_eq!(fs.rename(&folder, "q.v2", true), Ok(path("q.v2")));
+        assert_eq!(
+            fs.rename(&path("b.md"), "x/y", false),
+            Err(FsError::NameInvalid)
+        );
+    }
+}

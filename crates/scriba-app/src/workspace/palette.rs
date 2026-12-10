@@ -1,0 +1,248 @@
+//! Paleta de comandos e abertura rápida de notas pelo nome.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui_kit::component::command::{Command, CommandItem, CommandState};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt as _, WindowExt as _};
+use gpui_kit::*;
+use scriba_core::search::match_files;
+use scriba_core::vault::VaultPath;
+
+use super::Workspace;
+use crate::commands::display_keys;
+use crate::commands::shell::{self, Commands};
+use crate::i18n::t;
+
+/// Quantas notas a abertura rápida mostra.
+const NOTE_LIMIT: usize = 50;
+
+#[derive(Clone)]
+enum Entry {
+    Command {
+        id: &'static str,
+        title: SharedString,
+        keys: Option<SharedString>,
+    },
+    Note(VaultPath),
+}
+
+enum Source {
+    Commands(Vec<Entry>),
+    Notes(Vec<VaultPath>),
+}
+
+/// Quão bem `query` casa com `text` como subsequência, ignorando maiúsculas e
+/// espaços da busca. Letras seguidas e começos de palavra valem mais.
+fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
+    let text: Vec<char> = text.chars().flat_map(char::to_lowercase).collect();
+    let mut from = 0;
+    let mut score = 0;
+    for wanted in query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+    {
+        let at = from + text[from..].iter().position(|c| *c == wanted)?;
+        if at == 0 || !text[at - 1].is_alphanumeric() {
+            score += 8;
+        }
+        if at == from && from > 0 {
+            score += 5;
+        }
+        score -= (at - from).min(5) as i32;
+        from = at + 1;
+    }
+    Some(score)
+}
+
+struct Palette {
+    state: Entity<CommandState>,
+    workspace: WeakEntity<Workspace>,
+    source: Source,
+    shown: Vec<Entry>,
+}
+
+impl Palette {
+    fn filter(&mut self, query: &str) {
+        self.shown = match &self.source {
+            Source::Commands(all) => {
+                let mut found: Vec<(i32, &Entry)> = all
+                    .iter()
+                    .filter_map(|entry| match entry {
+                        Entry::Command { title, .. } => Some((fuzzy_score(query, title)?, entry)),
+                        Entry::Note(_) => None,
+                    })
+                    .collect();
+                // Estável: sem busca, fica a ordem do registro.
+                found.sort_by_key(|(score, _)| -score);
+                found.into_iter().map(|(_, entry)| entry.clone()).collect()
+            }
+            Source::Notes(files) => match_files(query, files, NOTE_LIMIT)
+                .into_iter()
+                .map(|found| Entry::Note(found.path))
+                .collect(),
+        };
+    }
+
+    fn confirm(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = self.shown.get(row).cloned() else {
+            return;
+        };
+        let workspace = self.workspace.clone();
+        window.close_dialog(cx);
+        // Depois do fechamento, que devolve o foco a quem o tinha.
+        window.defer(cx, move |window, cx| {
+            workspace
+                .update(cx, |this, cx| match entry {
+                    Entry::Command { id, .. } => shell::run(this, id, window, cx),
+                    Entry::Note(path) => this.open_note(&path, false, window, cx),
+                })
+                .ok();
+        });
+    }
+}
+
+fn item(entry: &Entry) -> CommandItem {
+    let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
+        Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
+        Entry::Note(path) => (
+            path.as_str().to_owned().into(),
+            path.stem().to_owned().into(),
+            path.parent()
+                .map(|folder| folder.as_str().to_owned().into()),
+        ),
+    };
+    CommandItem::new().label(label).child(move |_, cx| {
+        div()
+            .h_flex()
+            .w_full()
+            .justify_between()
+            .gap_3()
+            .child(div().min_w_0().truncate().child(name.clone()))
+            .children(detail.clone().map(|detail| {
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(detail)
+            }))
+    })
+}
+
+impl Render for Palette {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (placeholder, empty) = match self.source {
+            Source::Commands(_) => (t("palette.placeholder"), t("palette.empty")),
+            Source::Notes(_) => (t("quickopen.placeholder"), t("quickopen.empty")),
+        };
+        let on_query = cx.weak_entity();
+        let on_confirm = cx.weak_entity();
+        Command::new(&self.state)
+            .bordered(false)
+            .filterable(false)
+            .max_h(px(360.))
+            .placeholder(placeholder)
+            .empty(move |_, _, cx| {
+                div()
+                    .py_6()
+                    .text_center()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(empty.clone())
+            })
+            .items(self.shown.iter().map(item))
+            .on_query(move |query, _, cx| {
+                on_query
+                    .update(cx, |this, cx| {
+                        this.filter(query);
+                        cx.notify();
+                    })
+                    .ok();
+            })
+            .on_confirm(move |index: IndexPath, window, cx| {
+                on_confirm
+                    .update(cx, |this, cx| this.confirm(index.row, window, cx))
+                    .ok();
+            })
+    }
+}
+
+impl Workspace {
+    pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let commands = cx.global::<Commands>();
+        let entries = commands
+            .registry
+            .iter()
+            .filter(|command| command.id != "palette.open")
+            .map(|command| Entry::Command {
+                id: command.id,
+                title: t(command.title_key),
+                keys: commands
+                    .keymap
+                    .keys_for(command.id)
+                    .map(|keys| display_keys(keys).into()),
+            })
+            .collect();
+        self.show_palette(Source::Commands(entries), window, cx);
+    }
+
+    pub fn open_quick_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fs(cx).is_none() {
+            return self.pick_vault(window, cx);
+        }
+        let notes = self.vault.read(cx).notes();
+        self.show_palette(Source::Notes(notes), window, cx);
+    }
+
+    fn show_palette(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
+        let state = cx.new(|cx| CommandState::new(window, cx));
+        let workspace = cx.weak_entity();
+        let palette = cx.new(|_| {
+            let mut palette = Palette {
+                state: state.clone(),
+                workspace,
+                source,
+                shown: Vec::new(),
+            };
+            palette.filter("");
+            palette
+        });
+        let focus_once = Rc::new(Cell::new(true));
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if focus_once.replace(false) {
+                let state = state.clone();
+                window.defer(cx, move |window, cx| {
+                    state.update(cx, |state, cx| state.focus(window, cx));
+                });
+            }
+            let palette = palette.clone();
+            dialog
+                .close_button(false)
+                .w(px(560.))
+                .p_0()
+                .pb_1()
+                .content(move |content, _, _| content.child(palette.clone()))
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fuzzy_score;
+
+    #[test]
+    fn the_command_search_is_a_subsequence() {
+        assert!(fuzzy_score("", "Nova nota").is_some());
+        assert!(fuzzy_score("nn", "Nova nota").is_some());
+        assert!(fuzzy_score("NOVA NOTA", "nova nota").is_some());
+        assert!(fuzzy_score("xyz", "Nova nota").is_none());
+        assert!(fuzzy_score("atonavon", "Nova nota").is_none());
+    }
+
+    #[test]
+    fn word_starts_and_runs_rank_first() {
+        let score = |text| fuzzy_score("not", text).unwrap();
+        assert!(score("Nota") > score("Anotação"));
+        assert!(score("Nota") > score("No outro lado, tudo"));
+    }
+}

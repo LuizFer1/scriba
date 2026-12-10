@@ -1,0 +1,385 @@
+//! Diálogos e as operações no vault que partem deles: criar, renomear, apagar.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
+use gpui_kit::*;
+use scriba_core::vault::VaultPath;
+
+use super::tabs::{Tab, Then, is_under};
+use super::{Workspace, cause};
+use crate::i18n::{t, tf};
+
+/// Recebe o nome digitado; `false` mantém o diálogo aberto.
+type Accept = Rc<dyn Fn(&mut Workspace, &str, &mut Window, &mut Context<Workspace>) -> bool>;
+
+impl Workspace {
+    fn prompt_name(
+        &mut self,
+        title: SharedString,
+        initial: String,
+        ok: SharedString,
+        accept: Accept,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("dialog.name_placeholder"))
+                .default_value(initial)
+        });
+        let workspace = cx.weak_entity();
+        let focus_once = Rc::new(Cell::new(true));
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if focus_once.replace(false) {
+                let input = input.clone();
+                // O diálogo foca a si mesmo ao abrir; o campo vem depois.
+                window.defer(cx, move |window, cx| {
+                    input.update(cx, |input, cx| {
+                        input.focus(window, cx);
+                        // Digitar substitui o nome sugerido.
+                        input.select_all(window, cx);
+                    });
+                });
+            }
+            let submit = {
+                let (input, workspace, accept) = (input.clone(), workspace.clone(), accept.clone());
+                Rc::new(move |window: &mut Window, cx: &mut App| {
+                    let name = input.read(cx).value().to_string();
+                    workspace
+                        .update(cx, |this, cx| accept(this, &name, window, cx))
+                        .unwrap_or(true)
+                })
+            };
+            let confirm = submit.clone();
+            let field = input.clone();
+            dialog
+                .title(title.clone())
+                .w(px(420.))
+                .content(move |content, _, _| content.child(Input::new(&field)))
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("cancel")
+                                .label(t("dialog.cancel"))
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(Button::new("ok").primary().label(ok.clone()).on_click(
+                            move |_, window, cx| {
+                                if submit(window, cx) {
+                                    window.close_dialog(cx);
+                                }
+                            },
+                        )),
+                )
+                .on_ok(move |_, window, cx| confirm(window, cx))
+        });
+    }
+
+    /// A pasta onde algo novo é criado quando não se escolheu uma.
+    fn current_folder(&self) -> Option<VaultPath> {
+        self.active_path().and_then(|path| path.parent())
+    }
+
+    fn expand(&mut self, folder: &VaultPath, cx: &mut Context<Self>) {
+        self.vault.update(cx, |vault, cx| {
+            let mut current = Some(folder.clone());
+            while let Some(path) = current {
+                current = path.parent();
+                vault.expanded.insert(path);
+            }
+            cx.notify();
+        });
+    }
+
+    pub fn prompt_new_note(
+        &mut self,
+        folder: Option<Option<VaultPath>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(fs) = self.fs(cx) else {
+            return self.pick_vault(window, cx);
+        };
+        let folder = folder.unwrap_or_else(|| self.current_folder());
+        let initial = fs.free_name(folder.as_ref(), &t("note.untitled"), true);
+        let accept: Accept = Rc::new(move |this, name, window, cx| {
+            let Some(fs) = this.fs(cx) else { return true };
+            match fs.create_note(folder.as_ref(), name) {
+                Ok(path) => {
+                    this.refresh_tree(cx);
+                    if let Some(folder) = &folder {
+                        this.expand(folder, cx);
+                    }
+                    // Depois que o diálogo fechar, para o foco ficar na nota.
+                    cx.defer_in(window, move |this, window, cx| {
+                        this.open_note(&path, false, window, cx);
+                    });
+                    true
+                }
+                Err(error) => {
+                    this.report(error, window, cx);
+                    false
+                }
+            }
+        });
+        let title = t("dialog.new_note.title");
+        self.prompt_name(title, initial, t("dialog.create"), accept, window, cx);
+    }
+
+    pub fn prompt_new_folder(
+        &mut self,
+        folder: Option<Option<VaultPath>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(fs) = self.fs(cx) else {
+            return self.pick_vault(window, cx);
+        };
+        let folder = folder.unwrap_or_else(|| self.current_folder());
+        let initial = fs.free_name(folder.as_ref(), &t("folder.untitled"), false);
+        let accept: Accept = Rc::new(move |this, name, window, cx| {
+            let Some(fs) = this.fs(cx) else { return true };
+            match fs.create_folder(folder.as_ref(), name) {
+                Ok(path) => {
+                    this.refresh_tree(cx);
+                    this.expand(&path, cx);
+                    this.expanded_changed(cx);
+                    true
+                }
+                Err(error) => {
+                    this.report(error, window, cx);
+                    false
+                }
+            }
+        });
+        let title = t("dialog.new_folder.title");
+        self.prompt_name(title, initial, t("dialog.create"), accept, window, cx);
+    }
+
+    pub fn prompt_rename(
+        &mut self,
+        path: VaultPath,
+        is_dir: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = if is_dir { path.name() } else { path.stem() }.to_owned();
+        let title = tf("dialog.rename.title", &[("name", &current)]);
+        let accept: Accept =
+            Rc::new(move |this, name, window, cx| this.rename(&path, name, is_dir, window, cx));
+        self.prompt_name(title, current, t("dialog.rename"), accept, window, cx);
+    }
+
+    /// `true` quando o diálogo pode fechar.
+    pub(crate) fn rename(
+        &mut self,
+        path: &VaultPath,
+        name: &str,
+        is_dir: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(fs) = self.fs(cx) else { return true };
+        // O que está pendente vai para o arquivo antes de ele mudar de lugar.
+        for id in self.tabs_under(path) {
+            if !self.save_tab(id, window, cx) {
+                return false;
+            }
+        }
+        match fs.rename(path, name, is_dir) {
+            Ok(renamed) => {
+                self.retarget_tabs(path, &renamed);
+                self.vault.update(cx, |vault, _| {
+                    vault.expanded = std::mem::take(&mut vault.expanded)
+                        .into_iter()
+                        .map(|folder| match folder.as_str().get(path.as_str().len()..) {
+                            Some(rest) if is_under(&folder, path) => {
+                                VaultPath::new(&format!("{}{rest}", renamed.as_str()))
+                                    .unwrap_or(folder)
+                            }
+                            _ => folder,
+                        })
+                        .collect();
+                });
+                self.refresh_tree(cx);
+                self.after_tab_change(window, cx);
+                true
+            }
+            Err(error) => {
+                self.report(error, window, cx);
+                false
+            }
+        }
+    }
+
+    pub fn confirm_delete(
+        &mut self,
+        path: VaultPath,
+        is_dir: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = if is_dir { path.name() } else { path.stem() }.to_owned();
+        let body = t(if is_dir {
+            "dialog.delete.folder"
+        } else {
+            "dialog.delete.note"
+        });
+        let workspace = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (workspace, path) = (workspace.clone(), path.clone());
+            dialog
+                .title(tf("dialog.delete.title", &[("name", &name)]))
+                .description(body.clone())
+                .button_props(
+                    DialogButtonProps::default()
+                        .ok_text(t("dialog.delete.confirm"))
+                        .ok_variant(ButtonVariant::Danger)
+                        .cancel_text(t("dialog.cancel"))
+                        .show_cancel(true),
+                )
+                .on_ok(move |_, window, cx| {
+                    workspace
+                        .update(cx, |this, cx| this.delete(&path, window, cx))
+                        .ok();
+                    true
+                })
+        });
+    }
+
+    pub(crate) fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(fs) = self.fs(cx) else { return };
+        let ids = self.tabs_under(path);
+        // O que vai para a lixeira leva o texto mais recente.
+        for id in &ids {
+            if !self.save_tab(*id, window, cx) {
+                return;
+            }
+        }
+        match fs.trash(path) {
+            Ok(()) => {
+                self.drop_tabs(&ids, window, cx);
+                self.refresh_tree(cx);
+            }
+            Err(error) => {
+                let message = tf("error.delete", &[("error", &cause(error))]);
+                self.toast_error(message, window, cx);
+            }
+        }
+    }
+
+    pub fn reveal(&mut self, path: &VaultPath, cx: &mut Context<Self>) {
+        if let Some(full) = self.fs(cx).and_then(|fs| fs.absolute(path).ok()) {
+            cx.reveal_path(&full);
+        }
+    }
+
+    pub fn rename_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_path() {
+            self.prompt_rename(path, false, window, cx);
+        }
+    }
+
+    pub fn delete_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_path() {
+            self.confirm_delete(path, false, window, cx);
+        }
+    }
+
+    pub fn reveal_active(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_path() {
+            self.reveal(&path, cx);
+        }
+    }
+
+    /// Salvar, descartar ou desistir, antes de fechar o que não foi gravado.
+    pub(crate) fn ask_unsaved(
+        &mut self,
+        ids: Vec<u64>,
+        then: Then,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let names = ids
+            .iter()
+            .filter_map(|id| self.tab(*id).and_then(Tab::note))
+            .map(|note| note.path.stem().to_owned())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let title = tf("unsaved.title", &[("name", &names)]);
+        let then = Rc::new(RefCell::new(Some(then)));
+        let workspace = cx.weak_entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let save = {
+                let (workspace, then, ids) = (workspace.clone(), then.clone(), ids.clone());
+                move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    window.close_dialog(cx);
+                    let Some(then) = then.borrow_mut().take() else {
+                        return;
+                    };
+                    workspace
+                        .update(cx, |this, cx| {
+                            let mut all = true;
+                            for id in &ids {
+                                all &= this.save_tab(*id, window, cx);
+                            }
+                            if all {
+                                then(this, window, cx);
+                            }
+                        })
+                        .ok();
+                }
+            };
+            let discard = {
+                let (workspace, then, ids) = (workspace.clone(), then.clone(), ids.clone());
+                move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    window.close_dialog(cx);
+                    let Some(then) = then.borrow_mut().take() else {
+                        return;
+                    };
+                    workspace
+                        .update(cx, |this, cx| {
+                            this.discard_changes(&ids);
+                            then(this, window, cx);
+                        })
+                        .ok();
+                }
+            };
+            dialog
+                .title(title.clone())
+                .w(px(440.))
+                .content(|content, _, cx| {
+                    content.child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t("unsaved.body")),
+                    )
+                })
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("cancel")
+                                .label(t("dialog.cancel"))
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(
+                            Button::new("discard")
+                                .danger()
+                                .label(t("unsaved.discard"))
+                                .on_click(discard),
+                        )
+                        .child(
+                            Button::new("save")
+                                .primary()
+                                .label(t("unsaved.save"))
+                                .on_click(save),
+                        ),
+                )
+        });
+    }
+}
