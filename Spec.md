@@ -119,15 +119,20 @@ Fora do portão, mas dentro da v0.1: tabelas, imagens e embeds no live preview (
 
 ## 4. Fases (D6)
 
-| Fase | Entrega | Situação (2026-12-09) |
+| Fase | Entrega | Situação (2026-12-10) |
 |---|---|---|
-| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando | Em desenvolvimento: scaffold e modelo do preview prontos; shell, editor e núcleo de vault/links em andamento |
-| v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias | Núcleo (links, busca) em andamento; interface não iniciada |
-| v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV | Núcleo em andamento; interface não iniciada |
-| v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja | Núcleo em andamento; interface não iniciada |
-| v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário | Núcleo em andamento; interface não iniciada |
-| v0.6 — Grafo | Mapa de nodes de notas e de tarefas | Não iniciada |
+| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando | Implementada e testada no Windows. Auto-update inerte até existir a chave de assinatura; nenhum release publicado. Teclas mortas (portão 3.2, item 3) sem teste manual |
+| v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias | Implementada e testada no Windows |
+| v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV | Implementada e testada no Windows |
+| v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja | Implementada; no Windows real: notificação, bandeja e início com o sistema. Clique nos botões da notificação, som e retomada após suspensão sem verificação |
+| v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário | Implementada e testada no Windows |
+| v0.6 — Grafo | Mapa de nodes de notas e de tarefas | Implementada; arestas desenhadas em bitmap. Com 5 mil notas o layout leva 2 a 4 s e o redesenho com zoom atrasa até 0,2 s |
 | Futuro | Dashboard, AppImage, import/export `.ics`, matemática e diagramas, modo vim | — |
+
+**Verificação em Linux:** o CI compila e roda os testes em `ubuntu-latest` (verde em 2026-12-10); o aplicativo nunca foi aberto numa máquina Linux.
+
+**Desempenho medido (D40, vault sintético de 10 mil notas, Windows, 2026-12-10):** janela visível em 1,0 s; árvore em 1,9 s; índice pronto em 2,3 a 2,7 s com cache (5,7 s sem); busca 19 ms; backlinks 0,09 ms. A meta de 2 s vale para a janela utilizável, não para o índice completo. O cache SQLite guarda o texto e os metadados das notas; links e tags são recalculados ao abrir.
+
 
 ## 5. Escopo estilo Obsidian (D7)
 
