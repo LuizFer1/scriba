@@ -457,6 +457,74 @@ fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
     });
 }
 
+/// Os atalhos do app valem em toda a janela: uma tecla sozinha tomaria o que se
+/// digita em qualquer campo.
+#[gpui_kit::test]
+fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        app::init(cx, Settings::default(), None);
+    });
+    cx.update(|cx| {
+        let bare: Vec<String> = cx
+            .global::<Commands>()
+            .registry
+            .iter()
+            .flat_map(|command| command.default_keys.iter().map(move |k| (command.id, *k)))
+            .filter(|(_, keys)| {
+                let strokes = scriba_app::commands::strokes(keys).unwrap();
+                let first = &strokes[0];
+                let function = first.key.len() > 1
+                    && first.key.starts_with('f')
+                    && first.key[1..].bytes().all(|b| b.is_ascii_digit());
+                let modifiers = first.modifiers;
+                !(modifiers.control || modifiers.alt || modifiers.platform || function)
+            })
+            .map(|(id, keys)| format!("{id}: {keys}"))
+            .collect();
+        assert_eq!(bare, Vec::<String>::new());
+    });
+}
+
+#[gpui_kit::test]
+fn the_shell_fields_take_plain_keys_and_arrows(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", ""),
+        (
+            "b.md",
+            "uma agulha aqui
+",
+        ),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+
+    // Troca rápida de nota.
+    keys(cx, "ctrl-o");
+    type_text(cx, "tde now ");
+    keys(cx, "left");
+    type_text(cx, "m");
+    keys(cx, "enter");
+    assert_eq!(active(&shell, cx).as_deref(), Some("tde nowm.md"));
+
+    // Renomear.
+    keys(cx, "f2");
+    keys(cx, "ctrl-a");
+    type_text(cx, "lutn 0+=-");
+    keys(cx, "left");
+    type_text(cx, "s");
+    keys(cx, "enter");
+    assert_eq!(active(&shell, cx).as_deref(), Some("lutn 0+=s-.md"));
+
+    // Painel de busca.
+    keys(cx, "ctrl-shift-f");
+    type_text(cx, "agua");
+    keys(cx, "left");
+    type_text(cx, "lh");
+    wait(cx, 1);
+    keys(cx, "enter");
+    assert_eq!(active(&shell, cx).as_deref(), Some("b.md"));
+}
+
 #[gpui_kit::test]
 fn opening_and_saving_without_edits_keeps_every_byte(cx: &mut TestAppContext) {
     const SAMPLES: [(&str, &str); 6] = [

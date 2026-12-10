@@ -1162,6 +1162,9 @@ fn typing_in_the_search_field_never_edits_the_note(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, source);
     keys(cx, "ctrl-f");
     type_text(cx, "nada");
+    let caret = cursor(&editor, cx);
+    keys(cx, "left right up down home end");
+    assert_eq!(cursor(&editor, cx), caret);
     keys(cx, "backspace tab shift-tab ctrl-z ctrl-a delete");
     assert_eq!(text(&editor, cx), source);
     assert_eq!(status(&editor, cx), Some((0, 0)));

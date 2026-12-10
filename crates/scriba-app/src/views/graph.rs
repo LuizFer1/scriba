@@ -36,6 +36,8 @@ use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, VaultModel};
 
 pub const KEY_CONTEXT: &str = "Graph";
+/// A vista toda, com a barra de filtros: só o Escape vale aqui.
+const VIEW_CONTEXT: &str = "GraphView";
 
 actions!(
     graph,
@@ -50,7 +52,8 @@ actions!(
         ToggleLocal,
         Release,
         ShowNotes,
-        ShowTasks
+        ShowTasks,
+        FocusGraph
     ]
 );
 
@@ -69,6 +72,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("u", Release, context),
         KeyBinding::new("n", ShowNotes, context),
         KeyBinding::new("t", ShowTasks, context),
+        // Também depois de um campo, que deixa o Escape passar.
+        KeyBinding::new("escape", FocusGraph, Some(VIEW_CONTEXT)),
     ]);
 }
 
@@ -436,6 +441,16 @@ impl GraphView {
 
     pub fn camera(&self) -> Camera {
         self.camera
+    }
+
+    /// Mostrando só a vizinhança da nota em foco.
+    pub fn local(&self) -> bool {
+        self.local
+    }
+
+    /// Os campos de busca, etiqueta e pasta, para testes.
+    pub fn filter_fields(&self) -> [Entity<InputState>; 3] {
+        [self.text.clone(), self.tag.clone(), self.folder.clone()]
     }
 
     /// O layout parou e a imagem mostrada corresponde ao que há.
@@ -1119,8 +1134,11 @@ impl GraphView {
                 .label(t(key))
                 .selected(on)
         };
-        let field = |input: &Entity<InputState>, width: f32| {
-            div().w(px(width)).child(Input::new(input).xsmall())
+        let field = |id: &'static str, input: &Entity<InputState>, width: f32| {
+            div()
+                .debug_selector(move || id.to_owned())
+                .w(px(width))
+                .child(Input::new(input).xsmall())
         };
         let mut bar = h_flex()
             .flex_wrap()
@@ -1132,9 +1150,9 @@ impl GraphView {
             .child(mode("graph-notes", "graph.mode.notes", Mode::Notes, cx))
             .child(mode("graph-tasks", "graph.mode.tasks", Mode::Tasks, cx))
             .child(div().w_2())
-            .child(field(&self.text, 150.))
-            .child(field(&self.tag, 100.))
-            .child(field(&self.folder, 100.));
+            .child(field("graph-field-search", &self.text, 150.))
+            .child(field("graph-field-tag", &self.tag, 100.))
+            .child(field("graph-field-folder", &self.folder, 100.));
         bar = match self.mode {
             Mode::Notes => bar
                 .child(
@@ -1430,25 +1448,47 @@ impl Render for GraphView {
         let on_node = self.hover.is_some() || matches!(self.drag, Some(Drag::Node { .. }));
         v_flex()
             .size_full()
-            .key_context(KEY_CONTEXT)
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(1.25, None, cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.8, None, cx)))
-            .on_action(cx.listener(|this, _: &Fit, _, cx| this.refilter(cx)))
-            .on_action(cx.listener(|this, _: &PanLeft, _, cx| this.pan([PAN_STEP, 0.], cx)))
-            .on_action(cx.listener(|this, _: &PanRight, _, cx| this.pan([-PAN_STEP, 0.], cx)))
-            .on_action(cx.listener(|this, _: &PanUp, _, cx| this.pan([0., PAN_STEP], cx)))
-            .on_action(cx.listener(|this, _: &PanDown, _, cx| this.pan([0., -PAN_STEP], cx)))
-            .on_action(cx.listener(|this, _: &ToggleLocal, _, cx| {
-                this.set_local(!this.local, this.hops, cx)
-            }))
-            .on_action(cx.listener(|this, _: &Release, _, cx| this.release_all(cx)))
-            .on_action(cx.listener(|this, _: &ShowNotes, _, cx| this.set_mode(Mode::Notes, cx)))
-            .on_action(cx.listener(|this, _: &ShowTasks, _, cx| this.set_mode(Mode::Tasks, cx)))
+            // Um clique fora dos campos e botões devolve o foco ao grafo.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if !window.default_prevented() {
+                        this.focus.focus(window, cx);
+                        window.prevent_default();
+                    }
+                }),
+            )
+            .key_context(VIEW_CONTEXT)
+            .on_action(cx.listener(|this, _: &FocusGraph, window, cx| this.focus.focus(window, cx)))
             .child(self.toolbar(cx))
             .child(
                 div()
                     .debug_selector(|| "graph-area".into())
+                    // Os atalhos de uma tecla valem só com o foco aqui: um
+                    // contexto na raiz também tomaria as teclas dos campos.
+                    .key_context(KEY_CONTEXT)
+                    .track_focus(&self.focus)
+                    .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(1.25, None, cx)))
+                    .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.8, None, cx)))
+                    .on_action(cx.listener(|this, _: &Fit, _, cx| this.refilter(cx)))
+                    .on_action(cx.listener(|this, _: &PanLeft, _, cx| this.pan([PAN_STEP, 0.], cx)))
+                    .on_action(
+                        cx.listener(|this, _: &PanRight, _, cx| this.pan([-PAN_STEP, 0.], cx)),
+                    )
+                    .on_action(cx.listener(|this, _: &PanUp, _, cx| this.pan([0., PAN_STEP], cx)))
+                    .on_action(
+                        cx.listener(|this, _: &PanDown, _, cx| this.pan([0., -PAN_STEP], cx)),
+                    )
+                    .on_action(cx.listener(|this, _: &ToggleLocal, _, cx| {
+                        this.set_local(!this.local, this.hops, cx)
+                    }))
+                    .on_action(cx.listener(|this, _: &Release, _, cx| this.release_all(cx)))
+                    .on_action(
+                        cx.listener(|this, _: &ShowNotes, _, cx| this.set_mode(Mode::Notes, cx)),
+                    )
+                    .on_action(
+                        cx.listener(|this, _: &ShowTasks, _, cx| this.set_mode(Mode::Tasks, cx)),
+                    )
                     .relative()
                     .flex_1()
                     .min_h_0()

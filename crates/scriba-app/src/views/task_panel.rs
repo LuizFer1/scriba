@@ -291,6 +291,10 @@ impl TaskPanel {
         self.counts
     }
 
+    pub fn filter_fields(&self) -> [Entity<InputState>; 2] {
+        [self.text.clone(), self.tag.clone()]
+    }
+
     pub fn is_editing_dates(&self) -> bool {
         self.dates.is_some()
     }
@@ -1030,8 +1034,18 @@ impl Render for TaskPanel {
                     .gap_2()
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .child(div().flex_1().child(Input::new(&self.text).small()))
-                    .child(div().w(px(180.)).child(Input::new(&self.tag).small())),
+                    .child(
+                        div()
+                            .debug_selector(|| "task-field-search".into())
+                            .flex_1()
+                            .child(Input::new(&self.text).small()),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "task-field-tag".into())
+                            .w(px(180.))
+                            .child(Input::new(&self.tag).small()),
+                    ),
             )
             .child(
                 h_flex()

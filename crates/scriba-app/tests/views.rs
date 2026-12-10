@@ -438,6 +438,32 @@ fn the_description_is_edited_in_place(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_task_filters_take_the_keys_of_the_list_shortcuts(cx: &mut TestAppContext) {
+    let note = "- [ ] Velho [due:: 2026-03-20]
+";
+    let mut h = open(cx, &[("a.md", note)]);
+    let panel = h.panel();
+    h.keys("down");
+    for (index, selector) in ["task-field-search", "task-field-tag"]
+        .into_iter()
+        .enumerate()
+    {
+        let field =
+            h.cx.read(|cx| panel.read(cx).filter_fields()[index].clone());
+        h.click(selector);
+        h.type_text("eds ");
+        h.keys("left left");
+        h.type_text("x");
+        h.keys("right up down");
+        let value = h.cx.read(|cx| field.read(cx).value().to_string());
+        assert_eq!(value, "edxs ", "{selector}");
+        assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+        assert_eq!(h.read("a.md"), note);
+        h.keys("ctrl-a backspace");
+    }
+}
+
+#[gpui_kit::test]
 fn the_date_editor_saves_only_what_changed(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("a.md", "- [ ] Tarefa 📅 2026-03-20\n")]);
     let panel = h.panel();
@@ -1013,6 +1039,44 @@ fn the_calendar_shows_events_alarms_and_dated_tasks(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_event_dialog_takes_the_keys_of_the_calendar_shortcuts(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    let calendar = h.calendar();
+    let state = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let calendar = calendar.read(cx);
+            (calendar.mode(), calendar.cursor())
+        })
+    };
+    let before = state(&mut h);
+    h.keys("n");
+    h.type_text("tmwdno ");
+    h.keys("left");
+    h.type_text("x");
+    h.keys("right up down");
+    assert_eq!(state(&mut h), before);
+
+    let all_day = h.bounds("event-all-day");
+    h.cx.simulate_click(
+        point(all_day.left() + px(8.), all_day.center().y),
+        Modifiers::none(),
+    );
+    settle(h.cx);
+    h.click("event-start-time");
+    h.keys("ctrl-a");
+    h.type_text("1415");
+    h.keys("left left");
+    h.type_text(":");
+    h.click("event-end-time");
+    h.keys("ctrl-a");
+    h.type_text("15:00");
+    h.keys("enter");
+    let note = h.read("Eventos/tmwdnox.md");
+    assert!(note.contains("14:15") && note.contains("15:00"), "{note}");
+    assert_eq!(state(&mut h), before);
+}
+
+#[gpui_kit::test]
 fn a_click_or_a_drag_on_the_month_creates_an_event(cx: &mut TestAppContext) {
     let mut h = open(cx, &[]);
     h.calendar();
@@ -1252,6 +1316,102 @@ fn zoom_pan_and_dragged_nodes_stay_and_are_remembered(cx: &mut TestAppContext) {
 
     h.keys("u");
     assert!(!h.read(".scriba/graph/notes.json").contains("pinned"));
+}
+
+const FILTER_FIELDS: [&str; 3] = [
+    "graph-field-search",
+    "graph-field-tag",
+    "graph-field-folder",
+];
+
+#[gpui_kit::test]
+fn the_graph_filters_take_every_character_the_shortcuts_use(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    let graph = h.graph();
+    for (index, selector) in FILTER_FIELDS.into_iter().enumerate() {
+        let field =
+            h.cx.read(|cx| graph.read(cx).filter_fields()[index].clone());
+        let state = |h: &mut Harness| {
+            h.cx.read(|cx| {
+                let field = field.read(cx);
+                (field.value().to_string(), field.cursor())
+            })
+        };
+        h.click(selector);
+        h.type_text("lunt0+=-");
+        assert_eq!(state(&mut h), ("lunt0+=-".to_owned(), 8), "{selector}");
+
+        let camera = h.cx.read(|cx| graph.read(cx).camera());
+        h.keys("left left");
+        assert_eq!(state(&mut h).1, 6, "{selector}");
+        h.keys("right");
+        assert_eq!(state(&mut h).1, 7, "{selector}");
+        h.keys("up down");
+        h.cx.read(|cx| {
+            let graph = graph.read(cx);
+            assert_eq!(graph.camera(), camera, "{selector}");
+            assert_eq!(graph.mode(), GraphMode::Notes);
+            assert!(!graph.local());
+        });
+        h.keys("ctrl-a backspace");
+        assert_eq!(state(&mut h).0, "", "{selector}");
+
+        // Escape devolve o foco ao grafo: a mesma tecla volta a ser atalho.
+        h.keys("escape t");
+        assert_eq!(h.cx.read(|cx| graph.read(cx).mode()), GraphMode::Tasks);
+        assert_eq!(state(&mut h).0, "", "{selector}");
+        h.keys("n");
+    }
+}
+
+#[gpui_kit::test]
+fn the_graph_shortcuts_work_while_the_graph_has_focus(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        let path = VaultPath::new("projetos/Obra.md").unwrap();
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    // Logo ao abrir, sem clique nenhum.
+    let graph = h.graph();
+    let local = |h: &mut Harness| h.cx.read(|cx| graph.read(cx).local());
+    h.keys("l");
+    assert!(local(&mut h));
+    h.keys("l");
+    assert!(!local(&mut h));
+
+    // Um clique num botão ou numa parte vazia da barra ou do rodapé.
+    h.click("graph-ghosts");
+    h.keys("l");
+    assert!(local(&mut h), "depois de um botão");
+    let area = h.bounds("graph-area");
+    for at in [
+        point(area.right() - px(8.), area.top() - px(8.)),
+        point(area.right() - px(8.), area.bottom() + px(8.)),
+    ] {
+        h.click("graph-field-search");
+        h.cx.simulate_click(at, Modifiers::none());
+        settle(h.cx);
+        let was = local(&mut h);
+        h.keys("l");
+        assert_ne!(local(&mut h), was, "depois de um clique em {at:?}");
+    }
+
+    // Saindo de um campo com Tab, o Escape também volta ao grafo.
+    h.click("graph-field-folder");
+    h.keys("tab escape");
+    let was = local(&mut h);
+    h.keys("l");
+    assert_ne!(local(&mut h), was, "depois de Tab e Escape");
+
+    // De volta de outra aba.
+    h.view(TASKS_VIEW);
+    h.view(GRAPH_VIEW);
+    h.keys("t");
+    assert_eq!(h.cx.read(|cx| graph.read(cx).mode()), GraphMode::Tasks);
+    h.keys("n");
+    assert_eq!(h.cx.read(|cx| graph.read(cx).mode()), GraphMode::Notes);
 }
 
 #[gpui_kit::test]
