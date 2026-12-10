@@ -193,14 +193,6 @@ impl Buffer {
         self.apply(range, new, kind, caret);
     }
 
-    /// Substitui um trecho e deixa a seleção onde quem chama disser.
-    pub fn replace_selecting(&mut self, range: Range<usize>, new: &str, after: Selection) {
-        let start = self.clip(range.start);
-        let range = start..self.clip(range.end).max(start);
-        self.apply(range, new, EditKind::Other, after);
-        self.set_selection(after.anchor, after.head);
-    }
-
     /// Várias substituições sem sobreposição, em ordem, num único passo de
     /// desfazer. A seleção acompanha o texto.
     pub fn apply_edits(&mut self, edits: &[(Range<usize>, String)]) {
@@ -220,6 +212,11 @@ impl Buffer {
             anchor: moved(self.selection.anchor),
             head: moved(self.selection.head),
         };
+        self.apply_edits_selecting(edits, after);
+    }
+
+    /// Como `apply_edits`, com a seleção onde quem chama disser.
+    pub fn apply_edits_selecting(&mut self, edits: &[(Range<usize>, String)], after: Selection) {
         self.begin_group();
         for (range, new) in edits.iter().rev() {
             self.apply(range.clone(), new, EditKind::Other, after);

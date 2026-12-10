@@ -1,17 +1,15 @@
-//! A vista de uma nota numa aba.
-//!
-//! PROVISÓRIA: enquanto `crate::editor` não está pronto, o modo Leitura usa o
-//! `TextView` do GPUI Kit e os modos Live preview e Fonte usam o editor de texto
-//! puro. Esta é a única costura: para trocar, [`NoteView`] passa a guardar um
-//! `Entity<MarkdownEditor>` e repassa estes métodos e [`NoteViewEvent`]. A
-//! janela não sabe o que há por trás.
+//! A vista de uma nota numa aba: o editor de [`crate::editor`] e o que a janela
+//! precisa saber dele. É a única costura entre as duas partes.
 
-use gpui_kit::component::input::{Editor, EditorState, InputEvent, Position};
-use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use std::ops::Range;
+
 use gpui_kit::*;
 
-use crate::settings::EditorAppearance;
+use crate::editor::{
+    EditorAppearance, EditorLabels, EditorMode, Format, MarkdownEditor, MarkdownEditorEvent,
+};
+use crate::i18n::t;
+use crate::settings;
 
 /// Modos do editor (D12).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,6 +38,14 @@ impl NoteMode {
             NoteMode::Reading => "mode.reading",
         }
     }
+
+    fn editor(self) -> EditorMode {
+        match self {
+            NoteMode::Live => EditorMode::LivePreview,
+            NoteMode::Source => EditorMode::Source,
+            NoteMode::Reading => EditorMode::Reading,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +53,11 @@ pub enum NoteViewEvent {
     /// O usuário mudou o texto.
     Changed,
     CursorMoved,
+    /// Clique num link; `wiki` para `[[…]]`. `target` é como está escrito.
+    Link {
+        target: String,
+        wiki: bool,
+    },
 }
 
 /// Palavras de um texto: trechos separados por espaço com alguma letra ou número.
@@ -56,65 +67,134 @@ pub fn count_words(text: &str) -> usize {
         .count()
 }
 
+/// Linha e coluna de `offset` em `text`, a partir de 1.
+fn position(text: &str, offset: usize) -> (u32, u32) {
+    let before = text.get(..offset).unwrap_or(text);
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    (line as u32, column as u32)
+}
+
+/// As preferências do usuário na forma que o editor pede (D21).
+fn editor_appearance(chosen: &settings::EditorAppearance) -> EditorAppearance {
+    EditorAppearance {
+        font_family: chosen.text_font.clone().map(SharedString::from),
+        mono_font_family: chosen.code_font.clone().map(SharedString::from),
+        font_size: px(chosen.font_size),
+        line_height: chosen.line_height,
+        max_line_width: Some(px(chosen.max_line_width)),
+    }
+}
+
 pub struct NoteView {
-    input: Entity<EditorState>,
+    editor: Entity<MarkdownEditor>,
     mode: NoteMode,
-    appearance: EditorAppearance,
-    cursor: Position,
+    cursor: usize,
+    position: (u32, u32),
     _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
 
+/// Os textos do editor no idioma atual.
+fn editor_labels() -> EditorLabels {
+    EditorLabels {
+        due: t("editor.due"),
+        scheduled: t("editor.scheduled"),
+        start: t("editor.start"),
+        created: t("editor.created"),
+        completion: t("editor.completion"),
+        cancelled: t("editor.cancelled"),
+        repeat: t("editor.repeat"),
+        priority: t("editor.priority"),
+        id: t("editor.id"),
+        depends_on: t("editor.depends_on"),
+        on_completion: t("editor.on_completion"),
+        priority_lowest: t("editor.priority_lowest"),
+        priority_low: t("editor.priority_low"),
+        priority_medium: t("editor.priority_medium"),
+        priority_high: t("editor.priority_high"),
+        priority_highest: t("editor.priority_highest"),
+        find: t("editor.find"),
+        replace: t("editor.replace"),
+        previous: t("editor.previous"),
+        next: t("editor.next"),
+        match_case: t("editor.match_case"),
+        replace_one: t("editor.replace_one"),
+        replace_all: t("editor.replace_all"),
+        close: t("editor.close"),
+    }
+}
+
+fn today() -> String {
+    jiff::Zoned::now().date().to_string()
+}
+
 impl NoteView {
     pub fn new(
         text: &str,
         mode: NoteMode,
-        appearance: EditorAppearance,
-        window: &mut Window,
+        appearance: settings::EditorAppearance,
         cx: &mut Context<Self>,
     ) -> Self {
-        let text = SharedString::from(text.to_owned());
-        let input = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .line_number(false)
-                .soft_wrap(true)
-                .default_value(text)
+        let text = text.to_owned();
+        let editor = cx.new(|cx| {
+            let mut editor = MarkdownEditor::new(text, cx);
+            editor.set_mode(mode.editor(), cx);
+            editor.set_appearance(editor_appearance(&appearance), cx);
+            editor.set_labels(editor_labels(), cx);
+            editor.set_today(today(), cx);
+            editor
         });
         let subscriptions = [
-            cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    cx.emit(NoteViewEvent::Changed);
-                    cx.notify();
+            cx.subscribe(&editor, |_, _, event: &MarkdownEditorEvent, cx| {
+                match event {
+                    MarkdownEditorEvent::Changed => cx.emit(NoteViewEvent::Changed),
+                    MarkdownEditorEvent::LinkClicked(target) => cx.emit(NoteViewEvent::Link {
+                        target: target.clone(),
+                        wiki: false,
+                    }),
+                    MarkdownEditorEvent::WikiLinkClicked(target) => cx.emit(NoteViewEvent::Link {
+                        target: target.clone(),
+                        wiki: true,
+                    }),
+                    // Chega também como `Changed`.
+                    _ => return,
                 }
+                cx.notify();
             }),
             // O editor avisa a cada piscar do cursor; só o movimento interessa.
-            cx.observe(&input, |this: &mut Self, input, cx| {
-                let cursor = input.read(cx).cursor_position();
-                if cursor != this.cursor {
-                    this.cursor = cursor;
+            cx.observe(&editor, |this: &mut Self, editor, cx| {
+                let editor = editor.read(cx);
+                if editor.cursor() != this.cursor {
+                    this.cursor = editor.cursor();
+                    this.position = position(editor.text(), this.cursor);
                     cx.emit(NoteViewEvent::CursorMoved);
                 }
             }),
         ];
         Self {
-            input,
+            editor,
             mode,
-            appearance,
-            cursor: Position::default(),
+            cursor: 0,
+            position: (1, 1),
             _subscriptions: subscriptions,
         }
     }
 
+    pub fn editor(&self) -> &Entity<MarkdownEditor> {
+        &self.editor
+    }
+
     pub fn text(&self, cx: &App) -> String {
-        self.input.read(cx).value().to_string()
+        self.editor.read(cx).text().to_owned()
     }
 
     /// Recarrega o texto sem emitir [`NoteViewEvent::Changed`].
-    pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = text.to_owned();
-        self.input
-            .update(cx, |input, cx| input.set_value(text, window, cx));
+        self.editor
+            .update(cx, |editor, cx| editor.set_text(text, cx));
         cx.notify();
     }
 
@@ -124,86 +204,71 @@ impl NoteView {
 
     pub fn set_mode(&mut self, mode: NoteMode, cx: &mut Context<Self>) {
         self.mode = mode;
+        self.editor
+            .update(cx, |editor, cx| editor.set_mode(mode.editor(), cx));
         cx.notify();
     }
 
-    pub fn set_appearance(&mut self, appearance: EditorAppearance, cx: &mut Context<Self>) {
-        self.appearance = appearance;
-        cx.notify();
+    pub fn set_appearance(
+        &mut self,
+        appearance: settings::EditorAppearance,
+        cx: &mut Context<Self>,
+    ) {
+        self.editor.update(cx, |editor, cx| {
+            editor.set_appearance(editor_appearance(&appearance), cx);
+            // O idioma é uma das configurações que mudam por aqui.
+            editor.set_labels(editor_labels(), cx);
+        });
+    }
+
+    /// Atualiza a data que decide quais prazos estão vencidos.
+    pub fn refresh_today(&mut self, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.set_today(today(), cx));
+    }
+
+    /// Liga ou desliga uma formatação na seleção.
+    pub fn format(&mut self, format: Format, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.format(format, cx));
     }
 
     /// Linha e coluna do cursor, a partir de 1. Não há cursor no modo Leitura.
     pub fn cursor(&self) -> Option<(u32, u32)> {
-        (self.mode != NoteMode::Reading).then(|| (self.cursor.line + 1, self.cursor.character + 1))
+        (self.mode != NoteMode::Reading).then_some(self.position)
+    }
+
+    /// Seleciona `range` e rola até ele (outline, busca, backlinks).
+    pub fn reveal(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            editor.scroll_to_offset(range.start, cx);
+            editor.select(range, cx);
+        });
+    }
+
+    /// Troca a seleção por `text`, como se tivesse sido digitado: entra no
+    /// desfazer e emite [`NoteViewEvent::Changed`].
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            editor.replace_text_in_range(None, text, window, cx)
+        });
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        if self.mode != NoteMode::Reading {
-            self.input.update(cx, |input, cx| input.focus(window, cx));
-        }
+        self.editor.focus_handle(cx).focus(window, cx);
     }
 }
 
 impl Render for NoteView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let appearance = &self.appearance;
-        let theme = cx.theme();
-        let (chosen, fallback) = match self.mode {
-            NoteMode::Source => (&appearance.code_font, &theme.mono_font_family),
-            NoteMode::Live | NoteMode::Reading => (&appearance.text_font, &theme.font_family),
-        };
-        let family = chosen
-            .clone()
-            .map_or_else(|| fallback.clone(), SharedString::from);
-        let size = px(appearance.font_size);
-        let line_height = relative(appearance.line_height);
-
-        let column = div()
-            .w_full()
-            .max_w(px(appearance.max_line_width))
-            .mx_auto()
-            .px_8()
-            .font_family(family.clone())
-            .text_size(size)
-            .line_height(line_height);
-
-        match self.mode {
-            NoteMode::Reading => div()
-                .id("note-reading")
-                .size_full()
-                .overflow_y_scroll()
-                .child(
-                    column.py_6().child(
-                        TextView::markdown(
-                            ("note-text", cx.entity_id()),
-                            self.input.read(cx).value(),
-                        )
-                        .selectable(true),
-                    ),
-                )
-                .into_any_element(),
-            NoteMode::Live | NoteMode::Source => div()
-                .size_full()
-                .v_flex()
-                .child(
-                    column.flex_1().min_h_0().pt_4().child(
-                        Editor::new(&self.input)
-                            .appearance(false)
-                            .bordered(false)
-                            .h(relative(1.))
-                            .font_family(family)
-                            .text_size(size)
-                            .line_height(line_height),
-                    ),
-                )
-                .into_any_element(),
-        }
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.editor.clone())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{NoteMode, count_words};
+    // Importação explícita: `use super::*` traria o `test` do GPUI.
+    use super::{NoteMode, count_words, position};
 
     #[test]
     fn words_are_counted_ignoring_markup_symbols() {
@@ -219,5 +284,12 @@ mod tests {
             mode = mode.next();
             assert_eq!(mode, expected);
         }
+    }
+
+    #[test]
+    fn the_cursor_position_counts_characters_and_lines() {
+        assert_eq!(position("", 0), (1, 1));
+        assert_eq!(position("ação\r\ndois", 6), (1, 5));
+        assert_eq!(position("ação\r\ndois", 10), (2, 3));
     }
 }

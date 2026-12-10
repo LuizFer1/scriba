@@ -8,4 +8,5 @@ pub mod settings;
 pub mod settings_page;
 pub mod single_instance;
 pub mod theme;
+pub mod views;
 pub mod workspace;

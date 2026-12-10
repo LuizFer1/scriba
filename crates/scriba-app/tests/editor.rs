@@ -4,10 +4,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::{
-    ClipboardItem, Entity, EntityInputHandler as _, Focusable as _, Modifiers, MouseButton, Pixels,
-    Point, TestAppContext, VisualTestContext, point, px,
+    AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler as _, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyBinding, Modifiers, MouseButton, ParentElement as _,
+    Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
 };
-use scriba_app::editor::{EditorAppearance, EditorMode, MarkdownEditor, MarkdownEditorEvent};
+use scriba_app::editor::{
+    EditorAppearance, EditorLabels, EditorMode, Format, MarkdownEditor, MarkdownEditorEvent,
+};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 type Editor = Entity<MarkdownEditor>;
@@ -935,4 +938,356 @@ fn dragging_past_the_edge_scrolls_and_extends_the_selection(cx: &mut TestAppCont
         advance(cx, 20);
     }
     assert_eq!(cursor(&editor, cx), released);
+}
+
+#[gpui_kit::test]
+fn task_fields_show_as_chips_outside_the_task_line(cx: &mut TestAppContext) {
+    let source =
+        "- [ ] pagar [due:: 2000-01-01] [priority:: high] fim\n\n- [ ] [id:: x] depois\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    let field = source.find("[due").expect("campo");
+    let after = source.find(" [priority").expect("campo");
+    let end = source.find("fim").expect("fim");
+    place(&editor, cx, "cursor");
+
+    let width = |editor: &Editor, cx: &mut VisualTestContext| {
+        position(editor, cx, after).x - position(editor, cx, field).x
+    };
+    let chip = width(&editor, cx);
+    // Os rótulos vêm do app.
+    editor.update(cx, |editor, cx| {
+        let labels = EditorLabels {
+            due: "prazo para entregar".into(),
+            ..EditorLabels::default()
+        };
+        editor.set_labels(labels, cx);
+        editor.set_today("2026-12-10", cx);
+    });
+    settle(cx);
+    assert!(width(&editor, cx) > chip + px(40.));
+
+    // Selecionar e clicar continuam caindo no lugar certo.
+    keys(cx, "ctrl-a");
+    set_cursor(&editor, cx, source.len());
+    let at = position(&editor, cx, end + 1);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), end + 1);
+
+    // Na linha da tarefa volta o texto cru.
+    set_cursor(&editor, cx, field);
+    let raw = width(&editor, cx);
+    set_cursor(&editor, cx, source.len());
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Source, cx));
+    settle(cx);
+    set_cursor(&editor, cx, field);
+    assert!(position(&editor, cx, after).x > position(&editor, cx, field).x);
+    assert!(raw > px(100.));
+    assert_eq!(text(&editor, cx), source);
+}
+
+type Calls = Rc<RefCell<Vec<String>>>;
+
+/// Um editor cujos resolvedores anotam cada chamada.
+fn open_with_resources<'a>(
+    cx: &'a mut TestAppContext,
+    source: &str,
+    embeds: &'static [(&'static str, &'static str)],
+) -> (Editor, Calls, &'a mut VisualTestContext) {
+    cx.update(gpui_kit::init);
+    let calls: Calls = Rc::default();
+    let seen = calls.clone();
+    let source = source.to_owned();
+    let (editor, cx) = cx.add_window_view(move |window, cx| {
+        let mut editor = MarkdownEditor::new(source, cx);
+        let log = seen.clone();
+        editor.set_embed_resolver(move |target| {
+            log.borrow_mut().push(target.to_owned());
+            embeds
+                .iter()
+                .find(|(name, _)| *name == target)
+                .map(|(_, content)| (*content).to_owned())
+        });
+        let log = seen.clone();
+        editor.set_image_resolver(move |target| {
+            log.borrow_mut().push(target.to_owned());
+            None
+        });
+        window.focus(&editor.focus_handle(cx), cx);
+        editor
+    });
+    settle(cx);
+    (editor, calls, cx)
+}
+
+#[gpui_kit::test]
+fn resolvers_are_asked_once_per_target(cx: &mut TestAppContext) {
+    let source =
+        "inicio\n\n![[nota]]\n\n![[nota]]\n\n![x](a.png)\n\ntexto ![y](a.png)\n\n![[falta]]";
+    let (editor, calls, cx) = open_with_resources(cx, source, &[("nota", "conteudo")]);
+    let sorted = |calls: &Calls| {
+        let mut calls = calls.borrow().clone();
+        calls.sort();
+        calls
+    };
+    type_text(cx, "abc");
+    keys(cx, "down down ctrl-end ctrl-home");
+    assert_eq!(sorted(&calls), ["a.png", "falta", "nota"]);
+
+    editor.update(cx, |editor, cx| editor.invalidate_resources(cx));
+    settle(cx);
+    assert_eq!(calls.borrow().len(), 6);
+
+    editor.update(cx, |editor, cx| editor.set_text("![[nota]]\n\nfim", cx));
+    settle(cx);
+    keys(cx, "ctrl-end");
+    assert_eq!(calls.borrow().len(), 7);
+    // Recarregar o mesmo texto também descarta o que estava guardado.
+    editor.update(cx, |editor, cx| editor.set_text("![[nota]]\n\nfim", cx));
+    settle(cx);
+    assert_eq!(calls.borrow().len(), 8);
+}
+
+#[gpui_kit::test]
+fn embeds_that_include_each_other_stop_at_depth_three(cx: &mut TestAppContext) {
+    let embeds = &[
+        ("a", "dentro de a\n\n![[b]]"),
+        ("b", "dentro de b\n\n![[a]]"),
+    ];
+    let (editor, calls, cx) = open_with_resources(cx, "![[a]]\n\nfim", embeds);
+    set_cursor(&editor, cx, "![[a]]\n\n".len());
+    assert!(cx.debug_bounds("embed-3").is_some());
+    assert!(cx.debug_bounds("embed-4").is_none());
+    assert!(cx.debug_bounds("embed-limit").is_some());
+    assert_eq!(*calls.borrow(), ["a", "b"]);
+}
+
+fn status(editor: &Editor, cx: &mut VisualTestContext) -> Option<(usize, usize)> {
+    editor.read_with(cx, |editor, _| editor.find_status())
+}
+
+fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} não foi desenhado"));
+    click(cx, bounds.center());
+}
+
+#[gpui_kit::test]
+fn find_walks_through_matches(cx: &mut TestAppContext) {
+    let source = "Ação aqui\n\n**ação** ali\n\nfim AÇÃO";
+    let (editor, cx) = open(cx, source);
+    let at = |nth: usize| {
+        source
+            .to_lowercase()
+            .match_indices("ação")
+            .nth(nth)
+            .map(|m| m.0)
+    };
+
+    keys(cx, "ctrl-f");
+    type_text(cx, "ação");
+    assert_eq!(status(&editor, cx), Some((1, 3)));
+    assert_eq!(selected(&editor, cx), "Ação");
+    keys(cx, "enter");
+    assert_eq!(status(&editor, cx), Some((2, 3)));
+    assert_eq!(Some(cursor(&editor, cx)), at(1).map(|at| at + "ação".len()));
+    keys(cx, "enter enter");
+    assert_eq!(status(&editor, cx), Some((1, 3)));
+    keys(cx, "shift-enter");
+    assert_eq!(status(&editor, cx), Some((3, 3)));
+    keys(cx, "f3");
+    assert_eq!(status(&editor, cx), Some((1, 3)));
+    keys(cx, "shift-f3");
+    assert_eq!(status(&editor, cx), Some((3, 3)));
+
+    click_on(cx, "find-case");
+    assert_eq!(status(&editor, cx), Some((1, 1)));
+    assert_eq!(selected(&editor, cx), "ação");
+
+    // Escape fecha e devolve o teclado à nota, que não mudou.
+    keys(cx, "escape");
+    assert_eq!(status(&editor, cx), None);
+    assert_eq!(text(&editor, cx), source);
+    keys(cx, "ctrl-home");
+    type_text(cx, "x");
+    assert_eq!(text(&editor, cx), format!("x{source}"));
+}
+
+#[gpui_kit::test]
+fn typing_in_the_search_field_never_edits_the_note(cx: &mut TestAppContext) {
+    let source = "- um\n- dois";
+    let (editor, cx) = open(cx, source);
+    keys(cx, "ctrl-f");
+    type_text(cx, "nada");
+    keys(cx, "backspace tab shift-tab ctrl-z ctrl-a delete");
+    assert_eq!(text(&editor, cx), source);
+    assert_eq!(status(&editor, cx), Some((0, 0)));
+}
+
+#[gpui_kit::test]
+fn replace_one_or_all_with_a_single_undo_step(cx: &mut TestAppContext) {
+    let source = "um gato\r\n\r\ngato e **gato**";
+    let (editor, cx) = open(cx, source);
+    let events = events(&editor, cx);
+    keys(cx, "ctrl-h");
+    type_text(cx, "gato");
+    click_on(cx, "find-replacement");
+    type_text(cx, "cão");
+    click_on(cx, "find-replace-one");
+    assert_eq!(text(&editor, cx), "um cão\r\n\r\ngato e **gato**");
+    assert_eq!(status(&editor, cx), Some((1, 2)));
+    click_on(cx, "find-replace-all");
+    assert_eq!(text(&editor, cx), "um cão\r\n\r\ncão e **cão**");
+    assert_eq!(status(&editor, cx), Some((0, 0)));
+    assert_eq!(events.borrow().len(), 2);
+    keys(cx, "escape ctrl-z");
+    assert_eq!(text(&editor, cx), "um cão\r\n\r\ngato e **gato**");
+    keys(cx, "ctrl-z");
+    assert_eq!(text(&editor, cx), source);
+}
+
+#[gpui_kit::test]
+fn reading_mode_searches_but_does_not_replace(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "gato gato");
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    keys(cx, "ctrl-h");
+    type_text(cx, "gato");
+    assert_eq!(status(&editor, cx), Some((1, 2)));
+    assert!(cx.debug_bounds("find-replace-all").is_none());
+}
+
+#[gpui_kit::test]
+fn format_commands_edit_the_selection_in_one_step(cx: &mut TestAppContext) {
+    let (editor, cx) = open(
+        cx,
+        "um dois três
+
+outra",
+    );
+    let events = events(&editor, cx);
+    let at = place(&editor, cx, "dois");
+    editor.update(cx, |editor, cx| editor.select(at..at + 4, cx));
+    editor.update(cx, |editor, cx| editor.format(Format::Bold, cx));
+    settle(cx);
+    assert_eq!(
+        text(&editor, cx),
+        "um **dois** três
+
+outra"
+    );
+    assert_eq!(selected(&editor, cx), "dois");
+    assert_eq!(*events.borrow(), [MarkdownEditorEvent::Changed]);
+
+    // Alternar de novo desfaz a marcação; o teclado desfaz um passo por vez.
+    editor.update(cx, |editor, cx| editor.format(Format::Bold, cx));
+    settle(cx);
+    assert_eq!(
+        text(&editor, cx),
+        "um dois três
+
+outra"
+    );
+    keys(cx, "ctrl-z");
+    assert_eq!(
+        text(&editor, cx),
+        "um **dois** três
+
+outra"
+    );
+    keys(cx, "ctrl-z");
+    assert_eq!(
+        text(&editor, cx),
+        "um dois três
+
+outra"
+    );
+
+    place(&editor, cx, "outra");
+    editor.update(cx, |editor, cx| editor.format(Format::TaskList, cx));
+    settle(cx);
+    type_text(cx, "nova ");
+    assert_eq!(
+        text(&editor, cx),
+        "um dois três
+
+- [ ] nova outra"
+    );
+}
+
+#[gpui_kit::test]
+fn reading_mode_ignores_format_commands(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "um dois");
+    editor.update(cx, |editor, cx| {
+        editor.set_mode(EditorMode::Reading, cx);
+        editor.select(0..2, cx);
+        editor.format(Format::Italic, cx);
+        editor.format(Format::Heading(1), cx);
+    });
+    settle(cx);
+    assert_eq!(text(&editor, cx), "um dois");
+}
+
+gpui_kit::actions!(editor_test, [CloseApp]);
+
+/// O editor dentro de um app que também usa o Escape.
+struct App {
+    editor: Editor,
+    closed: Rc<RefCell<usize>>,
+}
+
+impl Render for App {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let closed = self.closed.clone();
+        div()
+            .size_full()
+            .key_context("App")
+            .on_action(move |_: &CloseApp, _, _| *closed.borrow_mut() += 1)
+            .child(self.editor.clone())
+    }
+}
+
+#[gpui_kit::test]
+fn escape_reaches_the_app_when_the_search_is_closed(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let closed = Rc::new(RefCell::new(0));
+    let sink = closed.clone();
+    let (_app, cx) = cx.add_window_view(|window, cx| {
+        let editor = cx.new(|cx| MarkdownEditor::new("texto", cx));
+        window.focus(&editor.focus_handle(cx), cx);
+        cx.bind_keys([KeyBinding::new("escape", CloseApp, Some("App"))]);
+        App {
+            editor,
+            closed: sink,
+        }
+    });
+    settle(cx);
+    keys(cx, "escape");
+    assert_eq!(*closed.borrow(), 1);
+    // Com a busca aberta, o primeiro Escape é dela.
+    keys(cx, "ctrl-f");
+    keys(cx, "escape");
+    assert_eq!(*closed.borrow(), 1);
+    keys(cx, "escape");
+    assert_eq!(*closed.borrow(), 2);
+}
+
+#[gpui_kit::test]
+fn next_match_starts_from_where_the_cursor_was_moved(cx: &mut TestAppContext) {
+    let (editor, cx) = open(
+        cx,
+        "um a
+dois a
+três a
+fim",
+    );
+    keys(cx, "ctrl-f");
+    type_text(cx, "a");
+    assert_eq!(status(&editor, cx), Some((1, 3)));
+    place(&editor, cx, "fim");
+    keys(cx, "shift-f3");
+    assert_eq!(status(&editor, cx), Some((3, 3)));
+    place(&editor, cx, "dois");
+    keys(cx, "f3");
+    assert_eq!(status(&editor, cx), Some((2, 3)));
 }

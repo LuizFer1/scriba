@@ -93,6 +93,10 @@ impl VaultFs {
         self.vault.root()
     }
 
+    pub fn vault(&self) -> &Vault {
+        &self.vault
+    }
+
     /// Pastas e notas, pastas primeiro.
     pub fn tree(&self) -> Result<Vec<Node>, FsError> {
         fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
@@ -198,6 +202,11 @@ impl VaultFs {
         Ok(self.vault.create_note(&path, "")?.0)
     }
 
+    /// Cria a nota em `path`, com as pastas que faltarem, sem sobrescrever.
+    pub fn create_note_at(&self, path: &VaultPath, content: &str) -> Result<VaultPath, FsError> {
+        Ok(self.vault.create_note(path, content)?.0)
+    }
+
     pub fn create_folder(
         &self,
         folder: Option<&VaultPath>,
@@ -207,8 +216,8 @@ impl VaultFs {
         Ok(self.vault.create_folder(&path)?)
     }
 
-    /// Renomeia no mesmo lugar, sem sobrescrever nada. Notas continuam `.md`.
-    pub fn rename(
+    /// Para onde leva renomear `path` no mesmo lugar. Notas continuam `.md`.
+    pub fn rename_target(
         &self,
         path: &VaultPath,
         new_name: &str,
@@ -220,8 +229,33 @@ impl VaultFs {
         } else {
             name.to_owned()
         };
-        let target = VaultPath::child(path.parent().as_ref(), &name)?;
-        Ok(self.vault.move_to(path, &target)?)
+        Ok(VaultPath::child(path.parent().as_ref(), &name)?)
+    }
+
+    /// O que [`VaultFs::move_to`] recusaria, sem mover: usado antes de calcular
+    /// o que muda nas outras notas.
+    pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<(), FsError> {
+        let from_name = from.name().to_lowercase();
+        let case_only = from.as_str().to_lowercase() == to.as_str().to_lowercase();
+        if to.name() != from.name() && to.name().chars().any(|c| "<>:\"|?*#^[]".contains(c)) {
+            return Err(FsError::NameInvalid);
+        }
+        let inside = format!("{}/", from.as_str().to_lowercase());
+        if to.as_str().to_lowercase().starts_with(&inside) {
+            return Err(FsError::NameInvalid);
+        }
+        let folder = to.parent();
+        let same_folder = folder == from.parent();
+        let itself = case_only || (same_folder && to.name().to_lowercase() == from_name);
+        if !itself && self.exists(folder.as_ref(), to.name()) {
+            return Err(FsError::Exists);
+        }
+        Ok(())
+    }
+
+    /// Renomeia ou move, sem sobrescrever nada.
+    pub fn move_to(&self, from: &VaultPath, to: &VaultPath) -> Result<VaultPath, FsError> {
+        Ok(self.vault.move_to(from, to)?)
     }
 
     /// Manda para a lixeira do sistema (D38).
@@ -319,16 +353,25 @@ mod tests {
         let (_dir, fs) = vault();
         let a = fs.create_note(None, "a").unwrap();
         fs.create_note(None, "b").unwrap();
-        assert_eq!(fs.rename(&a, "B", false), Err(FsError::Exists));
-        assert_eq!(fs.rename(&a, "A", false), Ok(path("A.md")));
+        let rename = |from: &VaultPath, name: &str, is_dir| {
+            let target = fs.rename_target(from, name, is_dir)?;
+            fs.can_move(from, &target)?;
+            fs.move_to(from, &target)
+        };
+        assert_eq!(rename(&a, "B", false), Err(FsError::Exists));
+        assert_eq!(rename(&a, "A", false), Ok(path("A.md")));
         assert_eq!(
-            fs.rename(&path("A.md"), "Nota v1.2", false),
+            rename(&path("A.md"), "Nota v1.2", false),
             Ok(path("Nota v1.2.md"))
         );
         let folder = fs.create_folder(None, "p").unwrap();
-        assert_eq!(fs.rename(&folder, "q.v2", true), Ok(path("q.v2")));
+        assert_eq!(rename(&folder, "q.v2", true), Ok(path("q.v2")));
         assert_eq!(
-            fs.rename(&path("b.md"), "x/y", false),
+            rename(&path("b.md"), "x/y", false),
+            Err(FsError::NameInvalid)
+        );
+        assert_eq!(
+            rename(&path("b.md"), "x|y", false),
             Err(FsError::NameInvalid)
         );
     }

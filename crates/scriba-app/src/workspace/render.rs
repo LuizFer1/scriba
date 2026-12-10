@@ -187,7 +187,7 @@ impl Workspace {
             .bg(theme.sidebar)
             .map(|this| match content {
                 Some(view) => this
-                    .child(div().h_flex().p_1().gap_1().children(tabs))
+                    .child(div().h_flex().flex_wrap().p_1().gap_1().children(tabs))
                     .child(div().flex_1().min_h_0().child(view)),
                 None => this.child(
                     div()
@@ -498,6 +498,9 @@ impl Workspace {
             .text_xs()
             .text_color(theme.muted_foreground)
             .children(state)
+            .when(!self.index.read(cx).is_ready(), |this| {
+                this.child(t("status.indexing"))
+            })
             .child(div().flex_1())
             .children(cursor)
             .children(words)

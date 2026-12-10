@@ -5,12 +5,12 @@
 
 use scriba_core::vault::{FileStamp, Note};
 
+/// O texto é o do arquivo, sem o BOM: os fins de linha ficam como estão, então
+/// as posições valem igualmente para o editor e para os índices.
 pub struct Document {
-    /// O texto do disco, na forma que o editor usa.
+    /// O texto que está no disco.
     saved: String,
     text: String,
-    /// Arquivo com todos os fins de linha em CRLF: o editor trabalha em LF.
-    crlf: bool,
     stamp: FileStamp,
 }
 
@@ -19,31 +19,34 @@ pub struct Document {
 pub enum DiskChange {
     /// É a nossa própria gravação ou o texto não mudou.
     Unchanged,
-    /// A nota não tinha alterações: mostrar o novo texto.
+    /// Mostrar o novo texto.
     Reload,
     /// Havia alterações locais: o disco vence e `local` vai para um arquivo ao lado.
     Conflict { local: String },
 }
 
-/// O conteúdo na forma do editor, e se era um arquivo CRLF.
-fn editor_form(content: String) -> (String, bool) {
-    let breaks = content.matches('\n').count();
-    let crlf =
-        breaks > 0 && content.matches("\r\n").count() == breaks && !content.contains("\r\r\n");
-    if crlf {
-        (content.replace("\r\n", "\n"), true)
+/// Se os dois textos só diferem nos fins de linha.
+fn same_but_line_endings(a: &str, b: &str) -> bool {
+    a.split('\n')
+        .map(|line| line.trim_end_matches('\r'))
+        .eq(b.split('\n').map(|line| line.trim_end_matches('\r')))
+}
+
+/// `text` com os fins de linha de `like`.
+fn with_line_endings(text: &str, like: &str) -> String {
+    let lf = text.replace("\r\n", "\n");
+    if like.contains("\r\n") {
+        lf.replace('\n', "\r\n")
     } else {
-        (content, false)
+        lf
     }
 }
 
 impl Document {
     pub fn new(note: Note) -> Self {
-        let (text, crlf) = editor_form(note.content);
         Self {
-            saved: text.clone(),
-            text,
-            crlf,
+            saved: note.content.clone(),
+            text: note.content,
             stamp: note.stamp,
         }
     }
@@ -75,30 +78,31 @@ impl Document {
         self.text.clone_from(&self.saved);
     }
 
-    /// O texto local como seria gravado, para a cópia de conflito.
-    pub fn local_copy(&self) -> String {
-        if self.crlf {
-            self.text.replace("\r\n", "\n").replace('\n', "\r\n")
-        } else {
-            self.text.clone()
-        }
-    }
-
     /// O arquivo agora é `note`.
     pub fn disk_changed(&mut self, note: Note) -> DiskChange {
         if note.stamp == self.stamp {
             return DiskChange::Unchanged;
         }
-        let (content, crlf) = editor_form(note.content);
-        let same_as_ours = content == self.text;
-        // Só mudaram BOM ou fins de linha: as alterações locais continuam valendo.
-        if same_as_ours || content == self.saved {
-            (self.saved, self.crlf, self.stamp) = (content, crlf, note.stamp);
+        let content = note.content;
+        self.stamp = note.stamp;
+        if content == self.text {
+            self.saved = content;
             return DiskChange::Unchanged;
         }
-        let local = self.is_dirty().then(|| self.local_copy());
+        // Só mudaram os fins de linha: as alterações locais continuam valendo,
+        // já na nova convenção.
+        if self.is_dirty() && same_but_line_endings(&content, &self.saved) {
+            self.text = with_line_endings(&self.text, &content);
+            self.saved = content;
+            return DiskChange::Reload;
+        }
+        if content == self.saved {
+            // Só o BOM mudou.
+            return DiskChange::Unchanged;
+        }
+        let local = self.is_dirty().then(|| std::mem::take(&mut self.text));
         self.text.clone_from(&content);
-        (self.saved, self.crlf, self.stamp) = (content, crlf, note.stamp);
+        self.saved = content;
         match local {
             Some(local) => DiskChange::Conflict { local },
             None => DiskChange::Reload,
@@ -181,11 +185,11 @@ mod tests {
     }
 
     #[test]
-    fn a_crlf_file_is_edited_as_lf_and_stays_crlf() {
+    fn a_crlf_file_is_edited_as_it_is_and_stays_crlf() {
         let disk = Disk::new(b"\xef\xbb\xbfum\r\ndois\r\n");
         let mut document = disk.open();
-        assert_eq!(document.text(), "um\ndois\n");
-        document.set_text("um\ndois\ntrês\n".into());
+        assert_eq!(document.text(), "um\r\ndois\r\n");
+        document.set_text("um\r\ndois\r\ntrês\r\n".into());
         assert!(document.is_dirty());
         disk.save(&mut document);
         assert!(!document.is_dirty());
@@ -220,7 +224,7 @@ mod tests {
         let mut document = disk.open();
         disk.put(b"novo\r\n");
         assert_eq!(document.disk_changed(disk.note()), DiskChange::Reload);
-        assert_eq!(document.text(), "novo\n");
+        assert_eq!(document.text(), "novo\r\n");
         assert!(!document.is_dirty());
     }
 
@@ -228,7 +232,7 @@ mod tests {
     fn with_unsaved_edits_the_disk_wins_and_the_local_text_is_handed_back() {
         let disk = Disk::new(b"base\r\n");
         let mut document = disk.open();
-        document.set_text("base\nlocal\n".into());
+        document.set_text("base\r\nlocal\r\n".into());
         disk.put(b"remoto\n");
         assert_eq!(
             document.disk_changed(disk.note()),
@@ -256,7 +260,8 @@ mod tests {
         let mut document = disk.open();
         document.set_text("a\nbc\n".into());
         disk.put(b"a\r\nb\r\n");
-        assert_eq!(document.disk_changed(disk.note()), DiskChange::Unchanged);
+        assert_eq!(document.disk_changed(disk.note()), DiskChange::Reload);
+        assert_eq!(document.text(), "a\r\nbc\r\n");
         assert!(document.is_dirty());
         disk.save(&mut document);
         assert_eq!(disk.bytes(), b"a\r\nbc\r\n");

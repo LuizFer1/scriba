@@ -1,0 +1,332 @@
+//! Pomodoro (D35), contagens regressivas e cronômetro avulso (D18). É estado do
+//! aplicativo, fora do vault, e sobrevive a reinícios; só as sessões de foco
+//! vão para o registro de tempo do vault.
+
+use std::path::PathBuf;
+
+use gpui_kit::Context;
+use jiff::{Timestamp, Zoned};
+use scriba_core::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
+use scriba_core::time::timelog::{Session, append_session};
+use scriba_core::time::timers::{Countdown, CountdownStatus, Stopwatch};
+use serde_json::{Value, json};
+
+use super::host;
+use crate::i18n::{t, tf};
+
+const STATE_FILE: &str = "timers.json";
+const SETTING: &str = "pomodoro";
+
+/// Algo a avisar ao usuário.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alert {
+    pub tag: String,
+    pub title: String,
+    pub body: String,
+}
+
+pub struct Timers {
+    pomodoro: Pomodoro,
+    countdowns: Vec<Countdown>,
+    stopwatch: Stopwatch,
+    sound: bool,
+    root: Option<PathBuf>,
+    /// Sessões de foco que ainda não puderam ir para o registro.
+    unlogged: Vec<Session>,
+}
+
+impl Default for Timers {
+    fn default() -> Self {
+        Self {
+            pomodoro: Pomodoro::new(PomodoroConfig::default()),
+            countdowns: Vec::new(),
+            stopwatch: Stopwatch::default(),
+            sound: true,
+            root: None,
+            unlogged: Vec::new(),
+        }
+    }
+}
+
+fn number(value: &Value, key: &str, default: u32) -> u32 {
+    value[key]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(default)
+}
+
+pub fn phase_name(phase: Phase) -> gpui_kit::SharedString {
+    t(match phase {
+        Phase::Focus => "pomodoro.phase.focus",
+        Phase::ShortBreak => "pomodoro.phase.short_break",
+        Phase::LongBreak => "pomodoro.phase.long_break",
+    })
+}
+
+impl Timers {
+    /// Recupera a configuração e o que ficou salvo da última execução.
+    pub fn load(&mut self, cx: &mut Context<Self>) {
+        let saved = host::setting(cx, SETTING).unwrap_or(Value::Null);
+        let default = PomodoroConfig::default();
+        let config = PomodoroConfig {
+            focus_minutes: number(&saved, "focus", default.focus_minutes),
+            short_break_minutes: number(&saved, "short_break", default.short_break_minutes),
+            long_break_minutes: number(&saved, "long_break", default.long_break_minutes),
+            long_break_every: number(&saved, "long_every", default.long_break_every),
+        };
+        self.sound = saved["sound"].as_bool().unwrap_or(true);
+        self.pomodoro = Pomodoro::new(config);
+        let Some(state) = host::read_state(cx, STATE_FILE)
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
+            return;
+        };
+        if let Some(Ok(pomodoro)) = state["pomodoro"].as_str().map(Pomodoro::from_text) {
+            self.pomodoro = pomodoro;
+            self.pomodoro.set_config(config);
+        }
+        self.countdowns = state["countdowns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|text| Countdown::from_text(text.as_str()?).ok())
+            .collect();
+        if let Some(Ok(stopwatch)) = state["stopwatch"].as_str().map(Stopwatch::from_text) {
+            self.stopwatch = stopwatch;
+        }
+        // Com o app fechado o foco não correu: pausa no último sinal de vida.
+        if self.pomodoro.status() == Status::Running {
+            let alive = state["alive"]
+                .as_str()
+                .and_then(|text| text.parse::<Timestamp>().ok());
+            if let Some(alive) = alive {
+                let now = host::now(cx);
+                let alive = alive.to_zoned(now.time_zone().clone());
+                let outcome = self.pomodoro.pause(&alive);
+                self.unlogged.extend(outcome.sessions);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn save(&self, cx: &gpui_kit::App) {
+        let state = json!({
+            "alive": host::now(cx).timestamp().to_string(),
+            "pomodoro": self.pomodoro.to_text(),
+            "countdowns": self.countdowns.iter().map(Countdown::to_text).collect::<Vec<_>>(),
+            "stopwatch": self.stopwatch.to_text(),
+        });
+        host::write_state(cx, STATE_FILE, &state.to_string());
+    }
+
+    /// As sessões de foco passam a ir para este vault. Um foco em andamento é
+    /// pausado antes, para o trecho ficar no vault em que foi feito.
+    pub fn set_root(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.root.is_some() && self.root != root && self.pomodoro.status() == Status::Running {
+            let outcome = self.pomodoro.pause(&host::now(cx));
+            self.apply(outcome, cx);
+        }
+        self.root = root;
+        self.flush();
+        cx.notify();
+    }
+
+    fn flush(&mut self) {
+        let Some(root) = &self.root else {
+            return;
+        };
+        self.unlogged
+            .retain(|session| match append_session(root, session) {
+                Ok(_) => false,
+                Err(error) => {
+                    eprintln!("scriba: sessão de foco não registrada: {error}");
+                    true
+                }
+            });
+    }
+
+    /// Registra o que a operação produziu e devolve o aviso de fim de fase.
+    fn apply(&mut self, outcome: Outcome, cx: &mut Context<Self>) -> Option<Alert> {
+        let alert = outcome.finished.map(|phase| Alert {
+            tag: "pomodoro".into(),
+            title: tf("pomodoro.finished", &[("phase", &phase_name(phase))]).into(),
+            body: tf(
+                "pomodoro.next",
+                &[("phase", &phase_name(self.pomodoro.phase()))],
+            )
+            .into(),
+        });
+        self.unlogged.extend(outcome.sessions);
+        self.flush();
+        self.save(cx);
+        cx.notify();
+        alert
+    }
+
+    pub fn pomodoro(&self) -> &Pomodoro {
+        &self.pomodoro
+    }
+
+    pub fn countdowns(&self) -> &[Countdown] {
+        &self.countdowns
+    }
+
+    pub fn stopwatch(&self) -> &Stopwatch {
+        &self.stopwatch
+    }
+
+    pub fn sound(&self) -> bool {
+        self.sound
+    }
+
+    pub fn can_log(&self) -> bool {
+        self.root.is_some()
+    }
+
+    /// Começa ou retoma.
+    pub fn start(&mut self, cx: &mut Context<Self>) -> Option<Alert> {
+        let now = host::now(cx);
+        let outcome = if self.pomodoro.status() == Status::Paused {
+            self.pomodoro.resume(&now)
+        } else {
+            self.pomodoro.start(&now)
+        };
+        self.apply(outcome, cx)
+    }
+
+    pub fn pause(&mut self, cx: &mut Context<Self>) -> Option<Alert> {
+        let outcome = self.pomodoro.pause(&host::now(cx));
+        self.apply(outcome, cx)
+    }
+
+    pub fn skip(&mut self, cx: &mut Context<Self>) -> Option<Alert> {
+        let outcome = self.pomodoro.skip(&host::now(cx));
+        self.apply(outcome, cx)
+    }
+
+    pub fn stop(&mut self, cx: &mut Context<Self>) -> Option<Alert> {
+        let outcome = self.pomodoro.stop(&host::now(cx));
+        self.apply(outcome, cx)
+    }
+
+    /// Liga o pomodoro a uma tarefa (ou a nenhuma).
+    pub fn set_task(
+        &mut self,
+        task: Option<String>,
+        note: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<Alert> {
+        let outcome = self.pomodoro.set_task(task, note, &host::now(cx));
+        self.apply(outcome, cx)
+    }
+
+    /// Muda durações e som, gravando nas configurações.
+    pub fn configure(&mut self, config: PomodoroConfig, sound: bool, cx: &mut Context<Self>) {
+        let config = PomodoroConfig {
+            focus_minutes: config.focus_minutes.clamp(1, 600),
+            short_break_minutes: config.short_break_minutes.clamp(1, 600),
+            long_break_minutes: config.long_break_minutes.clamp(1, 600),
+            long_break_every: config.long_break_every.min(24),
+        };
+        self.pomodoro.set_config(config);
+        self.sound = sound;
+        host::set_setting(
+            cx,
+            SETTING,
+            json!({
+                "focus": config.focus_minutes,
+                "short_break": config.short_break_minutes,
+                "long_break": config.long_break_minutes,
+                "long_every": config.long_break_every,
+                "sound": sound,
+            }),
+        );
+        self.save(cx);
+        cx.notify();
+    }
+
+    pub fn add_countdown(&mut self, seconds: u32, label: Option<String>, cx: &mut Context<Self>) {
+        let mut countdown = Countdown::new(seconds, label);
+        countdown.start(host::now(cx).timestamp());
+        self.countdowns.push(countdown);
+        self.save(cx);
+        cx.notify();
+    }
+
+    /// Alterna entre correr e pausar; uma terminada recomeça.
+    pub fn toggle_countdown(&mut self, index: usize, cx: &mut Context<Self>) {
+        let now = host::now(cx).timestamp();
+        let Some(countdown) = self.countdowns.get_mut(index) else {
+            return;
+        };
+        match countdown.status() {
+            CountdownStatus::Running => countdown.pause(now),
+            CountdownStatus::Finished => {
+                countdown.reset();
+                countdown.start(now);
+            }
+            CountdownStatus::Idle | CountdownStatus::Paused => countdown.start(now),
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    pub fn remove_countdown(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.countdowns.len() {
+            self.countdowns.remove(index);
+            self.save(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_stopwatch(&mut self, cx: &mut Context<Self>) {
+        let now = host::now(cx).timestamp();
+        if self.stopwatch.is_running() {
+            self.stopwatch.pause(now);
+        } else {
+            self.stopwatch.start(now);
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    pub fn reset_stopwatch(&mut self, cx: &mut Context<Self>) {
+        self.stopwatch.reset();
+        self.save(cx);
+        cx.notify();
+    }
+
+    pub fn anything_running(&self) -> bool {
+        self.pomodoro.status() == Status::Running
+            || self.stopwatch.is_running()
+            || self
+                .countdowns
+                .iter()
+                .any(|countdown| countdown.status() == CountdownStatus::Running)
+    }
+
+    /// Chamado a cada segundo enquanto algo corre, e ao acordar.
+    pub fn tick(&mut self, now: &Zoned, cx: &mut Context<Self>) -> Vec<Alert> {
+        let mut alerts = Vec::new();
+        let outcome = self.pomodoro.tick(now);
+        if outcome.finished.is_some() || !outcome.sessions.is_empty() {
+            alerts.extend(self.apply(outcome, cx));
+        }
+        let mut finished = false;
+        for (index, countdown) in self.countdowns.iter_mut().enumerate() {
+            if countdown.tick(now.timestamp()) {
+                finished = true;
+                alerts.push(Alert {
+                    tag: format!("countdown:{index}"),
+                    title: t("pomodoro.countdown.finished").into(),
+                    body: countdown.label.clone().unwrap_or_default(),
+                });
+            }
+        }
+        if finished {
+            self.save(cx);
+        }
+        cx.notify();
+        alerts
+    }
+}

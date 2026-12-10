@@ -17,8 +17,12 @@
 
 mod blocks;
 mod buffer;
+mod find;
+mod format;
 mod input;
+mod labels;
 mod render;
+mod resources;
 mod surface;
 
 use std::collections::HashMap;
@@ -36,6 +40,10 @@ use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 
 use buffer::{Buffer, EditKind};
+use find::FindBar;
+pub use format::Format;
+pub use labels::EditorLabels;
+use resources::Resources;
 
 actions!(
     scriba_editor,
@@ -99,6 +107,7 @@ fn bind_keys(cx: &mut App) {
         return;
     }
     cx.set_global(KeysBound);
+    cx.bind_keys(find::key_bindings());
     macro_rules! keys {
         ($($key:literal => $action:ident),* $(,)?) => {
             cx.bind_keys([$(KeyBinding::new($key, $action, Some(KEY_CONTEXT))),*]);
@@ -202,9 +211,6 @@ pub enum MarkdownEditorEvent {
     TaskToggled { offset: usize, done: bool },
 }
 
-type ImageResolver = Rc<dyn Fn(&str) -> Option<PathBuf>>;
-type EmbedResolver = Rc<dyn Fn(&str) -> Option<String>>;
-
 /// Texto de uma folha desenhada no último quadro.
 struct LeafText {
     display: DisplayText,
@@ -264,6 +270,9 @@ pub struct MarkdownEditor {
     revision: u64,
     mode: EditorMode,
     appearance: EditorAppearance,
+    labels: EditorLabels,
+    /// Data de hoje, `AAAA-MM-DD`, para destacar prazos vencidos.
+    today: SharedString,
     focus_handle: FocusHandle,
     list: ListState,
     affinity: CaretAffinity,
@@ -274,14 +283,14 @@ pub struct MarkdownEditor {
     /// Texto em composição pelo IME.
     marked: Option<Range<usize>>,
     drag: Option<Drag>,
+    find: Option<FindBar>,
     drag_scroll: Option<Task<()>>,
     caret_visible: bool,
     blink: Option<Task<()>>,
     /// Seleção e revisão para as quais o cursor está piscando.
     blink_for: (usize, usize, u64),
     frame: Frame,
-    image_resolver: Option<ImageResolver>,
-    embed_resolver: Option<EmbedResolver>,
+    resources: Resources,
 }
 
 impl EventEmitter<MarkdownEditorEvent> for MarkdownEditor {}
@@ -325,6 +334,8 @@ impl MarkdownEditor {
             revision: 0,
             mode: EditorMode::default(),
             appearance: EditorAppearance::default(),
+            labels: EditorLabels::default(),
+            today: SharedString::default(),
             focus_handle: cx.focus_handle(),
             list,
             affinity: CaretAffinity::Downstream,
@@ -333,13 +344,13 @@ impl MarkdownEditor {
             autoscroll: false,
             marked: None,
             drag: None,
+            find: None,
             drag_scroll: None,
             caret_visible: true,
             blink: None,
             blink_for: (0, 0, 0),
             frame: Frame::default(),
-            image_resolver: None,
-            embed_resolver: None,
+            resources: Resources::default(),
         }
     }
 
@@ -351,6 +362,7 @@ impl MarkdownEditor {
     /// [`MarkdownEditorEvent::Changed`].
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         let text = text.into();
+        self.invalidate_resources(cx);
         if text == self.buffer.text() {
             return;
         }
@@ -466,20 +478,49 @@ impl MarkdownEditor {
         }
     }
 
+    /// Textos que o editor mostra, vindos das traduções do app.
+    pub fn set_labels(&mut self, labels: EditorLabels, cx: &mut Context<Self>) {
+        if labels != self.labels {
+            self.labels = labels;
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
+    /// A data de hoje (`AAAA-MM-DD`). Sem ela, nenhum prazo aparece vencido.
+    pub fn set_today(&mut self, today: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let today = today.into();
+        if today != self.today {
+            self.today = today;
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
     /// Como achar o arquivo de uma imagem local: recebe o caminho escrito na
-    /// nota (já sem `%20`) e devolve o caminho no disco. É chamado a cada
-    /// quadro em que a imagem aparece, então precisa ser barato. Endereços
-    /// remotos nunca são carregados.
+    /// nota (já sem `%20`) e devolve o caminho no disco. É chamado uma vez por
+    /// alvo; o resultado fica guardado até [`Self::invalidate_resources`].
+    /// Endereços remotos nunca são carregados.
     pub fn set_image_resolver(&mut self, resolver: impl Fn(&str) -> Option<PathBuf> + 'static) {
-        self.image_resolver = Some(Rc::new(resolver));
+        self.resources.set_image_resolver(resolver);
         self.list.remeasure();
     }
 
-    /// Como obter o Markdown de um `![[nota]]`: recebe o alvo escrito. É
-    /// chamado a cada quadro em que o embed aparece: responda da memória.
+    /// Como obter o Markdown de um `![[nota]]`: recebe o alvo escrito. Também
+    /// é chamado uma vez por alvo.
     pub fn set_embed_resolver(&mut self, resolver: impl Fn(&str) -> Option<String> + 'static) {
-        self.embed_resolver = Some(Rc::new(resolver));
+        self.resources.set_embed_resolver(resolver);
         self.list.remeasure();
+    }
+
+    /// Esquece imagens e embeds já resolvidos, para quando os arquivos mudam
+    /// (inclusive os que antes não existiam).
+    pub fn invalidate_resources(&mut self, cx: &mut Context<Self>) {
+        for path in self.resources.clear() {
+            ImageSource::from(path).remove_asset(cx);
+        }
+        self.list.remeasure();
+        cx.notify();
     }
 
     /// Refaz as unidades depois de o texto mudar.
@@ -512,7 +553,14 @@ impl MarkdownEditor {
         self.pending = None;
         self.goal_x = None;
         self.affinity = CaretAffinity::Downstream;
+        self.refresh_matches(cx);
         cx.notify();
+    }
+
+    /// Liga ou desliga uma formatação na seleção ou nas linhas selecionadas,
+    /// para a barra de ferramentas e os atalhos do app.
+    pub fn format(&mut self, format: Format, cx: &mut Context<Self>) {
+        self.edit(cx, |buffer| format::apply(buffer, format));
     }
 
     /// Passa uma edição do usuário pelo buffer, se o modo permitir.
@@ -556,8 +604,8 @@ impl MarkdownEditor {
         if let Some(drag) = self.drag {
             return drag.revealed;
         }
-        self.focus_handle
-            .is_focused(window)
+        // Na busca o foco está no campo, mas a ocorrência precisa aparecer.
+        (self.focus_handle.is_focused(window) || self.find.is_some())
             .then(|| preview::unit_at(&self.units, self.cursor()))
     }
 
@@ -1110,13 +1158,42 @@ impl Render for MarkdownEditor {
             SelectAll => |this, window, cx| { let end = this.text().len(); this.buffer.set_selection(0, end); this.after_move(cx) },
         );
 
-        element
+        let element = element
             .child(
                 div()
                     .size_full()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .child(surface::Surface::new(cx.entity(), items.into_any_element())),
             )
-            .vertical_scrollbar(&self.list)
+            .vertical_scrollbar(&self.list);
+
+        // A busca fica fora do contexto de edição, para as teclas dos campos
+        // não mexerem na nota.
+        div()
+            .size_full()
+            .relative()
+            .key_context(find::FIND_CONTEXT)
+            .on_action(
+                cx.listener(|this, _: &find::OpenFind, window, cx| {
+                    this.open_find(false, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &find::OpenReplace, window, cx| {
+                this.open_find(true, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &find::FindNext, _, cx| this.step_match(true, cx)))
+            .on_action(
+                cx.listener(|this, _: &find::FindPrevious, _, cx| this.step_match(false, cx)),
+            )
+            .on_action(cx.listener(|this, _: &find::CloseFind, window, cx| {
+                if this.find.is_some() {
+                    this.close_find(window, cx);
+                } else {
+                    // Sem busca aberta, o Escape segue para o app.
+                    cx.propagate();
+                }
+            }))
+            .child(element)
+            .children(self.render_find(cx))
     }
 }

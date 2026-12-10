@@ -10,7 +10,8 @@ use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use super::tabs::{Tab, Then, is_under};
+use super::index::Scope;
+use super::tabs::{Tab, Then};
 use super::{Workspace, cause};
 use crate::i18n::{t, tf};
 
@@ -111,6 +112,8 @@ impl Workspace {
             let Some(fs) = this.fs(cx) else { return true };
             match fs.create_note(folder.as_ref(), name) {
                 Ok(path) => {
+                    this.index
+                        .update(cx, |index, cx| index.note_saved(&path, "", cx));
                     this.refresh_tree(cx);
                     if let Some(folder) = &folder {
                         this.expand(folder, cx);
@@ -185,31 +188,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(fs) = self.fs(cx) else { return true };
-        // O que está pendente vai para o arquivo antes de ele mudar de lugar.
-        for id in self.tabs_under(path) {
-            if !self.save_tab(id, window, cx) {
-                return false;
-            }
-        }
-        match fs.rename(path, name, is_dir) {
-            Ok(renamed) => {
-                self.retarget_tabs(path, &renamed);
-                self.vault.update(cx, |vault, _| {
-                    vault.expanded = std::mem::take(&mut vault.expanded)
-                        .into_iter()
-                        .map(|folder| match folder.as_str().get(path.as_str().len()..) {
-                            Some(rest) if is_under(&folder, path) => {
-                                VaultPath::new(&format!("{}{rest}", renamed.as_str()))
-                                    .unwrap_or(folder)
-                            }
-                            _ => folder,
-                        })
-                        .collect();
-                });
-                self.refresh_tree(cx);
-                self.after_tab_change(window, cx);
-                true
-            }
+        match fs.rename_target(path, name, is_dir) {
+            Ok(target) => self.move_entry(path.clone(), target, window, cx),
             Err(error) => {
                 self.report(error, window, cx);
                 false
@@ -264,6 +244,11 @@ impl Workspace {
         match fs.trash(path) {
             Ok(()) => {
                 self.drop_tabs(&ids, window, cx);
+                self.store
+                    .update(cx, |store, cx| store.retarget(path, None, cx));
+                self.index.update(cx, |index, cx| {
+                    index.sync(Scope::Paths([path.clone()].into()), cx)
+                });
                 self.refresh_tree(cx);
             }
             Err(error) => {

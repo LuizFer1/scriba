@@ -12,7 +12,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use crate::commands::display_keys;
 use crate::commands::shell::{self, Commands};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 
 /// Quantas notas a abertura rápida mostra.
 const NOTE_LIMIT: usize = 50;
@@ -25,11 +25,31 @@ enum Entry {
         keys: Option<SharedString>,
     },
     Note(VaultPath),
+    /// A nota que a busca pede e ainda não existe.
+    Create(VaultPath),
+    Template(VaultPath),
 }
 
 enum Source {
     Commands(Vec<Entry>),
     Notes(Vec<VaultPath>),
+    Templates(Vec<VaultPath>),
+}
+
+/// A nota que `query` criaria, se nenhuma tiver esse nome ou caminho.
+fn missing_note(query: &str, files: &[VaultPath]) -> Option<VaultPath> {
+    let query = query.trim();
+    let query = query.strip_suffix(".md").unwrap_or(query);
+    if query.is_empty() {
+        return None;
+    }
+    let path = VaultPath::new(&format!("{query}.md")).ok()?;
+    let wanted = path.as_str().to_lowercase();
+    let name = query.to_lowercase();
+    let exists = files
+        .iter()
+        .any(|file| file.as_str().to_lowercase() == wanted || file.stem().to_lowercase() == name);
+    (!exists).then_some(path)
 }
 
 /// Quão bem `query` casa com `text` como subsequência, ignorando maiúsculas e
@@ -71,7 +91,7 @@ impl Palette {
                     .iter()
                     .filter_map(|entry| match entry {
                         Entry::Command { title, .. } => Some((fuzzy_score(query, title)?, entry)),
-                        Entry::Note(_) => None,
+                        _ => None,
                     })
                     .collect();
                 // Estável: sem busca, fica a ordem do registro.
@@ -81,6 +101,11 @@ impl Palette {
             Source::Notes(files) => match_files(query, files, NOTE_LIMIT)
                 .into_iter()
                 .map(|found| Entry::Note(found.path))
+                .chain(missing_note(query, files).map(Entry::Create))
+                .collect(),
+            Source::Templates(files) => match_files(query, files, NOTE_LIMIT)
+                .into_iter()
+                .map(|found| Entry::Template(found.path))
                 .collect(),
         };
     }
@@ -97,6 +122,12 @@ impl Palette {
                 .update(cx, |this, cx| match entry {
                     Entry::Command { id, .. } => shell::run(this, id, window, cx),
                     Entry::Note(path) => this.open_note(&path, false, window, cx),
+                    Entry::Create(path) => {
+                        if this.create_with(&path, "", window, cx) {
+                            this.open_note(&path, false, window, cx);
+                        }
+                    }
+                    Entry::Template(path) => this.insert_template(&path, window, cx),
                 })
                 .ok();
         });
@@ -106,12 +137,17 @@ impl Palette {
 fn item(entry: &Entry) -> CommandItem {
     let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
         Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
-        Entry::Note(path) => (
+        Entry::Note(path) | Entry::Template(path) => (
             path.as_str().to_owned().into(),
             path.stem().to_owned().into(),
             path.parent()
                 .map(|folder| folder.as_str().to_owned().into()),
         ),
+        Entry::Create(path) => {
+            let name = path.as_str().strip_suffix(".md").unwrap_or(path.as_str());
+            let label: SharedString = tf("quickopen.create", &[("name", name)]);
+            (label.clone(), label, None)
+        }
     };
     CommandItem::new().label(label).child(move |_, cx| {
         div()
@@ -135,6 +171,7 @@ impl Render for Palette {
         let (placeholder, empty) = match self.source {
             Source::Commands(_) => (t("palette.placeholder"), t("palette.empty")),
             Source::Notes(_) => (t("quickopen.placeholder"), t("quickopen.empty")),
+            Source::Templates(_) => (t("template.placeholder"), t("template.empty")),
         };
         let on_query = cx.weak_entity();
         let on_confirm = cx.weak_entity();
@@ -192,6 +229,15 @@ impl Workspace {
         }
         let notes = self.vault.read(cx).notes();
         self.show_palette(Source::Notes(notes), window, cx);
+    }
+
+    /// Escolher um modelo para inserir na nota em foco.
+    pub fn open_templates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_note().is_none() {
+            return;
+        }
+        let templates = self.templates(cx);
+        self.show_palette(Source::Templates(templates), window, cx);
     }
 
     fn show_palette(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {

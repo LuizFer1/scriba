@@ -15,6 +15,20 @@
 //! * `Right`: aba no painel direito (outline, backlinks).
 //! * `Main`: botão no trilho; abre como aba na área principal.
 //!
+//! # O que uma vista pode fazer
+//!
+//! * **Abrir uma nota numa posição:** [`Workspace::open_at`], com o intervalo em
+//!   bytes do texto (o dos índices), de dentro de um evento:
+//!   `context.workspace.update(cx, |w, cx| w.open_at(&path, Some(range), window, cx))`.
+//! * **Ler e mudar uma nota:** [`Workspace::read_note`] e
+//!   [`Workspace::edit_note`], que mantêm as abas abertas e os índices em dia.
+//!   Não grave arquivos do vault por fora deles.
+//! * **Saber que o vault mudou:** `cx.observe(&context.index, …)` avisa quando
+//!   uma nota é criada, gravada, renomeada ou apagada, também por fora do app
+//!   (`index.is_ready()` é falso na primeira leitura); `context.vault`, quando
+//!   mudam a árvore, a nota em foco ou o próprio vault; `context.store`, os
+//!   favoritos e a configuração do vault. Guarde a `Subscription` na vista.
+//!
 //! A vista é construída uma vez por janela, quando aparece pela primeira vez.
 //! Ela observa [`VaultModel`] para saber do vault e fala com a janela pelo
 //! [`PanelContext::workspace`] (só dentro de eventos, nunca dentro de `build`).
@@ -27,6 +41,8 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::fs::{Node, VaultFs};
+use super::index::VaultIndex;
+use super::store::VaultStore;
 
 /// O que se sabe do vault aberto. A janela atualiza; as vistas observam.
 #[derive(Default)]
@@ -81,6 +97,10 @@ pub enum Placement {
 pub struct PanelContext {
     pub workspace: WeakEntity<Workspace>,
     pub vault: Entity<VaultModel>,
+    /// Links, tags e busca do vault; muda quando algo é indexado.
+    pub index: Entity<VaultIndex>,
+    /// Favoritos e configurações do vault (`.scriba/`).
+    pub store: Entity<VaultStore>,
 }
 
 #[derive(Clone, Copy)]

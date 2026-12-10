@@ -17,14 +17,16 @@ use gpui_kit::*;
 use scriba_core::preview::{
     self, ColumnAlign as ModelAlign, DisplayText, Image, Link, ListMarker, Role, Unit, UnitKind,
 };
+use scriba_core::tasks::FieldKey;
 
+use super::resources::Embed;
 use super::{EditorMode, Frame, LeafText, MarkdownEditor, Pending, leaf_key};
 
 /// Uma folha de texto de uma unidade.
-struct Part {
+pub(super) struct Part {
     /// 0 para o texto da unidade; células de tabela contam a partir de 1.
-    part: usize,
-    display: DisplayText,
+    pub part: usize,
+    pub display: DisplayText,
 }
 
 /// O necessário para desenhar uma unidade de um documento (a nota ou um embed).
@@ -35,16 +37,29 @@ struct Row<'a> {
     revealed: bool,
     /// Dentro de um embed não há chaves: nada é editável nem clicável.
     keyed: bool,
+    /// Quantos embeds há em volta.
+    depth: u8,
 }
 
 const HEADING_SCALE: [f32; 6] = [1.8, 1.5, 1.3, 1.15, 1.05, 1.0];
 /// Quantas unidades de uma nota embutida são desenhadas.
 const EMBED_LIMIT: usize = 100;
+/// Até onde um embed pode conter outro.
+const EMBED_DEPTH: u8 = 3;
+/// Separa os identificadores dos elementos de cada embed.
+const EMBED_IDS: usize = 1_000_003;
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
 /// marcador de título de nível 6 pendurado.
 const GUTTER: f32 = 4.5;
 /// Barra de citação mais o espaço depois dela.
 const QUOTE_BAR: Pixels = px(15.);
+
+/// A parte de `whole` dentro de um pedaço que começa em `start` com `len`
+/// bytes, contada a partir do pedaço.
+fn local_range(whole: &Range<usize>, start: usize, len: usize) -> Option<Range<usize>> {
+    let range = whole.start.max(start)..whole.end.min(start + len);
+    (!range.is_empty()).then(|| range.start - start..range.end - start)
+}
 
 fn heading_scale(level: u8) -> f32 {
     HEADING_SCALE[usize::from(level.clamp(1, 6) - 1)]
@@ -81,37 +96,77 @@ fn percent_decode(target: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| target.to_owned())
 }
 
-/// As folhas de texto que a unidade desenha neste modo.
-fn parts(mode: EditorMode, source: &str, unit: &Unit, revealed: bool) -> Vec<Part> {
-    if !revealed {
-        match unit.kind {
-            UnitKind::Rule => return Vec::new(),
-            UnitKind::Frontmatter if mode == EditorMode::Reading => return Vec::new(),
-            UnitKind::Table => {
-                if let Some(table) = preview::table(source, unit) {
-                    return table
-                        .rows
-                        .iter()
-                        .flatten()
-                        .enumerate()
-                        .map(|(cell, block)| Part {
-                            part: cell + 1,
-                            display: DisplayText::build(source, block, false),
-                        })
-                        .collect();
-                }
-            }
-            _ if unit.is_media_only(source) => return Vec::new(),
-            _ => {}
-        }
-    }
-    vec![Part {
-        part: 0,
-        display: DisplayText::for_unit(source, unit, revealed),
-    }]
-}
-
 impl MarkdownEditor {
+    /// As folhas de texto que a unidade desenha neste modo.
+    pub(super) fn parts(&self, source: &str, unit: &Unit, revealed: bool) -> Vec<Part> {
+        let mode = self.mode;
+        if !revealed {
+            match unit.kind {
+                UnitKind::Rule => return Vec::new(),
+                UnitKind::Frontmatter if mode == EditorMode::Reading => return Vec::new(),
+                UnitKind::Table => {
+                    if let Some(table) = preview::table(source, unit) {
+                        return table
+                            .rows
+                            .iter()
+                            .flatten()
+                            .enumerate()
+                            .map(|(cell, block)| Part {
+                                part: cell + 1,
+                                display: DisplayText::build(source, block, false),
+                            })
+                            .collect();
+                    }
+                }
+                _ if unit.is_media_only(source) => return Vec::new(),
+                _ => {}
+            }
+        }
+        vec![Part {
+            part: 0,
+            display: self.unit_display(source, unit, revealed).0,
+        }]
+    }
+
+    /// O texto de uma unidade como é mostrado e os trechos que viraram
+    /// etiqueta, cada um dizendo se é um prazo vencido.
+    fn unit_display(
+        &self,
+        source: &str,
+        unit: &Unit,
+        revealed: bool,
+    ) -> (DisplayText, Vec<(Range<usize>, bool)>) {
+        let fields = if revealed || self.mode == EditorMode::Source {
+            Vec::new()
+        } else {
+            preview::inline_fields(source, unit)
+        };
+        if fields.is_empty() {
+            return (DisplayText::for_unit(source, unit, revealed), Vec::new());
+        }
+        let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
+        let labels: Vec<_> = fields
+            .iter()
+            .map(|field| {
+                let label = self.labels.chip(field.key, &field.name, &field.value);
+                (field.range.clone(), label)
+            })
+            .collect();
+        let display = DisplayText::for_unit_with_chips(source, unit, &labels);
+        let chips = fields
+            .iter()
+            .map(|field| {
+                let overdue = field.key == FieldKey::Due
+                    && !done
+                    && preview::is_past(&field.value, &self.today);
+                let range =
+                    display.to_display(field.range.start)..display.to_display(field.range.end);
+                (range, overdue)
+            })
+            .collect();
+        (display, chips)
+    }
+
     pub(super) fn text_family(&self, cx: &App) -> SharedString {
         self.appearance
             .font_family
@@ -130,7 +185,7 @@ impl MarkdownEditor {
         if target.contains("://") {
             return None;
         }
-        self.image_resolver.as_ref()?(&percent_decode(target))
+        self.resources.image(&percent_decode(target))
     }
 
     /// Fundos da seleção, por folha.
@@ -140,7 +195,8 @@ impl MarkdownEditor {
         cx: &App,
     ) -> HashMap<u64, Vec<(Range<usize>, Hsla)>> {
         let selection = self.selection();
-        let mut decorations = HashMap::new();
+        let mut decorations: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
+        self.highlight_matches(&mut decorations, window, cx);
         if selection.is_empty() {
             return decorations;
         }
@@ -150,11 +206,14 @@ impl MarkdownEditor {
         let last = preview::unit_at(&self.units, selection.end);
         for ix in first..=last {
             let unit = &self.units[ix];
-            for part in parts(self.mode, source, unit, self.is_revealed(ix, window)) {
+            for part in self.parts(source, unit, self.is_revealed(ix, window)) {
                 let range = part.display.to_display(selection.start)
                     ..part.display.to_display(selection.end);
                 if !range.is_empty() {
-                    decorations.insert(leaf_key(ix, part.part), vec![(range, color)]);
+                    decorations
+                        .entry(leaf_key(ix, part.part))
+                        .or_default()
+                        .push((range, color));
                 }
             }
         }
@@ -316,6 +375,7 @@ impl MarkdownEditor {
             ix,
             revealed: self.is_revealed(ix, window),
             keyed: true,
+            depth: 0,
         };
         let content = self.render_row(&row, window, cx);
 
@@ -516,12 +576,13 @@ impl MarkdownEditor {
             }
         }
 
-        let display = DisplayText::for_unit(row.source, unit, row.revealed);
+        let (display, chips) = self.unit_display(row.source, unit, row.revealed);
         let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
         let text = self.render_text(
             row,
             0,
             display,
+            &chips,
             unit.links.clone(),
             done && !row.revealed,
             window,
@@ -588,6 +649,7 @@ impl MarkdownEditor {
         row: &Row,
         part: usize,
         display: &DisplayText,
+        chips: &[(Range<usize>, bool)],
         struck: bool,
         cx: &App,
     ) -> (Paragraph, Vec<(Range<usize>, Hsla)>) {
@@ -605,55 +667,65 @@ impl MarkdownEditor {
         let mut colors = Vec::new();
         let mut text = String::new();
         let mut marks: Vec<(Range<usize>, TextMark)> = Vec::new();
+        // Onde o trecho de texto aberto começa no texto exibido: as imagens
+        // dividem a folha, e as marcas contam a partir de cada pedaço.
+        let mut chunk = 0;
+        let flush = |paragraph: &mut Paragraph,
+                     text: &mut String,
+                     marks: &mut Vec<(Range<usize>, TextMark)>,
+                     chunk: usize| {
+            if text.is_empty() {
+                return;
+            }
+            if let Some(range) = marked
+                .as_ref()
+                .and_then(|marked| local_range(marked, chunk, text.len()))
+            {
+                marks.push((range, TextMark::default().underline()));
+            }
+            paragraph.push(InlineNode::new(std::mem::take(text)).marks(std::mem::take(marks)));
+        };
         for run in &display.runs {
             if let Some(image) = run.image.and_then(|ix| row.unit.images.get(ix)) {
-                if !text.is_empty() {
-                    paragraph.push(
-                        InlineNode::new(std::mem::take(&mut text))
-                            .marks(std::mem::take(&mut marks)),
-                    );
-                }
+                flush(&mut paragraph, &mut text, &mut marks, chunk);
                 let mut node = ImageNode::default();
                 node.url = image.target.clone().into();
                 node.alt = Some(image.alt.clone().into());
                 paragraph.push(InlineNode::image(node));
+                chunk = run.range.end;
                 continue;
             }
             let start = text.len();
             text.push_str(&display.text[run.range.clone()]);
             let range = start..text.len();
             let style = run.style;
+            let chip = chips.iter().find(|(chip, _)| *chip == run.range);
             let mark = TextMark {
                 bold: style.bold,
                 italic: style.italic,
                 strikethrough: style.strikethrough || struck,
-                code: style.code && !code_unit && !source_mode,
+                // A etiqueta usa a pastilha do código.
+                code: chip.is_some() || (style.code && !code_unit && !source_mode),
                 underline: style.link && run.role == Role::Content,
                 ..TextMark::default()
             };
             if mark != TextMark::default() {
                 marks.push((range, mark));
             }
-            if run.role == Role::Marker {
+            if let Some((_, overdue)) = chip {
+                let color = if *overdue {
+                    theme.danger
+                } else {
+                    theme.muted_foreground
+                };
+                colors.push((run.range.clone(), color));
+            } else if run.role == Role::Marker {
                 colors.push((run.range.clone(), theme.muted_foreground));
             } else if style.link {
                 colors.push((run.range.clone(), theme.link));
             }
         }
-        if let Some(marked) = marked
-            && !marked.is_empty()
-        {
-            // Os intervalos são do texto do último trecho; com imagem no meio
-            // o sublinhado só cobre o que vem depois dela.
-            let offset = display.text.len() - text.len();
-            let range = marked.start.saturating_sub(offset)..marked.end.saturating_sub(offset);
-            if !range.is_empty() {
-                marks.push((range, TextMark::default().underline()));
-            }
-        }
-        if !text.is_empty() {
-            paragraph.push(InlineNode::new(text).marks(marks));
-        }
+        flush(&mut paragraph, &mut text, &mut marks, chunk);
         if row.keyed {
             paragraph = paragraph.with_leaf_key(leaf_key(row.ix, part));
         }
@@ -666,12 +738,13 @@ impl MarkdownEditor {
         row: &Row,
         part: usize,
         display: DisplayText,
+        chips: &[(Range<usize>, bool)],
         links: Vec<Link>,
         struck: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (paragraph, colors) = self.paragraph(row, part, &display, struck, cx);
+        let (paragraph, colors) = self.paragraph(row, part, &display, chips, struck, cx);
         let key = leaf_key(row.ix, part);
         let mut context = self.render_context(cx);
         if row.keyed {
@@ -682,6 +755,8 @@ impl MarkdownEditor {
                 .unit
                 .images
                 .iter()
+                // Uma nota embutida não é arquivo de imagem.
+                .filter(|image| !image.embed || is_image_path(&image.target))
                 .filter_map(|image| {
                     Some((image.target.clone(), self.resolve_image(&image.target)?))
                 })
@@ -697,7 +772,7 @@ impl MarkdownEditor {
         let id: ElementId = if row.keyed {
             ("leaf", key).into()
         } else {
-            ("embed-leaf", key).into()
+            ("embed-leaf", row.ix).into()
         };
         let element = node.render_with_id(id, flow, &context, window, cx);
         if row.keyed {
@@ -729,7 +804,7 @@ impl MarkdownEditor {
             for block in blocks {
                 cell += 1;
                 let display = DisplayText::build(row.source, block, false);
-                let (paragraph, mut colors) = self.paragraph(row, cell, &display, false, cx);
+                let (paragraph, mut colors) = self.paragraph(row, cell, &display, &[], false, cx);
                 cells.push(paragraph);
                 // O cabeçalho do componente é apagado demais no tema escuro.
                 if line == 0 && colors.is_empty() {
@@ -762,7 +837,11 @@ impl MarkdownEditor {
             .collect();
         let node = BlockNode::Table(Table::new(rows, aligns));
         let flow = FlowPosition::at(&[&node], 0, true);
-        let id: ElementId = ("table", leaf_key(row.ix, usize::from(!row.keyed))).into();
+        let id: ElementId = if row.keyed {
+            ("table", row.ix).into()
+        } else {
+            ("embed-table", row.ix).into()
+        };
         Some(node.render_with_id(id, flow, &context, window, cx))
     }
 
@@ -774,8 +853,8 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut element = div().w_full().flex().flex_col().gap(px(8.)).py(px(4.));
-        for image in &row.unit.images {
-            element = element.child(self.render_image(row, image, window, cx));
+        for (ix, image) in row.unit.images.iter().enumerate() {
+            element = element.child(self.render_image(row, ix, image, window, cx));
         }
         element.into_any_element()
     }
@@ -783,6 +862,7 @@ impl MarkdownEditor {
     fn render_image(
         &mut self,
         row: &Row,
+        image_ix: usize,
         image: &Image,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -795,12 +875,27 @@ impl MarkdownEditor {
                 .into_any_element()
         };
         if image.embed && !is_image_path(&image.target) {
-            let content = row
-                .keyed
-                .then(|| self.embed_resolver.as_ref()?(&image.target))
-                .flatten();
-            return match content {
-                Some(content) => self.render_embed(&content, row.ix, window, cx),
+            if row.depth >= EMBED_DEPTH {
+                return div()
+                    .debug_selector(|| "embed-limit".to_owned())
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_color(cx.theme().muted_foreground)
+                    .child(Icon::new(IconName::Ellipsis))
+                    .child(SharedString::from(source.to_owned()))
+                    .into_any_element();
+            }
+            return match self.resources.embed(&image.target) {
+                Some(embed) => {
+                    // Identificadores próprios para os elementos de dentro.
+                    let base = row
+                        .ix
+                        .wrapping_add(1)
+                        .wrapping_mul(EMBED_IDS)
+                        .wrapping_add(image_ix * EMBED_LIMIT);
+                    self.render_embed(&embed, base, row.depth + 1, window, cx)
+                }
                 None => missing(cx),
             };
         }
@@ -820,29 +915,46 @@ impl MarkdownEditor {
 
     fn render_embed(
         &mut self,
-        content: &str,
-        host: usize,
+        embed: &Embed,
+        base: usize,
+        depth: u8,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut element = div()
-            .id(("embed", host))
+            .id(("embed", base))
+            .debug_selector(move || format!("embed-{depth}"))
             .w_full()
             .border_l_2()
             .border_color(cx.theme().border)
             .pl(px(12.));
-        let units = preview::units(content);
-        for (ix, unit) in units.iter().take(EMBED_LIMIT).enumerate() {
+        for (ix, unit) in embed.units.iter().take(EMBED_LIMIT).enumerate() {
             let row = Row {
-                source: content,
+                source: &embed.source,
                 unit,
-                // Chaves próprias para o estado dos elementos do embed.
-                ix: host * EMBED_LIMIT + ix + 1,
+                ix: base.wrapping_add(ix),
                 revealed: false,
                 keyed: false,
+                depth,
             };
             element = element.child(self.render_row(&row, window, cx));
         }
         element.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_range;
+
+    #[test]
+    fn marks_are_counted_from_each_text_chunk() {
+        // "antes " + imagem (3 bytes) + " depois"
+        assert_eq!(local_range(&(2..4), 0, 6), Some(2..4));
+        assert_eq!(local_range(&(2..4), 9, 7), None);
+        assert_eq!(local_range(&(10..12), 0, 6), None);
+        assert_eq!(local_range(&(10..12), 9, 7), Some(1..3));
+        assert_eq!(local_range(&(4..12), 0, 6), Some(4..6));
+        assert_eq!(local_range(&(4..12), 9, 7), Some(0..3));
     }
 }

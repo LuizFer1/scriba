@@ -25,6 +25,13 @@ serde_json.workspace = true
 serde.workspace = true
 async-channel.workspace = true
 jiff.workspace = true
+jiff1.workspace = true
+gpui-tray.workspace = true
+auto-launch.workspace = true
+raw-window-handle.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile.workspace = true

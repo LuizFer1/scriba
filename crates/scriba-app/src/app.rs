@@ -64,6 +64,7 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     cx.set_global(AppState { settings, dir });
     apply_appearance(None, cx);
     workspace::register_views(cx);
+    crate::views::register(cx);
     settings_page::register(cx);
     commands::shell::init(cx);
 }

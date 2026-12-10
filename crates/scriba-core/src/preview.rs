@@ -190,16 +190,10 @@ impl OpenBlock {
 
     /// Código inline: as crases (e o espaço de preenchimento) são marcadores.
     fn inline_code(&mut self, source: &str, range: Range<usize>) {
-        let text = &source[range.clone()];
-        let ticks = text.len() - text.trim_start_matches('`').len();
-        let mut inner = range.start + ticks..range.end.saturating_sub(ticks);
-        if inner.start >= inner.end {
+        let inner = code_body(source, range.clone());
+        if inner.is_empty() {
             self.push(range, Role::Marker, InlineStyle::default());
             return;
-        }
-        let body = &source[inner.clone()];
-        if body.len() > 2 && body.starts_with(' ') && body.ends_with(' ') && body.trim() != "" {
-            inner = inner.start + 1..inner.end - 1;
         }
         let style = InlineStyle {
             code: true,
@@ -254,6 +248,130 @@ fn clip_segments(segments: &mut Vec<Segment>, range: &Range<usize>) {
         segment.range.end = segment.range.end.clamp(range.start, range.end);
     }
     segments.retain(|segment| segment.range.start < segment.range.end);
+}
+
+/// O texto de um código inline: sem as crases e o espaço de preenchimento.
+fn code_body(source: &str, range: Range<usize>) -> Range<usize> {
+    let text = &source[range.clone()];
+    let ticks = text.len() - text.trim_start_matches('`').len();
+    let inner = range.start + ticks..range.end.saturating_sub(ticks);
+    if inner.start >= inner.end {
+        return range.start..range.start;
+    }
+    let body = &source[inner.clone()];
+    if body.len() > 2 && body.starts_with(' ') && body.ends_with(' ') && body.trim() != "" {
+        return inner.start + 1..inner.end - 1;
+    }
+    inner
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpanKind {
+    Bold,
+    Italic,
+    Strikethrough,
+    Code,
+    Link,
+    WikiLink,
+}
+
+/// Um trecho formatado: o intervalo inteiro e o que há entre os marcadores.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InlineSpan {
+    pub kind: SpanKind,
+    pub range: Range<usize>,
+    pub content: Range<usize>,
+}
+
+/// O que há entre os marcadores. Os eventos dos filhos não bastam: a barra de
+/// um escape (`\#`) fica fora deles.
+fn span_content(
+    source: &str,
+    kind: SpanKind,
+    range: &Range<usize>,
+    children: Option<Range<usize>>,
+) -> Range<usize> {
+    let marker = match kind {
+        SpanKind::Bold => 2,
+        SpanKind::Italic => 1,
+        SpanKind::Strikethrough => {
+            range.len() - source[range.clone()].trim_start_matches('~').len()
+        }
+        // `[texto](alvo)`: só o fim do texto depende dos filhos.
+        SpanKind::Link => {
+            let start = range.start + 1;
+            return start..children.map_or(start, |children| children.end.max(start));
+        }
+        SpanKind::WikiLink | SpanKind::Code => {
+            let start = range.start + 1;
+            return children.unwrap_or(start..start);
+        }
+    };
+    range.start + marker..range.end - marker
+}
+
+/// Todos os trechos formatados do documento, inclusive os aninhados.
+pub fn inline_spans(source: &str) -> Vec<InlineSpan> {
+    struct Open {
+        kind: Option<SpanKind>,
+        range: Range<usize>,
+        content: Option<Range<usize>>,
+    }
+    // O conteúdo de quem está aberto vai do primeiro ao último filho.
+    fn cover(open: &mut [Open], child: &Range<usize>) {
+        for parent in open {
+            let content = parent.content.get_or_insert_with(|| child.clone());
+            content.start = content.start.min(child.start);
+            content.end = content.end.max(child.end);
+        }
+    }
+
+    let mut spans = Vec::new();
+    let mut open: Vec<Open> = Vec::new();
+    for (event, range) in Parser::new_ext(source, parser_options()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                cover(&mut open, &range);
+                let kind = match tag {
+                    Tag::Strong => Some(SpanKind::Bold),
+                    Tag::Emphasis => Some(SpanKind::Italic),
+                    Tag::Strikethrough => Some(SpanKind::Strikethrough),
+                    Tag::Link {
+                        link_type: LinkType::WikiLink { .. },
+                        ..
+                    } => Some(SpanKind::WikiLink),
+                    Tag::Link { .. } => Some(SpanKind::Link),
+                    _ => None,
+                };
+                open.push(Open {
+                    kind,
+                    range,
+                    content: None,
+                });
+            }
+            Event::End(_) => {
+                if let Some(done) = open.pop()
+                    && let Some(kind) = done.kind
+                {
+                    spans.push(InlineSpan {
+                        kind,
+                        content: span_content(source, kind, &done.range, done.content),
+                        range: done.range,
+                    });
+                }
+            }
+            Event::Code(_) => {
+                cover(&mut open, &range);
+                spans.push(InlineSpan {
+                    kind: SpanKind::Code,
+                    content: code_body(source, range.clone()),
+                    range,
+                });
+            }
+            _ => cover(&mut open, &range),
+        }
+    }
+    spans
 }
 
 /// Percorre os eventos do parser montando os blocos.
@@ -1008,6 +1126,8 @@ struct DisplayBuilder<'a> {
     source: &'a str,
     display: DisplayText,
     revealed: bool,
+    /// Onde terminou a última etiqueta no texto exibido.
+    chip_end: Option<usize>,
 }
 
 impl DisplayBuilder<'_> {
@@ -1037,6 +1157,7 @@ impl DisplayBuilder<'_> {
         match self.display.runs.last_mut() {
             Some(run)
                 if run.range.end == start
+                    && self.chip_end != Some(start)
                     && run.role == segment.role
                     && run.style == segment.style
                     && run.image.is_none() =>
@@ -1073,6 +1194,7 @@ impl DisplayBuilder<'_> {
         let start = self.display.text.len();
         self.display.text.push_str(label);
         let end = self.display.text.len();
+        self.chip_end = Some(end);
         self.display.map.push(Mapping {
             source,
             display: start..end,
@@ -1168,6 +1290,7 @@ impl DisplayText {
         let mut builder = DisplayBuilder {
             source,
             revealed,
+            chip_end: None,
             display: DisplayText {
                 text: String::new(),
                 runs: Vec::new(),
@@ -1431,6 +1554,8 @@ mod tests {
             DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "d 15".to_owned())]);
         assert_eq!(shown.text, "ação d 15 fim");
         let start = "ação ".len();
+        // A etiqueta é um trecho só dela, sem engolir o texto em volta.
+        assert!(shown.runs.iter().any(|run| run.range == (start..start + 4)));
         assert_eq!(shown.to_display(field.start), start);
         assert_eq!(shown.to_display(field.start + 5), start + 4);
         assert_eq!(shown.to_display(field.end), start + 4);
@@ -1802,5 +1927,28 @@ mod tests {
         for (offset, _) in hidden.text.char_indices() {
             assert_eq!(hidden.to_display(hidden.to_source(offset)), offset);
         }
+    }
+
+    #[test]
+    fn spans_report_the_markers_around_nested_formatting() {
+        let source = "a **b `c` d** *_e_* ~~f~~ [g](h) [[i|j]] `` k `` []()";
+        let found: Vec<_> = inline_spans(source)
+            .into_iter()
+            .map(|span| (span.kind, &source[span.range], &source[span.content]))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (SpanKind::Code, "`c`", "c"),
+                (SpanKind::Bold, "**b `c` d**", "b `c` d"),
+                (SpanKind::Italic, "_e_", "e"),
+                (SpanKind::Italic, "*_e_*", "_e_"),
+                (SpanKind::Strikethrough, "~~f~~", "f"),
+                (SpanKind::Link, "[g](h)", "g"),
+                (SpanKind::WikiLink, "[[i|j]]", "j"),
+                (SpanKind::Code, "`` k ``", "k"),
+                (SpanKind::Link, "[]()", ""),
+            ]
+        );
     }
 }

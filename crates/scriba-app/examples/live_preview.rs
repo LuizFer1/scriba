@@ -4,7 +4,7 @@
 //! ```text
 //! cargo run --release -p scriba-app --example live_preview -- nota.md \
 //!     [--light] [--mode source|reading] [--caret TRECHO] [--select TRECHO] \
-//!     [--bench]
+//!     [--today AAAA-MM-DD] [--find TEXTO] [--bench]
 //! ```
 //!
 //! `--bench` mede o tempo até o primeiro quadro, o custo de cada tecla (edição
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
-use scriba_app::editor::{EditorMode, MarkdownEditor, MarkdownEditorEvent};
+use scriba_app::editor::{EditorLabels, EditorMode, MarkdownEditor, MarkdownEditorEvent};
 
 struct Options {
     path: PathBuf,
@@ -23,6 +23,8 @@ struct Options {
     mode: EditorMode,
     caret: Option<String>,
     select: Option<String>,
+    today: Option<String>,
+    find: Option<String>,
     bench: bool,
 }
 
@@ -34,6 +36,8 @@ fn options() -> Option<Options> {
         mode: EditorMode::LivePreview,
         caret: None,
         select: None,
+        today: None,
+        find: None,
         bench: false,
     };
     while let Some(argument) = arguments.next() {
@@ -42,6 +46,8 @@ fn options() -> Option<Options> {
             "--bench" => options.bench = true,
             "--caret" => options.caret = arguments.next(),
             "--select" => options.select = arguments.next(),
+            "--today" => options.today = arguments.next(),
+            "--find" => options.find = arguments.next(),
             "--mode" => {
                 options.mode = match arguments.next().as_deref() {
                     Some("source") => EditorMode::Source,
@@ -63,6 +69,30 @@ struct Host {
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(self.editor.clone())
+    }
+}
+
+/// No app os textos vêm das traduções; aqui bastam estes.
+fn labels() -> EditorLabels {
+    EditorLabels {
+        due: "prazo".into(),
+        scheduled: "agendada".into(),
+        start: "início".into(),
+        completion: "concluída".into(),
+        repeat: "repete".into(),
+        priority: "prioridade".into(),
+        id: "id".into(),
+        depends_on: "depende de".into(),
+        priority_high: "alta".into(),
+        find: "Buscar".into(),
+        replace: "Substituir por".into(),
+        previous: "Anterior".into(),
+        next: "Próxima".into(),
+        match_case: "Diferenciar maiúsculas".into(),
+        replace_one: "Substituir".into(),
+        replace_all: "Todas".into(),
+        close: "Fechar".into(),
+        ..EditorLabels::default()
     }
 }
 
@@ -173,6 +203,10 @@ fn main() {
                         std::fs::read_to_string(note_path(&notes, target)).ok()
                     });
                     editor.set_mode(options.mode, cx);
+                    editor.set_labels(labels(), cx);
+                    if let Some(today) = options.today.clone() {
+                        editor.set_today(today, cx);
+                    }
                     if let Some(needle) = &options.caret
                         && let Some(at) = editor.text().find(needle.as_str())
                     {
@@ -186,6 +220,15 @@ fn main() {
                     }
                 });
                 window.focus(&editor.focus_handle(cx), cx);
+                // `--find` abre a busca e substituição já com o texto.
+                if let Some(query) = &options.find
+                    && let Some(at) = editor.read(cx).text().find(query.as_str())
+                {
+                    editor.update(cx, |editor, cx| {
+                        editor.select(at..at + query.len(), cx);
+                        editor.open_find(true, window, cx);
+                    });
+                }
 
                 if options.bench {
                     let editor = editor.clone();

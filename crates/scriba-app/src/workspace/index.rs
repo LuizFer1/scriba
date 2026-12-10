@@ -1,0 +1,485 @@
+//! Índices de links e de busca do vault (D43), montados fora da thread da
+//! interface e atualizados aos poucos.
+//!
+//! O conteúdo indexado é o mesmo que o editor mostra (o arquivo sem o BOM), de
+//! modo que as posições dos índices valem para o texto aberto.
+//!
+//! Gravações do próprio aplicativo entram na hora; o resto vem de comparar o
+//! disco com o que se conhece (tamanho e data), só nos caminhos avisados pelo
+//! vigia ou, quando ele se perde, no vault inteiro.
+
+use std::cell::{Ref, RefCell};
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
+
+use gpui_kit::{Context, SharedString, Task};
+use scriba_core::links::{LinkIndex, LinkKind};
+use scriba_core::search::SearchIndex;
+use scriba_core::vault::{Vault, VaultPath};
+
+/// O que basta para saber se um arquivo mudou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileMeta {
+    modified: Option<SystemTime>,
+    len: u64,
+}
+
+impl FileMeta {
+    fn of(metadata: &std::fs::Metadata) -> Self {
+        Self {
+            modified: metadata.modified().ok(),
+            len: metadata.len(),
+        }
+    }
+}
+
+/// Os índices em si.
+#[derive(Default)]
+pub struct IndexData {
+    pub links: LinkIndex,
+    pub search: SearchIndex,
+    /// Notas e anexos conhecidos.
+    files: BTreeMap<VaultPath, FileMeta>,
+    /// Texto das notas incorporadas (`![[…]]`), pedido a cada quadro.
+    embeds: RefCell<BTreeMap<VaultPath, SharedString>>,
+    /// Muda quando um link ou embed pode passar a levar a outra coisa.
+    epoch: u64,
+}
+
+impl IndexData {
+    /// Notas e anexos do vault, em ordem.
+    pub fn files(&self) -> impl Iterator<Item = &VaultPath> {
+        self.files.keys()
+    }
+
+    /// Os arquivos que estão em `path` (ele mesmo ou dentro dele).
+    pub fn files_under(&self, path: &VaultPath) -> Vec<VaultPath> {
+        let inside = format!("{path}/");
+        self.files
+            .keys()
+            .filter(|file| *file == path || file.as_str().starts_with(&inside))
+            .cloned()
+            .collect()
+    }
+
+    /// Texto de uma nota para incorporar, lido uma vez e guardado.
+    pub fn embedded(&self, vault: &Vault, path: &VaultPath) -> Option<SharedString> {
+        if let Some(text) = self.embeds.borrow().get(path) {
+            return Some(text.clone());
+        }
+        let text = SharedString::from(vault.read(path).ok()?.content);
+        self.embeds.borrow_mut().insert(path.clone(), text.clone());
+        Some(text)
+    }
+
+    /// Resolve um alvo escrito na nota `from`, como wikilink ou link Markdown.
+    pub fn resolve_any(&self, from: &VaultPath, target: &str) -> Option<VaultPath> {
+        self.links
+            .resolve(from, target, LinkKind::Markdown)
+            .or_else(|| self.links.resolve(from, target, LinkKind::Wiki))
+    }
+
+    fn put(&mut self, path: &VaultPath, content: Option<&str>, meta: FileMeta) {
+        let embedded = self.embeds.borrow_mut().remove(path).is_some();
+        // Um anexo que muda também: a imagem guardada pelo editor ficou velha.
+        if embedded || !self.files.contains_key(path) || !path.is_note() {
+            self.epoch += 1;
+        }
+        match content {
+            Some(content) if path.is_note() => {
+                self.links.update_note(path, content);
+                self.search.update(path, content);
+            }
+            // Anexo, ou nota que não é UTF-8: só o nome interessa.
+            _ => {
+                self.links.remove(path);
+                self.search.remove(path);
+                self.links.add_file(path);
+            }
+        }
+        self.files.insert(path.clone(), meta);
+    }
+
+    fn remove(&mut self, path: &VaultPath) {
+        self.epoch += 1;
+        self.links.remove(path);
+        self.search.remove(path);
+        self.files.remove(path);
+        self.embeds.borrow_mut().remove(path);
+    }
+
+    fn apply(&mut self, delta: Delta, skip: &HashSet<VaultPath>) -> bool {
+        let mut changed = false;
+        for path in delta.removed {
+            if !skip.contains(&path) {
+                self.remove(&path);
+                changed = true;
+            }
+        }
+        for (path, content, meta) in delta.changed {
+            if !skip.contains(&path) {
+                self.put(&path, content.as_deref(), meta);
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+/// O que mudou no disco em relação ao conhecido.
+#[derive(Default)]
+struct Delta {
+    changed: Vec<(VaultPath, Option<String>, FileMeta)>,
+    removed: Vec<VaultPath>,
+}
+
+/// Onde procurar mudanças.
+#[derive(Clone, Debug)]
+pub enum Scope {
+    All,
+    /// Arquivos ou pastas, relativos ao vault.
+    Paths(HashSet<VaultPath>),
+}
+
+impl Scope {
+    fn merge(&mut self, other: Scope) {
+        match (self, other) {
+            (Scope::All, _) => {}
+            (this, Scope::All) => *this = Scope::All,
+            (Scope::Paths(mine), Scope::Paths(more)) => mine.extend(more),
+        }
+    }
+}
+
+fn join(root: &Path, path: &VaultPath) -> PathBuf {
+    let mut full = root.to_owned();
+    full.extend(path.as_str().split('/'));
+    full
+}
+
+/// Arquivos visíveis dentro de `folder` (`None` é a raiz), como a árvore os vê:
+/// sem ocultos nem links simbólicos.
+fn walk(dir: &Path, folder: Option<&VaultPath>, out: &mut Vec<(VaultPath, FileMeta)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let (Ok(kind), Ok(path)) = (entry.file_type(), VaultPath::child(folder, &name)) else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
+            walk(&entry.path(), Some(&path), out);
+        } else if let Ok(metadata) = entry.metadata() {
+            out.push((path, FileMeta::of(&metadata)));
+        }
+    }
+}
+
+/// Compara o disco com `known`, que traz tudo o que se conhece dentro de
+/// `scope`. Roda em qualquer thread.
+fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Delta {
+    let mut found = Vec::new();
+    match scope {
+        Scope::All => walk(root, None, &mut found),
+        Scope::Paths(paths) => {
+            for path in paths {
+                let full = join(root, path);
+                // No Windows o nome antigo de uma troca de maiúsculas ainda
+                // abre o arquivo.
+                let spelled = std::fs::canonicalize(&full).is_ok_and(|real| {
+                    real.file_name().and_then(|n| n.to_str()) == Some(path.name())
+                });
+                if !spelled {
+                    continue;
+                }
+                match std::fs::symlink_metadata(&full) {
+                    Ok(meta) if meta.is_dir() => walk(&full, Some(path), &mut found),
+                    Ok(meta) if meta.is_file() => found.push((path.clone(), FileMeta::of(&meta))),
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut known = known;
+    let vault = Vault::open(root).ok();
+    let mut delta = Delta::default();
+    for (path, meta) in found {
+        if known.remove(&path) == Some(meta) {
+            continue;
+        }
+        let content = path
+            .is_note()
+            .then(|| vault.as_ref()?.read(&path).ok())
+            .flatten()
+            .map(|note| note.content);
+        delta.changed.push((path, content, meta));
+    }
+    delta.removed = known.into_keys().collect();
+    delta
+}
+
+/// Os índices do vault aberto. As vistas observam: muda quando algo é
+/// indexado.
+#[derive(Default)]
+pub struct VaultIndex {
+    data: Rc<RefCell<IndexData>>,
+    root: Option<PathBuf>,
+    /// Muda a cada vault aberto: respostas atrasadas são descartadas.
+    generation: u64,
+    ready: bool,
+    running: Option<Task<()>>,
+    /// Pedido que chegou com uma varredura em andamento.
+    pending: Option<Scope>,
+    /// Atualizado pelo aplicativo durante a varredura: o que ela leu é velho.
+    touched: HashSet<VaultPath>,
+}
+
+impl VaultIndex {
+    /// Os índices, para ler. Não guarde o empréstimo.
+    pub fn data(&self) -> Ref<'_, IndexData> {
+        self.data.borrow()
+    }
+
+    /// Os índices compartilhados, para quem não tem `cx` (resolvedores).
+    pub fn shared(&self) -> Rc<RefCell<IndexData>> {
+        self.data.clone()
+    }
+
+    /// `false` enquanto o vault ainda está sendo lido.
+    pub fn is_ready(&self) -> bool {
+        self.ready
+    }
+
+    /// Muda quando os links e embeds precisam ser resolvidos de novo.
+    pub fn epoch(&self) -> u64 {
+        self.data.borrow().epoch
+    }
+
+    /// Para quem vai reescrever arquivos e não pode esperar: se o vault ainda
+    /// está sendo lido, lê tudo agora.
+    pub fn ensure_current(&mut self, cx: &mut Context<Self>) {
+        if self.ready {
+            return;
+        }
+        let Some(root) = &self.root else { return };
+        let delta = scan(root, &Scope::All, BTreeMap::new());
+        let mut data = IndexData::default();
+        data.apply(delta, &HashSet::new());
+        data.epoch += self.data.borrow().epoch;
+        *self.data.borrow_mut() = data;
+        // A varredura em andamento ficou velha.
+        self.generation += 1;
+        self.running = None;
+        self.pending = None;
+        self.ready = true;
+        cx.notify();
+    }
+
+    /// Começa a indexar o vault em `root`.
+    pub fn open(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.close(cx);
+        self.root = Some(root);
+        self.sync(Scope::All, cx);
+    }
+
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.generation += 1;
+        self.data = Rc::default();
+        self.root = None;
+        self.ready = false;
+        self.running = None;
+        self.pending = None;
+        self.touched.clear();
+        cx.notify();
+    }
+
+    /// Uma gravação do próprio aplicativo: vale na hora.
+    pub fn note_saved(&mut self, path: &VaultPath, content: &str, cx: &mut Context<Self>) {
+        let Some(root) = &self.root else { return };
+        let meta = std::fs::metadata(join(root, path))
+            .map(|metadata| FileMeta::of(&metadata))
+            .unwrap_or(FileMeta {
+                modified: None,
+                len: content.len() as u64,
+            });
+        self.data.borrow_mut().put(path, Some(content), meta);
+        self.touched.insert(path.clone());
+        cx.notify();
+    }
+
+    /// Um arquivo ou pasta passou de `old` para `new`.
+    pub fn renamed(&mut self, old: &VaultPath, new: &VaultPath, cx: &mut Context<Self>) {
+        // Os índices que estão sendo montados ainda têm o nome antigo.
+        if !self.ready {
+            self.pending = Some(Scope::All);
+        }
+        let mut data = self.data.borrow_mut();
+        data.epoch += 1;
+        for from in data.files_under(old) {
+            let rest = &from.as_str()[old.as_str().len()..];
+            let Ok(to) = VaultPath::new(&format!("{new}{rest}")) else {
+                continue;
+            };
+            if let Some(meta) = data.files.remove(&from) {
+                data.files.insert(to.clone(), meta);
+            }
+            data.links.rename(&from, &to);
+            data.search.rename(&from, &to);
+            data.embeds.borrow_mut().remove(&from);
+            self.touched.insert(from);
+            self.touched.insert(to);
+        }
+        drop(data);
+        cx.notify();
+    }
+
+    /// Confere o disco em `scope`, em segundo plano.
+    pub fn sync(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        if self.running.is_some() {
+            match &mut self.pending {
+                Some(pending) => pending.merge(scope),
+                None => self.pending = Some(scope),
+            }
+            return;
+        }
+        self.touched.clear();
+        let generation = self.generation;
+        // A primeira leitura monta os índices inteiros fora da interface.
+        let first = !self.ready;
+        let known = {
+            let data = self.data.borrow();
+            match &scope {
+                Scope::All => data.files.clone(),
+                Scope::Paths(paths) => paths
+                    .iter()
+                    .flat_map(|path| data.files_under(path))
+                    .filter_map(|file| data.files.get(&file).map(|meta| (file, *meta)))
+                    .collect(),
+            }
+        };
+        let work = cx.background_executor().spawn(async move {
+            let delta = scan(&root, &scope, known);
+            if first {
+                let mut data = IndexData::default();
+                data.apply(delta, &HashSet::new());
+                (Some(data), Delta::default())
+            } else {
+                (None, delta)
+            }
+        });
+        self.running = Some(cx.spawn(async move |this, cx| {
+            let (built, delta) = work.await;
+            this.update(cx, |this, cx| this.finish(generation, built, delta, cx))
+                .ok();
+        }));
+        cx.notify();
+    }
+
+    fn finish(
+        &mut self,
+        generation: u64,
+        built: Option<IndexData>,
+        delta: Delta,
+        cx: &mut Context<Self>,
+    ) {
+        if generation != self.generation {
+            return;
+        }
+        self.running = None;
+        let changed = match built {
+            Some(mut built) => {
+                // O que o aplicativo gravou enquanto isso é mais novo.
+                let newer = self.data.borrow();
+                for path in &self.touched {
+                    if let Some(meta) = newer.files.get(path)
+                        && let Some(root) = &self.root
+                        && let Ok(content) = std::fs::read_to_string(join(root, path))
+                    {
+                        let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
+                        built.put(path, Some(content), *meta);
+                    }
+                }
+                built.epoch += newer.epoch + 1;
+                drop(newer);
+                // No lugar: os resolvedores já seguram esta referência.
+                *self.data.borrow_mut() = built;
+                self.ready = true;
+                true
+            }
+            None => self.data.borrow_mut().apply(delta, &self.touched),
+        };
+        if let Some(scope) = self.pending.take() {
+            self.sync(scope, cx);
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Importação explícita: `use super::*` traria o `test` do GPUI.
+    use std::collections::{BTreeMap, HashSet};
+
+    use scriba_core::vault::VaultPath;
+
+    use super::{IndexData, Scope, scan};
+
+    fn path(path: &str) -> VaultPath {
+        VaultPath::new(path).unwrap()
+    }
+
+    fn names<'a>(paths: impl Iterator<Item = &'a VaultPath>) -> Vec<String> {
+        paths.map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn a_scan_reports_only_what_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("p")).unwrap();
+        std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+        std::fs::write(root.join("a.md"), "\u{feff}# A [[b]]\r\n").unwrap();
+        std::fs::write(root.join("p/b.md"), "#tag").unwrap();
+        std::fs::write(root.join("p/foto.png"), "x").unwrap();
+        std::fs::write(root.join(".obsidian/c.md"), "oculto").unwrap();
+
+        let mut data = IndexData::default();
+        data.apply(scan(root, &Scope::All, BTreeMap::new()), &HashSet::new());
+        assert_eq!(names(data.files()), ["a.md", "p/b.md", "p/foto.png"]);
+        assert_eq!(data.search.len(), 2);
+        assert_eq!(data.links.backlinks(&path("p/b.md")).len(), 1);
+        // Posições no texto sem BOM, com os fins de linha do arquivo.
+        assert_eq!(data.links.note(&path("a.md")).unwrap().links[0].range, 4..9);
+
+        let again = scan(root, &Scope::All, data.files.clone());
+        assert!(again.changed.is_empty() && again.removed.is_empty());
+
+        std::fs::remove_dir_all(root.join("p")).unwrap();
+        std::fs::write(root.join("novo.md"), "x").unwrap();
+        let scope = Scope::Paths([path("p"), path("novo.md")].into());
+        let known = data
+            .files_under(&path("p"))
+            .into_iter()
+            .filter_map(|file| data.files.get(&file).map(|meta| (file, *meta)))
+            .collect();
+        data.apply(scan(root, &scope, known), &HashSet::new());
+        assert_eq!(names(data.files()), ["a.md", "novo.md"]);
+        assert_eq!(data.links.unresolved().len(), 1);
+    }
+}

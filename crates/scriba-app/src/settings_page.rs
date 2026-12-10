@@ -1,5 +1,7 @@
 //! A página de configurações, aberta como aba.
 
+mod keyboard;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::setting::{
     NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
@@ -9,14 +11,14 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{self, AppState};
-use crate::commands::display_keys;
-use crate::commands::shell::Commands;
 use crate::i18n::t;
 use crate::settings::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, LanguageChoice, ThemeChoice,
 };
 use crate::theme;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
+use crate::workspace::store::{VaultConfig, VaultStore};
+use keyboard::KeyboardEditor;
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -26,7 +28,10 @@ pub fn register(cx: &mut App) {
             title_key: "view.settings",
             icon: IconName::Settings,
             placement: Placement::Main,
-            build: |_, _, cx| cx.new(SettingsView::new).into(),
+            build: |context, _, cx| {
+                let store = context.store.clone();
+                cx.new(|cx| SettingsView::new(store, cx)).into()
+            },
         },
     );
 }
@@ -34,11 +39,14 @@ pub fn register(cx: &mut App) {
 struct SettingsView {
     /// Lidas uma vez: listar as fontes do sistema é caro.
     fonts: Vec<SharedString>,
-    _subscription: Subscription,
+    keyboard: Entity<KeyboardEditor>,
+    /// O que é por vault (D21): notas diárias e modelos.
+    store: Entity<VaultStore>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl SettingsView {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(store: Entity<VaultStore>, cx: &mut Context<Self>) -> Self {
         let mut fonts = cx.text_system().all_font_names();
         // Nomes começados em ponto são internos do sistema.
         fonts.retain(|name| !name.starts_with('.'));
@@ -46,7 +54,12 @@ impl SettingsView {
         fonts.dedup();
         Self {
             fonts: fonts.into_iter().map(SharedString::from).collect(),
-            _subscription: cx.observe_global::<AppState>(|_, cx| cx.notify()),
+            keyboard: cx.new(KeyboardEditor::new),
+            _subscriptions: [
+                cx.observe_global::<AppState>(|_, cx| cx.notify()),
+                cx.observe(&store, |_, _, cx| cx.notify()),
+            ],
+            store,
         }
     }
 
@@ -55,6 +68,29 @@ impl SettingsView {
             .chain(self.fonts.iter().map(|name| (name.clone(), name.clone())))
             .collect()
     }
+}
+
+/// Um campo de texto de `.scriba/config.json`.
+fn vault_field(
+    title_key: &str,
+    help_key: &str,
+    store: &Entity<VaultStore>,
+    get: fn(&VaultConfig) -> &String,
+    set: fn(&mut VaultConfig, String),
+) -> SettingItem {
+    let (read, write) = (store.clone(), store.clone());
+    SettingItem::new(
+        t(title_key),
+        SettingField::input(
+            move |cx: &App| get(read.read(cx).config()).clone().into(),
+            move |value: SharedString, cx: &mut App| {
+                write.update(cx, |store, cx| {
+                    store.update_config(|config| set(config, value.to_string()), cx);
+                });
+            },
+        ),
+    )
+    .description(t(help_key))
 }
 
 fn options(pairs: &[(&'static str, &str)]) -> Vec<(SharedString, SharedString)> {
@@ -133,43 +169,6 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                     .map(|(id, value)| swatch(id, Some(value))),
             ),
         )
-}
-
-fn keyboard_list(cx: &mut App) -> impl IntoElement + use<> {
-    let theme = cx.theme();
-    let (muted, border) = (theme.muted_foreground, theme.border);
-    let commands = cx.global::<Commands>();
-    let rows = commands.registry.iter().map(|command| {
-        let keys = commands
-            .keymap
-            .bindings
-            .iter()
-            .filter(|binding| binding.command == command.id)
-            .map(|binding| display_keys(&binding.keys))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let unbound = keys.is_empty();
-        div()
-            .h_flex()
-            .w_full()
-            .justify_between()
-            .gap_4()
-            .py_1()
-            .border_b_1()
-            .border_color(border)
-            .child(
-                div()
-                    .v_flex()
-                    .child(t(command.title_key))
-                    .child(div().text_xs().text_color(muted).child(command.id)),
-            )
-            .child(if unbound {
-                div().text_color(muted).child(t("settings.keyboard.none"))
-            } else {
-                div().child(keys)
-            })
-    });
-    div().v_flex().w_full().children(rows)
 }
 
 impl Render for SettingsView {
@@ -341,7 +340,40 @@ impl Render for SettingsView {
                         }
                     })
             }))
-            .item(SettingItem::render(|_, _, cx| keyboard_list(cx)));
+            .item(SettingItem::render({
+                let keyboard = self.keyboard.clone();
+                move |_, _, _| keyboard.clone()
+            }));
+
+        let vault = SettingGroup::new()
+            .item(vault_field(
+                "settings.daily_folder",
+                "settings.daily_folder.help",
+                &self.store,
+                |config| &config.daily_folder,
+                |config, value| config.daily_folder = value,
+            ))
+            .item(vault_field(
+                "settings.daily_format",
+                "settings.daily_format.help",
+                &self.store,
+                |config| &config.daily_format,
+                |config, value| config.daily_format = value,
+            ))
+            .item(vault_field(
+                "settings.daily_template",
+                "settings.daily_template.help",
+                &self.store,
+                |config| &config.daily_template,
+                |config, value| config.daily_template = value,
+            ))
+            .item(vault_field(
+                "settings.templates_folder",
+                "settings.templates_folder.help",
+                &self.store,
+                |config| &config.templates_folder,
+                |config, value| config.templates_folder = value,
+            ));
 
         let background = cx.theme().background;
         div().size_full().bg(background).child(
@@ -365,6 +397,13 @@ impl Render for SettingsView {
                         .icon(Icon::new(IconName::Folder))
                         .resettable(false)
                         .group(files),
+                )
+                .page(
+                    SettingPage::new(t("settings.vault"))
+                        .icon(Icon::new(IconName::CalendarDays))
+                        .description(t("settings.vault.help"))
+                        .resettable(false)
+                        .group(vault),
                 )
                 .page(
                     SettingPage::new(t("settings.keyboard"))

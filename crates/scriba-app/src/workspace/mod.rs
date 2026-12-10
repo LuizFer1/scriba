@@ -1,15 +1,21 @@
 //! A janela do Scriba: um vault, as abas em painéis e as barras laterais.
 
+mod api;
+pub mod daily;
 mod dialogs;
 pub mod document;
 mod file_tree;
 pub mod fs;
+pub mod index;
+pub mod linking;
 pub mod note_view;
 mod palette;
 pub mod panels;
 pub mod panes;
 mod render;
-mod tabs;
+pub mod store;
+pub(crate) mod tabs;
+mod views;
 pub mod watcher;
 
 use std::collections::HashMap;
@@ -27,9 +33,11 @@ use crate::commands::shell::{self, RunCommand};
 use crate::i18n::{t, tf};
 use crate::settings::{PaneSession, VaultSession, WindowRect};
 use fs::{FsError, VaultFs};
+use index::{Scope, VaultIndex};
 use note_view::NoteMode;
 use panels::{PanelContext, Placement, VaultModel, ViewRegistry, ViewSpec, register_view};
 use panes::Panes;
+use store::VaultStore;
 use tabs::Tab;
 
 /// As vistas que o próprio aplicativo registra além das configurações.
@@ -47,10 +55,14 @@ pub fn register_views(cx: &mut App) {
             },
         },
     );
+    views::register(cx);
 }
 
 pub struct Workspace {
     vault: Entity<VaultModel>,
+    index: Entity<VaultIndex>,
+    resolver_epoch: u64,
+    store: Entity<VaultStore>,
     focus: FocusHandle,
     panes: Panes<Tab>,
     next_tab: u64,
@@ -64,6 +76,8 @@ pub struct Workspace {
     views: HashMap<&'static str, AnyView>,
     watch: Option<watcher::Handle>,
     bounds_task: Option<Task<()>>,
+    /// Vira a data dos prazos vencidos à meia-noite.
+    _midnight: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -87,6 +101,8 @@ fn session_key(root: &Path) -> String {
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let vault = cx.new(|_| VaultModel::default());
+        let index = cx.new(|_| VaultIndex::default());
+        let store = cx.new(|_| VaultStore::default());
         let focus = cx.focus_handle();
         focus.focus(window, cx);
 
@@ -97,6 +113,14 @@ impl Workspace {
         });
 
         let subscriptions = vec![
+            cx.observe(&index, |this, index, cx| {
+                let epoch = index.read(cx).epoch();
+                if epoch != this.resolver_epoch {
+                    this.resolver_epoch = epoch;
+                    this.refresh_resolvers(cx);
+                }
+                cx.notify();
+            }),
             cx.observe_global_in::<AppState>(window, |this, window, cx| {
                 this.settings_changed(window, cx)
             }),
@@ -104,14 +128,27 @@ impl Workspace {
                 app::apply_appearance(Some(window), cx)
             }),
             cx.observe_window_bounds(window, |this, window, cx| this.remember_bounds(window, cx)),
+            // Uma vista que sai da tela com o foco (a busca, um campo) deixaria
+            // a janela sem contexto de teclado, e os atalhos mudos.
+            cx.on_focus_lost(window, |this, window, cx| this.focus_active(window, cx)),
+            // Depois de o computador dormir, o temporizador pode se atrasar.
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.refresh_today(cx);
+                }
+            }),
             cx.on_app_quit(|this, cx| {
                 this.flush_on_quit(cx);
+                this.store.update(cx, |store, _| store.flush());
                 async {}
             }),
         ];
 
         Self {
             vault,
+            index,
+            resolver_epoch: 0,
+            store,
             focus,
             panes: Panes::default(),
             next_tab: 0,
@@ -123,6 +160,15 @@ impl Workspace {
             views: HashMap::new(),
             watch: None,
             bounds_task: None,
+            _midnight: cx.spawn(async move |this, cx| {
+                loop {
+                    let wait = daily::until_tomorrow(&jiff::Zoned::now());
+                    cx.background_executor().timer(wait).await;
+                    if this.update(cx, |this, cx| this.refresh_today(cx)).is_err() {
+                        break;
+                    }
+                }
+            }),
             _subscriptions: subscriptions,
         }
     }
@@ -148,6 +194,14 @@ impl Workspace {
 
     pub fn vault(&self) -> &Entity<VaultModel> {
         &self.vault
+    }
+
+    pub fn index(&self) -> &Entity<VaultIndex> {
+        &self.index
+    }
+
+    pub fn store(&self) -> &Entity<VaultStore> {
+        &self.store
     }
 
     fn fs(&self, cx: &App) -> Option<VaultFs> {
@@ -244,11 +298,13 @@ impl Workspace {
         self.panes.clear();
         let root = fs.root().to_owned();
         self.watch = watcher::Handle::start(&root, window, cx);
+        self.index
+            .update(cx, |index, cx| index.open(root.clone(), cx));
 
-        let session = (!adhoc)
-            .then(|| app::settings(cx).sessions.get(&session_key(&root)).cloned())
-            .flatten()
-            .unwrap_or_default();
+        // A sessão do vault anterior vai para o disco antes de ele sair.
+        self.store
+            .update(cx, |store, cx| store.open(&root, !adhoc, cx));
+        let session = self.session_for(&root, adhoc, cx);
         let expanded = session
             .expanded
             .iter()
@@ -273,6 +329,37 @@ impl Workspace {
         }
         self.after_tab_change(window, cx);
         true
+    }
+
+    /// A sessão guardada em `.scriba/`; vaults de versões anteriores ainda a
+    /// têm nas configurações do aplicativo, de onde ela sai ao migrar.
+    fn session_for(&mut self, root: &Path, adhoc: bool, cx: &mut Context<Self>) -> VaultSession {
+        if adhoc {
+            return VaultSession::default();
+        }
+        let key = session_key(root);
+        let Some(old) = app::settings(cx).sessions.get(&key).cloned() else {
+            return self.store.read(cx).session().clone();
+        };
+        let migrate = !self.store.read(cx).has_session();
+        let session = if migrate {
+            old
+        } else {
+            self.store.read(cx).session().clone()
+        };
+        if migrate {
+            self.store.update(cx, |store, cx| {
+                store.set_session(session.clone(), cx);
+                store.flush();
+            });
+        }
+        // Só se esquece a antiga depois de a nova estar no disco.
+        if self.store.read(cx).has_session() {
+            app::update_settings(cx, |settings| {
+                settings.sessions.remove(&key);
+            });
+        }
+        session
     }
 
     fn restore_tabs(
@@ -319,6 +406,10 @@ impl Workspace {
             cx,
             Box::new(|this, window, cx| {
                 this.watch = None;
+                this.index.update(cx, |index, cx| index.close(cx));
+                // As abas são guardadas antes de fechar.
+                this.remember_session(cx);
+                this.store.update(cx, |store, cx| store.close(cx));
                 this.panes.clear();
                 this.vault.update(cx, |vault, cx| {
                     *vault = VaultModel::default();
@@ -350,9 +441,19 @@ impl Workspace {
         .detach();
     }
 
-    /// Relê a árvore e confere as notas abertas. O vigia chama isto a cada
-    /// mudança externa.
+    /// Relê a árvore, confere as notas abertas e atualiza os índices.
     pub fn refresh_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.disk_changed(Scope::All, window, cx);
+    }
+
+    /// O vigia chama isto a cada mudança no vault.
+    pub(crate) fn disk_changed(
+        &mut self,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.index.update(cx, |index, cx| index.sync(scope, cx));
         self.refresh_tree(cx);
         for id in self.tab_ids() {
             self.check_disk(id, window, cx);
@@ -376,11 +477,9 @@ impl Workspace {
 
     fn remember_session(&self, cx: &mut Context<Self>) {
         let vault = self.vault.read(cx);
-        let Some(fs) = vault.fs.as_ref() else { return };
-        if vault.adhoc {
+        if vault.fs.is_none() {
             return;
         }
-        let key = session_key(fs.root());
         let session = VaultSession {
             panes: self
                 .panes
@@ -404,11 +503,8 @@ impl Workspace {
                 .map(|path| path.as_str().to_owned())
                 .collect(),
         };
-        if app::settings(cx).sessions.get(&key) != Some(&session) {
-            app::update_settings(cx, |settings| {
-                settings.sessions.insert(key, session);
-            });
-        }
+        self.store
+            .update(cx, |store, cx| store.set_session(session, cx));
     }
 
     pub(crate) fn expanded_changed(&mut self, cx: &mut Context<Self>) {
@@ -438,15 +534,23 @@ impl Workspace {
         }));
     }
 
-    fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = app::settings(cx).editor.clone();
-        let views: Vec<_> = self
-            .panes
+    fn refresh_today(&mut self, cx: &mut Context<Self>) {
+        for view in self.note_views() {
+            view.update(cx, |view, cx| view.refresh_today(cx));
+        }
+    }
+
+    fn note_views(&self) -> Vec<Entity<note_view::NoteView>> {
+        self.panes
             .iter()
             .filter_map(Tab::note)
             .map(|note| note.view.clone())
-            .collect();
-        for view in views {
+            .collect()
+    }
+
+    fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = app::settings(cx).editor.clone();
+        for view in self.note_views() {
             view.update(cx, |view, cx| view.set_appearance(editor.clone(), cx));
         }
         if app::settings(cx).autosave {
@@ -468,6 +572,8 @@ impl Workspace {
         let context = PanelContext {
             workspace: cx.weak_entity(),
             vault: self.vault.clone(),
+            index: self.index.clone(),
+            store: self.store.clone(),
         };
         let view = (spec.build)(&context, window, cx);
         self.views.insert(spec.id, view.clone());
@@ -503,9 +609,42 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Abre a busca no vault com o cursor no campo.
+    pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_view("search", window, cx);
+        let view = self
+            .view("search", window, cx)
+            .and_then(|view| view.downcast::<views::search::SearchView>().ok());
+        if let Some(view) = view {
+            // Depois do desenho que põe o campo na tela.
+            window.defer(cx, move |window, cx| {
+                view.update(cx, |view, cx| view.focus_input(window, cx));
+            });
+        }
+    }
+
+    /// Põe ou tira a nota dos favoritos do vault.
+    pub fn toggle_favorite(&mut self, path: &VaultPath, cx: &mut Context<Self>) {
+        if self.fs(cx).is_some() {
+            self.store
+                .update(cx, |store, cx| store.toggle_favorite(path, cx));
+        }
+    }
+
+    pub fn toggle_active_favorite(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_path() {
+            self.toggle_favorite(&path, cx);
+        }
+    }
+
     // ----- Comandos -----
 
     fn run_command(&mut self, action: &RunCommand, window: &mut Window, cx: &mut Context<Self>) {
+        // Um atalho que o usuário trocou: a tecla segue para quem vier depois.
+        if action.generation != cx.global::<shell::Commands>().generation {
+            cx.propagate();
+            return;
+        }
         shell::run(self, &action.id, window, cx);
     }
 

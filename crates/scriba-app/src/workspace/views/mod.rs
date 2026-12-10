@@ -1,0 +1,87 @@
+//! As vistas de conhecimento (v0.2): backlinks, outline, tags e busca. Entram
+//! pela mesma porta que qualquer outra vista ([`super::panels`]).
+
+mod backlinks;
+mod outline;
+pub(crate) mod search;
+mod tags;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::*;
+
+use super::panels::{Placement, ViewSpec, register_view};
+
+pub(crate) fn register(cx: &mut App) {
+    let views = [
+        ViewSpec {
+            id: "search",
+            title_key: "view.search",
+            icon: IconName::Search,
+            placement: Placement::Left,
+            build: |context, window, cx| {
+                cx.new(|cx| search::SearchView::new(context, window, cx))
+                    .into()
+            },
+        },
+        ViewSpec {
+            id: "tags",
+            title_key: "view.tags",
+            icon: IconName::Tag,
+            placement: Placement::Left,
+            build: |context, _, cx| cx.new(|cx| tags::Tags::new(context, cx)).into(),
+        },
+        ViewSpec {
+            id: "backlinks",
+            title_key: "view.backlinks",
+            icon: IconName::Link,
+            placement: Placement::Right,
+            build: |context, _, cx| cx.new(|cx| backlinks::Backlinks::new(context, cx)).into(),
+        },
+        ViewSpec {
+            id: "outline",
+            title_key: "view.outline",
+            icon: IconName::ListTree,
+            placement: Placement::Right,
+            build: |context, window, cx| {
+                cx.new(|cx| outline::Outline::new(context, window, cx))
+                    .into()
+            },
+        },
+    ];
+    for view in views {
+        register_view(cx, view);
+    }
+}
+
+/// Título de uma vista da barra lateral.
+fn header(title: SharedString) -> Div {
+    div()
+        .h_flex()
+        .h(px(36.))
+        .flex_none()
+        .px_3()
+        .child(div().font_semibold().truncate().child(title))
+}
+
+/// Linha de texto apagado, para vistas sem nada a mostrar.
+fn hint(text: SharedString, cx: &App) -> Div {
+    div()
+        .px_3()
+        .py_1()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// Uma linha clicável das listas.
+fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+    let theme = cx.theme();
+    let hover = theme.accent;
+    div()
+        .id(id)
+        .w_full()
+        .px_2()
+        .py_0p5()
+        .rounded(theme.radius)
+        .hover(move |style| style.bg(hover))
+}

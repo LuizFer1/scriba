@@ -4,6 +4,8 @@
 //! para gravar, a aba continua aberta; se o disco mudou, o texto local vai para
 //! um arquivo ao lado antes de a aba mostrar o disco.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
@@ -13,10 +15,13 @@ use scriba_core::vault::VaultPath;
 
 use super::document::{DiskChange, Document, conflict_name};
 use super::fs::FsError;
+use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView, NoteViewEvent};
 use super::panels::ViewRegistry;
 use super::{Workspace, cause};
 use crate::app;
+use crate::editor::Format;
+use crate::editor::MarkdownEditor;
 use crate::i18n::{t, tf};
 
 /// Espera sem digitação antes de gravar sozinho.
@@ -35,6 +40,8 @@ pub(crate) enum Content {
 
 pub(crate) struct OpenNote {
     pub path: VaultPath,
+    /// O mesmo caminho, para os resolvedores de links da vista.
+    pub location: Rc<RefCell<VaultPath>>,
     pub document: Document,
     pub view: Entity<NoteView>,
     /// A cópia de conflito não pôde ser gravada: o disco não pode ser sobrescrito.
@@ -95,7 +102,7 @@ impl Workspace {
         self.panes.iter().find(|tab| tab.id == id)
     }
 
-    fn note_mut(&mut self, id: u64) -> Option<&mut OpenNote> {
+    pub(crate) fn note_mut(&mut self, id: u64) -> Option<&mut OpenNote> {
         match &mut self.panes.iter_mut().find(|tab| tab.id == id)?.content {
             Content::Note(note) => Some(note),
             Content::View(_) => None,
@@ -117,6 +124,17 @@ impl Workspace {
 
     pub fn active_path(&self) -> Option<VaultPath> {
         self.active_note().map(|note| note.path.clone())
+    }
+
+    /// O texto da nota em foco, como está no editor.
+    pub fn active_text(&self) -> Option<&str> {
+        self.active_note().map(|note| note.document.text())
+    }
+
+    /// O editor da nota em foco.
+    pub fn active_editor(&self, cx: &App) -> Option<Entity<MarkdownEditor>> {
+        self.active_note()
+            .map(|note| note.view.read(cx).editor().clone())
     }
 
     // ----- Abrir -----
@@ -150,7 +168,13 @@ impl Workspace {
         self.focus_active(window, cx);
     }
 
-    fn report_open(&self, path: &VaultPath, error: FsError, window: &mut Window, cx: &mut App) {
+    pub(crate) fn report_open(
+        &self,
+        path: &VaultPath,
+        error: FsError,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let name = path.name();
         let message = match error {
             FsError::NotUtf8 => tf("error.not_utf8", &[("name", name)]),
@@ -173,15 +197,19 @@ impl Workspace {
         let document = Document::new(fs.read(path)?);
         let mode = self.mode;
         let appearance = app::settings(cx).editor.clone();
-        let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, window, cx));
+        let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, cx));
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
             this.note_event(id, event, window, cx)
         });
+        let location = Rc::new(RefCell::new(path.clone()));
+        let data = self.index.read(cx).shared();
+        install_resolvers(&view, data, fs.vault().clone(), location.clone(), cx);
         self.panes.push(Tab {
             id,
             content: Content::Note(OpenNote {
+                location,
                 path: path.clone(),
                 document,
                 view,
@@ -192,6 +220,40 @@ impl Workspace {
             }),
         });
         Ok(())
+    }
+
+    /// Mostra `path` no lugar da aba `id`, que já está gravada.
+    pub(crate) fn replace_tab(
+        &mut self,
+        id: u64,
+        path: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((pane, index)) = self.panes.position(|tab| tab.id == id) else {
+            return;
+        };
+        self.panes.activate(pane, index);
+        if let Err(error) = self.push_note(path, window, cx) {
+            self.report_open(path, error, window, cx);
+            return;
+        }
+        let last = self.panes.panes()[pane].items.len() - 1;
+        self.panes.move_tab((pane, last), pane, index);
+        self.panes.close(pane, index + 1);
+        self.panes.activate(pane, index);
+        self.after_tab_change(window, cx);
+        self.focus_active(window, cx);
+    }
+
+    /// Troca o texto da aba por uma mudança feita pelo próprio aplicativo.
+    pub(crate) fn replace_text(&mut self, id: u64, text: String, cx: &mut Context<Self>) {
+        let Some(note) = self.note_mut(id) else {
+            return;
+        };
+        let view = note.view.clone();
+        view.update(cx, |view, cx| view.set_text(&text, cx));
+        note.document.set_text(text);
     }
 
     pub(crate) fn open_view_tab(
@@ -227,9 +289,30 @@ impl Workspace {
         }
     }
 
+    /// Abre a busca (ou a substituição) dentro da nota em foco.
+    pub fn open_find(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+            return;
+        };
+        let editor = view.read(cx).editor().clone();
+        editor.update(cx, |editor, cx| editor.open_find(replacing, window, cx));
+    }
+
+    /// Formata a seleção da nota em foco.
+    pub fn format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+            return;
+        };
+        view.update(cx, |view, cx| view.format(format, cx));
+        self.focus_active(window, cx);
+    }
+
     /// Chamado sempre que as abas ou a aba ativa mudam.
     pub(crate) fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let active = self.active_path();
+        if let Some(view) = self.active_note().map(|note| note.view.clone()) {
+            view.update(cx, |view, cx| view.refresh_today(cx));
+        }
         self.vault.update(cx, |vault, cx| {
             if vault.active != active {
                 vault.active = active;
@@ -321,6 +404,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let NoteViewEvent::Link { target, wiki } = event {
+            // Ctrl+clique abre numa aba nova.
+            let new_tab = window.modifiers().secondary(cx);
+            self.follow_link(id, target, *wiki, new_tab, window, cx);
+        }
         if *event == NoteViewEvent::Changed {
             let Some(view) = self.note_mut(id).map(|note| note.view.clone()) else {
                 return;
@@ -375,6 +463,9 @@ impl Workspace {
             Ok(stamp) => {
                 note.document.saved(stamp);
                 note.failed = false;
+                let (path, text) = (note.path.clone(), note.document.text().to_owned());
+                self.index
+                    .update(cx, |index, cx| index.note_saved(&path, &text, cx));
                 cx.notify();
                 true
             }
@@ -407,7 +498,10 @@ impl Workspace {
         let note = self.note_mut(id)?;
         let time = jiff::Zoned::now().strftime("%Y-%m-%d %H%M%S").to_string();
         let name = conflict_name(note.path.stem(), &t("conflict.label"), &time);
-        fs.write_conflict_copy(&note.path, &name, content).ok()
+        let copy = fs.write_conflict_copy(&note.path, &name, content).ok()?;
+        self.index
+            .update(cx, |index, cx| index.note_saved(&copy, content, cx));
+        Some(copy)
     }
 
     fn notify_conflict(
@@ -430,7 +524,10 @@ impl Workspace {
     /// Para uma aba bloqueada: tenta de novo salvar o texto local numa cópia e,
     /// conseguindo, volta a mostrar o disco.
     fn preserve_local(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(local) = self.note_mut(id).map(|note| note.document.local_copy()) else {
+        let Some(local) = self
+            .note_mut(id)
+            .map(|note| note.document.text().to_owned())
+        else {
             return true;
         };
         let Some(copy) = self.write_copy(id, &local, cx) else {
@@ -448,7 +545,7 @@ impl Workspace {
             note.document.text().to_owned(),
             note.path.name().to_owned(),
         );
-        view.update(cx, |view, cx| view.set_text(&text, window, cx));
+        view.update(cx, |view, cx| view.set_text(&text, cx));
         self.refresh_tree(cx);
         self.notify_conflict("conflict.body", &name, &copy, window, cx);
         cx.notify();
@@ -476,13 +573,20 @@ impl Workspace {
                         self.schedule_save(id, window, cx);
                     }
                 }
-                DiskChange::Reload => self.show_document(id, window, cx),
+                DiskChange::Reload => {
+                    let dirty = note.document.is_dirty();
+                    self.show_document(id, cx);
+                    // Só os fins de linha mudaram: o que faltava gravar segue.
+                    if dirty && app::settings(cx).autosave {
+                        self.schedule_save(id, window, cx);
+                    }
+                }
                 DiskChange::Conflict { local } => {
                     note.save = None;
                     let view = note.view.clone();
                     match self.write_copy(id, &local, cx) {
                         Some(copy) => {
-                            self.show_document(id, window, cx);
+                            self.show_document(id, cx);
                             self.refresh_tree(cx);
                             self.notify_conflict("conflict.body", &name, &copy, window, cx);
                         }
@@ -502,7 +606,7 @@ impl Workspace {
             // Sumiu ou virou outra coisa.
             Err(FsError::NotFound | FsError::NotUtf8) => {
                 if note.document.is_dirty() {
-                    let local = note.document.local_copy();
+                    let local = note.document.text().to_owned();
                     match self.write_copy(id, &local, cx) {
                         Some(copy) => {
                             self.remove_tab(id, window, cx);
@@ -528,12 +632,12 @@ impl Workspace {
     }
 
     /// Leva à vista o texto do documento.
-    fn show_document(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_document(&mut self, id: u64, cx: &mut Context<Self>) {
         let Some(note) = self.note_mut(id) else {
             return;
         };
         let (view, text) = (note.view.clone(), note.document.text().to_owned());
-        view.update(cx, |view, cx| view.set_text(&text, window, cx));
+        view.update(cx, |view, cx| view.set_text(&text, cx));
     }
 
     // ----- Fechar -----
@@ -659,6 +763,7 @@ impl Workspace {
                 && let Some(rest) = note.path.as_str().get(old.as_str().len()..)
                 && let Ok(path) = VaultPath::new(&format!("{}{rest}", new.as_str()))
             {
+                *note.location.borrow_mut() = path.clone();
                 note.path = path;
             }
         }

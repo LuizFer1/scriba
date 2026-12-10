@@ -93,7 +93,7 @@ impl<H> CommandRegistry<H> {
                     .default_keys
                     .iter()
                     .copied()
-                    .filter(|default| !chosen.values().any(|taken| taken == default))
+                    .filter(|default| !chosen.values().any(|taken| same_keys(taken, default)))
                     .collect(),
             };
             keymap.bindings.extend(
@@ -107,6 +107,18 @@ impl<H> CommandRegistry<H> {
         }
         keymap
     }
+}
+
+/// Se os dois textos são a mesma combinação (`shift-ctrl-p` e `ctrl-shift-p`).
+pub fn same_keys(a: &str, b: &str) -> bool {
+    strokes(a).is_some_and(|a| !a.is_empty() && Some(a) == strokes(b))
+}
+
+/// As teclas de um atalho, uma a uma.
+pub fn strokes(keys: &str) -> Option<Vec<Keystroke>> {
+    keys.split_whitespace()
+        .map(|stroke| Keystroke::parse_with_os(stroke, OperatingSystem::Linux).ok())
+        .collect()
 }
 
 /// Se o texto é um atalho utilizável (uma ou mais teclas separadas por espaço).
