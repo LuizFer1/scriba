@@ -101,7 +101,21 @@ Nenhuma.
 - Formato exato da linha de log de tempo e esquema completo do frontmatter de evento.
 - Formato de nome e pasta das notas diárias; variáveis de template.
 - Sintaxe da busca full-text.
-- Critério objetivo de "utilizável" para o portão do live preview (D24).
+
+## 3.2 Critério do portão do live preview (D24)
+
+O protótipo conta como **utilizável** quando, numa nota de 2 mil linhas no Windows, tudo abaixo vale:
+
+1. **Renderização:** títulos, negrito, itálico, tachado, código inline, links, wikilinks, listas, checkboxes, citações, blocos de código e linha horizontal aparecem formatados, com os marcadores escondidos fora do bloco sob o cursor e revelados nele.
+2. **Digitação:** inserir e apagar texto, Enter, Backspace e Delete funcionam em qualquer posição, sem o cursor pular para outro lugar quando um marcador aparece ou some.
+3. **Acentos:** teclas mortas do teclado ABNT2 e internacional produzem `á`, `ã`, `ç`, `ê` corretamente.
+4. **Navegação:** setas, Home/End, Ctrl+setas, Page Up/Down e clique do mouse põem o cursor onde se espera, inclusive em linhas quebradas.
+5. **Seleção e área de transferência:** selecionar com Shift e com o mouse, copiar, recortar e colar.
+6. **Desfazer e refazer.**
+7. **Fidelidade:** o arquivo salvo é byte a byte o texto digitado; abrir e salvar sem editar não altera o arquivo.
+8. **Fluidez:** digitar não tem atraso perceptível.
+
+Fora do portão, mas dentro da v0.1: tabelas, imagens e embeds no live preview (D13), e a verificação em Linux.
 
 ## 4. Fases (D6)
 
@@ -131,6 +145,7 @@ Confiança média salvo indicação: as fontes foram lidas por resumo, não na �
 | Linhagens | Existem três incompatíveis entre si: `gpui` 0.3.0 oficial, `gpui-pre` (snapshot usado pelo GPUI Kit) e `gpui-ce`. GPUI Kit e `gpui-tray` hoje não combinam com o 0.3.0 oficial | crates.io/crates/gpui-component |
 | GPUI Kit | Antigo gpui-component (longbridge), Apache-2.0, releases semanais. Tem editor de código, renderização Markdown somente leitura, listas virtuais, tabelas, gráficos, docks | github.com/longbridge/gpui-component |
 | Live preview | O editor do GPUI Kit usa um tamanho de fonte e uma altura de linha. Fontes mistas, widgets inline e ocultar trechos não estão documentados. Não há editor Markdown com live preview pronto para GPUI | gpui-kit.com/component/editor |
+| API para editor externo | O `gpui-base` 0.13 tem um módulo `text::editor_host` feito para editores que mantêm o próprio documento: o editor entrega a árvore de blocos (a mesma que o visualizador de Markdown desenha, com títulos, tabelas, imagens e blocos de código) e recebe a geometria de cada trecho de texto para posicionar cursor, clique e IME. Lido no código-fonte em 2026-12-09 (confiança alta quanto à existência; não exercitado ainda) | gpui-base-0.13.0/src/text/editor_host.rs |
 | Editor do Zed | Não reutilizável: GPL-3.0-or-later e cerca de 40 dependências internas (confiança alta) | zed/crates/editor/Cargo.toml |
 | Grafo | Há canvas e desenho de paths, mas sem transformação geral de elementos: pan/zoom é feito à mão. Sem exemplo nem dado de desempenho para milhares de nós | gpui/crates/gpui/examples |
 | Bandeja | GPUI não tem; PRs foram recusados. `gpui-tray` 0.3.0 funciona no loop do GPUI (Windows e StatusNotifierItem no Linux) | github.com/domenkozar/gpui-tray |
@@ -150,7 +165,7 @@ Confiança média salvo indicação: as fontes foram lidas por resumo, não na �
 
 ## 7. Riscos identificados
 
-- **Live preview completo na v0.1 (D4, D13):** é o item mais caro do projeto e está no caminho crítico da primeira entrega; não existe componente pronto. Mitigação: portão de duas semanas (D24). O portão cobre só os elementos de texto; tabelas, imagens e embeds inline não têm rede de segurança e podem atrasar a v0.1.
+- **Live preview completo na v0.1 (D4, D13):** é o item mais caro do projeto e está no caminho crítico da primeira entrega; não existe componente pronto. Mitigação: portão de duas semanas (D24), com critério em §3.2. A API `editor_host` do `gpui-base` (§6) cobre a parte de desenho e geometria, o que reduz o risco, mas ainda não foi exercitada. O portão cobre só os elementos de texto; tabelas, imagens e embeds inline não têm rede de segurança e podem atrasar a v0.1.
 - **Renderizador do modo Leitura:** o Markdown do GPUI Kit usa o crate `markdown`, que não tem wikilinks. O modo Leitura (que também é o plano B de D24) provavelmente precisa de renderizador próprio sobre `pulldown-cmark`.
 - **Escopo:** a lista equivale a três produtos (editor, gestor de tarefas/tempo, calendário). As fases de §4 são o que segura isso.
 - **Sem assinatura:** aviso do SmartScreen no Windows e bloqueio total com Smart App Control ativo; o updater precisa de verificação própria (D27).

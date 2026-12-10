@@ -1,0 +1,15 @@
+[package]
+name = "scriba-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "scriba"
+path = "src/main.rs"
+
+[dependencies]
+scriba-core.workspace = true
+gpui-kit.workspace = true

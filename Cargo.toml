@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/scriba-core", "crates/scriba-app"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/LuizFer1/scriba"
+publish = false
+
+[workspace.dependencies]
+scriba-core = { path = "crates/scriba-core" }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+gpui-kit = "=0.13.0"
