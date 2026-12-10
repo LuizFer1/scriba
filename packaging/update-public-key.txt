@@ -3,4 +3,4 @@
 #
 # Enquanto a linha abaixo for PLACEHOLDER, o atualizador responde "atualizações
 # não configuradas" e não baixa nada. Como criar o par de chaves: KEYS.md.
-PLACEHOLDER
+7a19015b6875c6d579e8ded374057e14b20fea7e935143102a38be543d08a604

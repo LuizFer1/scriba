@@ -6675,7 +6675,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "async-channel",
  "auto-launch",
@@ -6700,7 +6700,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "flate2",
