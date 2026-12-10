@@ -1,6 +1,9 @@
 //! Estado do aplicativo (configurações), abertura da janela e ciclo de vida.
 
+use std::cell::RefCell;
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
@@ -8,7 +11,7 @@ use gpui_kit::*;
 use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir};
 use crate::single_instance::{self, Claim, Request};
 use crate::workspace::Workspace;
-use crate::{commands, i18n, settings_page, theme, workspace};
+use crate::{commands, i18n, settings_page, theme, update, workspace};
 
 /// As configurações em uso. Quem as mostra observa este global.
 pub struct AppState {
@@ -118,28 +121,68 @@ fn window_options(cx: &App) -> WindowOptions {
         window_bounds: Some(bounds),
         window_min_size: Some(size(px(640.), px(420.))),
         app_id: Some("scriba".into()),
+        // Só o X11 usa; no Windows o ícone vem do executável e no Wayland, do
+        // arquivo `.desktop`.
+        icon: window_icon(),
         ..TitleBar::window_options()
+    }
+}
+
+fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
+    let png = include_bytes!("../../../packaging/icon/scriba-256.png");
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
+    Some(std::sync::Arc::new(image.into_rgba8()))
+}
+
+/// A trava de instância única e o canal dos próximos lançamentos.
+type Instance = (Option<File>, Option<async_channel::Receiver<Request>>);
+
+/// `None`: o pedido foi entregue a quem já estava aberto.
+fn claim(dir: &Path, launch: &Launch) -> Option<Instance> {
+    // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
+    match single_instance::claim(dir, &launch.request()) {
+        Ok(Claim::Forwarded) => None,
+        Ok(Claim::Primary { guard, requests }) => Some((Some(guard), Some(requests))),
+        Err(error) => {
+            eprintln!("scriba: instância única indisponível: {error}");
+            Some((None, None))
+        }
     }
 }
 
 /// Executa o aplicativo até a última janela fechar.
 pub fn run(launch: Launch) {
     let dir = config_dir();
-    // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
-    let (guard, requests) = match single_instance::claim(&dir, &launch.request()) {
-        Ok(Claim::Forwarded) => return,
-        Ok(Claim::Primary { guard, requests }) => (Some(guard), Some(requests)),
-        Err(error) => {
-            eprintln!("scriba: instância única indisponível: {error}");
-            (None, None)
-        }
+    let settings = Settings::load(&dir);
+    let Some((mut guard, mut requests)) = claim(&dir, &launch) else {
+        // Uma versão recém-trocada que só entregou o pedido também subiu.
+        update::report_started();
+        return;
     };
+    // A troca de versão, só por quem tem a trava e antes de qualquer janela. A
+    // trava é solta para o executável novo poder pegá-la.
+    if guard.is_some()
+        && let Some(applied) = update::apply_staged(settings.auto_update)
+    {
+        drop((guard.take(), requests.take()));
+        if update::hand_over(&applied) {
+            return;
+        }
+        let Some(again) = claim(&dir, &launch) else {
+            return;
+        };
+        (guard, requests) = again;
+    }
+    // Solta só depois que o aplicativo sai.
+    let guard = Rc::new(RefCell::new(guard));
+    let held = guard.clone();
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            init(cx, Settings::load(&dir), Some(dir));
+            init(cx, settings, Some(dir));
+            update::init(cx, update::real_source());
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -153,7 +196,7 @@ pub fn run(launch: Launch) {
             });
             cx.spawn(async move |cx| {
                 // O arquivo travado vive enquanto o aplicativo.
-                let _guard = guard;
+                let _guard = held;
                 let (window, workspace) = match opened.await {
                     Ok(opened) => opened,
                     Err(error) => {
@@ -162,6 +205,7 @@ pub fn run(launch: Launch) {
                         return;
                     }
                 };
+                cx.update(update::confirm_start);
                 let Some(requests) = requests else {
                     // Sem canal, só resta segurar a trava.
                     std::future::pending::<()>().await;
@@ -185,6 +229,8 @@ pub fn run(launch: Launch) {
             .detach();
             cx.activate(true);
         });
+    guard.borrow_mut().take();
+    update::relaunch_if_asked();
 }
 
 #[cfg(test)]

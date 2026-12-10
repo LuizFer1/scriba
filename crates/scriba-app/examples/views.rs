@@ -6,7 +6,7 @@
 //!     CENA [--light] [--seconds N]
 //! ```
 //!
-//! Cenas: `tasks`, `report`, `timers`, `hide`, `autostart`. As duas pastas são
+//! Cenas: `tasks`, `report`, `timers`, `background`, `autostart`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -177,20 +177,15 @@ async fn play(
                 });
             });
         }
-        // Fecha a janela como o botão faria, confere que sumiu e a traz de
-        // volta como o shell faz numa segunda execução.
-        "hide" => {
-            let _ = window.update(cx, |_, window, cx| {
-                println!("antes: ativa={}", window.is_window_active());
-                let hidden = host::effects(cx).hide_window(window);
-                println!("escondida={hidden}");
-            });
-            pause(cx, 2500).await;
-            let _ = window.update(cx, |_, window, cx| {
+        // Com "em segundo plano" ligado, um roteiro de fora fecha a janela; no
+        // fim ela é trazida de volta como o shell faz numa segunda execução.
+        "background" => {
+            pause(cx, 9000).await;
+            let done = window.update(cx, |_, window, cx| {
                 cx.activate(true);
                 window.activate_window();
             });
-            println!("reativada como o shell faz");
+            println!("activate_window chamado: {}", done.is_ok());
         }
         "autostart" => {
             cx.update(|cx| {
@@ -247,6 +242,7 @@ fn main() {
                 ThemeChoice::Dark
             };
             settings.appearance.language = LanguageChoice::PtBr;
+            settings.run_in_background = scene == "background";
             app::init(cx, settings, Some(config));
             // Identidade própria, para não se misturar com a do aplicativo.
             cx.set_app_identity("app.scriba.Example", "Scriba (exemplo)");

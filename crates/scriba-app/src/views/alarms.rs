@@ -58,9 +58,9 @@ fn notification(tag: String, title: String, body: SharedString) -> SystemNotific
         title: title.into(),
         body,
         actions: vec![
-            action("snooze5", t("alarm.snooze5")),
-            action("snooze10", t("alarm.snooze10")),
-            action("snooze15", t("alarm.snooze15")),
+            action("snooze5", t("alarm.toast.snooze5")),
+            action("snooze10", t("alarm.toast.snooze10")),
+            action("snooze15", t("alarm.toast.snooze15")),
             action("dismiss", t("alarm.dismiss")),
         ],
     }
@@ -159,10 +159,10 @@ impl Alarms {
         // Grava sempre: sem o instante da última conferência, o que vencer com o
         // app fechado não seria reconhecido como perdido.
         self.save(cx);
-        if !check.due.is_empty() || !check.missed.is_empty() {
-            if cx.global::<Services>().timers.read(cx).sound() {
-                host::effects(cx).play_sound();
-            }
+        if (!check.due.is_empty() || !check.missed.is_empty())
+            && cx.global::<Services>().timers.read(cx).sound()
+        {
+            host::effects(cx).play_sound();
         }
         // O que ficou pendente aparece ao abrir (D46).
         if first && !self.pending(&now).is_empty() {

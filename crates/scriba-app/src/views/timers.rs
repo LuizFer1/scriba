@@ -11,7 +11,7 @@ use scriba_core::time::timelog::{Session, append_session};
 use scriba_core::time::timers::{Countdown, CountdownStatus, Stopwatch};
 use serde_json::{Value, json};
 
-use super::host;
+use super::{Services, host};
 use crate::i18n::{t, tf};
 
 const STATE_FILE: &str = "timers.json";
@@ -127,14 +127,15 @@ impl Timers {
             self.apply(outcome, cx);
         }
         self.root = root;
-        self.flush();
+        self.flush(cx);
         cx.notify();
     }
 
-    fn flush(&mut self) {
+    fn flush(&mut self, cx: &mut Context<Self>) {
         let Some(root) = &self.root else {
             return;
         };
+        let before = self.unlogged.len();
         self.unlogged
             .retain(|session| match append_session(root, session) {
                 Ok(_) => false,
@@ -143,6 +144,14 @@ impl Timers {
                     true
                 }
             });
+        if self.unlogged.len() < before {
+            // O que foi registrado entra nos totais e nos relatórios.
+            cx.defer(|cx| {
+                let tracker = cx.global::<Services>().tracker.clone();
+                let today = host::today(cx);
+                tracker.update(cx, |tracker, cx| tracker.reload(today, cx));
+            });
+        }
     }
 
     /// Registra o que a operação produziu e devolve o aviso de fim de fase.
@@ -157,7 +166,7 @@ impl Timers {
             .into(),
         });
         self.unlogged.extend(outcome.sessions);
-        self.flush();
+        self.flush(cx);
         self.save(cx);
         cx.notify();
         alert

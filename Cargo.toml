@@ -23,7 +23,18 @@ trash = "=5.4.0"
 sys-locale = "=0.3.2"
 async-channel = "=2.5.0"
 unicode-segmentation = "=1.14.0"
-gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit"] }
+gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit", "menu-state"] }
 auto-launch = "=0.6.0"
 windows-sys = "=0.61.2"
 raw-window-handle = "=0.6.2"
+# Atualização (D26, D27).
+ed25519-dalek = "=3.0.0"
+sha2 = "=0.11.3"
+semver = "=1.0.28"
+flate2 = "=1.1.11"
+tar = "=0.4.46"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "platform-verifier"] }
+getrandom = "=0.4.4"
+embed-resource = "=3.0.12"
+image = { version = "=0.25.10", default-features = false, features = ["png"] }

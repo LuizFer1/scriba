@@ -39,6 +39,45 @@ fn is_function_key(key: &str) -> bool {
         .is_some_and(|number| number.parse::<u8>().is_ok())
 }
 
+/// Teclas que, com Shift, o sistema pode entregar já como outro caractere.
+const SHIFTABLE: &str = "0123456789`-=[]\\;',./ç~´";
+
+/// Em vários layouts Ctrl+Shift+1 chega como `ctrl-!`. Volta à forma com Shift,
+/// a mesma dos padrões, para o conflito ser visto e o atalho se ler bem.
+/// `delivered` diz como um atalho chega pelo teclado em uso.
+fn with_shift(typed: &Keystroke, delivered: impl Fn(&str) -> Option<Keystroke>) -> String {
+    let plain = typed.unparse(OperatingSystem::Linux);
+    if typed.modifiers.shift {
+        return plain;
+    }
+    let mut modifiers = typed.modifiers;
+    modifiers.shift = true;
+    SHIFTABLE
+        .chars()
+        .map(|base| {
+            Keystroke {
+                modifiers,
+                key: base.to_string(),
+                key_char: None,
+            }
+            .unparse(OperatingSystem::Linux)
+        })
+        .find(|candidate| {
+            delivered(candidate)
+                .is_some_and(|d| d.key == typed.key && d.modifiers == typed.modifiers)
+        })
+        .unwrap_or(plain)
+}
+
+/// Como o teclado em uso entrega o atalho escrito em `keys`.
+fn delivered(keys: &str, cx: &App) -> Option<Keystroke> {
+    KeyBinding::load(keys, Box::new(NoAction), None, false, None, cx)
+        .ok()?
+        .keystrokes()
+        .first()
+        .map(|stroke| stroke.inner().clone())
+}
+
 /// Grava o atalho escolhido (`None` volta ao padrão) e o liga.
 fn assign(command: &str, keys: Option<String>, cx: &mut App) {
     app::update_settings(cx, |settings| match keys {
@@ -110,7 +149,7 @@ impl KeyboardEditor {
         if keystroke.key == "escape" && !modified && !modifiers.shift {
             self.state = State::Idle;
         } else if modified || is_function_key(&keystroke.key) {
-            let keys = keystroke.unparse(OperatingSystem::Linux);
+            let keys = with_shift(keystroke, |keys| delivered(keys, cx));
             match shell::command_using(&keys, command, cx) {
                 Some(other) => {
                     self.state = State::Conflict {
@@ -345,7 +384,9 @@ mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
     use gpui_kit::{TestAppContext, VisualTestContext};
 
-    use super::{KeyboardEditor, State};
+    use gpui_kit::{Keystroke, OperatingSystem};
+
+    use super::{KeyboardEditor, State, with_shift};
     use crate::app;
     use crate::settings::Settings;
 
@@ -356,6 +397,23 @@ mod tests {
 
     fn chosen(cx: &mut VisualTestContext, command: &str) -> Option<String> {
         cx.update(|_, cx| app::settings(cx).keybindings.get(command).cloned())
+    }
+
+    #[test]
+    fn a_shifted_character_is_stored_as_shift_and_the_key() {
+        let stroke = |keys: &str| Keystroke::parse_with_os(keys, OperatingSystem::Linux).unwrap();
+        // Um teclado em que Shift+1 dá "!" e Shift+6 dá a tecla morta "¨".
+        let delivered = |keys: &str| {
+            Some(stroke(match keys {
+                "ctrl-shift-1" => "ctrl-!",
+                "ctrl-shift-6" => "ctrl-¨",
+                other => other,
+            }))
+        };
+        assert_eq!(with_shift(&stroke("ctrl-!"), delivered), "ctrl-shift-1");
+        assert_eq!(with_shift(&stroke("ctrl-¨"), delivered), "ctrl-shift-6");
+        assert_eq!(with_shift(&stroke("ctrl-k"), delivered), "ctrl-k");
+        assert_eq!(with_shift(&stroke("ctrl-shift-x"), delivered), "ctrl-shift-x");
     }
 
     #[gpui_kit::test]

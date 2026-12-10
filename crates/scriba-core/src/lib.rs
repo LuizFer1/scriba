@@ -5,4 +5,5 @@ pub mod preview;
 pub mod search;
 pub mod tasks;
 pub mod time;
+pub mod update;
 pub mod vault;

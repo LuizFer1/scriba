@@ -15,6 +15,7 @@ use super::note_view::{NoteMode, count_words};
 use super::panels::{Placement, ViewRegistry, ViewSpec};
 use super::tabs::{Content, Tab};
 use crate::app;
+use crate::update;
 use crate::commands::display_keys;
 use crate::commands::shell::{Commands, KEY_CONTEXT};
 use crate::i18n::{t, tf};
@@ -498,8 +499,28 @@ impl Workspace {
             .text_xs()
             .text_color(theme.muted_foreground)
             .children(state)
+            .when(matches!(update::status(cx), update::Status::Ready(_)), |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "status-update".to_owned())
+                        .child(
+                            Button::new("status-update")
+                                .ghost()
+                                .xsmall()
+                                .label(t("update.restart"))
+                                .tooltip(update::describe(&update::status(cx)))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.restart_to_update(window, cx)
+                                })),
+                        ),
+                )
+            })
             .when(!self.index.read(cx).is_ready(), |this| {
-                this.child(t("status.indexing"))
+                this.child(
+                    div()
+                        .debug_selector(|| "status-indexing".to_owned())
+                        .child(t("status.indexing")),
+                )
             })
             .child(div().flex_1())
             .children(cursor)

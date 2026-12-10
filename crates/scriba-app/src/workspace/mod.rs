@@ -32,6 +32,7 @@ use crate::app::{self, AppState, Launch};
 use crate::commands::shell::{self, RunCommand};
 use crate::i18n::{t, tf};
 use crate::settings::{PaneSession, VaultSession, WindowRect};
+use crate::update;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
 use note_view::NoteMode;
@@ -651,6 +652,35 @@ impl Workspace {
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.tab_ids();
         self.with_saved(ids, window, cx, Box::new(|_, _, cx| cx.quit()));
+    }
+
+    /// Sai como [`Self::quit`], perguntando pelo que não foi salvo, e abre de
+    /// novo já na versão baixada.
+    pub fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ids = self.tab_ids();
+        self.with_saved(
+            ids,
+            window,
+            cx,
+            Box::new(|_, _, cx| {
+                update::relaunch_on_exit();
+                cx.quit();
+            }),
+        );
+    }
+
+    /// "Procurar atualizações": diz num aviso o que encontrou.
+    pub fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let check = update::check_now(cx);
+        cx.spawn_in(window, async move |_, cx| {
+            let status = check.await;
+            cx.update(|window, cx| {
+                let message = update::describe(&status);
+                window.push_notification(Notification::info(message), cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 

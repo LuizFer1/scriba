@@ -204,3 +204,87 @@ pub fn ensure_id(
         },
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+    use scriba_core::vault::VaultPath;
+
+    use super::{EditError, TaskChange, TaskKey, rewrite};
+
+    fn key(line: usize, raw: &str) -> TaskKey {
+        TaskKey {
+            path: VaultPath::new("notas/ação.md").unwrap(),
+            line,
+            raw: raw.into(),
+        }
+    }
+
+    const TODAY: jiff::civil::Date = date(2026, 3, 12);
+
+    #[test]
+    fn only_the_task_line_changes_and_line_endings_stay() {
+        let source = "# Ação\r\n\r\n- [ ] Revisão\r\nfim sem quebra";
+        let (text, applied) =
+            rewrite(source, &key(3, "- [ ] Revisão"), &TaskChange::Toggle, TODAY).unwrap();
+        assert_eq!(
+            text,
+            "# Ação\r\n\r\n- [x] Revisão [completion:: 2026-03-12]\r\nfim sem quebra"
+        );
+        assert_eq!(applied.raw, "- [x] Revisão [completion:: 2026-03-12]");
+    }
+
+    #[test]
+    fn a_repeated_line_is_found_by_where_it_was() {
+        let source = "- [ ] igual\n\n- [ ] igual\n";
+        let (text, _) =
+            rewrite(source, &key(3, "- [ ] igual"), &TaskChange::Toggle, TODAY).unwrap();
+        assert_eq!(
+            text,
+            "- [ ] igual\n\n- [x] igual [completion:: 2026-03-12]\n"
+        );
+    }
+
+    #[test]
+    fn a_line_that_moved_is_followed_and_one_that_changed_is_refused() {
+        let moved = "novo\n- [ ] a\n";
+        let change = TaskChange::Description("b".into());
+        let (text, _) = rewrite(moved, &key(1, "- [ ] a"), &change, TODAY).unwrap();
+        assert_eq!(text, "novo\n- [ ] b\n");
+        let changed = "- [ ] a mudada\n";
+        assert_eq!(
+            rewrite(changed, &key(1, "- [ ] a"), &change, TODAY),
+            Err(EditError::Stale)
+        );
+        assert_eq!(
+            rewrite("", &key(1, "- [ ] a"), &change, TODAY),
+            Err(EditError::Stale)
+        );
+    }
+
+    #[test]
+    fn recurrence_and_deletion_requests_are_reported() {
+        let unknown = "- [ ] a [repeat:: de vez em quando]";
+        let (text, applied) =
+            rewrite(unknown, &key(1, unknown), &TaskChange::Toggle, TODAY).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        assert_eq!(
+            applied.unsupported_rule.as_deref(),
+            Some("de vez em quando")
+        );
+
+        let delete = "- [ ] a [onCompletion:: delete]";
+        let (text, applied) = rewrite(delete, &key(1, delete), &TaskChange::Toggle, TODAY).unwrap();
+        assert!(applied.delete_requested);
+        assert!(text.starts_with("- [x] a"), "a linha é mantida: {text}");
+    }
+
+    #[test]
+    fn a_description_with_a_line_break_is_refused() {
+        let change = TaskChange::Description("um\ndois".into());
+        assert!(matches!(
+            rewrite("- [ ] a", &key(1, "- [ ] a"), &change, TODAY),
+            Err(EditError::Task(_))
+        ));
+    }
+}

@@ -3,19 +3,22 @@
 mod keyboard;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::{
     NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
 };
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{self, AppState};
-use crate::i18n::t;
+use crate::commands::shell::{Commands, RunCommand};
+use crate::i18n::{t, tf};
 use crate::settings::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, LanguageChoice, ThemeChoice,
 };
 use crate::theme;
+use crate::update;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
 use crate::workspace::store::{VaultConfig, VaultStore};
 use keyboard::KeyboardEditor;
@@ -169,6 +172,56 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                     .map(|(id, value)| swatch(id, Some(value))),
             ),
         )
+}
+
+/// A versão instalada, o que a última verificação achou e os botões.
+fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
+    let status = update::status(cx);
+    let button = |id: &'static str, label: &str, command: &'static str| {
+        Button::new(id)
+            .outline()
+            .small()
+            .label(t(label))
+            .on_click(move |_, window, cx| {
+                let generation = cx.global::<Commands>().generation;
+                let action = RunCommand {
+                    id: command.into(),
+                    generation,
+                };
+                window.dispatch_action(Box::new(action), cx);
+            })
+    };
+    div()
+        .h_flex()
+        .w_full()
+        .justify_between()
+        .gap_4()
+        .child(
+            div()
+                .v_flex()
+                .child(tf(
+                    "update.version",
+                    &[("version", &update::version().to_string())],
+                ))
+                .child(
+                    div()
+                        .debug_selector(|| "settings-update-status".to_owned())
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(update::describe(&status)),
+                ),
+        )
+        .when(status != update::Status::NotConfigured, |this| {
+            this.child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .child(button("update-check", "update.check_now", "update.check"))
+                    .when(matches!(status, update::Status::Ready(_)), |this| {
+                        this.child(button("update-restart", "update.restart", "update.restart"))
+                    }),
+            )
+        })
 }
 
 impl Render for SettingsView {
@@ -326,6 +379,19 @@ impl Render for SettingsView {
                 .disabled(true),
             );
 
+        let updates = SettingGroup::new()
+            .item(
+                SettingItem::new(
+                    t("settings.auto_update"),
+                    SettingField::switch(
+                        |cx| app::settings(cx).auto_update,
+                        |value, cx| app::update_settings(cx, |s| s.auto_update = value),
+                    ),
+                )
+                .description(t("settings.auto_update.help")),
+            )
+            .item(SettingItem::render(|_, _, cx| update_panel(cx)));
+
         let keyboard = SettingGroup::new()
             .item(SettingItem::render(|_, _, _| {
                 div()
@@ -404,6 +470,12 @@ impl Render for SettingsView {
                         .description(t("settings.vault.help"))
                         .resettable(false)
                         .group(vault),
+                )
+                .page(
+                    SettingPage::new(t("settings.updates"))
+                        .icon(Icon::new(IconName::Download))
+                        .resettable(false)
+                        .group(updates),
                 )
                 .page(
                     SettingPage::new(t("settings.keyboard"))

@@ -312,7 +312,7 @@ fn the_split_moves_the_active_tab_to_the_right(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
     open_note(&shell, cx, "b.md");
-    keys(cx, "ctrl-alt-\\");
+    keys(cx, "ctrl-shift-enter");
     assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
     assert_eq!(active(&shell, cx).as_deref(), Some("b.md"));
     // Ctrl+Tab fica no painel em foco, que só tem uma aba.
@@ -415,6 +415,44 @@ fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppCon
                 assert_ne!(t_in(lang, key).as_ref(), key, "{lang:?}");
             }
         }
+    });
+}
+
+/// No ABNT2 e em outros layouts, Ctrl+Alt é o AltGr: um atalho assim tira
+/// caracteres de quem digita.
+#[gpui_kit::test]
+fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        app::init(cx, Settings::default(), None);
+    });
+    cx.add_window_view(|_, cx| scriba_app::editor::MarkdownEditor::new("", cx));
+    cx.update(|cx| {
+        let mut offending: Vec<String> = cx
+            .global::<Commands>()
+            .registry
+            .iter()
+            .flat_map(|command| command.default_keys.iter().map(move |k| (command.id, *k)))
+            .filter(|(_, keys)| {
+                scriba_app::commands::strokes(keys)
+                    .unwrap()
+                    .iter()
+                    .any(|stroke| stroke.modifiers.control && stroke.modifiers.alt)
+            })
+            .map(|(id, keys)| format!("{id}: {keys}"))
+            .collect();
+        // Os do editor e dos componentes que escrevem um caractere.
+        let keymap = cx.key_bindings();
+        for binding in keymap.borrow().bindings() {
+            for stroke in binding.keystrokes() {
+                let modifiers = stroke.inner().modifiers;
+                if modifiers.control && modifiers.alt && stroke.inner().key.chars().count() == 1 {
+                    let key = &stroke.inner().key;
+                    offending.push(format!("{}: ctrl-alt-{key}", binding.action().name()));
+                }
+            }
+        }
+        assert_eq!(offending, Vec::<String>::new());
     });
 }
 
@@ -969,4 +1007,82 @@ fn views_read_and_change_notes_through_the_window(cx: &mut TestAppContext) {
     assert_eq!(content(&dir, "fechada.md"), "- [x] f\r\n");
     assert_eq!(read(cx, "aberta.md"), "x- [x] a\r\n");
     assert_eq!(tabs(&shell, cx), ["aberta.md"], "nada é aberto");
+}
+
+/// O topo do texto `needle` na nota ativa.
+fn top_of(shell: &Shell, cx: &mut VisualTestContext, needle: &str) -> f32 {
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let bounds = editor.read_with(cx, |editor, _| {
+        editor.bounds_for_offset(editor.text().find(needle).unwrap())
+    });
+    f32::from(bounds.expect("trecho desenhado").origin.y)
+}
+
+#[gpui_kit::test]
+fn images_and_embeds_created_later_appear(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "texto\n\n![[outra]]\n\n![[alta.svg]]\n\nfim\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    assert!(cx.debug_bounds("embed-1").is_none(), "a nota ainda não existe");
+    let before = top_of(&shell, cx, "fim");
+
+    std::fs::write(dir.path().join("outra.md"), "# Chegou\n").unwrap();
+    refresh(&shell, cx);
+    assert!(cx.debug_bounds("embed-1").is_some(), "o embed apareceu");
+    let with_embed = top_of(&shell, cx, "fim");
+
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="300"><rect width="40" height="300" fill="#808080"/></svg>"##;
+    std::fs::write(dir.path().join("alta.svg"), svg).unwrap();
+    refresh(&shell, cx);
+    // A imagem é lida em segundo plano.
+    settle(cx);
+    let with_image = top_of(&shell, cx, "fim");
+    assert!(
+        with_image - with_embed >= 200.,
+        "a imagem apareceu: {before} {with_embed} {with_image}"
+    );
+
+    // Uma imagem alterada é lida de novo, não a que já estava decodificada.
+    std::fs::write(dir.path().join("alta.svg"), svg.replace("300", "600")).unwrap();
+    refresh(&shell, cx);
+    settle(cx);
+    let after_change = top_of(&shell, cx, "fim");
+    assert!(
+        after_change - with_image >= 200.,
+        "a imagem alterada apareceu: {with_image} {after_change}"
+    );
+}
+
+#[gpui_kit::test]
+fn external_links_go_to_the_system_and_other_schemes_do_not(cx: &mut TestAppContext) {
+    let dir = vault(&[(
+        "a.md",
+        "texto\n\n[arquivo](file:///etc/passwd)\n\n[site](https://example.com/pagina)\n",
+    )]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+
+    click_text(&shell, cx, "arquivo", Modifiers::none());
+    assert_eq!(cx.opened_url(), None);
+    click_text(&shell, cx, "site", Modifiers::none());
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/pagina"));
+    assert_eq!(tabs(&shell, cx), ["a.md"]);
+}
+
+#[gpui_kit::test]
+fn the_status_bar_says_while_the_vault_is_being_indexed(cx: &mut TestAppContext) {
+    let first = vault(&[("a.md", "x\n")]);
+    let second = vault(&[("b.md", "y\n")]);
+    let (shell, cx) = open(cx, Settings::default(), first.path());
+    assert!(cx.debug_bounds("status-indexing").is_none());
+
+    let path = second.path().to_path_buf();
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&path, window, cx));
+    });
+    // Desenha antes de o trabalho em segundo plano correr.
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("status-indexing").is_some());
+    settle(cx);
+    assert!(cx.debug_bounds("status-indexing").is_none());
 }

@@ -132,8 +132,7 @@ pub fn start_tracking(
         Ok((id, key)) => {
             let now = host::now(cx);
             let note = Some(key.path.as_str().to_owned());
-            if let Err(error) =
-                tracker.update(cx, |tracker, cx| tracker.start(id, note, &now, cx))
+            if let Err(error) = tracker.update(cx, |tracker, cx| tracker.start(id, note, &now, cx))
             {
                 notice(window, cx, error.key());
             }
@@ -433,7 +432,11 @@ pub fn ask_unfinished(cx: &mut App) {
                     h_flex()
                         .gap_2()
                         .justify_end()
-                        .child(button("discard", "time.unfinished.discard", Resume::Discard))
+                        .child(button(
+                            "discard",
+                            "time.unfinished.discard",
+                            Resume::Discard,
+                        ))
                         .child(button("close", "time.unfinished.close", Resume::Close))
                         .child(
                             button("continue", "time.unfinished.continue", Resume::Continue)
@@ -453,11 +456,7 @@ pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
 }
 
 /// Fechar a janela: esconde para a bandeja se pedido e possível, senão fecha.
-fn should_close(
-    workspace: &WeakEntity<Workspace>,
-    window: &mut Window,
-    cx: &mut App,
-) -> bool {
+fn should_close(workspace: &WeakEntity<Workspace>, window: &mut Window, cx: &mut App) -> bool {
     let keep = app::settings(cx).run_in_background && cx.global::<Runtime>().tray;
     workspace
         .update(cx, |workspace, cx| {
@@ -817,7 +816,8 @@ pub fn register(cx: &mut App) {
     })
     .detach();
 
-    cx.on_action(|_: &system::OpenApp, cx| host::show_main_window(cx));
+    // Adiados: a ação pode chegar com a janela já em atualização.
+    cx.on_action(|_: &system::OpenApp, cx| cx.defer(host::show_main_window));
     cx.on_action(|_: &system::ToggleTimer, cx| cx.defer(toggle_timer));
     cx.on_action(|_: &system::TogglePomodoro, cx| cx.defer(toggle_pomodoro));
     cx.on_action(|_: &system::TrayStatus, _| {});

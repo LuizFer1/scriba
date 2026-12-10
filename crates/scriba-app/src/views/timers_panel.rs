@@ -82,15 +82,12 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
             .w(px(360.))
             .content(move |content, _, _| {
                 content.child(
-                    v_flex()
-                        .gap_2()
-                        .child(Input::new(&name))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(div().flex_1().child(DatePicker::new(&day)))
-                                .child(div().w(px(90.)).child(Input::new(&time))),
-                        ),
+                    v_flex().gap_2().child(Input::new(&name)).child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().child(DatePicker::new(&day)))
+                            .child(div().w(px(90.)).child(Input::new(&time))),
+                    ),
                 )
             })
             .footer(
@@ -134,8 +131,8 @@ pub struct TimersPanel {
 impl TimersPanel {
     pub fn new(_: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let services = cx.global::<Services>().clone();
-        let minutes = cx
-            .new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.minutes")));
+        let minutes =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.minutes")));
         let label =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.label")));
         let subscriptions = vec![
@@ -247,29 +244,56 @@ impl TimersPanel {
                 }))
                 .on_click(cx.listener(|this, _, _, cx| this.drive(Timers::start, cx))),
         };
-        let stepper = |index: usize, label: &str, setting: Setting, value: u32, cx: &mut Context<Self>| {
-            let button = |side: usize, icon: IconName, delta: i32, cx: &mut Context<Self>| {
-                Button::new(("pomodoro-step", index * 2 + side))
-                    .xsmall()
-                    .ghost()
-                    .icon(icon)
-                    .on_click(cx.listener(move |this, _, _, cx| this.adjust(setting, delta, cx)))
+        let stepper =
+            |index: usize, label: &str, setting: Setting, value: u32, cx: &mut Context<Self>| {
+                let button = |side: usize, icon: IconName, delta: i32, cx: &mut Context<Self>| {
+                    Button::new(("pomodoro-step", index * 2 + side))
+                        .xsmall()
+                        .ghost()
+                        .icon(icon)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.adjust(setting, delta, cx)),
+                        )
+                };
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(div().flex_1().text_xs().child(t(label)))
+                    .child(button(0, IconName::Minus, -1, cx))
+                    .child(div().w(px(28.)).text_center().child(value.to_string()))
+                    .child(button(1, IconName::Plus, 1, cx))
             };
-            h_flex()
-                .gap_1()
-                .items_center()
-                .child(div().flex_1().text_xs().child(t(label)))
-                .child(button(0, IconName::Minus, -1, cx))
-                .child(div().w(px(28.)).text_center().child(value.to_string()))
-                .child(button(1, IconName::Plus, 1, cx))
-        };
         let settings = self.settings_open.then(|| {
             v_flex()
                 .gap_1()
-                .child(stepper(0, "pomodoro.config.focus", Setting::Focus, config.focus_minutes, cx))
-                .child(stepper(1, "pomodoro.config.short", Setting::ShortBreak, config.short_break_minutes, cx))
-                .child(stepper(2, "pomodoro.config.long", Setting::LongBreak, config.long_break_minutes, cx))
-                .child(stepper(3, "pomodoro.config.every", Setting::LongEvery, config.long_break_every, cx))
+                .child(stepper(
+                    0,
+                    "pomodoro.config.focus",
+                    Setting::Focus,
+                    config.focus_minutes,
+                    cx,
+                ))
+                .child(stepper(
+                    1,
+                    "pomodoro.config.short",
+                    Setting::ShortBreak,
+                    config.short_break_minutes,
+                    cx,
+                ))
+                .child(stepper(
+                    2,
+                    "pomodoro.config.long",
+                    Setting::LongBreak,
+                    config.long_break_minutes,
+                    cx,
+                ))
+                .child(stepper(
+                    3,
+                    "pomodoro.config.every",
+                    Setting::LongEvery,
+                    config.long_break_every,
+                    cx,
+                ))
                 .child(
                     Checkbox::new("pomodoro-sound")
                         .label(t("pomodoro.config.sound"))
@@ -356,7 +380,12 @@ impl TimersPanel {
                     .child(t("pomodoro.no_task")),
             })
             .when(!can_log, |section| {
-                section.child(div().text_xs().text_color(muted).child(t("pomodoro.no_vault")))
+                section.child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t("pomodoro.no_vault")),
+                )
             })
             .children(settings)
     }
@@ -413,9 +442,9 @@ impl TimersPanel {
                                 IconName::Play
                             })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.services.timers.update(cx, |timers, cx| {
-                                    timers.toggle_countdown(index, cx)
-                                });
+                                this.services
+                                    .timers
+                                    .update(cx, |timers, cx| timers.toggle_countdown(index, cx));
                             })),
                     )
                     .child(
@@ -424,9 +453,9 @@ impl TimersPanel {
                             .ghost()
                             .icon(IconName::Trash)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.services.timers.update(cx, |timers, cx| {
-                                    timers.remove_countdown(index, cx)
-                                });
+                                this.services
+                                    .timers
+                                    .update(cx, |timers, cx| timers.remove_countdown(index, cx));
                             })),
                     )
             })
@@ -444,9 +473,9 @@ impl TimersPanel {
                             .outline()
                             .icon(IconName::Plus)
                             .tooltip(t("pomodoro.countdown.add"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.add_countdown(window, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.add_countdown(window, cx)),
+                            ),
                     ),
             )
     }
@@ -497,20 +526,21 @@ impl TimersPanel {
     }
 
     fn render_firing(&self, index: usize, firing: Firing, cx: &mut Context<Self>) -> Div {
-        let button = |slot: usize, label: SharedString, snooze: Option<Snooze>, cx: &mut Context<Self>| {
-            let key = firing.key.clone();
-            Button::new(("alarm-action", index * 4 + slot))
-                .xsmall()
-                .outline()
-                .label(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let key = key.clone();
-                    this.services.alarms.update(cx, |alarms, cx| match snooze {
-                        Some(snooze) => alarms.snooze(&key, snooze, cx),
-                        None => alarms.dismiss(&key, cx),
-                    });
-                }))
-        };
+        let button =
+            |slot: usize, label: SharedString, snooze: Option<Snooze>, cx: &mut Context<Self>| {
+                let key = firing.key.clone();
+                Button::new(("alarm-action", index * 4 + slot))
+                    .xsmall()
+                    .outline()
+                    .label(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let key = key.clone();
+                        this.services.alarms.update(cx, |alarms, cx| match snooze {
+                            Some(snooze) => alarms.snooze(&key, snooze, cx),
+                            None => alarms.dismiss(&key, cx),
+                        });
+                    }))
+            };
         let mut body = describe(&firing).to_string();
         if firing.earlier_missed > 0 {
             body.push(' ');

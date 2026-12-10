@@ -6,8 +6,10 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
-    AppContext as _, Entity, SystemNotificationResponse, TestAppContext, VisualTestContext,
+    AppContext as _, Entity, Modifiers, SystemNotificationResponse, TestAppContext,
+    VisualTestContext,
 };
 use jiff::Zoned;
 use jiff::civil::date;
@@ -92,12 +94,7 @@ fn write_notes(dir: &Path, notes: &[(&str, &str)]) {
 fn open<'a>(cx: &'a mut TestAppContext, notes: &[(&str, &str)]) -> Harness<'a> {
     let vault = tempfile::tempdir().unwrap();
     write_notes(vault.path(), notes);
-    open_in(
-        cx,
-        vault,
-        tempfile::tempdir().unwrap(),
-        Settings::default(),
-    )
+    open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default())
 }
 
 fn open_in<'a>(
@@ -285,8 +282,10 @@ fn toggling_from_the_keyboard_changes_only_that_line(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_open_note_with_unsaved_text_is_edited_in_its_tab(cx: &mut TestAppContext) {
-    let mut settings = Settings::default();
-    settings.autosave = false;
+    let settings = Settings {
+        autosave: false,
+        ..Settings::default()
+    };
     let vault = tempfile::tempdir().unwrap();
     write_notes(vault.path(), &[("a.md", "- [ ] Uma\n")]);
     let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), settings);
@@ -301,9 +300,8 @@ fn an_open_note_with_unsaved_text_is_edited_in_its_tab(cx: &mut TestAppContext) 
     h.view(TASKS_VIEW);
     h.keys("down space");
 
-    let text = h
-        .cx
-        .update(|_, cx| shell.read(cx).read_note(&path, cx).unwrap());
+    let text =
+        h.cx.update(|_, cx| shell.read(cx).read_note(&path, cx).unwrap());
     assert_eq!(
         text,
         format!("- [x] Uma [completion:: {TODAY}]\nainda não gravado")
@@ -355,6 +353,19 @@ fn the_date_editor_saves_only_what_changed(cx: &mut TestAppContext) {
     assert_eq!(h.read("a.md"), "- [ ] Tarefa 📅 2026-03-20\n");
     h.keys("d escape");
     assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+
+    // Mudou a prioridade: a linha passa para Dataview (D44).
+    h.keys("d");
+    let high = h.cx.debug_bounds("task-priority-4").expect("botão");
+    h.cx.simulate_click(high.center(), Modifiers::none());
+    settle(h.cx);
+    h.keys("ctrl-enter");
+    assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+    assert_eq!(
+        h.read("a.md"),
+        "- [ ] Tarefa [due:: 2026-03-20] [priority:: high]
+"
+    );
 }
 
 #[gpui_kit::test]
@@ -374,10 +385,7 @@ fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
     h.wait(90);
     let services = h.services();
     let now = h.now.borrow().clone();
-    assert_eq!(
-        h.cx.read(|cx| services.tracker.read(cx).elapsed(&now)),
-        90
-    );
+    assert_eq!(h.cx.read(|cx| services.tracker.read(cx).elapsed(&now)), 90);
     // O sinal de vida avança enquanto conta.
     let alive = load_running(h.vault.path()).unwrap().unwrap().last_alive;
     assert!(alive.seconds_since(running.start) >= 30);
@@ -411,6 +419,7 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
 
     let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
     let services = h.services();
+    assert!(h.cx.update(|window, cx| window.has_active_dialog(cx)));
     assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));
     assert!(h.sessions().is_empty());
     h.cx.update(|window, cx| {
@@ -439,20 +448,17 @@ fn a_pomodoro_focus_notifies_logs_and_survives_restart(cx: &mut TestAppContext) 
     });
     settle(h.cx);
     h.wait(121);
-    assert!(
-        h.notifications()
-            .iter()
-            .any(|(tag, _)| tag == "pomodoro")
-    );
+    assert!(h.notifications().iter().any(|(tag, _)| tag == "pomodoro"));
     assert_eq!(h.fake.sounds.get(), 1);
     let sessions = h.sessions();
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].task.as_deref(), Some("f1"));
     assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 120);
+    // O foco entra no total da tarefa sem reabrir o vault.
+    assert_eq!(h.cx.read(|cx| services.tracker.read(cx).total("f1")), 120);
     // A configuração foi para as configurações do app.
-    let saved = h
-        .cx
-        .update(|_, cx| app::settings(cx).unknown.get("pomodoro").cloned());
+    let saved =
+        h.cx.update(|_, cx| app::settings(cx).unknown.get("pomodoro").cloned());
     assert_eq!(saved.unwrap()["focus"], 2);
     let state = std::fs::read_to_string(h.state.path().join("timers.json")).unwrap();
     assert!(state.contains("pomodoro"));
@@ -501,7 +507,10 @@ fn an_alarm_notifies_with_snooze_actions(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("Eventos/Remédio.md", &note)]);
     assert!(h.notifications().is_empty());
     h.wait(65);
-    assert_eq!(h.notifications(), [("alarm:0".to_owned(), "Remédio".to_owned())]);
+    assert_eq!(
+        h.notifications(),
+        [("alarm:0".to_owned(), "Remédio".to_owned())]
+    );
     assert_eq!(h.fake.sounds.get(), 1);
     let actions: Vec<String> = h.cx.cx.shown_system_notifications()[0]
         .actions
@@ -623,9 +632,31 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_new_alarm_dialog_creates_the_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    h.cx.update(|window, cx| {
+        scriba_app::views::timers_panel::new_alarm_dialog(
+            String::new(),
+            Some(date(2026, 3, 20)),
+            window,
+            cx,
+        );
+    });
+    settle(h.cx);
+    h.type_text("Ligar para a mãe: urgente?");
+    h.keys("enter");
+    let text = h.read("Eventos/Ligar para a mãe- urgente-.md");
+    assert!(text.contains("type: alarm"), "{text}");
+    // A próxima hora cheia.
+    assert!(text.contains("start: 2026-03-20T11:00"), "{text}");
+}
+
+#[gpui_kit::test]
 fn closing_hides_to_the_tray_only_when_asked(cx: &mut TestAppContext) {
-    let mut settings = Settings::default();
-    settings.run_in_background = true;
+    let settings = Settings {
+        run_in_background: true,
+        ..Settings::default()
+    };
     let vault = tempfile::tempdir().unwrap();
     let h = open_in(cx, vault, tempfile::tempdir().unwrap(), settings);
     assert!(!h.cx.simulate_close());

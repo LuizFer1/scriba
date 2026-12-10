@@ -116,6 +116,9 @@ pub struct Settings {
     /// D14: ligado por padrão.
     #[serde(deserialize_with = "lenient_true")]
     pub autosave: bool,
+    /// D26: verificar e baixar atualizações; ligado por padrão.
+    #[serde(deserialize_with = "lenient_true")]
+    pub auto_update: bool,
     #[serde(deserialize_with = "lenient")]
     pub recent_vaults: Vec<PathBuf>,
     #[serde(deserialize_with = "lenient")]
@@ -143,6 +146,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             editor: EditorAppearance::default(),
             autosave: true,
+            auto_update: true,
             recent_vaults: Vec::new(),
             last_vault: None,
             sessions: BTreeMap::new(),

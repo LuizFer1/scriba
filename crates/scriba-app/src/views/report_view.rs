@@ -54,7 +54,9 @@ fn last_day(period: Period, start: Date) -> Date {
 /// As sessões recortadas ao intervalo de dias `[first, last]`.
 fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
     let midnight = |date: Date| -> Option<Timestamp> {
-        date.to_zoned(tz.clone()).ok().map(|zoned| zoned.timestamp())
+        date.to_zoned(tz.clone())
+            .ok()
+            .map(|zoned| zoned.timestamp())
     };
     let (Some(from), Some(to)) = (midnight(first), last.tomorrow().ok().and_then(midnight)) else {
         return Vec::new();
@@ -101,6 +103,8 @@ pub struct ReportView {
     /// Sessões dos períodos mostrados no gráfico.
     sessions: Vec<Session>,
     metadata: Tasks,
+    /// A revisão do registro que está sendo mostrada.
+    revision: u64,
     job: Option<Task<()>>,
     failed: bool,
     _subscriptions: Vec<Subscription>,
@@ -111,15 +115,18 @@ impl ReportView {
         let services = cx.global::<Services>().clone();
         let subscriptions = vec![
             cx.observe(&services.scan, |this, _, cx| this.describe(cx)),
-            // Parar uma sessão muda o registro; o relógio dela, não.
+            // O relógio de uma sessão não muda o registro; encerrá-la, sim.
             cx.observe(&services.tracker, |this, tracker, cx| {
-                let running = tracker.read(cx).running().is_some();
-                if !running {
+                let revision = tracker.read(cx).revision();
+                if revision != this.revision {
+                    this.revision = revision;
                     this.reload(cx);
                 }
             }),
         ];
+        let revision = services.tracker.read(cx).revision();
         let mut view = Self {
+            revision,
             services,
             period: Period::Week,
             start: period_start(host::today(cx), Period::Week),

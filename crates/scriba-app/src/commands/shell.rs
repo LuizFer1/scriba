@@ -8,6 +8,7 @@ use super::{Command, CommandRegistry, Keymap, strokes};
 use crate::app;
 use crate::editor::{Format, MarkdownEditor};
 use crate::settings::ThemeChoice;
+use crate::update;
 use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
 
@@ -100,7 +101,7 @@ fn all() -> Vec<Command<Handler>> {
         command(
             "tab.split",
             "cmd.tab_split",
-            &["ctrl-alt-\\"],
+            &["ctrl-shift-enter"],
             |w, window, cx| w.split_right(window, cx),
         ),
         command(
@@ -214,6 +215,19 @@ fn all() -> Vec<Command<Handler>> {
         command("note.favorite", "cmd.favorite", &[], |w, _, cx| {
             w.toggle_active_favorite(cx)
         }),
+        command("update.check", "cmd.update_check", &[], |w, window, cx| {
+            w.check_for_updates(window, cx)
+        }),
+        // Sem versão baixada ainda, procura uma.
+        command(
+            "update.restart",
+            "cmd.update_restart",
+            &[],
+            |w, window, cx| match update::status(cx) {
+                update::Status::Ready(_) => w.restart_to_update(window, cx),
+                _ => w.check_for_updates(window, cx),
+            },
+        ),
         command("app.quit", "cmd.quit", &["ctrl-q"], |w, window, cx| {
             w.quit(window, cx)
         }),
@@ -250,37 +264,37 @@ fn all() -> Vec<Command<Handler>> {
         command(
             "format.heading1",
             "cmd.format_heading1",
-            &["ctrl-alt-1"],
+            &["ctrl-shift-1"],
             |w, window, cx| w.format(Format::Heading(1), window, cx),
         ),
         command(
             "format.heading2",
             "cmd.format_heading2",
-            &["ctrl-alt-2"],
+            &["ctrl-shift-2"],
             |w, window, cx| w.format(Format::Heading(2), window, cx),
         ),
         command(
             "format.heading3",
             "cmd.format_heading3",
-            &["ctrl-alt-3"],
+            &["ctrl-shift-3"],
             |w, window, cx| w.format(Format::Heading(3), window, cx),
         ),
         command(
             "format.heading4",
             "cmd.format_heading4",
-            &["ctrl-alt-4"],
+            &["ctrl-shift-4"],
             |w, window, cx| w.format(Format::Heading(4), window, cx),
         ),
         command(
             "format.heading5",
             "cmd.format_heading5",
-            &["ctrl-alt-5"],
+            &["ctrl-shift-5"],
             |w, window, cx| w.format(Format::Heading(5), window, cx),
         ),
         command(
             "format.heading6",
             "cmd.format_heading6",
-            &["ctrl-alt-6"],
+            &["ctrl-shift-6"],
             |w, window, cx| w.format(Format::Heading(6), window, cx),
         ),
         command("editor.find", "cmd.find", &["ctrl-f"], |w, window, cx| {
@@ -295,7 +309,7 @@ fn all() -> Vec<Command<Handler>> {
         command(
             "format.heading_none",
             "cmd.format_heading_none",
-            &[],
+            &["ctrl-shift-0"],
             |w, window, cx| w.format(Format::Heading(0), window, cx),
         ),
         command(

@@ -53,6 +53,8 @@ pub struct Tracker {
     /// O arquivo da sessão em andamento não pôde ser lido: não o sobrescrever.
     unreadable: bool,
     totals: HashMap<String, i64>,
+    /// Muda quando o registro muda; quem o mostra relê.
+    revision: u64,
     job: Option<Job<()>>,
 }
 
@@ -71,6 +73,7 @@ impl Tracker {
         self.heartbeat(now);
         *self = Self {
             root,
+            revision: self.revision + 1,
             ..Self::default()
         };
         if let Some(root) = &self.root {
@@ -112,10 +115,15 @@ impl Tracker {
             let totals = work.await;
             this.update(cx, |this, cx| {
                 this.totals = totals;
+                this.revision += 1;
                 cx.notify();
             })
             .ok();
         }));
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn root(&self) -> Option<&Path> {
@@ -216,6 +224,7 @@ impl Tracker {
         if let Some(task) = &session.task {
             *self.totals.entry(task.clone()).or_insert(0) += seconds(&session);
         }
+        self.revision += 1;
         clear_running(&root).map_err(log)
     }
 

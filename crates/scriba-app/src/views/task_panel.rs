@@ -7,11 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
-use gpui_kit::component::{
-    ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
@@ -435,9 +433,8 @@ impl TaskPanel {
         let due = picker(task.fields.due, cx);
         let scheduled = picker(task.fields.scheduled, cx);
         let start = picker(task.fields.start, cx);
-        let repeat = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t("tasks.dates.repeat.placeholder"))
-        });
+        let repeat = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t("tasks.dates.repeat.placeholder")));
         let rule = task.fields.repeat.clone().unwrap_or_default();
         repeat.update(cx, |input, cx| input.set_value(rule, window, cx));
         let subscription = cx.subscribe_in(&repeat, window, |this, _, event, window, cx| {
@@ -509,7 +506,7 @@ impl TaskPanel {
         }
     }
 
-    /// Cria um alarme avulso para o dia da tarefa, às 9h.
+    /// Abre o diálogo de alarme avulso com o título e o dia da tarefa.
     fn remind(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = &self.dates else {
             return;
@@ -595,7 +592,8 @@ impl TaskPanel {
             .is_some_and(|key| same_place(key, task));
         let done = !task.status.is_open();
         let tracker = self.services.tracker.read(cx);
-        let tracking = task.fields.id.is_some() && task.fields.id.as_deref() == tracker.running_task();
+        let tracking =
+            task.fields.id.is_some() && task.fields.id.as_deref() == tracker.running_task();
         let spent = task.fields.id.as_deref().map_or(0, |id| tracker.total(id))
             + if tracking {
                 tracker.elapsed(&host::now(cx))
@@ -659,7 +657,12 @@ impl TaskPanel {
             .h(px(ROW_HEIGHT))
             .w_full()
             .px_3()
-            .pl(px(12. + if self.group_by == GroupBy::Note { task.indent as f32 * 4. } else { 0. }))
+            .pl(px(12.
+                + if self.group_by == GroupBy::Note {
+                    task.indent as f32 * 4.
+                } else {
+                    0.
+                }))
             .gap_2()
             .items_center()
             .border_b_1()
@@ -668,7 +671,11 @@ impl TaskPanel {
             .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
             .cursor_pointer()
             .on_click(open)
-            .child(Checkbox::new(("done", index)).checked(task.status == Status::Done).on_click(toggle))
+            .child(
+                Checkbox::new(("done", index))
+                    .checked(task.status == Status::Done)
+                    .on_click(toggle),
+            )
             .when_some(task.fields.priority, |row, priority| {
                 let (icon, color) = match priority {
                     Priority::Highest => (IconName::ChevronsUp, cx.theme().danger),
@@ -680,10 +687,7 @@ impl TaskPanel {
                 row.child(Icon::new(icon).xsmall().text_color(color))
             })
             .child(match rename {
-                Some(input) => div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Input::new(&input).xsmall()),
+                Some(input) => div().flex_1().min_w_0().child(Input::new(&input).xsmall()),
                 None => div()
                     .flex_1()
                     .min_w_0()
@@ -742,13 +746,43 @@ impl TaskPanel {
                     }),
             )
             .child(if tracking {
-                button("stop", IconName::Square, "time.stop", Self::toggle_tracking, cx)
+                button(
+                    "stop",
+                    IconName::Square,
+                    "time.stop",
+                    Self::toggle_tracking,
+                    cx,
+                )
             } else {
-                button("play", IconName::Play, "time.start", Self::toggle_tracking, cx)
+                button(
+                    "play",
+                    IconName::Play,
+                    "time.start",
+                    Self::toggle_tracking,
+                    cx,
+                )
             })
-            .child(button("focus", IconName::Clock, "pomodoro.link", Self::focus_on, cx))
-            .child(button("dates", IconName::CalendarCog, "tasks.dates.title", Self::edit_dates, cx))
-            .child(button("rename", IconName::Pencil, "tasks.rename", Self::rename, cx))
+            .child(button(
+                "focus",
+                IconName::Clock,
+                "pomodoro.link",
+                Self::focus_on,
+                cx,
+            ))
+            .child(button(
+                "dates",
+                IconName::CalendarCog,
+                "tasks.dates.title",
+                Self::edit_dates,
+                cx,
+            ))
+            .child(button(
+                "rename",
+                IconName::Pencil,
+                "tasks.rename",
+                Self::rename,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -765,7 +799,7 @@ impl TaskPanel {
             .enumerate()
             .map(|(index, (priority, key))| {
                 let priority = *priority;
-                Button::new(("priority", index))
+                let button = Button::new(("priority", index))
                     .xsmall()
                     .outline()
                     .label(t(key))
@@ -775,7 +809,11 @@ impl TaskPanel {
                             editor.priority = priority;
                             cx.notify();
                         }
-                    }))
+                    }));
+                // `debug_selector` serve aos testes.
+                div()
+                    .debug_selector(move || format!("task-priority-{index}"))
+                    .child(button)
             })
             .collect::<Vec<_>>();
         v_flex()
@@ -807,7 +845,12 @@ impl TaskPanel {
             .child(
                 v_flex()
                     .gap_1()
-                    .child(div().text_xs().text_color(muted).child(t("tasks.dates.repeat")))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t("tasks.dates.repeat")),
+                    )
                     .child(Input::new(&editor.repeat).small())
                     .when(editor.invalid_rule, |field| {
                         field.child(
@@ -835,18 +878,18 @@ impl TaskPanel {
                         Button::new("dates-cancel")
                             .small()
                             .label(t("tasks.cancel"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.close_dates(window, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.close_dates(window, cx)),
+                            ),
                     )
                     .child(
                         Button::new("dates-save")
                             .small()
                             .primary()
                             .label(t("tasks.save"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.save_dates(window, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.save_dates(window, cx)),
+                            ),
                     ),
             )
     }
@@ -945,14 +988,11 @@ impl Render for TaskPanel {
             .size_full()
             .into_any_element()
         };
-        let dates = self
-            .dates
-            .take()
-            .map(|editor| {
-                let element = self.render_dates(&editor, cx).into_any_element();
-                self.dates = Some(editor);
-                element
-            });
+        let dates = self.dates.take().map(|editor| {
+            let element = self.render_dates(&editor, cx).into_any_element();
+            self.dates = Some(editor);
+            element
+        });
         v_flex()
             .size_full()
             .text_sm()
