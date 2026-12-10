@@ -15,10 +15,10 @@ use super::note_view::{NoteMode, count_words};
 use super::panels::{Placement, ViewRegistry, ViewSpec};
 use super::tabs::{Content, Tab};
 use crate::app;
-use crate::update;
 use crate::commands::display_keys;
 use crate::commands::shell::{Commands, KEY_CONTEXT};
 use crate::i18n::{t, tf};
+use crate::update;
 
 const RAIL_WIDTH: f32 = 44.;
 const TAB_BAR_HEIGHT: f32 = 34.;
@@ -442,7 +442,9 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_status(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Cronômetro, pomodoro, contagem e alarmes, das vistas.
+        let indicators = crate::views::host::render_status_items(window, cx);
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
         let state = note.map(|note| {
@@ -499,11 +501,11 @@ impl Workspace {
             .text_xs()
             .text_color(theme.muted_foreground)
             .children(state)
-            .when(matches!(update::status(cx), update::Status::Ready(_)), |this| {
-                this.child(
-                    div()
-                        .debug_selector(|| "status-update".to_owned())
-                        .child(
+            .when(
+                matches!(update::status(cx), update::Status::Ready(_)),
+                |this| {
+                    this.child(
+                        div().debug_selector(|| "status-update".to_owned()).child(
                             Button::new("status-update")
                                 .ghost()
                                 .xsmall()
@@ -513,8 +515,9 @@ impl Workspace {
                                     this.restart_to_update(window, cx)
                                 })),
                         ),
-                )
-            })
+                    )
+                },
+            )
             .when(!self.index.read(cx).is_ready(), |this| {
                 this.child(
                     div()
@@ -523,6 +526,13 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
+            .children((!indicators.is_empty()).then(|| {
+                div()
+                    .debug_selector(|| "status-indicators".to_owned())
+                    .h_flex()
+                    .gap_2()
+                    .children(indicators)
+            }))
             .children(cursor)
             .children(words)
             .child(div().h_flex().gap_0p5().children(modes))
@@ -643,7 +653,7 @@ impl Render for Workspace {
         } else {
             self.render_welcome(cx)
         };
-        let status = has_vault.then(|| self.render_status(cx).into_any_element());
+        let status = has_vault.then(|| self.render_status(window, cx).into_any_element());
         let theme = cx.theme();
         div()
             .v_flex()

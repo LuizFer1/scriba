@@ -413,7 +413,10 @@ mod tests {
         assert_eq!(with_shift(&stroke("ctrl-!"), delivered), "ctrl-shift-1");
         assert_eq!(with_shift(&stroke("ctrl-¨"), delivered), "ctrl-shift-6");
         assert_eq!(with_shift(&stroke("ctrl-k"), delivered), "ctrl-k");
-        assert_eq!(with_shift(&stroke("ctrl-shift-x"), delivered), "ctrl-shift-x");
+        assert_eq!(
+            with_shift(&stroke("ctrl-shift-x"), delivered),
+            "ctrl-shift-x"
+        );
     }
 
     #[gpui_kit::test]

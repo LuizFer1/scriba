@@ -26,6 +26,12 @@ pub fn settings(cx: &App) -> &Settings {
     &cx.global::<AppState>().settings
 }
 
+/// Se o que muda é gravado em disco. Falso nos testes, onde nada fora do vault
+/// (arquivos, registro, bandeja) deve ser tocado.
+pub fn persists(cx: &App) -> bool {
+    cx.global::<AppState>().dir.is_some()
+}
+
 /// Altera as configurações, grava e aplica o que mudou na aparência.
 pub fn update_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let state = cx.global_mut::<AppState>();
@@ -212,9 +218,9 @@ pub fn run(launch: Launch) {
                     return;
                 };
                 while let Ok(request) = requests.recv().await {
+                    // Pode estar escondida na bandeja.
+                    cx.update(crate::views::host::show_main_window);
                     let delivered = window.update(cx, |_, window, cx| {
-                        cx.activate(true);
-                        window.activate_window();
                         if let Request::Open(path) = request {
                             workspace.update(cx, |workspace, cx| {
                                 workspace.open_external(&path, window, cx);

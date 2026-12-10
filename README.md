@@ -2,18 +2,89 @@
 
 Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
 
-**Estado:** início do desenvolvimento da v0.1. Ainda não há versão para baixar.
+**Estado:** em desenvolvimento. Ainda não há versão publicada para baixar; até lá, [compile a partir do código](#compilar-a-partir-do-código).
 
 A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
 
-## Desenvolvimento
+## Requisitos
 
-Requer Rust estável e, no Windows, as ferramentas de build do Visual Studio com o SDK do Windows.
+- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
+- GPU compatível (DirectX no Windows, Vulkan no Linux).
 
+## Instalar
+
+Os pacotes ficam na página de [releases](https://github.com/LuizFer1/scriba/releases). Cada arquivo vem com a sua assinatura (`.sig`).
+
+### Windows
+
+- **Instalador** (`scriba-<versão>-windows-x64-setup.exe`): instala só para o seu usuário, em `%LocalAppData%\Programs\Scriba`, sem pedir administrador, com atalho no menu Iniciar e desinstalador.
+- **Portátil** (`scriba-<versão>-windows-x64.zip`): extraia onde quiser e abra `scriba.exe`. Para a atualização automática funcionar, a pasta precisa ser gravável por você.
+
+#### O executável não tem certificado de código
+
+O Scriba não é assinado com um certificado de código do Windows. Isso tem duas consequências:
+
+- **SmartScreen:** ao abrir um arquivo baixado, o Windows pode mostrar "O Windows protegeu o computador". Em *Mais informações* há o botão *Executar assim mesmo*. Como a reputação é por arquivo, o aviso pode voltar a cada versão baixada à mão.
+- **Smart App Control (Windows 11):** quando está ativo, ele bloqueia programas não assinados e não oferece exceção por aplicativo. Nesse computador o Scriba não vai abrir. Desligar o Smart App Control muda a proteção da máquina inteira: leia a documentação da Microsoft antes de decidir.
+
+### Linux
+
+```sh
+tar -xzf scriba-<versão>-linux-x64.tar.gz
+./scriba-<versão>-linux-x64/install.sh
 ```
-cargo test -p scriba-core
+
+Instala em `~/.local` (o executável, o arquivo `.desktop` e o ícone). Para remover: `~/.local/share/scriba/uninstall.sh`.
+
+Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scriba` ou `~/.config/scriba`) nem as suas notas.
+
+## Atualizações
+
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria.
+
+### Como uma atualização é conferida
+
+A assinatura é própria (ed25519) e independe do certificado do Windows:
+
+1. A chave pública vai embutida no executável na compilação ([`packaging/update-public-key.txt`](packaging/update-public-key.txt)). Sem chave, o aplicativo informa "atualizações não configuradas" e não baixa nada.
+2. Cada pacote tem um arquivo `.sig` que assina o nome do pacote e o SHA-512 do conteúdo. O pacote só é aberto depois que a assinatura confere.
+3. Só entram releases estáveis com versão **maior** que a instalada; pré-lançamentos e versões antigas são ignorados, e a versão escrita dentro do pacote precisa ser a do nome.
+4. A assinatura é conferida de novo antes da troca. O executável atual é renomeado, não apagado; se a versão nova não abrir, a anterior volta e aquela versão não é tentada de novo.
+
+A atualização automática troca só o executável. Ícone, atalho e arquivo `.desktop` mudam apenas ao reinstalar, e a lista de programas do Windows continua mostrando a versão instalada pelo instalador.
+
+Para conferir à mão um pacote baixado, com o repositório clonado:
+
+```sh
+cargo run -p scriba-core --example scriba-sign -- verify packaging/update-public-key.txt caminho/do/pacote.zip
+```
+
+## Compilar a partir do código
+
+A versão do Rust está em [`rust-toolchain.toml`](rust-toolchain.toml); com o [rustup](https://rustup.rs) instalado, `rustup toolchain install` na pasta do projeto a baixa.
+
+**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows.
+
+**Linux (Debian/Ubuntu):** `sh packaging/linux/ci-deps.sh` instala os pacotes de sistema.
+
+```sh
 cargo run -p scriba-app -- caminho/da/nota.md
+cargo test --workspace
 ```
+
+Antes de enviar mudanças, o CI roda `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test --workspace` no Windows e no Ubuntu.
+
+### Gerar os pacotes
+
+```sh
+# Windows: zip portátil e, com o Inno Setup 6 instalado, o instalador
+powershell -ExecutionPolicy Bypass -File packaging/windows/package.ps1
+
+# Linux: tarball
+sh packaging/linux/package.sh
+```
+
+Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o release pelo GitHub Actions; a criação da chave de assinatura está em [packaging/KEYS.md](packaging/KEYS.md).
 
 ## Licença
 

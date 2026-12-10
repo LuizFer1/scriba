@@ -76,7 +76,7 @@ fn state_dir() -> PathBuf {
 struct Http(ureq::Agent);
 
 impl Http {
-    fn new(api_url: &str) -> Self {
+    fn new(api_url: &str, user_agent: &str) -> Self {
         let tls = ureq::tls::TlsConfig::builder()
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .build();
@@ -85,7 +85,7 @@ impl Http {
             .https_only(api_url.starts_with("https://"))
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_global(Some(Duration::from_secs(15 * 60)))
-            .user_agent(format!("scriba/{}", version()))
+            .user_agent(user_agent)
             .tls_config(tls)
             .build();
         Self(config.into())
@@ -95,7 +95,10 @@ impl Http {
 impl Fetch for Http {
     fn get(&self, url: &str, limit: u64, out: &mut dyn Write) -> io::Result<()> {
         let mut response = self.0.get(url).call().map_err(io::Error::other)?;
-        let mut reader = response.body_mut().as_reader().take(limit.saturating_add(1));
+        let mut reader = response
+            .body_mut()
+            .as_reader()
+            .take(limit.saturating_add(1));
         if io::copy(&mut reader, out)? > limit {
             return Err(io::Error::other("a resposta passou do tamanho esperado"));
         }
@@ -188,7 +191,7 @@ pub fn real_source() -> Option<Source> {
                 current: version(),
                 platform,
                 key: key.clone(),
-                fetch: Http::new(&api_url),
+                fetch: Http::new(&api_url, &format!("scriba/{}", version())),
                 api_url: api_url.clone(),
             }
             .check()
@@ -388,5 +391,24 @@ pub fn relaunch_if_asked() {
     });
     if let Err(error) = started {
         eprintln!("scriba: não foi possível reabrir: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Sem `*`: o `gpui_kit::test` tomaria o lugar do `#[test]`.
+    use super::{Fetch as _, Http};
+
+    /// Usa a rede: `cargo test -p scriba-app --lib -- --ignored https`. Os
+    /// outros testes falam com um servidor de mentira, sem TLS.
+    #[test]
+    #[ignore = "usa a rede"]
+    fn the_real_client_speaks_https() {
+        let url = "https://api.github.com/repos/rust-lang/rust/releases?per_page=1";
+        let mut body = Vec::new();
+        Http::new(url, "build-check")
+            .get(url, 4 * 1024 * 1024, &mut body)
+            .unwrap();
+        assert!(body.starts_with(b"["));
     }
 }

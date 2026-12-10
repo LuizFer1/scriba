@@ -256,6 +256,23 @@ impl Workspace {
         note.document.set_text(text);
     }
 
+    /// Como [`Self::replace_text`], mas pelo histórico do editor: dá para
+    /// desfazer.
+    pub(crate) fn edit_text(
+        &mut self,
+        id: u64,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(note) = self.note_mut(id) else {
+            return;
+        };
+        let view = note.view.clone();
+        view.update(cx, |view, cx| view.edit_text(&text, window, cx));
+        note.document.set_text(text);
+    }
+
     pub(crate) fn open_view_tab(
         &mut self,
         view: &'static str,

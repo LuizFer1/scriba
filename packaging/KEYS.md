@@ -1,0 +1,49 @@
+# Chaves das atualizações
+
+O Scriba só aplica um pacote assinado com a chave privada cuja pública foi embutida na compilação (ed25519, D27). A privada fica num secret do GitHub Actions; a pública, em [`update-public-key.txt`](update-public-key.txt).
+
+Enquanto aquele arquivo disser `PLACEHOLDER`, o aplicativo responde "atualizações não configuradas" e o workflow de release falha de propósito.
+
+## Criar o par (uma vez)
+
+Faça numa máquina sua, com o repositório clonado. A chave privada nunca entra no repositório nem numa conversa.
+
+1. Gere a chave num arquivo **fora** do repositório. O comando recusa sobrescrever um arquivo que exista e mostra a pública:
+
+   ```sh
+   cargo run -p scriba-core --example scriba-sign -- keygen "$HOME/scriba-signing.key"
+   ```
+
+2. Troque a linha `PLACEHOLDER` de `packaging/update-public-key.txt` pela pública (64 dígitos hexadecimais) e faça o commit.
+
+3. Guarde a privada no secret que o workflow lê:
+
+   ```sh
+   gh secret set SCRIBA_SIGNING_KEY < "$HOME/scriba-signing.key"
+   ```
+
+4. Faça uma cópia da chave privada num lugar seguro e offline (gerenciador de senhas), e apague o arquivo.
+
+## Se a chave for perdida ou vazar
+
+As instalações só aceitam a chave pública com que foram compiladas. Não há troca automática:
+
+- **Perdida:** gere outro par. Quem já instalou precisa baixar a versão nova à mão uma vez.
+- **Vazada:** apague o secret, gere outro par, publique a versão nova e avise nas notas do release para baixá-la à mão. Quem controlar a chave antiga **e** o GitHub Releases do projeto ainda poderia atualizar instalações antigas.
+
+## Publicar
+
+Com a versão em `Cargo.toml` (`[workspace.package]`) já no commit:
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+A tag precisa ser `v` seguido exatamente dessa versão.
+
+## Assinar à mão
+
+```sh
+SCRIBA_SIGNING_KEY="$(cat caminho/da/chave)" sh packaging/sign.sh target/dist/*.zip target/dist/*.tar.gz
+```

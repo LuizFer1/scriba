@@ -21,8 +21,6 @@ use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
 
 /// Chave da pasta de eventos na configuração do vault.
-const FOLDER_KEY: &str = "events_folder";
-const DEFAULT_FOLDER: &str = "Eventos";
 /// Teto do sono: o relógio pode mudar enquanto se espera.
 const MAX_SLEEP: i64 = 60;
 /// Avisos perdidos mostrados um a um; o resto vira um só.
@@ -259,14 +257,29 @@ pub fn create_alarm(
     _window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Result<VaultPath, FsError> {
+    let when = When::parse(&at.strftime("%Y-%m-%d %H:%M").to_string()).ok_or(FsError::Io)?;
+    let mut event = Event::new(when);
+    event.kind = EventKind::Alarm;
+    let mut name = file_name(title);
+    if name.is_empty() {
+        name = t("alarm.default_name").into();
+    }
+    create_event_note(workspace, &name, &event, cx)
+}
+
+/// Cria a nota de um evento na pasta de eventos do vault, sem sobrescrever
+/// nada: um nome já usado ganha um número.
+pub fn create_event_note(
+    workspace: &mut Workspace,
+    name: &str,
+    event: &Event,
+    cx: &mut Context<Workspace>,
+) -> Result<VaultPath, FsError> {
     let folder = workspace
         .store()
         .read(cx)
         .config()
-        .unknown
-        .get(FOLDER_KEY)
-        .and_then(|value| value.as_str())
-        .unwrap_or(DEFAULT_FOLDER)
+        .events_folder()
         .trim_matches('/')
         .to_owned();
     let folder = if folder.is_empty() {
@@ -274,17 +287,13 @@ pub fn create_alarm(
     } else {
         Some(VaultPath::new(&folder).map_err(|_| FsError::NameInvalid)?)
     };
-    let mut name = file_name(title);
-    if name.is_empty() {
-        name = t("alarm.default_name").into();
-    }
     let fs = workspace
         .vault()
         .read(cx)
         .fs
         .clone()
         .ok_or(FsError::NotFound)?;
-    let name = fs.free_name(folder.as_ref(), &name, true);
+    let name = fs.free_name(folder.as_ref(), name, true);
     let path = match &folder {
         Some(folder) => format!("{folder}/{name}"),
         None => name,
@@ -295,9 +304,6 @@ pub fn create_alarm(
         format!("{path}.md")
     };
     let path = VaultPath::new(&path).map_err(|_| FsError::NameInvalid)?;
-    let when = When::parse(&at.strftime("%Y-%m-%d %H:%M").to_string()).ok_or(FsError::Io)?;
-    let mut event = Event::new(when);
-    event.kind = EventKind::Alarm;
     let content = event.apply_to("");
     fs.create_note_at(&path, &content)?;
     workspace

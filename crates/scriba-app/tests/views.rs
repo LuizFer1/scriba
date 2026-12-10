@@ -8,22 +8,25 @@ use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
-    AppContext as _, Entity, Modifiers, SystemNotificationResponse, TestAppContext,
-    VisualTestContext,
+    AppContext as _, Bounds, Entity, Modifiers, MouseButton, Pixels, Point,
+    SystemNotificationResponse, TestAppContext, VisualTestContext, point, px,
 };
-use jiff::Zoned;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
+use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
+use scriba_app::views::calendar::CalendarView;
 use scriba_app::views::host::{self, Effects, TrayCommand, TrayModel};
 use scriba_app::views::task_panel::TaskPanel;
 use scriba_app::views::timers_panel::TimersPanel;
-use scriba_app::views::{self, Services, TASKS_VIEW, TIMERS_VIEW};
+use scriba_app::views::{self, CALENDAR_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW};
 use scriba_app::workspace::Workspace;
 use scriba_core::tasks::{Filter, GroupBy};
 use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{RunningSession, load_running, read_range, save_running};
+use scriba_core::time::timelog::{
+    RunningSession, Session, append_session, load_running, read_range, save_running,
+};
 use tempfile::TempDir;
 
 /// Quinta-feira.
@@ -62,6 +65,7 @@ struct Harness<'a> {
     fake: Rc<Fake>,
     now: Rc<RefCell<Zoned>>,
     tasks: Rc<RefCell<Option<Entity<TaskPanel>>>>,
+    calendar: Rc<RefCell<Option<Entity<CalendarView>>>>,
     vault: TempDir,
     state: TempDir,
 }
@@ -109,6 +113,7 @@ fn open_in<'a>(
     fake.tray_available.set(true);
     let now = Rc::new(RefCell::new(start_time()));
     let tasks: Rc<RefCell<Option<Entity<TaskPanel>>>> = Rc::default();
+    let calendar: Rc<RefCell<Option<Entity<CalendarView>>>> = Rc::default();
     cx.update(|cx| {
         gpui_kit::init(cx);
         app::init(cx, settings, None);
@@ -118,6 +123,9 @@ fn open_in<'a>(
         host::set_state_dir(cx, Some(state.path().to_owned()));
         let slot = tasks.clone();
         cx.observe_new::<TaskPanel>(move |_, _, cx| *slot.borrow_mut() = Some(cx.entity()))
+            .detach();
+        let slot = calendar.clone();
+        cx.observe_new::<CalendarView>(move |_, _, cx| *slot.borrow_mut() = Some(cx.entity()))
             .detach();
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
@@ -139,6 +147,7 @@ fn open_in<'a>(
         fake,
         now,
         tasks,
+        calendar,
         vault,
         state,
     }
@@ -148,6 +157,50 @@ impl Harness<'_> {
     fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
         settle(self.cx);
+    }
+
+    fn click(&mut self, selector: &'static str) {
+        let bounds = self.cx.debug_bounds(selector).expect(selector);
+        self.cx.simulate_click(bounds.center(), Modifiers::none());
+        settle(self.cx);
+    }
+
+    fn calendar(&mut self) -> Entity<CalendarView> {
+        self.view(CALENDAR_VIEW);
+        self.calendar.borrow().clone().unwrap()
+    }
+
+    fn titles(&mut self, day: i8) -> Vec<String> {
+        let calendar = self.calendar();
+        self.cx.read(|cx| {
+            calendar
+                .read(cx)
+                .items(date(2026, 3, day))
+                .iter()
+                .map(|item| item.title.to_string())
+                .collect()
+        })
+    }
+
+    fn bounds(&mut self, selector: &str) -> Bounds<Pixels> {
+        let name: &'static str = Box::leak(selector.to_owned().into_boxed_str());
+        self.cx.debug_bounds(name).expect(name)
+    }
+
+    fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
+        let (button, none) = (MouseButton::Left, Modifiers::none());
+        self.cx.simulate_mouse_down(from, button, none);
+        settle(self.cx);
+        self.cx.simulate_mouse_move(to, button, none);
+        settle(self.cx);
+        self.cx.simulate_mouse_up(to, button, none);
+        settle(self.cx);
+    }
+
+    /// O ponto da hora `hour` na coluna do dia, na grade da semana.
+    fn at(&mut self, day: i8, hour: f32) -> Point<Pixels> {
+        let column = self.bounds(&format!("cal-column-2026-03-{day:02}"));
+        point(column.center().x, column.top() + px(hour * 44.))
     }
 
     fn type_text(&mut self, text: &str) {
@@ -603,6 +656,7 @@ fn open_late<'a>(cx: &'a mut TestAppContext, vault: TempDir, state: TempDir) -> 
         fake,
         now,
         tasks: Rc::default(),
+        calendar: Rc::default(),
         vault,
         state,
     }
@@ -717,4 +771,275 @@ fn the_timers_panel_builds_with_pending_work(cx: &mut TestAppContext) {
     });
     h.view(TIMERS_VIEW);
     assert!(seen.get());
+}
+
+#[gpui_kit::test]
+fn an_unknown_repeat_rule_shows_an_error_and_saves_nothing(cx: &mut TestAppContext) {
+    let note = "- [ ] Tarefa [due:: 2026-03-20]
+";
+    let mut h = open(cx, &[("a.md", note)]);
+    let panel = h.panel();
+    h.keys("down d");
+    h.click("task-repeat");
+    h.type_text("quando der vontade");
+    h.keys("enter");
+    assert!(h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+    assert!(h.cx.debug_bounds("task-repeat-error").is_some());
+    assert_eq!(h.read("a.md"), note);
+
+    h.keys("ctrl-a");
+    h.type_text("every week");
+    h.keys("enter");
+    assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+    assert_eq!(
+        h.read("a.md"),
+        "- [ ] Tarefa [due:: 2026-03-20] [repeat:: every week]
+"
+    );
+}
+
+#[gpui_kit::test]
+fn the_report_is_exported_to_the_chosen_file(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    write_notes(
+        vault.path(),
+        &[(
+            "a.md",
+            "- [ ] Escrever [id:: e1]
+",
+        )],
+    );
+    let mut session = Session::new(
+        Stamp::from_zoned(&start_time()),
+        Stamp::from_zoned(&start_time().checked_add(30.minutes()).unwrap()),
+    );
+    session.task = Some("e1".into());
+    append_session(vault.path(), &session).unwrap();
+    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
+    h.view(REPORT_VIEW);
+
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("tempo.csv");
+    // Desistir do diálogo não grava nada.
+    h.click("report-export");
+    h.cx.simulate_new_path_selection(|_| None);
+    settle(h.cx);
+    assert!(!target.exists());
+
+    h.click("report-export");
+    let chosen = target.clone();
+    h.cx.simulate_new_path_selection(move |_| Some(chosen));
+    settle(h.cx);
+    let csv = std::fs::read_to_string(&target).unwrap();
+    assert!(csv.contains("e1") && csv.contains("Escrever"), "{csv}");
+    assert_eq!(csv.lines().count(), 2, "{csv}");
+}
+
+const MEETING: &str = "---\ntype: event\nstart: 2026-03-12T09:00\nend: 2026-03-12T10:00\n\
+                       location: Sala 2\nextra: [a, b]\n---\n# Pauta\n\ncorpo\n";
+
+#[gpui_kit::test]
+fn the_calendar_shows_events_alarms_and_dated_tasks(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            (
+                "Eventos/Academia.md",
+                "---\ntype: event\nstart: 2026-03-05T07:00\nrepeat: weekly\n---\n",
+            ),
+            (
+                "Eventos/Remédio.md",
+                "---\ntype: alarm\nstart: 2026-03-13T08:00\n---\n",
+            ),
+            (
+                "a.md",
+                "- [ ] Pagar [due:: 2026-03-12] [scheduled:: 2026-03-13]\n- [-] Fora [due:: 2026-03-12]\n",
+            ),
+        ],
+    );
+    assert_eq!(h.titles(12), ["Pagar", "Academia"]);
+    assert_eq!(h.titles(13), ["Pagar", "Remédio"]);
+    assert_eq!(h.titles(19), ["Academia"]);
+
+    // Concluir pela caixa do calendário.
+    h.click("cal-check-2026-03-12-0");
+    assert!(
+        h.read("a.md").starts_with("- [x] Pagar"),
+        "{}",
+        h.read("a.md")
+    );
+}
+
+#[gpui_kit::test]
+fn a_click_or_a_drag_on_the_month_creates_an_event(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    h.calendar();
+    h.click("cal-day-2026-03-20");
+    h.type_text("Feriado");
+    h.keys("enter");
+    assert_eq!(
+        h.read("Eventos/Feriado.md"),
+        "---\ntype: event\nstart: 2026-03-20\n---\n"
+    );
+    assert_eq!(h.titles(20), ["Feriado"]);
+
+    let from = h.bounds("cal-day-2026-03-25").center();
+    let to = h.bounds("cal-day-2026-03-27").center();
+    h.drag(from, to);
+    h.type_text("Viagem");
+    h.keys("enter");
+    assert_eq!(
+        h.read("Eventos/Viagem.md"),
+        "---\ntype: event\nstart: 2026-03-25\nend: 2026-03-27\n---\n"
+    );
+    assert_eq!(h.titles(26), ["Viagem"]);
+
+    // Escape desiste sem criar nada.
+    h.click("cal-day-2026-03-02");
+    h.type_text("Nada");
+    h.keys("escape");
+    assert!(!h.vault.path().join("Eventos/Nada.md").exists());
+}
+
+#[gpui_kit::test]
+fn dragging_in_the_week_moves_and_resizes_keeping_the_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("Eventos/Reunião.md", MEETING)]);
+    h.calendar();
+    h.keys("w");
+    // Um dia adiante e uma hora e quinze depois.
+    let grab = h.at(12, 9.5);
+    let drop = h.at(13, 10.75);
+    h.drag(grab, drop);
+    assert_eq!(
+        h.read("Eventos/Reunião.md"),
+        MEETING
+            .replace("start: 2026-03-12T09:00", "start: 2026-03-13T10:15")
+            .replace("end: 2026-03-12T10:00", "end: 2026-03-13T11:15")
+    );
+
+    let bottom = h.bounds("cal-resize-end-2026-03-13-0").center();
+    h.drag(bottom, point(bottom.x, bottom.y + px(44.)));
+    assert!(
+        h.read("Eventos/Reunião.md")
+            .contains("end: 2026-03-13T12:15")
+    );
+
+    let top = h.bounds("cal-resize-start-2026-03-13-0").center();
+    h.drag(top, point(top.x, top.y - px(22.)));
+    let text = h.read("Eventos/Reunião.md");
+    assert!(text.contains("start: 2026-03-13T09:45"), "{text}");
+    assert!(text.contains("end: 2026-03-13T12:15"), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_time_range_dragged_in_the_week_becomes_a_new_event(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    h.calendar();
+    h.keys("w");
+    let from = h.at(12, 13.0);
+    let to = h.at(12, 14.5);
+    h.drag(from, to);
+    h.type_text("Revisão");
+    h.keys("enter");
+    assert_eq!(
+        h.read("Eventos/Revisão.md"),
+        "---\ntype: event\nstart: 2026-03-12T13:00\nend: 2026-03-12T14:30\n---\n"
+    );
+}
+
+#[gpui_kit::test]
+fn the_keyboard_selects_moves_and_resizes(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            ("Eventos/Reunião.md", MEETING),
+            ("a.md", "- [ ] Pagar [due:: 2026-03-12]\n"),
+        ],
+    );
+    let calendar = h.calendar();
+    // A tarefa não tem hora: vem primeiro.
+    h.keys("tab space");
+    assert!(h.read("a.md").starts_with("- [x] Pagar"));
+    h.keys("tab alt-down alt-shift-down alt-shift-down");
+    let text = h.read("Eventos/Reunião.md");
+    assert!(text.contains("start: 2026-03-12T09:15"), "{text}");
+    assert!(text.contains("end: 2026-03-12T10:45"), "{text}");
+    h.keys("alt-right");
+    assert!(
+        h.read("Eventos/Reunião.md")
+            .contains("start: 2026-03-13T09:15")
+    );
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).cursor()),
+        date(2026, 3, 13)
+    );
+
+    // Navegação.
+    h.keys("pagedown");
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).cursor()),
+        date(2026, 4, 13)
+    );
+    h.keys("t d right");
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).cursor()),
+        date(2026, 3, 13)
+    );
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).range()),
+        (date(2026, 3, 13), date(2026, 3, 13))
+    );
+}
+
+#[gpui_kit::test]
+fn editing_a_series_says_so_and_can_rename_the_note(cx: &mut TestAppContext) {
+    let note = "---\ntype: event\nstart: 2026-03-05T07:00\nrepeat: weekly\n---\ncorpo\n";
+    let mut h = open(
+        cx,
+        &[
+            ("Eventos/Academia.md", note),
+            ("diario.md", "Ver [[Academia]].\n"),
+        ],
+    );
+    h.calendar();
+    // A ocorrência do dia 12 edita a série.
+    h.click("cal-item-2026-03-12-0");
+    assert!(h.cx.debug_bounds("event-series").is_some());
+    h.keys("ctrl-a");
+    h.type_text("Natação");
+    h.keys("enter");
+    assert!(!h.vault.path().join("Eventos/Academia.md").exists());
+    // Nada mudou além do nome.
+    assert_eq!(h.read("Eventos/Natação.md"), note);
+    assert_eq!(h.read("diario.md"), "Ver [[Natação]].\n");
+}
+
+#[gpui_kit::test]
+fn the_event_dialog_refuses_bad_times(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("Eventos/Reunião.md", MEETING)]);
+    h.calendar();
+    h.click("cal-item-2026-03-12-0");
+    h.click("event-end-time");
+    h.keys("ctrl-a");
+    h.type_text("08:00");
+    h.keys("enter");
+    assert!(h.cx.debug_bounds("event-error").is_some());
+    assert_eq!(h.read("Eventos/Reunião.md"), MEETING);
+}
+
+#[gpui_kit::test]
+fn week_start_comes_from_the_settings(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    let calendar = h.calendar();
+    h.keys("w");
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).range()),
+        (date(2026, 3, 9), date(2026, 3, 15))
+    );
+    h.click("cal-options");
+    h.click("cal-sunday");
+    assert_eq!(
+        h.cx.read(|cx| calendar.read(cx).range()),
+        (date(2026, 3, 8), date(2026, 3, 14))
+    );
 }

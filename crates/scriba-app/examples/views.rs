@@ -6,7 +6,8 @@
 //!     CENA [--light] [--seconds N]
 //! ```
 //!
-//! Cenas: `tasks`, `report`, `timers`, `background`, `autostart`. As duas pastas são
+//! Cenas: `tasks`, `report`, `timers`, `calendar`, `week`, `event`,
+//! `alarm-dialog`, `unfinished`, `background`, `autostart`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -14,41 +15,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::*;
 use jiff::{SignedDuration, ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
+use scriba_app::views::event_dialog::{Target, open_event_dialog};
+use scriba_app::views::timers_panel::new_alarm_dialog;
 use scriba_app::views::{self, Services, host};
 use scriba_app::workspace::Workspace;
 use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{Kind, Session, append_session};
-
-struct Frame {
-    workspace: Entity<Workspace>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl Render for Frame {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = host::render_status_items(window, cx);
-        v_flex()
-            .size_full()
-            .child(div().flex_1().min_h_0().child(self.workspace.clone()))
-            .child(
-                h_flex()
-                    .h(px(28.))
-                    .flex_shrink_0()
-                    .gap_4()
-                    .px_3()
-                    .items_center()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().background)
-                    .children(status),
-            )
-    }
-}
+use scriba_core::time::timelog::{Kind, RunningSession, Session, append_session, save_running};
+use scriba_core::vault::VaultPath;
 
 /// Um vault com tarefas em volta de hoje e algumas semanas de registro.
 fn demo_vault(root: &Path) -> std::io::Result<()> {
@@ -115,6 +92,93 @@ fn demo_vault(root: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Eventos em volta de hoje, com sobreposição, dia inteiro e repetição.
+fn demo_events(root: &Path) -> std::io::Result<()> {
+    let folder = root.join("Eventos");
+    if folder.join("Planejamento da semana.md").exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&folder)?;
+    let today = Zoned::now().date();
+    let day = |offset: i64| today.checked_add(offset.days()).unwrap_or(today);
+    let monday = day(-i64::from(today.weekday().to_monday_zero_offset()));
+    let write = |name: &str, header: String| {
+        std::fs::write(
+            folder.join(format!("{name}.md")),
+            format!(
+                "---
+type: event
+{header}
+---
+"
+            ),
+        )
+    };
+    write(
+        "Planejamento da semana",
+        format!(
+            "start: {monday}T09:00
+end: {monday}T10:00
+repeat: weekly"
+        ),
+    )?;
+    write(
+        "Revisão do sprint",
+        format!(
+            "start: {today}T10:00
+end: {today}T11:30"
+        ),
+    )?;
+    write(
+        "Ligação com o cliente",
+        format!(
+            "start: {today}T10:30
+end: {today}T11:00"
+        ),
+    )?;
+    write(
+        "Dentista",
+        format!(
+            "start: {}T14:00
+end: {}T15:30",
+            day(1),
+            day(1)
+        ),
+    )?;
+    write(
+        "Viagem a Curitiba",
+        format!(
+            "start: {}
+end: {}",
+            day(2),
+            day(4)
+        ),
+    )?;
+    write(
+        "Aula de natação",
+        format!(
+            "start: {}T07:30
+end: {}T08:30
+repeat: every 2 days",
+            day(-6),
+            day(-6)
+        ),
+    )
+}
+
+/// Uma contagem de tempo que ficou aberta, como depois de uma queda.
+fn left_running(root: &Path) -> std::io::Result<()> {
+    let start = Zoned::now()
+        .checked_sub(SignedDuration::from_hours(3))
+        .unwrap_or_else(|_| Zoned::now());
+    let alive = start
+        .checked_add(SignedDuration::from_mins(50))
+        .unwrap_or_else(|_| start.clone());
+    let mut running = RunningSession::start(Stamp::from_zoned(&start), Some("vendas".into()));
+    running.last_alive = Stamp::from_zoned(&alive);
+    save_running(root, &running).map_err(std::io::Error::other)
+}
+
 /// Um alarme para o minuto atual, que vence assim que o vault é lido.
 fn due_alarm(root: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(root.join("Eventos"))?;
@@ -164,6 +228,29 @@ async fn play(
             press(window, "d", cx);
         }
         "report" => open(views::REPORT_VIEW, cx),
+        "calendar" => open(views::CALENDAR_VIEW, cx),
+        "week" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "w", cx);
+        }
+        "event" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "w", cx);
+            pause(cx, 300).await;
+            let _ = window.update(cx, |_, window, cx| {
+                let path = "Eventos/Planejamento da semana.md";
+                if let Ok(path) = VaultPath::new(path) {
+                    open_event_dialog(Target::Existing(path), window, cx);
+                }
+            });
+        }
+        "alarm-dialog" => {
+            let _ = window.update(cx, |_, window, cx| {
+                new_alarm_dialog("Regar as plantas".into(), None, window, cx);
+            });
+        }
         "timers" => {
             open(views::TIMERS_VIEW, cx);
             cx.update(|cx| {
@@ -221,9 +308,11 @@ fn main() {
         .unwrap_or(60);
     let (vault, config) = (PathBuf::from(vault), PathBuf::from(config));
     let prepared = demo_vault(&vault)
+        .and_then(|()| demo_events(&vault))
         .and_then(|()| std::fs::create_dir_all(&config))
         .and_then(|()| match scene.as_str() {
             "timers" => due_alarm(&vault),
+            "unfinished" => left_running(&vault),
             _ => Ok(()),
         });
     if let Err(error) = prepared {
@@ -255,18 +344,7 @@ fn main() {
                 ..gpui_kit::component::TitleBar::window_options()
             };
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-                let workspace = cx.new(|cx| Workspace::new(window, cx));
-                cx.new(|cx| {
-                    let services = cx.global::<Services>().clone();
-                    Frame {
-                        workspace,
-                        _subscriptions: vec![
-                            cx.observe(&services.tracker, |_, _, cx| cx.notify()),
-                            cx.observe(&services.timers, |_, _, cx| cx.notify()),
-                            cx.observe(&services.alarms, |_, _, cx| cx.notify()),
-                        ],
-                    }
-                })
+                cx.new(|cx| Workspace::new(window, cx))
             });
             cx.spawn(async move |cx| {
                 cx.background_executor()
@@ -276,7 +354,7 @@ fn main() {
             })
             .detach();
             cx.spawn(async move |cx| {
-                let (window, frame) = match opened.await {
+                let (window, workspace) = match opened.await {
                     Ok(opened) => opened,
                     Err(error) => {
                         eprintln!("não foi possível abrir a janela: {error}");
@@ -284,7 +362,6 @@ fn main() {
                         return;
                     }
                 };
-                let workspace = cx.update(|cx| frame.read(cx).workspace.clone());
                 let target: &Path = &vault;
                 let _ = window.update(cx, |_, window, cx| {
                     cx.activate(true);

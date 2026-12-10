@@ -851,10 +851,15 @@ impl TaskPanel {
                             .text_color(muted)
                             .child(t("tasks.dates.repeat")),
                     )
-                    .child(Input::new(&editor.repeat).small())
+                    .child(
+                        div()
+                            .debug_selector(|| "task-repeat".to_owned())
+                            .child(Input::new(&editor.repeat).small()),
+                    )
                     .when(editor.invalid_rule, |field| {
                         field.child(
                             div()
+                                .debug_selector(|| "task-repeat-error".to_owned())
                                 .text_xs()
                                 .text_color(cx.theme().danger)
                                 .child(t("tasks.dates.repeat.invalid")),

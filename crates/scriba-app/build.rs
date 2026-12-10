@@ -53,8 +53,8 @@ END
         panic!("não foi possível escrever {}: {error}", out.display());
     }
     // Só para o executável: o ícone não vai para os testes.
-    if let Err(error) = embed_resource::compile_for(&out, ["scriba"], embed_resource::NONE)
-        .manifest_optional()
+    if let Err(error) =
+        embed_resource::compile_for(&out, ["scriba"], embed_resource::NONE).manifest_optional()
     {
         panic!("recursos do Windows: {error}");
     }

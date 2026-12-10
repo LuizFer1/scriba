@@ -5,7 +5,11 @@
 //! quando ela é criada, sem o shell precisar chamá-los.
 
 pub mod alarms;
+pub mod calendar;
+pub mod calendar_model;
 pub mod edit;
+pub mod event_dialog;
+pub mod graph_raster;
 pub mod host;
 pub mod report_view;
 mod system;
@@ -23,6 +27,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::*;
+use scriba_core::time::Stamp;
 use scriba_core::tasks::parse_note;
 use scriba_core::time::alarms::Snooze;
 use scriba_core::time::pomodoro::Status;
@@ -46,6 +51,7 @@ use vault_scan::VaultScan;
 pub const TASKS_VIEW: &str = "tasks";
 pub const REPORT_VIEW: &str = "report";
 pub const TIMERS_VIEW: &str = "pomodoro";
+pub const CALENDAR_VIEW: &str = "calendar";
 
 const TICK: Duration = Duration::from_secs(1);
 /// De quantos em quantos segundos a sessão em andamento dá sinal de vida.
@@ -407,8 +413,10 @@ pub fn ask_unfinished(cx: &mut App) {
     let Some(running) = tracker.read(cx).unfinished() else {
         return;
     };
-    let since = running.start.to_string();
-    let alive = running.last_alive.to_string();
+    // Hora local do registro, sem o fuso: é para uma pessoa ler.
+    let shown = |stamp: Stamp| stamp.datetime().strftime("%Y-%m-%d %H:%M").to_string();
+    let since = shown(running.start);
+    let alive = shown(running.last_alive);
     let body = tf(
         "time.unfinished.body",
         &[("start", &since), ("alive", &alive)],
@@ -525,6 +533,25 @@ fn register_commands(cx: &mut App) {
         title_key: "time.cmd.toggle",
         default_keys: &["ctrl-shift-s"],
         run: toggle_at_cursor,
+    });
+    registry.register(Command {
+        id: "calendar.open",
+        title_key: "calendar.cmd.open",
+        default_keys: &[],
+        run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
+    });
+    registry.register(Command {
+        id: "calendar.new",
+        title_key: "calendar.cmd.new",
+        default_keys: &[],
+        run: |_, window, cx| {
+            // O diálogo lê a janela, que agora está em atualização.
+            window.defer(cx, |window, cx| {
+                let day = scriba_core::time::events::When::Date(host::today(cx));
+                let event = scriba_core::time::events::Event::new(day);
+                event_dialog::open_event_dialog(event_dialog::Target::New(event), window, cx);
+            });
+        },
     });
     registry.register(Command {
         id: "report.open",
@@ -736,6 +763,19 @@ fn register_view_specs(cx: &mut App) {
     register_view(
         cx,
         ViewSpec {
+            id: CALENDAR_VIEW,
+            title_key: "calendar.title",
+            icon: IconName::CalendarDays,
+            placement: Placement::Main,
+            build: |context, window, cx| {
+                cx.new(|cx| calendar::CalendarView::new(context, window, cx))
+                    .into()
+            },
+        },
+    );
+    register_view(
+        cx,
+        ViewSpec {
             id: REPORT_VIEW,
             title_key: "report.title",
             icon: IconName::ChartColumn,
@@ -775,6 +815,7 @@ pub fn register(cx: &mut App) {
     cx.set_global(services.clone());
     register_view_specs(cx);
     task_panel::bind_keys(cx);
+    calendar::bind_keys(cx);
     for (id, render) in [
         (
             "tracking",

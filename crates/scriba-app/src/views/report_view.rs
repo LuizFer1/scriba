@@ -422,12 +422,16 @@ impl Render for ReportView {
                     )
                     .child(div().flex_1())
                     .child(
-                        Button::new("report-export")
-                            .xsmall()
-                            .outline()
-                            .icon(IconName::Download)
-                            .label(t("report.export"))
-                            .on_click(cx.listener(|this, _, window, cx| this.export(window, cx))),
+                        div().debug_selector(|| "report-export".to_owned()).child(
+                            Button::new("report-export")
+                                .xsmall()
+                                .outline()
+                                .icon(IconName::Download)
+                                .label(t("report.export"))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.export(window, cx)),
+                                ),
+                        ),
                     ),
             )
             .child(

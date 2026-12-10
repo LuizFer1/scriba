@@ -169,7 +169,12 @@ impl Setup {
         exe
     }
 
-    fn apply(&self, current: &str, exe: &Path, files: &dyn Files) -> Result<Option<Applied>, Error> {
+    fn apply(
+        &self,
+        current: &str,
+        exe: &Path,
+        files: &dyn Files,
+    ) -> Result<Option<Applied>, Error> {
         let key = secret().public();
         install::apply(
             &self.state(),

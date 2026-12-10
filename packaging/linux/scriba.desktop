@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Scriba
+GenericName=Markdown editor
+GenericName[pt_BR]=Editor de Markdown
+Comment=Notes, tasks and time tracking over a folder of Markdown files
+Comment[pt_BR]=Notas, tarefas e tempo sobre uma pasta de arquivos Markdown
+Exec=scriba %f
+Icon=scriba
+Terminal=false
+Categories=Office;TextEditor;
+MimeType=text/markdown;
+StartupWMClass=scriba

@@ -198,6 +198,44 @@ impl NoteView {
         cx.notify();
     }
 
+    /// Troca o texto como uma edição do usuário, que o Ctrl+Z desfaz num passo
+    /// só. Só as linhas que mudaram são substituídas e o cursor fica onde
+    /// estava. Emite [`NoteViewEvent::Changed`] como qualquer edição.
+    pub fn edit_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            let old = editor.text();
+            if old == text {
+                return;
+            }
+            let (range, new) = changed_lines(old, text);
+            let utf16 = |at: usize| old[..at].encode_utf16().count();
+            let utf16_range = utf16(range.start)..utf16(range.end);
+            let end = range.start + new.len();
+            let moved = |at: usize| {
+                if at <= range.start {
+                    at
+                } else if at >= range.end {
+                    at + end - range.end
+                } else {
+                    at.min(end)
+                }
+            };
+            let selection = editor.selection();
+            let selection = moved(selection.start)..moved(selection.end);
+            // No modo de leitura o editor não aceita entrada; o histórico não
+            // se perde ao trocar de modo.
+            let mode = editor.mode();
+            if mode == EditorMode::Reading {
+                editor.set_mode(EditorMode::Source, cx);
+            }
+            // É a única edição com histórico que o editor expõe.
+            editor.replace_text_in_range(Some(utf16_range), new, window, cx);
+            editor.select(selection, cx);
+            editor.set_mode(mode, cx);
+        });
+        cx.notify();
+    }
+
     pub fn mode(&self) -> NoteMode {
         self.mode
     }
@@ -291,5 +329,64 @@ mod tests {
         assert_eq!(position("", 0), (1, 1));
         assert_eq!(position("ação\r\ndois", 6), (1, 5));
         assert_eq!(position("ação\r\ndois", 10), (2, 3));
+    }
+}
+
+/// As linhas de `old` a trocar e o que entra no lugar para chegar em `new`.
+/// O trecho nunca é vazio (a não ser num texto vazio): assim a troca não se
+/// junta, no desfazer, ao que foi digitado antes.
+fn changed_lines<'a>(old: &str, new: &'a str) -> (std::ops::Range<usize>, &'a str) {
+    let before: Vec<&str> = old.split_inclusive('\n').collect();
+    let after: Vec<&str> = new.split_inclusive('\n').collect();
+    let shortest = before.len().min(after.len());
+    let mut head = before
+        .iter()
+        .zip(&after)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut tail = before
+        .iter()
+        .rev()
+        .zip(after.iter().rev())
+        .take(shortest - head)
+        .take_while(|(a, b)| a == b)
+        .count();
+    // Nada sobrou fora das linhas iguais: leva uma delas junto.
+    if head + tail == before.len() {
+        match head.checked_sub(1) {
+            Some(less) => head = less,
+            None => tail = tail.saturating_sub(1),
+        }
+    }
+    let size = |lines: &[&str]| lines.iter().map(|line| line.len()).sum::<usize>();
+    let start = size(&before[..head]);
+    let range = start..old.len() - size(&before[before.len() - tail..]);
+    let new_end = new.len() - size(&after[after.len() - tail..]);
+    (range, &new[start..new_end])
+}
+
+#[cfg(test)]
+mod changed_lines_tests {
+    use super::changed_lines;
+
+    #[test]
+    fn the_replacement_covers_whole_lines_and_is_never_empty() {
+        for (old, new) in [
+            ("a\nb\nc\n", "a\nB\nc\n"),
+            ("a\nb\n", "a\nnova\nb\n"),
+            ("b\n", "nova\nb\n"),
+            ("a\n", "a\nfim\n"),
+            ("a\nb\nc\n", "a\nc\n"),
+            ("a\r\n- [ ] café\r\n", "a\r\n- [x] café ✅\r\n"),
+            ("x\nx\n", "x\nx\nx\n"),
+            ("sem fim", "sem fim\n"),
+        ] {
+            let (range, text) = changed_lines(old, new);
+            assert!(!range.is_empty(), "{old:?} -> {new:?}");
+            let mut result = old.to_owned();
+            result.replace_range(range.clone(), text);
+            assert_eq!(result, new, "{old:?}");
+            assert!(range.start == 0 || old[..range.start].ends_with('\n'));
+        }
     }
 }

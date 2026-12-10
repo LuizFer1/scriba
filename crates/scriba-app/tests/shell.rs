@@ -1023,7 +1023,10 @@ fn images_and_embeds_created_later_appear(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "texto\n\n![[outra]]\n\n![[alta.svg]]\n\nfim\n")]);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
-    assert!(cx.debug_bounds("embed-1").is_none(), "a nota ainda não existe");
+    assert!(
+        cx.debug_bounds("embed-1").is_none(),
+        "a nota ainda não existe"
+    );
     let before = top_of(&shell, cx, "fim");
 
     std::fs::write(dir.path().join("outra.md"), "# Chegou\n").unwrap();
@@ -1065,7 +1068,10 @@ fn external_links_go_to_the_system_and_other_schemes_do_not(cx: &mut TestAppCont
     click_text(&shell, cx, "arquivo", Modifiers::none());
     assert_eq!(cx.opened_url(), None);
     click_text(&shell, cx, "site", Modifiers::none());
-    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/pagina"));
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.com/pagina")
+    );
     assert_eq!(tabs(&shell, cx), ["a.md"]);
 }
 

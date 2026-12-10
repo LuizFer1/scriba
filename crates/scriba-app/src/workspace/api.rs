@@ -34,9 +34,9 @@ impl Workspace {
     /// Reescreve uma nota que já existe: `change` recebe o texto atual (o de
     /// [`Workspace::read_note`]) e devolve o novo, igual para não mexer em nada.
     ///
-    /// Com a nota aberta, a aba mostra o novo texto (o histórico de desfazer
-    /// recomeça) e a nota é gravada; no salvamento manual, uma aba que já tinha
-    /// alterações continua por salvar. Os índices são atualizados.
+    /// Com a nota aberta, a mudança entra no editor como uma edição, que o
+    /// Ctrl+Z desfaz, e a nota é gravada; no salvamento manual, uma aba que já
+    /// tinha alterações continua por salvar. Os índices são atualizados.
     ///
     /// Uma nota aberta à espera de uma decisão (conflito, gravação que falhou)
     /// não é mexida: devolve [`FsError::Conflict`].
@@ -71,7 +71,7 @@ impl Workspace {
         if text == before {
             return Ok(());
         }
-        self.replace_text(id, text, cx);
+        self.edit_text(id, text, window, cx);
         let keep_unsaved = dirty && !app::settings(cx).autosave;
         if keep_unsaved || self.save_tab(id, window, cx) {
             Ok(())

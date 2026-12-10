@@ -78,14 +78,14 @@ fn vault_field(
     title_key: &str,
     help_key: &str,
     store: &Entity<VaultStore>,
-    get: fn(&VaultConfig) -> &String,
+    get: fn(&VaultConfig) -> &str,
     set: fn(&mut VaultConfig, String),
 ) -> SettingItem {
     let (read, write) = (store.clone(), store.clone());
     SettingItem::new(
         t(title_key),
         SettingField::input(
-            move |cx: &App| get(read.read(cx).config()).clone().into(),
+            move |cx: &App| get(read.read(cx).config()).to_owned().into(),
             move |value: SharedString, cx: &mut App| {
                 write.update(cx, |store, cx| {
                     store.update_config(|config| set(config, value.to_string()), cx);
@@ -364,8 +364,7 @@ impl Render for SettingsView {
                         |value, cx| app::update_settings(cx, |s| s.run_in_background = value),
                     ),
                 )
-                .description(t("settings.not_yet"))
-                .disabled(true),
+                .description(t("settings.run_in_background.help")),
             )
             .item(
                 SettingItem::new(
@@ -375,8 +374,7 @@ impl Render for SettingsView {
                         |value, cx| app::update_settings(cx, |s| s.start_with_system = value),
                     ),
                 )
-                .description(t("settings.not_yet"))
-                .disabled(true),
+                .description(t("settings.start_with_system.help")),
             );
 
         let updates = SettingGroup::new()
@@ -439,6 +437,13 @@ impl Render for SettingsView {
                 &self.store,
                 |config| &config.templates_folder,
                 |config, value| config.templates_folder = value,
+            ))
+            .item(vault_field(
+                "settings.events_folder",
+                "settings.events_folder.help",
+                &self.store,
+                |config| config.events_folder(),
+                VaultConfig::set_events_folder,
             ));
 
         let background = cx.theme().background;

@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Falha antes dos builds demorados: nunca se publica sem assinatura válida.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: A tag é a versão do projeto
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[workspace.dependencies\]/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::A tag $GITHUB_REF_NAME não é v$version (Cargo.toml)."
+            exit 1
+          fi
+
+      - name: Há chave de assinatura
+        env:
+          SCRIBA_SIGNING_KEY: ${{ secrets.SCRIBA_SIGNING_KEY }}
+        run: |
+          if [ -z "$SCRIBA_SIGNING_KEY" ]; then
+            echo "::error::Falta o secret SCRIBA_SIGNING_KEY. Veja packaging/KEYS.md. Nada será publicado."
+            exit 1
+          fi
+
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: A chave é par da pública embutida
+        env:
+          SCRIBA_SIGNING_KEY: ${{ secrets.SCRIBA_SIGNING_KEY }}
+        run: |
+          embedded=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' packaging/update-public-key.txt | tr -d '[:space:]')
+          if [ "$embedded" = "PLACEHOLDER" ]; then
+            echo "::error::packaging/update-public-key.txt ainda é PLACEHOLDER. Veja packaging/KEYS.md."
+            exit 1
+          fi
+          public=$(cargo run --quiet --locked -p scriba-core --example scriba-sign -- public)
+          if [ "$public" != "$embedded" ]; then
+            echo "::error::SCRIBA_SIGNING_KEY não é par de packaging/update-public-key.txt."
+            exit 1
+          fi
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        # O Linux é compilado no Ubuntu mais antigo disponível, para exigir uma
+        # glibc mais velha (D39).
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependências do Linux
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/ci-deps.sh
+
+      - name: Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+
+      - name: Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Empacotar (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/package.ps1 -RequireInstaller
+
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: |
+            target/dist/*.zip
+            target/dist/*.tar.gz
+            target/dist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: packages-*
+          merge-multiple: true
+
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: Assinar
+        env:
+          SCRIBA_SIGNING_KEY: ${{ secrets.SCRIBA_SIGNING_KEY }}
+        run: sh packaging/sign.sh dist/*.zip dist/*.tar.gz dist/*-setup.exe
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $flags

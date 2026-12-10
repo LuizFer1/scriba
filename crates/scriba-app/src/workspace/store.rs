@@ -24,6 +24,11 @@ const SESSION: &str = "session.json";
 /// Espera antes de gravar, para juntar mudanças seguidas.
 const DELAY: Duration = Duration::from_millis(400);
 
+/// Pasta das notas de evento criadas pelos alarmes. Fica entre as chaves livres
+/// de [`VaultConfig`], de onde as vistas a leem.
+const EVENTS_FOLDER: &str = "events_folder";
+const DEFAULT_EVENTS_FOLDER: &str = "Eventos";
+
 /// Configurações que dependem do vault.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -37,6 +42,21 @@ pub struct VaultConfig {
     pub templates_folder: String,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
+}
+
+impl VaultConfig {
+    /// Vazio é a raiz.
+    pub fn events_folder(&self) -> &str {
+        self.unknown
+            .get(EVENTS_FOLDER)
+            .and_then(Value::as_str)
+            .unwrap_or(DEFAULT_EVENTS_FOLDER)
+    }
+
+    pub fn set_events_folder(&mut self, folder: String) {
+        self.unknown
+            .insert(EVENTS_FOLDER.to_owned(), Value::String(folder));
+    }
 }
 
 impl Default for VaultConfig {
