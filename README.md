@@ -40,7 +40,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 

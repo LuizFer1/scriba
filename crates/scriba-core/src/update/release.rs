@@ -1,14 +1,16 @@
-//! Os releases do GitHub e o nome dos arquivos de cada plataforma.
+//! Os releases do GitHub: os endereços e o nome dos arquivos de cada
+//! plataforma.
+//!
+//! A API (`api.github.com`) não é usada: sem autenticação ela aceita 60 pedidos
+//! por hora por IP, divididos com tudo na mesma rede. A versão mais nova sai do
+//! redirecionamento de `<releases>/latest` para `<releases>/tag/v<versão>`.
 
 use semver::Version;
-use serde::Deserialize;
 
 use super::Error;
 
-pub const REPOSITORY: &str = "LuizFer1/scriba";
-
-/// A lista de releases, do mais recente para o mais antigo.
-pub const API_URL: &str = "https://api.github.com/repos/LuizFer1/scriba/releases?per_page=30";
+/// A página de releases do projeto.
+pub const RELEASES_URL: &str = "https://github.com/LuizFer1/scriba/releases";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
@@ -56,53 +58,27 @@ impl Platform {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Asset {
-    pub name: String,
-    #[serde(rename = "browser_download_url")]
-    pub url: String,
-    pub size: u64,
+/// O endereço do arquivo `name` do release de `version`.
+pub fn asset_url(releases_url: &str, version: &Version, name: &str) -> String {
+    format!("{releases_url}/download/v{version}/{name}")
 }
 
-/// Um release que serve para a plataforma.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Release {
-    pub version: Version,
-    pub package: Asset,
-    pub signature: Asset,
-}
-
-#[derive(Deserialize)]
-struct ApiRelease {
-    tag_name: String,
-    #[serde(default)]
-    draft: bool,
-    #[serde(default)]
-    prerelease: bool,
-    #[serde(default)]
-    assets: Vec<Asset>,
-}
-
-/// A maior versão estável publicada que tem pacote e assinatura para
-/// `platform`. Rascunhos, pré-lançamentos e releases sem os dois arquivos são
-/// ignorados.
-pub fn latest(json: &[u8], platform: Platform) -> Result<Option<Release>, Error> {
-    let releases: Vec<ApiRelease> =
-        serde_json::from_slice(json).map_err(|error| Error::Response(error.to_string()))?;
-    Ok(releases
-        .into_iter()
-        .filter(|release| !release.draft && !release.prerelease)
-        .filter_map(|release| {
-            let tag = release.tag_name.strip_prefix('v')?;
-            let version = Version::parse(tag).ok().filter(|v| v.pre.is_empty())?;
-            let name = platform.asset(&version);
-            let signature = format!("{name}.sig");
-            let find = |wanted: &str| release.assets.iter().find(|a| a.name == wanted).cloned();
-            Some(Release {
-                package: find(&name)?,
-                signature: find(&signature)?,
-                version,
-            })
-        })
-        .max_by(|a, b| a.version.cmp(&b.version)))
+/// A versão para onde `<releases>/latest` redirecionou. `None`: o projeto não
+/// tem release estável (o destino é a própria página de releases). Qualquer
+/// destino que não seja exatamente uma tag `v<versão estável>` deste projeto é
+/// recusado.
+///
+/// O GitHub não dá o rótulo "latest" a rascunhos nem a pré-lançamentos; a versão
+/// com sufixo é recusada aqui de qualquer forma.
+pub fn tagged_version(location: &str, releases_url: &str) -> Result<Option<Version>, Error> {
+    if location == releases_url {
+        return Ok(None);
+    }
+    location
+        .strip_prefix(releases_url)
+        .and_then(|rest| rest.strip_prefix("/tag/v"))
+        .and_then(|tag| Version::parse(tag).ok())
+        .filter(|version| version.pre.is_empty() && version.build.is_empty())
+        .map(Some)
+        .ok_or_else(|| Error::Response(format!("destino recusado: {location}")))
 }

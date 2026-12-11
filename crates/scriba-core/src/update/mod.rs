@@ -2,9 +2,10 @@
 //!
 //! O caminho de uma atualização:
 //!
-//! 1. [`stage::Updater::check`] lê os releases do GitHub, escolhe o mais novo
-//!    para a plataforma, baixa o pacote e a assinatura, confere os dois e deixa o
-//!    pacote em `<estado>/staged/`.
+//! 1. [`stage::Updater::check`] descobre a versão mais nova pelo
+//!    redirecionamento de `releases/latest` (sem a API, que tem um limite por
+//!    IP), baixa o pacote e a assinatura, confere os dois e deixa o pacote em
+//!    `<estado>/staged/`.
 //! 2. Na abertura seguinte, [`install::apply`] confere tudo outra vez e troca o
 //!    executável, guardando o anterior ao lado.
 //! 3. [`install::finish`] abre o executável novo e espera ele avisar que subiu;
@@ -25,6 +26,7 @@
 //! bem assinado, não passa por uma versão nova.
 
 pub mod install;
+pub mod net;
 pub mod package;
 pub mod release;
 pub mod sign;
@@ -35,11 +37,13 @@ mod tests;
 
 use std::fmt;
 use std::io;
+use std::time::SystemTime;
 
-pub use release::{Platform, Release};
+pub use net::{Fetch, Response};
+pub use release::{Platform, RELEASES_URL};
 pub use semver::Version;
 pub use sign::PublicKey;
-pub use stage::{Checked, Fetch, Updater};
+pub use stage::{Checked, Updater};
 
 /// Por que uma atualização foi recusada ou não aconteceu.
 #[derive(Debug)]
@@ -48,8 +52,11 @@ pub enum Error {
     Network(io::Error),
     /// O servidor respondeu algo que não é o esperado.
     Response(String),
-    /// O pacote baixado veio com tamanho diferente do anunciado.
-    Incomplete,
+    /// O servidor não tem o arquivo.
+    NotFound,
+    /// O servidor limitou as consultas (`limited`) ou está com problema: não
+    /// perguntar de novo antes de `until`.
+    Busy { until: SystemTime, limited: bool },
     /// Não há assinatura, ela não confere ou é de outra chave ou outro arquivo.
     Signature,
     /// O pacote está bem assinado, mas o conteúdo não é o que o nome diz.
@@ -65,7 +72,9 @@ impl fmt::Display for Error {
         match self {
             Self::Network(error) => write!(f, "rede: {error}"),
             Self::Response(what) => write!(f, "resposta inesperada: {what}"),
-            Self::Incomplete => f.write_str("download incompleto"),
+            Self::NotFound => f.write_str("arquivo não publicado"),
+            Self::Busy { limited: true, .. } => f.write_str("o GitHub limitou as consultas"),
+            Self::Busy { limited: false, .. } => f.write_str("o GitHub está indisponível"),
             Self::Signature => f.write_str("assinatura ausente ou inválida"),
             Self::Package(what) => write!(f, "pacote inválido: {what}"),
             Self::Key => f.write_str("chave pública inválida"),

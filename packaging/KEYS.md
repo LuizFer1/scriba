@@ -47,3 +47,19 @@ A tag precisa ser `v` seguido exatamente dessa versão.
 ```sh
 SCRIBA_SIGNING_KEY="$(cat caminho/da/chave)" sh packaging/sign.sh target/dist/*.zip target/dist/*.tar.gz
 ```
+
+## Onde o aplicativo procura
+
+A versão mais nova sai do redirecionamento de `https://github.com/LuizFer1/scriba/releases/latest`, e o pacote e a assinatura vêm de `releases/download/v<versão>/`. A API do GitHub não é usada: sem autenticação ela aceita 60 pedidos por hora por IP. Os nomes dos arquivos são os que `packaging/` gera; mudá-los quebra a atualização das versões já instaladas.
+
+## Execuções de desenvolvimento
+
+Não consultam, baixam nem aplicam nada:
+
+- compilações de depuração;
+- qualquer execução com `SCRIBA_CONFIG_DIR` (configurações isoladas);
+- qualquer execução com `SCRIBA_DISABLE_UPDATES=1`.
+
+Ao abrir à mão uma compilação de release para testar, medir ou tirar capturas, defina `SCRIBA_DISABLE_UPDATES=1`.
+
+`SCRIBA_UPDATE_URL` troca a página de releases por um servidor local (`http://127.0.0.1:<porta>/releases`), e vale também em depuração. Ele responde `<url>/latest` com um 302 para `<url>/tag/v<versão>` e serve os arquivos em `<url>/download/v<versão>/`. A assinatura continua sendo exigida.

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
@@ -13,7 +14,7 @@ use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::update::{self, CHECK_EVERY, Source, Status};
 use scriba_app::workspace::Workspace;
-use scriba_core::update::{Checked, Version};
+use scriba_core::update::{Checked, Error, Version};
 use scriba_core::vault::VaultPath;
 
 fn settle(cx: &mut VisualTestContext) {
@@ -35,14 +36,29 @@ fn open<'a>(
     Arc<AtomicUsize>,
     &'a mut VisualTestContext,
 ) {
+    open_with(cx, settings, folder, state, |_| {
+        Ok(Checked::Ready(Version::new(9, 0, 0)))
+    })
+}
+
+/// A janela sobre `folder`; `answer` recebe o número da verificação, a partir de
+/// zero.
+fn open_with<'a>(
+    cx: &'a mut TestAppContext,
+    settings: Settings,
+    folder: &Path,
+    state: &Path,
+    answer: impl Fn(usize) -> Result<Checked, Error> + Send + Sync + 'static,
+) -> (
+    Entity<Workspace>,
+    Arc<AtomicUsize>,
+    &'a mut VisualTestContext,
+) {
     cx.executor().allow_parking();
     let checks = Arc::new(AtomicUsize::new(0));
     let count = checks.clone();
     let source = Source {
-        check: Arc::new(move || {
-            count.fetch_add(1, Ordering::SeqCst);
-            Ok(Checked::Ready(Version::new(9, 0, 0)))
-        }),
+        check: Arc::new(move || answer(count.fetch_add(1, Ordering::SeqCst))),
         state_dir: state.to_owned(),
     };
     cx.update(|cx| {
@@ -154,4 +170,127 @@ fn restarting_to_update_asks_about_unsaved_text_first(cx: &mut TestAppContext) {
         std::fs::read_to_string(vault.path().join("a.md")).unwrap(),
         "um\n"
     );
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+
+#[gpui_kit::test]
+fn a_rate_limit_is_announced_calmly_and_tried_again_when_it_ends(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let until = SystemTime::now() + 20 * MINUTE;
+    let (shell, checks, cx) = open_with(
+        cx,
+        Settings::default(),
+        vault.path(),
+        state.path(),
+        move |nth| match nth {
+            0 => Err(Error::Busy {
+                until,
+                limited: true,
+            }),
+            _ => Ok(Checked::UpToDate),
+        },
+    );
+
+    let status = cx.update(|_, cx| update::status(cx));
+    assert_eq!(
+        status,
+        Status::Waiting {
+            until,
+            limited: true,
+            retries: true,
+        }
+    );
+    let message = update::describe(&status);
+    assert!(message.contains(&update::clock(until)), "{message}");
+    assert!(!message.contains("{time}"));
+    // Nada de botão de reiniciar nem de aviso de falha na barra.
+    assert!(cx.debug_bounds("status-update").is_none());
+
+    cx.executor().advance_clock(19 * MINUTE);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 1);
+    cx.executor().advance_clock(2 * MINUTE);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
+    assert_eq!(cx.update(|_, cx| update::status(cx)), Status::UpToDate);
+
+    // Depois, o intervalo normal volta.
+    cx.executor().advance_clock(CHECK_EVERY - 5 * MINUTE);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
+    cx.executor().advance_clock(10 * MINUTE);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 3);
+    drop(shell);
+}
+
+#[gpui_kit::test]
+fn check_now_during_a_wait_answers_with_the_same_message(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let until = SystemTime::now() + 20 * MINUTE;
+    let settings = Settings {
+        auto_update: false,
+        ..Settings::default()
+    };
+    let (shell, checks, cx) = open_with(cx, settings, vault.path(), state.path(), move |_| {
+        Err(Error::Busy {
+            until,
+            limited: false,
+        })
+    });
+    for _ in 0..2 {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.check_for_updates(window, cx));
+        });
+        settle(cx);
+    }
+    // Quem segura a rede é a verificação (testada no core); aqui, a resposta é a
+    // mesma e, com as automáticas desligadas, nada fica marcado.
+    assert_eq!(
+        cx.update(|_, cx| update::status(cx)),
+        Status::Waiting {
+            until,
+            limited: false,
+            retries: false,
+        }
+    );
+    cx.executor().advance_clock(CHECK_EVERY * 2);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
+}
+
+#[gpui_kit::test]
+fn a_failed_check_does_not_hide_the_version_already_downloaded(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let until = SystemTime::now() + 20 * MINUTE;
+    let (_, checks, cx) = open_with(
+        cx,
+        Settings::default(),
+        vault.path(),
+        state.path(),
+        move |nth| match nth {
+            0 => Ok(Checked::Ready(Version::new(9, 0, 0))),
+            1 => Err(Error::Busy {
+                until,
+                limited: true,
+            }),
+            _ => Ok(Checked::Ready(Version::new(9, 0, 0))),
+        },
+    );
+    cx.executor().advance_clock(CHECK_EVERY);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        cx.update(|_, cx| update::status(cx)),
+        Status::Ready(Version::new(9, 0, 0))
+    );
+    assert!(cx.debug_bounds("status-update").is_some());
+    // E a nova tentativa continua marcada pelo prazo do servidor.
+    cx.executor().advance_clock(21 * MINUTE);
+    settle(cx);
+    assert_eq!(checks.load(Ordering::SeqCst), 3);
 }

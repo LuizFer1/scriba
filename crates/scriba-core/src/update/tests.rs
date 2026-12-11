@@ -5,14 +5,16 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use semver::Version;
 use tempfile::TempDir;
 
 use super::install::{self, Applied, Child, Disk, Files, Verdict};
-use super::release::{self, API_URL};
+use super::net::{Fetch, Response};
+use super::release::{self, RELEASES_URL};
 use super::sign::SecretKey;
-use super::stage::{Checked, Fetch, State, Updater};
+use super::stage::{Checked, State, Updater};
 use super::{Error, Platform, PublicKey, allowed_url};
 
 const PLATFORMS: [Platform; 2] = [Platform::WindowsX64, Platform::LinuxX64];
@@ -60,34 +62,48 @@ fn package(platform: Platform, name_version: &str, inner_version: &str, binary: 
     }
 }
 
-/// Um servidor de releases de mentira.
+/// A hora dos testes.
+fn noon() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+}
+
+fn latest_url() -> String {
+    format!("{RELEASES_URL}/latest")
+}
+
+fn download_url(tag: &str, name: &str) -> String {
+    format!("{RELEASES_URL}/download/{tag}/{name}")
+}
+
+/// Um servidor de releases de mentira, com os endereços do GitHub.
 #[derive(Default)]
 struct Server {
     pages: RefCell<HashMap<String, Vec<u8>>>,
     /// Endereços que caem no meio, depois de entregar a metade.
     broken: RefCell<Vec<String>>,
-    releases: RefCell<Vec<serde_json::Value>>,
+    /// Endereços que respondem outra coisa que não o conteúdo.
+    answers: RefCell<HashMap<String, Response>>,
+    /// Para onde `latest` redireciona.
+    latest: RefCell<Option<String>>,
     asked: RefCell<Vec<String>>,
 }
 
 impl Server {
-    fn asset(&self, name: &str, content: Vec<u8>) -> serde_json::Value {
-        let url = format!("https://example.invalid/{name}");
-        let size = content.len();
-        self.pages.borrow_mut().insert(url.clone(), content);
-        serde_json::json!({"name": name, "browser_download_url": url, "size": size})
+    fn point_latest(&self, location: &str) {
+        *self.latest.borrow_mut() = Some(location.to_owned());
     }
 
+    /// Publica `tag`. Como o GitHub, não dá o "latest" a rascunho nem a
+    /// pré-lançamento.
     fn publish(&self, tag: &str, draft: bool, prerelease: bool, files: Vec<(String, Vec<u8>)>) {
-        let assets: Vec<_> = files
-            .into_iter()
-            .map(|(name, content)| self.asset(&name, content))
-            .collect();
-        self.releases.borrow_mut().push(serde_json::json!({
-            "tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": assets,
-        }));
-        let list = serde_json::to_vec(&*self.releases.borrow()).unwrap();
-        self.pages.borrow_mut().insert(API_URL.to_owned(), list);
+        for (name, content) in files {
+            self.pages
+                .borrow_mut()
+                .insert(download_url(tag, &name), content);
+        }
+        if !draft && !prerelease {
+            self.point_latest(&format!("{RELEASES_URL}/tag/{tag}"));
+        }
     }
 
     /// Publica `v<version>` com pacote assinado por `key`, para as duas
@@ -105,21 +121,64 @@ impl Server {
         self.publish(&format!("v{text}"), false, false, files);
     }
 
-    fn page(&self, name: &str) -> Vec<u8> {
-        self.pages.borrow()[&format!("https://example.invalid/{name}")].clone()
+    fn answer(&self, url: &str, status: u16, headers: &[(&str, &str)]) {
+        let header = |wanted: &str| {
+            let found = headers.iter().find(|(name, _)| *name == wanted);
+            found.map(|(_, value)| (*value).to_owned())
+        };
+        let response = Response {
+            status,
+            location: header("location"),
+            retry_after: header("retry-after"),
+            limit_remaining: header("x-ratelimit-remaining"),
+            limit_reset: header("x-ratelimit-reset"),
+        };
+        self.answers.borrow_mut().insert(url.to_owned(), response);
     }
 
-    fn set_page(&self, name: &str, content: Vec<u8>) {
-        let url = format!("https://example.invalid/{name}");
+    fn page(&self, tag: &str, name: &str) -> Vec<u8> {
+        self.pages.borrow()[&download_url(tag, name)].clone()
+    }
+
+    fn set_page(&self, tag: &str, name: &str, content: Vec<u8>) {
+        let url = download_url(tag, name);
         self.pages.borrow_mut().insert(url, content);
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.borrow().len()
     }
 }
 
 impl Fetch for &Server {
-    fn get(&self, url: &str, limit: u64, out: &mut dyn Write) -> io::Result<()> {
+    fn ask(&self, url: &str) -> io::Result<Response> {
         self.asked.borrow_mut().push(url.to_owned());
+        if let Some(answer) = self.answers.borrow().get(url) {
+            return Ok(answer.clone());
+        }
+        assert_eq!(url, latest_url(), "só `latest` é pedido sem seguir");
+        // Sem release estável, o GitHub volta para a própria página.
+        let location = self.latest.borrow().clone();
+        Ok(Response {
+            status: 302,
+            location: Some(location.unwrap_or_else(|| RELEASES_URL.to_owned())),
+            ..Response::default()
+        })
+    }
+
+    fn get(&self, url: &str, limit: u64, out: &mut dyn Write) -> io::Result<Response> {
+        self.asked.borrow_mut().push(url.to_owned());
+        if let Some(answer) = self.answers.borrow().get(url) {
+            return Ok(answer.clone());
+        }
+        let status = |status| Response {
+            status,
+            ..Response::default()
+        };
         let pages = self.pages.borrow();
-        let content = pages.get(url).ok_or(io::ErrorKind::NotFound)?;
+        let Some(content) = pages.get(url) else {
+            return Ok(status(404));
+        };
         if content.len() as u64 > limit {
             return Err(io::Error::other("passou do limite"));
         }
@@ -127,7 +186,8 @@ impl Fetch for &Server {
             out.write_all(&content[..content.len() / 2])?;
             return Err(io::ErrorKind::ConnectionReset.into());
         }
-        out.write_all(content)
+        out.write_all(content)?;
+        Ok(status(200))
     }
 }
 
@@ -151,15 +211,30 @@ impl Setup {
     }
 
     fn check(&self, current: &str) -> Result<Checked, Error> {
+        self.check_at(current, noon())
+    }
+
+    fn check_at(&self, current: &str, now: SystemTime) -> Result<Checked, Error> {
         Updater {
             dir: self.state(),
             current: version(current),
             platform: self.platform,
             key: secret().public(),
-            api_url: API_URL.to_owned(),
+            releases_url: RELEASES_URL.to_owned(),
             fetch: &self.server,
+            now,
         }
         .check()
+    }
+
+    /// Verifica em `now` e dá a espera pedida, em segundos a partir de `now`.
+    fn wait_at(&self, now: SystemTime) -> (u64, bool) {
+        match self.check_at("0.1.0", now) {
+            Err(Error::Busy { until, limited }) => {
+                (until.duration_since(now).unwrap().as_secs(), limited)
+            }
+            other => panic!("esperava uma espera, veio {other:?}"),
+        }
     }
 
     /// O executável instalado, com o conteúdo `old`.
@@ -198,29 +273,38 @@ fn read(path: &Path) -> String {
 }
 
 #[test]
-fn the_newest_stable_release_with_both_files_is_chosen() {
-    let server = Server::default();
-    let key = secret();
-    for platform in PLATFORMS {
-        assert_eq!(release::latest(b"[]", platform).unwrap(), None);
+fn the_latest_redirect_names_the_version() {
+    let tagged = |location: &str| release::tagged_version(location, RELEASES_URL);
+    let found = |text: &str| tagged(&format!("{RELEASES_URL}/tag/{text}"));
+    assert_eq!(found("v0.10.0").unwrap(), Some(version("0.10.0")));
+    // Sem release estável, o destino é a própria página.
+    assert_eq!(tagged(RELEASES_URL).unwrap(), None);
+    for tag in [
+        "v4.0.0-rc.1",
+        "v4.0.0+x",
+        "0.2.0",
+        "v0.2",
+        "v0.2.0/",
+        "v0.2.0?x=1",
+        "v0.2.0/../v9.0.0",
+        "nightly",
+    ] {
+        assert!(matches!(found(tag), Err(Error::Response(_))), "{tag}");
     }
-    server.release("0.9.0", &key, b"x");
-    server.release("0.10.0", &key, b"x");
-    let name = |v: &str| Platform::WindowsX64.asset(&version(v));
-    let files = |v: &str| vec![(name(v), vec![1]), (format!("{}.sig", name(v)), vec![2])];
-    server.publish("v2.0.0", true, false, files("2.0.0"));
-    server.publish("v3.0.0", false, true, files("3.0.0"));
-    server.publish("v4.0.0-rc.1", false, false, files("4.0.0-rc.1"));
-    // Sem assinatura publicada, o release não serve.
-    server.publish("v5.0.0", false, false, vec![(name("5.0.0"), vec![1])]);
-    server.publish("sem-versao", false, false, Vec::new());
-    let list = server.pages.borrow()[API_URL].clone();
-    for platform in PLATFORMS {
-        let found = release::latest(&list, platform).unwrap().unwrap();
-        assert_eq!(found.version, version("0.10.0"));
-        assert_eq!(found.package.name, platform.asset(&found.version));
-        assert_eq!(found.signature.name, format!("{}.sig", found.package.name));
+    for location in [
+        "https://github.com/outro/scriba/releases/tag/v9.0.0",
+        "https://github.com/LuizFer1/scriba-falso/releases/tag/v9.0.0",
+        "https://example.com/LuizFer1/scriba/releases/tag/v9.0.0",
+        "http://github.com/LuizFer1/scriba/releases/tag/v9.0.0",
+        "/LuizFer1/scriba/releases/tag/v9.0.0",
+        "",
+    ] {
+        assert!(tagged(location).is_err(), "{location}");
     }
+    assert_eq!(
+        release::asset_url(RELEASES_URL, &version("1.2.3"), "a.zip"),
+        "https://github.com/LuizFer1/scriba/releases/download/v1.2.3/a.zip"
+    );
     assert_eq!(
         Platform::WindowsX64.asset(&version("1.2.3")),
         "scriba-1.2.3-windows-x64.zip"
@@ -229,10 +313,166 @@ fn the_newest_stable_release_with_both_files_is_chosen() {
         Platform::LinuxX64.asset(&version("1.2.3")),
         "scriba-1.2.3-linux-x64.tar.gz"
     );
-    assert!(matches!(
-        release::latest(b"{\"message\":\"rate limit\"}", Platform::LinuxX64),
-        Err(Error::Response(_))
-    ));
+}
+
+#[test]
+fn drafts_prereleases_and_releases_without_the_files_are_not_taken() {
+    for platform in PLATFORMS {
+        let setup = Setup::new(platform);
+        // Nenhum release.
+        assert_eq!(setup.check("0.1.0").unwrap(), Checked::UpToDate);
+        setup.server.release("0.2.0", &secret(), b"new");
+        let files = || vec![(platform.asset(&version("3.0.0")), vec![1])];
+        setup.server.publish("v3.0.0", true, false, files());
+        setup.server.publish("v4.0.0-rc.1", false, true, files());
+        assert_eq!(
+            setup.check("0.1.0").unwrap(),
+            Checked::Ready(version("0.2.0"))
+        );
+        // O último não tem o que serve para esta plataforma.
+        setup.server.publish("v5.0.0", false, false, Vec::new());
+        assert_eq!(setup.check("0.2.0").unwrap(), Checked::UpToDate);
+        // Mesmo que `latest` apontasse para um pré-lançamento.
+        setup
+            .server
+            .point_latest(&format!("{RELEASES_URL}/tag/v6.0.0-rc.1"));
+        assert!(matches!(setup.check("0.1.0"), Err(Error::Response(_))));
+    }
+}
+
+#[test]
+fn nothing_new_costs_one_request() {
+    let setup = Setup::new(Platform::WindowsX64);
+    setup.server.release("0.2.0", &secret(), b"new");
+    assert_eq!(setup.check("0.2.0").unwrap(), Checked::UpToDate);
+    assert_eq!(*setup.server.asked.borrow(), [latest_url()]);
+}
+
+/// Status, cabeçalhos, segundos de espera e se é limite de consultas.
+type Refusal<'a> = (u16, &'a [(&'a str, &'a str)], u64, bool);
+
+#[test]
+fn a_rate_limit_or_a_server_error_waits_as_asked() {
+    let reset = (1_800_000_000 + 1200).to_string();
+    let cases: [Refusal; 8] = [
+        (429, &[("retry-after", "300")], 300, true),
+        (
+            403,
+            &[
+                ("x-ratelimit-remaining", "0"),
+                ("x-ratelimit-reset", &reset),
+            ],
+            1200,
+            true,
+        ),
+        // Com pedidos sobrando, o `reset` não diz nada: espera padrão.
+        (
+            403,
+            &[
+                ("x-ratelimit-remaining", "5"),
+                ("x-ratelimit-reset", &reset),
+            ],
+            900,
+            true,
+        ),
+        (429, &[], 900, true),
+        (500, &[("x-ratelimit-reset", &reset)], 900, false),
+        (503, &[("retry-after", "120")], 120, false),
+        // Nem cedo demais, nem além do intervalo normal.
+        (429, &[("retry-after", "0")], 60, true),
+        (503, &[("retry-after", "999999")], 6 * 3600, false),
+    ];
+    for (status, headers, seconds, limited) in cases {
+        let setup = Setup::new(Platform::WindowsX64);
+        setup.server.release("0.2.0", &secret(), b"new");
+        setup.server.answer(&latest_url(), status, headers);
+        assert_eq!(
+            setup.wait_at(noon()),
+            (seconds, limited),
+            "{status} {headers:?}"
+        );
+        assert!(setup.nothing_staged());
+    }
+}
+
+#[test]
+fn while_waiting_nothing_is_asked_even_after_reopening() {
+    let setup = Setup::new(Platform::WindowsX64);
+    setup.server.release("0.2.0", &secret(), b"new");
+    setup
+        .server
+        .answer(&latest_url(), 429, &[("retry-after", "600")]);
+    assert_eq!(setup.wait_at(noon()), (600, true));
+    // O prazo está no disco: outra verificação, outra execução.
+    assert_eq!(setup.wait_at(noon() + Duration::from_secs(599)), (1, true));
+    assert_eq!(setup.server.asked(), 1);
+
+    setup.server.answers.borrow_mut().clear();
+    assert_eq!(
+        setup
+            .check_at("0.1.0", noon() + Duration::from_secs(600))
+            .unwrap(),
+        Checked::Ready(version("0.2.0"))
+    );
+    assert_eq!(State::load(&setup.state()).retry, None);
+}
+
+#[test]
+fn each_refusal_in_a_row_waits_longer_up_to_the_normal_interval() {
+    let setup = Setup::new(Platform::WindowsX64);
+    setup.server.answer(&latest_url(), 503, &[]);
+    let mut now = noon();
+    for minutes in [15, 30, 60, 120, 240, 360, 360] {
+        assert_eq!(setup.wait_at(now), (minutes * 60, false));
+        now += Duration::from_secs(minutes * 60);
+    }
+    // Um relógio que voltou não deixa a espera presa.
+    setup.server.answers.borrow_mut().clear();
+    assert_eq!(
+        setup
+            .check_at("0.1.0", noon() - Duration::from_secs(86_400))
+            .unwrap(),
+        Checked::UpToDate
+    );
+}
+
+#[test]
+fn a_limit_while_downloading_waits_too() {
+    for suffix in ["", ".sig"] {
+        let setup = Setup::new(Platform::LinuxX64);
+        setup.server.release("0.2.0", &secret(), b"new");
+        let name = setup.platform.asset(&version("0.2.0")) + suffix;
+        setup.server.answer(
+            &download_url("v0.2.0", &name),
+            503,
+            &[("retry-after", "90")],
+        );
+        assert_eq!(setup.wait_at(noon()), (90, false));
+        assert!(setup.nothing_staged());
+        assert!(!setup.state().join("download").exists());
+    }
+}
+
+#[test]
+fn an_unexpected_answer_is_an_error_and_not_a_wait() {
+    for (status, headers) in [
+        (200, &[][..]),
+        (404, &[]),
+        (302, &[]),
+        (
+            302,
+            &[("location", "https://example.com/releases/tag/v9.0.0")],
+        ),
+    ] {
+        let setup = Setup::new(Platform::WindowsX64);
+        setup.server.answer(&latest_url(), status, headers);
+        assert!(
+            matches!(setup.check("0.1.0"), Err(Error::Response(_))),
+            "{status} {headers:?}"
+        );
+        assert_eq!(State::load(&setup.state()).retry, None);
+        assert_eq!(setup.server.asked(), 1);
+    }
 }
 
 #[test]
@@ -278,12 +518,12 @@ fn a_newer_signed_release_is_staged_and_applied_on_each_platform() {
             Checked::Ready(version("0.2.0"))
         );
         // Verificar de novo não baixa outra vez.
-        let asked = setup.server.asked.borrow().len();
+        let asked = setup.server.asked();
         assert_eq!(
             setup.check("0.1.0").unwrap(),
             Checked::Ready(version("0.2.0"))
         );
-        assert_eq!(setup.server.asked.borrow().len(), asked + 1);
+        assert_eq!(setup.server.asked(), asked + 1);
 
         let exe = setup.installed();
         let applied = setup.apply("0.1.0", &exe, &Disk).unwrap().unwrap();
@@ -301,7 +541,14 @@ fn equal_and_older_versions_are_not_downloaded() {
         assert_eq!(setup.check(current).unwrap(), Checked::UpToDate);
     }
     assert!(setup.nothing_staged());
-    assert!(setup.server.asked.borrow().iter().all(|url| url == API_URL));
+    assert!(
+        setup
+            .server
+            .asked
+            .borrow()
+            .iter()
+            .all(|url| *url == latest_url())
+    );
 }
 
 #[test]
@@ -311,10 +558,10 @@ fn a_tampered_package_a_wrong_key_and_a_missing_signature_are_refused() {
 
         let setup = Setup::new(platform);
         setup.server.release("0.2.0", &secret(), b"new");
-        let mut tampered = setup.server.page(&name);
+        let mut tampered = setup.server.page("v0.2.0", &name);
         let middle = tampered.len() / 2;
         tampered[middle] ^= 1;
-        setup.server.set_page(&name, tampered);
+        setup.server.set_page("v0.2.0", &name, tampered);
         assert!(matches!(setup.check("0.1.0"), Err(Error::Signature)));
         assert!(setup.nothing_staged());
 
@@ -329,7 +576,7 @@ fn a_tampered_package_a_wrong_key_and_a_missing_signature_are_refused() {
             setup.server.release("0.2.0", &secret(), b"new");
             setup
                 .server
-                .set_page(&format!("{name}.sig"), garbage.to_vec());
+                .set_page("v0.2.0", &format!("{name}.sig"), garbage.to_vec());
             assert!(matches!(setup.check("0.1.0"), Err(Error::Signature)));
             assert!(setup.nothing_staged());
         }
@@ -384,7 +631,7 @@ fn an_interrupted_download_leaves_nothing_and_the_next_check_retries() {
     let setup = Setup::new(Platform::LinuxX64);
     setup.server.release("0.2.0", &secret(), &[5; 4096]);
     let name = setup.platform.asset(&version("0.2.0"));
-    let url = format!("https://example.invalid/{name}");
+    let url = download_url("v0.2.0", &name);
     setup.server.broken.borrow_mut().push(url);
     assert!(matches!(setup.check("0.1.0"), Err(Error::Network(_))));
     assert!(setup.nothing_staged());
@@ -398,14 +645,14 @@ fn an_interrupted_download_leaves_nothing_and_the_next_check_retries() {
 }
 
 #[test]
-fn a_shorter_file_than_announced_is_incomplete() {
+fn a_file_cut_short_is_refused_by_the_signature() {
     let setup = Setup::new(Platform::WindowsX64);
     setup.server.release("0.2.0", &secret(), b"new");
     let name = setup.platform.asset(&version("0.2.0"));
-    let mut short = setup.server.page(&name);
+    let mut short = setup.server.page("v0.2.0", &name);
     short.truncate(short.len() - 3);
-    setup.server.set_page(&name, short);
-    assert!(matches!(setup.check("0.1.0"), Err(Error::Incomplete)));
+    setup.server.set_page("v0.2.0", &name, short);
+    assert!(matches!(setup.check("0.1.0"), Err(Error::Signature)));
     assert!(setup.nothing_staged());
 }
 
