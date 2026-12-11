@@ -1,0 +1,137 @@
+use super::*;
+
+#[gpui_kit::test]
+fn clicking_a_link_navigates_and_ctrl_click_opens_a_tab(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        (
+            "inicio.md",
+            "# Início\n\nveja [[destino]]\n\n[outra](p/outra.md)\n",
+        ),
+        ("destino.md", "# Destino\n"),
+        ("p/outra.md", "# Outra\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+
+    click_text(&shell, cx, "destino", Modifiers::default());
+    assert_eq!(tabs(&shell, cx), ["destino.md"]);
+
+    open_note(&shell, cx, "inicio.md");
+    let secondary = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    click_text(&shell, cx, "outra", secondary);
+    assert_eq!(tabs(&shell, cx), ["destino.md", "inicio.md", "p/outra.md"]);
+    assert_eq!(active(&shell, cx).as_deref(), Some("p/outra.md"));
+}
+
+#[gpui_kit::test]
+fn a_link_to_a_missing_note_offers_to_create_it(cx: &mut TestAppContext) {
+    let dir = vault(&[("inicio.md", "# Início\n\n[[pasta/Nova nota]]\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    click_text(&shell, cx, "pasta", Modifiers::default());
+    assert!(has_dialog(cx));
+    assert!(!dir.path().join("pasta/Nova nota.md").exists());
+    keys(cx, "enter");
+    assert!(dir.path().join("pasta/Nova nota.md").is_file());
+    assert_eq!(active(&shell, cx).as_deref(), Some("pasta/Nova nota.md"));
+}
+
+#[gpui_kit::test]
+fn renaming_updates_the_links_in_open_and_closed_notes(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("aberta.md", "ver [[velho]] e [[velho#Parte|aqui]]\n"),
+        (
+            "fechada.md",
+            "\u{feff}# F\r\n\r\n![[velho]] [t](velho.md)\r\n",
+        ),
+        ("velho.md", "# Velho\n\n[[aberta]]\n"),
+        ("alheia.md", "[[outra coisa]]\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "aberta.md");
+    rename(&shell, cx, "velho.md", "novo", false);
+
+    assert_eq!(
+        content(&dir, "aberta.md"),
+        "ver [[novo]] e [[novo#Parte|aqui]]\n"
+    );
+    assert_eq!(
+        content(&dir, "fechada.md"),
+        "\u{feff}# F\r\n\r\n![[novo]] [t](novo.md)\r\n"
+    );
+    assert_eq!(content(&dir, "alheia.md"), "[[outra coisa]]\n");
+    assert!(dir.path().join("novo.md").is_file());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.text(), "ver [[novo]] e [[novo#Parte|aqui]]\n");
+    });
+    // O índice acompanha: os três links de volta continuam sendo backlinks.
+    let backlinks = shell.read_with(cx, |shell, cx| {
+        let path = scriba_core::vault::VaultPath::new("novo.md").unwrap();
+        shell.index().read(cx).data().links.backlinks(&path).len()
+    });
+    assert_eq!(backlinks, 4);
+}
+
+#[gpui_kit::test]
+fn renaming_a_folder_updates_links_written_with_the_path(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", "[[projetos/plano]] [x](projetos/plano.md)\n"),
+        ("projetos/plano.md", "[volta](../a.md)\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "projetos/plano.md");
+    rename(&shell, cx, "projetos", "trabalho", true);
+    assert_eq!(
+        content(&dir, "a.md"),
+        "[[trabalho/plano]] [x](trabalho/plano.md)\n"
+    );
+    assert_eq!(tabs(&shell, cx), ["trabalho/plano.md"]);
+}
+
+#[gpui_kit::test]
+fn with_manual_save_a_rename_asks_before_rewriting(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "[[b]]\n"), ("b.md", "")]);
+    let settings = Settings {
+        autosave: false,
+        ..Settings::default()
+    };
+    let (shell, cx) = open(cx, settings, dir.path());
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "x");
+    rename(&shell, cx, "b.md", "c", false);
+    // Nada muda antes da resposta.
+    assert!(has_dialog(cx));
+    assert!(dir.path().join("b.md").is_file());
+    assert_eq!(content(&dir, "a.md"), "[[b]]\n");
+}
+
+#[gpui_kit::test]
+fn moving_a_note_to_a_folder_updates_its_links_and_the_links_to_it(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("nota.md", "[x](./outra.md) [nome](outra.md)\n"),
+        ("outra.md", "[volta](./nota.md) [nome](nota.md)\n"),
+        ("pasta/ja.md", ""),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "nota.md");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.move_into(
+            &vault_path("nota.md"),
+            Some(&vault_path("pasta")),
+            window,
+            cx,
+        )
+    });
+    assert_eq!(tabs(&shell, cx), ["pasta/nota.md"]);
+    // Os caminhos relativos são reescritos. O que o núcleo ainda resolve pelo
+    // nome do arquivo (`outra.md`, `nota.md`) fica como estava.
+    assert_eq!(
+        content(&dir, "pasta/nota.md"),
+        "[x](../outra.md) [nome](outra.md)\n"
+    );
+    assert_eq!(
+        content(&dir, "outra.md"),
+        "[volta](./pasta/nota.md) [nome](nota.md)\n"
+    );
+}
