@@ -13,6 +13,7 @@ mod palette;
 pub mod panels;
 pub mod panes;
 mod render;
+mod saving;
 pub mod store;
 pub(crate) mod tabs;
 mod views;
