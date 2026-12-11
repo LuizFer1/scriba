@@ -1,0 +1,321 @@
+use super::*;
+use scriba_app::views::edit::TaskKey;
+use scriba_app::views::host::TrayCommand;
+use scriba_core::tasks::{Filter, GroupBy};
+use scriba_core::time::timelog::{RunningSession, load_running, save_running};
+
+const NOTE: &str = "# Casa\r\n\r\n- [ ] Atrasada [due:: 2026-03-01] #obra\r\n- [ ] Para hoje [due:: 2026-03-12]\r\n- [ ] Depois [due:: 2026-04-01] [priority:: high]\r\n- [ ] Sem data ação\r\n- [x] Já feita [completion:: 2026-03-02]\r\n\r\ntexto que fica\r\n";
+
+#[gpui_kit::test]
+fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            ("casa.md", NOTE),
+            (
+                "trabalho/b.md",
+                "- [ ] Espera outra [dependsOn:: abc]\n- [ ] Outra [id:: abc]\n",
+            ),
+        ],
+    );
+    let panel = h.panel();
+    // todas, hoje, próximas, vencidas, sem data, feitas
+    assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [7, 1, 1, 1, 3, 1]);
+
+    for (filter, expected) in [
+        (Filter::Today, vec!["Para hoje"]),
+        (Filter::Overdue, vec!["Atrasada #obra"]),
+        (Filter::Upcoming, vec!["Depois"]),
+        (Filter::Done, vec!["Já feita"]),
+    ] {
+        h.cx.update(|_, cx| panel.update(cx, |panel, cx| panel.set_filter(filter, cx)));
+        assert_eq!(h.visible(), expected, "{filter:?}");
+    }
+
+    h.cx.update(|_, cx| {
+        panel.update(cx, |panel, cx| {
+            panel.set_filter(Filter::All, cx);
+            panel.set_group_by(GroupBy::Note, cx);
+        });
+    });
+    assert_eq!(h.visible().len(), 7);
+    assert_eq!(h.visible()[0], "Atrasada #obra");
+
+    // Uma nota criada por fora entra sozinha.
+    write_notes(h.vault.path(), &[("nova.md", "- [ ] Chegou depois\n")]);
+    let shell = h.shell.clone();
+    h.cx.update(|_, cx| {
+        let index = shell.read(cx).index().clone();
+        index.update(cx, |index, cx| {
+            let path = scriba_core::vault::VaultPath::new("nova.md").unwrap();
+            index.note_saved(&path, "- [ ] Chegou depois\n", cx);
+        });
+    });
+    settle(h.cx);
+    assert!(h.visible().contains(&"Chegou depois".to_owned()));
+}
+
+#[gpui_kit::test]
+fn toggling_from_the_keyboard_changes_only_that_line(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "a.md",
+            "intro\r\n- [ ] Regar [due:: 2026-03-12] [repeat:: every week]\r\n- [ ] Outra\r\nfim\r\n",
+        )],
+    );
+    h.view(TASKS_VIEW);
+    h.keys("down space");
+    assert_eq!(
+        h.read("a.md"),
+        format!(
+            "intro\r\n- [x] Regar [due:: 2026-03-12] [repeat:: every week] [completion:: {TODAY}]\r\n- [ ] Regar [due:: 2026-03-19] [repeat:: every week]\r\n- [ ] Outra\r\nfim\r\n"
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn an_open_note_with_unsaved_text_is_edited_in_its_tab(cx: &mut TestAppContext) {
+    let settings = Settings {
+        autosave: false,
+        ..Settings::default()
+    };
+    let vault = tempfile::tempdir().unwrap();
+    write_notes(vault.path(), &[("a.md", "- [ ] Uma\n")]);
+    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), settings);
+    let path = scriba_core::vault::VaultPath::new("a.md").unwrap();
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    h.keys("ctrl-end");
+    h.type_text("ainda não gravado");
+    h.view(TASKS_VIEW);
+    h.keys("down space");
+
+    let text =
+        h.cx.update(|_, cx| shell.read(cx).read_note(&path, cx).unwrap());
+    assert_eq!(
+        text,
+        format!("- [x] Uma [completion:: {TODAY}]\nainda não gravado")
+    );
+    // No salvamento manual, o que o usuário não gravou continua só na aba.
+    assert_eq!(h.read("a.md"), "- [ ] Uma\n");
+}
+
+#[gpui_kit::test]
+fn a_line_changed_elsewhere_is_not_overwritten(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Uma\n")]);
+    h.view(TASKS_VIEW);
+    h.keys("down");
+    write_notes(h.vault.path(), &[("a.md", "- [ ] Uma, mudada por fora\n")]);
+    h.keys("space");
+    assert_eq!(h.read("a.md"), "- [ ] Uma, mudada por fora\n");
+}
+
+#[gpui_kit::test]
+fn the_description_is_edited_in_place(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Velho [due:: 2026-03-20]\n")]);
+    h.view(TASKS_VIEW);
+    h.keys("down e ctrl-a");
+    h.type_text("Novo com espaço e d s");
+    h.keys("enter");
+    assert_eq!(
+        h.read("a.md"),
+        "- [ ] Novo com espaço e d s [due:: 2026-03-20]\n"
+    );
+
+    // Escape desiste.
+    h.keys("e ctrl-a");
+    h.type_text("descartado");
+    h.keys("escape");
+    assert_eq!(
+        h.read("a.md"),
+        "- [ ] Novo com espaço e d s [due:: 2026-03-20]\n"
+    );
+}
+
+#[gpui_kit::test]
+fn the_task_filters_take_the_keys_of_the_list_shortcuts(cx: &mut TestAppContext) {
+    let note = "- [ ] Velho [due:: 2026-03-20]
+";
+    let mut h = open(cx, &[("a.md", note)]);
+    let panel = h.panel();
+    h.keys("down");
+    for (index, selector) in ["task-field-search", "task-field-tag"]
+        .into_iter()
+        .enumerate()
+    {
+        let field =
+            h.cx.read(|cx| panel.read(cx).filter_fields()[index].clone());
+        h.click(selector);
+        h.type_text("eds ");
+        h.keys("left left");
+        h.type_text("x");
+        h.keys("right up down");
+        let value = h.cx.read(|cx| field.read(cx).value().to_string());
+        assert_eq!(value, "edxs ", "{selector}");
+        assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+        assert_eq!(h.read("a.md"), note);
+        h.keys("ctrl-a backspace");
+    }
+}
+
+#[gpui_kit::test]
+fn the_date_editor_saves_only_what_changed(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Tarefa 📅 2026-03-20\n")]);
+    let panel = h.panel();
+    h.keys("down d");
+    assert!(h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+    // Sem mudar nada, o arquivo não é reescrito (os emoji ficam).
+    h.keys("ctrl-enter");
+    assert_eq!(h.read("a.md"), "- [ ] Tarefa 📅 2026-03-20\n");
+    h.keys("d escape");
+    assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+
+    // Mudou a prioridade: a linha passa para Dataview (D44).
+    h.keys("d");
+    let high = h.cx.debug_bounds("task-priority-4").expect("botão");
+    h.cx.simulate_click(high.center(), Modifiers::none());
+    settle(h.cx);
+    h.keys("ctrl-enter");
+    assert!(!h.cx.read(|cx| panel.read(cx).is_editing_dates()));
+    assert_eq!(
+        h.read("a.md"),
+        "- [ ] Tarefa [due:: 2026-03-20] [priority:: high]
+"
+    );
+}
+
+#[gpui_kit::test]
+fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Escrever relatório #docs\n")]);
+    h.view(TASKS_VIEW);
+    h.keys("down s");
+    let line = h.read("a.md");
+    let id = line
+        .split_once("[id:: ")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(id, _)| id.to_owned())
+        .expect("a tarefa ganhou um id");
+    let running = load_running(h.vault.path()).unwrap().unwrap();
+    assert_eq!(running.task.as_deref(), Some(id.as_str()));
+
+    h.wait(90);
+    let services = h.services();
+    let now = h.now.borrow().clone();
+    assert_eq!(h.cx.read(|cx| services.tracker.read(cx).elapsed(&now)), 90);
+    // O sinal de vida avança enquanto conta.
+    let alive = load_running(h.vault.path()).unwrap().unwrap().last_alive;
+    assert!(alive.seconds_since(running.start) >= 30);
+    assert!(h.fake.tray.borrow().items.iter().any(|item| {
+        item.command == TrayCommand::ToggleTimer && item.label.contains("Escrever relatório")
+    }));
+
+    h.keys("s");
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].task.as_deref(), Some(id.as_str()));
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 90);
+    assert_eq!(h.cx.read(|cx| services.tracker.read(cx).total(&id)), 90);
+}
+
+#[gpui_kit::test]
+fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "a.md",
+            "- [ ] Escrever
+",
+        )],
+    );
+    let path = VaultPath::new("a.md").unwrap();
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    h.keys("ctrl-home end");
+    h.type_text(" o relatório");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let text = shell.read_note(&path, cx).unwrap();
+            let task = scriba_core::tasks::parse_note(Path::new("a.md"), &text).remove(0);
+            let key = TaskKey {
+                path: path.clone(),
+                line: task.line,
+                raw: task.raw,
+            };
+            scriba_app::views::start_tracking(shell, &key, window, cx);
+        });
+    });
+    settle(h.cx);
+    let id = load_running(h.vault.path())
+        .unwrap()
+        .and_then(|running| running.task)
+        .expect("contando");
+    let field = format!(" [id:: {id}]");
+    let read = |h: &mut Harness| {
+        h.cx.update(|_, cx| shell.read(cx).read_note(&path, cx).unwrap())
+    };
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever o relatório{field}
+"
+        )
+    );
+
+    // Mais desfazeres do que passos: o que foi digitado volta, o id fica.
+    for _ in 0..6 {
+        h.keys("ctrl-z");
+    }
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever{field}
+"
+        )
+    );
+    h.keys("ctrl-shift-z ctrl-shift-z ctrl-shift-z");
+    assert_eq!(
+        read(&mut h),
+        format!(
+            "- [ ] Escrever o relatório{field}
+"
+        )
+    );
+}
+
+#[gpui_kit::test]
+fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    write_notes(vault.path(), &[("a.md", "- [ ] Antiga [id:: t1]\n")]);
+    let before = date(2026, 3, 11)
+        .at(18, 0, 0, 0)
+        .to_zoned(TimeZone::UTC)
+        .unwrap();
+    let mut old = RunningSession::start(Stamp::from_zoned(&before), Some("t1".into()));
+    let alive = before
+        .checked_add(jiff::SignedDuration::from_mins(20))
+        .unwrap();
+    old.heartbeat(Stamp::from_zoned(&alive));
+    save_running(vault.path(), &old).unwrap();
+
+    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
+    let services = h.services();
+    assert!(h.cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));
+    assert!(h.sessions().is_empty());
+    h.cx.update(|window, cx| {
+        views::resolve_unfinished(scriba_app::views::tracking::Resume::Close, window, cx);
+    });
+    settle(h.cx);
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 20 * 60);
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+}
