@@ -31,7 +31,6 @@ fn views_read_and_change_notes_through_the_window(cx: &mut TestAppContext) {
     assert_eq!(tabs(&shell, cx), ["aberta.md"], "nada é aberto");
 }
 
-/// O topo do texto `needle` na nota ativa.
 #[gpui_kit::test]
 fn images_and_embeds_created_later_appear(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "texto\n\n![[outra]]\n\n![[alta.svg]]\n\nfim\n")]);
