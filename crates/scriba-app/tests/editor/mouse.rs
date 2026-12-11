@@ -1,0 +1,296 @@
+use super::*;
+
+#[gpui_kit::test]
+fn markers_are_hidden_outside_the_caret_block(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "## Título\n\ntexto **forte**\n\nfim");
+    let hash = 0;
+    let title = "## ".len();
+    place(&editor, cx, "fim");
+    let hidden = |editor: &Editor, cx: &mut VisualTestContext, from, to| {
+        position(editor, cx, from).x == position(editor, cx, to).x
+    };
+    let strong = "## Título\n\ntexto ".len();
+    assert!(hidden(&editor, cx, hash, title), "'## ' deveria sumir");
+    assert!(
+        hidden(&editor, cx, strong, strong + 2),
+        "'**' deveria sumir"
+    );
+
+    set_cursor(&editor, cx, title);
+    assert!(!hidden(&editor, cx, hash, title), "'## ' deveria aparecer");
+    assert!(hidden(&editor, cx, strong, strong + 2));
+
+    set_cursor(&editor, cx, strong);
+    assert!(hidden(&editor, cx, hash, title));
+    assert!(!hidden(&editor, cx, strong, strong + 2));
+
+    // No modo Fonte tudo aparece; no de Leitura, nada.
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Source, cx));
+    settle(cx);
+    assert!(!hidden(&editor, cx, hash, title));
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    assert!(hidden(&editor, cx, strong, strong + 2));
+}
+
+#[gpui_kit::test]
+fn clicks_place_the_caret_in_hidden_and_wrapped_text(cx: &mut TestAppContext) {
+    let paragraph = "palavra ".repeat(20);
+    let source = format!("# Um\n\n**negrito** aqui\n\n{paragraph}\n\n- item");
+    let (editor, cx) = open(cx, &source);
+    narrow(&editor, cx);
+    place(&editor, cx, "item");
+
+    // Bloco escondido: o clique cai no texto certo, depois dos marcadores.
+    let target = source.find("grito").expect("alvo");
+    let at = position(&editor, cx, target);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), target);
+
+    // Linha quebrada.
+    let target = source.find(&paragraph).expect("alvo") + 8 * 9 + 3;
+    let at = position(&editor, cx, target);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), target);
+
+    // Item de lista.
+    let target = source.find("item").expect("alvo") + 2;
+    let at = position(&editor, cx, target);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), target);
+
+    // Abaixo do último bloco vai para o fim.
+    let height = cx.update(|window, _| window.viewport_size().height);
+    click(cx, point(px(400.), height - px(4.)));
+    assert_eq!(cursor(&editor, cx), source.len());
+}
+
+#[gpui_kit::test]
+fn clicks_reach_table_cells(cx: &mut TestAppContext) {
+    let source = "| a | b |\n|---|---|\n| um | **dois** |\n\nfim";
+    let (editor, cx) = open(cx, source);
+    place(&editor, cx, "fim");
+    let target = source.find("ois").expect("alvo");
+    let at = position(&editor, cx, target);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), target);
+    // Com o cursor dentro, a tabela vira texto cru e continua editável.
+    type_text(cx, "X");
+    assert_eq!(text(&editor, cx), source.replace("dois", "dXois"));
+}
+
+#[gpui_kit::test]
+fn dragging_and_shift_clicking_select_text(cx: &mut TestAppContext) {
+    let source = "primeira linha\n\nsegunda linha";
+    let (editor, cx) = open(cx, source);
+    let from = position(&editor, cx, 3);
+    let to_offset = source.find("segunda").expect("alvo") + 4;
+    let to = position(&editor, cx, to_offset);
+
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    settle(cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(selected(&editor, cx), source[3..to_offset]);
+
+    // Soltar o botão encerra o arrasto.
+    cx.simulate_mouse_move(from, None::<MouseButton>, Modifiers::default());
+    settle(cx);
+    assert_eq!(selected(&editor, cx), source[3..to_offset]);
+
+    keys(cx, "ctrl-home");
+    let at = position(&editor, cx, 8);
+    cx.simulate_click(at, Modifiers::shift());
+    settle(cx);
+    assert_eq!(selected(&editor, cx), "primeira");
+}
+
+#[gpui_kit::test]
+fn double_and_triple_click_select_word_and_line(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "um dois três\nquatro");
+    let at = position(&editor, cx, 5);
+    for (count, expected) in [(2, "dois"), (3, "um dois três")] {
+        cx.simulate_event(gpui_kit::MouseDownEvent {
+            position: at,
+            button: MouseButton::Left,
+            modifiers: Modifiers::default(),
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        assert_eq!(selected(&editor, cx), expected);
+    }
+}
+
+#[gpui_kit::test]
+fn copy_cut_and_paste(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "um **dois** três\r\n");
+    keys(cx, "ctrl-shift-right ctrl-c");
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(clipboard.as_deref(), Some("um"));
+
+    keys(cx, "end");
+    keys(cx, "ctrl-v");
+    assert_eq!(text(&editor, cx), "um **dois** trêsum\r\n");
+
+    keys(cx, "shift-home ctrl-x");
+    assert_eq!(text(&editor, cx), "\r\n");
+    keys(cx, "ctrl-v ctrl-v");
+    assert_eq!(
+        text(&editor, cx),
+        "um **dois** trêsumum **dois** trêsum\r\n"
+    );
+
+    // O que vem de fora segue as quebras do documento.
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("a\nb".to_owned())));
+    keys(cx, "ctrl-a ctrl-v");
+    assert_eq!(text(&editor, cx), "a\r\nb");
+}
+
+#[gpui_kit::test]
+fn undo_and_redo_from_the_keyboard(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "início");
+    keys(cx, "ctrl-end");
+    type_text(cx, " um dois");
+    keys(cx, "ctrl-z");
+    assert_eq!(text(&editor, cx), "início um ");
+    keys(cx, "ctrl-z ctrl-z");
+    assert_eq!(text(&editor, cx), "início");
+    keys(cx, "ctrl-y ctrl-shift-z ctrl-y");
+    assert_eq!(text(&editor, cx), "início um dois");
+    assert_eq!(cursor(&editor, cx), "início um dois".len());
+}
+
+#[gpui_kit::test]
+fn clicking_a_checkbox_toggles_the_task(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "intro\n\n- [ ] a\n- [x] b\n");
+    let events = events(&editor, cx);
+    // Unidades: 0 intro, 1 linha em branco, 2 e 3 as tarefas.
+    let first = cx.debug_bounds("task-2").expect("checkbox");
+    click(cx, first.center());
+    assert_eq!(text(&editor, cx), "intro\n\n- [x] a\n- [x] b\n");
+    assert_eq!(cursor(&editor, cx), 0, "marcar não move o cursor");
+    let second = cx.debug_bounds("task-3").expect("checkbox");
+    click(cx, second.center());
+    assert_eq!(text(&editor, cx), "intro\n\n- [x] a\n- [ ] b\n");
+
+    let toggles: Vec<_> = events
+        .borrow()
+        .iter()
+        .filter(|event| **event != MarkdownEditorEvent::Changed)
+        .cloned()
+        .collect();
+    assert_eq!(
+        toggles,
+        [
+            MarkdownEditorEvent::TaskToggled {
+                offset: "intro\n\n- [".len(),
+                done: true
+            },
+            MarkdownEditorEvent::TaskToggled {
+                offset: "intro\n\n- [ ] a\n- [".len(),
+                done: false
+            },
+        ]
+    );
+    keys(cx, "ctrl-z ctrl-z");
+    assert_eq!(text(&editor, cx), "intro\n\n- [ ] a\n- [x] b\n");
+}
+
+#[gpui_kit::test]
+fn reference_links_are_rendered_and_clickable(cx: &mut TestAppContext) {
+    let source = "[um][ref] fim\n\n- [Ref][]\n\n| [tres][ref] |\n|---|\n| ref |\n\n[ref]: http://exemplo.com\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    let events = events(&editor, cx);
+    place(&editor, cx, "cursor");
+
+    for needle in ["um", "Ref", "tres"] {
+        let inside = source.find(needle).expect("alvo") + 1;
+        let at = position(&editor, cx, inside);
+        click(cx, at);
+    }
+    let expected = MarkdownEditorEvent::LinkClicked("http://exemplo.com".to_owned());
+    assert_eq!(*events.borrow(), vec![expected.clone(); 3]);
+
+    // A definição digitada depois vale para o que já estava na tela.
+    let definition = source.find("[ref]: ").expect("definição");
+    editor.update(cx, |editor, cx| {
+        editor.select(definition..definition + 1, cx)
+    });
+    keys(cx, "delete");
+    place(&editor, cx, "cursor");
+    events.borrow_mut().clear();
+    let at = position(&editor, cx, 2);
+    click(cx, at);
+    assert_eq!(*events.borrow(), [], "sem definição não é link");
+
+    set_cursor(&editor, cx, definition);
+    type_text(cx, "[");
+    place(&editor, cx, "cursor");
+    assert_eq!(text(&editor, cx), source);
+    events.borrow_mut().clear();
+    for needle in ["um", "tres"] {
+        let inside = source.find(needle).expect("alvo") + 1;
+        let at = position(&editor, cx, inside);
+        click(cx, at);
+    }
+    assert_eq!(*events.borrow(), vec![expected; 2]);
+}
+
+#[gpui_kit::test]
+fn clicking_a_rendered_link_reports_its_target(cx: &mut TestAppContext) {
+    let source = "[site](http://exemplo.com) e [[Outra nota|apelido]] fim\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    let events = events(&editor, cx);
+    let before = place(&editor, cx, "cursor");
+
+    let at = position(&editor, cx, 2);
+    click(cx, at);
+    let wiki = source.find("apelido").expect("apelido") + 2;
+    let at = position(&editor, cx, wiki);
+    click(cx, at);
+    assert_eq!(
+        *events.borrow(),
+        [
+            MarkdownEditorEvent::LinkClicked("http://exemplo.com".to_owned()),
+            MarkdownEditorEvent::WikiLinkClicked("Outra nota".to_owned()),
+        ]
+    );
+    assert_eq!(cursor(&editor, cx), before);
+
+    // Fora do link, o clique só move o cursor.
+    let end = source.find("fim").expect("fim") + 2;
+    let at = position(&editor, cx, end);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), end);
+    assert_eq!(events.borrow().len(), 2);
+
+    // Com o bloco revelado, clicar no link edita; Ctrl+clique segue.
+    let at = position(&editor, cx, 2);
+    click(cx, at);
+    assert_eq!(cursor(&editor, cx), 2);
+    assert_eq!(events.borrow().len(), 2);
+    let at = position(&editor, cx, 3);
+    cx.simulate_click(at, Modifiers::control());
+    settle(cx);
+    assert_eq!(events.borrow().len(), 3);
+}
+
+#[gpui_kit::test]
+fn reading_mode_never_edits(cx: &mut TestAppContext) {
+    let source = "- [ ] tarefa\n\ntexto";
+    let (editor, cx) = open(cx, source);
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    type_text(cx, "abc");
+    keys(cx, "enter backspace delete tab ctrl-a ctrl-x ctrl-v ctrl-z");
+    let checkbox = cx.debug_bounds("task-0").expect("checkbox");
+    click(cx, checkbox.center());
+    assert_eq!(text(&editor, cx), source);
+    keys(cx, "ctrl-a ctrl-c");
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(clipboard.as_deref(), Some(source));
+}
