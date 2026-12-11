@@ -2,7 +2,7 @@
 
 Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
 
-**Estado:** em desenvolvimento. Ainda não há versão publicada para baixar; até lá, [compile a partir do código](#compilar-a-partir-do-código).
+**Estado:** em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
 
 A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
 
@@ -46,7 +46,7 @@ O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas
 
 A assinatura é própria (ed25519) e independe do certificado do Windows:
 
-1. A chave pública vai embutida no executável na compilação ([`packaging/update-public-key.txt`](packaging/update-public-key.txt)). Sem chave, o aplicativo informa "atualizações não configuradas" e não baixa nada.
+1. A chave pública vai embutida no executável na compilação ([`packaging/update-public-key.txt`](packaging/update-public-key.txt)). O aplicativo só instala atualizações cuja assinatura confere com essa chave.
 2. Cada pacote tem um arquivo `.sig` que assina o nome do pacote e o SHA-512 do conteúdo. O pacote só é aberto depois que a assinatura confere.
 3. Só entram releases estáveis com versão **maior** que a instalada; pré-lançamentos e versões antigas são ignorados, e a versão escrita dentro do pacote precisa ser a do nome.
 4. A assinatura é conferida de novo antes da troca. O executável atual é renomeado, não apagado; se a versão nova não abrir, a anterior volta e aquela versão não é tentada de novo.
@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File packaging/windows/package.ps1
 sh packaging/linux/package.sh
 ```
 
-Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o release pelo GitHub Actions; a criação da chave de assinatura está em [packaging/KEYS.md](packaging/KEYS.md).
+Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o release pelo GitHub Actions; como a chave de assinatura é criada está em [packaging/KEYS.md](packaging/KEYS.md).
 
 ## Licença
 

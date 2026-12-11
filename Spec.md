@@ -63,7 +63,7 @@ Leitor/editor de Markdown desktop, escrito em Rust, que junta notas e gestão de
 | D24 | **Live preview com portão:** editor próprio. Primeira tarefa do projeto é um protótipo com prazo fixo de duas semanas; se não ficar utilizável, a v0.1 sai com Fonte + Leitura e o live preview vai para a v0.2. | Rodada 2 |
 | D25 | **Empacotamento:** Windows com instalador por usuário (sem admin, `%LocalAppData%`) + zip portátil. Linux com tarball em `~/.local`. AppImage depois; deb/rpm/Flatpak fora. | Rodada 2 |
 | D26 | **Updater:** `self_update` lendo o GitHub Releases; checa ao abrir e a cada 6 h, baixa em segundo plano, avisa e aplica ao reiniciar; pode ser desligado; só canal estável. **Implementação (2026-12-10):** feito com código próprio em `scriba-core::update` e `ureq`, sem o crate `self_update`; o comportamento decidido é o mesmo. | Rodada 2 |
-| D27 | **Autenticidade das atualizações:** assinatura própria ed25519 (zipsign); chave pública embutida, privada em secret do GitHub Actions. "Sem assinatura" = sem certificado de código do SO. **Implementação (2026-12-10):** assinatura ed25519 direta num arquivo `.sig` separado por pacote (cobre o nome do arquivo, que inclui a versão, e o conteúdo), em vez de zipsign. Desvio de D26 e D27 aceito pelo usuário em 2026-12-10. Falta o usuário criar o par de chaves e o secret no GitHub (`packaging/KEYS.md`); até lá o atualizador informa "não configuradas" e não baixa nada. | Rodada 2 |
+| D27 | **Autenticidade das atualizações:** assinatura própria ed25519 (zipsign); chave pública embutida, privada em secret do GitHub Actions. "Sem assinatura" = sem certificado de código do SO. **Implementação (2026-12-10):** assinatura ed25519 direta num arquivo `.sig` separado por pacote (cobre o nome do arquivo, que inclui a versão, e o conteúdo), em vez de zipsign. Desvio de D26 e D27 aceito pelo usuário em 2026-12-10. O par de chaves e o secret `SCRIBA_SIGNING_KEY` existem desde 2026-12-10 (chave pública em `packaging/update-public-key.txt`, commit e907739). | Rodada 2 |
 | D28 | **Limitações de não assinar** aceitas e documentadas no README: aviso do SmartScreen; bloqueio com Smart App Control ativo no Windows 11. | Rodada 2 |
 | D29 | **Licença:** Apache-2.0; nenhum código GPL do Zed é reutilizado. | Rodada 2 |
 | D30 | **Instância única.** Sem bandeja disponível (ex.: GNOME padrão), o app só segue em segundo plano se a opção estiver ligada; abrir de novo traz a janela de volta. | Rodada 2 |
@@ -85,6 +85,7 @@ Leitor/editor de Markdown desktop, escrito em Rust, que junta notas e gestão de
 | D46 | **Alarmes:** alarme vencido com o app fechado aparece como "perdido" ao abrir. Som opcional (padrão do sistema). Soneca de 5/10/15 min. | Rodada 4 |
 | D47 | **Dashboard (futuro, após v0.6):** tela inicial com tarefas de hoje e atrasadas, próximos eventos, tempo rastreado no dia/semana e pomodoros concluídos. | Rodada 4 |
 | D48 | **Nome: Scriba** (escolha do usuário); binário `scriba`. Checagem de 2026-12-09: o crate `scriba` no crates.io está ocupado (utilitário de terminal, v0.5.0), então o app não é publicado no crates.io e os crates do workspace são `scriba-core` e `scriba-app`. No GitHub só há homônimos pequenos de outras áreas. Marcas e produtos comerciais não verificados. | Rodada 5 |
+| D49 | **Regras de código (R1 a R6, §5.1 do plano):** R1 menos código (reaproveitar, apagar código morto, abstração só no segundo uso); R2 legível (funções curtas, nomes claros); R3 no máximo 800 linhas por `.rs`, alerta aos 600, testes em arquivo irmão, divisão em commit próprio sem mudança de comportamento, testes de integração como módulos do mesmo binário; R4 um módulo por recurso, lógica em `scriba-core` e UI em `scriba-app`; R5 sem `unwrap`/`expect`/`panic`/índice que estoure fora de testes; R6 dependência nova só com justificativa e licença compatível com Apache-2.0. | Rodada do plano 0.2, 2026-12-11 |
 
 ## 3. Decisões em aberto
 
@@ -121,12 +122,13 @@ Fora do portão, mas dentro da v0.1: tabelas, imagens e embeds no live preview (
 
 | Fase | Entrega | Situação (2026-12-10) |
 |---|---|---|
-| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando | Implementada e testada no Windows. Auto-update inerte até existir a chave de assinatura; nenhum release publicado. Teclas mortas (portão 3.2, item 3) sem teste manual |
+| v0.1 — Leitor/editor | Abrir vault, árvore de arquivos, criar/renomear/apagar nota, três modos de editor (live preview completo, fonte, leitura), índice de links (wikilinks, embeds, navegação, renomear atualiza links), autosave, personalização básica, busca por nome, auto-update funcionando | Implementada e testada no Windows. Versões 0.1.0 a 0.1.2 publicadas e assinadas; o atualizador está ativo. Teclas mortas (portão 3.2, item 3) sem teste manual |
 | v0.2 — Conhecimento | Backlinks, tags, busca full-text, quick switcher, paleta de comandos, notas diárias | Implementada e testada no Windows |
 | v0.3 — Tarefas | Tarefas no Markdown, painel de tarefas, dependências, recorrência, rastreio de tempo, relatórios e CSV | Implementada e testada no Windows |
 | v0.4 — Tempo | Timers, pomodoro, alarmes (com formato de nota de evento), notificações, bandeja | Implementada; no Windows real: notificação, bandeja e início com o sistema. Clique nos botões da notificação, som e retomada após suspensão sem verificação |
 | v0.5 — Calendário | Edição de eventos pelo calendário, recorrência, visão mês/semana/dia, tarefas com data no calendário | Implementada e testada no Windows |
 | v0.6 — Grafo | Mapa de nodes de notas e de tarefas | Implementada; arestas desenhadas em bitmap. Com 5 mil notas o layout leva 2 a 4 s e o redesenho com zoom atrasa até 0,2 s |
+| 0.2.0 — recomendações do Obsidian | Ver [docs/plano-v0.2.md](docs/plano-v0.2.md) e [docs/obsidian-recomendacoes.md](docs/obsidian-recomendacoes.md) | Em andamento; 0.1.3 dividiu os arquivos acima de 800 linhas |
 | Futuro | Dashboard, AppImage, import/export `.ics`, matemática e diagramas, modo vim | — |
 
 **Verificação em Linux:** o CI compila e roda os testes em `ubuntu-latest` (verde em 2026-12-10); o aplicativo nunca foi aberto numa máquina Linux.
