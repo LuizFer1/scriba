@@ -168,7 +168,7 @@ impl Alarms {
         }
         // O que ficou pendente aparece ao abrir (D46).
         if first && !self.pending(&now).is_empty() {
-            cx.defer(super::show_alarms);
+            cx.defer(super::tray::show_alarms);
         }
         self.sleep(&now, cx);
         cx.notify();

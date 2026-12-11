@@ -7,48 +7,49 @@
 pub mod alarms;
 pub mod calendar;
 pub mod calendar_model;
+mod commands;
 pub mod edit;
 pub mod event_dialog;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
 pub mod host;
+mod indicators;
 pub mod report_view;
 mod system;
 pub mod task_panel;
 pub mod timers;
 pub mod timers_panel;
 pub mod tracking;
+mod tray;
 pub mod vault_scan;
+
+pub use tray::tray_model;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::*;
-use scriba_core::tasks::parse_note;
 use scriba_core::time::Stamp;
-use scriba_core::time::alarms::Snooze;
-use scriba_core::time::pomodoro::Status;
-use scriba_core::time::timers::CountdownStatus;
 
 use crate::app::{self, AppState};
-use crate::commands::Command;
-use crate::commands::shell::{self, Commands};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
+use crate::workspace::panels::VaultModel;
 
 use alarms::Alarms;
+use commands::{register_commands, register_view_specs};
 use edit::TaskKey;
-use host::{StatusItem, TrayCommand, TrayItem, TrayModel};
+use host::StatusItem;
+use indicators::{alarm_indicator, countdown_indicator, pomodoro_indicator, tracking_indicator};
 use scriba_core::vault::VaultPath;
-use timers::{Alert, Timers, phase_name};
+use timers::{Alert, Timers};
 use tracking::{Resume, Tracker};
+use tray::{anything_running, handle_response, refresh_tray, toggle_pomodoro, toggle_timer};
 use vault_scan::VaultScan;
 
 pub const TASKS_VIEW: &str = "tasks";
@@ -161,45 +162,6 @@ pub fn stop_tracking(window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Liga ou desliga o cronômetro na tarefa da linha do cursor.
-fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    let found = workspace.active_path().and_then(|path| {
-        let editor = workspace.active_editor(cx)?;
-        let editor = editor.read(cx);
-        let text = editor.text();
-        let cursor = editor.cursor().min(text.len());
-        let line = text.as_bytes()[..cursor]
-            .iter()
-            .filter(|byte| **byte == b'\n')
-            .count()
-            + 1;
-        let task = parse_note(std::path::Path::new(path.as_str()), text)
-            .into_iter()
-            .find(|task| task.line == line)?;
-        Some((
-            TaskKey {
-                path,
-                line,
-                raw: task.raw,
-            },
-            task.fields.id,
-        ))
-    });
-    let running = cx
-        .global::<Services>()
-        .tracker
-        .read(cx)
-        .running_task()
-        .map(str::to_owned);
-    match found {
-        Some((key, id)) if running.is_none() || id != running => {
-            start_tracking(workspace, &key, window, cx);
-        }
-        _ if running.is_some() => stop_tracking(window, cx),
-        _ => notice(window, cx, "time.error.no_task"),
-    }
-}
-
 /// Mostra os avisos do sistema e toca o som.
 pub fn announce(alerts: Vec<Alert>, cx: &mut App) {
     if alerts.is_empty() {
@@ -216,110 +178,6 @@ pub fn announce(alerts: Vec<Alert>, cx: &mut App) {
     if cx.global::<Services>().timers.read(cx).sound() {
         host::effects(cx).play_sound();
     }
-}
-
-fn show_view(cx: &mut App, id: &'static str) {
-    host::show_main_window(cx);
-    host::with_workspace(cx, |workspace, window, cx| {
-        workspace.open_view(id, window, cx);
-    });
-}
-
-fn show_alarms(cx: &mut App) {
-    host::with_workspace(cx, |workspace, window, cx| {
-        workspace.open_view(TIMERS_VIEW, window, cx);
-    });
-}
-
-/// Bandeja e comandos: cronômetro da tarefa se há uma, senão o avulso.
-fn toggle_timer(cx: &mut App) {
-    let services = cx.global::<Services>().clone();
-    if services.tracker.read(cx).running().is_some() {
-        host::with_workspace(cx, |_, window, cx| stop_tracking(window, cx));
-    } else {
-        services
-            .timers
-            .update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-    }
-}
-
-fn toggle_pomodoro(cx: &mut App) {
-    let timers = cx.global::<Services>().timers.clone();
-    let alert = timers.update(cx, |timers, cx| {
-        if timers.pomodoro().status() == Status::Running {
-            timers.pause(cx)
-        } else {
-            timers.start(cx)
-        }
-    });
-    announce(alert.into_iter().collect(), cx);
-}
-
-/// O que a bandeja mostra agora.
-pub fn tray_model(cx: &App) -> TrayModel {
-    let services = cx.global::<Services>();
-    let tracker = services.tracker.read(cx);
-    let timers = services.timers.read(cx);
-    let pomodoro = timers.pomodoro();
-    let now = host::now(cx);
-    // Em minutos: o menu não pode ser remontado a cada segundo.
-    let minutes = (pomodoro.remaining_seconds(&now) + 59) / 60;
-    let phase = phase_name(pomodoro.phase());
-    let state: SharedString = match pomodoro.status() {
-        Status::Idle => t("pomodoro.tray.idle"),
-        Status::Running => tf(
-            "pomodoro.tray.running",
-            &[("phase", &phase), ("minutes", &minutes.to_string())],
-        ),
-        Status::Paused => tf("pomodoro.tray.paused", &[("phase", &phase)]),
-    };
-    let timer = if let Some(task) = tracker.running_task() {
-        let title = task_title(cx, task).unwrap_or_else(|| task.to_owned());
-        tf("time.tray.stop_task", &[("task", &title)])
-    } else if timers.stopwatch().is_running() {
-        t("time.tray.pause_stopwatch")
-    } else {
-        t("time.tray.start_stopwatch")
-    };
-    let item = |command, label: SharedString, enabled| TrayItem {
-        command,
-        label: label.into(),
-        enabled,
-    };
-    let tooltip = if pomodoro.status() == Status::Idle {
-        "Scriba".to_owned()
-    } else {
-        format!("Scriba — {state}")
-    };
-    TrayModel {
-        tooltip,
-        items: vec![
-            item(TrayCommand::Open, t("time.tray.open"), true),
-            item(TrayCommand::ToggleTimer, timer, true),
-            item(TrayCommand::Status, state, false),
-            item(
-                TrayCommand::TogglePomodoro,
-                t(match pomodoro.status() {
-                    Status::Idle => "pomodoro.start",
-                    Status::Running => "pomodoro.pause",
-                    Status::Paused => "pomodoro.resume",
-                }),
-                true,
-            ),
-            item(TrayCommand::Quit, t("time.tray.quit"), true),
-        ],
-    }
-}
-
-fn refresh_tray(cx: &mut App) {
-    let model = tray_model(cx);
-    let available = host::effects(cx).tray(&model, cx);
-    cx.global_mut::<Runtime>().tray = available;
-}
-
-fn anything_running(cx: &App) -> bool {
-    let services = cx.global::<Services>();
-    services.timers.read(cx).anything_running() || services.tracker.read(cx).running().is_some()
 }
 
 /// Avança tudo o que depende da hora.
@@ -531,309 +389,6 @@ fn settings_changed(cx: &mut App) {
         }
     }
     refresh_tray(cx);
-}
-
-fn register_commands(cx: &mut App) {
-    if !cx.has_global::<Commands>() {
-        return;
-    }
-    let registry = &mut cx.global_mut::<Commands>().registry;
-    registry.register(Command {
-        id: "tasks.open",
-        title_key: "tasks.cmd.open",
-        default_keys: &["ctrl-shift-t"],
-        run: |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "time.toggle",
-        title_key: "time.cmd.toggle",
-        default_keys: &["ctrl-shift-s"],
-        run: toggle_at_cursor,
-    });
-    registry.register(Command {
-        id: "calendar.open",
-        title_key: "calendar.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "graph.open",
-        title_key: "graph.cmd.open",
-        default_keys: &["ctrl-shift-g"],
-        run: |workspace, window, cx| workspace.open_view(GRAPH_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "calendar.new",
-        title_key: "calendar.cmd.new",
-        default_keys: &[],
-        run: |_, window, cx| {
-            // O diálogo lê a janela, que agora está em atualização.
-            window.defer(cx, |window, cx| {
-                let day = scriba_core::time::events::When::Date(host::today(cx));
-                let event = scriba_core::time::events::Event::new(day);
-                event_dialog::open_event_dialog(event_dialog::Target::New(event), window, cx);
-            });
-        },
-    });
-    registry.register(Command {
-        id: "report.open",
-        title_key: "report.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "pomodoro.open",
-        title_key: "pomodoro.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(TIMERS_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "pomodoro.toggle",
-        title_key: "pomodoro.cmd.toggle",
-        default_keys: &[],
-        run: |_, _, cx| cx.defer(toggle_pomodoro),
-    });
-    registry.register(Command {
-        id: "alarm.new",
-        title_key: "alarm.cmd.new",
-        default_keys: &[],
-        run: |_, window, cx| timers_panel::new_alarm_dialog(String::new(), None, window, cx),
-    });
-    shell::rebind(cx);
-}
-
-/// Um indicador da barra de status: ícone, texto e um botão.
-fn indicator(
-    id: &'static str,
-    icon: IconName,
-    text: String,
-    view: &'static str,
-    cx: &mut App,
-) -> Stateful<Div> {
-    h_flex()
-        .id(id)
-        .gap_1p5()
-        .items_center()
-        .text_xs()
-        .text_color(cx.theme().muted_foreground)
-        .cursor_pointer()
-        .on_click(move |_, _, cx| cx.defer(move |cx| show_view(cx, view)))
-        .child(Icon::new(icon).xsmall())
-        .child(div().max_w(px(260.)).truncate().child(text))
-}
-
-fn tracking_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let tracker = cx.global::<Services>().tracker.read(cx);
-    if tracker.unfinished().is_some() {
-        return Some(
-            Button::new("status-unfinished")
-                .xsmall()
-                .outline()
-                .label(t("time.unfinished.title"))
-                .on_click(|_, _, cx| cx.defer(ask_unfinished))
-                .into_any_element(),
-        );
-    }
-    let task = tracker.running_task()?.to_owned();
-    let elapsed = clock(tracker.elapsed(&host::now(cx)));
-    let title = task_title(cx, &task).unwrap_or(task);
-    Some(
-        h_flex()
-            .gap_1()
-            .items_center()
-            .child(indicator(
-                "status-tracking",
-                IconName::Timer,
-                format!("{elapsed}  {title}"),
-                TASKS_VIEW,
-                cx,
-            ))
-            .child(
-                Button::new("status-stop")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::Square)
-                    .tooltip(t("time.stop"))
-                    .on_click(|_, window, cx| stop_tracking(window, cx)),
-            )
-            .into_any_element(),
-    )
-}
-
-fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let now = host::now(cx);
-    let timers = cx.global::<Services>().timers.read(cx);
-    let pomodoro = timers.pomodoro();
-    let status = pomodoro.status();
-    if status == Status::Idle {
-        return None;
-    }
-    let text = format!(
-        "{}  {}",
-        phase_name(pomodoro.phase()),
-        countdown_clock(pomodoro.remaining_seconds(&now))
-    );
-    let running = status == Status::Running;
-    Some(
-        h_flex()
-            .gap_1()
-            .items_center()
-            .child(indicator(
-                "status-pomodoro",
-                IconName::Clock,
-                text,
-                TIMERS_VIEW,
-                cx,
-            ))
-            .child(
-                Button::new("status-pomodoro-toggle")
-                    .xsmall()
-                    .ghost()
-                    .icon(if running {
-                        IconName::Pause
-                    } else {
-                        IconName::Play
-                    })
-                    .tooltip(t(if running {
-                        "pomodoro.pause"
-                    } else {
-                        "pomodoro.resume"
-                    }))
-                    .on_click(|_, _, cx| cx.defer(toggle_pomodoro)),
-            )
-            .into_any_element(),
-    )
-}
-
-fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let now = host::now(cx).timestamp();
-    let remaining = cx
-        .global::<Services>()
-        .timers
-        .read(cx)
-        .countdowns()
-        .iter()
-        .filter(|countdown| countdown.status() == CountdownStatus::Running)
-        .map(|countdown| countdown.remaining_seconds(now))
-        .min()?;
-    Some(
-        indicator(
-            "status-countdown",
-            IconName::Hourglass,
-            countdown_clock(remaining),
-            TIMERS_VIEW,
-            cx,
-        )
-        .into_any_element(),
-    )
-}
-
-fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let now = host::now(cx);
-    let count = cx.global::<Services>().alarms.read(cx).pending(&now).len();
-    if count == 0 {
-        return None;
-    }
-    Some(
-        indicator(
-            "status-alarms",
-            IconName::Bell,
-            count.to_string(),
-            TIMERS_VIEW,
-            cx,
-        )
-        .into_any_element(),
-    )
-}
-
-fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
-    let alarms = cx.global::<Services>().alarms.clone();
-    let Some(key) = alarms.read(cx).key_of(&response.tag) else {
-        show_view(cx, TIMERS_VIEW);
-        return;
-    };
-    let snooze = match response.action_id.as_deref() {
-        Some("snooze5") => Some(Snooze::Five),
-        Some("snooze10") => Some(Snooze::Ten),
-        Some("snooze15") => Some(Snooze::Fifteen),
-        Some("dismiss") => None,
-        _ => {
-            show_view(cx, TIMERS_VIEW);
-            return;
-        }
-    };
-    alarms.update(cx, |alarms, cx| match snooze {
-        Some(snooze) => alarms.snooze(&key, snooze, cx),
-        None => alarms.dismiss(&key, cx),
-    });
-}
-
-fn register_view_specs(cx: &mut App) {
-    register_view(
-        cx,
-        ViewSpec {
-            id: TASKS_VIEW,
-            title_key: "tasks.title",
-            icon: IconName::ListChecks,
-            placement: Placement::Main,
-            build: |context, window, cx| {
-                cx.new(|cx| task_panel::TaskPanel::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
-            id: GRAPH_VIEW,
-            title_key: "graph.title",
-            icon: IconName::Network,
-            placement: Placement::Main,
-            build: |context, window, cx| {
-                cx.new(|cx| graph::GraphView::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
-            id: CALENDAR_VIEW,
-            title_key: "calendar.title",
-            icon: IconName::CalendarDays,
-            placement: Placement::Main,
-            build: |context, window, cx| {
-                cx.new(|cx| calendar::CalendarView::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
-            id: REPORT_VIEW,
-            title_key: "report.title",
-            icon: IconName::ChartColumn,
-            placement: Placement::Main,
-            build: |context, window, cx| {
-                cx.new(|cx| report_view::ReportView::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
-            id: TIMERS_VIEW,
-            title_key: "pomodoro.title",
-            icon: IconName::Timer,
-            placement: Placement::Right,
-            build: |context, window, cx| {
-                cx.new(|cx| timers_panel::TimersPanel::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
 }
 
 /// Registra as vistas de funcionalidades. Chamado na inicialização, depois das
