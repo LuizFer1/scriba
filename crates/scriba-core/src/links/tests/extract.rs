@@ -123,3 +123,14 @@ fn malformed_input_does_not_panic() {
         extract(content);
     }
 }
+
+#[test]
+fn links_inside_comments_are_still_indexed_like_obsidian() {
+    let content = "%% [[Oculta]] [m](Outra.md) %%\n[[Visível]]";
+    let found: Vec<_> = extract(content)
+        .links
+        .into_iter()
+        .map(|l| l.target)
+        .collect();
+    assert_eq!(found, ["Oculta", "Outra.md", "Visível"]);
+}
