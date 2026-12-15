@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use attachments::{AttachmentLocation, attachment_path};
 pub use path::VaultPath;
-pub use tree::{Entry, EntryKind};
+pub use tree::{Entry, EntryKind, TreeSort};
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
@@ -219,7 +219,12 @@ impl Vault {
 
     /// Notas, anexos e pastas, a partir da raiz.
     pub fn tree(&self) -> Result<Vec<Entry>, VaultError> {
-        tree::read_folder(&self.root, None).map_err(io_error(&self.root))
+        self.tree_sorted(TreeSort::Name)
+    }
+
+    /// Como [`Vault::tree`], na ordem pedida.
+    pub fn tree_sorted(&self, order: TreeSort) -> Result<Vec<Entry>, VaultError> {
+        tree::read_folder(&self.root, None, order).map_err(io_error(&self.root))
     }
 
     /// Todos os arquivos (notas e anexos), na ordem da árvore.

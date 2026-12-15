@@ -95,6 +95,37 @@ fn lists_tree_without_dot_folders() {
     assert_eq!(files, ["img/foto.png", "Zeta/nota.md", "A.md", "b.md"]);
 }
 
+fn touch(dir: &TempDir, path: &str, secs: u64) {
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+    let file = fs::File::options()
+        .write(true)
+        .open(dir.path().join(path))
+        .unwrap();
+    file.set_modified(time).unwrap();
+}
+
+#[test]
+fn the_tree_sorts_by_name_modified_or_created_with_folders_first() {
+    let (dir, vault) = vault();
+    put(&dir, "a.md", b"");
+    put(&dir, "b.md", b"");
+    put(&dir, "c.md", b"");
+    put(&dir, "pasta/x.md", b"");
+    touch(&dir, "a.md", 1_000);
+    touch(&dir, "b.md", 3_000);
+    touch(&dir, "c.md", 2_000);
+    let names = |order| -> Vec<String> {
+        let tree = vault.tree_sorted(order).unwrap();
+        tree.iter().map(|e| e.path.as_str().to_string()).collect()
+    };
+    assert_eq!(names(TreeSort::Name), ["pasta", "a.md", "b.md", "c.md"]);
+    assert_eq!(names(TreeSort::Modified), ["pasta", "b.md", "c.md", "a.md"]);
+    // A criação é a de agora para os três (ou a modificação, sem suporte): empate, por nome.
+    let created = names(TreeSort::Created);
+    assert_eq!(created[0], "pasta");
+    assert_eq!(created.len(), 4);
+}
+
 #[test]
 fn reads_and_strips_bom() {
     let (dir, vault) = vault();
