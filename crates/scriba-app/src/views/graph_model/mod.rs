@@ -296,8 +296,8 @@ pub fn notes_graph(
                 && folder_matches(&node.id, &filter.folder)
         })
         .collect();
-    // Uma tag só aparece se alguma nota mostrada a tem; com um filtro, o mesmo
-    // vale para um destino inexistente.
+    // Uma tag só aparece se alguma nota mostrada a tem; com um filtro ou pastas
+    // excluídas, o mesmo vale para um destino inexistente.
     let hides = filter.excluded != ExcludedFolders::default();
     let mut cited = vec![false; all.nodes.len()];
     for &(from, to) in &all.edges {
@@ -480,6 +480,7 @@ pub fn task_graph(tasks: &[Task], filter: &Filter) -> GraphData {
                     .iter()
                     .any(|own| own.trim_start_matches('#').to_lowercase().starts_with(&tag)))
             || !folder_matches(path, &filter.folder)
+            || filter.excluded.contains(&source.path)
         {
             continue;
         }

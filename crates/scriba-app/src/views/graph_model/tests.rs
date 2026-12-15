@@ -386,3 +386,23 @@ fn excluded_notes_leave_the_graph() {
     assert!(labels(&data).contains(&"sumida"));
     assert!(!labels(&data).contains(&"fantasma"));
 }
+
+#[test]
+fn an_excluded_task_still_blocks_in_the_task_graph() {
+    let mut tasks = parse_note(Path::new("casa.md"), "- [ ] A [dependsOn:: x1]\n");
+    tasks.extend(parse_note(Path::new("privado/b.md"), "- [ ] X [id:: x1]\n"));
+    let filter = Filter {
+        excluded: ExcludedFolders::new(&["privado".to_owned()]),
+        ..Filter::default()
+    };
+    let data = task_graph(&tasks, &filter);
+    assert_eq!(data.nodes.len(), 1);
+    assert_eq!(
+        data.nodes[0].kind,
+        NodeKind::Task {
+            done: false,
+            blocked: true,
+            cycle: false
+        }
+    );
+}

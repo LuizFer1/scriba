@@ -227,21 +227,12 @@ impl TaskPanel {
         self.today = host::today(cx);
         let scan = self.services.scan.read(cx);
         let all: Vec<Task> = scan.tasks().cloned().collect();
-        let shown: std::collections::HashSet<(std::path::PathBuf, usize)> = scan
-            .shown_tasks()
-            .map(|task| (task.path.clone(), task.line))
-            .collect();
         // Bloqueio vem de todas as tarefas; só as exibidas entram no painel.
-        let blocked = build_graph(&all).blocked;
-        let tasks: Vec<Task> = all
-            .iter()
-            .zip(&blocked)
-            .filter(|(task, _)| shown.contains(&(task.path.clone(), task.line)))
-            .map(|(task, _)| task.clone())
-            .collect();
+        let blocks = build_graph(&all).blocked;
+        let tasks: Vec<Task> = scan.shown_tasks().cloned().collect();
         let blocked: std::collections::HashSet<(std::path::PathBuf, usize)> = all
             .iter()
-            .zip(blocked)
+            .zip(blocks)
             .filter(|(_, blocked)| *blocked)
             .map(|(task, _)| (task.path.clone(), task.line))
             .collect();
