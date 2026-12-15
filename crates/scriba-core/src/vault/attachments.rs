@@ -9,9 +9,9 @@ use super::VaultPath;
 #[serde(rename_all = "snake_case")]
 pub enum AttachmentLocation {
     /// Na raiz do vault.
+    #[default]
     VaultRoot,
     /// Numa pasta fixa do vault.
-    #[default]
     Folder,
     /// Na pasta da nota.
     NoteFolder,
@@ -27,10 +27,10 @@ pub fn attachment_path(
     location: AttachmentLocation,
     folder: &str,
 ) -> Option<VaultPath> {
-    if file_name.contains(['/', '\\']) {
+    if file_name.is_empty() || file_name == "." || file_name.contains(['/', '\\']) {
         return None;
     }
-    let configured = || VaultPath::new(folder.trim_matches('/')).ok();
+    let configured = || VaultPath::new(folder.trim_matches(['/', '\\'])).ok();
     let parent = match location {
         AttachmentLocation::VaultRoot => None,
         AttachmentLocation::Folder => Some(configured()?),

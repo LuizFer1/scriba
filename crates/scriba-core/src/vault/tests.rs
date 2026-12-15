@@ -400,6 +400,18 @@ fn the_attachment_goes_where_each_mode_says() {
     }
     assert_eq!(at("n.md", NoteFolder, "..").as_deref(), Some("a.png"));
     assert_eq!(attachment_path(&p("n.md"), "../a.png", VaultRoot, ""), None);
+    assert_eq!(AttachmentLocation::default(), VaultRoot);
+    assert_eq!(
+        serde_json::from_str::<AttachmentLocation>("\"vault_root\"").unwrap(),
+        VaultRoot
+    );
+    assert_eq!(
+        at("n.md", Folder, "\\Anexos\\").as_deref(),
+        Some("Anexos/a.png")
+    );
+    for name in ["", "."] {
+        assert_eq!(attachment_path(&p("docs/n.md"), name, NoteFolder, ""), None);
+    }
     assert_eq!(
         serde_json::to_string(&NoteSubfolder).unwrap(),
         "\"note_subfolder\""
