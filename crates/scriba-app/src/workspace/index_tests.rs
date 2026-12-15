@@ -228,3 +228,24 @@ fn only_a_settled_file_is_taken_from_the_cache() {
     // O antigo veio do cache; o mudado logo antes da leitura foi relido.
     assert_eq!(paths, ["recente.md"]);
 }
+
+#[test]
+fn changing_aliases_bumps_the_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("a.md"), "---\naliases: [um]\n---\ncorpo").unwrap();
+    let mut data = fresh(root);
+    let rescan = |data: &mut IndexData| {
+        let delta = scan(root, &Scope::All, data.files.clone());
+        data.apply(delta, &HashSet::new());
+    };
+
+    let before = data.epoch;
+    std::fs::write(root.join("a.md"), "---\naliases: [um]\n---\ncorpo maior").unwrap();
+    rescan(&mut data);
+    assert_eq!(data.epoch, before, "salvar sem mexer nos apelidos");
+
+    std::fs::write(root.join("a.md"), "---\naliases: [dois]\n---\ncorpo maior").unwrap();
+    rescan(&mut data);
+    assert_eq!(data.epoch, before + 1);
+}

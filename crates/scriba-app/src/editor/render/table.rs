@@ -25,7 +25,9 @@ impl MarkdownEditor {
             for block in blocks {
                 cell += 1;
                 let display = DisplayText::build(row.source, block, false);
-                let (paragraph, mut colors) = self.paragraph(row, cell, &display, &[], false, cx);
+                let missing = self.missing_links(&block.links);
+                let (paragraph, mut colors) =
+                    self.paragraph(row, cell, &display, &[], &missing, false, cx);
                 cells.push(paragraph);
                 // O cabeçalho do componente é apagado demais no tema escuro.
                 if line == 0 && colors.is_empty() {
@@ -39,6 +41,7 @@ impl MarkdownEditor {
                         LeafText {
                             display,
                             links: block.links.clone(),
+                            missing,
                             revealed: false,
                         },
                     );

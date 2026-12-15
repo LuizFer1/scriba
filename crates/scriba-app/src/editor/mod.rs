@@ -105,6 +105,8 @@ pub enum MarkdownEditorEvent {
 struct LeafText {
     display: DisplayText,
     links: Vec<Link>,
+    /// Intervalos, na origem, dos links desenhados sem destino.
+    missing: Vec<Range<usize>>,
     revealed: bool,
 }
 

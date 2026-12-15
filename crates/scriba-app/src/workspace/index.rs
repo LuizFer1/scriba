@@ -131,6 +131,10 @@ impl IndexData {
         for path in &others {
             self.search.remove(path);
         }
+        let aliases_before: Vec<_> = notes
+            .iter()
+            .map(|(path, _)| self.aliases_of(path))
+            .collect();
         let extracted = extract_all(&notes).into_iter().zip(&notes);
         let search = &mut self.search;
         let links: Vec<_> = extracted
@@ -140,7 +144,18 @@ impl IndexData {
             })
             .collect();
         self.links.update_all(&removed, links, &others);
+        // Um `[[apelido]]` guardado pelo editor ficou com a resposta velha.
+        let renamed = |((path, _), old): (&(VaultPath, _), Option<Vec<String>>)| {
+            old.is_some() && old != self.aliases_of(path)
+        };
+        if notes.iter().zip(aliases_before).any(renamed) {
+            self.epoch += 1;
+        }
         changed
+    }
+
+    fn aliases_of(&self, path: &VaultPath) -> Option<Vec<String>> {
+        self.links.note(path).map(|note| note.aliases.clone())
     }
 }
 

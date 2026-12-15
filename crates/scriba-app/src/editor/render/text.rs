@@ -39,6 +39,15 @@ impl MarkdownEditor {
             .with_body_font_size(self.appearance.font_size)
     }
 
+    /// Os intervalos, na origem, dos links que não levam a lugar nenhum.
+    pub(super) fn missing_links(&self, links: &[Link]) -> Vec<Range<usize>> {
+        links
+            .iter()
+            .filter(|link| !self.resources.link_resolves(&link.target, link.wiki))
+            .map(|link| link.range.clone())
+            .collect()
+    }
+
     /// Monta o parágrafo de uma folha e registra o texto para o hit-test.
     pub(super) fn paragraph(
         &mut self,
@@ -46,6 +55,7 @@ impl MarkdownEditor {
         part: usize,
         display: &DisplayText,
         chips: &[(Range<usize>, bool)],
+        missing: &[Range<usize>],
         struck: bool,
         cx: &App,
     ) -> (Paragraph, Vec<(Range<usize>, Hsla)>) {
@@ -59,6 +69,11 @@ impl MarkdownEditor {
             .filter(|_| row.keyed)
             .map(|range| display.to_display(range.start)..display.to_display(range.end));
 
+        // O GPUI só sublinha de um jeito: a diferença fica na cor.
+        let missing: Vec<_> = missing
+            .iter()
+            .map(|range| display.to_display(range.start)..display.to_display(range.end))
+            .collect();
         let mut paragraph = Paragraph::default();
         let mut colors = Vec::new();
         let mut text = String::new();
@@ -117,6 +132,8 @@ impl MarkdownEditor {
                 colors.push((run.range.clone(), color));
             } else if run.role == Role::Marker {
                 colors.push((run.range.clone(), theme.muted_foreground));
+            } else if style.link && missing.iter().any(|link| link.contains(&run.range.start)) {
+                colors.push((run.range.clone(), theme.muted_foreground));
             } else if style.link {
                 colors.push((run.range.clone(), theme.link));
             }
@@ -140,7 +157,8 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (paragraph, colors) = self.paragraph(row, part, &display, chips, struck, cx);
+        let missing = self.missing_links(&links);
+        let (paragraph, colors) = self.paragraph(row, part, &display, chips, &missing, struck, cx);
         let key = leaf_key(row.ix, part);
         let mut context = self.render_context(cx);
         if row.keyed {
@@ -177,6 +195,7 @@ impl MarkdownEditor {
                 LeafText {
                     display,
                     links,
+                    missing,
                     revealed: row.revealed,
                 },
             );

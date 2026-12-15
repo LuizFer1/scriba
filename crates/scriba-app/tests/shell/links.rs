@@ -135,3 +135,42 @@ fn moving_a_note_to_a_folder_updates_its_links_and_the_links_to_it(cx: &mut Test
         "[volta](./pasta/nota.md) [nome](nota.md)\n"
     );
 }
+
+fn missing(shell: &Shell, cx: &mut VisualTestContext, needle: &str) -> bool {
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.read_with(cx, |editor, _| {
+        let at = editor.text().find(needle).unwrap();
+        assert!(editor.bounds_for_offset(at).is_some(), "trecho desenhado");
+        editor.link_is_missing_at(at)
+    })
+}
+
+#[gpui_kit::test]
+fn a_missing_link_is_drawn_muted_until_the_note_exists(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("inicio.md", "# Início\n\n[[Existente]] e [[Inexistente]]\n"),
+        ("Existente.md", "# E\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    assert!(!missing(&shell, cx, "Existente"));
+    assert!(missing(&shell, cx, "Inexistente"));
+
+    click_text(&shell, cx, "Inexistente", Modifiers::default());
+    keys(cx, "enter");
+    open_note(&shell, cx, "inicio.md");
+    assert!(!missing(&shell, cx, "Inexistente"));
+}
+
+#[gpui_kit::test]
+fn external_and_attachment_links_are_not_missing(cx: &mut TestAppContext) {
+    let dir = vault(&[(
+        "inicio.md",
+        "# Início\n\n[site](https://exemplo.com) [[foto.png]] [aqui](#topo) [pdf](doc.pdf)\n",
+    )]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    for needle in ["site", "foto", "aqui", "pdf"] {
+        assert!(!missing(&shell, cx, needle), "{needle}");
+    }
+}

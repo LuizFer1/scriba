@@ -33,12 +33,14 @@ pub(crate) fn install_resolvers(
     data: Rc<RefCell<IndexData>>,
     vault: Vault,
     location: Rc<RefCell<VaultPath>>,
+    ready: bool,
     cx: &mut App,
 ) {
     let editor = view.read(cx).editor().clone();
     editor.update(cx, |editor, cx| {
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
+        editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
         editor.set_image_resolver(move |target| {
             let found = images.borrow().resolve_any(&current.borrow(), target)?;
             let mut full = root.clone();
@@ -67,6 +69,31 @@ pub(crate) fn install_resolvers(
         });
         cx.notify();
     });
+}
+
+/// Se um link leva a algum lugar. URLs, `#fragmentos` e anexos contam como
+/// resolvidos, e tudo conta enquanto o índice não está pronto, para nada
+/// piscar como quebrado na abertura.
+fn link_resolver(
+    data: Rc<RefCell<IndexData>>,
+    location: Rc<RefCell<VaultPath>>,
+    ready: bool,
+) -> impl Fn(&str, bool) -> bool {
+    move |target, wiki| {
+        let Destination::Internal { file, .. } = destination(target, wiki) else {
+            return true;
+        };
+        let source = location.borrow();
+        if !ready || file.is_empty() || missing_path(&source, &file, wiki).is_none() {
+            return true;
+        }
+        let kind = if wiki {
+            LinkKind::Wiki
+        } else {
+            LinkKind::Markdown
+        };
+        data.borrow().links.resolve(&source, &file, kind).is_some()
+    }
 }
 
 /// Onde um link para `file`, escrito em `source`, criaria a nota. `None` para
@@ -106,6 +133,7 @@ impl Workspace {
     pub(crate) fn refresh_resolvers(&mut self, cx: &mut Context<Self>) {
         let Some(fs) = self.fs(cx) else { return };
         let data = self.index.read(cx).shared();
+        let ready = self.index.read(cx).is_ready();
         let notes: Vec<_> = self
             .panes
             .iter()
@@ -116,7 +144,8 @@ impl Workspace {
             // Esquece o que o editor guardou, inclusive imagens já carregadas.
             let editor = view.read(cx).editor().clone();
             editor.update(cx, |editor, cx| editor.invalidate_resources(cx));
-            install_resolvers(&view, data.clone(), fs.vault().clone(), location, cx);
+            let vault = fs.vault().clone();
+            install_resolvers(&view, data.clone(), vault, location, ready, cx);
         }
     }
 
