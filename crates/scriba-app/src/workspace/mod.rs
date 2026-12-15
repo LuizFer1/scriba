@@ -15,10 +15,12 @@ pub mod panels;
 pub mod panes;
 mod render;
 mod saving;
+mod status_bar;
 pub mod store;
 pub(crate) mod tabs;
 mod views;
 pub mod watcher;
+mod welcome;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
