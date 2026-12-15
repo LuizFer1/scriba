@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use scriba_core::links::percent_decode;
 use scriba_core::preview::{Image, UnitKind};
 
 use super::Row;
@@ -22,30 +23,6 @@ pub(super) fn is_image_path(target: &str) -> bool {
     [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"]
         .iter()
         .any(|extension| target.ends_with(extension))
-}
-
-/// Desfaz o `%XX` que o Obsidian grava em caminhos com espaços.
-fn percent_decode(target: &str) -> String {
-    let bytes = target.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let hex = bytes
-            .get(at + 1..at + 3)
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match hex {
-            Some(byte) if bytes[at] == b'%' => {
-                decoded.push(byte);
-                at += 3;
-            }
-            _ => {
-                decoded.push(bytes[at]);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(decoded).unwrap_or_else(|_| target.to_owned())
 }
 
 impl MarkdownEditor {

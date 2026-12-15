@@ -134,7 +134,8 @@ pub struct Graph {
     pub edges: Vec<(usize, usize)>,
 }
 
-fn percent_decode(text: &str) -> String {
+/// Desfaz o `%XX` (dois dígitos hexadecimais); o que não decodifica fica como está.
+pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let hex = |i: usize| bytes.get(i).and_then(|&b| char::from(b).to_digit(16));
     let mut decoded = Vec::with_capacity(bytes.len());

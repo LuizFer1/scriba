@@ -36,3 +36,12 @@ mod extract;
 mod incremental;
 mod rename;
 mod resolve;
+
+#[test]
+fn percent_decode_keeps_invalid_sequences() {
+    assert_eq!(percent_decode("a%20b"), "a b");
+    assert_eq!(percent_decode("a%zzb"), "a%zzb");
+    assert_eq!(percent_decode("a%"), "a%");
+    assert_eq!(percent_decode("a%2"), "a%2");
+    assert_eq!(percent_decode("%ff"), "%ff");
+}

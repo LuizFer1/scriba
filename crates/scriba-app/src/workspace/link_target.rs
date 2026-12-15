@@ -1,5 +1,7 @@
 //! Leitura pura dos alvos de link: destino, título e trecho de uma nota.
 
+use scriba_core::links::percent_decode;
+
 /// Para onde um link escrito aponta.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
@@ -10,26 +12,6 @@ pub(crate) enum Destination {
         file: String,
         fragment: Option<String>,
     },
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let hex = |at: usize| bytes.get(at).and_then(|&b| char::from(b).to_digit(16));
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        match (bytes[at], hex(at + 1), hex(at + 2)) {
-            (b'%', Some(high), Some(low)) => {
-                decoded.push((high * 16 + low) as u8);
-                at += 3;
-            }
-            (byte, ..) => {
-                decoded.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
 }
 
 /// Se começa com um esquema de URL. Uma letra só é unidade do Windows.
