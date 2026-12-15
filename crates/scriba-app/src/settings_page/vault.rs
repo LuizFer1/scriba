@@ -48,6 +48,20 @@ fn vault_group(store: &Entity<VaultStore>) -> SettingGroup {
             |config, value| config.daily_format = value,
         ))
         .item(vault_field(
+            "settings.date_format",
+            "settings.date_format.help",
+            store,
+            |config| &config.date_format,
+            |config, value| config.date_format = value,
+        ))
+        .item(vault_field(
+            "settings.time_format",
+            "settings.time_format.help",
+            store,
+            |config| &config.time_format,
+            |config, value| config.time_format = value,
+        ))
+        .item(vault_field(
             "settings.daily_template",
             "settings.daily_template.help",
             store,

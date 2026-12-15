@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Task};
 use scriba_core::vault::VaultPath;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::settings::VaultSession;
+use crate::settings::{VaultSession, lenient};
 
 pub const DIR: &str = ".scriba";
 const CONFIG: &str = "config.json";
@@ -34,15 +34,48 @@ const DEFAULT_EVENTS_FOLDER: &str = "Eventos";
 #[serde(default)]
 pub struct VaultConfig {
     /// Pasta das notas diárias; vazio é a raiz.
+    #[serde(deserialize_with = "lenient")]
     pub daily_folder: String,
     /// Nome do arquivo (`YYYY`, `MM`, `DD`...); `/` cria subpastas.
+    #[serde(deserialize_with = "lenient_daily_format")]
     pub daily_format: String,
     /// Modelo da nota diária, relativo ao vault; vazio é uma nota em branco.
+    #[serde(deserialize_with = "lenient")]
     pub daily_template: String,
+    #[serde(deserialize_with = "lenient_templates_folder")]
     pub templates_folder: String,
+    /// Formato da data inserida pelos comandos (`YYYY`, `MM`, `DD`).
+    #[serde(deserialize_with = "lenient_date_format")]
+    pub date_format: String,
+    /// Formato da hora inserida pelos comandos (`HH`, `mm`, `ss`).
+    #[serde(deserialize_with = "lenient_time_format")]
+    pub time_format: String,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
+
+/// Como `lenient`, mas um tipo errado volta ao padrão da chave, não a vazio.
+fn lenient_text<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    default: &str,
+) -> Result<String, D::Error> {
+    Ok(Value::deserialize(deserializer)?
+        .as_str()
+        .unwrap_or(default)
+        .to_owned())
+}
+
+macro_rules! lenient_text_default {
+    ($name:ident, $default:expr) => {
+        fn $name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+            lenient_text(deserializer, $default)
+        }
+    };
+}
+lenient_text_default!(lenient_daily_format, "YYYY-MM-DD");
+lenient_text_default!(lenient_templates_folder, "Templates");
+lenient_text_default!(lenient_date_format, "YYYY-MM-DD");
+lenient_text_default!(lenient_time_format, "HH:mm");
 
 impl VaultConfig {
     /// Vazio é a raiz.
@@ -66,6 +99,8 @@ impl Default for VaultConfig {
             daily_format: "YYYY-MM-DD".into(),
             daily_template: String::new(),
             templates_folder: "Templates".into(),
+            date_format: "YYYY-MM-DD".into(),
+            time_format: "HH:mm".into(),
             unknown: Map::new(),
         }
     }
@@ -249,5 +284,37 @@ impl VaultStore {
         if changed {
             self.save_favorites(cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_config(json: &str) -> (tempfile::TempDir, VaultConfig) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(CONFIG), json).unwrap();
+        let config = load(dir.path(), CONFIG);
+        (dir, config)
+    }
+
+    #[test]
+    fn a_wrong_type_resets_only_that_key() {
+        let (dir, config) =
+            load_config(r#"{"date_format": 5, "daily_folder": "Diario", "time_format": "HH"}"#);
+        assert_eq!(config.date_format, "YYYY-MM-DD");
+        assert_eq!(config.daily_folder, "Diario");
+        assert_eq!(config.time_format, "HH");
+        assert!(!dir.path().join("config.json.bak").exists());
+    }
+
+    #[test]
+    fn unknown_vault_keys_survive_a_save() {
+        let (dir, config) = load_config(r#"{"future": {"a": 1}, "events_folder": "Ev"}"#);
+        save(dir.path(), CONFIG, &config);
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(CONFIG)).unwrap()).unwrap();
+        assert_eq!(saved["future"]["a"], 1);
+        assert_eq!(saved["events_folder"], "Ev");
     }
 }

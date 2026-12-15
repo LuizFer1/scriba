@@ -195,7 +195,7 @@ impl Default for Settings {
 }
 
 /// Um valor do tipo errado volta ao padrão sem descartar o resto do arquivo.
-fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     deserializer: D,
 ) -> Result<T, D::Error> {
     let value = Value::deserialize(deserializer)?;
