@@ -1,6 +1,7 @@
 use super::blocks::{analyze, clip_segments, push_segment, trim_line_end};
 use super::table::table_in;
 use super::{BlockKind, Container, Image, InlineStyle, Link, Role, Segment};
+use crate::markup;
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +47,9 @@ pub struct Unit {
     pub segments: Vec<Segment>,
     pub links: Vec<Link>,
     pub images: Vec<Image>,
+    /// A linha inteira está dentro de um comentário `%%`: a Leitura não a
+    /// desenha.
+    pub in_comment: bool,
 }
 
 impl Unit {
@@ -59,6 +63,7 @@ impl Unit {
             segments: Vec::new(),
             links: Vec::new(),
             images: Vec::new(),
+            in_comment: false,
         }
     }
 
@@ -305,6 +310,7 @@ pub fn units(source: &str) -> Vec<Unit> {
             segments,
             links: block.links,
             images: block.images,
+            in_comment: false,
         });
         cursor = end;
     }
@@ -312,7 +318,22 @@ pub fn units(source: &str) -> Vec<Unit> {
     if source.is_empty() || source.ends_with('\n') {
         units.push(Unit::empty(source.len()..source.len()));
     }
+    mark_commented(source, &mut units);
     units
+}
+
+/// Marca as unidades cujo texto, sem a quebra final, cabe num comentário.
+fn mark_commented(source: &str, units: &mut [Unit]) {
+    let comments = markup::comments(source, &markup::code_ranges(source));
+    for unit in units {
+        let body = unit.body(source);
+        // Uma linha em branco só conta se estiver no meio do comentário.
+        unit.in_comment = comments.iter().any(|comment| {
+            comment.start <= body.start
+                && body.end <= comment.end
+                && (body.start < body.end || (comment.start < body.start && body.end < comment.end))
+        });
+    }
 }
 
 /// Índice da unidade onde fica o cursor na posição `offset`.

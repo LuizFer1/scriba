@@ -49,3 +49,37 @@ fn inline_spans_report_highlight_and_comment() {
     let comment = find(SpanKind::Comment);
     assert_eq!(&source[comment.content.clone()], "b");
 }
+
+#[test]
+fn reading_hides_inline_comments_and_keeps_positions() {
+    let source = "a %%nota%% b";
+    let unit = &units(source)[0];
+    let reading = DisplayText::for_unit_reading(source, unit);
+    assert_eq!(reading.text, "a  b");
+    assert_eq!(reading.to_display(source.len()), reading.text.len());
+    assert_eq!(reading.to_display(2), 2);
+    assert_eq!(reading.to_display(10), 2);
+    assert_eq!(reading.to_source(1), 1);
+    assert_eq!(reading.to_source(2), 10);
+    assert_eq!(reading.to_source(reading.text.len()), source.len());
+    // Sem a opção, nada muda.
+    assert_eq!(DisplayText::for_unit(source, unit, false).text, "a nota b");
+    let block = &analyze(source)[0];
+    assert_eq!(DisplayText::build_reading(source, block).text, "a  b");
+}
+
+#[test]
+fn a_block_comment_marks_its_whole_units() {
+    let source = "antes\n\n%%\num\n\ndois\n%%\n\ndepois\n";
+    let hidden: Vec<_> = units(source)
+        .iter()
+        .filter(|unit| unit.in_comment)
+        .map(|unit| source[unit.range.clone()].trim().to_owned())
+        .collect();
+    assert_eq!(hidden, ["%%\num", "", "dois\n%%"]);
+    assert!(units(source).iter().all(|unit| {
+        let text = source[unit.range.clone()].trim();
+        !unit.in_comment || !["antes", "depois"].contains(&text)
+    }));
+    assert!(!units("a %%b%% c")[0].in_comment);
+}

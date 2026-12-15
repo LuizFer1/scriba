@@ -132,6 +132,8 @@ struct DisplayBuilder<'a> {
     source: &'a str,
     display: DisplayText,
     revealed: bool,
+    /// Na Leitura, o texto dos comentários `%%` não aparece.
+    hide_comments: bool,
     /// Onde terminou a última etiqueta no texto exibido.
     chip_end: Option<usize>,
 }
@@ -218,7 +220,8 @@ impl DisplayBuilder<'_> {
         if range.start >= range.end {
             return;
         }
-        if !self.revealed && segment.role == Role::Marker {
+        let hidden = segment.role == Role::Marker && !self.revealed;
+        if hidden || (self.hide_comments && segment.style.comment) {
             self.hide(range, MappingKind::Text);
             return;
         }
@@ -248,7 +251,21 @@ impl DisplayText {
             &block.segments,
             &block.images,
             &[],
-            revealed,
+            (revealed, false),
+        )
+    }
+
+    /// Como [`DisplayText::build`] sem revelar, para a Leitura: o texto dos
+    /// comentários `%%` fica escondido.
+    pub fn build_reading(source: &str, block: &Block) -> Self {
+        Self::assemble(
+            source,
+            block.range.clone(),
+            block.range.end,
+            &block.segments,
+            &block.images,
+            &[],
+            (false, true),
         )
     }
 
@@ -262,7 +279,21 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             &[],
-            revealed,
+            (revealed, false),
+        )
+    }
+
+    /// Como [`DisplayText::for_unit`] sem revelar, para a Leitura: o texto dos
+    /// comentários `%%` fica escondido.
+    pub fn for_unit_reading(source: &str, unit: &Unit) -> Self {
+        Self::assemble(
+            source,
+            unit.range.clone(),
+            unit.body(source).end,
+            &unit.segments,
+            &unit.images,
+            &[],
+            (false, true),
         )
     }
 
@@ -280,7 +311,7 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             chips,
-            false,
+            (false, false),
         )
     }
 
@@ -291,11 +322,12 @@ impl DisplayText {
         segments: &[Segment],
         images: &[Image],
         chips: &[(Range<usize>, String)],
-        revealed: bool,
+        (revealed, hide_comments): (bool, bool),
     ) -> Self {
         let mut builder = DisplayBuilder {
             source,
             revealed,
+            hide_comments,
             chip_end: None,
             display: DisplayText {
                 text: String::new(),
