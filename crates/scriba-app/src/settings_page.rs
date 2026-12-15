@@ -1,5 +1,6 @@
 //! A página de configurações, aberta como aba.
 
+mod files_links;
 mod keyboard;
 mod vault;
 
@@ -23,7 +24,7 @@ use crate::theme;
 use crate::update;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
-use {keyboard::KeyboardEditor, vault::vault_page};
+use {files_links::files_links_page, keyboard::KeyboardEditor, vault::vault_page};
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -452,6 +453,7 @@ impl Render for SettingsView {
                         .group(files),
                 )
                 .page(vault_page(&self.store))
+                .page(files_links_page(&self.store))
                 .page(
                     SettingPage::new(t("settings.updates"))
                         .icon(Icon::new(IconName::Download))
