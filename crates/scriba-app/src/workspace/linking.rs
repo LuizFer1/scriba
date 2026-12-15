@@ -209,7 +209,7 @@ impl Workspace {
                     cx,
                     Box::new(move |this, window, cx| {
                         this.replace_tab(current, &path, window, cx);
-                        this.record_visit(from, &path);
+                        this.record_visit(from, &path, cx);
                         if let Some(fragment) = fragment {
                             this.reveal_fragment(&fragment, window, cx);
                         }
@@ -218,7 +218,7 @@ impl Workspace {
             }
             _ => {
                 self.open_note(&path, false, window, cx);
-                self.record_visit(from, &path);
+                self.record_visit(from, &path, cx);
                 if let Some(fragment) = fragment {
                     self.reveal_fragment(&fragment, window, cx);
                 }

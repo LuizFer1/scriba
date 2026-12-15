@@ -85,3 +85,48 @@ fn a_deleted_note_is_skipped_by_back(cx: &mut TestAppContext) {
     go_back(cx);
     assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
 }
+
+#[gpui_kit::test]
+fn reopening_the_vault_brings_the_history_back(cx: &mut TestAppContext) {
+    let dir = chain();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    follow(&shell, cx, "b]]");
+    follow(&shell, cx, "c]]");
+    go_back(cx);
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx)
+    });
+    assert!(content(&dir, ".scriba/session.json").contains("history"));
+    let path = dir.path().to_owned();
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_external(&path, window, cx)
+    });
+    assert_eq!(active(&shell, cx).as_deref(), Some("b.md"));
+    go_back(cx);
+    assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
+    keys(cx, "alt-right");
+    keys(cx, "alt-right");
+    assert_eq!(active(&shell, cx).as_deref(), Some("c.md"));
+}
+
+#[gpui_kit::test]
+fn an_adhoc_vault_keeps_no_history_on_disk(cx: &mut TestAppContext) {
+    let dir = chain();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx);
+    });
+    // `open` abre como vault normal; só o avulso a seguir é o que se mede.
+    let _ = std::fs::remove_dir_all(dir.path().join(".scriba"));
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.switch_vault(dir.path().to_owned(), true, None, window, cx);
+    });
+    settle(cx);
+    open_note(&shell, cx, "a.md");
+    follow(&shell, cx, "b]]");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx)
+    });
+    assert!(!dir.path().join(".scriba").exists());
+}

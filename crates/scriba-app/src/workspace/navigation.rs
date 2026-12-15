@@ -20,7 +20,7 @@ impl Workspace {
     ) {
         let from = self.leaving(cx);
         self.open_note(path, split, window, cx);
-        self.record_visit(from, path);
+        self.record_visit(from, path, cx);
     }
 
     /// A nota em foco e o cursor dela, antes de sair para outra.
@@ -33,7 +33,12 @@ impl Workspace {
     }
 
     /// Registra a ida de `from` para `to`, se `to` é mesmo a nota em foco.
-    pub(crate) fn record_visit(&mut self, from: Option<(VaultPath, usize)>, to: &VaultPath) {
+    pub(crate) fn record_visit(
+        &mut self,
+        from: Option<(VaultPath, usize)>,
+        to: &VaultPath,
+        cx: &mut Context<Self>,
+    ) {
         let Some(shown) = self.active_path() else {
             return;
         };
@@ -47,6 +52,7 @@ impl Workspace {
             history.visit(from, 0);
         }
         history.visit(shown, cursor.unwrap_or(0));
+        self.remember_session(cx);
     }
 
     pub(crate) fn nav_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -108,6 +114,7 @@ impl Workspace {
             let at = self.clamped(visit.cursor);
             self.reveal_in_active(at..at, window, cx);
         }
+        self.remember_session(cx);
     }
 
     /// `cursor` dentro do texto da nota em foco, num limite de caractere.

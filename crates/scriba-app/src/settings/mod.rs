@@ -85,6 +85,17 @@ impl Default for EditorAppearance {
 pub struct PaneSession {
     pub tabs: Vec<String>,
     pub active: usize,
+    /// Pilha de notas visitadas, da mais antiga à mais nova.
+    pub history: Vec<HistoryEntry>,
+    /// Entrada atual de `history`.
+    pub history_at: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistoryEntry {
+    pub path: String,
+    pub cursor: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -321,6 +332,17 @@ mod tests {
                 panes: vec![PaneSession {
                     tabs: vec!["a.md".into(), "pasta/á.md".into()],
                     active: 1,
+                    history: vec![
+                        HistoryEntry {
+                            path: "a.md".into(),
+                            cursor: 4,
+                        },
+                        HistoryEntry {
+                            path: "pasta/á.md".into(),
+                            cursor: 0,
+                        },
+                    ],
+                    history_at: 1,
                 }],
                 active_pane: 0,
                 expanded: vec!["pasta".into()],
@@ -349,6 +371,20 @@ mod tests {
         assert_eq!(Settings::load(dir.path()), settings);
         // Nenhum temporário sobra.
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_session_without_history_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"sessions":{"/v":{"panes":[{"tabs":["a.md"],"active":0}]}}}"#,
+        )
+        .unwrap();
+        let pane = &Settings::load(dir.path()).sessions["/v"].panes[0];
+        assert_eq!(pane.tabs, ["a.md"]);
+        assert!(pane.history.is_empty());
+        assert_eq!(pane.history_at, 0);
     }
 
     #[test]

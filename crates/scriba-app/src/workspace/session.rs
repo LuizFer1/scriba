@@ -7,6 +7,7 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
+use super::history::History;
 use super::note_view::NoteView;
 use super::tabs::Tab;
 use crate::app;
@@ -75,6 +76,11 @@ impl Workspace {
                     active = Some(self.panes.panes()[current].items.len() - 1);
                 }
             }
+            if let Some(fs) = self.fs(cx) {
+                let exists = |path: &VaultPath| fs.absolute(path).is_ok_and(|full| full.is_file());
+                *self.panes.history_mut() =
+                    History::restored(&pane.history, pane.history_at, exists);
+            }
             if !self.panes.panes()[current].items.is_empty() {
                 shown.push((current, active.unwrap_or(0)));
             }
@@ -96,15 +102,20 @@ impl Workspace {
                 .panes
                 .panes()
                 .iter()
-                .map(|pane| PaneSession {
-                    tabs: pane.items.iter().filter_map(Tab::note_path_text).collect(),
-                    // Posição entre as notas: abas de vistas não são guardadas.
-                    active: pane
-                        .items
-                        .iter()
-                        .take(pane.active)
-                        .filter(|tab| tab.note().is_some())
-                        .count(),
+                .map(|pane| {
+                    let (history, history_at) = pane.history.saved();
+                    PaneSession {
+                        history,
+                        history_at,
+                        tabs: pane.items.iter().filter_map(Tab::note_path_text).collect(),
+                        // Posição entre as notas: abas de vistas não são guardadas.
+                        active: pane
+                            .items
+                            .iter()
+                            .take(pane.active)
+                            .filter(|tab| tab.note().is_some())
+                            .count(),
+                    }
                 })
                 .collect(),
             active_pane: self.panes.active_pane(),

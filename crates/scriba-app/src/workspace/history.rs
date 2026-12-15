@@ -3,6 +3,7 @@
 use scriba_core::vault::VaultPath;
 
 use super::tabs::is_under;
+use crate::settings::HistoryEntry;
 
 /// No máximo tantas entradas; as mais antigas saem primeiro.
 pub const MAX_ENTRIES: usize = 50;
@@ -35,6 +36,51 @@ impl History {
         let excess = self.entries.len().saturating_sub(MAX_ENTRIES);
         self.entries.drain(..excess);
         self.at = self.entries.len() - 1;
+    }
+
+    /// A pilha como é gravada na sessão, com a posição atual.
+    pub fn saved(&self) -> (Vec<HistoryEntry>, usize) {
+        let entries = self
+            .entries
+            .iter()
+            .map(|visit| HistoryEntry {
+                path: visit.path.as_str().to_owned(),
+                cursor: visit.cursor,
+            })
+            .collect();
+        (entries, self.at)
+    }
+
+    /// Reconstrói a pilha gravada, sem os caminhos inválidos e sem as notas
+    /// que `exists` nega; a posição acompanha o que sobrou.
+    pub fn restored(
+        saved: &[HistoryEntry],
+        at: usize,
+        exists: impl Fn(&VaultPath) -> bool,
+    ) -> Self {
+        let mut entries = Vec::new();
+        let mut kept_before = 0;
+        for (index, entry) in saved.iter().enumerate().take(MAX_ENTRIES) {
+            let Ok(path) = VaultPath::new(&entry.path) else {
+                continue;
+            };
+            if !exists(&path) {
+                continue;
+            }
+            if index < at {
+                kept_before += 1;
+            }
+            entries.push(Visit {
+                path,
+                cursor: entry.cursor,
+            });
+        }
+        let at = if at < saved.len() && entries.len() > kept_before {
+            kept_before
+        } else {
+            entries.len().saturating_sub(1)
+        };
+        Self { entries, at }
     }
 
     /// O caminho da entrada atual.
@@ -141,6 +187,22 @@ mod tests {
         assert_eq!(history.entries.len(), MAX_ENTRIES);
         assert_eq!(history.entries[0].path.as_str(), "10.md");
         assert_eq!(history.back(0).expect("volta").path.as_str(), "58.md");
+    }
+
+    #[test]
+    fn a_saved_stack_comes_back_without_what_vanished() {
+        let history = visited(&["a.md", "b.md", "c.md"]);
+        let (mut saved, at) = history.saved();
+        saved.insert(
+            1,
+            HistoryEntry {
+                path: "../x".into(),
+                cursor: 0,
+            },
+        );
+        let restored = History::restored(&saved, at + 1, |p| p.as_str() != "b.md");
+        assert_eq!(paths(&restored), ["a.md", "c.md"]);
+        assert_eq!(restored.current().map(VaultPath::as_str), Some("c.md"));
     }
 
     #[test]

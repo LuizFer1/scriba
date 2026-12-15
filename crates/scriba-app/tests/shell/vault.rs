@@ -10,6 +10,7 @@ fn a_session_kept_in_the_settings_moves_into_the_vault(cx: &mut TestAppContext) 
             panes: vec![PaneSession {
                 tabs: vec!["a.md".into()],
                 active: 0,
+                ..PaneSession::default()
             }],
             ..VaultSession::default()
         },
