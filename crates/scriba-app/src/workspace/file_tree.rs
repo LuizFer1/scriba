@@ -151,13 +151,13 @@ fn row_menu(
             "menu.open",
             IconName::FileText,
             workspace,
-            move |this, window, cx| this.open_note(&open, false, window, cx),
+            move |this, window, cx| this.go_to_note(&open, false, window, cx),
         ))
         .item(item(
             "menu.open_split",
             IconName::Columns2,
             workspace,
-            move |this, window, cx| this.open_note(&split, true, window, cx),
+            move |this, window, cx| this.go_to_note(&split, true, window, cx),
         ))
         .item(favorite_item(&path, favorite, workspace))
     };
@@ -302,7 +302,7 @@ impl FileTree {
                     let split = event.modifiers().secondary(cx);
                     this.workspace
                         .update(cx, |workspace, cx| {
-                            workspace.open_note(&clicked.path, split, window, cx)
+                            workspace.go_to_note(&clicked.path, split, window, cx)
                         })
                         .ok();
                 }
@@ -371,7 +371,7 @@ impl FileTree {
                     let split = event.modifiers().secondary(cx);
                     this.workspace
                         .update(cx, |workspace, cx| {
-                            workspace.open_note(&clicked, split, window, cx)
+                            workspace.go_to_note(&clicked, split, window, cx)
                         })
                         .ok();
                 }))

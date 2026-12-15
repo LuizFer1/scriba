@@ -244,6 +244,9 @@ impl Workspace {
         match fs.trash(path) {
             Ok(()) => {
                 self.drop_tabs(&ids, window, cx);
+                for history in self.panes.histories_mut() {
+                    history.remove(path);
+                }
                 self.store
                     .update(cx, |store, cx| store.retarget(path, None, cx));
                 self.index.update(cx, |index, cx| {

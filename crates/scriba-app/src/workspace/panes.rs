@@ -69,6 +69,15 @@ impl<T> Panes<T> {
         })
     }
 
+    /// A pilha de navegação do painel em foco.
+    pub fn history_mut(&mut self) -> &mut History {
+        &mut self.panes[self.active_pane].history
+    }
+
+    pub fn histories_mut(&mut self) -> impl Iterator<Item = &mut History> {
+        self.panes.iter_mut().map(|pane| &mut pane.history)
+    }
+
     pub fn focus_pane(&mut self, pane: usize) {
         if pane < self.panes.len() {
             self.active_pane = pane;

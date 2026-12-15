@@ -20,6 +20,7 @@ use tempfile::TempDir;
 
 mod commands;
 mod links;
+mod navigation;
 mod status;
 mod tabs;
 mod vault;

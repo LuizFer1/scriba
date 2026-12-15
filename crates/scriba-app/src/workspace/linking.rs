@@ -192,6 +192,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let from = self.leaving(cx);
         let open = self
             .panes
             .position(|tab| tab.note().is_some_and(|note| note.path == path));
@@ -208,6 +209,7 @@ impl Workspace {
                     cx,
                     Box::new(move |this, window, cx| {
                         this.replace_tab(current, &path, window, cx);
+                        this.record_visit(from, &path);
                         if let Some(fragment) = fragment {
                             this.reveal_fragment(&fragment, window, cx);
                         }
@@ -216,6 +218,7 @@ impl Workspace {
             }
             _ => {
                 self.open_note(&path, false, window, cx);
+                self.record_visit(from, &path);
                 if let Some(fragment) = fragment {
                     self.reveal_fragment(&fragment, window, cx);
                 }
@@ -231,7 +234,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_note(path, false, window, cx);
+        self.go_to_note(path, false, window, cx);
         if let Some(range) = range
             && self.active_path().as_ref() == Some(path)
         {
@@ -248,7 +251,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_note(path, false, window, cx);
+        self.go_to_note(path, false, window, cx);
         if self.active_path().as_ref() != Some(path) {
             return;
         }
@@ -478,6 +481,9 @@ impl Workspace {
         self.index
             .update(cx, |index, cx| index.renamed(path, &moved, cx));
         self.retarget_tabs(path, &moved);
+        for history in self.panes.histories_mut() {
+            history.retarget(path, &moved);
+        }
         self.store
             .update(cx, |store, cx| store.retarget(path, Some(&moved), cx));
         self.retarget_vault_state(path, &moved, cx);

@@ -121,7 +121,7 @@ impl Palette {
             workspace
                 .update(cx, |this, cx| match entry {
                     Entry::Command { id, .. } => shell::run(this, id, window, cx),
-                    Entry::Note(path) => this.open_note(&path, false, window, cx),
+                    Entry::Note(path) => this.go_to_note(&path, false, window, cx),
                     Entry::Create(path) => {
                         if this.create_with(&path, "", window, cx) {
                             this.open_note(&path, false, window, cx);

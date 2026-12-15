@@ -79,6 +79,8 @@
   "cmd.vault_open": "Open folder as vault…",
   "cmd.vault_close": "Switch vault",
   "cmd.tab_close": "Close tab",
+  "cmd.nav_back": "Go back",
+  "cmd.nav_forward": "Go forward",
   "cmd.tab_next": "Next tab",
   "cmd.tab_previous": "Previous tab",
   "cmd.tab_split": "Split right",

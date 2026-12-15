@@ -87,6 +87,18 @@ fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.close_active_tab(window, cx),
         ),
         command(
+            "nav.back",
+            "cmd.nav_back",
+            &["alt-left"],
+            |w, window, cx| w.nav_back(window, cx),
+        ),
+        command(
+            "nav.forward",
+            "cmd.nav_forward",
+            &["alt-right"],
+            |w, window, cx| w.nav_forward(window, cx),
+        ),
+        command(
             "tab.next",
             "cmd.tab_next",
             &["ctrl-tab"],

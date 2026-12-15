@@ -10,6 +10,7 @@ pub mod history;
 pub mod index;
 mod link_target;
 pub mod linking;
+mod navigation;
 pub mod note_view;
 mod palette;
 pub mod panels;

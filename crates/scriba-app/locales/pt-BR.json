@@ -79,6 +79,8 @@
   "cmd.vault_open": "Abrir pasta como vault…",
   "cmd.vault_close": "Trocar de vault",
   "cmd.tab_close": "Fechar aba",
+  "cmd.nav_back": "Voltar",
+  "cmd.nav_forward": "Avançar",
   "cmd.tab_next": "Próxima aba",
   "cmd.tab_previous": "Aba anterior",
   "cmd.tab_split": "Dividir à direita",

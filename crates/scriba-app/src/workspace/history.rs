@@ -37,6 +37,11 @@ impl History {
         self.at = self.entries.len() - 1;
     }
 
+    /// O caminho da entrada atual.
+    pub fn current(&self) -> Option<&VaultPath> {
+        self.entries.get(self.at).map(|visit| &visit.path)
+    }
+
     pub fn back(&mut self, cursor: usize) -> Option<Visit> {
         self.step(self.at.checked_sub(1)?, cursor)
     }
