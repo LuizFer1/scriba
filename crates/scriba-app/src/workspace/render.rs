@@ -462,6 +462,14 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .key_context(KEY_CONTEXT)
             .on_action(cx.listener(Self::run_command))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, window, cx| this.nav_back(window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, window, cx| this.nav_forward(window, cx)),
+            )
             .child(title_bar)
             .child(body)
             .children(status)

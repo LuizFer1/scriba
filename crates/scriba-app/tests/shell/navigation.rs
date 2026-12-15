@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::{MouseButton, MouseDownEvent, NavigationDirection};
 
 fn go_back(cx: &mut VisualTestContext) {
     keys(cx, "alt-left");
@@ -129,4 +130,27 @@ fn an_adhoc_vault_keeps_no_history_on_disk(cx: &mut TestAppContext) {
         shell.close_vault(window, cx)
     });
     assert!(!dir.path().join(".scriba").exists());
+}
+
+#[gpui_kit::test]
+fn mouse_back_button_goes_back(cx: &mut TestAppContext) {
+    let dir = chain();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    follow(&shell, cx, "b]]");
+    assert_eq!(active(&shell, cx).as_deref(), Some("b.md"));
+    for (button, expected) in [
+        (NavigationDirection::Back, "a.md"),
+        (NavigationDirection::Forward, "b.md"),
+    ] {
+        cx.simulate_event(MouseDownEvent {
+            position: gpui_kit::point(gpui_kit::px(300.), gpui_kit::px(300.)),
+            button: MouseButton::Navigate(button),
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        });
+        settle(cx);
+        assert_eq!(active(&shell, cx).as_deref(), Some(expected));
+    }
 }
