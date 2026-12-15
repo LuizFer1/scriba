@@ -1,6 +1,7 @@
 //! A página de configurações, aberta como aba.
 
 mod keyboard;
+mod vault;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -20,8 +21,8 @@ use crate::settings::{
 use crate::theme;
 use crate::update;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
-use crate::workspace::store::{VaultConfig, VaultStore};
-use keyboard::KeyboardEditor;
+use crate::workspace::store::VaultStore;
+use {keyboard::KeyboardEditor, vault::vault_page};
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -71,29 +72,6 @@ impl SettingsView {
             .chain(self.fonts.iter().map(|name| (name.clone(), name.clone())))
             .collect()
     }
-}
-
-/// Um campo de texto de `.scriba/config.json`.
-fn vault_field(
-    title_key: &str,
-    help_key: &str,
-    store: &Entity<VaultStore>,
-    get: fn(&VaultConfig) -> &str,
-    set: fn(&mut VaultConfig, String),
-) -> SettingItem {
-    let (read, write) = (store.clone(), store.clone());
-    SettingItem::new(
-        t(title_key),
-        SettingField::input(
-            move |cx: &App| get(read.read(cx).config()).to_owned().into(),
-            move |value: SharedString, cx: &mut App| {
-                write.update(cx, |store, cx| {
-                    store.update_config(|config| set(config, value.to_string()), cx);
-                });
-            },
-        ),
-    )
-    .description(t(help_key))
 }
 
 fn options(pairs: &[(&'static str, &str)]) -> Vec<(SharedString, SharedString)> {
@@ -409,43 +387,6 @@ impl Render for SettingsView {
                 move |_, _, _| keyboard.clone()
             }));
 
-        let vault = SettingGroup::new()
-            .item(vault_field(
-                "settings.daily_folder",
-                "settings.daily_folder.help",
-                &self.store,
-                |config| &config.daily_folder,
-                |config, value| config.daily_folder = value,
-            ))
-            .item(vault_field(
-                "settings.daily_format",
-                "settings.daily_format.help",
-                &self.store,
-                |config| &config.daily_format,
-                |config, value| config.daily_format = value,
-            ))
-            .item(vault_field(
-                "settings.daily_template",
-                "settings.daily_template.help",
-                &self.store,
-                |config| &config.daily_template,
-                |config, value| config.daily_template = value,
-            ))
-            .item(vault_field(
-                "settings.templates_folder",
-                "settings.templates_folder.help",
-                &self.store,
-                |config| &config.templates_folder,
-                |config, value| config.templates_folder = value,
-            ))
-            .item(vault_field(
-                "settings.events_folder",
-                "settings.events_folder.help",
-                &self.store,
-                |config| config.events_folder(),
-                VaultConfig::set_events_folder,
-            ));
-
         let background = cx.theme().background;
         div().size_full().bg(background).child(
             Settings::new("scriba-settings")
@@ -469,13 +410,7 @@ impl Render for SettingsView {
                         .resettable(false)
                         .group(files),
                 )
-                .page(
-                    SettingPage::new(t("settings.vault"))
-                        .icon(Icon::new(IconName::CalendarDays))
-                        .description(t("settings.vault.help"))
-                        .resettable(false)
-                        .group(vault),
-                )
+                .page(vault_page(&self.store))
                 .page(
                     SettingPage::new(t("settings.updates"))
                         .icon(Icon::new(IconName::Download))
