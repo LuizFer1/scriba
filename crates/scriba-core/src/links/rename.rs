@@ -9,6 +9,7 @@ use crate::vault::VaultPath;
 
 use super::resolve::{Names, is_relative};
 use super::reverse::Sources;
+use super::write::{encode, relative};
 use super::{Entry, Link, LinkIndex, LinkKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,39 +67,6 @@ pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Result<String, EditErro
     }
     result.push_str(&content[copied..]);
     Ok(result)
-}
-
-/// Caminho de `to` visto de dentro da pasta `folder`.
-fn relative(folder: Option<&VaultPath>, to: &str) -> String {
-    let mut from: Vec<&str> = folder.map_or_else(Vec::new, |f| f.as_str().split('/').collect());
-    let mut parts: Vec<&str> = to.split('/').collect();
-    let common = from
-        .iter()
-        .zip(&parts[..parts.len() - 1])
-        .take_while(|(a, b)| a == b)
-        .count();
-    from.drain(..common);
-    parts.drain(..common);
-    let mut result = "../".repeat(from.len());
-    result.push_str(&parts.join("/"));
-    result
-}
-
-fn encode(target: &str, angle_brackets: bool) -> String {
-    let mut encoded = String::with_capacity(target.len());
-    for c in target.chars() {
-        match c {
-            '%' => encoded.push_str("%25"),
-            '#' => encoded.push_str("%23"),
-            '<' => encoded.push_str("%3C"),
-            '>' => encoded.push_str("%3E"),
-            ' ' if !angle_brackets => encoded.push_str("%20"),
-            '(' if !angle_brackets => encoded.push_str("%28"),
-            ')' if !angle_brackets => encoded.push_str("%29"),
-            _ => encoded.push(c),
-        }
-    }
-    encoded
 }
 
 /// Uma ocorrência que precisa apontar para `expected` a partir de `new_source`.

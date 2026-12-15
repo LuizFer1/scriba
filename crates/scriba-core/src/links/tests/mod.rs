@@ -36,6 +36,7 @@ mod extract;
 mod incremental;
 mod rename;
 mod resolve;
+mod write;
 
 #[test]
 fn percent_decode_keeps_invalid_sequences() {

@@ -10,6 +10,7 @@ mod frontmatter;
 mod rename;
 mod resolve;
 mod reverse;
+mod write;
 
 #[cfg(test)]
 mod tests;
@@ -23,6 +24,7 @@ use crate::vault::VaultPath;
 
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
+pub use write::{LinkFormat, LinkStyle, write_link};
 
 use resolve::Names;
 use reverse::{Reverse, Sources};
