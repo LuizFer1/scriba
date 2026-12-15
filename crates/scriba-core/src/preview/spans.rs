@@ -1,4 +1,5 @@
 use super::blocks::{code_body, parser_options};
+use crate::markup;
 use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Parser, Tag};
@@ -11,6 +12,8 @@ pub enum SpanKind {
     Code,
     Link,
     WikiLink,
+    Highlight,
+    Comment,
 }
 
 /// Um trecho formatado: o intervalo inteiro e o que há entre os marcadores.
@@ -30,7 +33,7 @@ fn span_content(
     children: Option<Range<usize>>,
 ) -> Range<usize> {
     let marker = match kind {
-        SpanKind::Bold => 2,
+        SpanKind::Bold | SpanKind::Highlight | SpanKind::Comment => 2,
         SpanKind::Italic => 1,
         SpanKind::Strikethrough => {
             range.len() - source[range.clone()].trim_start_matches('~').len()
@@ -46,6 +49,38 @@ fn span_content(
         }
     };
     range.start + marker..range.end - marker
+}
+
+/// Realces e comentários, em ordem e sem sobreposição. Um comentário sem par
+/// não tem marcador de fechamento.
+pub(super) fn mark_spans(source: &str) -> Vec<InlineSpan> {
+    let code = markup::code_ranges(source);
+    let comments = markup::comments(source, &code);
+    let highlights = markup::highlights(source, &code, &comments);
+    let mut spans: Vec<_> = comments
+        .into_iter()
+        .map(|range| (SpanKind::Comment, range))
+        .chain(
+            highlights
+                .into_iter()
+                .map(|range| (SpanKind::Highlight, range)),
+        )
+        .map(|(kind, range)| {
+            let closed = range.len() >= 4
+                && source[range.clone()].ends_with(match kind {
+                    SpanKind::Comment => "%%",
+                    _ => "==",
+                });
+            let end = if closed { range.end - 2 } else { range.end };
+            InlineSpan {
+                kind,
+                content: (range.start + 2).min(end)..end,
+                range,
+            }
+        })
+        .collect();
+    spans.sort_by_key(|span| span.range.start);
+    spans
 }
 
 /// Todos os trechos formatados do documento, inclusive os aninhados.
@@ -64,7 +99,7 @@ pub fn inline_spans(source: &str) -> Vec<InlineSpan> {
         }
     }
 
-    let mut spans = Vec::new();
+    let mut spans = mark_spans(source);
     let mut open: Vec<Open> = Vec::new();
     for (event, range) in Parser::new_ext(source, parser_options()).into_offset_iter() {
         match event {

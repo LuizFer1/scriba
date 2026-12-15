@@ -27,6 +27,8 @@ pub struct InlineStyle {
     pub code: bool,
     pub link: bool,
     pub wikilink: bool,
+    pub highlight: bool,
+    pub comment: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,5 +115,7 @@ pub use spans::{InlineSpan, SpanKind, inline_spans};
 pub use table::{ColumnAlign, TableModel, table};
 pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, units};
 
+#[cfg(test)]
+mod marks_tests;
 #[cfg(test)]
 mod tests;

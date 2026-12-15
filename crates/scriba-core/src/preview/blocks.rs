@@ -1,3 +1,4 @@
+use super::spans::{InlineSpan, SpanKind, mark_spans};
 use super::{Block, BlockKind, Container, Image, InlineStyle, Link, Role, Segment};
 use std::ops::Range;
 
@@ -450,5 +451,61 @@ impl<'a> Walker<'a> {
 pub fn analyze(source: &str) -> Vec<Block> {
     let mut walker = Walker::new(source, false);
     walker.run(0..source.len());
+    let marks = mark_spans(source);
+    if !marks.is_empty() {
+        for block in &mut walker.blocks {
+            apply_marks(&mut block.segments, &marks);
+        }
+    }
     walker.blocks
+}
+
+/// Divide os segmentos de conteúdo (fora de código) nos realces e comentários:
+/// `==` e `%%` viram marcadores e o miolo ganha o estilo.
+fn apply_marks(segments: &mut Vec<Segment>, marks: &[InlineSpan]) {
+    let mut out = Vec::with_capacity(segments.len());
+    for segment in segments.drain(..) {
+        let first = marks.partition_point(|mark| mark.range.end <= segment.range.start);
+        let hits: Vec<_> = marks[first..]
+            .iter()
+            .take_while(|mark| mark.range.start < segment.range.end)
+            .collect();
+        if segment.role != Role::Content || segment.style.code || hits.is_empty() {
+            out.push(segment);
+            continue;
+        }
+        let mut cuts = vec![segment.range.start, segment.range.end];
+        for mark in &hits {
+            cuts.extend([
+                mark.range.start,
+                mark.content.start,
+                mark.content.end,
+                mark.range.end,
+            ]);
+        }
+        cuts.retain(|cut| (segment.range.start..=segment.range.end).contains(cut));
+        cuts.sort_unstable();
+        cuts.dedup();
+        for piece in cuts.windows(2) {
+            let range = piece[0]..piece[1];
+            let mark = hits
+                .iter()
+                .find(|mark| mark.range.start <= range.start && range.end <= mark.range.end);
+            match mark {
+                None => push_segment(&mut out, range, Role::Content, segment.style),
+                Some(mark)
+                    if mark.content.start <= range.start && range.end <= mark.content.end =>
+                {
+                    let mut style = segment.style;
+                    match mark.kind {
+                        SpanKind::Comment => style.comment = true,
+                        _ => style.highlight = true,
+                    }
+                    push_segment(&mut out, range, Role::Content, style);
+                }
+                Some(_) => push_segment(&mut out, range, Role::Marker, InlineStyle::default()),
+            }
+        }
+    }
+    *segments = out;
 }
