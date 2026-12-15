@@ -20,10 +20,7 @@ pub fn comments(content: &str, code: &[Range<usize>]) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(start) = find_marker(content, "%%", from, code) {
-        let end = content
-            .get(start + 2..)
-            .and_then(|rest| rest.find("%%"))
-            .map_or(content.len(), |i| start + 2 + i + 2);
+        let end = find_marker(content, "%%", start + 2, code).map_or(content.len(), |i| i + 2);
         found.push(start..end);
         from = end;
     }
@@ -57,23 +54,25 @@ fn highlights_in_line(
     found: &mut Vec<Range<usize>>,
 ) {
     let free = |at: usize| !covers(code, at) && !covers(comments, at);
-    let mut from = line.start;
-    while let Some(start) = find_marker(content, "==", from, &[]) {
-        if start >= line.end {
-            return;
-        }
+    let Some(text) = content.get(line.clone()) else {
+        return;
+    };
+    let mut from = 0;
+    while let Some(i) = text.get(from..).and_then(|rest| rest.find("==")) {
+        let start = line.start + from + i;
+        from = from + i;
         if !free(start) {
-            from = start + 2;
+            from += 2;
             continue;
         }
         let close = (start + 3..line.end)
             .find(|&at| content.get(at..).is_some_and(|rest| rest.starts_with("==")) && free(at));
         let Some(close) = close else {
-            from = start + 2;
+            from += 2;
             continue;
         };
         found.push(start..close + 2);
-        from = close + 2;
+        from = close + 2 - line.start;
     }
 }
 
@@ -137,6 +136,13 @@ mod tests {
         let (comments, highlights) = read(content);
         assert_eq!(texts(content, &comments), ["%%aberto\ndepois ==x=="]);
         assert!(highlights.is_empty());
+    }
+
+    #[test]
+    fn a_comment_closes_outside_code() {
+        let content = "%%\n```\n%%\n```\n%%";
+        let (comments, _) = read(content);
+        assert_eq!(texts(content, &comments), [content]);
     }
 
     #[test]
