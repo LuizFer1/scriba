@@ -505,10 +505,7 @@ impl MarkdownEditor {
     pub(super) fn render_hint(&self) -> Option<impl IntoElement + use<>> {
         let (anchor, tooltip) = self.hint.clone()?;
         Some(deferred(
-            anchored()
-                .position(anchor)
-                .snap_to_window()
-                .child(tooltip),
+            anchored().position(anchor).snap_to_window().child(tooltip),
         ))
     }
 

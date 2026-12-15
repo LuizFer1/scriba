@@ -108,7 +108,9 @@ impl MarkdownEditor {
             // Dentro de um embed os offsets são da nota embutida, não da hospedeira.
             missing: *key >> 63 == 0
                 && link.is_some_and(|link| {
-                    leaf.missing.iter().any(|range| range.contains(&link.range.start))
+                    leaf.missing
+                        .iter()
+                        .any(|range| range.contains(&link.range.start))
                 }),
         })
     }

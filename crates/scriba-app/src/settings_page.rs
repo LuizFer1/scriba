@@ -17,6 +17,7 @@ use crate::commands::shell::{Commands, RunCommand};
 use crate::i18n::{t, tf};
 use crate::settings::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, LanguageChoice, ThemeChoice,
+    UI_FONT_SIZE_RANGE, ZOOM_RANGE,
 };
 use crate::theme;
 use crate::update;
@@ -254,6 +255,45 @@ impl Render for SettingsView {
         let font =
             |value: &Option<String>| -> SharedString { value.clone().unwrap_or_default().into() };
         let chosen = |value: SharedString| (!value.is_empty()).then(|| value.to_string());
+        let appearance = appearance
+            .item(SettingItem::new(
+                t("settings.zoom"),
+                SettingField::number_input(
+                    NumberFieldOptions {
+                        min: f64::from(*ZOOM_RANGE.start()) * 100.,
+                        max: f64::from(*ZOOM_RANGE.end()) * 100.,
+                        step: 10.,
+                    },
+                    |cx| (f64::from(app::settings(cx).appearance.zoom) * 100.).round(),
+                    |value, cx| {
+                        app::update_settings(cx, |s| s.appearance.zoom = (value / 100.) as f32);
+                    },
+                ),
+            ))
+            .item(SettingItem::new(
+                t("settings.ui_font"),
+                SettingField::scrollable_dropdown(
+                    self.font_options(),
+                    move |cx| font(&app::settings(cx).appearance.ui_font),
+                    move |value, cx| {
+                        app::update_settings(cx, |s| s.appearance.ui_font = chosen(value));
+                    },
+                ),
+            ))
+            .item(SettingItem::new(
+                t("settings.ui_font_size"),
+                SettingField::number_input(
+                    NumberFieldOptions {
+                        min: f64::from(*UI_FONT_SIZE_RANGE.start()),
+                        max: f64::from(*UI_FONT_SIZE_RANGE.end()),
+                        step: 1.,
+                    },
+                    |cx| f64::from(app::settings(cx).appearance.ui_font_size),
+                    |value, cx| {
+                        app::update_settings(cx, |s| s.appearance.ui_font_size = value as f32);
+                    },
+                ),
+            ));
         let editor = SettingGroup::new()
             .item(SettingItem::new(
                 t("settings.text_font"),

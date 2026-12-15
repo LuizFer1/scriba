@@ -205,3 +205,22 @@ fn the_editor_follows_modes_and_settings(cx: &mut TestAppContext) {
     assert_eq!(appearance.max_line_width, Some(gpui_kit::px(900.)));
     assert_eq!(appearance.font_family.as_deref(), Some("Georgia"));
 }
+
+#[gpui_kit::test]
+fn ctrl_equals_zooms_in_and_survives_a_restart(cx: &mut TestAppContext) {
+    use gpui_kit::component::ActiveTheme as _;
+    let dir = vault(&[("a.md", "")]);
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    keys(cx, "ctrl-=");
+    let saved = cx.update(|_, cx| app::settings(cx).clone());
+    assert_eq!(saved.appearance.zoom, 1.1);
+    keys(cx, "ctrl--");
+    keys(cx, "ctrl-=");
+    keys(cx, "ctrl-0");
+    assert_eq!(cx.update(|_, cx| app::settings(cx).appearance.zoom), 1.0);
+    cx.update(|_, cx| {
+        app::init(cx, saved, None);
+        let rem = cx.theme().font_size;
+        assert_eq!(rem, gpui_kit::px(scriba_app::theme::UI_FONT_SIZE * 1.1));
+    });
+}

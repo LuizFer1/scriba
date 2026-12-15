@@ -76,7 +76,7 @@ pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
         LanguageChoice::PtBr => i18n::Lang::PtBr,
         LanguageChoice::En => i18n::Lang::En,
     });
-    theme::apply(appearance.theme, appearance.accent.as_deref(), window, cx);
+    theme::apply(&appearance, window, cx);
     cx.refresh_windows();
 }
 

@@ -15,6 +15,8 @@ pub const FILE_NAME: &str = "settings.json";
 /// Quantos vaults recentes são lembrados (D8).
 pub const MAX_RECENT_VAULTS: usize = 12;
 pub const FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 10.0..=32.0;
+pub const UI_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 10.0..=24.0;
+pub const ZOOM_RANGE: std::ops::RangeInclusive<f32> = 0.5..=2.0;
 pub const LINE_HEIGHT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=2.5;
 pub const LINE_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 480.0..=1600.0;
 
@@ -41,15 +43,37 @@ pub enum LanguageChoice {
     En,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
     pub theme: ThemeChoice,
     /// Cor de destaque `#rrggbb`; sem valor usa a do tema.
     pub accent: Option<String>,
     pub language: LanguageChoice,
+    /// Escala da interface, de 0,5 a 2,0 em passos de 0,1.
+    #[serde(deserialize_with = "lenient_f32_one")]
+    pub zoom: f32,
+    /// Sem valor usa a fonte do sistema.
+    #[serde(deserialize_with = "lenient")]
+    pub ui_font: Option<String>,
+    #[serde(deserialize_with = "lenient_ui_font_size")]
+    pub ui_font_size: f32,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: ThemeChoice::default(),
+            accent: None,
+            language: LanguageChoice::default(),
+            zoom: 1.0,
+            ui_font: None,
+            ui_font_size: crate::theme::UI_FONT_SIZE,
+            unknown: Map::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -182,6 +206,19 @@ fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::E
     Ok(Value::deserialize(deserializer)?.as_bool().unwrap_or(true))
 }
 
+fn lenient_f32<'de, D: Deserializer<'de>>(deserializer: D, fallback: f32) -> Result<f32, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_f64().map_or(fallback, |number| number as f32))
+}
+
+fn lenient_f32_one<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    lenient_f32(deserializer, 1.0)
+}
+
+fn lenient_ui_font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    lenient_f32(deserializer, crate::theme::UI_FONT_SIZE)
+}
+
 impl Settings {
     /// Lê as preferências de `dir`. Um arquivo ilegível é copiado para
     /// `settings.json.bak` antes de se voltar aos padrões.
@@ -230,7 +267,20 @@ impl Settings {
     pub fn sanitize(&mut self) {
         let defaults = EditorAppearance::default();
         let editor = &mut self.editor;
+        let appearance = &mut self.appearance;
+        let zoom = if appearance.zoom.is_finite() {
+            appearance.zoom
+        } else {
+            1.0
+        };
+        appearance.zoom =
+            (zoom.clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end()) * 10.0).round() / 10.0;
         for (value, range, fallback) in [
+            (
+                &mut appearance.ui_font_size,
+                UI_FONT_SIZE_RANGE,
+                crate::theme::UI_FONT_SIZE,
+            ),
             (&mut editor.font_size, FONT_SIZE_RANGE, defaults.font_size),
             (
                 &mut editor.line_height,
@@ -500,5 +550,36 @@ mod tests {
             Some(PathBuf::from("/o"))
         );
         assert_eq!(config_dir_from(true, env(&[])), None);
+    }
+
+    #[test]
+    fn zoom_is_clamped_and_rounded_to_a_tenth() {
+        for (given, expected) in [
+            (0.1, 0.5),
+            (3.0, 2.0),
+            (1.04, 1.0),
+            (1.26, 1.3),
+            (f32::NAN, 1.0),
+        ] {
+            let mut settings = Settings::default();
+            settings.appearance.zoom = given;
+            settings.sanitize();
+            assert_eq!(settings.appearance.zoom, expected, "{given}");
+        }
+    }
+
+    #[test]
+    fn an_old_file_without_zoom_loads_at_100_percent() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"appearance":{"theme":"dark","zoom":"big"}}"#,
+        )
+        .unwrap();
+        let appearance = Settings::load(dir.path()).appearance;
+        assert_eq!(appearance.theme, ThemeChoice::Dark);
+        assert_eq!(appearance.zoom, 1.0);
+        assert_eq!(appearance.ui_font_size, crate::theme::UI_FONT_SIZE);
+        assert_eq!(appearance.ui_font, None);
     }
 }

@@ -8,7 +8,7 @@ use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, Hsla, Window, WindowAppearance};
 use serde_json::json;
 
-use crate::settings::ThemeChoice;
+use crate::settings::{Appearance, ThemeChoice};
 
 /// Cores de destaque oferecidas nas configurações; a primeira é o padrão do tema.
 pub const ACCENT_PRESETS: [&str; 6] = [
@@ -103,7 +103,8 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 }
 
 /// A configuração de tema de um modo, com a cor de destaque escolhida.
-fn config(mode: ThemeMode, accent: Option<&str>) -> ThemeConfig {
+fn config(mode: ThemeMode, appearance: &Appearance) -> ThemeConfig {
+    let accent = appearance.accent.as_deref();
     let palette = if mode.is_dark() { &DARK } else { &LIGHT };
     let (primary, on_primary) = match accent.and_then(|value| Some((value, parse_hex(value)?))) {
         Some((value, rgb)) => (value.to_owned(), readable_foreground(rgb)),
@@ -164,26 +165,29 @@ fn config(mode: ThemeMode, accent: Option<&str>) -> ThemeConfig {
     .into_iter()
     .map(|(key, value): (&str, &str)| (key.to_owned(), value.into()))
     .collect();
-    let value = json!({
+    let mut value = json!({
         "name": if mode.is_dark() { "Scriba Dark" } else { "Scriba Light" },
         "mode": if mode.is_dark() { "dark" } else { "light" },
-        "font.size": UI_FONT_SIZE,
+        "font.size": appearance.ui_font_size * appearance.zoom,
         "radius": 6,
         "radius.lg": 8,
         "colors": colors,
     });
+    if let Some(family) = &appearance.ui_font {
+        value["font.family"] = family.as_str().into();
+    }
     // Todas as chaves são fixas e do esquema; um erro aqui é pego pelos testes.
     serde_json::from_value(value).unwrap_or_default()
 }
 
-/// Instala e ativa o tema.
-pub fn apply(choice: ThemeChoice, accent: Option<&str>, window: Option<&mut Window>, cx: &mut App) {
+/// Instala e ativa o tema, com a cor de destaque, o zoom e a fonte da interface.
+pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App) {
     let system = match &window {
         Some(window) => window.appearance(),
         None => cx.window_appearance(),
     };
     for mode in [ThemeMode::Light, ThemeMode::Dark] {
-        let mut theme = config(mode, accent);
+        let mut theme = config(mode, appearance);
         let registry = ThemeRegistry::global(cx);
         let base = if mode.is_dark() {
             registry.default_dark_theme()
@@ -204,7 +208,7 @@ pub fn apply(choice: ThemeChoice, accent: Option<&str>, window: Option<&mut Wind
             global.light_theme = Rc::new(theme);
         }
     }
-    Theme::change(resolve_mode(choice, system), window, cx);
+    Theme::change(resolve_mode(appearance.theme, system), window, cx);
 }
 
 /// A cor de um preset, para desenhar as amostras nas configurações.
@@ -219,6 +223,14 @@ mod tests {
     use gpui_kit::{TestAppContext, rgb, rgba};
 
     use super::*;
+
+    fn chosen(theme: ThemeChoice, accent: Option<&str>) -> Appearance {
+        Appearance {
+            theme,
+            accent: accent.map(str::to_owned),
+            ..Appearance::default()
+        }
+    }
 
     #[test]
     fn only_six_digit_hex_colors_are_accepted() {
@@ -251,7 +263,7 @@ mod tests {
     fn the_design_tokens_reach_the_active_theme(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            apply(ThemeChoice::Dark, None, None, cx);
+            apply(&chosen(ThemeChoice::Dark, None), None, cx);
             let theme = cx.theme();
             assert!(theme.is_dark());
             assert_eq!(theme.background, rgb(0x000000).into());
@@ -266,7 +278,7 @@ mod tests {
             assert_eq!(theme.danger, rgb(0xfb2c36).into());
             assert_eq!(theme.info, rgb(0x2b7fff).into());
 
-            apply(ThemeChoice::Light, None, None, cx);
+            apply(&chosen(ThemeChoice::Light, None), None, cx);
             let theme = cx.theme();
             assert!(!theme.is_dark());
             assert_eq!(theme.background, rgb(0xfcfcfc).into());
@@ -281,14 +293,28 @@ mod tests {
     fn the_accent_replaces_primary_and_can_be_changed_again(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            apply(ThemeChoice::Dark, Some("#16a34a"), None, cx);
+            apply(&chosen(ThemeChoice::Dark, Some("#16a34a")), None, cx);
             assert_eq!(cx.theme().primary, rgb(0x16a34a).into());
             assert_eq!(cx.theme().ring, rgb(0x16a34a).into());
-            apply(ThemeChoice::Dark, Some("#db2777"), None, cx);
+            apply(&chosen(ThemeChoice::Dark, Some("#db2777")), None, cx);
             assert_eq!(cx.theme().primary, rgb(0xdb2777).into());
-            apply(ThemeChoice::Dark, Some("lixo"), None, cx);
+            apply(&chosen(ThemeChoice::Dark, Some("lixo")), None, cx);
             assert_eq!(cx.theme().primary, rgb(0x346bf1).into());
             let _ = cx.theme().primary.to_hex();
+        });
+    }
+
+    #[gpui_kit::test]
+    fn zoom_scales_the_rem_size(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let mut appearance = chosen(ThemeChoice::Dark, None);
+            appearance.zoom = 1.5;
+            appearance.ui_font_size = 14.0;
+            apply(&appearance, None, cx);
+            assert_eq!(cx.theme().font_size, gpui_kit::px(21.0));
+            apply(&Appearance::default(), None, cx);
+            assert_eq!(cx.theme().font_size, gpui_kit::px(UI_FONT_SIZE));
         });
     }
 }

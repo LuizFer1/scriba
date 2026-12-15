@@ -152,6 +152,20 @@ fn all() -> Vec<Command<Handler>> {
         command("view.theme_system", "cmd.theme_system", &[], |_, _, cx| {
             set_theme(ThemeChoice::System, cx)
         }),
+        command("view.zoom_in", "cmd.zoom_in", &["ctrl-="], |_, _, cx| {
+            zoom_by(0.1, cx)
+        }),
+        command("view.zoom_out", "cmd.zoom_out", &["ctrl--"], |_, _, cx| {
+            zoom_by(-0.1, cx)
+        }),
+        command(
+            "view.zoom_reset",
+            "cmd.zoom_reset",
+            &["ctrl-0"],
+            |_, _, cx| {
+                app::update_settings(cx, |settings| settings.appearance.zoom = 1.0);
+            },
+        ),
         command(
             "editor.mode_cycle",
             "cmd.mode_cycle",
@@ -356,6 +370,10 @@ fn all() -> Vec<Command<Handler>> {
 
 fn set_theme(choice: ThemeChoice, cx: &mut Context<Workspace>) {
     app::update_settings(cx, |settings| settings.appearance.theme = choice);
+}
+
+fn zoom_by(step: f32, cx: &mut Context<Workspace>) {
+    app::update_settings(cx, |settings| settings.appearance.zoom += step);
 }
 
 /// Registra os comandos e liga os atalhos.
