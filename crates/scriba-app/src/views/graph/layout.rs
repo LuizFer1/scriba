@@ -141,7 +141,7 @@ impl GraphView {
                 notes_graph(&data.links, &filter, local)
             }
             Mode::Tasks => {
-                let tasks: Vec<_> = self.services.scan.read(cx).tasks().cloned().collect();
+                let tasks: Vec<_> = self.services.scan.read(cx).shown_tasks().cloned().collect();
                 task_graph(&tasks, &filter)
             }
         }

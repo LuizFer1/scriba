@@ -348,6 +348,22 @@ fn tasks_in_an_excluded_folder_leave_the_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_task_stays_blocked_by_an_open_task_in_an_excluded_folder(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            ("casa.md", "- [ ] A [dependsOn:: x1]\n"),
+            ("privado/b.md", "- [ ] X [id:: x1]\n"),
+        ],
+    );
+    exclude_folder(&mut h, "privado");
+    assert_eq!(h.visible(), ["A"]);
+    let panel = h.panel();
+    let blocked = h.cx.read(|cx| panel.read(cx).blocked_count());
+    assert_eq!(blocked, 1);
+}
+
+#[gpui_kit::test]
 fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
     let mut h = open(
         cx,
@@ -360,7 +376,11 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
     let services = h.services();
     let (events, ids, tasks) = h.cx.read(|cx| {
         let scan = services.scan.read(cx);
-        (scan.events().count(), scan.ids(), scan.tasks().count())
+        (
+            scan.events().count(),
+            scan.ids(),
+            scan.shown_tasks().count(),
+        )
     });
     assert_eq!((events, tasks), (1, 0));
     assert!(ids.contains("x1"));

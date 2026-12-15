@@ -74,16 +74,18 @@ impl VaultScan {
         }
     }
 
-    /// As tarefas das notas fora das pastas excluídas, por nota e por linha.
+    /// Todas as tarefas, por nota e por linha: dependências, ids e relatórios
+    /// enxergam também as pastas excluídas.
     pub fn tasks(&self) -> impl Iterator<Item = &Task> {
+        self.notes.values().flat_map(|note| note.tasks.iter())
+    }
+
+    /// As tarefas que o usuário vê: fora das pastas excluídas.
+    pub fn shown_tasks(&self) -> impl Iterator<Item = &Task> {
         self.notes
             .iter()
             .filter(|(path, _)| !self.excluded.contains(path))
             .flat_map(|(_, note)| note.tasks.iter())
-    }
-
-    fn all_tasks(&self) -> impl Iterator<Item = &Task> {
-        self.notes.values().flat_map(|note| note.tasks.iter())
     }
 
     pub fn events(&self) -> impl Iterator<Item = (&VaultPath, &Event)> {
@@ -93,7 +95,7 @@ impl VaultScan {
     }
 
     pub fn ids(&self) -> HashSet<String> {
-        self.all_tasks()
+        self.tasks()
             .filter_map(|task| task.fields.id.clone())
             .collect()
     }

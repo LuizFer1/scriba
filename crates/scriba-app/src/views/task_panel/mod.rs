@@ -225,9 +225,21 @@ impl TaskPanel {
     /// Refaz as linhas e as contagens.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         self.today = host::today(cx);
-        let tasks: Vec<Task> = self.services.scan.read(cx).tasks().cloned().collect();
-        let blocked = build_graph(&tasks).blocked;
-        let blocked: std::collections::HashSet<(std::path::PathBuf, usize)> = tasks
+        let scan = self.services.scan.read(cx);
+        let all: Vec<Task> = scan.tasks().cloned().collect();
+        let shown: std::collections::HashSet<(std::path::PathBuf, usize)> = scan
+            .shown_tasks()
+            .map(|task| (task.path.clone(), task.line))
+            .collect();
+        // Bloqueio vem de todas as tarefas; só as exibidas entram no painel.
+        let blocked = build_graph(&all).blocked;
+        let tasks: Vec<Task> = all
+            .iter()
+            .zip(&blocked)
+            .filter(|(task, _)| shown.contains(&(task.path.clone(), task.line)))
+            .map(|(task, _)| task.clone())
+            .collect();
+        let blocked: std::collections::HashSet<(std::path::PathBuf, usize)> = all
             .iter()
             .zip(blocked)
             .filter(|(_, blocked)| *blocked)
@@ -287,6 +299,12 @@ impl TaskPanel {
                 Row::Header(..) => None,
             })
             .collect()
+    }
+
+    /// Quantas tarefas listadas estão bloqueadas por outra ainda aberta.
+    pub fn blocked_count(&self) -> usize {
+        let blocked = |row: &&Row| matches!(row, Row::Task { blocked: true, .. });
+        self.rows.iter().filter(blocked).count()
     }
 
     /// Contagens na ordem: todas, hoje, próximas, vencidas, sem data, feitas.

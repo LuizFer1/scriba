@@ -298,6 +298,7 @@ pub fn notes_graph(
         .collect();
     // Uma tag só aparece se alguma nota mostrada a tem; com um filtro, o mesmo
     // vale para um destino inexistente.
+    let hides = filter.excluded != ExcludedFolders::default();
     let mut cited = vec![false; all.nodes.len()];
     for &(from, to) in &all.edges {
         if keep[from] {
@@ -305,7 +306,7 @@ pub fn notes_graph(
         }
     }
     for (i, node) in all.nodes.iter().enumerate() {
-        if i >= first_tag || (narrowed && node.kind == LinkNode::Unresolved) {
+        if i >= first_tag || ((narrowed || hides) && node.kind == LinkNode::Unresolved) {
             keep[i] &= cited[i];
         }
     }

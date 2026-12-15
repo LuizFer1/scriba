@@ -375,4 +375,14 @@ fn excluded_notes_leave_the_graph() {
     let data = notes_graph(&vault(), &filter, None);
     assert_eq!(labels(&data), ["a", "c", "d", "solta"]);
     assert_eq!(data.edges.len(), 1);
+    // Um destino inexistente citado só por nota excluída não aparece.
+    let mut links = vault();
+    links.update_note(&path("pasta/e.md"), "[[fantasma]]");
+    let filter = Filter {
+        ghosts: true,
+        ..filter
+    };
+    let data = notes_graph(&links, &filter, None);
+    assert!(labels(&data).contains(&"sumida"));
+    assert!(!labels(&data).contains(&"fantasma"));
 }
