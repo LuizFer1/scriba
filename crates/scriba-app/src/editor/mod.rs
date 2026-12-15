@@ -22,6 +22,7 @@ mod editing;
 mod find;
 mod format;
 mod input;
+mod keys;
 mod labels;
 mod mouse;
 mod navigation;
@@ -29,8 +30,7 @@ mod render;
 mod resources;
 mod surface;
 
-use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -38,128 +38,17 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::text::editor_host::{Caret, CaretAffinity, LeafGeometry};
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{ActiveTheme as _, scroll::ScrollableElement as _};
 use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 
 use buffer::{Buffer, EditKind};
 use find::FindBar;
 pub use format::Format;
+pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
 use resources::Resources;
-
-actions!(
-    scriba_editor,
-    [
-        Backspace,
-        Delete,
-        BackspaceWord,
-        DeleteWord,
-        Enter,
-        LineBreak,
-        Indent,
-        Outdent,
-        Left,
-        Right,
-        Up,
-        Down,
-        SelectLeft,
-        SelectRight,
-        SelectUp,
-        SelectDown,
-        WordLeft,
-        WordRight,
-        SelectWordLeft,
-        SelectWordRight,
-        Home,
-        End,
-        SelectHome,
-        SelectEnd,
-        DocumentStart,
-        DocumentEnd,
-        SelectDocumentStart,
-        SelectDocumentEnd,
-        PageUp,
-        PageDown,
-        SelectPageUp,
-        SelectPageDown,
-        SelectAll,
-        Copy,
-        Cut,
-        Paste,
-        Undo,
-        Redo,
-    ]
-);
-
-const KEY_CONTEXT: &str = "ScribaEditor";
-/// Meio ciclo do cursor piscando.
-const BLINK: Duration = Duration::from_millis(500);
-
-struct KeysBound;
-
-impl Global for KeysBound {}
-
-/// Registra os atalhos do editor uma vez por aplicação.
-fn bind_keys(cx: &mut App) {
-    if cx.has_global::<KeysBound>() {
-        return;
-    }
-    cx.set_global(KeysBound);
-    cx.bind_keys(find::key_bindings());
-    macro_rules! keys {
-        ($($key:literal => $action:ident),* $(,)?) => {
-            cx.bind_keys([$(KeyBinding::new($key, $action, Some(KEY_CONTEXT))),*]);
-        };
-    }
-    keys![
-        "backspace" => Backspace,
-        "shift-backspace" => Backspace,
-        "delete" => Delete,
-        "ctrl-backspace" => BackspaceWord,
-        "ctrl-delete" => DeleteWord,
-        "enter" => Enter,
-        "shift-enter" => LineBreak,
-        "tab" => Indent,
-        "shift-tab" => Outdent,
-        "left" => Left,
-        "right" => Right,
-        "up" => Up,
-        "down" => Down,
-        "shift-left" => SelectLeft,
-        "shift-right" => SelectRight,
-        "shift-up" => SelectUp,
-        "shift-down" => SelectDown,
-        "ctrl-left" => WordLeft,
-        "ctrl-right" => WordRight,
-        "ctrl-shift-left" => SelectWordLeft,
-        "ctrl-shift-right" => SelectWordRight,
-        "home" => Home,
-        "end" => End,
-        "shift-home" => SelectHome,
-        "shift-end" => SelectEnd,
-        "ctrl-home" => DocumentStart,
-        "ctrl-end" => DocumentEnd,
-        "ctrl-shift-home" => SelectDocumentStart,
-        "ctrl-shift-end" => SelectDocumentEnd,
-        "pageup" => PageUp,
-        "pagedown" => PageDown,
-        "shift-pageup" => SelectPageUp,
-        "shift-pagedown" => SelectPageDown,
-        "ctrl-a" => SelectAll,
-        "ctrl-c" => Copy,
-        "ctrl-insert" => Copy,
-        "ctrl-x" => Cut,
-        "shift-delete" => Cut,
-        "ctrl-v" => Paste,
-        "shift-insert" => Paste,
-        "ctrl-z" => Undo,
-        "ctrl-y" => Redo,
-        "ctrl-shift-z" => Redo,
-    ];
-}
 
 /// Modo do editor (D12).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -446,7 +335,9 @@ impl MarkdownEditor {
             self.caret_visible = true;
             self.blink = Some(cx.spawn(async move |this, cx| {
                 loop {
-                    cx.background_executor().timer(BLINK).await;
+                    cx.background_executor()
+                        .timer(Duration::from_millis(500))
+                        .await;
                     let alive = this.update(cx, |this, cx| {
                         this.caret_visible = !this.caret_visible;
                         cx.notify();
