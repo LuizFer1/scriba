@@ -60,7 +60,7 @@ fn highlights_in_line(
     let mut from = 0;
     while let Some(i) = text.get(from..).and_then(|rest| rest.find("==")) {
         let start = line.start + from + i;
-        from = from + i;
+        from += i;
         if !free(start) {
             from += 2;
             continue;
