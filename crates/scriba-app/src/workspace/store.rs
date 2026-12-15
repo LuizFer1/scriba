@@ -183,6 +183,11 @@ pub struct VaultStore {
     pending: Option<Task<()>>,
 }
 
+/// A ordem da árvore gravada em `root`, sem abrir o store.
+pub(super) fn saved_tree_sort(root: &Path) -> TreeSort {
+    load::<VaultConfig>(&root.join(DIR), CONFIG).tree_sort
+}
+
 impl VaultStore {
     /// Carrega o que houver em `root`. `persist` falso nunca grava.
     pub fn open(&mut self, root: &Path, persist: bool, cx: &mut Context<Self>) {

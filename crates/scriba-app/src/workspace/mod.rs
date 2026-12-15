@@ -302,21 +302,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let fs = VaultFs::open(root);
-        let Ok(fs) = fs else {
+        // A ordem da árvore vem da configuração do vault; o store só abre depois da listagem.
+        let sort = store::saved_tree_sort(root);
+        let Some((fs, tree)) = VaultFs::open(root)
+            .and_then(|fs| fs.tree(sort).map(|tree| (fs, tree)))
+            .ok()
+        else {
             let message = tf("error.vault", &[("path", &root.display().to_string())]);
             self.toast_error(message, window, cx);
             return false;
         };
-        // A ordem da árvore vem da configuração do vault, que o store carrega ao abrir.
         self.store
             .update(cx, |store, cx| store.open(fs.root(), !adhoc, cx));
-        self.tree_sort = self.store.read(cx).config().tree_sort;
-        let Ok(tree) = fs.tree(self.tree_sort) else {
-            let message = tf("error.vault", &[("path", &root.display().to_string())]);
-            self.toast_error(message, window, cx);
-            return false;
-        };
+        self.tree_sort = sort;
         self.panes.clear();
         let root = fs.root().to_owned();
         self.watch = watcher::Handle::start(&root, window, cx);

@@ -308,9 +308,8 @@ fn the_find_shortcut_can_be_moved_like_any_other(cx: &mut TestAppContext) {
     assert!(find_open(&shell, cx));
 }
 
-#[gpui_kit::test]
-fn the_tree_reorders_when_tree_sort_changes(cx: &mut TestAppContext) {
-    let dir = vault(&[("a.md", ""), ("b.md", ""), ("c.md", ""), ("pasta/x.md", "")]);
+/// a.md < c.md < b.md em data de modificação.
+fn saved_modified_dates(dir: &tempfile::TempDir) {
     for (name, secs) in [("a.md", 1_000), ("b.md", 3_000), ("c.md", 2_000)] {
         let file = std::fs::File::options()
             .write(true)
@@ -319,6 +318,30 @@ fn the_tree_reorders_when_tree_sort_changes(cx: &mut TestAppContext) {
         file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs))
             .unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn a_vault_opens_with_the_saved_tree_sort(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("b.md", ""), ("c.md", ""), ("pasta/x.md", "")]);
+    saved_modified_dates(&dir);
+    std::fs::create_dir(dir.path().join(".scriba")).unwrap();
+    std::fs::write(
+        dir.path().join(".scriba/config.json"),
+        r#"{"tree_sort":"modified"}"#,
+    )
+    .unwrap();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let order: Vec<String> = cx.update(|_, cx| {
+        let model = shell.read(cx).vault().read(cx);
+        model.tree.iter().map(|n| n.path.to_string()).collect()
+    });
+    assert_eq!(order, ["pasta", "b.md", "c.md", "a.md"]);
+}
+
+#[gpui_kit::test]
+fn the_tree_reorders_when_tree_sort_changes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("b.md", ""), ("c.md", ""), ("pasta/x.md", "")]);
+    saved_modified_dates(&dir);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     let order = |cx: &mut VisualTestContext| -> Vec<String> {
         cx.update(|_, cx| {
