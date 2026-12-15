@@ -1,11 +1,15 @@
 //! Abas divididas em painéis lado a lado, sem nada de interface.
 
+use super::history::History;
+
 /// No máximo tantos painéis lado a lado.
 pub const MAX_PANES: usize = 3;
 
 pub struct Pane<T> {
     pub items: Vec<T>,
     pub active: usize,
+    /// Notas visitadas neste painel; some junto com ele.
+    pub history: History,
 }
 
 /// Há sempre pelo menos um painel, e `active_pane` aponta para um existente.
@@ -20,6 +24,7 @@ impl<T> Default for Panes<T> {
             panes: vec![Pane {
                 items: Vec::new(),
                 active: 0,
+                history: History::default(),
             }],
             active_pane: 0,
         }
@@ -133,6 +138,7 @@ impl<T> Panes<T> {
             Pane {
                 items: vec![item],
                 active: 0,
+                history: History::default(),
             },
         );
         true
@@ -150,6 +156,7 @@ impl<T> Panes<T> {
             Pane {
                 items: Vec::new(),
                 active: 0,
+                history: History::default(),
             },
         );
         true
@@ -189,6 +196,7 @@ impl<T> Panes<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scriba_core::vault::VaultPath;
 
     fn tabs(panes: &Panes<char>) -> Vec<(String, usize)> {
         panes
@@ -316,5 +324,23 @@ mod tests {
         panes.move_tab((0, 0), 1, 9);
         assert_eq!(tabs(&panes), state(&[("bc", 1), ("da", 1)]));
         assert_eq!(panes.active_pane(), 1);
+    }
+
+    #[test]
+    fn each_pane_keeps_its_own_history() {
+        let note = |name: &str| VaultPath::new(name).expect("caminho válido");
+        let mut panes = open("ab");
+        panes.panes[0].history.visit(note("a.md"), 0);
+        assert!(panes.split_right());
+        assert!(panes.panes[1].history.back(0).is_none());
+        panes.panes[1].history.visit(note("b.md"), 0);
+        panes.panes[1].history.visit(note("c.md"), 0);
+        assert!(panes.panes[0].history.back(0).is_none());
+        panes.move_tab((1, 0), 0, 0);
+        assert_eq!(panes.panes().len(), 1);
+        assert!(panes.panes[0].history.back(0).is_none());
+        assert!(panes.close(0, 0).is_some());
+        assert!(panes.close(0, 0).is_some());
+        assert!(panes.panes[0].history.back(0).is_none());
     }
 }

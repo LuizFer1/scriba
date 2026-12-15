@@ -6,6 +6,7 @@ mod dialogs;
 pub mod document;
 mod file_tree;
 pub mod fs;
+pub mod history;
 pub mod index;
 mod link_target;
 pub mod linking;
