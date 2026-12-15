@@ -5,6 +5,7 @@
 //! tocam num arquivo cujo conteúdo não mudou e recusam sobrescrever uma
 //! alteração feita por fora (D14).
 
+mod attachments;
 mod path;
 mod tree;
 
@@ -18,6 +19,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use attachments::{AttachmentLocation, attachment_path};
 pub use path::VaultPath;
 pub use tree::{Entry, EntryKind};
 

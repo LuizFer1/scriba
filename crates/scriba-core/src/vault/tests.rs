@@ -366,3 +366,42 @@ fn allows_dot_folders_used_by_the_app() {
     assert_eq!(get(&dir, ".trash/a.md"), b"a");
     assert!(vault.tree().unwrap().is_empty());
 }
+
+#[test]
+fn the_attachment_goes_where_each_mode_says() {
+    use AttachmentLocation::*;
+    let at = |note: &str, location, folder: &str| {
+        attachment_path(&p(note), "a.png", location, folder).map(|path| path.to_string())
+    };
+    for note in ["n.md", "docs/n.md"] {
+        assert_eq!(at(note, VaultRoot, "x").as_deref(), Some("a.png"));
+        assert_eq!(
+            at(note, Folder, "/Anexos/").as_deref(),
+            Some("Anexos/a.png")
+        );
+    }
+    assert_eq!(at("n.md", NoteFolder, "x").as_deref(), Some("a.png"));
+    assert_eq!(
+        at("docs/n.md", NoteFolder, "x").as_deref(),
+        Some("docs/a.png")
+    );
+    assert_eq!(
+        at("n.md", NoteSubfolder, "img").as_deref(),
+        Some("img/a.png")
+    );
+    assert_eq!(
+        at("docs/n.md", NoteSubfolder, "/img/").as_deref(),
+        Some("docs/img/a.png")
+    );
+    for location in [Folder, NoteSubfolder] {
+        for folder in ["", "/", "..", "../fora", "a/../../b"] {
+            assert_eq!(at("docs/n.md", location, folder), None, "{folder:?}");
+        }
+    }
+    assert_eq!(at("n.md", NoteFolder, "..").as_deref(), Some("a.png"));
+    assert_eq!(attachment_path(&p("n.md"), "../a.png", VaultRoot, ""), None);
+    assert_eq!(
+        serde_json::to_string(&NoteSubfolder).unwrap(),
+        "\"note_subfolder\""
+    );
+}
