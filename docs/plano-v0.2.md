@@ -261,6 +261,12 @@ Respondidas pelo usuário em 2026-12-11. Todas seguem a recomendação do plano,
 | P15 | Conteúdo da 0.2.0 (2026-12-15) | Redesenho visual, servidor MCP e app padrão para `.md` | 0.2.0 |
 | P16 | Menu do Windows (2026-12-15) | O Scriba em "Abrir com" nos `.md` **e** o item próprio "Abrir no Scriba" no menu de contexto dos `.md`. Sem item em pastas | 0.2.0 |
 | P17 | Servidor MCP (2026-12-15) | `scriba mcp` no mesmo executável (crate `scriba-mcp` sem GPUI, protocolo escrito à mão); trabalha nos arquivos e avisa o app aberto; leitura, escrita, tarefas e controle do app; acesso de agentes ligado vault por vault | 0.2.0 |
+| P18 | Altura dos cabeçalhos (2026-12-15) | **36 px**, uma constante só para cabeçalhos de painel, painéis laterais e o cabeçalho da 0.1.7 | 0.1.7, 0.2.0 |
+| P19 | Lugar das opções sem página (2026-12-15) | Exportação no próprio diálogo, lembrando a última escolha (`export.include_frontmatter`, padrão desligado); "Arquivos `.md`" na página Arquivos, grupo Aplicativo; itens do trilho e da barra de status em Aparência | 0.1.8, 0.1.10, 0.2.0 |
+| P20 | Erros sem definição (2026-12-15) | Id de bloco inexistente: link não resolvido, prévia "Bloco ^id não encontrado em <Nota>", clique abre a nota no topo. Propriedade com tipo errado: mostra o valor cru com ícone de aviso e "Não é uma data válida" (ou o tipo), sem nunca regravar o arquivo. `scriba open` com vault desconhecido: saída não zero, mensagem e lista dos vaults conhecidos; nota desconhecida: erro, salvo com `--create` | 0.1.5, 0.1.6, 0.1.10 |
+| P21 | Cores dos callouts (2026-12-15) | Tokens de estado já existentes: info/nota azul, dica/sucesso verde, aviso âmbar, perigo/erro vermelho, citação/resumo neutro. Trocáveis por "Cores por tokens" | 0.1.6, 0.1.8 |
+| P22 | Exemplo da busca nas configurações (2026-12-15) | "fonte" **inclui** Fonte do texto e Fonte de código; nada de contagem exata, no exemplo e no teste | 0.1.8 |
+| P23 | Cor de destaque e propostas do canvas (2026-12-15) | Laranja é o destaque padrão; azul continua como opção. Entram na 0.2.0: aviso de alarme dentro do app com adiar, erros de validação embaixo do campo, corrigir e adicionar sessão no relatório de tempo. Ficam para depois da 0.2.0: aba própria de relógio e menu da bandeja mais completo | 0.2.0 |
 
 ## 7. Versões
 
@@ -937,13 +943,13 @@ Esforço: 30 a 40 dias. Ordem dentro da versão: MCP primeiro (não depende do v
 
 ### 8.1 Decisões que precisam estar respondidas
 
-P9 a P13 e P15 a P17 (§6). O texto abaixo segue as recomendações. Ainda em aberto: laranja como cor de destaque padrão (hoje azul) e os itens do canvas marcados "proposta" (§8.2).
+P9 a P13 e P15 a P23 (§6). O texto abaixo segue as recomendações. Nada em aberto.
 
 ### 8.2 Redesenho visual
 
 **Referência.** O canvas [Redesenho das telas do Scriba](https://claude.ai/artifact/TU5QaNABK8QYgagQj3gqVU), aprovado em 2026-12-15. A versão publicada é a fonte da verdade (o usuário editou 18 telas à mão), não os geradores locais. Ler o canvas inteiro antes de codar.
 
-**Escopo.** As 7 linhas do canvas: fundamentos e tokens (tabela "hoje → proposto" por constante de `theme/mod.rs`); notas e painéis; tarefas e tempo; grafo e calendário; configurações; paleta e diálogos; relógio, cronômetro e alarmes. O que tiver etiqueta "proposta" e não estiver neste plano precisa de confirmação do usuário antes de entrar.
+**Escopo.** As 7 linhas do canvas: fundamentos e tokens (tabela "hoje → proposto" por constante de `theme/mod.rs`); notas e painéis; tarefas e tempo; grafo e calendário; configurações; paleta e diálogos; relógio, cronômetro e alarmes. Itens com etiqueta "0.2.0" no canvas entram (P23); os marcados "proposta" ficam fora e precisam de confirmação do usuário antes de entrar. Destaque padrão laranja (P23).
 
 **Decisões a fixar**
 
