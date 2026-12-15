@@ -32,6 +32,7 @@ pub fn register(cx: &mut App) {
             title_key: "view.settings",
             icon: IconName::Settings,
             placement: Placement::Main,
+            rail: false,
             build: |context, _, cx| {
                 let store = context.store.clone();
                 cx.new(|cx| SettingsView::new(store, cx)).into()

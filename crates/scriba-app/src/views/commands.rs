@@ -127,6 +127,7 @@ pub(super) fn register_view_specs(cx: &mut App) {
             title_key: "tasks.title",
             icon: IconName::ListChecks,
             placement: Placement::Main,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| task_panel::TaskPanel::new(context, window, cx))
                     .into()
@@ -140,6 +141,7 @@ pub(super) fn register_view_specs(cx: &mut App) {
             title_key: "graph.title",
             icon: IconName::Network,
             placement: Placement::Main,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| graph::GraphView::new(context, window, cx))
                     .into()
@@ -153,6 +155,7 @@ pub(super) fn register_view_specs(cx: &mut App) {
             title_key: "calendar.title",
             icon: IconName::CalendarDays,
             placement: Placement::Main,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| calendar::CalendarView::new(context, window, cx))
                     .into()
@@ -166,6 +169,7 @@ pub(super) fn register_view_specs(cx: &mut App) {
             title_key: "report.title",
             icon: IconName::ChartColumn,
             placement: Placement::Main,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| report_view::ReportView::new(context, window, cx))
                     .into()
@@ -179,6 +183,7 @@ pub(super) fn register_view_specs(cx: &mut App) {
             title_key: "pomodoro.title",
             icon: IconName::Timer,
             placement: Placement::Right,
+            rail: true,
             build: |context, window, cx| {
                 cx.new(|cx| timers_panel::TimersPanel::new(context, window, cx))
                     .into()

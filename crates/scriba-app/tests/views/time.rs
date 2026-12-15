@@ -381,3 +381,14 @@ fn the_report_is_exported_to_the_chosen_file(cx: &mut TestAppContext) {
     assert!(csv.contains("e1") && csv.contains("Escrever"), "{csv}");
     assert_eq!(csv.lines().count(), 2, "{csv}");
 }
+
+#[gpui_kit::test]
+fn timers_open_from_the_rail(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    let shell = h.shell.clone();
+    let right = |h: &mut Harness| h.cx.read(|cx| shell.read(cx).open_right_view());
+    h.click("rail-pomodoro");
+    assert_eq!(right(&mut h), Some(TIMERS_VIEW));
+    h.click("rail-pomodoro");
+    assert_eq!(right(&mut h), None);
+}

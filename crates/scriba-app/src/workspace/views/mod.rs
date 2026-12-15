@@ -19,6 +19,7 @@ pub(crate) fn register(cx: &mut App) {
             title_key: "view.search",
             icon: IconName::Search,
             placement: Placement::Left,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| search::SearchView::new(context, window, cx))
                     .into()
@@ -29,6 +30,7 @@ pub(crate) fn register(cx: &mut App) {
             title_key: "view.tags",
             icon: IconName::Tag,
             placement: Placement::Left,
+            rail: false,
             build: |context, _, cx| cx.new(|cx| tags::Tags::new(context, cx)).into(),
         },
         ViewSpec {
@@ -36,6 +38,7 @@ pub(crate) fn register(cx: &mut App) {
             title_key: "view.backlinks",
             icon: IconName::Link,
             placement: Placement::Right,
+            rail: false,
             build: |context, _, cx| cx.new(|cx| backlinks::Backlinks::new(context, cx)).into(),
         },
         ViewSpec {
@@ -43,6 +46,7 @@ pub(crate) fn register(cx: &mut App) {
             title_key: "view.outline",
             icon: IconName::ListTree,
             placement: Placement::Right,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| outline::Outline::new(context, window, cx))
                     .into()

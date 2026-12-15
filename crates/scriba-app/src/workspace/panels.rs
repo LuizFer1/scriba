@@ -7,6 +7,7 @@
 //!     title_key: TASKS_TITLE, // chave em `locales/`
 //!     icon: IconName::ListChecks,
 //!     placement: Placement::Main,
+//!     rail: false,
 //!     build: |context, window, cx| cx.new(|cx| TasksView::new(context, window, cx)).into(),
 //! });
 //! ```
@@ -110,6 +111,8 @@ pub struct ViewSpec {
     pub title_key: &'static str,
     pub icon: IconName,
     pub placement: Placement,
+    /// Só para `Right`: também ganha um botão no trilho, que abre ou fecha o painel.
+    pub rail: bool,
     pub build: fn(&PanelContext, &mut Window, &mut App) -> AnyView,
 }
 

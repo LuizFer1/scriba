@@ -55,6 +55,7 @@ pub fn register_views(cx: &mut App) {
             title_key: "view.files",
             icon: IconName::Files,
             placement: Placement::Left,
+            rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| file_tree::FileTree::new(context, window, cx))
                     .into()
@@ -462,6 +463,11 @@ impl Workspace {
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.left_open = !self.left_open;
         cx.notify();
+    }
+
+    /// A vista do painel direito, se ele está aberto.
+    pub fn open_right_view(&self) -> Option<&'static str> {
+        self.right_view.filter(|_| self.right_open)
     }
 
     pub fn toggle_right_sidebar(&mut self, cx: &mut Context<Self>) {
