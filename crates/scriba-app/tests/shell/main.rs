@@ -16,6 +16,7 @@ use scriba_app::views::{CALENDAR_VIEW, Services, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_app::workspace::panels::{Placement, ViewRegistry};
+use scriba_core::vault::TreeSort;
 use tempfile::TempDir;
 
 mod commands;

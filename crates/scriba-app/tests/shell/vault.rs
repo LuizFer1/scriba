@@ -307,3 +307,37 @@ fn the_find_shortcut_can_be_moved_like_any_other(cx: &mut TestAppContext) {
     keys(cx, "ctrl-alt-f");
     assert!(find_open(&shell, cx));
 }
+
+#[gpui_kit::test]
+fn the_tree_reorders_when_tree_sort_changes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("b.md", ""), ("c.md", ""), ("pasta/x.md", "")]);
+    for (name, secs) in [("a.md", 1_000), ("b.md", 3_000), ("c.md", 2_000)] {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(dir.path().join(name))
+            .unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs))
+            .unwrap();
+    }
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let order = |cx: &mut VisualTestContext| -> Vec<String> {
+        cx.update(|_, cx| {
+            let model = shell.read(cx).vault().read(cx);
+            model
+                .tree
+                .iter()
+                .map(|node| node.path.to_string())
+                .collect()
+        })
+    };
+    assert_eq!(order(cx), ["pasta", "a.md", "b.md", "c.md"]);
+
+    let store = cx.update(|_, cx| shell.read(cx).store().clone());
+    cx.update(|_, cx| {
+        store.update(cx, |store, cx| {
+            store.update_config(|config| config.tree_sort = TreeSort::Modified, cx)
+        })
+    });
+    settle(cx);
+    assert_eq!(order(cx), ["pasta", "b.md", "c.md", "a.md"]);
+}

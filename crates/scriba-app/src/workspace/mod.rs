@@ -32,7 +32,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{TreeSort, VaultPath};
 
 use crate::app::{self, AppState, Launch};
 use crate::commands::shell::{self, RunCommand};
@@ -69,6 +69,7 @@ pub struct Workspace {
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
     resolver_epoch: u64,
+    tree_sort: TreeSort,
     store: Entity<VaultStore>,
     focus: FocusHandle,
     panes: Panes<Tab>,
@@ -127,6 +128,13 @@ impl Workspace {
                 }
                 cx.notify();
             }),
+            cx.observe(&store, |this, store, cx| {
+                let sort = store.read(cx).config().tree_sort;
+                if sort != this.tree_sort {
+                    this.tree_sort = sort;
+                    this.refresh_tree(cx);
+                }
+            }),
             cx.observe_global_in::<AppState>(window, |this, window, cx| {
                 this.settings_changed(window, cx)
             }),
@@ -154,6 +162,7 @@ impl Workspace {
             vault,
             index,
             resolver_epoch: 0,
+            tree_sort: TreeSort::default(),
             store,
             focus,
             panes: Panes::default(),
@@ -294,13 +303,19 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let fs = VaultFs::open(root);
-        let (fs, tree) = match fs.and_then(|fs| fs.tree().map(|tree| (fs, tree))) {
-            Ok(opened) => opened,
-            Err(_) => {
-                let message = tf("error.vault", &[("path", &root.display().to_string())]);
-                self.toast_error(message, window, cx);
-                return false;
-            }
+        let Ok(fs) = fs else {
+            let message = tf("error.vault", &[("path", &root.display().to_string())]);
+            self.toast_error(message, window, cx);
+            return false;
+        };
+        // A ordem da árvore vem da configuração do vault, que o store carrega ao abrir.
+        self.store
+            .update(cx, |store, cx| store.open(fs.root(), !adhoc, cx));
+        self.tree_sort = self.store.read(cx).config().tree_sort;
+        let Ok(tree) = fs.tree(self.tree_sort) else {
+            let message = tf("error.vault", &[("path", &root.display().to_string())]);
+            self.toast_error(message, window, cx);
+            return false;
         };
         self.panes.clear();
         let root = fs.root().to_owned();
@@ -308,9 +323,6 @@ impl Workspace {
         self.index
             .update(cx, |index, cx| index.open(root.clone(), cx));
 
-        // A sessão do vault anterior vai para o disco antes de ele sair.
-        self.store
-            .update(cx, |store, cx| store.open(&root, !adhoc, cx));
         let session = self.session_for(&root, adhoc, cx);
         let expanded = session
             .expanded
@@ -406,7 +418,7 @@ impl Workspace {
     pub(crate) fn refresh_tree(&mut self, cx: &mut Context<Self>) {
         let Some(fs) = self.fs(cx) else { return };
         // Uma falha passageira mantém a árvore que já se mostrava.
-        if let Ok(tree) = fs.tree() {
+        if let Ok(tree) = fs.tree(self.tree_sort) {
             self.vault.update(cx, |vault, cx| {
                 if vault.tree != tree {
                     vault.tree = tree;

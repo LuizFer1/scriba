@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use scriba_core::vault::{EntryKind, FileStamp, Note, Vault, VaultError, VaultPath};
+use scriba_core::vault::{EntryKind, FileStamp, Note, TreeSort, Vault, VaultError, VaultPath};
 
 /// Uma pasta ou nota do vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,8 +97,8 @@ impl VaultFs {
         &self.vault
     }
 
-    /// Pastas e notas, pastas primeiro.
-    pub fn tree(&self) -> Result<Vec<Node>, FsError> {
+    /// Pastas e notas, pastas primeiro, cada nível na ordem `sort`.
+    pub fn tree(&self, sort: TreeSort) -> Result<Vec<Node>, FsError> {
         fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
             entries
                 .into_iter()
@@ -110,7 +110,7 @@ impl VaultFs {
                 })
                 .collect()
         }
-        Ok(convert(self.vault.tree()?))
+        Ok(convert(self.vault.tree_sorted(sort)?))
     }
 
     /// O caminho relativo de um arquivo do vault, se ele aparece na árvore.
@@ -291,7 +291,7 @@ mod tests {
         for file in ["b.md", "foto.png", "Alfa/ç.md", ".obsidian/app.json"] {
             std::fs::write(dir.path().join(file), "x").unwrap();
         }
-        let tree = fs.tree().unwrap();
+        let tree = fs.tree(TreeSort::Name).unwrap();
         let labels: Vec<_> = tree.iter().map(Node::label).collect();
         assert_eq!(labels, ["Alfa", "zeta", "b"]);
         assert_eq!(tree[0].children[0].path, path("Alfa/ç.md"));
@@ -327,7 +327,7 @@ mod tests {
                 "{name}"
             );
         }
-        assert!(fs.tree().unwrap().is_empty());
+        assert!(fs.tree(TreeSort::Name).unwrap().is_empty());
     }
 
     #[test]
