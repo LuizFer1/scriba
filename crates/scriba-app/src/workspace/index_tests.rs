@@ -1,0 +1,230 @@
+// Importação explícita: `use super::*` traria o `test` do GPUI.
+use std::collections::{BTreeMap, HashSet};
+use std::fs::File;
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use scriba_core::vault::VaultPath;
+
+use super::{IndexData, Scope, first_read, scan};
+
+fn path(path: &str) -> VaultPath {
+    VaultPath::new(path).unwrap()
+}
+
+fn names<'a>(paths: impl Iterator<Item = &'a VaultPath>) -> Vec<String> {
+    paths.map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_scan_reports_only_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("p")).unwrap();
+    std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    std::fs::write(root.join("a.md"), "\u{feff}# A [[b]]\r\n").unwrap();
+    std::fs::write(root.join("p/b.md"), "#tag").unwrap();
+    std::fs::write(root.join("p/foto.png"), "x").unwrap();
+    std::fs::write(root.join(".obsidian/c.md"), "oculto").unwrap();
+
+    let mut data = IndexData::default();
+    data.apply(scan(root, &Scope::All, BTreeMap::new()), &HashSet::new());
+    assert_eq!(names(data.files()), ["a.md", "p/b.md", "p/foto.png"]);
+    assert_eq!(data.search.len(), 2);
+    assert_eq!(data.links.backlinks(&path("p/b.md")).len(), 1);
+    // Posições no texto sem BOM, com os fins de linha do arquivo.
+    assert_eq!(data.links.note(&path("a.md")).unwrap().links[0].range, 4..9);
+
+    let again = scan(root, &Scope::All, data.files.clone());
+    assert!(again.changed.is_empty() && again.removed.is_empty());
+
+    std::fs::remove_dir_all(root.join("p")).unwrap();
+    std::fs::write(root.join("novo.md"), "x").unwrap();
+    let scope = Scope::Paths([path("p"), path("novo.md")].into());
+    let known = data
+        .files_under(&path("p"))
+        .into_iter()
+        .filter_map(|file| data.files.get(&file).map(|meta| (file, *meta)))
+        .collect();
+    data.apply(scan(root, &scope, known), &HashSet::new());
+    assert_eq!(names(data.files()), ["a.md", "novo.md"]);
+    assert_eq!(data.links.unresolved().len(), 1);
+}
+
+/// Tudo o que as vistas perguntam aos índices, para comparar duas leituras.
+fn answers(data: &IndexData) -> String {
+    let mut out = format!(
+        "{:?}\n{:?}\n{:?}\n",
+        data.files,
+        data.links.graph(),
+        data.links.tags()
+    );
+    for file in data.files() {
+        let links = data.links.backlinks(file);
+        let from: Vec<_> = links.iter().map(|l| (l.source, &l.link.range)).collect();
+        out += &format!("{file}: {from:?} {:?}\n", data.links.note(file));
+    }
+    for query in ["titulo", "acao", "tag:x", "apelido", "path:p", "e"] {
+        out += &format!("{query}: {:?}\n", data.search.search(query, 20));
+    }
+    out
+}
+
+fn write(root: &Path, file: &str, content: &[u8], modified: SystemTime) {
+    let full = root.join(file);
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    std::fs::write(&full, content).unwrap();
+    let file = File::options().write(true).open(full).unwrap();
+    file.set_modified(modified).unwrap();
+}
+
+/// Lê o vault com o cache em `cache` e espera ele ser gravado.
+fn open(root: &Path, cache: &Path) -> IndexData {
+    let (data, writer) = first_read(root, Some(cache.to_owned()));
+    writer.expect("um cache").finish();
+    data
+}
+
+fn fresh(root: &Path) -> IndexData {
+    first_read(root, None).0
+}
+
+fn long_ago() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_700_000_000)
+}
+
+#[test]
+fn the_cache_does_not_change_what_is_indexed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cached = tempfile::tempdir().unwrap();
+    let (root, cache) = (dir.path(), cached.path().join("index/c.sqlite"));
+    let old = long_ago();
+    let a = "\u{feff}# Título\r\n[[b]] [[Falta]] ![[foto.png]] [[apelido]]\r\n";
+    write(root, "a.md", a.as_bytes(), old);
+    let b = "---\naliases: [apelido]\n---\nação #x [[a]]\n";
+    write(root, "p/b.md", b.as_bytes(), old);
+    write(root, "p/c.md", b"[[b]] primeiro", old);
+    write(root, "foto.png", b"x", old);
+    write(root, "latin1.md", &[b'a', 0xe7, 0xe3, b'o'], old);
+
+    let expected = answers(&fresh(root));
+    assert_eq!(answers(&open(root, &cache)), expected, "sem cache ainda");
+    assert_eq!(answers(&open(root, &cache)), expected, "do cache");
+
+    // Mudanças com o aplicativo fechado: alterar, apagar, criar, renomear
+    // e voltar um arquivo a uma data antiga.
+    write(root, "a.md", b"[[c]] agora", old + Duration::from_secs(60));
+    std::fs::remove_file(root.join("foto.png")).unwrap();
+    write(root, "novo.md", b"# Novo [[a]] #x", old);
+    std::fs::rename(root.join("p/b.md"), root.join("p/d.md")).unwrap();
+    write(
+        root,
+        "p/c.md",
+        b"[[d]] segundo!",
+        old - Duration::from_secs(60),
+    );
+    let expected = answers(&fresh(root));
+    assert_eq!(answers(&open(root, &cache)), expected, "depois de mudar");
+    assert_eq!(answers(&open(root, &cache)), expected, "do cache de novo");
+
+    std::fs::write(&cache, b"lixo".repeat(1000)).unwrap();
+    assert_eq!(answers(&open(root, &cache)), expected, "cache estragado");
+    assert_eq!(answers(&open(root, &cache)), expected, "cache refeito");
+}
+
+/// Metas de D40 no caminho de abertura do aplicativo.
+/// `cargo test -p scriba-app --release --lib -- --ignored --nocapture ten_thousand`
+/// Com `SCRIBA_BENCH_VAULT`, o vault gerado fica nessa pasta.
+#[test]
+#[ignore = "gera 10 mil arquivos; rode em release"]
+fn opens_ten_thousand_notes_within_budget() {
+    const WORDS: [&str; 12] = [
+        "projeto", "reunião", "ideia", "leitura", "casa", "viagem", "código", "revisão", "plano",
+        "ação", "memória", "semana",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let cached = tempfile::tempdir().unwrap();
+    let root =
+        std::env::var_os("SCRIBA_BENCH_VAULT").map_or_else(|| dir.path().to_owned(), Into::into);
+    for i in 0..10_000 {
+        let mut content = format!("---\ntags: [t{}]\n---\n# Nota {i}\n\n", i % 20);
+        for line in 0..30 {
+            for word in 0..10 {
+                content.push_str(WORDS[(i * 7 + line * 3 + word * word) % WORDS.len()]);
+                content.push(' ');
+            }
+            content.push_str(&format!("[[Nota {}]] #geral\n", (i + line) % 10_000));
+        }
+        let file = format!("p{}/Nota {i}.md", i % 50);
+        write(&root, &file, content.as_bytes(), long_ago());
+    }
+    let timed = |label: &str, work: &mut dyn FnMut()| {
+        let started = std::time::Instant::now();
+        work();
+        let elapsed = started.elapsed();
+        println!("{label}: {elapsed:?}");
+        elapsed
+    };
+
+    let cache = cached.path().join("c.sqlite");
+    timed("abertura sem cache", &mut || {
+        assert_eq!(fresh(&root).files().count(), 10_000);
+    });
+    timed("primeira abertura, gravando o cache", &mut || {
+        open(&root, &cache);
+    });
+    println!(
+        "cache: {} MB",
+        std::fs::metadata(&cache).unwrap().len() / 1_000_000
+    );
+    let mut data = None;
+    let warm = timed("abertura com cache", &mut || {
+        data = Some(first_read(&root, Some(cache.clone())).0);
+    });
+    let mut data = data.unwrap();
+
+    let target = path("p7/Nota 7.md");
+    let moves = vec![(target.clone(), path("p7/Outra.md"))];
+    timed("backlinks", &mut || {
+        assert_eq!(data.links.backlinks(&target).len(), 29);
+    });
+    timed("renomear (edições)", &mut || {
+        assert_eq!(data.links.rename_edits(&moves).len(), 30);
+    });
+    timed("grafo", &mut || {
+        assert_eq!(data.links.graph().edges.len(), 290_000);
+    });
+    let search = timed("busca", &mut || {
+        assert!(!data.search.search("reuniao acao memoria", 100).is_empty());
+    });
+    timed("salvar uma nota", &mut || {
+        let meta = data.files[&target];
+        data.put(&target, Some("[[Nota 8]] #geral"), meta);
+    });
+    if !cfg!(debug_assertions) {
+        assert!(warm < Duration::from_secs(2), "{warm:?}");
+        assert!(search < Duration::from_millis(200), "{search:?}");
+    }
+}
+
+#[test]
+fn only_a_settled_file_is_taken_from_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cached = tempfile::tempdir().unwrap();
+    let (root, cache) = (dir.path(), cached.path().join("c.sqlite"));
+    // Uma data à frente nunca é de confiança, por mais que a máquina demore
+    // até a leitura.
+    let recent = SystemTime::now() + Duration::from_secs(3600);
+    write(root, "antigo.md", b"um", long_ago());
+    write(root, "recente.md", b"um", recent);
+    open(root, &cache);
+
+    // Mesmo tamanho e mesma data: só se percebe lendo.
+    write(root, "antigo.md", b"eu", long_ago());
+    write(root, "recente.md", b"eu", recent);
+    let data = open(root, &cache);
+    let found = data.search.search("eu", 10);
+    let paths: Vec<_> = found.iter().map(|hit| hit.path.to_string()).collect();
+    // O antigo veio do cache; o mudado logo antes da leitura foi relido.
+    assert_eq!(paths, ["recente.md"]);
+}
