@@ -9,7 +9,7 @@ use crate::i18n::t;
 use crate::workspace::store::{VaultConfig, VaultStore};
 
 /// Um campo de texto de `.scriba/config.json`.
-fn vault_field(
+pub(super) fn vault_field(
     title_key: &str,
     help_key: &str,
     store: &Entity<VaultStore>,

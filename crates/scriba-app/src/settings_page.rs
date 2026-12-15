@@ -4,6 +4,9 @@ mod files_links;
 mod keyboard;
 mod vault;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::{
@@ -49,6 +52,8 @@ struct SettingsView {
     keyboard: Entity<KeyboardEditor>,
     /// O que é por vault (D21): notas diárias e modelos.
     store: Entity<VaultStore>,
+    /// O texto digitado nas pastas excluídas, para não reescrevê-lo enquanto se digita.
+    excluded_text: Rc<RefCell<String>>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -67,6 +72,7 @@ impl SettingsView {
                 cx.observe(&store, |_, _, cx| cx.notify()),
             ],
             store,
+            excluded_text: Rc::default(),
         }
     }
 
@@ -453,7 +459,7 @@ impl Render for SettingsView {
                         .group(files),
                 )
                 .page(vault_page(&self.store))
-                .page(files_links_page(&self.store))
+                .page(files_links_page(&self.store, &self.excluded_text))
                 .page(
                     SettingPage::new(t("settings.updates"))
                         .icon(Icon::new(IconName::Download))

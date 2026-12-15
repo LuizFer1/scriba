@@ -1,5 +1,8 @@
 //! O grupo "Arquivos e links": opções de `.scriba/config.json`.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
@@ -7,6 +10,7 @@ use gpui_kit::{App, Entity, SharedString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::vault::vault_field;
 use crate::i18n::t;
 use crate::workspace::store::{VaultConfig, VaultStore};
 
@@ -23,6 +27,29 @@ fn excluded_folders_from_text(text: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
+
+const LINK_FORMATS: [(&str, &str); 3] = [
+    ("shortest", "settings.link_format.shortest"),
+    ("relative", "settings.link_format.relative"),
+    ("absolute", "settings.link_format.absolute"),
+];
+
+const LINK_STYLES: [(&str, &str); 2] = [
+    ("wiki", "settings.link_style.wiki"),
+    ("markdown", "settings.link_style.markdown"),
+];
+
+const ATTACHMENT_LOCATIONS: [(&str, &str); 3] = [
+    ("vault_root", "settings.attachment_location.vault_root"),
+    ("folder", "settings.attachment_location.folder"),
+    ("note_folder", "settings.attachment_location.note_folder"),
+];
+
+const TREE_SORTS: [(&str, &str); 3] = [
+    ("name", "settings.tree_sort.name"),
+    ("modified", "settings.tree_sort.modified"),
+    ("created", "settings.tree_sort.created"),
+];
 
 /// O valor de um enum como no `config.json` (`snake_case`).
 fn enum_value<T: Serialize>(value: &T) -> SharedString {
@@ -64,15 +91,29 @@ fn enum_dropdown<T: Serialize + DeserializeOwned + Copy + 'static>(
     .description(t(help_key))
 }
 
-fn excluded_folders_field(store: &Entity<VaultStore>) -> SettingItem {
+/// O texto do campo: o digitado enquanto ainda vale a lista guardada.
+fn excluded_folders_shown(typed: &str, stored: &[String]) -> String {
+    if excluded_folders_from_text(typed) == stored {
+        typed.to_owned()
+    } else {
+        excluded_folders_to_text(stored)
+    }
+}
+
+/// O campo das pastas excluídas. `typed` guarda o texto como foi digitado: o campo
+/// o relê a cada quadro, e reescrevê-lo pela lista comeria a vírgula e o espaço.
+fn excluded_folders_field(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingItem {
     let (read, write) = (store.clone(), store.clone());
+    let (shown, kept) = (typed.clone(), typed.clone());
     SettingItem::new(
         t("settings.excluded_folders"),
         SettingField::input(
             move |cx: &App| {
-                excluded_folders_to_text(&read.read(cx).config().excluded_folders).into()
+                let folders = &read.read(cx).config().excluded_folders;
+                excluded_folders_shown(&shown.borrow(), folders).into()
             },
             move |value: SharedString, cx: &mut App| {
+                *kept.borrow_mut() = value.to_string();
                 write.update(cx, |store, cx| {
                     store.update_config(
                         |config| config.excluded_folders = excluded_folders_from_text(&value),
@@ -85,33 +126,13 @@ fn excluded_folders_field(store: &Entity<VaultStore>) -> SettingItem {
     .description(t("settings.excluded_folders.help"))
 }
 
-fn attachment_folder_field(store: &Entity<VaultStore>) -> SettingItem {
-    let (read, write) = (store.clone(), store.clone());
-    SettingItem::new(
-        t("settings.attachment_folder"),
-        SettingField::input(
-            move |cx: &App| read.read(cx).config().attachment_folder.clone().into(),
-            move |value: SharedString, cx: &mut App| {
-                write.update(cx, |store, cx| {
-                    store.update_config(|c| c.attachment_folder = value.to_string(), cx);
-                });
-            },
-        ),
-    )
-    .description(t("settings.attachment_folder.help"))
-}
-
-fn files_links_group(store: &Entity<VaultStore>) -> SettingGroup {
+fn files_links_group(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingGroup {
     SettingGroup::new()
         .item(enum_dropdown(
             "settings.link_format",
             "settings.link_format.help",
             store,
-            &[
-                ("shortest", "settings.link_format.shortest"),
-                ("relative", "settings.link_format.relative"),
-                ("absolute", "settings.link_format.absolute"),
-            ],
+            &LINK_FORMATS,
             |config| config.link_format,
             |config, value| config.link_format = value,
         ))
@@ -119,10 +140,7 @@ fn files_links_group(store: &Entity<VaultStore>) -> SettingGroup {
             "settings.link_style",
             "settings.link_style.help",
             store,
-            &[
-                ("wiki", "settings.link_style.wiki"),
-                ("markdown", "settings.link_style.markdown"),
-            ],
+            &LINK_STYLES,
             |config| config.link_style,
             |config, value| config.link_style = value,
         ))
@@ -130,40 +148,37 @@ fn files_links_group(store: &Entity<VaultStore>) -> SettingGroup {
             "settings.attachment_location",
             "settings.attachment_location.help",
             store,
-            &[
-                ("vault_root", "settings.attachment_location.vault_root"),
-                ("folder", "settings.attachment_location.folder"),
-                ("note_folder", "settings.attachment_location.note_folder"),
-                (
-                    "note_subfolder",
-                    "settings.attachment_location.note_subfolder",
-                ),
-            ],
+            &ATTACHMENT_LOCATIONS,
             |config| config.attachment_location,
             |config, value| config.attachment_location = value,
         ))
-        .item(attachment_folder_field(store))
-        .item(excluded_folders_field(store))
+        .item(vault_field(
+            "settings.attachment_folder",
+            "settings.attachment_folder.help",
+            store,
+            |config| &config.attachment_folder,
+            |config, value| config.attachment_folder = value,
+        ))
+        .item(excluded_folders_field(store, typed))
         .item(enum_dropdown(
             "settings.tree_sort",
             "settings.tree_sort.help",
             store,
-            &[
-                ("name", "settings.tree_sort.name"),
-                ("modified", "settings.tree_sort.modified"),
-                ("created", "settings.tree_sort.created"),
-            ],
+            &TREE_SORTS,
             |config| config.tree_sort,
             |config, value| config.tree_sort = value,
         ))
 }
 
-pub(super) fn files_links_page(store: &Entity<VaultStore>) -> SettingPage {
-    SettingPage::new(t("settings.files"))
+pub(super) fn files_links_page(
+    store: &Entity<VaultStore>,
+    typed: &Rc<RefCell<String>>,
+) -> SettingPage {
+    SettingPage::new(t("settings.files_links"))
         .icon(Icon::new(IconName::Folder))
-        .description(t("settings.files.help"))
+        .description(t("settings.files_links.help"))
         .resettable(false)
-        .group(files_links_group(store))
+        .group(files_links_group(store, typed))
 }
 
 #[cfg(test)]
@@ -180,14 +195,32 @@ mod tests {
         assert!(excluded_folders_from_text("  ").is_empty());
     }
 
+    /// Cada valor do dropdown tem de ser um nome do enum no `config.json`.
+    fn assert_round_trips<T: Serialize + DeserializeOwned>(choices: &[(&str, &str)]) {
+        for (value, _) in choices {
+            let parsed = enum_from_value::<T>(value).unwrap_or_else(|| panic!("{value}"));
+            assert_eq!(enum_value(&parsed), *value);
+        }
+    }
+
     #[test]
     fn enum_values_match_the_config_keys() {
-        use scriba_core::vault::AttachmentLocation;
-        let value = enum_value(&AttachmentLocation::NoteSubfolder);
-        assert_eq!(value, "note_subfolder");
-        assert_eq!(
-            enum_from_value::<AttachmentLocation>("note_subfolder"),
-            Some(AttachmentLocation::NoteSubfolder)
-        );
+        use scriba_core::links::{LinkFormat, LinkStyle};
+        use scriba_core::vault::{AttachmentLocation, TreeSort};
+        assert_round_trips::<LinkFormat>(&LINK_FORMATS);
+        assert_round_trips::<LinkStyle>(&LINK_STYLES);
+        assert_round_trips::<AttachmentLocation>(&ATTACHMENT_LOCATIONS);
+        assert_round_trips::<TreeSort>(&TREE_SORTS);
+    }
+
+    #[test]
+    fn typing_excluded_folders_keeps_commas_and_spaces() {
+        let mut typed = String::new();
+        for ch in "A, B".chars() {
+            typed.push(ch);
+            let stored = excluded_folders_from_text(&typed);
+            assert_eq!(excluded_folders_shown(&typed, &stored), typed);
+        }
+        assert_eq!(excluded_folders_from_text(&typed), ["A", "B"]);
     }
 }
