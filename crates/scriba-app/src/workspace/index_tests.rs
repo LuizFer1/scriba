@@ -65,7 +65,7 @@ fn answers(data: &IndexData) -> String {
         out += &format!("{file}: {from:?} {:?}\n", data.links.note(file));
     }
     for query in ["titulo", "acao", "tag:x", "apelido", "path:p", "e"] {
-        out += &format!("{query}: {:?}\n", data.search.search(query, 20));
+        out += &format!("{query}: {:?}\n", data.search.search(query, 20, |_| true));
     }
     out
 }
@@ -195,7 +195,12 @@ fn opens_ten_thousand_notes_within_budget() {
         assert_eq!(data.links.graph().edges.len(), 290_000);
     });
     let search = timed("busca", &mut || {
-        assert!(!data.search.search("reuniao acao memoria", 100).is_empty());
+        assert!(
+            !data
+                .search
+                .search("reuniao acao memoria", 100, |_| true)
+                .is_empty()
+        );
     });
     timed("salvar uma nota", &mut || {
         let meta = data.files[&target];
@@ -223,7 +228,7 @@ fn only_a_settled_file_is_taken_from_the_cache() {
     write(root, "antigo.md", b"eu", long_ago());
     write(root, "recente.md", b"eu", recent);
     let data = open(root, &cache);
-    let found = data.search.search("eu", 10);
+    let found = data.search.search("eu", 10, |_| true);
     let paths: Vec<_> = found.iter().map(|hit| hit.path.to_string()).collect();
     // O antigo veio do cache; o mudado logo antes da leitura foi relido.
     assert_eq!(paths, ["recente.md"]);

@@ -18,7 +18,7 @@ fn index(notes: &[(&str, &str)]) -> SearchIndex {
 
 fn paths(index: &SearchIndex, query: &str) -> Vec<String> {
     index
-        .search(query, 50)
+        .search(query, 50, |_| true)
         .iter()
         .map(|h| h.path.to_string())
         .collect()
@@ -34,7 +34,7 @@ fn highlighted(hit: &SearchHit) -> Vec<&str> {
 #[test]
 fn ignores_case_and_accents_and_reports_original_ranges() {
     let index = index(&[("a.md", "um\r\nÉ a AÇÃO, ação e acao\r\n")]);
-    let hits = index.search("acao", 10);
+    let hits = index.search("acao", 10, |_| true);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].line, 2);
     assert_eq!(hits[0].snippet, "É a AÇÃO, ação e acao");
@@ -46,9 +46,9 @@ fn ignores_case_and_accents_and_reports_original_ranges() {
 fn matches_decomposed_accents() {
     // "ação" com acentos combinantes (NFD).
     let index = index(&[("a.md", "x ac\u{327}a\u{303}o y")]);
-    let hits = index.search("ação", 10);
+    let hits = index.search("ação", 10, |_| true);
     assert_eq!(highlighted(&hits[0]), ["ac\u{327}a\u{303}o"]);
-    let hits = index.search("ac", 10);
+    let hits = index.search("ac", 10, |_| true);
     assert_eq!(highlighted(&hits[0]), ["ac\u{327}"]);
 }
 
@@ -95,7 +95,7 @@ fn ranks_title_over_heading_over_body() {
         ("Minha casa.md", "nada"),
         ("c.md", "```\n# casa\n```"),
     ]);
-    let hits = index.search("casa", 10);
+    let hits = index.search("casa", 10, |_| true);
     let found: Vec<_> = hits.iter().map(|h| (h.path.as_str(), h.rank)).collect();
     assert_eq!(
         found,
@@ -110,14 +110,14 @@ fn ranks_title_over_heading_over_body() {
     assert_eq!((hits[0].line, hits[0].snippet.as_str()), (1, "nada"));
     assert!(hits[0].matches.is_empty());
     assert_eq!((hits[1].line, hits[1].snippet.as_str()), (1, "# A casa"));
-    assert_eq!(index.search("casa", 2).len(), 2);
+    assert_eq!(index.search("casa", 2, |_| true).len(), 2);
 }
 
 #[test]
 fn picks_the_line_with_most_terms_and_clips_long_lines() {
     let long = format!("{}agulha{}", "é ".repeat(200), " fim".repeat(100));
     let index = index(&[("a.md", &format!("agulha\n{long} palha"))]);
-    let hits = index.search("agulha palha", 10);
+    let hits = index.search("agulha palha", 10, |_| true);
     assert_eq!(hits[0].line, 2);
     assert!(hits[0].clipped_start && hits[0].clipped_end);
     assert!(hits[0].snippet.chars().count() <= 160);
@@ -272,7 +272,7 @@ fn searches_ten_thousand_notes_within_budget() {
         "a e",
     ] {
         let started = Instant::now();
-        let hits = index.search(query, 100);
+        let hits = index.search(query, 100, |_| true);
         let elapsed = started.elapsed();
         println!("{query:?}: {} resultados em {elapsed:?}", hits.len());
         if !cfg!(debug_assertions) {
@@ -290,4 +290,17 @@ fn searches_ten_thousand_notes_within_budget() {
         found.len(),
         started.elapsed()
     );
+}
+
+#[test]
+fn search_skips_what_the_filter_rejects_before_the_limit() {
+    let index = index(&[
+        ("a/um.md", "casa"),
+        ("a/dois.md", "casa"),
+        ("b/tres.md", "casa"),
+    ]);
+    let outside_a = |path: &VaultPath| !path.as_str().starts_with("a/");
+    let hits = index.search("casa", 1, outside_a);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].path.as_str(), "b/tres.md");
 }

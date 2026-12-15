@@ -243,14 +243,22 @@ impl SearchIndex {
 
     /// Notas que atendem a todas as partes da consulta, as mais relevantes
     /// primeiro: nome, depois título interno, depois corpo. Aceita `"frase"`,
-    /// `tag:#x` e `path:pasta`.
-    pub fn search(&self, query: &str, limit: usize) -> Vec<SearchHit> {
+    /// `tag:#x` e `path:pasta`. `keep` recusa notas antes do limite.
+    pub fn search(
+        &self,
+        query: &str,
+        limit: usize,
+        keep: impl Fn(&VaultPath) -> bool,
+    ) -> Vec<SearchHit> {
         let query = Query::parse(query);
         if query.is_empty() {
             return Vec::new();
         }
         let mut ranked = Vec::new();
         'docs: for (path, doc) in &self.docs {
+            if !keep(path) {
+                continue;
+            }
             let tagged = query.tags.iter().all(|wanted| {
                 doc.tags.iter().any(|tag| {
                     tag.strip_prefix(wanted.as_str())

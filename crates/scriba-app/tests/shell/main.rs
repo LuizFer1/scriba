@@ -19,6 +19,7 @@ use scriba_app::workspace::panels::{Placement, ViewRegistry};
 use tempfile::TempDir;
 
 mod commands;
+mod exclusion;
 mod links;
 mod navigation;
 mod status;

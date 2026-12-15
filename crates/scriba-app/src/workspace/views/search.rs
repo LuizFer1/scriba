@@ -9,12 +9,14 @@ use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::search::SearchHit;
+use scriba_core::vault::ExcludedFolders;
 
 use super::{header, hint, row};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::PanelContext;
+use crate::workspace::store::VaultStore;
 
 const LIMIT: usize = 100;
 /// Espera sem digitar antes de buscar.
@@ -23,12 +25,13 @@ const DELAY: Duration = Duration::from_millis(120);
 pub(crate) struct SearchView {
     workspace: WeakEntity<Workspace>,
     index: Entity<VaultIndex>,
+    store: Entity<VaultStore>,
     input: Entity<InputState>,
     hits: Vec<SearchHit>,
     /// A consulta dos resultados mostrados.
     searched: String,
     pending: Option<Task<()>>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl SearchView {
@@ -47,10 +50,12 @@ impl SearchView {
                     }
                 }),
                 cx.observe(&context.index, |this, _, cx| this.run(cx)),
+                cx.observe(&context.store, |this, _, cx| this.run(cx)),
             ];
         Self {
             workspace: context.workspace.clone(),
             index: context.index.clone(),
+            store: context.store.clone(),
             input,
             hits: Vec::new(),
             searched: String::new(),
@@ -73,7 +78,12 @@ impl SearchView {
     fn run(&mut self, cx: &mut Context<Self>) {
         self.pending = None;
         let query = self.input.read(cx).value().to_string();
-        self.hits = self.index.read(cx).data().search.search(&query, LIMIT);
+        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
+        let index = self.index.read(cx);
+        self.hits = index
+            .data()
+            .search
+            .search(&query, LIMIT, |path| !excluded.contains(path));
         self.searched = query;
         cx.notify();
     }
@@ -130,6 +140,7 @@ impl Render for SearchView {
                         .collect();
                     let folder = hit.path.parent().map(|folder| folder.to_string());
                     row(("hit", index), cx)
+                        .debug_selector(move || format!("hit-{index}"))
                         .py_1()
                         .child(
                             div()

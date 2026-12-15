@@ -143,10 +143,14 @@ fn indexes_from_cache_equal_indexes_from_files() {
         }
     }
     for query in ["titulo", "acao", "tag:t", "tag:x", "um", "path:p"] {
-        assert_eq!(search.search(query, 10), found.search(query, 10), "{query}");
         assert_eq!(
-            cached_search.search(query, 10),
-            found.search(query, 10),
+            search.search(query, 10, |_| true),
+            found.search(query, 10, |_| true),
+            "{query}"
+        );
+        assert_eq!(
+            cached_search.search(query, 10, |_| true),
+            found.search(query, 10, |_| true),
             "{query}"
         );
     }

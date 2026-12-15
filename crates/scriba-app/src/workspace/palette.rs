@@ -7,7 +7,7 @@ use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::search::match_files;
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::Workspace;
 use crate::commands::display_keys;
@@ -227,7 +227,9 @@ impl Workspace {
         if self.fs(cx).is_none() {
             return self.pick_vault(window, cx);
         }
-        let notes = self.vault.read(cx).notes();
+        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
+        let mut notes = self.vault.read(cx).notes();
+        notes.retain(|note| !excluded.contains(note));
         self.show_palette(Source::Notes(notes), window, cx);
     }
 
