@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use gpui_kit::{AppContext as _, Context, Task as Job};
 use scriba_core::tasks::{Task, parse_note};
 use scriba_core::time::events::Event;
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use crate::workspace::fs::VaultFs;
 
@@ -40,6 +40,7 @@ fn parse(path: &VaultPath, text: &str, meta: Meta) -> NoteData {
 pub struct VaultScan {
     fs: Option<VaultFs>,
     notes: BTreeMap<VaultPath, NoteData>,
+    excluded: ExcludedFolders,
     /// Notas a conferir assim que a leitura em andamento terminar.
     pending: Option<Vec<VaultPath>>,
     ready: bool,
@@ -54,6 +55,7 @@ impl VaultScan {
         *self = Self {
             fs,
             generation,
+            excluded: std::mem::take(&mut self.excluded),
             ..Self::default()
         };
         cx.notify();
@@ -64,8 +66,23 @@ impl VaultScan {
         self.ready
     }
 
-    /// Todas as tarefas, por nota e por linha.
+    /// Pastas cujas tarefas ficam fora do painel; eventos e ids seguem valendo.
+    pub fn set_excluded(&mut self, excluded: ExcludedFolders, cx: &mut Context<Self>) {
+        if self.excluded != excluded {
+            self.excluded = excluded;
+            cx.notify();
+        }
+    }
+
+    /// As tarefas das notas fora das pastas excluídas, por nota e por linha.
     pub fn tasks(&self) -> impl Iterator<Item = &Task> {
+        self.notes
+            .iter()
+            .filter(|(path, _)| !self.excluded.contains(path))
+            .flat_map(|(_, note)| note.tasks.iter())
+    }
+
+    fn all_tasks(&self) -> impl Iterator<Item = &Task> {
         self.notes.values().flat_map(|note| note.tasks.iter())
     }
 
@@ -76,7 +93,7 @@ impl VaultScan {
     }
 
     pub fn ids(&self) -> HashSet<String> {
-        self.tasks()
+        self.all_tasks()
             .filter_map(|task| task.fields.id.clone())
             .collect()
     }

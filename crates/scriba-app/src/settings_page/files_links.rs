@@ -43,7 +43,10 @@ const ATTACHMENT_LOCATIONS: [(&str, &str); 4] = [
     ("vault_root", "settings.attachment_location.vault_root"),
     ("folder", "settings.attachment_location.folder"),
     ("note_folder", "settings.attachment_location.note_folder"),
-    ("note_subfolder", "settings.attachment_location.note_subfolder"),
+    (
+        "note_subfolder",
+        "settings.attachment_location.note_subfolder",
+    ),
 ];
 
 const TREE_SORTS: [(&str, &str); 3] = [
@@ -237,7 +240,11 @@ mod tests {
             }
             covered(&ATTACHMENT_LOCATIONS, enum_value(&location));
         }
-        for format in [LinkFormat::Shortest, LinkFormat::Relative, LinkFormat::Absolute] {
+        for format in [
+            LinkFormat::Shortest,
+            LinkFormat::Relative,
+            LinkFormat::Absolute,
+        ] {
             covered(&LINK_FORMATS, enum_value(&format));
         }
         for style in [LinkStyle::Wiki, LinkStyle::Markdown] {

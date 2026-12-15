@@ -23,7 +23,7 @@ use gpui_kit::*;
 use scriba_core::graph::{Layout, Params, Point as Spot};
 use scriba_core::links::LinkKind;
 use scriba_core::tasks::{Task as TaskData, TaskError, add_dependency};
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 mod draw;
 mod input;
@@ -45,6 +45,7 @@ use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::store::VaultStore;
 
 pub const KEY_CONTEXT: &str = "Graph";
 /// A vista toda, com a barra de filtros: só o Escape vale aqui.
@@ -192,6 +193,7 @@ pub struct GraphView {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
+    store: Entity<VaultStore>,
     services: Services,
     mode: Mode,
     text: Entity<InputState>,
@@ -297,6 +299,7 @@ impl GraphView {
                     this.invalidate(cx);
                 }
             }),
+            cx.observe(&context.store, |this, _, cx| this.invalidate(cx)),
             cx.observe(&services.scan, |this, _, cx| {
                 if this.mode == Mode::Tasks {
                     this.invalidate(cx);
@@ -338,6 +341,7 @@ impl GraphView {
             workspace: context.workspace.clone(),
             vault: context.vault.clone(),
             index: context.index.clone(),
+            store: context.store.clone(),
             services,
             mode: Mode::Notes,
             text,
@@ -525,6 +529,7 @@ impl GraphView {
             properties: self.properties,
             color_by: self.color_by,
             done: self.done,
+            excluded: ExcludedFolders::new(&self.store.read(cx).config().excluded_folders),
         }
     }
 

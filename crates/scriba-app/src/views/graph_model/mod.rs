@@ -6,7 +6,7 @@ use std::path::Path;
 
 use scriba_core::links::{LinkIndex, Node as LinkedNode, NodeKind as LinkNode};
 use scriba_core::tasks::{EdgeKind, Task, build_graph};
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::edit::TaskKey;
 
@@ -133,6 +133,8 @@ pub struct Filter {
     pub color_by: ColorBy,
     /// Grafo de tarefas: mostrar as concluídas e canceladas.
     pub done: bool,
+    /// Pastas que não entram no grafo, nem de notas nem de tarefas.
+    pub excluded: ExcludedFolders,
 }
 
 fn folder_matches(path: &str, folder: &str) -> bool {
@@ -221,7 +223,9 @@ pub fn notes_graph(
         .enumerate()
         .map(|(i, node)| match node.kind {
             _ if i >= first_tag => true,
-            LinkNode::Note => true,
+            LinkNode::Note => {
+                VaultPath::new(&node.id).is_ok_and(|path| !filter.excluded.contains(&path))
+            }
             LinkNode::Unresolved => filter.ghosts,
             LinkNode::File => false,
         })

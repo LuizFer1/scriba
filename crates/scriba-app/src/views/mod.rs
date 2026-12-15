@@ -40,13 +40,14 @@ use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
+use crate::workspace::store::VaultStore;
 
 use alarms::Alarms;
 use commands::{register_commands, register_view_specs};
 use edit::TaskKey;
 use host::StatusItem;
 use indicators::{alarm_indicator, countdown_indicator, pomodoro_indicator, tracking_indicator};
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 use timers::{Alert, Timers};
 use tracking::{Resume, Tracker};
 use tray::{anything_running, handle_response, refresh_tray, toggle_pomodoro, toggle_timer};
@@ -264,6 +265,12 @@ fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
     }
 }
 
+fn sync_excluded(store: &Entity<VaultStore>, cx: &mut App) {
+    let excluded = ExcludedFolders::new(&store.read(cx).config().excluded_folders);
+    let scan = cx.global::<Services>().scan.clone();
+    scan.update(cx, |scan, cx| scan.set_excluded(excluded, cx));
+}
+
 fn sync_scan(index: &Entity<VaultIndex>, cx: &mut App) {
     let index = index.read(cx);
     // Uma lista parcial faria alarmes parecerem apagados.
@@ -364,15 +371,21 @@ fn connect(workspace: WeakEntity<Workspace>, window: AnyWindowHandle, cx: &mut A
     };
     let services = cx.global::<Services>().clone();
     services.timers.update(cx, |timers, cx| timers.load(cx));
-    let (vault, index) = {
+    let (vault, index, store) = {
         let workspace = workspace.read(cx);
-        (workspace.vault().clone(), workspace.index().clone())
+        (
+            workspace.vault().clone(),
+            workspace.index().clone(),
+            workspace.store().clone(),
+        )
     };
     switch_vault(&vault, cx);
+    sync_excluded(&store, cx);
     sync_scan(&index, cx);
     let links = vec![
         cx.observe(&vault, |vault, cx| switch_vault(&vault, cx)),
         cx.observe(&index, |index, cx| sync_scan(&index, cx)),
+        cx.observe(&store, |store, cx| sync_excluded(&store, cx)),
     ];
     cx.global_mut::<Runtime>().links = links;
     // O que venceu com o app fechado (contagens) aparece já.

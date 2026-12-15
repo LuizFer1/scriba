@@ -1,6 +1,6 @@
 use scriba_core::links::LinkIndex;
 use scriba_core::tasks::parse_note;
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::*;
 
@@ -364,4 +364,15 @@ fn positions_round_trip_and_garbage_is_empty() {
     );
     assert_eq!(Positions::parse(&positions.to_json()), positions);
     assert_eq!(Positions::parse("{{{"), Positions::default());
+}
+
+#[test]
+fn excluded_notes_leave_the_graph() {
+    let filter = Filter {
+        excluded: ExcludedFolders::new(&["pasta".to_owned()]),
+        ..Filter::default()
+    };
+    let data = notes_graph(&vault(), &filter, None);
+    assert_eq!(labels(&data), ["a", "c", "d", "solta"]);
+    assert_eq!(data.edges.len(), 1);
 }

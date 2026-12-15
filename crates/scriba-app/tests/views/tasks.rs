@@ -319,3 +319,51 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
     assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 20 * 60);
     assert!(load_running(h.vault.path()).unwrap().is_none());
 }
+
+fn exclude_folder(h: &mut Harness<'_>, folder: &str) {
+    let store = h.cx.read(|cx| h.shell.read(cx).store().clone());
+    let folder = folder.to_owned();
+    h.cx.update(|_, cx| {
+        store.update(cx, |store, cx| {
+            store.update_config(|config| config.excluded_folders = vec![folder], cx);
+        });
+    });
+    settle(h.cx);
+}
+
+#[gpui_kit::test]
+fn tasks_in_an_excluded_folder_leave_the_panel(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            ("casa.md", "- [ ] Fica\n"),
+            ("privado/b.md", "- [ ] Some\n"),
+        ],
+    );
+    assert_eq!(h.visible().len(), 2);
+    exclude_folder(&mut h, "privado");
+    assert_eq!(h.visible(), ["Fica"]);
+    exclude_folder(&mut h, "outra");
+    assert_eq!(h.visible().len(), 2);
+}
+
+#[gpui_kit::test]
+fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "privado/Remédio.md",
+            "---\ntype: alarm\nstart: 2026-03-12 10:01\n---\n- [ ] Tarefa [id:: x1]\n",
+        )],
+    );
+    exclude_folder(&mut h, "privado");
+    let services = h.services();
+    let (events, ids, tasks) = h.cx.read(|cx| {
+        let scan = services.scan.read(cx);
+        (scan.events().count(), scan.ids(), scan.tasks().count())
+    });
+    assert_eq!((events, tasks), (1, 0));
+    assert!(ids.contains("x1"));
+    h.wait(65);
+    assert_eq!(h.notifications().len(), 1);
+}

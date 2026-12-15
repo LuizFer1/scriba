@@ -4,7 +4,7 @@ use super::VaultPath;
 
 /// Pastas escritas pelo usuário: sem distinguir maiúsculas, sem barras nas
 /// pontas, e só pastas inteiras (`a` não exclui `ab/`).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExcludedFolders(Vec<String>);
 
 impl ExcludedFolders {
