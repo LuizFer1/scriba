@@ -8,7 +8,7 @@ use scriba_core::vault::VaultPath;
 use super::{hint, row};
 use crate::i18n::t;
 use crate::workspace::Workspace;
-use crate::workspace::linking::heading;
+use crate::workspace::link_target::heading;
 use crate::workspace::panels::PanelContext;
 
 #[derive(Debug, PartialEq, Eq)]

@@ -7,6 +7,7 @@ pub mod document;
 mod file_tree;
 pub mod fs;
 pub mod index;
+mod link_target;
 pub mod linking;
 pub mod note_view;
 mod palette;
