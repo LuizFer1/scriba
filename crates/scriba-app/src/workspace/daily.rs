@@ -14,7 +14,6 @@ use super::note_view::NoteMode;
 use crate::i18n::{t, tf};
 
 const DATE: &str = "YYYY-MM-DD";
-const TIME: &str = "HH:mm";
 
 /// Troca `YYYY`, `YY`, `MM`, `DD`, `HH`, `mm` e `ss` por `when`; o resto fica
 /// como está.
@@ -46,9 +45,17 @@ pub(crate) fn format_date(format: &str, when: DateTime) -> String {
 }
 
 /// Preenche `{{date}}`, `{{time}}`, `{{title}}`, `{{date:FORMATO}}` e
-/// `{{time:FORMATO}}`; outras chaves ficam como estão.
-pub(crate) fn expand(template: &str, title: &str, when: DateTime) -> String {
+/// `{{time:FORMATO}}` (sem formato valem `date_format` e `time_format`); outras
+/// chaves ficam como estão. Devolve também a posição do primeiro `{{cursor}}`,
+/// que some; os seguintes ficam como chaves desconhecidas.
+pub(crate) fn expand(
+    template: &str,
+    title: &str,
+    when: DateTime,
+    (date_format, time_format): (&str, &str),
+) -> (String, Option<usize>) {
     let mut out = String::new();
+    let mut cursor = None;
     let mut rest = template;
     while let Some(open) = rest.find("{{") {
         out.push_str(&rest[..open]);
@@ -63,15 +70,16 @@ pub(crate) fn expand(template: &str, title: &str, when: DateTime) -> String {
             None => (inside.trim(), None),
         };
         match name {
-            "date" => out.push_str(&format_date(format.unwrap_or(DATE), when)),
-            "time" => out.push_str(&format_date(format.unwrap_or(TIME), when)),
+            "date" => out.push_str(&format_date(format.unwrap_or(date_format), when)),
+            "time" => out.push_str(&format_date(format.unwrap_or(time_format), when)),
             "title" => out.push_str(title),
+            "cursor" if cursor.is_none() => cursor = Some(out.len()),
             _ => out.push_str(&rest[open..open + close + 4]),
         }
         rest = &after[close + 2..];
     }
     out.push_str(rest);
-    out
+    (out, cursor)
 }
 
 /// Onde fica a nota diária de `when`.
@@ -103,6 +111,7 @@ impl Workspace {
         };
         let config = self.store.read(cx).config().clone();
         let when = now();
+        let formats = (config.date_format.as_str(), config.time_format.as_str());
         let Some(path) = daily_path(&config.daily_folder, &config.daily_format, when) else {
             let message = tf("daily.bad_format", &[("format", &config.daily_format)]);
             self.toast_error(message, window, cx);
@@ -113,8 +122,8 @@ impl Workspace {
             return;
         }
         let template = config.daily_template.trim();
-        let content = if template.is_empty() {
-            String::new()
+        let (content, cursor) = if template.is_empty() {
+            (String::new(), None)
         } else {
             let name = if template.to_lowercase().ends_with(".md") {
                 template.to_owned()
@@ -122,16 +131,19 @@ impl Workspace {
                 format!("{template}.md")
             };
             match VaultPath::new(&name).ok().and_then(|p| fs.read(&p).ok()) {
-                Some(note) => expand(&note.content, path.stem(), when),
+                Some(note) => expand(&note.content, path.stem(), when, formats),
                 None => {
                     let message = tf("daily.missing_template", &[("name", &name)]);
                     window.push_notification(Notification::warning(message), cx);
-                    String::new()
+                    (String::new(), None)
                 }
             }
         };
         if self.create_with(&path, &content, window, cx) {
             self.open_note(&path, false, window, cx);
+            if let Some(at) = cursor {
+                self.reveal_in_active(at..at, window, cx);
+            }
         }
     }
 
@@ -166,15 +178,25 @@ impl Workspace {
             window.push_notification(Notification::info(t("template.reading")), cx);
             return;
         }
+        let config = self.store.read(cx).config().clone();
+        let formats = (config.date_format.as_str(), config.time_format.as_str());
         match fs.read(template) {
             Ok(note) => {
-                let mut text = expand(&note.content, &title, now()).replace("\r\n", "\n");
-                // Os fins de linha da nota que recebe.
+                let template = note.content.replace("\r\n", "\n");
+                let (mut text, mut cursor) = expand(&template, &title, now(), formats);
+                // Os fins de linha da nota que recebe; a posição vale no texto final.
                 if view.read(cx).text(cx).contains("\r\n") {
+                    let lines = |end: usize| text[..end].matches('\n').count();
+                    cursor = cursor.map(|at| at + lines(at));
                     text = text.replace('\n', "\r\n");
                 }
+                let editor = view.read(cx).editor().clone();
+                let start = editor.read(cx).selection().start;
                 view.update(cx, |view, cx| view.insert(&text, window, cx));
-                self.focus_active(window, cx);
+                match cursor {
+                    Some(at) => self.reveal_in_active(start + at..start + at, window, cx),
+                    None => self.focus_active(window, cx),
+                }
             }
             Err(error) => self.report(error, window, cx),
         }
@@ -200,6 +222,8 @@ mod tests {
 
     use super::{daily_path, expand, format_date, until_tomorrow};
 
+    const FORMATS: (&str, &str) = ("YYYY-MM-DD", "HH:mm");
+
     #[test]
     fn date_formats_replace_known_tokens_only() {
         let when = datetime(2026, 3, 7, 9, 5, 2, 0);
@@ -214,14 +238,27 @@ mod tests {
     #[test]
     fn templates_fill_the_variables() {
         let when = datetime(2026, 3, 7, 9, 5, 0, 0);
+        let template = "# {{title}}\n{{date}} {{ time }} {{date:DD/MM}} {{x}} {{";
         assert_eq!(
-            expand(
-                "# {{title}}\n{{date}} {{ time }} {{date:DD/MM}} {{x}} {{",
-                "Dia",
-                when
-            ),
-            "# Dia\n2026-03-07 09:05 07/03 {{x}} {{"
+            expand(template, "Dia", when, FORMATS),
+            ("# Dia\n2026-03-07 09:05 07/03 {{x}} {{".into(), None)
         );
+    }
+
+    #[test]
+    fn the_cursor_variable_marks_the_spot_and_disappears() {
+        let when = datetime(2026, 3, 7, 9, 5, 0, 0);
+        assert_eq!(
+            expand("ab{{cursor}}cd{{cursor}}", "T", when, FORMATS),
+            ("abcd{{cursor}}".into(), Some(2))
+        );
+    }
+
+    #[test]
+    fn date_and_time_without_format_use_the_vault_formats() {
+        let when = datetime(2026, 3, 7, 9, 5, 0, 0);
+        let (text, _) = expand("{{date}} {{time}} {{date:YY}}", "T", when, ("DD/MM", "HH"));
+        assert_eq!(text, "07/03 09 26");
     }
 
     #[test]

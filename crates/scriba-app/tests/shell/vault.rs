@@ -81,6 +81,46 @@ fn a_template_is_inserted_with_the_line_endings_of_the_note(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn a_template_with_cursor_leaves_the_caret_there(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("Templates/m.md", "a\n{{cursor}}b\n"),
+        ("lf.md", "x\n"),
+        ("crlf.md", "x\r\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    for (note, expected) in [("lf.md", "a\n|b\nx\n"), ("crlf.md", "a\r\n|b\r\nx\r\n")] {
+        open_note(&shell, cx, note);
+        let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+        editor.update(cx, |editor, cx| editor.select(0..0, cx));
+        on_shell(&shell, cx, |shell, window, cx| {
+            shell.insert_template(&vault_path("Templates/m.md"), window, cx)
+        });
+        editor.read_with(cx, |editor, _| {
+            let caret = editor.selection().start;
+            let mut text = editor.text().to_string();
+            text.insert(caret, '|');
+            assert_eq!(text, expected);
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn the_daily_note_starts_at_the_cursor_variable(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        (
+            ".scriba/config.json",
+            r#"{"daily_folder":"Diario","daily_format":"Hoje","daily_template":"Templates/dia.md"}"#,
+        ),
+        ("Templates/dia.md", "# {{title}}\n\n{{cursor}}fim\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    keys(cx, "ctrl-shift-d");
+    assert_eq!(content(&dir, "Diario/Hoje.md"), "# Hoje\n\nfim\n");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.read_with(cx, |editor, _| assert_eq!(editor.selection(), 8..8));
+}
+
+#[gpui_kit::test]
 fn the_quick_switcher_creates_a_note_that_does_not_exist(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "")]);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
