@@ -314,4 +314,38 @@ fn hovering_a_missing_link_shows_the_hint(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(away, None, Modifiers::default());
     settle(cx);
     assert!(!hint(&editor, cx));
+
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    assert!(hint(&editor, cx));
+    cx.simulate_mouse_move(point(px(-50.), px(-50.)), None, Modifiers::default());
+    settle(cx);
+    assert!(!hint(&editor, cx));
+
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    cx.simulate_event(gpui_kit::ScrollWheelEvent {
+        position: on_link,
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-5.))),
+        ..Default::default()
+    });
+    settle(cx);
+    assert!(!hint(&editor, cx));
+}
+
+#[gpui_kit::test]
+fn a_missing_link_inside_an_embed_does_not_mark_the_host_link(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut editor = MarkdownEditor::new("[[Existe]]\n\n![[Outra]]", cx);
+        editor.set_embed_resolver(|_| Some("[[Fantasma]] longo".to_owned()));
+        editor.set_link_resolver(|target, _, _| target == "Existe");
+        window.focus(&editor.focus_handle(cx), cx);
+        editor
+    });
+    settle(cx);
+    let on_link = position(&editor, cx, 4);
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    assert!(!editor.read_with(cx, |editor, _| editor.link_hint_visible()));
 }

@@ -22,6 +22,8 @@ pub(super) struct Hit {
     pub(super) affinity: CaretAffinity,
     pub(super) link: Option<Link>,
     pub(super) revealed: bool,
+    /// Se o link sob o ponteiro foi desenhado sem destino.
+    pub(super) missing: bool,
 }
 
 impl MarkdownEditor {
@@ -47,6 +49,7 @@ impl MarkdownEditor {
             affinity: CaretAffinity::Downstream,
             link: None,
             revealed: false,
+            missing: false,
         };
         // Abaixo do último bloco: fim do documento.
         if unit + 1 == self.units.len() && position.y >= bounds.bottom() {
@@ -102,6 +105,11 @@ impl MarkdownEditor {
             affinity: caret.affinity,
             link: link.cloned(),
             revealed: leaf.revealed,
+            // Dentro de um embed os offsets são da nota embutida, não da hospedeira.
+            missing: *key >> 63 == 0
+                && link.is_some_and(|link| {
+                    leaf.missing.iter().any(|range| range.contains(&link.range.start))
+                }),
         })
     }
 
@@ -111,6 +119,7 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_hint(cx);
         let revealed = self.revealed_unit(window);
         window.focus(&self.focus_handle, cx);
         let Some(hit) = self.hit(event.position) else {
@@ -223,17 +232,20 @@ impl MarkdownEditor {
 
     /// Mostra a dica quando o ponteiro está sobre um link sem destino.
     pub(super) fn mouse_hover(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let hint = self.hit(position).and_then(|hit| {
-            let start = hit.link?.range.start;
-            if !self.link_is_missing_at(start) {
+        let anchor = self.hit(position).and_then(|hit| {
+            if !hit.missing {
                 return None;
             }
-            Some(self.bounds_for_offset(start)?.bottom_left())
+            Some(self.bounds_for_offset(hit.link?.range.start)?.bottom_left())
         });
-        if hint != self.hint {
-            self.hint = hint;
-            cx.notify();
+        if anchor == self.hint.as_ref().map(|(at, _)| *at) {
+            return;
         }
+        self.hint = anchor.map(|at| {
+            let text = self.labels.missing_link.clone();
+            (at, cx.new(|_| Tooltip::new(text)))
+        });
+        cx.notify();
     }
 
     /// Se a dica do link sem destino está à mostra.
@@ -241,7 +253,7 @@ impl MarkdownEditor {
         self.hint.is_some()
     }
 
-    /// Fecha a dica; alse se não havia nenhuma.
+    /// Fecha a dica; false se não havia nenhuma.
     pub(super) fn close_hint(&mut self, cx: &mut Context<Self>) -> bool {
         let shown = self.hint.take().is_some();
         if shown {

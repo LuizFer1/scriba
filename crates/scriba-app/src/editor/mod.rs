@@ -38,6 +38,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::text::editor_host::{Caret, CaretAffinity, LeafGeometry};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, scroll::ScrollableElement as _};
 use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
@@ -160,7 +161,7 @@ pub struct MarkdownEditor {
     marked: Option<Range<usize>>,
     drag: Option<Drag>,
     /// Canto de baixo do link sem destino sob o ponteiro, onde fica a dica.
-    hint: Option<Point<Pixels>>,
+    hint: Option<(Point<Pixels>, Entity<Tooltip>)>,
     find: Option<FindBar>,
     drag_scroll: Option<Task<()>>,
     caret_visible: bool,
@@ -444,6 +445,7 @@ impl MarkdownEditor {
         self.source = self.buffer.text().to_owned().into();
         self.unit_hashes = hashes;
         self.revision += 1;
+        self.hint = None;
         self.pending = None;
         self.goal_x = None;
         self.affinity = CaretAffinity::Downstream;
@@ -615,8 +617,17 @@ impl Render for MarkdownEditor {
         let element = element
             .child(
                 div()
+                    .id("markdown-editor-surface")
                     .size_full()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if !hovered {
+                            this.close_hint(cx);
+                        }
+                    }))
+                    .on_scroll(cx.listener(|this, _, _, cx| {
+                        this.close_hint(cx);
+                    }))
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                         if event.pressed_button.is_none() {
                             this.mouse_hover(event.position, cx);
@@ -646,7 +657,9 @@ impl Render for MarkdownEditor {
             )
             .on_action(cx.listener(|this, _: &find::CloseFind, window, cx| {
                 if this.close_hint(cx) {
-                } else if this.find.is_some() {
+                    return;
+                }
+                if this.find.is_some() {
                     this.close_find(window, cx);
                 } else {
                     // Sem busca aberta, o Escape segue para o app.
@@ -655,6 +668,6 @@ impl Render for MarkdownEditor {
             }))
             .child(element)
             .children(self.render_find(cx))
-            .children(self.render_hint(cx))
+            .children(self.render_hint())
     }
 }

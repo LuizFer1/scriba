@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use gpui_kit::base::text::editor_host::LeafGeometry;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -503,14 +502,13 @@ impl MarkdownEditor {
     }
 
     /// A dica do link sem destino, ancorada abaixo dele.
-    pub(super) fn render_hint(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let anchor = self.hint?;
-        let text = self.labels.missing_link.clone();
+    pub(super) fn render_hint(&self) -> Option<impl IntoElement + use<>> {
+        let (anchor, tooltip) = self.hint.clone()?;
         Some(deferred(
             anchored()
                 .position(anchor)
                 .snap_to_window()
-                .child(cx.new(|_| Tooltip::new(text))),
+                .child(tooltip),
         ))
     }
 
