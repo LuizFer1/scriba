@@ -164,7 +164,7 @@ impl Workspace {
         div()
             .v_flex()
             .flex_none()
-            .w(px(RAIL_WIDTH))
+            .w(app::zoomed(cx, RAIL_WIDTH))
             .h_full()
             .items_center()
             .py_2()
@@ -373,7 +373,7 @@ impl Workspace {
                         .h_flex()
                         .flex_none()
                         .w_full()
-                        .h(px(TAB_BAR_HEIGHT))
+                        .h(app::zoomed(cx, TAB_BAR_HEIGHT))
                         .overflow_x_scroll()
                         .border_b_1()
                         .border_color(theme.border)
@@ -439,16 +439,16 @@ impl Workspace {
                     h_resizable("body")
                         .child(
                             resizable_panel()
-                                .size(px(240.))
-                                .size_range(px(170.)..px(480.))
+                                .size(app::zoomed(cx, 240.))
+                                .size_range(app::zoomed(cx, 170.)..app::zoomed(cx, 480.))
                                 .visible(self.left_open)
                                 .child(div().size_full().bg(sidebar).children(left)),
                         )
                         .child(resizable_panel().child(main))
                         .child(
                             resizable_panel()
-                                .size(px(260.))
-                                .size_range(px(180.)..px(480.))
+                                .size(app::zoomed(cx, 260.))
+                                .size_range(app::zoomed(cx, 180.)..app::zoomed(cx, 480.))
                                 .visible(self.right_open)
                                 .child(div().size_full().children(right)),
                         ),

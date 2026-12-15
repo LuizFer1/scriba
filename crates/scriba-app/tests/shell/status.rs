@@ -189,3 +189,32 @@ fn the_plain_stopwatch_shows_in_the_status_bar(cx: &mut TestAppContext) {
     settle(cx);
     assert!(cx.debug_bounds("status-stopwatch").is_none(), "zerado");
 }
+
+fn set_zoom(cx: &mut VisualTestContext, zoom: f32) {
+    cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.zoom = zoom));
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn zoom_scales_the_editor_font(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let configured = cx.update(|_, cx| app::settings(cx).editor.font_size);
+    set_zoom(cx, 1.5);
+    let appearance = editor.read_with(cx, |editor, _| editor.appearance().clone());
+    assert_eq!(appearance.font_size, gpui_kit::px(configured * 1.5));
+}
+
+#[gpui_kit::test]
+fn the_status_bar_grows_with_zoom(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let height = |cx: &mut VisualTestContext| cx.debug_bounds("status-bar").unwrap().size.height;
+    set_zoom(cx, 1.0);
+    let normal = height(cx);
+    set_zoom(cx, 2.0);
+    assert_eq!(height(cx), normal * 2.0);
+}

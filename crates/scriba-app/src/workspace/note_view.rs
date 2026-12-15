@@ -76,13 +76,13 @@ fn position(text: &str, offset: usize) -> (u32, u32) {
 }
 
 /// As preferências do usuário na forma que o editor pede (D21).
-fn editor_appearance(chosen: &settings::EditorAppearance) -> EditorAppearance {
+fn editor_appearance(chosen: &settings::EditorAppearance, zoom: f32) -> EditorAppearance {
     EditorAppearance {
         font_family: chosen.text_font.clone().map(SharedString::from),
         mono_font_family: chosen.code_font.clone().map(SharedString::from),
-        font_size: px(chosen.font_size),
+        font_size: px(chosen.font_size * zoom),
         line_height: chosen.line_height,
-        max_line_width: Some(px(chosen.max_line_width)),
+        max_line_width: Some(px(chosen.max_line_width * zoom)),
     }
 }
 
@@ -139,10 +139,11 @@ impl NoteView {
         cx: &mut Context<Self>,
     ) -> Self {
         let text = text.to_owned();
+        let zoom = crate::app::settings(cx).appearance.zoom;
         let editor = cx.new(|cx| {
             let mut editor = MarkdownEditor::new(text, cx);
             editor.set_mode(mode.editor(), cx);
-            editor.set_appearance(editor_appearance(&appearance), cx);
+            editor.set_appearance(editor_appearance(&appearance, zoom), cx);
             editor.set_labels(editor_labels(), cx);
             editor.set_today(today(), cx);
             editor
@@ -260,8 +261,9 @@ impl NoteView {
         appearance: settings::EditorAppearance,
         cx: &mut Context<Self>,
     ) {
+        let zoom = crate::app::settings(cx).appearance.zoom;
         self.editor.update(cx, |editor, cx| {
-            editor.set_appearance(editor_appearance(&appearance), cx);
+            editor.set_appearance(editor_appearance(&appearance, zoom), cx);
             // O idioma é uma das configurações que mudam por aqui.
             editor.set_labels(editor_labels(), cx);
         });

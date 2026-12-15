@@ -26,6 +26,11 @@ pub fn settings(cx: &App) -> &Settings {
     &cx.global::<AppState>().settings
 }
 
+/// Uma medida fixa da janela acompanhando o zoom da interface.
+pub fn zoomed(cx: &App, size: f32) -> Pixels {
+    px(size * settings(cx).appearance.zoom)
+}
+
 /// Se o que muda é gravado em disco. Falso nos testes, onde nada fora do vault
 /// (arquivos, registro, bandeja) deve ser tocado.
 pub fn persists(cx: &App) -> bool {

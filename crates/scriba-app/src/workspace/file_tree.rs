@@ -15,6 +15,7 @@ use super::Workspace;
 use super::fs::Node;
 use super::panels::{PanelContext, VaultModel};
 use super::store::VaultStore;
+use crate::app;
 use crate::i18n::t;
 
 const ROW_HEIGHT: f32 = 26.;
@@ -271,22 +272,31 @@ impl FileTree {
             .id(("file-row", index))
             .h_flex()
             .w_full()
-            .h(px(ROW_HEIGHT))
+            .h(app::zoomed(cx, ROW_HEIGHT))
             .px_1()
             .child(
                 div()
                     .h_flex()
                     .size_full()
                     .gap_1p5()
-                    .pl(px(6. + INDENT * row.depth as f32))
+                    .pl(app::zoomed(cx, 6. + INDENT * row.depth as f32))
                     .pr_2()
                     .rounded(theme.radius)
                     .hover(|style| style.bg(hover))
                     .when(active, |this| this.bg(hover))
-                    .child(div().w(px(14.)).flex_none().when(row.is_dir, |this| {
-                        this.child(Icon::new(chevron).size(px(14.)).text_color(muted))
-                    }))
-                    .child(Icon::new(icon).size(px(15.)).text_color(muted))
+                    .child(
+                        div()
+                            .w(app::zoomed(cx, 14.))
+                            .flex_none()
+                            .when(row.is_dir, |this| {
+                                this.child(
+                                    Icon::new(chevron)
+                                        .size(app::zoomed(cx, 14.))
+                                        .text_color(muted),
+                                )
+                            }),
+                    )
+                    .child(Icon::new(icon).size(app::zoomed(cx, 15.)).text_color(muted))
                     .child(
                         div()
                             .flex_1()
@@ -345,7 +355,7 @@ impl FileTree {
                 .debug_selector(|| format!("favorite-{path}"))
                 .h_flex()
                 .w_full()
-                .h(px(ROW_HEIGHT))
+                .h(app::zoomed(cx, ROW_HEIGHT))
                 .flex_none()
                 .px_1()
                 .child(
@@ -353,12 +363,16 @@ impl FileTree {
                         .h_flex()
                         .size_full()
                         .gap_1p5()
-                        .pl(px(6.))
+                        .pl(app::zoomed(cx, 6.))
                         .pr_2()
                         .rounded(radius)
                         .hover(|style| style.bg(hover))
                         .when(selected, |this| this.bg(hover))
-                        .child(Icon::new(IconName::Star).size(px(14.)).text_color(muted))
+                        .child(
+                            Icon::new(IconName::Star)
+                                .size(app::zoomed(cx, 14.))
+                                .text_color(muted),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -398,7 +412,7 @@ impl FileTree {
                     div()
                         .id("favorites")
                         .v_flex()
-                        .max_h(px(ROW_HEIGHT * FAVORITES_SHOWN))
+                        .max_h(app::zoomed(cx, ROW_HEIGHT * FAVORITES_SHOWN))
                         .overflow_y_scroll()
                         .children(rows),
                 ),
@@ -419,7 +433,7 @@ impl Render for FileTree {
         let new_folder = self.workspace.clone();
         let header = div()
             .h_flex()
-            .h(px(36.))
+            .h(app::zoomed(cx, 36.))
             .flex_none()
             .gap_0p5()
             .pl_3()
@@ -483,7 +497,7 @@ impl Render for FileTree {
                             div()
                                 .id("file-root")
                                 .w_full()
-                                .h(px(ROW_HEIGHT))
+                                .h(app::zoomed(cx, ROW_HEIGHT))
                                 .context_menu(move |menu, _, _| {
                                     creation_items(menu, None, &workspace)
                                 })

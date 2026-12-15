@@ -125,7 +125,7 @@ impl Workspace {
             .h_flex()
             .flex_none()
             .w_full()
-            .h(px(28.))
+            .h(app::zoomed(cx, 28.))
             .px_3()
             .gap_4()
             .border_t_1()
