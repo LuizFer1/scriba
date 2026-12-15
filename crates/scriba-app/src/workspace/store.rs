@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{Context, Task};
-use scriba_core::vault::VaultPath;
+use scriba_core::links::{LinkFormat, LinkStyle};
+use scriba_core::vault::{AttachmentLocation, TreeSort, VaultPath};
 use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -50,6 +51,20 @@ pub struct VaultConfig {
     /// Formato da hora inserida pelos comandos (`HH`, `mm`, `ss`).
     #[serde(deserialize_with = "lenient_time_format")]
     pub time_format: String,
+    #[serde(deserialize_with = "lenient")]
+    pub link_format: LinkFormat,
+    #[serde(deserialize_with = "lenient")]
+    pub link_style: LinkStyle,
+    #[serde(deserialize_with = "lenient")]
+    pub attachment_location: AttachmentLocation,
+    /// Pasta dos anexos; só vale em `folder` e `note_subfolder`.
+    #[serde(deserialize_with = "lenient")]
+    pub attachment_folder: String,
+    /// Pastas fora da árvore, da busca e dos links.
+    #[serde(deserialize_with = "lenient")]
+    pub excluded_folders: Vec<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub tree_sort: TreeSort,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -101,6 +116,12 @@ impl Default for VaultConfig {
             templates_folder: "Templates".into(),
             date_format: "YYYY-MM-DD".into(),
             time_format: "HH:mm".into(),
+            link_format: LinkFormat::default(),
+            link_style: LinkStyle::default(),
+            attachment_location: AttachmentLocation::default(),
+            attachment_folder: String::new(),
+            excluded_folders: Vec::new(),
+            tree_sort: TreeSort::default(),
             unknown: Map::new(),
         }
     }
@@ -316,5 +337,30 @@ mod tests {
             serde_json::from_slice(&std::fs::read(dir.path().join(CONFIG)).unwrap()).unwrap();
         assert_eq!(saved["future"]["a"], 1);
         assert_eq!(saved["events_folder"], "Ev");
+        assert_eq!(saved["link_format"], "shortest");
+        assert_eq!(saved["tree_sort"], "name");
+    }
+
+    #[test]
+    fn the_files_and_links_keys_have_obsidian_defaults() {
+        let (_dir, config) = load_config("{}");
+        assert_eq!(config.link_format, LinkFormat::Shortest);
+        assert_eq!(config.link_style, LinkStyle::Wiki);
+        assert_eq!(config.attachment_location, AttachmentLocation::VaultRoot);
+        assert!(config.attachment_folder.is_empty());
+        assert!(config.excluded_folders.is_empty());
+        assert_eq!(config.tree_sort, TreeSort::Name);
+    }
+
+    #[test]
+    fn a_misspelled_enum_value_falls_back_to_its_default() {
+        let (dir, config) = load_config(
+            r#"{"link_format": "curto", "link_style": "markdown", "excluded_folders": ["A"], "daily_folder": "D"}"#,
+        );
+        assert_eq!(config.link_format, LinkFormat::Shortest);
+        assert_eq!(config.link_style, LinkStyle::Markdown);
+        assert_eq!(config.excluded_folders, ["A"]);
+        assert_eq!(config.daily_folder, "D");
+        assert!(!dir.path().join("config.json.bak").exists());
     }
 }
