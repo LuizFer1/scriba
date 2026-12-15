@@ -39,10 +39,11 @@ const LINK_STYLES: [(&str, &str); 2] = [
     ("markdown", "settings.link_style.markdown"),
 ];
 
-const ATTACHMENT_LOCATIONS: [(&str, &str); 3] = [
+const ATTACHMENT_LOCATIONS: [(&str, &str); 4] = [
     ("vault_root", "settings.attachment_location.vault_root"),
     ("folder", "settings.attachment_location.folder"),
     ("note_folder", "settings.attachment_location.note_folder"),
+    ("note_subfolder", "settings.attachment_location.note_subfolder"),
 ];
 
 const TREE_SORTS: [(&str, &str); 3] = [
@@ -211,6 +212,40 @@ mod tests {
         assert_round_trips::<LinkStyle>(&LINK_STYLES);
         assert_round_trips::<AttachmentLocation>(&ATTACHMENT_LOCATIONS);
         assert_round_trips::<TreeSort>(&TREE_SORTS);
+    }
+
+    /// Todo valor do enum aparece no dropdown. O `match` sem curinga quebra a
+    /// compilação quando o enum ganha uma variante, e a contagem pega o esquecimento.
+    #[test]
+    fn dropdowns_list_every_variant() {
+        use scriba_core::links::{LinkFormat, LinkStyle};
+        use scriba_core::vault::{AttachmentLocation, TreeSort};
+        let covered = |choices: &[(&str, &str)], value: SharedString| {
+            assert!(choices.iter().any(|(name, _)| value == *name), "{value}");
+        };
+        for location in [
+            AttachmentLocation::VaultRoot,
+            AttachmentLocation::Folder,
+            AttachmentLocation::NoteFolder,
+            AttachmentLocation::NoteSubfolder,
+        ] {
+            match location {
+                AttachmentLocation::VaultRoot
+                | AttachmentLocation::Folder
+                | AttachmentLocation::NoteFolder
+                | AttachmentLocation::NoteSubfolder => {}
+            }
+            covered(&ATTACHMENT_LOCATIONS, enum_value(&location));
+        }
+        for format in [LinkFormat::Shortest, LinkFormat::Relative, LinkFormat::Absolute] {
+            covered(&LINK_FORMATS, enum_value(&format));
+        }
+        for style in [LinkStyle::Wiki, LinkStyle::Markdown] {
+            covered(&LINK_STYLES, enum_value(&style));
+        }
+        for sort in [TreeSort::Name, TreeSort::Modified, TreeSort::Created] {
+            covered(&TREE_SORTS, enum_value(&sort));
+        }
     }
 
     #[test]
