@@ -3,6 +3,7 @@
 pub mod cache;
 pub mod graph;
 pub mod links;
+pub mod markup;
 pub mod preview;
 pub mod search;
 pub mod tasks;
