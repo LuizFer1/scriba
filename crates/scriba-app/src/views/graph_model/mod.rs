@@ -459,15 +459,19 @@ pub fn task_graph(tasks: &[Task], filter: &Filter) -> GraphData {
     let mut keys: HashMap<String, u32> = HashMap::new();
     let mut nodes = Vec::new();
     for (i, task) in tasks.iter().enumerate() {
+        let Some(source) = TaskKey::of(task) else {
+            continue;
+        };
+        // Pasta excluída: nem nó nem grupo na legenda; a tarefa ainda bloqueia.
+        if filter.excluded.contains(&source.path) {
+            continue;
+        }
         // O grupo (a cor) não muda com o filtro.
         let next = groups.len() as u32;
         let group = *groups.entry(task.path.as_path()).or_insert_with(|| {
             group_names.push(task.path.to_string_lossy().replace('\\', "/"));
             next
         });
-        let Some(source) = TaskKey::of(task) else {
-            continue;
-        };
         let done = !task.status.is_open();
         let path = source.path.as_str();
         if (done && !filter.done)
@@ -480,7 +484,6 @@ pub fn task_graph(tasks: &[Task], filter: &Filter) -> GraphData {
                     .iter()
                     .any(|own| own.trim_start_matches('#').to_lowercase().starts_with(&tag)))
             || !folder_matches(path, &filter.folder)
-            || filter.excluded.contains(&source.path)
         {
             continue;
         }

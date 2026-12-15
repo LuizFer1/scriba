@@ -397,6 +397,7 @@ fn an_excluded_task_still_blocks_in_the_task_graph() {
     };
     let data = task_graph(&tasks, &filter);
     assert_eq!(data.nodes.len(), 1);
+    assert_eq!(data.groups, vec!["casa.md".to_owned()]);
     assert_eq!(
         data.nodes[0].kind,
         NodeKind::Task {
