@@ -174,3 +174,19 @@ fn external_and_attachment_links_are_not_missing(cx: &mut TestAppContext) {
         assert!(!missing(&shell, cx, needle), "{needle}");
     }
 }
+
+#[gpui_kit::test]
+fn a_missing_link_inside_an_embed_is_muted(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("inicio.md", "# Início\n\n![[a]]\n"),
+        ("pasta/a.md", "[[./sub/achado]] e [[./sub/perdido]]\n"),
+        ("pasta/sub/achado.md", "# A\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.read_with(cx, |editor, _| {
+        assert!(editor.embedded_link_is_missing("./sub/perdido"));
+        assert!(!editor.embedded_link_is_missing("./sub/achado"));
+    });
+}

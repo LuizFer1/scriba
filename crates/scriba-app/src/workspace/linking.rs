@@ -18,6 +18,7 @@ use super::index::{IndexData, Scope};
 use super::link_target::{Destination, destination, section, without_frontmatter};
 use super::note_view::NoteView;
 use super::tabs::{Content, is_under};
+use crate::editor::EmbedSource;
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
@@ -65,7 +66,10 @@ pub(crate) fn install_resolvers(
                 Some(fragment) => &content[section(&content, &fragment)?],
                 None => without_frontmatter(&content),
             };
-            Some(shown.to_owned())
+            Some(EmbedSource {
+                text: shown.to_owned(),
+                origin: Some(found),
+            })
         });
         cx.notify();
     });
@@ -78,13 +82,14 @@ fn link_resolver(
     data: Rc<RefCell<IndexData>>,
     location: Rc<RefCell<VaultPath>>,
     ready: bool,
-) -> impl Fn(&str, bool) -> bool {
-    move |target, wiki| {
+) -> impl Fn(&str, bool, Option<&VaultPath>) -> bool {
+    move |target, wiki, origin| {
         let Destination::Internal { file, .. } = destination(target, wiki) else {
             return true;
         };
-        let source = location.borrow();
-        if !ready || file.is_empty() || missing_path(&source, &file, wiki).is_none() {
+        let opened = location.borrow();
+        let source = origin.unwrap_or(&opened);
+        if !ready || file.is_empty() || missing_path(source, &file, wiki).is_none() {
             return true;
         }
         let kind = if wiki {
@@ -92,7 +97,7 @@ fn link_resolver(
         } else {
             LinkKind::Markdown
         };
-        data.borrow().links.resolve(&source, &file, kind).is_some()
+        data.borrow().links.resolve(source, &file, kind).is_some()
     }
 }
 

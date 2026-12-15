@@ -129,6 +129,7 @@ impl MarkdownEditor {
                 revealed: false,
                 keyed: false,
                 depth,
+                origin: embed.origin.as_ref(),
             };
             element = element.child(self.render_row(&row, window, cx));
         }

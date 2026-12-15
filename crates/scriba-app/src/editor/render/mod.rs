@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, ListMarker, Unit, UnitKind};
 use scriba_core::tasks::FieldKey;
+use scriba_core::vault::VaultPath;
 
 mod media;
 mod properties;
@@ -37,8 +38,20 @@ struct Row<'a> {
     keyed: bool,
     /// Quantos embeds há em volta.
     depth: u8,
+    /// A nota embutida de onde a linha vem; `None` na nota aberta.
+    origin: Option<&'a VaultPath>,
 }
 
+impl Row<'_> {
+    /// A folha de um embed que precisa de chave para ser colorida fica fora do
+    /// hit-test: nenhuma unidade tem `key >> 32` com o bit alto ligado.
+    fn leaf_key(&self, part: usize) -> u64 {
+        let key = leaf_key(self.ix, part);
+        if self.keyed { key } else { key | EMBED_LEAF }
+    }
+}
+
+const EMBED_LEAF: u64 = 1 << 63;
 const HEADING_SCALE: [f32; 6] = [1.8, 1.5, 1.3, 1.15, 1.05, 1.0];
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
@@ -323,6 +336,7 @@ impl MarkdownEditor {
             revealed: self.is_revealed(ix, window),
             keyed: true,
             depth: 0,
+            origin: None,
         };
         let content = self.render_row(&row, window, cx);
 

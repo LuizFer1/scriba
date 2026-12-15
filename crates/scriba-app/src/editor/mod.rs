@@ -48,6 +48,7 @@ pub use format::Format;
 pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
+pub use resources::EmbedSource;
 use resources::Resources;
 
 /// Modo do editor (D12).
@@ -392,9 +393,13 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
-    /// Como obter o Markdown de um `![[nota]]`: recebe o alvo escrito. Também
-    /// é chamado uma vez por alvo.
-    pub fn set_embed_resolver(&mut self, resolver: impl Fn(&str) -> Option<String> + 'static) {
+    /// Como obter o Markdown de um `![[nota]]`: recebe o alvo escrito e devolve
+    /// o texto, com a nota de onde veio se ela tiver outra pasta. Também é
+    /// chamado uma vez por alvo.
+    pub fn set_embed_resolver<S: Into<EmbedSource>>(
+        &mut self,
+        resolver: impl Fn(&str) -> Option<S> + 'static,
+    ) {
         self.resources.set_embed_resolver(resolver);
         self.list.remeasure();
     }

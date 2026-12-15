@@ -12,9 +12,10 @@ use gpui_kit::base::text::editor_host::{
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use scriba_core::preview::{DisplayText, Link, Role, UnitKind};
+use scriba_core::vault::VaultPath;
 
+use super::Row;
 use super::media::is_image_path;
-use super::{Row, leaf_key};
 use crate::editor::{EditorMode, LeafText, MarkdownEditor};
 
 /// A parte de `whole` dentro de um pedaço que começa em `start` com `len`
@@ -40,10 +41,18 @@ impl MarkdownEditor {
     }
 
     /// Os intervalos, na origem, dos links que não levam a lugar nenhum.
-    pub(super) fn missing_links(&self, links: &[Link]) -> Vec<Range<usize>> {
+    pub(super) fn missing_links(
+        &self,
+        links: &[Link],
+        origin: Option<&VaultPath>,
+    ) -> Vec<Range<usize>> {
         links
             .iter()
-            .filter(|link| !self.resources.link_resolves(&link.target, link.wiki))
+            .filter(|link| {
+                !self
+                    .resources
+                    .link_resolves(&link.target, link.wiki, origin)
+            })
             .map(|link| link.range.clone())
             .collect()
     }
@@ -139,8 +148,8 @@ impl MarkdownEditor {
             }
         }
         flush(&mut paragraph, &mut text, &mut marks, chunk);
-        if row.keyed {
-            paragraph = paragraph.with_leaf_key(leaf_key(row.ix, part));
+        if row.keyed || !missing.is_empty() {
+            paragraph = paragraph.with_leaf_key(row.leaf_key(part));
         }
         (paragraph, colors)
     }
@@ -157,11 +166,13 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let missing = self.missing_links(&links);
+        let missing = self.missing_links(&links, row.origin);
         let (paragraph, colors) = self.paragraph(row, part, &display, chips, &missing, struck, cx);
-        let key = leaf_key(row.ix, part);
+        let key = row.leaf_key(part);
+        // Links sem destino numa nota embutida também precisam da cor.
+        let tracked = row.keyed || !missing.is_empty();
         let mut context = self.render_context(cx);
-        if row.keyed {
+        if tracked {
             context = context.with_foreground_ranges(key, colors);
         }
         if !row.unit.images.is_empty() {
@@ -189,7 +200,7 @@ impl MarkdownEditor {
             ("embed-leaf", row.ix).into()
         };
         let element = node.render_with_id(id, flow, &context, window, cx);
-        if row.keyed {
+        if tracked {
             self.frame.texts.insert(
                 key,
                 LeafText {

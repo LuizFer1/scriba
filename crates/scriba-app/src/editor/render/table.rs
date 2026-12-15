@@ -25,7 +25,7 @@ impl MarkdownEditor {
             for block in blocks {
                 cell += 1;
                 let display = DisplayText::build(row.source, block, false);
-                let missing = self.missing_links(&block.links);
+                let missing = self.missing_links(&block.links, row.origin);
                 let (paragraph, mut colors) =
                     self.paragraph(row, cell, &display, &[], &missing, false, cx);
                 cells.push(paragraph);
