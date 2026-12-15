@@ -294,3 +294,24 @@ fn reading_mode_never_edits(cx: &mut TestAppContext) {
     let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(clipboard.as_deref(), Some(source));
 }
+
+#[gpui_kit::test]
+fn hovering_a_missing_link_shows_the_hint(cx: &mut TestAppContext) {
+    let source = "[[Fantasma]] e texto\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    editor.update(cx, |editor, _| editor.set_link_resolver(|_, _, _| false));
+    place(&editor, cx, "cursor");
+    let hint = |editor: &Editor, cx: &mut VisualTestContext| {
+        editor.read_with(cx, |editor, _| editor.link_hint_visible())
+    };
+
+    let on_link = position(&editor, cx, 4);
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    assert!(hint(&editor, cx));
+
+    let away = position(&editor, cx, source.find("texto").expect("texto") + 1);
+    cx.simulate_mouse_move(away, None, Modifiers::default());
+    settle(cx);
+    assert!(!hint(&editor, cx));
+}

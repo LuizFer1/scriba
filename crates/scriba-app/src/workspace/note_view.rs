@@ -123,6 +123,7 @@ fn editor_labels() -> EditorLabels {
         replace_one: t("editor.replace_one"),
         replace_all: t("editor.replace_all"),
         close: t("editor.close"),
+        missing_link: t("link.missing_tooltip"),
     }
 }
 

@@ -221,6 +221,35 @@ impl MarkdownEditor {
         cx.notify();
     }
 
+    /// Mostra a dica quando o ponteiro está sobre um link sem destino.
+    pub(super) fn mouse_hover(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let hint = self.hit(position).and_then(|hit| {
+            let start = hit.link?.range.start;
+            if !self.link_is_missing_at(start) {
+                return None;
+            }
+            Some(self.bounds_for_offset(start)?.bottom_left())
+        });
+        if hint != self.hint {
+            self.hint = hint;
+            cx.notify();
+        }
+    }
+
+    /// Se a dica do link sem destino está à mostra.
+    pub fn link_hint_visible(&self) -> bool {
+        self.hint.is_some()
+    }
+
+    /// Fecha a dica; alse se não havia nenhuma.
+    pub(super) fn close_hint(&mut self, cx: &mut Context<Self>) -> bool {
+        let shown = self.hint.take().is_some();
+        if shown {
+            cx.notify();
+        }
+        shown
+    }
+
     pub(super) fn mouse_up(&mut self, cx: &mut Context<Self>) {
         self.drag_scroll = None;
         if self.drag.take().is_some() {

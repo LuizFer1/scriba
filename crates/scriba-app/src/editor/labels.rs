@@ -31,6 +31,7 @@ pub struct EditorLabels {
     pub replace_one: SharedString,
     pub replace_all: SharedString,
     pub close: SharedString,
+    pub missing_link: SharedString,
 }
 
 impl EditorLabels {

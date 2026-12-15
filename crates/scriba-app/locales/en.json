@@ -210,6 +210,7 @@
   "editor.replace_one": "Replace",
   "editor.replace_all": "Replace all",
   "editor.close": "Close",
+  "link.missing_tooltip": "The note does not exist. Click to create.",
   "cmd.format_bold": "Bold",
   "cmd.format_italic": "Italic",
   "cmd.format_strikethrough": "Strikethrough",
