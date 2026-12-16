@@ -55,6 +55,15 @@ enum Entry {
     Folder(Option<VaultPath>, SharedString),
 }
 
+impl Entry {
+    fn command_id(&self) -> Option<&'static str> {
+        match self {
+            Entry::Command { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+}
+
 /// O que escolher uma nota faz.
 #[derive(Clone)]
 enum Pick {
@@ -148,10 +157,7 @@ struct Palette {
 impl Palette {
     /// Comandos sem busca: fixados, recentes e o resto, em seções.
     fn grouped(all: &[Entry], memory: &PaletteMemory) -> Vec<Section> {
-        let id = |entry: &Entry| match entry {
-            Entry::Command { id, .. } => *id,
-            _ => "",
-        };
+        let id = |entry: &Entry| entry.command_id().unwrap_or("");
         let ids: Vec<&str> = all.iter().map(id).collect();
         let (pinned, recent, rest) = memory.empty_query_order(&ids);
         let entries = |ids: Vec<&str>| -> Vec<Entry> {
@@ -215,7 +221,10 @@ impl Palette {
 
     fn pin_selected(&mut self, cx: &mut Context<Self>) {
         let selected = self.state.read(cx).selected_index();
-        if let Some(Entry::Command { id, .. }) = selected.and_then(|index| self.entry_at(index)) {
+        let id = selected
+            .and_then(|index| self.entry_at(index))
+            .and_then(|entry| entry.command_id());
+        if let Some(id) = id {
             self.toggle_pin(id, cx);
         }
     }
@@ -224,7 +233,7 @@ impl Palette {
         let Some(entry) = self.entry_at(index) else {
             return;
         };
-        if let Entry::Command { id, .. } = &entry {
+        if let Some(id) = entry.command_id() {
             update_settings(cx, |settings| settings.palette.remember(id));
         }
         let workspace = self.workspace.clone();
@@ -520,10 +529,7 @@ mod tests {
             .map(|(_, entries)| {
                 entries
                     .iter()
-                    .map(|e| match e {
-                        Entry::Command { id, .. } => *id,
-                        _ => "",
-                    })
+                    .map(|e| e.command_id().unwrap_or(""))
                     .collect()
             })
             .collect();

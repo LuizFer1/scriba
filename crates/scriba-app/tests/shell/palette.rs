@@ -49,7 +49,7 @@ fn ctrl_shift_enter_pins_the_row_without_splitting(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_pinned_command_survives_a_restart(cx: &mut TestAppContext) {
+fn a_pinned_command_survives_a_restart(cx: &mut TestAppContext, cx_b: &mut TestAppContext) {
     let dir = two_notes();
     let (_shell, cx) = open(cx, Settings::default(), dir.path());
     keys(cx, "ctrl-p");
@@ -57,6 +57,11 @@ fn a_pinned_command_survives_a_restart(cx: &mut TestAppContext) {
     keys(cx, "ctrl-shift-enter");
     let saved = cx.update(|_, cx| app::settings(cx).clone());
     assert_eq!(saved.palette.pinned, ["tasks.open"]);
+    // Reinício: outro app com as Settings salvas; o fixado é a primeira linha.
+    let (_shell, cx) = open(cx_b, saved, dir.path());
+    keys(cx, "ctrl-p");
+    keys(cx, "enter");
+    assert_eq!(memory(cx).1, ["tasks.open"]);
 }
 
 #[gpui_kit::test]
