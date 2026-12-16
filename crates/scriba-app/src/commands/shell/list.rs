@@ -203,6 +203,9 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             &[],
             |w, window, cx| w.copy_active_path(window, cx),
         ),
+        command("note.extract", "cmd.note_extract", &[], |w, window, cx| {
+            w.extract_selection(window, cx)
+        }),
         command(
             "view.search",
             "cmd.search",

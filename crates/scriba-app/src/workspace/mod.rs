@@ -21,6 +21,7 @@ mod palette;
 mod pane_header;
 pub mod panels;
 pub mod panes;
+mod refactor;
 mod render;
 mod saving;
 mod session;

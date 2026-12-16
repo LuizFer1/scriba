@@ -1,0 +1,78 @@
+use super::*;
+
+const PARAGRAPH: &str = "Primeira ideia para o onboarding.";
+
+fn editor_text(shell: &Shell, cx: &mut VisualTestContext) -> String {
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.read_with(cx, |editor, _| editor.text().to_owned())
+}
+
+/// Abre "Projeto Atlas", seleciona de `from` até o fim do parágrafo e extrai.
+fn extract<'a>(
+    cx: &'a mut TestAppContext,
+    from: &str,
+    embed: bool,
+) -> (TempDir, Shell, &'a mut VisualTestContext) {
+    let note = format!("---\ntags: [a]\n---\nAntes\n\n{PARAGRAPH}\n\nDepois\n");
+    let dir = vault(&[("Projeto Atlas.md", &note)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projeto Atlas.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| {
+        let start = editor.text().find(from).unwrap();
+        let end = editor.text().find(PARAGRAPH).unwrap() + PARAGRAPH.len();
+        editor.select(start..end, cx);
+    });
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.extract_to("Ideias de onboarding", embed, window, cx)
+        });
+    });
+    settle(cx);
+    (dir, shell, cx)
+}
+
+#[gpui_kit::test]
+fn the_selection_becomes_a_new_note_and_a_link(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = extract(cx, PARAGRAPH, false);
+    assert_eq!(content(&dir, "Ideias de onboarding.md"), PARAGRAPH);
+    let text = editor_text(&shell, cx);
+    assert!(
+        text.contains("Antes\n\n[[Ideias de onboarding]]\n\nDepois"),
+        "{text}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_embed_option_leaves_an_embed(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = extract(cx, PARAGRAPH, true);
+    assert!(editor_text(&shell, cx).contains("![[Ideias de onboarding]]"));
+}
+
+#[gpui_kit::test]
+fn undo_returns_the_text_but_keeps_the_new_note(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = extract(cx, PARAGRAPH, false);
+    keys(cx, "ctrl-z");
+    assert!(editor_text(&shell, cx).contains(&format!("Antes\n\n{PARAGRAPH}\n\nDepois")));
+    assert!(dir.path().join("Ideias de onboarding.md").exists());
+}
+
+#[gpui_kit::test]
+fn the_frontmatter_is_not_copied(cx: &mut TestAppContext) {
+    let (dir, _shell, _cx) = extract(cx, "---", false);
+    assert_eq!(
+        content(&dir, "Ideias de onboarding.md"),
+        format!("Antes\n\n{PARAGRAPH}")
+    );
+}
+
+#[gpui_kit::test]
+fn without_a_selection_it_warns_and_creates_nothing(cx: &mut TestAppContext) {
+    let dir = vault(&[("Projeto Atlas.md", "texto\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projeto Atlas.md");
+    run_from_palette(cx, "cmd.note_extract");
+    assert!(!has_dialog(cx));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(editor_text(&shell, cx), "texto\n");
+}

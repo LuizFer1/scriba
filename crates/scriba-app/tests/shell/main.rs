@@ -32,6 +32,7 @@ mod paste;
 mod pinned;
 mod preview;
 mod properties;
+mod refactor;
 mod status;
 mod tabs;
 mod title;

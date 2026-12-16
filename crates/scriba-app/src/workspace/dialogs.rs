@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
@@ -17,14 +18,19 @@ use super::{Workspace, cause};
 use crate::i18n::{t, tf};
 
 /// Recebe o nome digitado; `false` mantém o diálogo aberto.
-type Accept = Rc<dyn Fn(&mut Workspace, &str, &mut Window, &mut Context<Workspace>) -> bool>;
+pub(super) type Accept =
+    Rc<dyn Fn(&mut Workspace, &str, &mut Window, &mut Context<Workspace>) -> bool>;
+
+/// Uma caixa de seleção abaixo do campo: o rótulo e onde fica a escolha.
+pub(super) type ExtraOption = (SharedString, Rc<Cell<bool>>);
 
 impl Workspace {
-    fn prompt_name(
+    pub(super) fn prompt_name(
         &mut self,
         title: SharedString,
         initial: String,
         ok: SharedString,
+        extra: Option<ExtraOption>,
         accept: Accept,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -58,11 +64,28 @@ impl Workspace {
                 })
             };
             let confirm = submit.clone();
-            let field = input.clone();
+            let (field, extra) = (input.clone(), extra.clone());
             dialog
                 .title(title.clone())
                 .w(px(420.))
-                .content(move |content, _, _| content.child(Input::new(&field)))
+                .content(move |content, _, _| {
+                    let content = content.child(Input::new(&field));
+                    match &extra {
+                        Some((label, chosen)) => content.child(
+                            Checkbox::new("extra")
+                                .label(label.clone())
+                                .checked(chosen.get())
+                                .on_click({
+                                    let chosen = chosen.clone();
+                                    move |checked: &bool, window, _| {
+                                        chosen.set(*checked);
+                                        window.refresh();
+                                    }
+                                }),
+                        ),
+                        None => content,
+                    }
+                })
                 .footer(
                     DialogFooter::new()
                         .child(
@@ -132,7 +155,7 @@ impl Workspace {
             }
         });
         let title = t("dialog.new_note.title");
-        self.prompt_name(title, initial, t("dialog.create"), accept, window, cx);
+        self.prompt_name(title, initial, t("dialog.create"), None, accept, window, cx);
     }
 
     pub fn prompt_new_folder(
@@ -162,7 +185,7 @@ impl Workspace {
             }
         });
         let title = t("dialog.new_folder.title");
-        self.prompt_name(title, initial, t("dialog.create"), accept, window, cx);
+        self.prompt_name(title, initial, t("dialog.create"), None, accept, window, cx);
     }
 
     pub fn prompt_rename(
@@ -176,7 +199,7 @@ impl Workspace {
         let title = tf("dialog.rename.title", &[("name", &current)]);
         let accept: Accept =
             Rc::new(move |this, name, window, cx| this.rename(&path, name, is_dir, window, cx));
-        self.prompt_name(title, current, t("dialog.rename"), accept, window, cx);
+        self.prompt_name(title, current, t("dialog.rename"), None, accept, window, cx);
     }
 
     /// `true` quando o diálogo pode fechar.
