@@ -1,4 +1,5 @@
-//! Sintaxe da consulta: termos (E), `"frases"`, `tag:#x` e `path:pasta`.
+//! Sintaxe da consulta: termos (E), `"frases"`, `tag:#x`, `path:pasta` e
+//! exclusões com `-` (`-termo`, `-tag:x`, `-path:x`).
 
 use super::fold::fold;
 
@@ -8,6 +9,9 @@ pub(super) struct Query {
     pub terms: Vec<String>,
     pub tags: Vec<String>,
     pub paths: Vec<String>,
+    pub excluded: Vec<String>,
+    pub excluded_tags: Vec<String>,
+    pub excluded_paths: Vec<String>,
 }
 
 impl Query {
@@ -31,7 +35,22 @@ impl Query {
                     token.push(c);
                 }
             }
-            let token = fold(&token);
+            let mut token = fold(&token);
+            // `-x` exclui; `"-x"` entre aspas é texto e um `-` solto some.
+            let negated = token.starts_with('-') && quoted_at.is_none_or(|at| at >= 1);
+            if negated {
+                token.remove(0);
+                quoted_at = quoted_at.map(|at| at - 1);
+            }
+            let (terms, tags, paths) = if negated {
+                (
+                    &mut query.excluded,
+                    &mut query.excluded_tags,
+                    &mut query.excluded_paths,
+                )
+            } else {
+                (&mut query.terms, &mut query.tags, &mut query.paths)
+            };
             // `"tag:x"` entre aspas é texto, não filtro.
             let filter = |prefix: &str| {
                 token
@@ -41,19 +60,28 @@ impl Query {
             if let Some(tag) = filter("tag:") {
                 let tag = tag.trim_start_matches('#').trim_end_matches('/');
                 if !tag.is_empty() {
-                    query.tags.push(tag.to_owned());
+                    tags.push(tag.to_owned());
                 }
             } else if let Some(path) = filter("path:") {
                 if !path.is_empty() {
-                    query.paths.push(path.to_owned());
+                    paths.push(path.to_owned());
                 }
             } else if !token.is_empty() {
-                query.terms.push(token);
+                terms.push(token);
             }
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.terms.is_empty() && self.tags.is_empty() && self.paths.is_empty()
+        [
+            &self.terms,
+            &self.tags,
+            &self.paths,
+            &self.excluded,
+            &self.excluded_tags,
+            &self.excluded_paths,
+        ]
+        .iter()
+        .all(|part| part.is_empty())
     }
 }

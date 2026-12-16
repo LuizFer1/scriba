@@ -9,6 +9,8 @@ mod mentions;
 mod query;
 
 #[cfg(test)]
+mod exclusion_tests;
+#[cfg(test)]
 mod tests;
 
 use std::cmp::Reverse;
@@ -251,7 +253,10 @@ impl SearchIndex {
 
     /// Notas que atendem a todas as partes da consulta, as mais relevantes
     /// primeiro: nome, depois título interno, depois corpo. Aceita `"frase"`,
-    /// `tag:#x` e `path:pasta`. `keep` recusa notas antes do limite.
+    /// `tag:#x` e `path:pasta`. Um `-` antes de termo, `tag:` ou `path:` exclui
+    /// as notas que o têm (`-"frase"` também); só exclusões devolvem as notas
+    /// restantes, com o trecho na primeira linha com texto. `keep` recusa
+    /// notas antes do limite.
     pub fn search(
         &self,
         query: &str,
@@ -267,13 +272,22 @@ impl SearchIndex {
             if !keep(path) {
                 continue;
             }
-            let tagged = query.tags.iter().all(|wanted| {
+            let has_tag = |wanted: &String| {
                 doc.tags.iter().any(|tag| {
                     tag.strip_prefix(wanted.as_str())
                         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
                 })
-            });
-            if !tagged || !query.paths.iter().all(|p| doc.path.contains(p)) {
+            };
+            let rejected = query.excluded_tags.iter().any(has_tag)
+                || query.excluded_paths.iter().any(|p| doc.path.contains(p))
+                || query
+                    .excluded
+                    .iter()
+                    .any(|x| doc.title.contains(x) || doc.folded.contains(x));
+            if rejected
+                || !query.tags.iter().all(has_tag)
+                || !query.paths.iter().all(|p| doc.path.contains(p))
+            {
                 continue;
             }
             let (mut in_title, mut in_heading, mut count) = (0, 0, 0);
