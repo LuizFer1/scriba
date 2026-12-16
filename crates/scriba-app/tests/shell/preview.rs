@@ -282,7 +282,8 @@ fn a_missing_block_says_so_with_the_note_name(cx: &mut TestAppContext) {
     hover(&shell, cx, "B#", Modifiers::default());
     elapse(cx, 500);
     let text = shell.read_with(cx, |shell, cx| shell.preview_text(cx));
-    assert_eq!(text.as_deref(), Some("Bloco ^nao não encontrado em B"));
+    let expected = scriba_app::i18n::tf("preview.block_missing", &[("id", "nao"), ("note", "B")]);
+    assert_eq!(text.as_deref(), Some(expected.as_ref()));
 }
 
 fn hover_selector(cx: &mut VisualTestContext, selector: &'static str) {
