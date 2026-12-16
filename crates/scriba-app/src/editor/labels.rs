@@ -34,6 +34,9 @@ pub struct EditorLabels {
     pub replace_all: SharedString,
     pub close: SharedString,
     pub missing_link: SharedString,
+    /// O botão que copia um bloco de código e o aviso depois de copiar.
+    pub copy: SharedString,
+    pub copied: SharedString,
     /// O nome de cada grupo de callout, na ordem de `CalloutKind::ALL`.
     pub callouts: [SharedString; 13],
     /// Valor que o editor não entende: edita-se na Fonte.

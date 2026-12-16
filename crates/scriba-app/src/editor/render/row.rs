@@ -10,9 +10,9 @@ use crate::editor::{EditorMode, MarkdownEditor};
 use crate::theme::callout_color;
 
 /// Barra de citação mais o espaço depois dela.
-const QUOTE_BAR: Pixels = px(15.);
+pub(super) const QUOTE_BAR: Pixels = px(15.);
 /// Grupo de hover da linha, que mostra a seta de dobra.
-const FOLD_GROUP: &str = "fold-row";
+pub(super) const FOLD_GROUP: &str = "fold-row";
 
 impl MarkdownEditor {
     /// Recuo, barras de citação e marcador de lista em volta do texto.
@@ -39,10 +39,15 @@ impl MarkdownEditor {
         // Revelados, os marcadores crus ficam pendurados à esquerda, para o
         // texto não sair do lugar quando o cursor entra na linha.
         let hang = live_reveal.then(|| self.hang(row, window, cx)).flatten();
-        let mut element = div().w_full().relative().flex().items_stretch();
-        if let Some(arrow) = self.render_fold_arrow(row, line, hang, cx) {
-            element = element.group(FOLD_GROUP).child(arrow);
-        }
+        let mut element = div()
+            .w_full()
+            .relative()
+            .flex()
+            .items_stretch()
+            .group(FOLD_GROUP)
+            .children(self.render_fold_arrow(row, line, hang, cx))
+            .children(self.render_list_guides(row, cx))
+            .children(self.render_item_handle(row, line, cx));
         if let Some(color) = callout.filter(|_| self.mode != EditorMode::Source) {
             element = element.bg(color.opacity(0.08));
         }

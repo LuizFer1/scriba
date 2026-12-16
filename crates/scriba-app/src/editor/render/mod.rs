@@ -13,6 +13,7 @@ use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
 mod callout;
+mod controls;
 mod gutter;
 mod media;
 mod row;
@@ -484,7 +485,9 @@ impl MarkdownEditor {
                     .bg(theme.muted)
                     .px(px(12.))
                     .py(px(8.))
-                    .rounded(px(6.));
+                    .rounded(px(6.))
+                    .relative()
+                    .group(controls::CODE_GROUP);
             }
             UnitKind::Frontmatter | UnitKind::Raw => {
                 element = element
@@ -502,6 +505,7 @@ impl MarkdownEditor {
         if done {
             element = element.text_color(theme.muted_foreground);
         }
-        element.child(text).into_any_element()
+        let copy = self.render_code_copy(row, cx);
+        element.child(text).children(copy).into_any_element()
     }
 }

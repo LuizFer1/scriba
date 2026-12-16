@@ -76,6 +76,8 @@
   "cmd.note_merge": "Merge note into another...",
   "cmd.move_item_up": "Move list item up",
   "cmd.move_item_down": "Move list item down",
+  "editor.copy": "Copy",
+  "editor.copied": "Copied",
   "cmd.copy_code_block": "Copy code block",
   "merge.placeholder": "Merge into which note?",
   "merge.title": "Merge {from} into {to}",

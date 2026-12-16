@@ -76,6 +76,8 @@
   "cmd.note_merge": "Mesclar nota em outra...",
   "cmd.move_item_up": "Mover item para cima",
   "cmd.move_item_down": "Mover item para baixo",
+  "editor.copy": "Copiar",
+  "editor.copied": "Copiado",
   "cmd.copy_code_block": "Copiar bloco de código",
   "merge.placeholder": "Mesclar em qual nota?",
   "merge.title": "Mesclar {from} em {to}",

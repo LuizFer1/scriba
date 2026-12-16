@@ -24,7 +24,11 @@ impl MarkdownEditor {
 
     /// Copia o conteúdo do bloco de código sob o cursor, sem as cercas.
     pub fn copy_code_block(&mut self, cx: &mut Context<Self>) {
-        let unit = preview::unit_at(&self.units, self.cursor());
+        self.copy_code_unit(preview::unit_at(&self.units, self.cursor()), cx);
+    }
+
+    /// Copia o bloco de código da unidade `unit`, sem as cercas.
+    pub(super) fn copy_code_unit(&mut self, unit: usize, cx: &mut Context<Self>) {
         let Some(unit) = self
             .units
             .get(unit)

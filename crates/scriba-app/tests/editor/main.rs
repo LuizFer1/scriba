@@ -128,6 +128,7 @@ fn long_note(lines: usize) -> String {
 
 mod callouts;
 mod complete;
+mod controls;
 mod find;
 mod folds;
 mod header;

@@ -214,6 +214,8 @@ fn editor_labels() -> EditorLabels {
         replace_all: t("editor.replace_all"),
         close: t("editor.close"),
         missing_link: t("link.missing_tooltip"),
+        copy: t("editor.copy"),
+        copied: t("editor.copied"),
         callouts: CalloutKind::ALL.map(|kind| t(&["callout.", kind.name()].concat())),
         source_only: t("property.source_only"),
         menu: ["rename", "remove", "type", "add"].map(|key| t(&["property.menu.", key].concat())),
