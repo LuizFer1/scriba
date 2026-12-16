@@ -280,10 +280,7 @@ pub fn add_block_id(content: &str, block: &BlockInfo) -> Option<(TextEdit, Strin
         "\n"
     };
     let (at, replacement) = if structured(first) {
-        let next = rest.split_once('\n').map_or("", |(_, next)| next);
-        let glued = next.lines().next().is_some_and(|l| !l.trim().is_empty());
-        let tail = if glued { eol } else { "" };
-        (block.range.end, format!("{eol}{eol}^{id}{tail}"))
+        (block.range.end, format!("{eol}{eol}^{id}"))
     } else {
         (block.id_at, format!(" ^{id}"))
     };

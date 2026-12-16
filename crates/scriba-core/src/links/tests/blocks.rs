@@ -162,7 +162,7 @@ fn add_block_id_puts_a_list_item_id_on_the_item_line() {
 }
 
 #[test]
-fn add_block_id_keeps_a_structure_apart_from_the_next_line() {
+fn add_block_id_uses_the_files_line_ending_for_a_structure() {
     let text = "| a |\r\n|---|\r\nfim";
     let table = BlockInfo {
         id: None,
