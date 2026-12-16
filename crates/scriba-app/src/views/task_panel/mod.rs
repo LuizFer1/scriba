@@ -14,8 +14,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
 use scriba_core::tasks::{
-    DateBucket, FieldEdit, Filter, GroupBy, GroupKey, Priority, Query, Recurrence, Status, Task,
-    build_graph, group, select,
+    FieldEdit, Filter, GroupBy, Priority, Query, Recurrence, Status, Task, build_graph, group,
+    select,
 };
 
 use super::edit::{self, TaskChange, TaskKey};
@@ -25,7 +25,7 @@ use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, VaultModel};
 
 mod dates;
-mod labels;
+pub(crate) mod labels;
 mod rows;
 
 actions!(
@@ -63,7 +63,7 @@ const GROUPS: [(GroupBy, &str); 3] = [
     (GroupBy::Priority, "tasks.group.priority"),
 ];
 
-pub(super) const PRIORITIES: [(Option<Priority>, &str); 6] = [
+const PRIORITIES: [(Option<Priority>, &str); 6] = [
     (None, "tasks.priority.none"),
     (Some(Priority::Lowest), "tasks.priority.lowest"),
     (Some(Priority::Low), "tasks.priority.low"),
