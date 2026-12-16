@@ -17,9 +17,9 @@ pub struct Node {
 }
 
 impl Node {
-    /// Nome mostrado na árvore: notas sem a extensão.
+    /// Nome mostrado na árvore: notas sem a extensão, o resto com ela.
     pub fn label(&self) -> &str {
-        if self.is_dir {
+        if self.is_dir || !self.path.is_note() {
             self.path.name()
         } else {
             self.path.stem()
@@ -69,12 +69,16 @@ fn typed_name(name: &str) -> Result<&str, FsError> {
     }
 }
 
-fn with_note_extension(name: &str) -> String {
-    if name.to_lowercase().ends_with(".md") {
+fn with_extension(name: &str, extension: &str) -> String {
+    if name.to_lowercase().ends_with(&format!(".{extension}")) {
         name.to_owned()
     } else {
-        format!("{name}.md")
+        format!("{name}.{extension}")
     }
+}
+
+fn with_note_extension(name: &str) -> String {
+    with_extension(name, "md")
 }
 
 #[derive(Clone)]
@@ -97,7 +101,7 @@ impl VaultFs {
         &self.vault
     }
 
-    /// Pastas e notas, pastas primeiro, cada nível na ordem `sort`.
+    /// Pastas, notas e arquivos .base, pastas primeiro, cada nível na ordem `sort`.
     pub fn tree(&self, sort: TreeSort) -> Result<Vec<Node>, FsError> {
         fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
             entries
@@ -233,8 +237,12 @@ impl VaultFs {
         is_dir: bool,
     ) -> Result<VaultPath, FsError> {
         let name = typed_name(new_name)?;
-        let name = if !is_dir && path.is_note() {
+        let name = if is_dir {
+            name.to_owned()
+        } else if path.is_note() {
             with_note_extension(name)
+        } else if path.is_base() {
+            with_extension(name, "base")
         } else {
             name.to_owned()
         };
@@ -297,12 +305,12 @@ mod tests {
         for folder in ["zeta", "Alfa", ".obsidian", ".scriba"] {
             std::fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
-        for file in ["b.md", "foto.png", "Alfa/ç.md", ".obsidian/app.json"] {
+        for file in ["b.md", "foto.png", "x.base", "Alfa/ç.md", ".obsidian/app.json"] {
             std::fs::write(dir.path().join(file), "x").unwrap();
         }
         let tree = fs.tree(TreeSort::Name).unwrap();
         let labels: Vec<_> = tree.iter().map(Node::label).collect();
-        assert_eq!(labels, ["Alfa", "zeta", "b"]);
+        assert_eq!(labels, ["Alfa", "zeta", "b", "x.base"]);
         assert_eq!(tree[0].children[0].path, path("Alfa/ç.md"));
     }
 
@@ -376,6 +384,8 @@ mod tests {
             rename(&path("A.md"), "Nota v1.2", false),
             Ok(path("Nota v1.2.md"))
         );
+        std::fs::write(fs.root().join("x.base"), "x").unwrap();
+        assert_eq!(rename(&path("x.base"), "y", false), Ok(path("y.base")));
         let folder = fs.create_folder(None, "p").unwrap();
         assert_eq!(rename(&folder, "q.v2", true), Ok(path("q.v2")));
         assert_eq!(

@@ -470,6 +470,10 @@ impl Workspace {
     }
 
     pub fn set_mode(&mut self, mode: NoteMode, window: &mut Window, cx: &mut Context<Self>) {
+        // Um .base não é Markdown: fica sempre em Fonte.
+        if mode != NoteMode::Source && self.active_path().is_some_and(|path| path.is_base()) {
+            return;
+        }
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.set_mode(mode, cx));
             self.focus_active(window, cx);
