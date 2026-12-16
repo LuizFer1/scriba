@@ -275,9 +275,7 @@ impl Workspace {
     ) {
         let (file, fragment) = match destination(target, wiki) {
             Destination::External(url) => {
-                let allowed = ["http:", "https:", "mailto:"];
-                let lower = url.to_lowercase();
-                if allowed.iter().any(|scheme| lower.starts_with(scheme)) {
+                if scriba_core::links::is_openable_url(&url) {
                     cx.open_url(&url);
                 } else {
                     let message = tf("link.unsupported", &[("url", &url)]);

@@ -145,6 +145,19 @@ pub struct Graph {
     pub edges: Vec<(usize, usize)>,
 }
 
+/// Esquemas de URL que o Scriba abre fora do app.
+pub const OPEN_SCHEMES: [&str; 3] = ["http:", "https:", "mailto:"];
+
+/// Se `url` começa por um esquema de `OPEN_SCHEMES` (sem diferenciar
+/// maiúsculas) e tem algo depois dele (`https://` sozinho não vale).
+pub fn is_openable_url(url: &str) -> bool {
+    OPEN_SCHEMES.iter().any(|scheme| {
+        url.get(..scheme.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+            && !url[scheme.len()..].trim_start_matches('/').is_empty()
+    })
+}
+
 /// Se começa com um esquema de URL (`https:`, `mailto:`...). Uma letra só é
 /// unidade do Windows.
 pub fn has_scheme(text: &str) -> bool {

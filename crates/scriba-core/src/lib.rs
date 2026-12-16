@@ -5,6 +5,7 @@ pub mod frontmatter;
 pub mod graph;
 pub mod links;
 pub mod markup;
+pub mod paste;
 pub mod preview;
 pub mod search;
 pub mod tasks;
