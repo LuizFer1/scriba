@@ -276,6 +276,18 @@ fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.format(Format::Strikethrough, window, cx),
         ),
         command(
+            "format.highlight",
+            "cmd.format_highlight",
+            &[],
+            |w, window, cx| w.format(Format::Highlight, window, cx),
+        ),
+        command(
+            "format.comment",
+            "cmd.format_comment",
+            &[],
+            |w, window, cx| w.format(Format::Comment, window, cx),
+        ),
+        command(
             "format.code",
             "cmd.format_code",
             &["ctrl-e"],

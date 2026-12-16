@@ -224,6 +224,8 @@
   "cmd.format_bold": "Bold",
   "cmd.format_italic": "Italic",
   "cmd.format_strikethrough": "Strikethrough",
+  "cmd.format_highlight": "Highlight",
+  "cmd.format_comment": "Comment",
   "cmd.format_code": "Inline code",
   "cmd.format_link": "Insert link",
   "cmd.format_heading1": "Heading 1",

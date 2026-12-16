@@ -15,6 +15,8 @@ pub enum Format {
     Bold,
     Italic,
     Strikethrough,
+    Highlight,
+    Comment,
     Code,
     Link,
     /// Nível de 1 a 6; zero tira o título.
@@ -31,6 +33,8 @@ pub fn apply(buffer: &mut Buffer, format: Format) {
         Format::Bold => toggle_inline(buffer, SpanKind::Bold, "**"),
         Format::Italic => toggle_inline(buffer, SpanKind::Italic, "*"),
         Format::Strikethrough => toggle_inline(buffer, SpanKind::Strikethrough, "~~"),
+        Format::Highlight => toggle_inline(buffer, SpanKind::Highlight, "=="),
+        Format::Comment => toggle_inline(buffer, SpanKind::Comment, "%%"),
         Format::Code => toggle_inline(buffer, SpanKind::Code, "`"),
         Format::Link => toggle_link(buffer),
         Format::Heading(level) => set_heading(buffer, level.min(6)),

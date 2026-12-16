@@ -224,6 +224,8 @@
   "cmd.format_bold": "Negrito",
   "cmd.format_italic": "Itálico",
   "cmd.format_strikethrough": "Tachado",
+  "cmd.format_highlight": "Realce",
+  "cmd.format_comment": "Comentário",
   "cmd.format_code": "Código",
   "cmd.format_link": "Inserir link",
   "cmd.format_heading1": "Título 1",

@@ -82,6 +82,20 @@ fn italic_and_bold_nest_without_eating_each_other() {
 }
 
 #[test]
+fn highlight_wraps_and_unwraps() {
+    check("ver «aqui»", Format::Highlight, "ver ==«aqui»==");
+    check("ver ==aq|ui==", Format::Highlight, "ver aq|ui");
+    check("==|==", Format::Highlight, "|");
+}
+
+#[test]
+fn comment_wraps_and_unwraps() {
+    check("ver «aqui»", Format::Comment, "ver %%«aqui»%%");
+    check("ver %%aq|ui%%", Format::Comment, "ver aq|ui");
+    check("%%|%%", Format::Comment, "|");
+}
+
+#[test]
 fn strikethrough_and_code() {
     check("«a b»", Format::Strikethrough, "~~«a b»~~");
     check("~~a| b~~", Format::Strikethrough, "a| b");
