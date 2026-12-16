@@ -346,12 +346,15 @@ impl MarkdownEditor {
 
     pub fn select(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.buffer.set_selection(range.start, range.end);
+        self.reveal(range.end);
+        self.reveal(range.start);
         self.after_move(cx);
     }
 
     /// Põe o cursor em `offset` e rola até ele (outline, resultado de busca).
     pub fn scroll_to_offset(&mut self, offset: usize, cx: &mut Context<Self>) {
         self.buffer.set_selection(offset, offset);
+        self.reveal(offset);
         let unit = preview::unit_at(&self.units, self.cursor());
         self.list.scroll_to(ListOffset {
             item_ix: unit,

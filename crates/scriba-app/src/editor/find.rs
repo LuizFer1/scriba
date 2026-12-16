@@ -200,6 +200,7 @@ impl MarkdownEditor {
             .and_then(|find| find.matches.get(find.current).cloned());
         if let Some(range) = range {
             self.buffer.set_selection(range.start, range.end);
+            self.reveal(range.start);
             self.after_move(cx);
         }
         cx.notify();

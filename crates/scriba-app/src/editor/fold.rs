@@ -203,13 +203,30 @@ impl MarkdownEditor {
         }
     }
 
-    /// Se o cursor ficou numa unidade escondida por um callout (digitar, desfazer,
-    /// recarregar), abre o callout: o cursor nunca escreve às cegas.
-    pub(super) fn reveal_cursor(&mut self) {
-        let ix = preview::unit_at(&self.units, self.cursor());
-        if self.is_hidden(ix) && self.folds.open_callout_over(&self.source, &self.units, ix) {
-            self.refresh_folds();
+    /// Abre as dobras e os callouts que escondem `offset`: todo movimento
+    /// programático (busca, link, desfazer, ir para) deixa o destino visível.
+    pub(super) fn reveal(&mut self, offset: usize) {
+        let ix = preview::unit_at(&self.units, offset);
+        if !self.is_hidden(ix) {
+            return;
         }
+        let (source, units) = (&self.source, &self.units);
+        let covers = |start: &usize| {
+            let found = units.binary_search_by_key(start, |unit| unit.range.start);
+            found
+                .ok()
+                .and_then(|jx| preview::fold_range(source, units, jx))
+                .is_some_and(|range| range.contains(&ix))
+        };
+        self.folds.starts.retain(|start| !covers(start));
+        while self.folds.open_callout_over(source, units, ix) {}
+        self.refresh_folds();
+    }
+
+    /// Se o cursor ficou numa unidade escondida (digitar, desfazer,
+    /// recarregar), abre a dobra: o cursor nunca escreve às cegas.
+    pub(super) fn reveal_cursor(&mut self) {
+        self.reveal(self.cursor());
     }
 
     /// A unidade visível mais próxima de `from`, para baixo ou para cima.

@@ -154,3 +154,21 @@ fn mouse_back_button_goes_back(cx: &mut TestAppContext) {
         assert_eq!(active(&shell, cx).as_deref(), Some(expected));
     }
 }
+
+#[gpui_kit::test]
+fn a_link_to_a_title_inside_a_fold_shows_it(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", "# A\n\nir para [[b#Dentro]]\n"),
+        ("b.md", "# B\n\n## Seção\n\n### Dentro\n\ntexto fundo\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "b.md");
+    let arrow = cx.debug_bounds("fold-2").expect("seta de dobra");
+    cx.simulate_click(arrow.center(), Modifiers::default());
+    settle(cx);
+    open_note(&shell, cx, "a.md");
+    follow(&shell, cx, "b#Dentro");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(shown.iter().any(|text| text == "texto fundo"), "{shown:?}");
+}

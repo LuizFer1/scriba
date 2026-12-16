@@ -131,3 +131,48 @@ fn paging_through_folds_never_stops_inside_one(cx: &mut TestAppContext) {
         assert!(!hidden_cursor(&editor, cx));
     }
 }
+
+#[gpui_kit::test]
+fn finding_a_term_inside_a_fold_opens_it(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    fold(cx, 2);
+    assert!(!shown(&editor, cx).iter().any(|text| text == "ponto um"));
+    keys(cx, "ctrl-f");
+    type_text(cx, "ponto");
+    assert!(shown(&editor, cx).iter().any(|text| text == "ponto um"));
+    assert_eq!(selected(&editor, cx), "ponto");
+    assert!(!hidden_cursor(&editor, cx));
+}
+
+#[gpui_kit::test]
+fn undo_inside_a_folded_section_opens_it(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    let at = place(&editor, cx, "ponto um");
+    set_cursor(&editor, cx, at);
+    type_text(cx, "X");
+    fold(cx, 2);
+    assert!(hidden_cursor(&editor, cx) || !shown(&editor, cx).iter().any(|t| t.contains("Xponto")));
+    keys(cx, "ctrl-z");
+    assert_eq!(text(&editor, cx), MINUTES);
+    assert!(shown(&editor, cx).iter().any(|text| text == "ponto um"));
+}
+
+#[gpui_kit::test]
+fn going_to_an_offset_inside_a_fold_opens_it(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    fold(cx, 2);
+    let at = MINUTES.find("ponto").unwrap_or(0);
+    editor.update(cx, |editor, cx| editor.scroll_to_offset(at, cx));
+    settle(cx);
+    assert!(shown(&editor, cx).iter().any(|text| text == "ponto um"));
+    assert_eq!(cursor(&editor, cx), at);
+}
+
+#[gpui_kit::test]
+fn a_closed_callout_opens_when_find_hits_it(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "x\n\n> [!note]- T\n> corpo secreto\n");
+    assert!(!shown(&editor, cx).iter().any(|t| t.contains("secreto")));
+    keys(cx, "ctrl-f");
+    type_text(cx, "secreto");
+    assert!(shown(&editor, cx).iter().any(|t| t.contains("secreto")));
+}
