@@ -284,3 +284,58 @@ fn a_missing_block_says_so_with_the_note_name(cx: &mut TestAppContext) {
     let text = shell.read_with(cx, |shell, cx| shell.preview_text(cx));
     assert_eq!(text.as_deref(), Some("Bloco ^nao não encontrado em B"));
 }
+
+fn hover_selector(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = cx.debug_bounds(selector).expect(selector).center();
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn hovering_a_backlink_previews_the_source_scrolled_to_the_link(cx: &mut TestAppContext) {
+    let a = format!("# A\n\n{}\nvolta para [[B]]\n", "enchimento\n".repeat(60));
+    let dir = vault(&[("A.md", &a), ("B.md", B)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "B.md");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_view("backlinks", window, cx)
+    });
+    hover_selector(cx, "link-2");
+    elapse(cx, 500);
+    assert!(visible(&shell, cx));
+    let text = shell.read_with(cx, |shell, cx| shell.preview_text(cx));
+    assert_eq!(text.as_deref(), Some(a.as_str()));
+    let editor = shell.read_with(cx, |shell, _| shell.preview_editor().cloned().unwrap());
+    let at = a.find("[[B]]").unwrap();
+    assert_eq!(editor.read_with(cx, |editor, _| editor.cursor()), at);
+    cx.simulate_mouse_move(
+        gpui_kit::point(gpui_kit::px(1.), gpui_kit::px(1.)),
+        None,
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn hovering_a_search_result_previews_its_note_and_leaving_closes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "nada\n"), ("b.md", "um\n\numa agulha aqui\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    keys(cx, "ctrl-shift-f");
+    type_text(cx, "agulha");
+    wait(cx, 1);
+    hover_selector(cx, "hit-0");
+    elapse(cx, 500);
+    let text = shell.read_with(cx, |shell, cx| shell.preview_text(cx));
+    assert_eq!(text.as_deref(), Some("um\n\numa agulha aqui\n"));
+    let editor = shell.read_with(cx, |shell, _| shell.preview_editor().cloned().unwrap());
+    let at = "um\n\n".len();
+    assert_eq!(editor.read_with(cx, |editor, _| editor.cursor()), at);
+    cx.simulate_mouse_move(
+        gpui_kit::point(gpui_kit::px(1.), gpui_kit::px(1.)),
+        None,
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert!(!visible(&shell, cx));
+}

@@ -10,6 +10,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::*;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use scriba_core::vault::VaultPath;
+
+use super::Workspace;
+use super::hover_preview::PreviewAt;
 use super::panels::{Placement, ViewSpec, register_view};
 
 pub(crate) fn register(cx: &mut App) {
@@ -88,4 +95,33 @@ fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .py_0p5()
         .rounded(theme.radius)
         .hover(move |style| style.bg(hover))
+}
+
+/// Faz a linha mostrar a prévia de `path` em `at` ao passar o ponteiro, e a
+/// fechar ao sair. A espera é a da própria prévia.
+fn with_preview(
+    row: Stateful<Div>,
+    workspace: WeakEntity<Workspace>,
+    path: VaultPath,
+    at: usize,
+) -> Stateful<Div> {
+    let bounds = Rc::new(Cell::new(Bounds::default()));
+    let measured = bounds.clone();
+    row.relative()
+        .child(
+            canvas(move |bounds, _, _| measured.set(bounds), |_, _, _, _| {})
+                .absolute()
+                .size_full(),
+        )
+        .on_hover(move |hovered, _, cx| {
+            workspace
+                .update(cx, |workspace, cx| {
+                    if *hovered {
+                        workspace.preview_note(&path, PreviewAt::Offset(at), bounds.get(), cx)
+                    } else {
+                        workspace.end_preview(cx)
+                    }
+                })
+                .ok();
+        })
 }

@@ -11,7 +11,7 @@ use gpui_kit::*;
 use scriba_core::search::unlinked_mentions;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{hint, row};
+use super::{hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -169,13 +169,16 @@ fn group(sources: &mut Vec<(VaultPath, Vec<Mention>)>, source: &VaultPath, menti
 }
 
 fn link_row(
+    workspace: WeakEntity<Workspace>,
     id: usize,
     label: SharedString,
     path: VaultPath,
     range: Range<usize>,
     cx: &mut Context<Backlinks>,
 ) -> Stateful<Div> {
-    row(("link", id), cx)
+    let at = range.start;
+    let row = row(("link", id), cx).debug_selector(move || format!("link-{id}"));
+    with_preview(row, workspace, path.clone(), at)
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .child(div().pl_3().line_clamp(3).child(label))
@@ -221,7 +224,14 @@ impl Backlinks {
                         };
                         this.link(&path, &mention, window, cx)
                     }));
-                let row = link_row(*next, context, source.clone(), range, cx);
+                let row = link_row(
+                    self.workspace.clone(),
+                    *next,
+                    context,
+                    source.clone(),
+                    range,
+                    cx,
+                );
                 let marked = div().debug_selector(move || format!("mention-link-{index}"));
                 rows.push(
                     row.h_flex()
@@ -297,6 +307,7 @@ impl Render for Backlinks {
                 next += 1;
                 rows.push(
                     link_row(
+                        self.workspace.clone(),
                         next,
                         mention.context.clone(),
                         source.clone(),
@@ -322,7 +333,15 @@ impl Render for Backlinks {
                 next += 1;
                 let label = SharedString::from(source.stem().to_owned());
                 unresolved.push(
-                    link_row(next, label, source.clone(), range.clone(), cx).into_any_element(),
+                    link_row(
+                        self.workspace.clone(),
+                        next,
+                        label,
+                        source.clone(),
+                        range.clone(),
+                        cx,
+                    )
+                    .into_any_element(),
                 );
             }
         }

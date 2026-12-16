@@ -29,6 +29,20 @@ const GRACE: Duration = Duration::from_millis(300);
 const WIDTH: f32 = 420.;
 const HEIGHT: f32 = 300.;
 
+/// Onde a prévia rola: o início, uma seção ou uma posição do texto da nota.
+pub enum PreviewAt {
+    Start,
+    Fragment(String),
+    /// Deslocamento no arquivo, com o frontmatter.
+    Offset(usize),
+}
+
+impl From<Option<String>> for PreviewAt {
+    fn from(fragment: Option<String>) -> Self {
+        fragment.map_or(Self::Start, Self::Fragment)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct HoverPreview {
     editor: Option<Entity<MarkdownEditor>>,
@@ -84,21 +98,19 @@ impl Workspace {
     pub fn preview_note(
         &mut self,
         path: &VaultPath,
-        fragment: Option<String>,
+        at: impl Into<PreviewAt>,
         anchor: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) {
         if !app::settings(cx).editor.hover_preview {
             return;
         }
-        let path = path.clone();
+        let (path, at) = (path.clone(), at.into());
         self.preview.closing = None;
         self.preview.pending = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DELAY).await;
-            this.update(cx, |this, cx| {
-                this.show_preview(&path, fragment.as_deref(), anchor, cx)
-            })
-            .ok();
+            this.update(cx, |this, cx| this.show_preview(&path, &at, anchor, cx))
+                .ok();
         }));
     }
 
@@ -143,7 +155,7 @@ impl Workspace {
     fn preview_source(
         &self,
         path: &VaultPath,
-        fragment: Option<&str>,
+        at: &PreviewAt,
         cx: &App,
     ) -> Option<(String, usize)> {
         let index = self.index.read(cx);
@@ -153,9 +165,15 @@ impl Workspace {
         // O texto vem do índice, com as edições já indexadas, nunca do disco.
         let data = index.shared();
         let borrowed = data.borrow();
-        let text = without_frontmatter(borrowed.search.content(path)?);
-        let Some(fragment) = fragment else {
-            return Some((text.to_owned(), 0));
+        let full = borrowed.search.content(path)?;
+        let text = without_frontmatter(full);
+        let fragment = match at {
+            PreviewAt::Start => return Some((text.to_owned(), 0)),
+            PreviewAt::Offset(offset) => {
+                let start = offset.saturating_sub(full.len() - text.len());
+                return Some((text.to_owned(), start.min(text.len())));
+            }
+            PreviewAt::Fragment(fragment) => fragment,
         };
         Some(section(text, fragment).map_or_else(
             || (fallback(text, path, fragment), 0),
@@ -200,13 +218,17 @@ impl Workspace {
     fn show_preview(
         &mut self,
         path: &VaultPath,
-        fragment: Option<&str>,
+        at: &PreviewAt,
         anchor: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) {
         self.preview.pending = None;
-        let target = (path.clone(), fragment.map(str::to_owned));
-        let Some(source) = self.preview_source(path, fragment, cx) else {
+        let fragment = match at {
+            PreviewAt::Fragment(fragment) => Some(fragment.clone()),
+            _ => None,
+        };
+        let target = (path.clone(), fragment);
+        let Some(source) = self.preview_source(path, at, cx) else {
             return;
         };
         if self.load_preview_editor(path, source, cx).is_some() {
@@ -274,7 +296,11 @@ impl Workspace {
 /// O texto quando o trecho não existe: o aviso para um `^id`, a nota inteira
 /// para o resto.
 fn fallback(text: &str, path: &VaultPath, fragment: &str) -> String {
-    match fragment.rsplit('#').next().and_then(|f| f.strip_prefix('^')) {
+    match fragment
+        .rsplit('#')
+        .next()
+        .and_then(|f| f.strip_prefix('^'))
+    {
         Some(id) => missing_block(path, id),
         None => text.to_owned(),
     }

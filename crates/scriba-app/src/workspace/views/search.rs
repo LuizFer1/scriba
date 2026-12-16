@@ -9,12 +9,12 @@ use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::search::SearchHit;
-use scriba_core::vault::ExcludedFolders;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{header, hint, row};
+use super::{header, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
-use crate::workspace::index::VaultIndex;
+use crate::workspace::index::{IndexData, VaultIndex};
 use crate::workspace::panels::PanelContext;
 use crate::workspace::store::VaultStore;
 
@@ -106,6 +106,16 @@ impl SearchView {
     }
 }
 
+/// O deslocamento do começo da linha (a partir de 1) no texto indexado.
+fn line_offset(data: &IndexData, path: &VaultPath, line: usize) -> usize {
+    let content = data.search.content(path).unwrap_or_default();
+    content
+        .split_inclusive('\n')
+        .take(line.saturating_sub(1))
+        .map(str::len)
+        .sum()
+}
+
 /// O trecho com os achados destacados.
 fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
     let style = HighlightStyle {
@@ -124,6 +134,7 @@ fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
 impl Render for SearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
+        let data = self.index.read(cx).shared();
         let rows: Vec<AnyElement> =
             self.hits
                 .iter()
@@ -139,7 +150,9 @@ impl Render for SearchView {
                         .map(|m| m.start + lead.len()..m.end + lead.len())
                         .collect();
                     let folder = hit.path.parent().map(|folder| folder.to_string());
-                    row(("hit", index), cx)
+                    let offset = line_offset(&data.borrow(), &hit.path, hit.line);
+                    let row = row(("hit", index), cx);
+                    with_preview(row, self.workspace.clone(), hit.path.clone(), offset)
                         .debug_selector(move || format!("hit-{index}"))
                         .py_1()
                         .child(
