@@ -2,7 +2,7 @@
 
 use gpui_kit::*;
 
-use super::find;
+use super::{complete, find};
 
 actions!(
     scriba_editor,
@@ -111,4 +111,6 @@ pub(super) fn bind_keys(cx: &mut App) {
         "ctrl-y" => Redo,
         "ctrl-shift-z" => Redo,
     ];
+    // Depois das teclas do editor: na lista aberta, o contexto próprio vence.
+    cx.bind_keys(complete::key_bindings());
 }

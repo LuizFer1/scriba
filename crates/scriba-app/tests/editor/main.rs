@@ -124,6 +124,7 @@ fn long_note(lines: usize) -> String {
         .collect()
 }
 
+mod complete;
 mod find;
 mod lists;
 mod media;

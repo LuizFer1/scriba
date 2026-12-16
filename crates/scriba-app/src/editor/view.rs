@@ -25,26 +25,46 @@ impl Render for MarkdownEditor {
             };
         }
 
-        let element = div()
-            .id("markdown-editor")
-            .key_context(KEY_CONTEXT)
-            .track_focus(&self.focus_handle)
-            .size_full()
-            .relative()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .font_family(family)
-            .text_size(self.appearance.font_size)
-            .line_height(relative(self.appearance.line_height))
-            .cursor(if self.hint.is_some() {
-                CursorStyle::PointingHand
-            } else {
-                CursorStyle::IBeam
-            })
-            .on_action(cx.listener(Self::copy))
-            .on_action(cx.listener(Self::cut))
-            .on_action(cx.listener(Self::paste_clipboard))
-            .on_action(cx.listener(Self::enter));
+        let mut context = KeyContext::default();
+        context.add(KEY_CONTEXT);
+        if self.completion_active() {
+            context.add(complete::COMPLETION_CONTEXT);
+        }
+        let element =
+            div()
+                .id("markdown-editor")
+                .key_context(context)
+                .track_focus(&self.focus_handle)
+                .size_full()
+                .relative()
+                .bg(theme.background)
+                .text_color(theme.foreground)
+                .font_family(family)
+                .text_size(self.appearance.font_size)
+                .line_height(relative(self.appearance.line_height))
+                .cursor(if self.hint.is_some() {
+                    CursorStyle::PointingHand
+                } else {
+                    CursorStyle::IBeam
+                })
+                .on_action(cx.listener(Self::copy))
+                .on_action(cx.listener(Self::cut))
+                .on_action(cx.listener(Self::paste_clipboard))
+                .on_action(cx.listener(Self::enter))
+                .on_action(cx.listener(|this, _: &complete::CompletionNext, _, cx| {
+                    this.completion_step(true, cx)
+                }))
+                .on_action(
+                    cx.listener(|this, _: &complete::CompletionPrevious, _, cx| {
+                        this.completion_step(false, cx)
+                    }),
+                )
+                .on_action(cx.listener(|this, _: &complete::CompletionAccept, _, cx| {
+                    this.accept_completion(cx)
+                }))
+                .on_action(cx.listener(|this, _: &complete::CompletionDismiss, _, cx| {
+                    this.dismiss_completion(cx)
+                }));
         let element = moves!(element,
             Backspace => |this, window, cx| this.backspace(cx),
             LineBreak => |this, window, cx| this.edit(cx, Self::line_break),

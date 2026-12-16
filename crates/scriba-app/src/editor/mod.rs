@@ -18,6 +18,7 @@
 mod blocks;
 mod buffer;
 mod clipboard;
+mod complete;
 mod editing;
 mod find;
 mod format;
@@ -45,6 +46,8 @@ use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 
 use buffer::{Buffer, EditKind};
+use complete::Completion;
+pub use complete::CompletionItem;
 use find::FindBar;
 pub use format::Format;
 pub use keys::*;
@@ -102,6 +105,8 @@ pub enum MarkdownEditorEvent {
     /// Uma tarefa foi marcada ou desmarcada pelo checkbox. `offset` é a
     /// posição do caractere entre os colchetes. [`Self::Changed`] vem junto.
     TaskToggled { offset: usize, done: bool },
+    /// Um item da lista de `[[` com `key` foi aceito.
+    CompletionAccepted { key: SharedString },
 }
 
 /// Texto de uma folha desenhada no último quadro.
@@ -182,6 +187,7 @@ pub struct MarkdownEditor {
     blink_for: (usize, usize, u64),
     frame: Frame,
     resources: Resources,
+    completion: Completion,
 }
 
 impl EventEmitter<MarkdownEditorEvent> for MarkdownEditor {}
@@ -252,6 +258,7 @@ impl MarkdownEditor {
             blink_for: (0, 0, 0),
             frame: Frame::default(),
             resources: Resources::default(),
+            completion: Completion::default(),
         }
     }
 
@@ -285,6 +292,7 @@ impl MarkdownEditor {
             self.mode = mode;
             self.marked = None;
             self.pending = None;
+            self.close_completion(cx);
             self.list.remeasure();
             cx.notify();
         }
@@ -516,12 +524,14 @@ impl MarkdownEditor {
         if self.buffer.text() != before {
             self.rebuild(cx);
             cx.emit(MarkdownEditorEvent::Changed);
+            self.refresh_completion(cx);
         }
         self.autoscroll = true;
         cx.notify();
     }
 
     fn after_move(&mut self, cx: &mut Context<Self>) {
+        self.close_completion(cx);
         self.affinity = CaretAffinity::Downstream;
         self.goal_x = None;
         self.pending = None;
