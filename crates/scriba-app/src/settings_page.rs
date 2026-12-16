@@ -1,33 +1,35 @@
 //! A página de configurações, aberta como aba.
 
+mod editor;
 mod files_links;
 mod keyboard;
+mod update_panel;
 mod vault;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::{
     NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
 };
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{self, AppState};
-use crate::commands::shell::{Commands, RunCommand};
-use crate::i18n::{t, tf};
-use crate::settings::{
-    FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, LanguageChoice, ThemeChoice,
-    UI_FONT_SIZE_RANGE, ZOOM_RANGE,
-};
+use crate::i18n::t;
+use crate::settings::{LanguageChoice, ThemeChoice, UI_FONT_SIZE_RANGE, ZOOM_RANGE};
 use crate::theme;
-use crate::update;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
-use {files_links::files_links_page, keyboard::KeyboardEditor, vault::vault_page};
+use {
+    editor::{chosen_font, editor_group, font_value},
+    files_links::files_links_page,
+    keyboard::KeyboardEditor,
+    update_panel::update_panel,
+    vault::vault_page,
+};
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -161,56 +163,6 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
         )
 }
 
-/// A versão instalada, o que a última verificação achou e os botões.
-fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
-    let status = update::status(cx);
-    let button = |id: &'static str, label: &str, command: &'static str| {
-        Button::new(id)
-            .outline()
-            .small()
-            .label(t(label))
-            .on_click(move |_, window, cx| {
-                let generation = cx.global::<Commands>().generation;
-                let action = RunCommand {
-                    id: command.into(),
-                    generation,
-                };
-                window.dispatch_action(Box::new(action), cx);
-            })
-    };
-    div()
-        .h_flex()
-        .w_full()
-        .justify_between()
-        .gap_4()
-        .child(
-            div()
-                .v_flex()
-                .child(tf(
-                    "update.version",
-                    &[("version", &update::version().to_string())],
-                ))
-                .child(
-                    div()
-                        .debug_selector(|| "settings-update-status".to_owned())
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(update::describe(&status)),
-                ),
-        )
-        .when(status != update::Status::NotConfigured, |this| {
-            this.child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .child(button("update-check", "update.check_now", "update.check"))
-                    .when(matches!(status, update::Status::Ready(_)), |this| {
-                        this.child(button("update-restart", "update.restart", "update.restart"))
-                    }),
-            )
-        })
-}
-
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let appearance = SettingGroup::new()
@@ -259,9 +211,6 @@ impl Render for SettingsView {
                 ),
             ));
 
-        let font =
-            |value: &Option<String>| -> SharedString { value.clone().unwrap_or_default().into() };
-        let chosen = |value: SharedString| (!value.is_empty()).then(|| value.to_string());
         let appearance = appearance
             .item(SettingItem::new(
                 t("settings.zoom"),
@@ -281,9 +230,9 @@ impl Render for SettingsView {
                 t("settings.ui_font"),
                 SettingField::scrollable_dropdown(
                     self.font_options(),
-                    move |cx| font(&app::settings(cx).appearance.ui_font),
+                    move |cx| font_value(&app::settings(cx).appearance.ui_font),
                     move |value, cx| {
-                        app::update_settings(cx, |s| s.appearance.ui_font = chosen(value));
+                        app::update_settings(cx, |s| s.appearance.ui_font = chosen_font(value));
                     },
                 ),
             ))
@@ -301,85 +250,7 @@ impl Render for SettingsView {
                     },
                 ),
             ));
-        let editor = SettingGroup::new()
-            .item(SettingItem::new(
-                t("settings.text_font"),
-                SettingField::scrollable_dropdown(
-                    self.font_options(),
-                    move |cx| font(&app::settings(cx).editor.text_font),
-                    move |value, cx| {
-                        app::update_settings(cx, |s| s.editor.text_font = chosen(value));
-                    },
-                ),
-            ))
-            .item(SettingItem::new(
-                t("settings.code_font"),
-                SettingField::scrollable_dropdown(
-                    self.font_options(),
-                    move |cx| font(&app::settings(cx).editor.code_font),
-                    move |value, cx| {
-                        app::update_settings(cx, |s| s.editor.code_font = chosen(value));
-                    },
-                ),
-            ))
-            .item(SettingItem::new(
-                t("settings.font_size"),
-                SettingField::number_input(
-                    NumberFieldOptions {
-                        min: f64::from(*FONT_SIZE_RANGE.start()),
-                        max: f64::from(*FONT_SIZE_RANGE.end()),
-                        step: 1.,
-                    },
-                    |cx| f64::from(app::settings(cx).editor.font_size),
-                    |value, cx| {
-                        app::update_settings(cx, |s| s.editor.font_size = value as f32);
-                    },
-                ),
-            ))
-            .item(SettingItem::new(
-                t("settings.line_height"),
-                SettingField::number_input(
-                    NumberFieldOptions {
-                        min: f64::from(*LINE_HEIGHT_RANGE.start()),
-                        max: f64::from(*LINE_HEIGHT_RANGE.end()),
-                        step: 0.1,
-                    },
-                    // Uma casa: o passo de 0,1 não deve mostrar 1,7000000476.
-                    |cx| (f64::from(app::settings(cx).editor.line_height) * 10.).round() / 10.,
-                    |value, cx| {
-                        app::update_settings(cx, |s| s.editor.line_height = value as f32);
-                    },
-                ),
-            ))
-            .item(
-                SettingItem::new(
-                    t("settings.line_width"),
-                    SettingField::number_input(
-                        NumberFieldOptions {
-                            min: f64::from(*LINE_WIDTH_RANGE.start()),
-                            max: f64::from(*LINE_WIDTH_RANGE.end()),
-                            step: 20.,
-                        },
-                        |cx| f64::from(app::settings(cx).editor.max_line_width),
-                        |value, cx| {
-                            app::update_settings(cx, |s| {
-                                s.editor.max_line_width = value as f32;
-                            });
-                        },
-                    ),
-                )
-                .description(t("settings.line_width.help")),
-            )
-            .item(
-                SettingItem::new(
-                    t("settings.hover_preview"),
-                    SettingField::switch(
-                        |cx| app::settings(cx).editor.hover_preview,
-                        |value, cx| app::update_settings(cx, |s| s.editor.hover_preview = value),
-                    ),
-                )
-                .description(t("settings.hover_preview.help")),
-            );
+        let editor = editor_group(self.font_options());
 
         let files = SettingGroup::new()
             .item(
