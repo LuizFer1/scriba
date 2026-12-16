@@ -161,7 +161,7 @@ impl BaseValue {
         }
     }
 
-    fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         match self {
             Self::Null => true,
             Self::Text(s) => s.is_empty(),
@@ -184,7 +184,7 @@ impl BaseValue {
 }
 
 /// Ordem entre dois valores; `None` quando os tipos não se comparam.
-fn compare(a: &BaseValue, b: &BaseValue) -> Option<Ordering> {
+pub(super) fn compare(a: &BaseValue, b: &BaseValue) -> Option<Ordering> {
     use BaseValue::{Bool, List, Null, Number, Text};
     match (a, b) {
         (Null, Null) => Some(Ordering::Equal),
@@ -226,6 +226,15 @@ fn contains(haystack: &BaseValue, needle: &BaseValue) -> bool {
     }
 }
 
+/// Valor de uma propriedade na linha; fórmulas ainda não são calculadas.
+pub(super) fn value_of(row: &Row, prop: &PropertyRef) -> Result<BaseValue, EvalError> {
+    match prop {
+        PropertyRef::Note(name) => Ok(row.field(name)),
+        PropertyRef::File(name) => Ok(row.file(name)),
+        PropertyRef::Formula(name) => Err(EvalError::Unsupported(format!("formula.{name}"))),
+    }
+}
+
 fn eval_expr(expr: &Expr, row: &Row) -> Result<BaseValue, EvalError> {
     let truth = |e: &Expr| eval_expr(e, row).map(|v| v.truthy());
     Ok(match expr {
@@ -233,11 +242,7 @@ fn eval_expr(expr: &Expr, row: &Row) -> Result<BaseValue, EvalError> {
         Expr::Num(n) => BaseValue::Number(*n),
         Expr::Bool(b) => BaseValue::Bool(*b),
         Expr::Null => BaseValue::Null,
-        Expr::Prop(PropertyRef::Note(name)) => row.field(name),
-        Expr::Prop(PropertyRef::File(name)) => row.file(name),
-        Expr::Prop(PropertyRef::Formula(name)) => {
-            return Err(EvalError::Unsupported(format!("formula.{name}")));
-        }
+        Expr::Prop(prop) => value_of(row, prop)?,
         Expr::Not(e) => BaseValue::Bool(!truth(e)?),
         Expr::And(a, b) => BaseValue::Bool(truth(a)? && truth(b)?),
         Expr::Or(a, b) => BaseValue::Bool(truth(a)? || truth(b)?),
