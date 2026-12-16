@@ -396,6 +396,11 @@ impl MarkdownEditor {
         self.buffer.selection().range()
     }
 
+    /// Conta as edições: muda sempre que o texto muda.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     /// Posição do cursor, em bytes do texto.
     pub fn cursor(&self) -> usize {
         self.buffer.selection().head

@@ -11,7 +11,6 @@ use crate::app;
 use crate::i18n::{t, tf};
 use crate::update;
 use crate::views::{Services, TIMERS_VIEW, clock, host};
-use scriba_core::text_stats;
 
 impl Workspace {
     /// O cronômetro avulso (D18), que não está entre os indicadores das vistas:
@@ -87,7 +86,7 @@ impl Workspace {
             }
         });
         let words = note.map(|note| {
-            let count = text_stats::words(note.document.text());
+            let count = note.view.read(cx).stats().words;
             let key = if count == 1 {
                 "status.word"
             } else {

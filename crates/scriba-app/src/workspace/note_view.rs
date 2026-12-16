@@ -15,6 +15,7 @@ use crate::i18n::t;
 use crate::settings;
 use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::CalloutKind;
+use scriba_core::text_stats;
 use scriba_core::vault::VaultPath;
 
 /// Modos do editor (D12).
@@ -175,11 +176,32 @@ pub(super) fn new_editor(
     })
 }
 
+/// Contagens da nota, refeitas só quando o texto ou a seleção mudam.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteStats {
+    pub words: usize,
+    /// Palavras e caracteres do trecho selecionado, se houver.
+    pub selection: Option<(usize, usize)>,
+}
+
+impl NoteStats {
+    fn of(text: &str, selection: Range<usize>) -> Self {
+        let selected = text.get(selection).filter(|part| !part.is_empty());
+        Self {
+            words: text_stats::words(text),
+            selection: selected.map(|part| (text_stats::words(part), text_stats::chars(part))),
+        }
+    }
+}
+
 pub struct NoteView {
     editor: Entity<MarkdownEditor>,
     mode: NoteMode,
     cursor: usize,
     position: (u32, u32),
+    stats: NoteStats,
+    /// Revisão e seleção do editor a que `stats` se refere.
+    stats_for: (u64, Range<usize>),
     title: Entity<InlineTitle>,
     _subscriptions: [Subscription; 3],
 }
@@ -301,6 +323,11 @@ impl NoteView {
             // O editor avisa a cada piscar do cursor; só o movimento interessa.
             cx.observe(&editor, |this: &mut Self, editor, cx| {
                 let editor = editor.read(cx);
+                let state = (editor.revision(), editor.selection());
+                if state != this.stats_for {
+                    this.stats = NoteStats::of(editor.text(), state.1.clone());
+                    this.stats_for = state;
+                }
                 if editor.cursor() != this.cursor {
                     this.cursor = editor.cursor();
                     this.position = position(editor.text(), this.cursor);
@@ -308,11 +335,21 @@ impl NoteView {
                 }
             }),
         ];
+        let (stats, stats_for) = {
+            let editor = editor.read(cx);
+            let selection = editor.selection();
+            (
+                NoteStats::of(editor.text(), selection.clone()),
+                (editor.revision(), selection),
+            )
+        };
         Self {
             editor,
             mode,
             cursor: 0,
             position: (1, 1),
+            stats,
+            stats_for,
             title,
             _subscriptions: subscriptions,
         }
@@ -436,6 +473,10 @@ impl NoteView {
         (self.mode != NoteMode::Reading).then_some(self.position)
     }
 
+    pub fn stats(&self) -> &NoteStats {
+        &self.stats
+    }
+
     /// Seleciona `range` e rola até ele (outline, busca, backlinks).
     pub fn reveal(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| {
@@ -490,7 +531,18 @@ impl Render for NoteView {
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
-    use super::{NoteMode, position};
+    use super::{NoteMode, NoteStats, position};
+
+    #[test]
+    fn the_selection_stats_ignore_comments_and_keep_accents() {
+        let text = "ação %%oculto%% já\nfim";
+        let stats = NoteStats::of(text, 0..text.find('\n').unwrap_or(0));
+        assert_eq!(stats.words, 3);
+        assert_eq!(stats.selection, Some((2, 9)));
+        assert_eq!(NoteStats::of(text, 3..3).selection, None);
+        // Fora de uma fronteira de caractere: sem selecionar, sem estourar.
+        assert_eq!(NoteStats::of(text, 1..2).selection, None);
+    }
 
     #[test]
     fn the_modes_cycle() {

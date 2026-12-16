@@ -34,9 +34,22 @@ pub fn chars(text: &str) -> usize {
     visible(text).chars().count()
 }
 
+/// Minutos de leitura a 200 palavras por minuto, arredondando para cima.
+pub fn reading_minutes(words: usize) -> usize {
+    words.div_ceil(200)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{chars, words};
+    use super::{chars, reading_minutes, words};
+
+    #[test]
+    fn reading_time_rounds_up() {
+        assert_eq!(reading_minutes(0), 0);
+        assert_eq!(reading_minutes(1), 1);
+        assert_eq!(reading_minutes(200), 1);
+        assert_eq!(reading_minutes(201), 2);
+    }
 
     #[test]
     fn words_are_counted_ignoring_markup_symbols() {
