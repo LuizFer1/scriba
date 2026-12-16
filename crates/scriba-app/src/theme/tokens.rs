@@ -73,7 +73,9 @@ pub fn parse(text: &str) -> TokenFile {
     let root = match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(root)) => root,
         Ok(_) => {
-            return warned(tf("settings.theme_file.not_object", &[("file", FILE_NAME)]).to_string());
+            return warned(
+                tf("settings.theme_file.not_object", &[("file", FILE_NAME)]).to_string(),
+            );
         }
         Err(error) => return warned(format!("{FILE_NAME}: {error}")),
     };
@@ -186,9 +188,43 @@ impl Colors {
     }
 }
 
+/// Grava o exemplo em `<dir>/theme.json` só se o arquivo não existir; devolve
+/// `false` quando já existia. Escreve num temporário e o liga ao destino, o que
+/// falha se o destino existir, então nunca sobrescreve.
+pub fn write_example(dir: &Path) -> std::io::Result<bool> {
+    let path = dir.join(FILE_NAME);
+    let temp = dir.join(format!("{FILE_NAME}.tmp"));
+    std::fs::write(&temp, example_json())?;
+    let linked = std::fs::hard_link(&temp, &path);
+    std::fs::remove_file(&temp)?;
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_example_is_written_once_and_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(write_example(dir.path()).unwrap());
+        assert!(
+            parse(&std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap())
+                .warnings
+                .is_empty()
+        );
+        std::fs::write(dir.path().join(FILE_NAME), "{}").unwrap();
+        assert!(!write_example(dir.path()).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
+            "{}"
+        );
+        assert!(!dir.path().join("theme.json.tmp").exists());
+    }
 
     #[test]
     fn a_complete_file_is_read_for_both_modes() {

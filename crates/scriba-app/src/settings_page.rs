@@ -382,8 +382,8 @@ impl Render for SettingsView {
                         .underline()
                         .child(t("settings.keyboard.open_file"))
                         .on_click(|_, _, cx| {
-                            if let Some(file) = app::settings_file(cx) {
-                                cx.reveal_path(&file);
+                            if let Some(folder) = app::config_folder(cx) {
+                                cx.reveal_path(&folder);
                             }
                         })
                 })

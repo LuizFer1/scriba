@@ -73,6 +73,11 @@ pub fn settings_file(cx: &mut App) -> Option<PathBuf> {
     Some(file)
 }
 
+/// A pasta de configuração, ausente quando nada é gravado (testes).
+pub fn config_folder(cx: &App) -> Option<PathBuf> {
+    cx.global::<AppState>().dir.clone()
+}
+
 /// Aplica tema, cor de destaque e idioma escolhidos.
 pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
     let appearance = settings(cx).appearance.clone();

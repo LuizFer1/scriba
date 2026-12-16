@@ -1,12 +1,16 @@
 //! Os comandos da janela principal e seus atalhos.
 
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 
 use super::Handler;
 use crate::app;
 use crate::commands::Command;
 use crate::editor::{Format, MarkdownEditor};
+use crate::i18n::{t, tf};
 use crate::settings::ThemeChoice;
+use crate::theme::tokens;
 use crate::update;
 use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
@@ -145,6 +149,22 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             };
             set_theme(choice, cx);
         }),
+        command(
+            "settings.open_folder",
+            "cmd.settings_open_folder",
+            &[],
+            |_, _, cx| {
+                if let Some(folder) = app::config_folder(cx) {
+                    cx.reveal_path(&folder);
+                }
+            },
+        ),
+        command(
+            "theme.create_example",
+            "cmd.theme_create_example",
+            &[],
+            |_, window, cx| create_theme_example(window, cx),
+        ),
         command("view.theme_light", "cmd.theme_light", &[], |_, _, cx| {
             set_theme(ThemeChoice::Light, cx)
         }),
@@ -447,6 +467,24 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.format(Format::CodeBlock, window, cx),
         ),
     ]
+}
+
+/// Grava o `theme.json` de exemplo se não existir e abre a pasta.
+fn create_theme_example(window: &mut Window, cx: &mut App) {
+    let Some(folder) = app::config_folder(cx) else {
+        return;
+    };
+    match tokens::write_example(&folder) {
+        Ok(true) => {}
+        Ok(false) => {
+            window.push_notification(Notification::new().message(t("theme.example.exists")), cx)
+        }
+        Err(error) => window.push_notification(
+            Notification::error(tf("theme.example.failed", &[("error", &error.to_string())])),
+            cx,
+        ),
+    }
+    cx.reveal_path(&folder);
 }
 
 fn set_theme(choice: ThemeChoice, cx: &mut Context<Workspace>) {
