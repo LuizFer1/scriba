@@ -71,7 +71,8 @@ impl InlineTitle {
         });
     }
 
-    /// Tira o que não pode estar num nome de arquivo, na hora de digitar.
+    /// Tira o que não pode estar num nome de arquivo, na hora de digitar. Limite
+    /// conhecido: reescrever o campo leva o cursor ao fim e zera o desfazer.
     fn refuse_forbidden(
         &self,
         state: &Entity<InputState>,
@@ -98,11 +99,11 @@ impl InlineTitle {
 
 impl Render for InlineTitle {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let size = crate::app::settings(cx).editor.font_size * SCALE;
+        let size = crate::app::zoomed(cx, crate::app::settings(cx).editor.font_size * SCALE);
         div()
             .debug_selector(|| "inline-title".to_owned())
             .w_full()
-            .text_size(px(size))
+            .text_size(size)
             .font_weight(FontWeight::SEMIBOLD)
             // O clique é do campo; o editor tomaria o foco.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -153,8 +154,9 @@ impl Workspace {
         else {
             return;
         };
-        if !self.rename(&path, name, false, window, cx) {
-            self.refresh_titles(window, cx);
-        }
+        // Também quando a pergunta de salvar adiou o renomear: o campo volta ao
+        // nome atual e o blur do diálogo não confirma de novo.
+        self.rename(&path, name, false, window, cx);
+        self.refresh_titles(window, cx);
     }
 }

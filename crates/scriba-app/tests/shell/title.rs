@@ -72,6 +72,8 @@ fn an_existing_name_shows_the_error_and_the_title_returns(cx: &mut TestAppContex
     keys(cx, "enter");
     assert_eq!(title_value(cx, &shell), "Roteiro v0.7");
     assert!(dir.path().join(PATH).exists());
+    assert_eq!(content(&dir, "Projetos/Irmã.md"), "x");
+    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
 }
 
 #[gpui_kit::test]
@@ -99,8 +101,8 @@ fn the_title_can_be_turned_off(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("inline-title").is_none());
 }
 
-#[gpui_kit::test]
-fn manual_save_with_dirty_text_asks_first(cx: &mut TestAppContext) {
+/// Texto sujo no salvamento manual e Enter no título: abre a pergunta.
+fn ask_with_dirty_text(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualTestContext) {
     let dir = notes();
     let (shell, cx) = open(cx, manual_save(), dir.path());
     open_note(&shell, cx, PATH);
@@ -108,6 +110,29 @@ fn manual_save_with_dirty_text_asks_first(cx: &mut TestAppContext) {
     type_text(cx, "x");
     type_title(cx, "Outro nome");
     keys(cx, "enter");
+    (dir, shell, cx)
+}
+
+#[gpui_kit::test]
+fn manual_save_with_dirty_text_asks_then_saves_and_renames(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = ask_with_dirty_text(cx);
     assert!(has_dialog(cx));
     assert!(dir.path().join(PATH).exists());
+    let save = cx.debug_bounds("save").expect("salvar");
+    cx.simulate_click(save.center(), Modifiers::default());
+    wait(cx, 5);
+    assert!(dir.path().join("Projetos/Outro nome.md").exists());
+    assert_eq!(title_value(cx, &shell), "Outro nome");
+}
+
+#[gpui_kit::test]
+fn cancelling_the_question_puts_the_title_back(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = ask_with_dirty_text(cx);
+    keys(cx, "escape");
+    assert!(!has_dialog(cx));
+    assert_eq!(title_value(cx, &shell), "Roteiro v0.7");
+    assert!(dir.path().join(PATH).exists());
+    // Sair do campo não pergunta de novo.
+    click_text(&shell, cx, "R", Modifiers::default());
+    assert!(!has_dialog(cx));
 }
