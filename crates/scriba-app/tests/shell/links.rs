@@ -190,3 +190,23 @@ fn a_missing_link_inside_an_embed_is_muted(cx: &mut TestAppContext) {
         assert!(!editor.embedded_link_is_missing("./sub/achado"));
     });
 }
+
+#[gpui_kit::test]
+fn embedding_a_block_shows_the_whole_paragraph(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("inicio.md", "# Início\n\n![[Reuniao#^decisao]]\n"),
+        (
+            "Reuniao.md",
+            "# Reunião\n\nprimeira linha\nsegunda [[sumiu]] ^decisao\n\noutro\n",
+        ),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    refresh(&shell, cx);
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    // Uma folha embutida só é registrada quando tem link sem destino.
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts().join("\n"));
+    assert!(shown.contains("primeira linha"), "{shown}");
+    assert!(shown.contains("segunda sumiu"), "{shown}");
+    assert!(!shown.contains("outro"), "{shown}");
+}

@@ -24,7 +24,7 @@ use std::ops::Range;
 use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
-pub use blocks::{block_id, heading, section, without_frontmatter};
+pub use blocks::{BlockInfo, block_id, block_range, blocks, heading, section, without_frontmatter};
 pub use complete::{
     CompletionContext, CompletionKind, NoteSuggestion, completion_context, suggest_headings,
     suggest_notes,
