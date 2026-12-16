@@ -16,10 +16,12 @@ pub enum Value {
 
 mod index;
 mod read;
+mod types;
 mod write;
 
 pub(crate) use index::IndexedProperties;
 use read::{Document, is_comment_or_blank, unquote};
+pub use types::{PropertyType, check, format, infer};
 pub use write::set;
 
 /// O valor de uma chave; `None` se ausente ou nula.
@@ -90,3 +92,6 @@ pub fn body(text: &str) -> &str {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod types_tests;
