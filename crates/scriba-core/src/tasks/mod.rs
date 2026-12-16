@@ -13,7 +13,7 @@ mod recurrence;
 mod syntax;
 mod write;
 
-pub use block_query::{BlockWarning, Condition, DueCmp, TaskBlock, parse_block};
+pub use block_query::{BlockWarning, Condition, DueCmp, TaskBlock, parse_block, select_block};
 pub use graph::{
     Dangling, DuplicateId, Edge, EdgeKind, Graph, add_dependency, build_graph, remove_dependency,
 };

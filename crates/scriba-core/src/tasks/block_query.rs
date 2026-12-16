@@ -3,7 +3,8 @@
 
 use jiff::{ToSpan, civil::Date};
 
-use super::query::GroupBy;
+use super::model::{Status, Task};
+use super::query::{GroupBy, sort_tasks};
 use super::syntax::parse_date;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,14 +103,113 @@ fn group_by(word: &str) -> Option<GroupBy> {
     }
 }
 
+/// Tarefas que cumprem todas as condições do bloco, já ordenadas. O
+/// agrupamento (`block.group`) fica com [`super::group`].
+pub fn select_block<'a>(
+    tasks: impl IntoIterator<Item = &'a Task>,
+    block: &TaskBlock,
+) -> Vec<&'a Task> {
+    let mut found: Vec<&Task> = tasks
+        .into_iter()
+        .filter(|task| block.conditions.iter().all(|c| c.accepts(task)))
+        .collect();
+    sort_tasks(&mut found);
+    found
+}
+
+impl Condition {
+    fn accepts(&self, task: &Task) -> bool {
+        match self {
+            Self::Done => task.status == Status::Done,
+            Self::NotDone => task.status.is_open(),
+            Self::Due(cmp, date) => task.fields.due.is_some_and(|due| match cmp {
+                DueCmp::Before => due < *date,
+                DueCmp::After => due > *date,
+                DueCmp::On => due == *date,
+            }),
+            Self::PathIncludes(text) => task
+                .path
+                .to_string_lossy()
+                .to_lowercase()
+                .replace('\\', "/")
+                .contains(text),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use jiff::civil::date;
 
     use super::*;
+    use crate::tasks::{GroupBy as G, GroupKey, group, parse_note};
 
     fn parse(body: &str) -> TaskBlock {
         parse_block(body, date(2026, 12, 16))
+    }
+
+    fn vault() -> Vec<Task> {
+        let mut tasks = parse_note(
+            Path::new("Projetos/B.md"),
+            "- [ ] b1 [due:: 2026-12-20]\n- [ ] b2 [due:: 2026-12-10]\n- [x] b3 [due:: 2026-12-01]\n",
+        );
+        tasks.extend(parse_note(
+            Path::new("a.md"),
+            "- [ ] a1 [due:: 2026-12-12]\n- [-] a2 [due:: 2026-12-02]\n- [ ] a3\n",
+        ));
+        tasks
+    }
+
+    fn names<'a>(tasks: &[&'a Task]) -> Vec<&'a str> {
+        tasks.iter().map(|t| t.description.as_str()).collect()
+    }
+
+    #[test]
+    fn document_example_groups_by_note() {
+        let tasks = vault();
+        let block = parse("not done\ndue before 2026-12-15\ngroup by note");
+        let found = select_block(&tasks, &block);
+        assert_eq!(names(&found), ["b2", "a1"]);
+        let groups = group(&found, G::Note, date(2026, 12, 16));
+        let keys: Vec<_> = groups.iter().map(|g| g.key.clone()).collect();
+        assert_eq!(
+            keys,
+            [
+                GroupKey::Note("Projetos/B.md".into()),
+                GroupKey::Note("a.md".into())
+            ]
+        );
+        assert_eq!(names(&groups[0].tasks), ["b2"]);
+    }
+
+    #[test]
+    fn done_excludes_cancelled() {
+        let tasks = vault();
+        assert_eq!(names(&select_block(&tasks, &parse("done"))), ["b3"]);
+    }
+
+    #[test]
+    fn path_includes_ignores_case() {
+        let tasks = vault();
+        let found = select_block(&tasks, &parse("path includes projetos/b"));
+        assert_eq!(names(&found), ["b3", "b2", "b1"]);
+    }
+
+    #[test]
+    fn empty_block_lists_everything() {
+        let tasks = vault();
+        assert_eq!(select_block(&tasks, &parse("")).len(), 6);
+    }
+
+    #[test]
+    fn due_on_requires_a_due_date() {
+        let tasks = vault();
+        assert_eq!(
+            names(&select_block(&tasks, &parse("due on 2026-12-12"))),
+            ["a1"]
+        );
     }
 
     #[test]
