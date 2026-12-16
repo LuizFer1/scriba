@@ -10,6 +10,7 @@ use crate::editor::{
 };
 use crate::i18n::t;
 use crate::settings;
+use scriba_core::vault::VaultPath;
 
 /// Modos do editor (D12).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -62,6 +63,15 @@ pub enum NoteViewEvent {
     Completed {
         key: String,
     },
+    /// O ponteiro entrou num link interno; a prévia espera e decide.
+    LinkHovered {
+        target: String,
+        wiki: bool,
+        origin: Option<VaultPath>,
+        anchor: Bounds<Pixels>,
+    },
+    /// O ponteiro saiu do link.
+    HoverEnded,
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -162,6 +172,18 @@ impl NoteView {
                             key: key.to_string(),
                         })
                     }
+                    MarkdownEditorEvent::LinkHovered {
+                        target,
+                        wiki,
+                        origin,
+                        anchor,
+                    } => cx.emit(NoteViewEvent::LinkHovered {
+                        target: target.clone(),
+                        wiki: *wiki,
+                        origin: origin.clone(),
+                        anchor: *anchor,
+                    }),
+                    MarkdownEditorEvent::HoverEnded => cx.emit(NoteViewEvent::HoverEnded),
                     // Chega também como `Changed`.
                     _ => return,
                 }

@@ -46,6 +46,9 @@ impl Render for MarkdownEditor {
             } else {
                 CursorStyle::IBeam
             })
+            .on_modifiers_changed(cx.listener(|this, event: &ModifiersChangedEvent, _, cx| {
+                this.modifiers_changed(event.modifiers.secondary(cx), cx);
+            }))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::paste_clipboard))
@@ -107,15 +110,16 @@ impl Render for MarkdownEditor {
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                         if !hovered {
-                            this.close_hint(cx);
+                            this.pointer_left(cx);
                         }
                     }))
                     .on_scroll(cx.listener(|this, _, _, cx| {
                         this.close_hint(cx);
+                        this.end_link_hover(cx);
                     }))
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                         if event.pressed_button.is_none() {
-                            this.mouse_hover(event.position, cx);
+                            this.mouse_hover(event.position, event.modifiers.secondary(cx), cx);
                         }
                     }))
                     .child(surface::Surface::new(cx.entity(), items.into_any_element())),

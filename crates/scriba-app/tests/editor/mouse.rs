@@ -349,3 +349,79 @@ fn a_missing_link_inside_an_embed_does_not_mark_the_host_link(cx: &mut TestAppCo
     settle(cx);
     assert!(!editor.read_with(cx, |editor, _| editor.link_hint_visible()));
 }
+
+fn hovered(events: &Rc<RefCell<Vec<MarkdownEditorEvent>>>) -> Vec<String> {
+    events
+        .borrow()
+        .iter()
+        .map(|event| match event {
+            MarkdownEditorEvent::LinkHovered { target, .. } => format!("hover {target}"),
+            MarkdownEditorEvent::HoverEnded => "ended".to_owned(),
+            _ => "other".to_owned(),
+        })
+        .filter(|event| event != "other")
+        .collect()
+}
+
+#[gpui_kit::test]
+fn hovering_an_internal_link_in_reading_emits_once(cx: &mut TestAppContext) {
+    let source = "[[Nota|apelido]] e texto longo\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    let events = events(&editor, cx);
+    let on_link = position(&editor, cx, 4);
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota"]);
+
+    let inside = position(&editor, cx, 8);
+    cx.simulate_mouse_move(inside, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota"], "não repete");
+
+    let away = position(&editor, cx, source.find("texto").expect("texto") + 1);
+    cx.simulate_mouse_move(away, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota", "ended"]);
+}
+
+#[gpui_kit::test]
+fn hovering_a_link_in_live_needs_ctrl(cx: &mut TestAppContext) {
+    let source = "[[Nota]] e texto\n\ncursor";
+    let (editor, cx) = open(cx, source);
+    place(&editor, cx, "cursor");
+    let events = events(&editor, cx);
+    let on_link = position(&editor, cx, 4);
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    assert!(hovered(&events).is_empty());
+
+    let ctrl = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    cx.simulate_modifiers_change(ctrl);
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota"]);
+    cx.simulate_modifiers_change(Modifiers::default());
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota", "ended"]);
+}
+
+#[gpui_kit::test]
+fn missing_and_external_links_do_not_emit_hover(cx: &mut TestAppContext) {
+    let source = "[[Fantasma]] e [site](https://exemplo.com) texto";
+    let (editor, cx) = open(cx, source);
+    editor.update(cx, |editor, cx| {
+        editor.set_link_resolver(|_, _, _| false);
+        editor.set_mode(EditorMode::Reading, cx);
+    });
+    settle(cx);
+    let events = events(&editor, cx);
+    let missing = position(&editor, cx, 4);
+    cx.simulate_mouse_move(missing, None, Modifiers::default());
+    settle(cx);
+    assert!(editor.read_with(cx, |editor, _| editor.link_hint_visible()));
+    let external = position(&editor, cx, source.find("site").expect("site") + 1);
+    cx.simulate_mouse_move(external, None, Modifiers::default());
+    settle(cx);
+    assert!(hovered(&events).is_empty());
+}

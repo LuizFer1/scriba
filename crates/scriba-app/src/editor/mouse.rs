@@ -21,6 +21,8 @@ pub(super) struct Hit {
     pub(super) unit: usize,
     pub(super) affinity: CaretAffinity,
     pub(super) link: Option<Link>,
+    /// A nota embutida onde o link está escrito.
+    pub(super) origin: Option<VaultPath>,
     pub(super) revealed: bool,
     /// Se o link sob o ponteiro foi desenhado sem destino.
     pub(super) missing: bool,
@@ -48,6 +50,7 @@ impl MarkdownEditor {
             unit,
             affinity: CaretAffinity::Downstream,
             link: None,
+            origin: None,
             revealed: false,
             missing: false,
         };
@@ -104,6 +107,7 @@ impl MarkdownEditor {
             unit,
             affinity: caret.affinity,
             link: link.cloned(),
+            origin: leaf.origin.clone(),
             revealed: leaf.revealed,
             // Dentro de um embed os offsets são da nota embutida, não da hospedeira.
             missing: *key >> 63 == 0
@@ -122,6 +126,7 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) {
         self.close_hint(cx);
+        self.end_link_hover(cx);
         let revealed = self.revealed_unit(window);
         window.focus(&self.focus_handle, cx);
         let Some(hit) = self.hit(event.position) else {
@@ -234,22 +239,93 @@ impl MarkdownEditor {
         cx.notify();
     }
 
-    /// Mostra a dica quando o ponteiro está sobre um link sem destino.
-    pub(super) fn mouse_hover(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let anchor = self.hit(position).and_then(|hit| {
+    /// Mostra a dica do link sem destino e anuncia o link com destino sob o
+    /// ponteiro; `secondary` é o Ctrl (Cmd no Mac) pressionado.
+    pub(super) fn mouse_hover(
+        &mut self,
+        position: Point<Pixels>,
+        secondary: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.pointer = Some(position);
+        let hit = self.hit(position);
+        let anchor = hit.as_ref().and_then(|hit| {
             if !hit.missing {
                 return None;
             }
-            Some(self.bounds_for_offset(hit.link?.range.start)?.bottom_left())
+            Some(
+                self.bounds_for_offset(hit.link.as_ref()?.range.start)?
+                    .bottom_left(),
+            )
         });
-        if anchor == self.hint.as_ref().map(|(at, _)| *at) {
+        if anchor != self.hint.as_ref().map(|(at, _)| *at) {
+            self.hint = anchor.map(|at| {
+                let text = self.labels.missing_link.clone();
+                (at, cx.new(|_| Tooltip::new(text)))
+            });
+            cx.notify();
+        }
+        self.hover_link(hit, secondary, cx);
+    }
+
+    /// Emite `LinkHovered` ao entrar num link interno com destino, uma vez por link.
+    fn hover_link(&mut self, hit: Option<Hit>, secondary: bool, cx: &mut Context<Self>) {
+        let follows = self.mode == EditorMode::Reading || secondary;
+        let hovered = hit
+            .filter(|hit| follows && !hit.missing)
+            .and_then(|hit| Some((hit.link?, hit.origin)))
+            .filter(|(link, _)| {
+                link.wiki
+                    || !link
+                        .target
+                        .split('/')
+                        .next()
+                        .is_some_and(|s| s.contains(':'))
+            });
+        let key = hovered
+            .as_ref()
+            .map(|(link, origin)| (link.range.clone(), origin.clone()));
+        if key == self.link_hover {
             return;
         }
-        self.hint = anchor.map(|at| {
-            let text = self.labels.missing_link.clone();
-            (at, cx.new(|_| Tooltip::new(text)))
+        self.end_link_hover(cx);
+        let Some((link, origin)) = hovered else {
+            return;
+        };
+        let (Some(start), Some(end)) = (
+            self.bounds_for_offset(link.range.start),
+            self.bounds_for_offset(link.range.end),
+        ) else {
+            return;
+        };
+        self.link_hover = key;
+        cx.emit(MarkdownEditorEvent::LinkHovered {
+            target: link.target,
+            wiki: link.wiki,
+            origin,
+            anchor: start.union(&end),
         });
-        cx.notify();
+    }
+
+    /// Emite `HoverEnded` se havia um link anunciado.
+    pub(super) fn end_link_hover(&mut self, cx: &mut Context<Self>) {
+        if self.link_hover.take().is_some() {
+            cx.emit(MarkdownEditorEvent::HoverEnded);
+        }
+    }
+
+    /// O ponteiro saiu do editor.
+    pub(super) fn pointer_left(&mut self, cx: &mut Context<Self>) {
+        self.pointer = None;
+        self.close_hint(cx);
+        self.end_link_hover(cx);
+    }
+
+    /// O Ctrl mudou: reavalia o link sob o ponteiro parado.
+    pub(super) fn modifiers_changed(&mut self, secondary: bool, cx: &mut Context<Self>) {
+        if let Some(position) = self.pointer {
+            self.mouse_hover(position, secondary, cx);
+        }
     }
 
     /// Se a dica do link sem destino está à mostra.

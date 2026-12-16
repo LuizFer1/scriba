@@ -45,6 +45,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, scroll::ScrollableElement as _};
 use gpui_kit::*;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
+use scriba_core::vault::VaultPath;
 
 use buffer::{Buffer, EditKind};
 use complete::Completion;
@@ -108,12 +109,24 @@ pub enum MarkdownEditorEvent {
     TaskToggled { offset: usize, done: bool },
     /// Um item da lista de `[[` com `key` foi aceito.
     CompletionAccepted { key: SharedString },
+    /// O ponteiro entrou num link com destino, na Leitura ou com Ctrl. `origin`
+    /// é a nota embutida onde o link está escrito; `anchor` são os limites dele.
+    LinkHovered {
+        target: String,
+        wiki: bool,
+        origin: Option<VaultPath>,
+        anchor: Bounds<Pixels>,
+    },
+    /// O ponteiro saiu do link, ou algo o tornou obsoleto (rolar, clicar, editar).
+    HoverEnded,
 }
 
 /// Texto de uma folha desenhada no último quadro.
 struct LeafText {
     display: DisplayText,
     links: Vec<Link>,
+    /// A nota embutida onde a folha está escrita; `None` na nota aberta.
+    origin: Option<VaultPath>,
     /// Intervalos, na origem, dos links desenhados sem destino.
     missing: Vec<Range<usize>>,
     revealed: bool,
@@ -180,6 +193,10 @@ pub struct MarkdownEditor {
     drag: Option<Drag>,
     /// Canto de baixo do link sem destino sob o ponteiro, onde fica a dica.
     hint: Option<(Point<Pixels>, Entity<Tooltip>)>,
+    /// O link com destino sob o ponteiro já anunciado por `LinkHovered`.
+    link_hover: Option<(Range<usize>, Option<VaultPath>)>,
+    /// Onde o ponteiro está sobre o editor, para reavaliar quando o Ctrl muda.
+    pointer: Option<Point<Pixels>>,
     find: Option<FindBar>,
     flash: Option<flash::Flash>,
     drag_scroll: Option<Task<()>>,
@@ -253,6 +270,8 @@ impl MarkdownEditor {
             marked: None,
             drag: None,
             hint: None,
+            link_hover: None,
+            pointer: None,
             find: None,
             flash: None,
             drag_scroll: None,
@@ -495,6 +514,7 @@ impl MarkdownEditor {
         self.unit_hashes = hashes;
         self.revision += 1;
         self.hint = None;
+        self.end_link_hover(cx);
         self.pending = None;
         self.goal_x = None;
         self.affinity = CaretAffinity::Downstream;

@@ -218,6 +218,7 @@ impl MarkdownEditor {
                 LeafText {
                     display,
                     links,
+                    origin: row.origin.cloned(),
                     missing,
                     revealed: row.revealed,
                     colors,
