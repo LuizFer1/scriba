@@ -32,7 +32,16 @@ impl IndexedProperties {
                 .filter(|value| !value.is_empty());
             match unquote(entry.token).to_lowercase().as_str() {
                 "tags" | "tag" => properties.tags.extend(values.flat_map(|v| tags_of(&v))),
-                "aliases" | "alias" => properties.aliases.extend(values),
+                "aliases" | "alias" => {
+                    // só o escalar solto é separado por vírgula
+                    let loose = matches!(document.value(&entry), Some(Value::Scalar(_)))
+                        && !entry.inline.starts_with(['"', '\'']);
+                    if loose {
+                        properties.aliases.extend(values.flat_map(|v| comma_parts(&v)));
+                    } else {
+                        properties.aliases.extend(values);
+                    }
+                }
                 // Um `[[wikilink]]` já é um link.
                 _ => properties
                     .values
@@ -41,6 +50,15 @@ impl IndexedProperties {
         }
         Some(properties)
     }
+}
+
+fn comma_parts(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn tags_of(value: &str) -> Vec<String> {
@@ -62,13 +80,37 @@ fn raw_values(document: &Document<'_>, entry: &Entry<'_>) -> Vec<String> {
             let mut text = entry.inline.to_owned();
             for line in &document.lines[entry.start + 1..entry.end] {
                 if !is_comment_or_blank(line) {
+                    // o `[` mantém as aspas depois de vírgula valendo como aspas
+                    let flow = format!("[{}", content(line));
                     text.push(' ');
-                    text.push_str(split_comment(content(line)).0);
+                    text.push_str(&split_comment(&flow).0[1..]);
                 }
             }
             let list = text.strip_prefix('[').unwrap_or(&text);
             split_list(list.strip_suffix(']').unwrap_or(list))
         }
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IndexedProperties;
+
+    fn aliases(text: &str) -> Vec<String> {
+        IndexedProperties::read(text).unwrap().aliases
+    }
+
+    #[test]
+    fn loose_alias_scalar_splits_on_commas_but_quoted_does_not() {
+        assert_eq!(aliases("---\naliases: A, B\n---\n"), ["A", "B"]);
+        assert_eq!(aliases("---\naliases: \"A, B\"\n---\n"), ["A, B"]);
+        assert_eq!(aliases("---\naliases:\n  - A, B\n---\n"), ["A, B"]);
+    }
+
+    #[test]
+    fn continuation_line_keeps_quoted_items_after_a_comma() {
+        let text = "---\ntags: [a,\n  b, \"c #d\"]\n---\n";
+        assert_eq!(IndexedProperties::read(text).unwrap().tags, ["a", "b", "c", "d"]);
     }
 }
