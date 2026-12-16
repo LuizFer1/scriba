@@ -38,6 +38,11 @@ pub(super) struct Hit {
 }
 
 impl MarkdownEditor {
+    /// O offset do texto sob um ponto da janela (para soltar algo ali).
+    pub fn offset_at(&self, position: Point<Pixels>) -> Option<usize> {
+        self.hit(position).map(|hit| hit.offset)
+    }
+
     /// A posição do texto sob um ponto da janela.
     pub(super) fn hit(&self, position: Point<Pixels>) -> Option<Hit> {
         let first = self.list.logical_scroll_top().item_ix;

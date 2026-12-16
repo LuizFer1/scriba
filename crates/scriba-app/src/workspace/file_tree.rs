@@ -64,8 +64,9 @@ pub(crate) struct FileTree {
 
 /// Uma nota ou pasta sendo arrastada para outra pasta.
 #[derive(Clone)]
-struct DraggedEntry {
-    path: VaultPath,
+pub(super) struct DraggedEntry {
+    pub path: VaultPath,
+    pub is_dir: bool,
     label: SharedString,
 }
 
@@ -255,6 +256,7 @@ impl FileTree {
         let clicked = row.clone();
         let dragged = DraggedEntry {
             path: row.path.clone(),
+            is_dir: row.is_dir,
             label: row.label.clone().into(),
         };
         let folder = row.is_dir.then(|| row.path.clone());

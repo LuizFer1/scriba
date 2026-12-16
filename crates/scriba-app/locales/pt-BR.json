@@ -306,6 +306,7 @@
   "cmd.fold_toggle": "Alternar dobra no cursor",
   "cmd.find": "Localizar na nota",
   "paste.image_prefix": "Colado",
+  "drop.only_images": "Só imagens podem ser soltas aqui",
   "cmd.paste_plain": "Colar como texto puro",
   "cmd.replace": "Substituir na nota",
   "cmd.format_heading4": "Título 4",

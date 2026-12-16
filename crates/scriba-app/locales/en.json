@@ -306,6 +306,7 @@
   "cmd.fold_toggle": "Toggle fold at cursor",
   "cmd.find": "Find in note",
   "paste.image_prefix": "Pasted image",
+  "drop.only_images": "Only images can be dropped here",
   "cmd.paste_plain": "Paste as plain text",
   "cmd.replace": "Replace in note",
   "cmd.format_heading4": "Heading 4",

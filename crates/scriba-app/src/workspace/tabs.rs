@@ -121,6 +121,11 @@ impl Workspace {
             .collect()
     }
 
+    /// O id da aba em foco.
+    pub fn active_tab_id(&self) -> Option<u64> {
+        self.panes.active().map(|tab| tab.id)
+    }
+
     pub fn active_path(&self) -> Option<VaultPath> {
         self.active_note().map(|note| note.path.clone())
     }
@@ -513,6 +518,7 @@ impl Workspace {
             NoteViewEvent::TitleSubmitted(name) => self.rename_from_title(id, name, window, cx),
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             NoteViewEvent::ImagePasted(image) => self.paste_image(id, image, window, cx),
+            NoteViewEvent::Dropped { at, item } => self.drop_on_note(id, *at, item, window, cx),
             _ => {}
         }
         if *event == NoteViewEvent::Changed {

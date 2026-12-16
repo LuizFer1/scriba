@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use gpui_kit::*;
 
+use super::file_tree::DraggedEntry;
 use super::inline_title::{InlineTitle, InlineTitleEvent};
 use crate::editor::{
     EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
@@ -97,6 +98,18 @@ pub enum NoteViewEvent {
     TitleSubmitted(String),
     /// Uma imagem foi colada.
     ImagePasted(Image),
+    /// Algo foi solto sobre o texto, em `at`.
+    Dropped {
+        at: usize,
+        item: Dropped,
+    },
+}
+
+/// O que se solta numa nota: um item da árvore ou arquivos de fora do vault.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dropped {
+    Entry { path: VaultPath, is_dir: bool },
+    External(Vec<std::path::PathBuf>),
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -437,14 +450,34 @@ impl NoteView {
         });
     }
 
+    /// Emite o item solto, na posição do texto sob o ponteiro.
+    fn dropped(&mut self, position: Point<Pixels>, item: Dropped, cx: &mut Context<Self>) {
+        if let Some(at) = self.editor.read(cx).offset_at(position) {
+            cx.emit(NoteViewEvent::Dropped { at, item });
+        }
+    }
+
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.editor.focus_handle(cx).focus(window, cx);
     }
 }
 
 impl Render for NoteView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.editor.clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .on_drop(cx.listener(|this, entry: &DraggedEntry, window, cx| {
+                let item = Dropped::Entry {
+                    path: entry.path.clone(),
+                    is_dir: entry.is_dir,
+                };
+                this.dropped(window.mouse_position(), item, cx)
+            }))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                let item = Dropped::External(files.paths().to_vec());
+                this.dropped(window.mouse_position(), item, cx)
+            }))
+            .child(self.editor.clone())
     }
 }
 

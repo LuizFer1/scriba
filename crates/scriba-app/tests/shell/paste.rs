@@ -20,8 +20,10 @@ fn ctrl_shift_v_pastes_the_url_raw_over_a_selection(cx: &mut TestAppContext) {
 }
 
 use gpui_kit::{ClipboardItem, Image, ImageFormat};
+use scriba_app::workspace::note_view::Dropped;
 use scriba_core::links::LinkStyle;
 use scriba_core::vault::AttachmentLocation;
+use std::path::Path;
 
 fn encoded(format: image::ImageFormat) -> Vec<u8> {
     let mut bytes = std::io::Cursor::new(Vec::new());
@@ -137,7 +139,10 @@ fn a_pasted_image_can_be_undone_and_the_file_stays(cx: &mut TestAppContext) {
     keys(cx, "ctrl-v");
     settle(cx);
     keys(cx, "ctrl-z");
-    assert_eq!(editor.read_with(cx, |editor, _| editor.text().to_owned()), "");
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.text().to_owned()),
+        ""
+    );
     assert_eq!(pngs(&dir, "").len(), 1);
 }
 
@@ -147,10 +152,83 @@ fn a_pasted_image_in_reading_mode_creates_no_file(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
-    editor.update(cx, |editor, cx| editor.set_mode(scriba_app::editor::EditorMode::Reading, cx));
+    editor.update(cx, |editor, cx| {
+        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+    });
     cx.write_to_clipboard(ClipboardItem::new_image(&png()));
     keys(cx, "ctrl-v");
     settle(cx);
     assert!(pngs(&dir, "").is_empty());
-    assert_eq!(editor.read_with(cx, |editor, _| editor.text().to_owned()), "x");
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.text().to_owned()),
+        "x"
+    );
+}
+
+/// Solta `item` na nota `a.md` em `at`. O drop do GPUI não é simulável aqui:
+/// o teste chama `drop_on_note`, o que o evento `Dropped` faria.
+fn drop_item(
+    cx: &mut TestAppContext,
+    files: &[(&str, &str)],
+    item: impl FnOnce(&Path) -> Dropped,
+    at: usize,
+) -> (TempDir, String) {
+    let dir = vault(files);
+    let outside = TempDir::new().unwrap();
+    let item = item(outside.path());
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let id = cx.update(|_, cx| shell.read(cx).active_tab_id().unwrap());
+    shell.update_in(cx, |shell, window, cx| {
+        shell.drop_on_note(id, at, &item, window, cx)
+    });
+    settle(cx);
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    (
+        dir,
+        editor.read_with(cx, |editor, _| editor.text().to_owned()),
+    )
+}
+
+fn entry(path: &str, is_dir: bool) -> impl FnOnce(&Path) -> Dropped + '_ {
+    move |_| Dropped::Entry {
+        path: scriba_core::vault::VaultPath::new(path).unwrap(),
+        is_dir,
+    }
+}
+
+fn external(name: &'static str) -> impl FnOnce(&Path) -> Dropped {
+    move |outside| {
+        let file = outside.join(name);
+        std::fs::write(&file, encoded(image::ImageFormat::Png)).unwrap();
+        Dropped::External(vec![file])
+    }
+}
+
+#[gpui_kit::test]
+fn dropping_a_note_from_the_tree_inserts_its_link(cx: &mut TestAppContext) {
+    let files = [("a.md", "texto"), ("Ideias.md", "")];
+    let (_dir, text) = drop_item(cx, &files, entry("Ideias.md", false), 0);
+    assert_eq!(text, "[[Ideias]]texto");
+}
+
+#[gpui_kit::test]
+fn dropping_a_folder_does_nothing(cx: &mut TestAppContext) {
+    let files = [("a.md", "texto"), ("Pasta/b.md", "")];
+    let (_dir, text) = drop_item(cx, &files, entry("Pasta", true), 0);
+    assert_eq!(text, "texto");
+}
+
+#[gpui_kit::test]
+fn dropping_an_external_png_copies_it_to_the_attachments(cx: &mut TestAppContext) {
+    let (dir, text) = drop_item(cx, &[("a.md", "")], external("img.png"), 0);
+    assert_eq!(text, "![[img.png]]");
+    assert!(dir.path().join("img.png").is_file());
+}
+
+#[gpui_kit::test]
+fn dropping_an_external_text_file_only_warns(cx: &mut TestAppContext) {
+    let (dir, text) = drop_item(cx, &[("a.md", "texto")], external("nota.txt"), 0);
+    assert_eq!(text, "texto");
+    assert!(!dir.path().join("nota.txt").exists());
 }
