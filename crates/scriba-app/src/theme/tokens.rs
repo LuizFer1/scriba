@@ -208,7 +208,11 @@ pub fn write_example(dir: &Path) -> std::io::Result<bool> {
 /// não sobrescreve.
 fn create_new(path: &Path) -> std::io::Result<bool> {
     use std::io::Write;
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
         Ok(mut file) => file.write_all(example_json().as_bytes()).map(|()| true),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),

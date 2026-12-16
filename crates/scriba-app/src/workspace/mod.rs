@@ -21,6 +21,7 @@ pub(crate) mod palette;
 mod pane_header;
 pub mod panels;
 pub mod panes;
+mod rail;
 mod refactor;
 mod render;
 mod saving;
