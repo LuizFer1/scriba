@@ -104,12 +104,14 @@ pub struct Block {
 }
 
 mod blocks;
+mod callouts;
 mod display;
 mod spans;
 mod table;
 mod units;
 
 pub use blocks::analyze;
+pub use callouts::{CalloutFold, CalloutHeader, CalloutKind, parse_header};
 pub use display::{DisplayRun, DisplayText, InlineField, inline_fields, is_past};
 pub use spans::{InlineSpan, SpanKind, inline_spans};
 pub use table::{ColumnAlign, TableModel, table};
@@ -117,6 +119,8 @@ pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, un
 
 #[cfg(test)]
 mod block_id_tests;
+#[cfg(test)]
+mod callout_tests;
 #[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
