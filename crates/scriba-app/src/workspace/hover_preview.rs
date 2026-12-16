@@ -42,6 +42,8 @@ pub(super) struct HoverPreview {
     target: Option<(VaultPath, Option<String>)>,
     /// A espera para fechar depois de sair do link; soltá-la a cancela.
     closing: Option<Task<()>>,
+    /// O ponteiro está sobre a prévia; sair do link então não a fecha.
+    card_hovered: bool,
 }
 
 impl Workspace {
@@ -104,6 +106,7 @@ impl Workspace {
     pub fn end_preview(&mut self, cx: &mut Context<Self>) {
         let preview = &mut self.preview;
         preview.target = None;
+        preview.card_hovered = false;
         let waiting = preview.pending.take().is_some() | preview.closing.take().is_some();
         if waiting | preview.anchor.take().is_some() {
             cx.notify();
@@ -116,6 +119,10 @@ impl Workspace {
         if self.preview.anchor.is_none() {
             return self.end_preview(cx);
         }
+        if self.preview.card_hovered {
+            return;
+        }
+        self.preview.pending = None;
         self.preview.closing = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(GRACE).await;
             this.update(cx, |this, cx| this.end_preview(cx)).ok();
@@ -150,19 +157,10 @@ impl Workspace {
         let Some(fragment) = fragment else {
             return Some((text.to_owned(), 0));
         };
-        match section(text, fragment) {
-            Some(range) => Some((text.to_owned(), range.start)),
-            None => Some(
-                match fragment
-                    .rsplit('#')
-                    .next()
-                    .and_then(|f| f.strip_prefix('^'))
-                {
-                    Some(id) => (missing_block(path, id), 0),
-                    None => (text.to_owned(), 0),
-                },
-            ),
-        }
+        Some(section(text, fragment).map_or_else(
+            || (fallback(text, path, fragment), 0),
+            |range| (text.to_owned(), range.start),
+        ))
     }
 
     /// Põe o texto no editor reaproveitado, com as opções de agora.
@@ -251,6 +249,7 @@ impl Workspace {
             .id("hover-preview")
             .occlude()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.preview.card_hovered = *hovered;
                 if *hovered {
                     this.preview.closing = None;
                 } else {
@@ -269,6 +268,15 @@ impl Workspace {
         Some(deferred(
             anchored().attach(anchor, Anchor::BottomLeft).child(card),
         ))
+    }
+}
+
+/// O texto quando o trecho não existe: o aviso para um `^id`, a nota inteira
+/// para o resto.
+fn fallback(text: &str, path: &VaultPath, fragment: &str) -> String {
+    match fragment.rsplit('#').next().and_then(|f| f.strip_prefix('^')) {
+        Some(id) => missing_block(path, id),
+        None => text.to_owned(),
     }
 }
 

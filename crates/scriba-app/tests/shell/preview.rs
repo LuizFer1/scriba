@@ -221,6 +221,22 @@ fn clicking_the_preview_opens_the_section_and_closes_it(cx: &mut TestAppContext)
     settle(cx);
     assert_eq!(active_note(&shell, cx).as_deref(), Some("B.md"));
     assert!(!visible(&shell, cx));
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let cursor = editor.read_with(cx, |editor, _| editor.cursor());
+    assert_eq!(cursor, B.find("## Decisões").unwrap());
+}
+
+#[gpui_kit::test]
+fn going_straight_to_the_card_keeps_it_open(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    let at = card_center(cx);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    elapse(cx, 600);
+    assert!(visible(&shell, cx));
 }
 
 #[gpui_kit::test]
