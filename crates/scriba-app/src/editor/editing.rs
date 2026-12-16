@@ -5,6 +5,14 @@ use scriba_core::markup::code_ranges;
 use super::*;
 
 impl MarkdownEditor {
+    /// Alt+Cima/Baixo: troca o item de lista sob o cursor, com os filhos, pelo
+    /// irmão de cima ou de baixo.
+    pub fn move_item(&mut self, up: bool, cx: &mut Context<Self>) {
+        self.edit(cx, |buffer| {
+            blocks::move_item(buffer, up);
+        });
+    }
+
     pub(super) fn toggle_task(&mut self, unit: usize, cx: &mut Context<Self>) {
         if self.mode == EditorMode::Reading {
             return;

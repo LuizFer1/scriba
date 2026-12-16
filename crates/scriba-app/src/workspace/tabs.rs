@@ -377,6 +377,15 @@ impl Workspace {
         run: fn(&mut MarkdownEditor, &mut Context<MarkdownEditor>),
         cx: &mut Context<Self>,
     ) {
+        self.edit_active(run, cx);
+    }
+
+    /// Roda `run` no editor da nota em foco.
+    pub fn edit_active(
+        &mut self,
+        run: impl FnOnce(&mut MarkdownEditor, &mut Context<MarkdownEditor>),
+        cx: &mut Context<Self>,
+    ) {
         if let Some(editor) = self.active_editor(cx) {
             editor.update(cx, run);
         }

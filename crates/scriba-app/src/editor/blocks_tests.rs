@@ -270,3 +270,53 @@ fn shift_tab_outdents_an_item_with_its_children() {
     let mut plain = buffer("\ttexto|");
     assert!(!outdent(&mut plain, None));
 }
+
+#[test]
+fn move_item_swaps_with_the_children() {
+    check(
+        |b| {
+            move_item(b, true);
+        },
+        &[
+            ("- a\n- b|\n  - c\n  - d\n", "- b|\n  - c\n  - d\n- a\n"),
+            ("- a\n- b\n  - c|\n- d", "- a\n- b\n  - c|\n- d"),
+        ],
+    );
+    check(
+        |b| {
+            move_item(b, false);
+        },
+        &[("- a|\n  - x\n  - y\n- b\n", "- b\n- a|\n  - x\n  - y\n")],
+    );
+}
+
+#[test]
+fn move_item_stops_at_the_edges_and_between_lists() {
+    for (text, up) in [
+        ("- a\n- b|", false),
+        ("- a|\n- b", true),
+        ("- a\n\n- b|", true),
+        ("- a|\n\n- b", false),
+        ("- a\n  - b|\n- c", false),
+        ("texto|", true),
+    ] {
+        let mut buffer = buffer(text);
+        assert!(!move_item(&mut buffer, up), "{text:?}");
+        assert_eq!(shown(&buffer), text);
+    }
+}
+
+#[test]
+fn move_item_renumbers_and_handles_any_indent() {
+    check(
+        |b| {
+            move_item(b, true);
+        },
+        &[
+            ("1. a\n2. b|\n3. c", "1. b|\n2. a\n3. c"),
+            ("- a\n  - x\n  - y|\n  - z", "- a\n  - y|\n  - x\n  - z"),
+            ("- a\n\t- x\n\t- y|", "- a\n\t- y|\n\t- x"),
+            ("- a\n    - x\n    - y|", "- a\n    - y|\n    - x"),
+        ],
+    );
+}

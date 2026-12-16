@@ -21,4 +21,28 @@ impl MarkdownEditor {
         let _ = action;
         self.edit(cx, |buffer| buffer.replace(range, "", EditKind::Other));
     }
+
+    /// Copia o conteúdo do bloco de código sob o cursor, sem as cercas.
+    pub fn copy_code_block(&mut self, cx: &mut Context<Self>) {
+        let unit = preview::unit_at(&self.units, self.cursor());
+        let Some(unit) = self
+            .units
+            .get(unit)
+            .filter(|u| matches!(u.kind, UnitKind::Code { .. }))
+        else {
+            return;
+        };
+        let text = &self.buffer.text()[unit.range.clone()];
+        let is_fence = |line: &str| {
+            line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~")
+        };
+        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+        if lines.first().is_some_and(|line| is_fence(line)) {
+            lines.remove(0);
+            if lines.last().is_some_and(|line| is_fence(line)) {
+                lines.pop();
+            }
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(lines.concat()));
+    }
 }

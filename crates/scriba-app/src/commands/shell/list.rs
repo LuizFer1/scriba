@@ -346,6 +346,24 @@ pub(super) fn all() -> Vec<Command<Handler>> {
                 }
             },
         ),
+        command(
+            "editor.move_item_up",
+            "cmd.move_item_up",
+            &["alt-up"],
+            |w, _, cx| w.edit_active(|e, cx| e.move_item(true, cx), cx),
+        ),
+        command(
+            "editor.move_item_down",
+            "cmd.move_item_down",
+            &["alt-down"],
+            |w, _, cx| w.edit_active(|e, cx| e.move_item(false, cx), cx),
+        ),
+        command(
+            "editor.copy_code_block",
+            "cmd.copy_code_block",
+            &[],
+            |w, _, cx| w.edit_active(MarkdownEditor::copy_code_block, cx),
+        ),
         command("editor.find", "cmd.find", &["ctrl-f"], |w, window, cx| {
             w.open_find(false, window, cx)
         }),

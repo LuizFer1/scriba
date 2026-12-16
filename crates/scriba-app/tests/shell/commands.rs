@@ -278,3 +278,50 @@ fn properties_add_writes_the_block_to_disk_after_the_autosave_delay(cx: &mut Tes
     wait(cx, 2);
     assert_eq!(content(&dir, "a.md"), "corpo\n");
 }
+
+#[gpui_kit::test]
+fn alt_up_moves_the_list_item_with_its_children_and_ctrl_z_undoes(cx: &mut TestAppContext) {
+    const NOTE: &str = "- a\n- b\n  - c\n";
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let text = |cx: &mut VisualTestContext| editor.read_with(cx, |e, _| e.text().to_owned());
+    let at = NOTE.find('b').unwrap();
+    editor.update(cx, |e, cx| e.select(at..at, cx));
+
+    keys(cx, "alt-up");
+    assert_eq!(text(cx), "- b\n  - c\n- a\n");
+    keys(cx, "ctrl-z");
+    assert_eq!(text(cx), NOTE);
+}
+
+#[gpui_kit::test]
+fn copy_code_block_puts_the_code_without_fences_on_the_clipboard(cx: &mut TestAppContext) {
+    const NOTE: &str = "texto\n\n```rust\nfn a() {}\nlet b;\n```\n";
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let at = NOTE.find("let").unwrap();
+    editor.update(cx, |e, cx| e.select(at..at, cx));
+
+    run_from_palette(cx, "cmd.copy_code_block");
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(clipboard.as_deref(), Some("fn a() {}\nlet b;\n"));
+}
+
+#[gpui_kit::test]
+fn alt_up_in_a_palette_field_leaves_the_note_alone(cx: &mut TestAppContext) {
+    const NOTE: &str = "- a\n- b\n";
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let at = NOTE.find('b').unwrap();
+    editor.update(cx, |e, cx| e.select(at..at, cx));
+
+    keys(cx, "ctrl-p");
+    keys(cx, "alt-up");
+    assert_eq!(editor.read_with(cx, |e, _| e.text().to_owned()), NOTE);
+}

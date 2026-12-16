@@ -278,6 +278,102 @@ pub fn outdent(buffer: &mut Buffer, spaces: Option<usize>) -> bool {
     true
 }
 
+/// O item que começa na linha `first`, com os filhos: da linha ao fim da última.
+fn block(buffer: &Buffer, first: Range<usize>) -> Range<usize> {
+    let parent = level(buffer, first.clone());
+    let mut last = first.clone();
+    while let Some(next) = next_line(buffer, &last) {
+        let child = level(buffer, next.clone());
+        if child.blank || child.quote != parent.quote || child.indent <= parent.indent {
+            break;
+        }
+        last = next;
+    }
+    first.start..last.end
+}
+
+/// O irmão do item, colado nele na lista: sem linha em branco no meio.
+fn sibling(buffer: &Buffer, item: &Range<usize>, first: &Level, up: bool) -> Option<Range<usize>> {
+    let ours = |level: &Level| level.quote == first.quote && !level.blank;
+    if !up {
+        let next = next_line(buffer, &buffer.line_at(item.end))?;
+        let found = level(buffer, next.clone());
+        let same = ours(&found) && found.listed && found.indent == first.indent;
+        return same.then(|| block(buffer, next));
+    }
+    let mut start = item.start;
+    while let Some(previous) = start.checked_sub(1) {
+        let previous = buffer.line_at(buffer.clip(previous));
+        start = previous.start;
+        let found = level(buffer, previous.clone());
+        if !ours(&found) {
+            return None;
+        }
+        if found.indent == first.indent {
+            return found.listed.then(|| block(buffer, previous));
+        }
+        if found.indent < first.indent {
+            return None;
+        }
+    }
+    None
+}
+
+/// `text`, um item numerado, com o número trocado por `n`.
+fn with_number(text: &str, n: u64) -> String {
+    let prefix = line_prefix(text);
+    let start = prefix.quote_len + prefix.indent;
+    let digits = text[start..].bytes().take_while(u8::is_ascii_digit).count();
+    format!("{}{n}{}", &text[..start], &text[start + digits..])
+}
+
+/// Alt+Cima e Alt+Baixo: troca o item sob o cursor, com os filhos, pelo irmão
+/// de cima ou de baixo, e o cursor vai junto. Devolve `false` sem irmão.
+pub fn move_item(buffer: &mut Buffer, up: bool) -> bool {
+    let Some(starts) = item_lines(buffer) else {
+        return false;
+    };
+    let (Some(&first), Some(&last)) = (starts.first(), starts.last()) else {
+        return false;
+    };
+    let first = buffer.line_at(first);
+    let item = first.start..buffer.line_at(last).end;
+    let first_level = level(buffer, first);
+    let Some(other) = sibling(buffer, &item, &first_level, up) else {
+        return false;
+    };
+    let (a, b) = if up { (&other, &item) } else { (&item, &other) };
+    let text = buffer.text();
+    let (mut moved_up, mut moved_down) = (text[b.clone()].to_owned(), text[a.clone()].to_owned());
+    // Numeradas em sequência continuam em sequência.
+    let numbered = |range: &Range<usize>| number(&line_prefix(&text[range.clone()]));
+    if let (Some(n), Some(m)) = (numbered(a), numbered(b))
+        && m == n.saturating_add(1)
+    {
+        moved_up = with_number(&moved_up, n);
+        moved_down = with_number(&moved_down, m);
+    }
+    let separator = text[a.end..b.start].to_owned();
+    let new_start = if up {
+        a.start
+    } else {
+        a.start + moved_up.len() + separator.len()
+    };
+    let shift = new_start as isize - item.start as isize;
+    let selection = buffer.selection();
+    buffer.begin_group();
+    buffer.replace(
+        a.start..b.end,
+        &format!("{moved_up}{separator}{moved_down}"),
+        EditKind::Other,
+    );
+    let moved = |at: usize| buffer.clip(at.saturating_add_signed(shift));
+    let (anchor, head) = (moved(selection.anchor), moved(selection.head));
+    buffer.set_selection(anchor, head);
+    buffer.end_group();
+    true
+}
+
 #[cfg(test)]
 #[path = "blocks_tests.rs"]
 mod tests;
