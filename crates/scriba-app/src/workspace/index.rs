@@ -56,6 +56,8 @@ pub struct IndexData {
     embeds: RefCell<BTreeMap<VaultPath, SharedString>>,
     /// Muda quando um link ou embed pode passar a levar a outra coisa.
     epoch: u64,
+    /// Muda a cada alteração do que está indexado; chave de cache de consultas.
+    revision: u64,
 }
 
 impl IndexData {
@@ -155,6 +157,7 @@ impl IndexData {
         if notes.iter().zip(targets_before).any(retargeted) {
             self.epoch += 1;
         }
+        self.revision += u64::from(changed);
         changed
     }
 
@@ -365,6 +368,11 @@ impl VaultIndex {
         self.data.borrow().epoch
     }
 
+    /// Muda a cada alteração do conteúdo indexado.
+    pub fn revision(&self) -> u64 {
+        self.data.borrow().revision
+    }
+
     /// Para quem vai reescrever arquivos e não pode esperar: se o vault ainda
     /// está sendo lido, lê tudo agora.
     pub fn ensure_current(&mut self, cx: &mut Context<Self>) {
@@ -375,6 +383,7 @@ impl VaultIndex {
         // Sem cache: a leitura em andamento ainda o está usando.
         let (mut data, _) = first_read(root, None);
         data.epoch += self.data.borrow().epoch;
+        data.revision += self.data.borrow().revision;
         *self.data.borrow_mut() = data;
         // A varredura em andamento ficou velha.
         self.generation += 1;
@@ -425,6 +434,7 @@ impl VaultIndex {
         }
         let mut data = self.data.borrow_mut();
         data.epoch += 1;
+        data.revision += 1;
         let mut moves = Vec::new();
         for from in data.files_under(old) {
             let rest = &from.as_str()[old.as_str().len()..];
@@ -528,6 +538,7 @@ impl VaultIndex {
                     }
                 }
                 built.epoch += newer.epoch + 1;
+                built.revision += newer.revision + 1;
                 drop(newer);
                 // No lugar: os resolvedores já seguram esta referência.
                 *self.data.borrow_mut() = built;

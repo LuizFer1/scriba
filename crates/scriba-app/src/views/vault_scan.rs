@@ -45,6 +45,8 @@ pub struct VaultScan {
     pending: Option<Vec<VaultPath>>,
     ready: bool,
     generation: u64,
+    /// Muda quando alguma nota muda; chave de cache de consultas.
+    revision: u64,
     job: Option<Job<()>>,
 }
 
@@ -52,13 +54,20 @@ impl VaultScan {
     /// Troca de vault: esquece tudo.
     pub fn reset(&mut self, fs: Option<VaultFs>, cx: &mut Context<Self>) {
         let generation = self.generation + 1;
+        let revision = self.revision + 1;
         *self = Self {
             fs,
             generation,
+            revision,
             excluded: std::mem::take(&mut self.excluded),
             ..Self::default()
         };
         cx.notify();
+    }
+
+    /// Muda quando alguma nota muda.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Passou a primeira leitura. Sem vault, nunca.
@@ -150,6 +159,7 @@ impl VaultScan {
                 this.notes.retain(|path, _| present.contains(path));
                 let dirty = !this.ready || before != this.notes.len() || !changed.is_empty();
                 this.notes.extend(changed);
+                this.revision += u64::from(dirty);
                 this.ready = true;
                 if dirty {
                     cx.notify();
@@ -171,6 +181,7 @@ impl VaultScan {
         let meta = fs.absolute(path).ok().and_then(|file| meta_of(&file));
         let meta = meta.unwrap_or((None, 0));
         self.notes.insert(path.clone(), parse(path, text, meta));
+        self.revision += 1;
         cx.notify();
     }
 }

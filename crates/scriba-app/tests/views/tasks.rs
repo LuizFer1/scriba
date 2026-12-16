@@ -405,3 +405,17 @@ fn hovering_a_task_previews_its_note_and_leaving_closes(cx: &mut TestAppContext)
     settle(h.cx);
     assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
 }
+
+#[gpui_kit::test]
+fn putting_a_note_with_a_new_task_bumps_the_scan_revision(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("casa.md", "- [ ] Fica\n")]);
+    let scan = h.services().scan.clone();
+    let before = h.cx.read(|cx| scan.read(cx).revision());
+    h.cx.update(|_, cx| {
+        scan.update(cx, |scan, cx| {
+            let path = scriba_core::vault::VaultPath::new("casa.md").unwrap();
+            scan.put(&path, "- [ ] Fica\n- [ ] Nova\n", cx);
+        });
+    });
+    assert!(h.cx.read(|cx| scan.read(cx).revision()) > before);
+}

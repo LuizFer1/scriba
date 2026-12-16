@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scriba_core::vault::VaultPath;
 
-use super::{IndexData, Scope, first_read, scan};
+use super::{FileMeta, IndexData, Scope, first_read, scan};
 
 fn path(path: &str) -> VaultPath {
     VaultPath::new(path).unwrap()
@@ -253,4 +253,19 @@ fn changing_aliases_bumps_the_epoch() {
     std::fs::write(root.join("a.md"), "---\naliases: [dois]\n---\ncorpo maior").unwrap();
     rescan(&mut data);
     assert_eq!(data.epoch, before + 1);
+}
+
+#[test]
+fn saving_a_different_body_bumps_the_revision_and_not_the_epoch() {
+    let mut data = IndexData::default();
+    let a = path("a.md");
+    let meta = FileMeta {
+        modified: None,
+        len: 0,
+    };
+    data.put(&a, Some("corpo"), meta);
+    let (epoch, revision) = (data.epoch, data.revision);
+    data.put(&a, Some("corpo maior"), meta);
+    assert_eq!(data.epoch, epoch);
+    assert_eq!(data.revision, revision + 1);
 }
