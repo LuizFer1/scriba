@@ -172,7 +172,7 @@ fn drop_item(
     files: &[(&str, &str)],
     item: impl FnOnce(&Path) -> Dropped,
     at: usize,
-) -> (TempDir, String) {
+) -> (TempDir, String, usize) {
     let dir = vault(files);
     let outside = TempDir::new().unwrap();
     let item = item(outside.path());
@@ -184,9 +184,11 @@ fn drop_item(
     });
     settle(cx);
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let warnings = cx.update(|window, cx| window.notifications(cx).len());
     (
         dir,
         editor.read_with(cx, |editor, _| editor.text().to_owned()),
+        warnings,
     )
 }
 
@@ -208,27 +210,51 @@ fn external(name: &'static str) -> impl FnOnce(&Path) -> Dropped {
 #[gpui_kit::test]
 fn dropping_a_note_from_the_tree_inserts_its_link(cx: &mut TestAppContext) {
     let files = [("a.md", "texto"), ("Ideias.md", "")];
-    let (_dir, text) = drop_item(cx, &files, entry("Ideias.md", false), 0);
+    let (_dir, text, _) = drop_item(cx, &files, entry("Ideias.md", false), 0);
     assert_eq!(text, "[[Ideias]]texto");
 }
 
 #[gpui_kit::test]
 fn dropping_a_folder_does_nothing(cx: &mut TestAppContext) {
     let files = [("a.md", "texto"), ("Pasta/b.md", "")];
-    let (_dir, text) = drop_item(cx, &files, entry("Pasta", true), 0);
+    let (_dir, text, _) = drop_item(cx, &files, entry("Pasta", true), 0);
     assert_eq!(text, "texto");
 }
 
 #[gpui_kit::test]
 fn dropping_an_external_png_copies_it_to_the_attachments(cx: &mut TestAppContext) {
-    let (dir, text) = drop_item(cx, &[("a.md", "")], external("img.png"), 0);
+    let (dir, text, _) = drop_item(cx, &[("a.md", "")], external("img.png"), 0);
     assert_eq!(text, "![[img.png]]");
     assert!(dir.path().join("img.png").is_file());
 }
 
 #[gpui_kit::test]
 fn dropping_an_external_text_file_only_warns(cx: &mut TestAppContext) {
-    let (dir, text) = drop_item(cx, &[("a.md", "texto")], external("nota.txt"), 0);
+    let (dir, text, warnings) = drop_item(cx, &[("a.md", "texto")], external("nota.txt"), 0);
+    assert_eq!(warnings, 1);
     assert_eq!(text, "texto");
     assert!(!dir.path().join("nota.txt").exists());
+}
+
+#[gpui_kit::test]
+fn dropping_an_image_in_reading_mode_creates_no_file(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x")]);
+    let outside = TempDir::new().unwrap();
+    let item = external("img.png")(outside.path());
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let id = cx.update(|_, cx| shell.read(cx).active_tab_id().unwrap());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| {
+        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+    });
+    shell.update_in(cx, |shell, window, cx| {
+        shell.drop_on_note(id, 0, &item, window, cx)
+    });
+    settle(cx);
+    assert!(pngs(&dir, "").is_empty());
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.text().to_owned()),
+        "x"
+    );
 }

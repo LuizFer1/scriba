@@ -14,6 +14,7 @@ use super::daily::{format_date, now};
 use super::fs::FsError;
 use super::linking::link_to;
 use super::note_view::{Dropped, NoteView};
+use crate::editor::EditorMode;
 use crate::i18n::t;
 
 /// Os bytes a gravar e a extensão. PNG e os demais formatos entram como
@@ -77,6 +78,8 @@ impl Workspace {
     }
 
     /// Solta um item na nota `id`, na posição `at`: link, embed ou imagem copiada.
+    /// Só o primeiro arquivo externo conta. No modo Leitura não faz nada, nem
+    /// grava o anexo.
     pub fn drop_on_note(
         &mut self,
         id: u64,
@@ -85,6 +88,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let reading = self
+            .note_mut(id)
+            .is_some_and(|open| open.view.read(cx).editor().read(cx).mode() == EditorMode::Reading);
+        if reading {
+            return;
+        }
         let result = match item {
             Dropped::Entry { path, is_dir } => self.link_dropped(id, path, *is_dir, cx),
             Dropped::External(paths) => match paths.first().filter(|file| is_image_file(file)) {
