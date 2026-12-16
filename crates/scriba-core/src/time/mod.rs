@@ -12,7 +12,6 @@ use jiff::{Timestamp, Zoned, civil};
 pub mod alarms;
 pub mod calendar;
 pub mod events;
-pub mod frontmatter;
 pub mod pomodoro;
 pub mod reports;
 mod state;

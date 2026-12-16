@@ -31,7 +31,7 @@ use jiff::tz::TimeZone;
 use jiff::{Span, ToSpan, Zoned};
 
 use super::TimeError;
-use super::frontmatter::{self, Value};
+use crate::frontmatter::{self, Value};
 
 const MAX_INTERVAL: u32 = 10_000;
 const MAX_OCCURRENCES: usize = 10_000;
