@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use super::indent;
 use scriba_core::preview::{ListMarker, line_prefix};
 use unicode_segmentation::GraphemeCursor;
 
@@ -329,37 +330,36 @@ impl Buffer {
 
     /// Tab: uma tabulação no cursor, ou em cada linha de uma seleção que passa
     /// de uma linha.
-    pub fn indent(&mut self) {
+    pub fn indent(&mut self, spaces: Option<usize>) {
+        let unit = indent::unit(spaces);
         let selection = self.selection;
         if !self.text[selection.range()].contains('\n') {
-            self.insert("\t", EditKind::Typing);
+            self.insert(&unit, EditKind::Typing);
             return;
         }
         let starts = self.selected_lines();
-        let moved = |position: usize| position + starts.iter().filter(|&&s| s <= position).count();
+        let moved = |position: usize| {
+            position + unit.len() * starts.iter().filter(|&&s| s <= position).count()
+        };
         let after = Selection {
             anchor: moved(selection.anchor),
             head: moved(selection.head),
         };
         self.begin_group();
         for &start in starts.iter().rev() {
-            self.apply(start..start, "\t", EditKind::Other, after);
+            self.apply(start..start, &unit, EditKind::Other, after);
         }
         self.end_group();
     }
 
     /// Shift+Tab: tira um nível de recuo das linhas selecionadas.
-    pub fn outdent(&mut self) -> bool {
+    pub fn outdent(&mut self, spaces: Option<usize>) -> bool {
         let removals: Vec<Range<usize>> = self
             .selected_lines()
             .into_iter()
             .filter_map(|start| {
                 let line = &self.text[start..];
-                let length = if line.starts_with('\t') {
-                    1
-                } else {
-                    line.bytes().take(4).take_while(|&b| b == b' ').count()
-                };
+                let length = indent::removable(line, spaces);
                 (length > 0).then(|| start..start + length)
             })
             .collect();

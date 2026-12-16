@@ -222,20 +222,42 @@ fn pasted_newlines_follow_the_document() {
 fn indent_and_outdent_cover_every_selected_line() {
     let mut buffer = buffer("- a\n- b\nc", 0);
     buffer.set_selection(1, 6);
-    buffer.indent();
+    buffer.indent(None);
     assert_eq!(buffer.text(), "\t- a\n\t- b\nc");
     assert_eq!(buffer.selection().range(), 2..8);
-    assert!(buffer.outdent());
+    assert!(buffer.outdent(None));
     assert_eq!(buffer.text(), "- a\n- b\nc");
     assert_eq!(buffer.selection().range(), 1..6);
-    assert!(!buffer.outdent());
+    assert!(!buffer.outdent(None));
 }
 
 #[test]
 fn tab_inside_a_line_inserts_a_tab() {
     let mut buffer = buffer("ab", 1);
-    buffer.indent();
+    buffer.indent(None);
     assert_eq!(buffer.text(), "a\tb");
+}
+
+#[test]
+fn spaces_replace_the_tab_at_the_cursor_and_on_every_line() {
+    let mut single = buffer("ab", 1);
+    single.indent(Some(2));
+    assert_eq!(single.text(), "a  b");
+    let mut many = buffer("- a\n- b\nc", 0);
+    many.set_selection(1, 6);
+    many.indent(Some(2));
+    assert_eq!(many.text(), "  - a\n  - b\nc");
+    assert_eq!(many.selection().range(), 3..10);
+    assert!(many.outdent(Some(2)));
+    assert_eq!(many.text(), "- a\n- b\nc");
+}
+
+#[test]
+fn outdent_takes_one_unit_of_spaces_or_a_tab() {
+    let mut spaced = buffer("    a\n\tb", 0);
+    spaced.set_selection(0, 8);
+    assert!(spaced.outdent(Some(2)));
+    assert_eq!(spaced.text(), "  a\nb");
 }
 
 #[test]

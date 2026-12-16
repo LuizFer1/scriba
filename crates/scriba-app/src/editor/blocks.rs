@@ -6,6 +6,7 @@ use std::ops::Range;
 use scriba_core::preview::{LinePrefix, ListMarker, line_prefix};
 
 use super::buffer::{Buffer, EditKind};
+use super::indent;
 
 /// A linha que contém `at` e os marcadores dela.
 fn line(buffer: &Buffer, at: usize) -> (Range<usize>, LinePrefix) {
@@ -233,7 +234,7 @@ fn item_lines(buffer: &Buffer) -> Option<Vec<usize>> {
 }
 
 /// Tab num item de lista. Devolve `false` fora de uma lista.
-pub fn indent(buffer: &mut Buffer) -> bool {
+pub fn indent(buffer: &mut Buffer, spaces: Option<usize>) -> bool {
     let Some(starts) = item_lines(buffer) else {
         return false;
     };
@@ -244,11 +245,12 @@ pub fn indent(buffer: &mut Buffer) -> bool {
             return true;
         }
     }
+    let unit = indent::unit(spaces);
     let edits: Vec<_> = starts
         .iter()
         .map(|&start| {
             let at = start + line(buffer, start).1.quote_len;
-            (at..at, "\t".to_owned())
+            (at..at, unit.clone())
         })
         .collect();
     buffer.apply_edits(&edits);
@@ -256,7 +258,7 @@ pub fn indent(buffer: &mut Buffer) -> bool {
 }
 
 /// Shift+Tab num item de lista. Devolve `false` fora de uma lista.
-pub fn outdent(buffer: &mut Buffer) -> bool {
+pub fn outdent(buffer: &mut Buffer, spaces: Option<usize>) -> bool {
     let Some(starts) = item_lines(buffer) else {
         return false;
     };
@@ -266,11 +268,7 @@ pub fn outdent(buffer: &mut Buffer) -> bool {
             let (range, prefix) = line(buffer, start);
             let at = start + prefix.quote_len;
             let rest = &buffer.text()[at..range.end];
-            let length = if rest.starts_with('\t') {
-                1
-            } else {
-                rest.bytes().take(4).take_while(|&b| b == b' ').count()
-            };
+            let length = indent::removable(rest, spaces);
             (length > 0).then(|| (at..at + length, String::new()))
         })
         .collect();
@@ -508,7 +506,7 @@ texto
     #[test]
     fn tab_nests_an_item_with_its_children() {
         let tab = |buffer: &mut Buffer| {
-            assert!(indent(buffer));
+            assert!(indent(buffer, None));
         };
         check(
             tab,
@@ -525,13 +523,22 @@ texto
             ],
         );
         let mut plain = buffer("texto|");
-        assert!(!indent(&mut plain));
+        assert!(!indent(&mut plain, None));
+    }
+
+    #[test]
+    fn items_with_children_nest_by_the_indent_unit() {
+        let mut item = buffer("- a\n- |b\n  - c");
+        assert!(indent(&mut item, Some(2)));
+        assert_eq!(item.text(), "- a\n  - b\n    - c");
+        assert!(outdent(&mut item, Some(2)));
+        assert_eq!(item.text(), "- a\n- b\n  - c");
     }
 
     #[test]
     fn shift_tab_outdents_an_item_with_its_children() {
         let back = |buffer: &mut Buffer| {
-            assert!(outdent(buffer));
+            assert!(outdent(buffer, None));
         };
         check(
             back,
@@ -543,6 +550,6 @@ texto
             ],
         );
         let mut plain = buffer("\ttexto|");
-        assert!(!outdent(&mut plain));
+        assert!(!outdent(&mut plain, None));
     }
 }

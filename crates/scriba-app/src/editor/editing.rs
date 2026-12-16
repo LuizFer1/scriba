@@ -64,18 +64,20 @@ impl MarkdownEditor {
 
     pub(super) fn indent(&mut self, cx: &mut Context<Self>) {
         let literal = self.literal();
+        let spaces = self.options.indent_spaces;
         self.edit(cx, |buffer| {
-            if literal || !blocks::indent(buffer) {
-                buffer.indent();
+            if literal || !blocks::indent(buffer, spaces) {
+                buffer.indent(spaces);
             }
         });
     }
 
     pub(super) fn outdent(&mut self, cx: &mut Context<Self>) {
         let literal = self.literal();
+        let spaces = self.options.indent_spaces;
         self.edit(cx, |buffer| {
-            if literal || !blocks::outdent(buffer) {
-                buffer.outdent();
+            if literal || !blocks::outdent(buffer, spaces) {
+                buffer.outdent(spaces);
             }
         });
     }
