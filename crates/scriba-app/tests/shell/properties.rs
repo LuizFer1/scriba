@@ -158,12 +158,15 @@ fn set_properties(cx: &mut VisualTestContext, view: PropertiesView) {
 #[gpui_kit::test]
 fn hidden_properties_vanish_without_reopening_the_note(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", NOTE)]);
-    let (_, cx) = open_properties(cx, &dir);
+    let (shell, cx) = open_properties(cx, &dir);
     assert!(cx.debug_bounds("property-1-horas").is_some());
     set_properties(cx, PropertiesView::Hidden);
     assert!(cx.debug_bounds("property-1-horas").is_none());
     set_properties(cx, PropertiesView::Source);
     assert!(cx.debug_bounds("property-1-horas").is_none());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let yaml = editor.read_with(cx, |e, _| e.bounds_for_offset(NOTE.find("horas").unwrap()));
+    assert!(yaml.is_some());
     set_properties(cx, PropertiesView::Visible);
     assert!(cx.debug_bounds("property-1-horas").is_some());
 }
@@ -180,4 +183,28 @@ fn a_new_tab_opens_in_the_default_mode(cx: &mut TestAppContext) {
         editor.read_with(cx, |editor, _| editor.mode()),
         EditorMode::Reading
     );
+}
+
+#[gpui_kit::test]
+fn arrow_up_in_source_properties_enters_the_frontmatter(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open_properties(cx, &dir);
+    set_properties(cx, PropertiesView::Hidden);
+    set_properties(cx, PropertiesView::Source);
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    cx.simulate_keystrokes("up");
+    settle(cx);
+    let body = NOTE.find("corpo").unwrap();
+    assert!(editor.read_with(cx, |editor, _| editor.cursor()) < body);
+}
+
+#[gpui_kit::test]
+fn hidden_properties_also_vanish_in_reading_mode(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open_properties(cx, &dir);
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
+    set_properties(cx, PropertiesView::Hidden);
+    assert!(cx.debug_bounds("property-1-horas").is_none());
+    assert!(cx.debug_bounds("property-menu-box-0").is_none());
 }

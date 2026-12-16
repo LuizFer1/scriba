@@ -330,7 +330,7 @@ fn wrongly_typed_editor_options_fall_back_without_losing_the_rest() {
 
 #[test]
 fn the_indent_size_is_clamped() {
-    for (written, expected) in [(0, 1), (3, 3), (99, 8)] {
+    for (written, expected) in [(0, 1), (-1, 1), (3, 3), (99, 8)] {
         let mut settings: Settings =
             serde_json::from_str(&format!(r#"{{"editor":{{"indent_size":{written}}}}}"#)).unwrap();
         settings.sanitize();

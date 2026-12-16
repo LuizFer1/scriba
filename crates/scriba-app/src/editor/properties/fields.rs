@@ -14,7 +14,7 @@ use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 use scriba_core::preview::UnitKind;
 
 use super::properties;
-use crate::editor::{EditorMode, MarkdownEditor};
+use crate::editor::{EditorMode, MarkdownEditor, PropertiesDisplay};
 
 /// Um campo: o tipo para o qual foi criado e o texto do arquivo que ele
 /// mostrou por último. `state` é o texto, o número, a etiqueta em
@@ -313,6 +313,7 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> bool {
         let drawn = self.mode == EditorMode::LivePreview
+            && self.options.properties == PropertiesDisplay::Visible
             && self
                 .units
                 .first()

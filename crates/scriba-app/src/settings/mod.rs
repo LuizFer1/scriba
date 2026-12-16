@@ -270,8 +270,11 @@ fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::E
 
 fn lenient_indent_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let value = Value::deserialize(deserializer)?;
-    Ok(value.as_u64().map_or(DEFAULT_INDENT_SIZE, |size| {
-        size.min(u64::from(u32::MAX)) as u32
+    let size = value
+        .as_i64()
+        .or_else(|| value.as_f64().map(|number| number.round() as i64));
+    Ok(size.map_or(DEFAULT_INDENT_SIZE, |size| {
+        size.clamp(0, i64::from(u32::MAX)) as u32
     }))
 }
 

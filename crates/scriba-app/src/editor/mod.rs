@@ -74,7 +74,6 @@ pub enum EditorMode {
     Reading,
 }
 
-/// Aparência controlada pelas configurações do app (D21). Cores vêm do tema.
 /// Como o bloco de Properties aparece (Decisão 8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PropertiesDisplay {
@@ -108,6 +107,7 @@ impl Default for EditorOptions {
     }
 }
 
+/// Aparência controlada pelas configurações do app (D21). Cores vêm do tema.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorAppearance {
     /// `None` usa a fonte do tema.
