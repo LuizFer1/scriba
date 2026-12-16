@@ -54,7 +54,28 @@ impl Workspace {
         session
     }
 
-    pub(super) fn restore_tabs(
+    /// Aplica `session` ao vault aberto: limpa os painéis e restaura pastas, abas e barras.
+    pub(super) fn apply_session(
+        &mut self,
+        session: &VaultSession,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.panes.clear();
+        let expanded = session
+            .expanded
+            .iter()
+            .filter_map(|path| VaultPath::new(path).ok())
+            .collect();
+        self.vault.update(cx, |vault, cx| {
+            vault.expanded = expanded;
+            cx.notify();
+        });
+        self.restore_sidebars(session, cx);
+        self.restore_tabs(session, window, cx);
+    }
+
+    fn restore_tabs(
         &mut self,
         session: &VaultSession,
         window: &mut Window,

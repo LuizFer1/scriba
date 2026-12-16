@@ -327,30 +327,23 @@ impl Workspace {
         self.store
             .update(cx, |store, cx| store.open(fs.root(), !adhoc, cx));
         self.tree_sort = sort;
-        self.panes.clear();
         let root = fs.root().to_owned();
         self.watch = watcher::Handle::start(&root, window, cx);
         self.index
             .update(cx, |index, cx| index.open(root.clone(), cx));
 
         let session = self.session_for(&root, adhoc, cx);
-        let expanded = session
-            .expanded
-            .iter()
-            .filter_map(|path| VaultPath::new(path).ok())
-            .collect();
         self.vault.update(cx, |vault, cx| {
             *vault = VaultModel {
                 fs: Some(fs),
                 tree,
                 active: None,
-                expanded,
+                expanded: Default::default(),
                 adhoc,
             };
             cx.notify();
         });
-        self.restore_sidebars(&session, cx);
-        self.restore_tabs(&session, window, cx);
+        self.apply_session(&session, window, cx);
         if !adhoc {
             app::update_settings(cx, |settings| {
                 settings.remember_vault(&root);
