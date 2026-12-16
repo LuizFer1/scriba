@@ -16,7 +16,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::link_target::{Destination, destination};
 use super::linking::install_resolvers;
-use super::note_view::{NoteMode, new_editor};
+use super::note_view::{NoteMode, configure_editor, new_editor};
 use crate::app;
 use crate::editor::MarkdownEditor;
 
@@ -99,38 +99,51 @@ impl Workspace {
         }
     }
 
-    fn show_preview(
-        &mut self,
+    /// O texto da nota e o deslocamento da seção, a partir do índice. `None`
+    /// com o índice ainda não pronto ou a nota fora dele.
+    fn preview_source(
+        &self,
         path: &VaultPath,
         fragment: Option<&str>,
-        anchor: Bounds<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
+        cx: &App,
+    ) -> Option<(String, usize)> {
         let index = self.index.read(cx);
-        let ready = index.is_ready();
-        let data = index.shared();
-        let (Some(fs), true) = (self.fs(cx), ready) else {
-            return;
-        };
+        if !index.is_ready() {
+            return None;
+        }
         // O texto vem do índice, com as edições já indexadas, nunca do disco.
+        let data = index.shared();
         let borrowed = data.borrow();
-        let Some(content) = borrowed.search.content(path) else {
-            return;
-        };
-        let text = without_frontmatter(content);
+        let text = without_frontmatter(borrowed.search.content(path)?);
         let start = fragment
             .and_then(|fragment| section(text, fragment))
             .map_or(0, |range| range.start);
-        let editor = self.preview.editor.get_or_insert_with(|| {
-            let appearance = app::settings(cx).editor.clone();
-            new_editor("", NoteMode::Reading, &appearance, cx)
-        });
-        let editor = editor.clone();
+        Some((text.to_owned(), start))
+    }
+
+    /// Põe o texto no editor reaproveitado, com as opções de agora.
+    fn load_preview_editor(
+        &mut self,
+        path: &VaultPath,
+        (text, start): (String, usize),
+        cx: &mut Context<Self>,
+    ) -> Option<()> {
+        let fs = self.fs(cx)?;
+        let data = self.index.read(cx).shared();
+        let (appearance, zoom) = {
+            let settings = app::settings(cx);
+            (settings.editor.clone(), settings.appearance.zoom)
+        };
+        let editor = self
+            .preview
+            .editor
+            .get_or_insert_with(|| new_editor("", NoteMode::Reading, &appearance, cx))
+            .clone();
         editor.update(cx, |editor, cx| {
-            editor.set_text(text, cx);
+            configure_editor(editor, &appearance, zoom, cx);
+            editor.set_text(&text, cx);
             editor.scroll_to_offset(start, cx);
         });
-        drop(borrowed);
         let location = self
             .preview
             .location
@@ -139,9 +152,24 @@ impl Workspace {
         let deps = (self.store.clone(), self.block_requests.clone());
         let location = location.clone();
         install_resolvers(&editor, data, fs.vault().clone(), location, deps, true, cx);
-        self.preview.anchor = Some(anchor);
+        Some(())
+    }
+
+    fn show_preview(
+        &mut self,
+        path: &VaultPath,
+        fragment: Option<&str>,
+        anchor: Bounds<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         self.preview.pending = None;
-        cx.notify();
+        let Some(source) = self.preview_source(path, fragment, cx) else {
+            return;
+        };
+        if self.load_preview_editor(path, source, cx).is_some() {
+            self.preview.anchor = Some(anchor);
+            cx.notify();
+        }
     }
 
     pub fn preview_visible(&self) -> bool {
@@ -180,10 +208,7 @@ impl Workspace {
             .overflow_hidden()
             .child(editor);
         Some(deferred(
-            anchored()
-                .position(anchor.bottom_left())
-                .snap_to_window()
-                .child(card),
+            anchored().attach(anchor, Anchor::BottomLeft).child(card),
         ))
     }
 }

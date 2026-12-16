@@ -141,3 +141,64 @@ fn in_live_the_preview_needs_ctrl(cx: &mut TestAppContext) {
     elapse(cx, 500);
     assert!(visible(&shell, cx));
 }
+
+fn active_note(shell: &Shell, cx: &mut VisualTestContext) -> Option<String> {
+    shell.read_with(cx, |shell, _| shell.active_path().map(|p| p.to_string()))
+}
+
+#[gpui_kit::test]
+fn opening_the_note_closes_the_preview(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    assert!(visible(&shell, cx));
+    click_text(&shell, cx, "B#", Modifiers::default());
+    assert_eq!(active_note(&shell, cx).as_deref(), Some("B.md"));
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn clicking_before_the_delay_never_shows_the_preview(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    click_text(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 600);
+    assert_eq!(active_note(&shell, cx).as_deref(), Some("B.md"));
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn a_note_outside_the_index_shows_nothing(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    let anchor = gpui_kit::Bounds::new(
+        gpui_kit::point(gpui_kit::px(10.), gpui_kit::px(10.)),
+        gpui_kit::size(gpui_kit::px(40.), gpui_kit::px(16.)),
+    );
+    let ghost = scriba_core::vault::VaultPath::new("Z.md").unwrap();
+    on_shell(&shell, cx, |shell, _, cx| {
+        shell.preview_note(&ghost, None, anchor, cx)
+    });
+    elapse(cx, 600);
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn the_card_flips_above_a_link_near_the_bottom(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    let height = cx.update(|window, _| window.viewport_size().height);
+    let link = gpui_kit::Bounds::new(
+        gpui_kit::point(gpui_kit::px(100.), height - gpui_kit::px(40.)),
+        gpui_kit::size(gpui_kit::px(60.), gpui_kit::px(16.)),
+    );
+    let b = scriba_core::vault::VaultPath::new("B.md").unwrap();
+    on_shell(&shell, cx, |shell, _, cx| {
+        shell.preview_note(&b, None, link, cx)
+    });
+    elapse(cx, 500);
+    let card = cx.debug_bounds("hover-preview").expect("hover-preview");
+    assert!(!card.intersects(&link), "{card:?} cobre {link:?}");
+}

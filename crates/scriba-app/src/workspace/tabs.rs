@@ -356,6 +356,8 @@ impl Workspace {
 
     /// Chamado sempre que as abas ou a aba ativa mudam.
     pub(crate) fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // O editor de origem deixa de existir na tela sem avisar que o mouse saiu.
+        self.end_preview(cx);
         let active = self.active_path();
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.refresh_today(cx));
@@ -451,30 +453,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let NoteViewEvent::Link { target, wiki } = event {
-            // Ctrl+clique abre numa aba nova.
-            let new_tab = window.modifiers().secondary(cx);
-            self.follow_link(id, target, *wiki, new_tab, window, cx);
-        }
         match event {
+            NoteViewEvent::Link { target, wiki } => {
+                self.end_preview(cx);
+                // Ctrl+clique abre numa aba nova.
+                let new_tab = window.modifiers().secondary(cx);
+                self.follow_link(id, target, *wiki, new_tab, window, cx);
+            }
             NoteViewEvent::LinkHovered {
                 target,
                 wiki,
                 origin,
                 anchor,
-            } => {
-                let source = origin
-                    .clone()
-                    .or_else(|| self.tab(id)?.note().map(|note| note.path.clone()));
-                if let Some(source) = source {
-                    self.preview_link(&source, target, *wiki, *anchor, window, cx);
-                }
-            }
+            } => self.hover_link_in(id, origin.as_ref(), target, *wiki, *anchor, window, cx),
             NoteViewEvent::HoverEnded => self.end_preview(cx),
+            NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             _ => {}
-        }
-        if let NoteViewEvent::Completed { key } = event {
-            self.add_block_id_for(id, key, window, cx);
         }
         if *event == NoteViewEvent::Changed {
             let Some(view) = self.note_mut(id).map(|note| note.view.clone()) else {
@@ -489,6 +483,26 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    /// O ponteiro parou num link da aba `id`; `origin` é a nota de um embed.
+    #[allow(clippy::too_many_arguments)]
+    fn hover_link_in(
+        &mut self,
+        id: u64,
+        origin: Option<&VaultPath>,
+        target: &str,
+        wiki: bool,
+        anchor: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let source = origin
+            .cloned()
+            .or_else(|| self.tab(id)?.note().map(|note| note.path.clone()));
+        if let Some(source) = source {
+            self.preview_link(&source, target, wiki, anchor, window, cx);
+        }
     }
 
     /// Leva à vista o texto do documento.

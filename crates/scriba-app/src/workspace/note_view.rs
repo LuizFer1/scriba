@@ -94,6 +94,18 @@ fn editor_appearance(chosen: &settings::EditorAppearance, zoom: f32) -> EditorAp
 }
 
 /// Um editor com o modo, a aparência e os textos do aplicativo.
+/// Aparência, idioma e data de hoje do editor, no estado atual das opções.
+pub(super) fn configure_editor(
+    editor: &mut MarkdownEditor,
+    appearance: &settings::EditorAppearance,
+    zoom: f32,
+    cx: &mut Context<MarkdownEditor>,
+) {
+    editor.set_appearance(editor_appearance(appearance, zoom), cx);
+    editor.set_labels(editor_labels(), cx);
+    editor.set_today(today(), cx);
+}
+
 pub(super) fn new_editor(
     text: &str,
     mode: NoteMode,
@@ -105,9 +117,7 @@ pub(super) fn new_editor(
     cx.new(|cx| {
         let mut editor = MarkdownEditor::new(text, cx);
         editor.set_mode(mode.editor(), cx);
-        editor.set_appearance(editor_appearance(appearance, zoom), cx);
-        editor.set_labels(editor_labels(), cx);
-        editor.set_today(today(), cx);
+        configure_editor(&mut editor, appearance, zoom, cx);
         editor
     })
 }
@@ -297,9 +307,7 @@ impl NoteView {
     ) {
         let zoom = crate::app::settings(cx).appearance.zoom;
         self.editor.update(cx, |editor, cx| {
-            editor.set_appearance(editor_appearance(&appearance, zoom), cx);
-            // O idioma é uma das configurações que mudam por aqui.
-            editor.set_labels(editor_labels(), cx);
+            configure_editor(editor, &appearance, zoom, cx)
         });
     }
 
