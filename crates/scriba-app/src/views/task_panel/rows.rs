@@ -6,7 +6,7 @@ impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         match &self.rows[index] {
             Row::Header(title, count) => h_flex()
-                .h(px(ROW_HEIGHT))
+                .h(crate::app::zoomed(cx, ROW_HEIGHT))
                 .w_full()
                 .px_3()
                 .gap_2()
@@ -98,7 +98,7 @@ impl TaskPanel {
         };
         h_flex()
             .id(("task", index))
-            .h(px(ROW_HEIGHT))
+            .h(crate::app::zoomed(cx, ROW_HEIGHT))
             .w_full()
             .px_3()
             .pl(px(12.

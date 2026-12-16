@@ -175,7 +175,7 @@ impl Render for SearchView {
         div()
             .v_flex()
             .size_full()
-            .child(header(t("view.search")))
+            .child(header(t("view.search"), cx))
             .child(div().px_2().pb_1().child(Input::new(&self.input)))
             .child(
                 div()

@@ -142,7 +142,7 @@ impl Render for Tags {
         div()
             .v_flex()
             .size_full()
-            .child(header(t("view.tags")))
+            .child(header(t("view.tags"), cx))
             .child(
                 div()
                     .id("tags")

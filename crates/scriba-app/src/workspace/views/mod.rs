@@ -59,10 +59,10 @@ pub(crate) fn register(cx: &mut App) {
 }
 
 /// Título de uma vista da barra lateral.
-fn header(title: SharedString) -> Div {
+fn header(title: SharedString, cx: &App) -> Div {
     div()
         .h_flex()
-        .h(px(36.))
+        .h(crate::app::zoomed(cx, 36.))
         .flex_none()
         .px_3()
         .child(div().font_semibold().truncate().child(title))
