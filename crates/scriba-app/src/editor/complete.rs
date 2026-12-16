@@ -60,6 +60,8 @@ pub(super) struct Completion {
     /// Início do `[[` fechado com Esc, que não reabre enquanto for editado.
     dismissed: Option<usize>,
     scroll: UniformListScrollHandle,
+    /// Última âncora conhecida, para a lista não sumir quando o quadro está defasado.
+    anchor: std::cell::Cell<Option<Point<Pixels>>>,
 }
 
 impl Completion {
@@ -92,7 +94,7 @@ impl MarkdownEditor {
     /// Abre, atualiza ou fecha a lista conforme o `[[` sob o cursor.
     pub(super) fn refresh_completion(&mut self, cx: &mut Context<Self>) {
         let state = &mut self.completion;
-        state.open = None;
+        let was_open = state.open.take().is_some();
         if state.provider.is_none() {
             return;
         }
@@ -112,6 +114,10 @@ impl MarkdownEditor {
             .as_ref()
             .map_or_else(Vec::new, |p| p(&context, cx));
         if !items.is_empty() {
+            if !was_open {
+                state.anchor.set(None);
+            }
+            state.scroll.scroll_to_item(0, ScrollStrategy::Top);
             state.open = Some(OpenList {
                 context,
                 items,
@@ -233,11 +239,14 @@ impl MarkdownEditor {
     ) -> Option<impl IntoElement> {
         let open = self.completion.open.as_ref()?;
         // O quadro só conhece o cursor depois de pintado: tenta de novo no próximo.
-        let Some(cursor) = self.bounds_for_offset(self.buffer.selection().head) else {
+        let fresh = self.bounds_for_offset(self.buffer.selection().head);
+        if let Some(cursor) = fresh {
+            self.completion.anchor.set(Some(cursor.bottom_left()));
+        }
+        let Some(anchor) = self.completion.anchor.get() else {
             window.request_animation_frame();
             return None;
         };
-        let anchor = cursor.bottom_left();
         let size = self.appearance.font_size;
         let row_height = self.completion_row_height();
         let rows = open.items.len().min(MAX_ROWS);
@@ -257,6 +266,7 @@ impl MarkdownEditor {
                     .filter_map(|ix| Some((ix, entries.get(ix)?.clone())))
                     .map(|(ix, (label, detail))| {
                         let pick = cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
                             this.pick_completion(ix, cx)
                         });
                         let row = Row {
@@ -264,7 +274,7 @@ impl MarkdownEditor {
                             detail,
                             selected: ix == selected,
                         };
-                        completion_row(ix, row, (selection, muted, size), pick)
+                        completion_row(ix, row, (selection, muted, row_height), pick)
                     })
                     .collect()
             }),
@@ -273,6 +283,7 @@ impl MarkdownEditor {
         .h(row_height * rows as f32);
         let list = div()
             .id("completion-list")
+            .occlude()
             .debug_selector(|| "completion-list".to_owned())
             .popover_style(cx)
             .w(size * 22.)
@@ -294,27 +305,28 @@ struct Row {
 fn completion_row(
     ix: usize,
     row: Row,
-    (selection, muted, size): (Hsla, Hsla, Pixels),
+    (selection, muted, row_height): (Hsla, Hsla, Pixels),
     pick: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     div()
         .id(("completion-row", ix))
         .debug_selector(move || format!("completion-row-{ix}"))
-        .h(size * 1.8)
+        .h(row_height)
         .w_full()
-        .px(size * 0.5)
+        .px(row_height * 0.28)
         .flex()
         .items_center()
-        .gap(size * 0.6)
-        .rounded(size * 0.25)
+        .gap(row_height * 0.33)
+        .rounded(row_height * 0.14)
         .cursor_pointer()
         .when(row.selected, |div| div.bg(selection))
         .on_mouse_down(MouseButton::Left, pick)
-        .child(div().flex_none().child(row.label))
+        .child(div().flex_none().min_w_0().truncate().child(row.label))
         .children(row.detail.map(|detail| {
             div()
                 .flex_1()
-                .overflow_hidden()
+                .min_w_0()
+                .truncate()
                 .text_color(muted)
                 .child(detail)
         }))
