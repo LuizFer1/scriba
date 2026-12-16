@@ -107,6 +107,7 @@ mod blocks;
 mod callout_units;
 mod callouts;
 mod display;
+mod folds;
 mod spans;
 mod table;
 mod units;
@@ -114,6 +115,7 @@ mod units;
 pub use blocks::analyze;
 pub use callouts::{CalloutFold, CalloutHeader, CalloutKind, parse_header};
 pub use display::{DisplayRun, DisplayText, InlineField, inline_fields, is_past};
+pub use folds::{fold_range, is_foldable};
 pub use spans::{InlineSpan, SpanKind, inline_spans};
 pub use table::{ColumnAlign, TableModel, table};
 pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, units};
@@ -122,6 +124,8 @@ pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, un
 mod block_id_tests;
 #[cfg(test)]
 mod callout_tests;
+#[cfg(test)]
+mod fold_tests;
 #[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
