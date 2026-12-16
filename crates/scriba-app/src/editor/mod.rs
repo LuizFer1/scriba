@@ -303,6 +303,7 @@ impl MarkdownEditor {
         self.folds.reset_callouts();
         if text == self.buffer.text() {
             self.refresh_folds();
+            self.reveal_cursor();
             cx.notify();
             return;
         }
@@ -414,6 +415,7 @@ impl MarkdownEditor {
         self.source = self.buffer.text().to_owned().into();
         self.unit_hashes = hashes;
         self.refresh_folds();
+        self.reveal_cursor();
         self.revision += 1;
         self.hint = None;
         self.end_link_hover(cx);

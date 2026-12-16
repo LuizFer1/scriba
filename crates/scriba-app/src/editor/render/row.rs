@@ -76,7 +76,8 @@ impl MarkdownEditor {
                 );
             }
         }
-        let folded = self.folds.is_folded(unit) && self.mode != EditorMode::Source;
+        let folded =
+            row.keyed && self.folds.is_folded(row.ix, unit) && self.mode != EditorMode::Source;
         element
             .child(
                 div()
@@ -112,7 +113,7 @@ impl MarkdownEditor {
         {
             return None;
         }
-        let folded = self.folds.is_folded(row.unit);
+        let folded = self.folds.is_folded(ix, row.unit);
         let icon = if folded {
             IconName::ChevronRight
         } else {

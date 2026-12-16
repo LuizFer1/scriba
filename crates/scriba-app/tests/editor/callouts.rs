@@ -94,3 +94,50 @@ fn set_text_with_the_same_content_restores_the_written_state(cx: &mut TestAppCon
     settle(cx);
     assert!(!has_body(&editor, cx));
 }
+
+#[gpui_kit::test]
+fn an_unsigned_callout_opens_expanded(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "> [!note] T\n> corpo\n\nfora");
+    assert!(has_body(&editor, cx));
+}
+
+#[gpui_kit::test]
+fn typing_the_body_of_a_minus_callout_opens_it_under_the_cursor(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "> [!note]- T");
+    let end = text(&editor, cx).len();
+    set_cursor(&editor, cx, end);
+    type_text(cx, "\n> corpo");
+    assert!(text(&editor, cx).ends_with("corpo"));
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(shown.iter().any(|t| t.contains("corpo")), "{shown:?}");
+}
+
+#[gpui_kit::test]
+fn editing_the_sign_after_a_click_follows_what_is_written(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, CLOSED);
+    click_arrow(cx);
+    let at = place(&editor, cx, "-") + 1;
+    set_cursor(&editor, cx, at);
+    keys(cx, "backspace");
+    assert!(has_body(&editor, cx), "sem sinal, abre");
+
+    let (editor, cx) = open(cx, "> [!tip]+ Dica\n> corpo\n\nfora");
+    click_arrow(cx);
+    assert!(!has_body(&editor, cx));
+    let at = place(&editor, cx, "+") + 1;
+    set_cursor(&editor, cx, at);
+    keys(cx, "backspace");
+    type_text(cx, "-");
+    assert!(!has_body(&editor, cx), "o - escrito manda");
+}
+
+#[gpui_kit::test]
+fn set_text_with_other_content_resets_the_clicks(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, CLOSED);
+    click_arrow(cx);
+    editor.update(cx, |editor, cx| {
+        editor.set_text("> [!warning]- Atenção\n> corpo\n\nfora!", cx)
+    });
+    settle(cx);
+    assert!(!has_body(&editor, cx));
+}
