@@ -448,3 +448,13 @@ fn the_attachment_goes_where_each_mode_says() {
         "\"note_subfolder\""
     );
 }
+
+#[test]
+fn forbidden_name_chars_are_refused() {
+    for c in [':', '#', '/', '\u{7}'] {
+        assert!(is_forbidden_name_char(c), "{c:?}");
+    }
+    for c in ['a', ' ', 'ç'] {
+        assert!(!is_forbidden_name_char(c), "{c:?}");
+    }
+}

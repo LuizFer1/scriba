@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use attachments::{AttachmentLocation, attachment_path};
 pub use exclude::ExcludedFolders;
-pub use path::VaultPath;
+pub use path::{VaultPath, is_forbidden_name_char};
 pub use tree::{Entry, EntryKind, TreeSort};
 
 const BOM: &[u8] = b"\xef\xbb\xbf";

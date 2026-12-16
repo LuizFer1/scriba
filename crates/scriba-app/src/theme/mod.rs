@@ -19,6 +19,9 @@ pub const ACCENT_PRESETS: [&str; 6] = [
 /// Tamanho base (rem) da interface; o texto compacto (`text_sm`) fica em ~13 px.
 pub const UI_FONT_SIZE: f32 = 15.0;
 
+/// Altura única dos cabeçalhos de painel e das barras laterais.
+pub const HEADER_HEIGHT: f32 = 36.;
+
 struct Palette {
     background: &'static str,
     foreground: &'static str,

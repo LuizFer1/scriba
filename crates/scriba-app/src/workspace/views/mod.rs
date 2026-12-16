@@ -69,7 +69,7 @@ pub(crate) fn register(cx: &mut App) {
 fn header(title: SharedString, cx: &App) -> Div {
     div()
         .h_flex()
-        .h(crate::app::zoomed(cx, 36.))
+        .h(crate::app::zoomed(cx, crate::theme::HEADER_HEIGHT))
         .flex_none()
         .px_3()
         .child(div().font_semibold().truncate().child(title))

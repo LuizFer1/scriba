@@ -94,6 +94,11 @@ impl fmt::Display for VaultPath {
     }
 }
 
+/// Caractere que nenhum nome novo pode ter: controle ou um de `<>:"|?*\/#^[]`.
+pub fn is_forbidden_name_char(c: char) -> bool {
+    c.is_control() || "<>:\"|?*\\/#^[]".contains(c)
+}
+
 /// Recusa nomes novos que não funcionariam no Windows e no Linux, notas que
 /// ficariam ocultas e nomes que um wikilink não conseguiria citar (`#^[]|`).
 /// Arquivos já existentes não passam por aqui.
@@ -109,9 +114,7 @@ pub(super) fn check_new_name(name: &str) -> Result<(), VaultError> {
     let hidden_note = name.starts_with('.') && name.to_ascii_lowercase().ends_with(".md");
     let bad = hidden_note
         || name.ends_with(['.', ' '])
-        || name
-            .chars()
-            .any(|c| c.is_control() || "<>:\"|?*\\/#^[]".contains(c))
+        || name.chars().any(is_forbidden_name_char)
         || RESERVED.contains(&device.as_str())
         || numbered;
     if bad {

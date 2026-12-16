@@ -1,0 +1,272 @@
+use super::*;
+
+/// Monta o buffer a partir de um texto com `|` no lugar do cursor.
+fn buffer(marked: &str) -> Buffer {
+    let at = marked.find('|').expect("cursor");
+    let mut buffer = Buffer::new(marked.replacen('|', "", 1));
+    buffer.set_selection(at, at);
+    buffer
+}
+
+fn shown(buffer: &Buffer) -> String {
+    let mut text = buffer.text().to_owned();
+    text.insert(buffer.selection().head, '|');
+    text
+}
+
+fn check(action: impl Fn(&mut Buffer), cases: &[(&str, &str)]) {
+    for (before, after) in cases {
+        let mut buffer = buffer(before);
+        action(&mut buffer);
+        assert_eq!(shown(&buffer), *after, "de {before:?}");
+        if buffer.undo() {
+            assert_eq!(shown(&buffer), *before, "desfazer num passo");
+        }
+    }
+}
+
+#[test]
+fn enter_continues_lists_and_quotes() {
+    check(
+        enter,
+        &[
+            ("- um|", "- um\n- |"),
+            ("* um|\nx", "* um\n* |\nx"),
+            ("  + um|", "  + um\n  + |"),
+            ("9. um|", "9. um\n10. |"),
+            ("1) um|", "1) um\n2) |"),
+            ("- [x] feita|", "- [x] feita\n- [ ] |"),
+            ("> citação|", "> citação\n> |"),
+            ("> > dupla|", "> > dupla\n> > |"),
+            ("> - na citação|", "> - na citação\n> - |"),
+            ("> um\n> dois|", "> um\n> dois\n> |"),
+            ("- um|dois", "- um\n- |dois"),
+            ("- um|\r\n- dois\r\n", "- um\r\n- |\r\n- dois\r\n"),
+        ],
+    );
+}
+
+#[test]
+fn enter_on_an_empty_item_ends_the_list() {
+    check(
+        enter,
+        &[
+            ("- um\n- |", "- um\n|"),
+            ("1. um\n2. |", "1. um\n|"),
+            ("- [ ] |", "|"),
+            ("- um\n\t- |", "- um\n|"),
+            ("> um\n> |", "> um\n|"),
+            ("> - |", "> |"),
+            ("- um\r\n- |\r\nfim", "- um\r\n|\r\nfim"),
+        ],
+    );
+}
+
+#[test]
+fn enter_elsewhere_just_breaks_the_line() {
+    check(
+        enter,
+        &[
+            ("texto|", "texto\n|"),
+            ("|- um", "\n|- um"),
+            ("-|um", "-\n|um"),
+            ("# título|", "# título\n|"),
+            ("a\r\nb|", "a\r\nb\r\n|"),
+        ],
+    );
+}
+
+#[test]
+fn backspace_at_the_start_of_an_item_removes_the_marker() {
+    let remove = |buffer: &mut Buffer| {
+        assert!(remove_marker(buffer));
+    };
+    check(
+        remove,
+        &[
+            ("- |um", "|um"),
+            ("12. |um", "|um"),
+            ("- [ ] |um", "|um"),
+            ("  - |um", "|um"),
+            ("> |um", "|um"),
+            ("> > |um", "> |um"),
+            ("> - |um", "> |um"),
+            ("a\r\n- |um\r\n", "a\r\n|um\r\n"),
+        ],
+    );
+    for other in ["-| um", "- um|", "texto|", "# |título", "|"] {
+        let mut buffer = buffer(other);
+        assert!(!remove_marker(&mut buffer), "{other:?}");
+        assert_eq!(shown(&buffer), other);
+    }
+}
+
+#[test]
+fn ordered_lists_are_renumbered_around_enter() {
+    check(
+        enter,
+        &[
+            (
+                "1. a|
+2. b
+3. c",
+                "1. a
+2. |
+3. b
+4. c",
+            ),
+            (
+                "1) a|b
+2) c",
+                "1) a
+2) |b
+3) c",
+            ),
+            (
+                "9. a|
+10. b",
+                "9. a
+10. |
+11. b",
+            ),
+            // O que está dentro do item e as linhas em branco não contam.
+            (
+                "1. a|
+   - x
+   1. y
+
+2. b",
+                "1. a
+2. |
+   - x
+   1. y
+
+3. b",
+            ),
+            (
+                "> 1. a|
+> 2. b",
+                "> 1. a
+> 2. |
+> 3. b",
+            ),
+            // Numerada de outro jeito, fica como está; outra lista também.
+            (
+                "1. a|
+1. b",
+                "1. a
+2. |
+1. b",
+            ),
+            (
+                "1. a|
+
+texto
+
+2. b",
+                "1. a
+2. |
+
+texto
+
+2. b",
+            ),
+            (
+                "1. a
+2. |
+3. b
+4. c",
+                "1. a
+|
+2. b
+3. c",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn ordered_lists_are_renumbered_when_a_marker_is_removed() {
+    let remove = |buffer: &mut Buffer| {
+        assert!(remove_marker(buffer));
+    };
+    check(
+        remove,
+        &[
+            (
+                "1. a
+2. |b
+3. c
+4. d",
+                "1. a
+|b
+2. c
+3. d",
+            ),
+            (
+                "1. |a
+2. b
+",
+                "|a
+1. b
+",
+            ),
+            (
+                "1. |a
+1. b",
+                "|a
+1. b",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn tab_nests_an_item_with_its_children() {
+    let tab = |buffer: &mut Buffer| {
+        assert!(indent(buffer, None));
+    };
+    check(
+        tab,
+        &[
+            ("- a\n- b|", "- a\n\t- b|"),
+            ("- a\n- |b\n\t- c\n- d", "- a\n\t- |b\n\t\t- c\n- d"),
+            ("- a\n\t- x\n- b|", "- a\n\t- x\n\t- b|"),
+            ("> - a\n> - b|", "> - a\n> \t- b|"),
+            ("- a\r\n- b|\r\n", "- a\r\n\t- b|\r\n"),
+            // Sem irmão acima, virar filho daria um bloco de código.
+            ("- a|", "- a|"),
+            ("texto\n- a|", "texto\n- a|"),
+            ("- a\n\t- b|", "- a\n\t- b|"),
+        ],
+    );
+    let mut plain = buffer("texto|");
+    assert!(!indent(&mut plain, None));
+}
+
+#[test]
+fn items_with_children_nest_by_the_indent_unit() {
+    let mut item = buffer("- a\n- |b\n  - c");
+    assert!(indent(&mut item, Some(2)));
+    assert_eq!(item.text(), "- a\n  - b\n    - c");
+    assert!(outdent(&mut item, Some(2)));
+    assert_eq!(item.text(), "- a\n- b\n  - c");
+}
+
+#[test]
+fn shift_tab_outdents_an_item_with_its_children() {
+    let back = |buffer: &mut Buffer| {
+        assert!(outdent(buffer, None));
+    };
+    check(
+        back,
+        &[
+            ("- a\n\t- b|\n\t\t- c", "- a\n- b|\n\t- c"),
+            ("- a\n  - |b", "- a\n- |b"),
+            ("> - a\n> \t- b|", "> - a\n> - b|"),
+            ("- a|", "- a|"),
+        ],
+    );
+    let mut plain = buffer("\ttexto|");
+    assert!(!outdent(&mut plain, None));
+}

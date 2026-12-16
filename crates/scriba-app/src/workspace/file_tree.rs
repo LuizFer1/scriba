@@ -433,7 +433,7 @@ impl Render for FileTree {
         let new_folder = self.workspace.clone();
         let header = div()
             .h_flex()
-            .h(app::zoomed(cx, 36.))
+            .h(app::zoomed(cx, crate::theme::HEADER_HEIGHT))
             .flex_none()
             .gap_0p5()
             .pl_3()
