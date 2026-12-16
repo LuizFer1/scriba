@@ -159,3 +159,24 @@ fn suggests_headings_outside_code_and_frontmatter() {
     assert!(suggest_headings(text, "x").is_empty());
     assert_eq!(suggest_headings(text, "").len(), 2);
 }
+
+#[test]
+fn suggests_blocks_by_the_start_of_their_text() {
+    let text = "# T\n\nDecidimos lançar na sexta.\n\nOutro parágrafo\n";
+    let found = suggest_blocks(text, "decid");
+    assert_eq!(found.len(), 1);
+    assert!(found[0].text.starts_with("Decidimos lançar"));
+    assert_eq!(suggest_blocks(text, "").len(), 2);
+}
+
+#[test]
+fn a_caret_after_the_hash_is_a_block_context() {
+    let found = ctx("[[nota#^dec¦").unwrap();
+    assert_eq!(
+        found.kind,
+        CompletionKind::Block {
+            note: "nota".into()
+        }
+    );
+    assert_eq!(found.query, "dec");
+}

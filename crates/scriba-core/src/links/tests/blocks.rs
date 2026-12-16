@@ -1,4 +1,5 @@
 use super::*;
+use crate::links::apply_edits;
 
 #[test]
 fn a_fragment_finds_its_section_or_block() {
@@ -89,4 +90,56 @@ fn blocks_list_paragraphs_and_items() {
         ]
     );
     assert_eq!(&text[found[0].range.clone()], "um texto ^p1\ncontinua");
+}
+
+#[test]
+fn add_block_id_ends_the_last_line_of_a_paragraph_keeping_eol() {
+    for eol in ["\n", "\r\n"] {
+        let text = format!("# T{eol}{eol}um{eol}dois{eol}{eol}fim{eol}");
+        let block = &blocks(&text)[0];
+        let (edit, id) = add_block_id(&text, block).unwrap();
+        assert_eq!(id.len(), 6);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        );
+        let out = apply_edits(&text, &[edit]).unwrap();
+        assert_eq!(
+            out,
+            format!("# T{eol}{eol}um{eol}dois ^{id}{eol}{eol}fim{eol}")
+        );
+        assert_eq!(
+            &out[block_range(&out, &id).unwrap()],
+            format!("um{eol}dois ^{id}")
+        );
+    }
+}
+
+#[test]
+fn add_block_id_skips_blocks_that_have_one_and_avoids_existing_ids() {
+    let text = "um ^abc123\n\ndois\n";
+    let found = blocks(text);
+    assert!(add_block_id(text, &found[0]).is_none());
+    let (_, id) = add_block_id(text, &found[1]).unwrap();
+    assert_ne!(id, "abc123");
+}
+
+#[test]
+fn add_block_id_puts_a_table_id_on_its_own_line() {
+    let text = "| a | b |\n|---|---|\n| 1 | 2 |\n\nfim\n";
+    let table = BlockInfo {
+        id: None,
+        range: 0..text.find("\n\nfim").unwrap(),
+        text: String::new(),
+    };
+    let (edit, id) = add_block_id(text, &table).unwrap();
+    let out = apply_edits(text, &[edit]).unwrap();
+    assert_eq!(
+        out,
+        format!("| a | b |\n|---|---|\n| 1 | 2 |\n\n^{id}\n\nfim\n")
+    );
+    assert_eq!(
+        &out[block_range(&out, &id).unwrap()],
+        "| a | b |\n|---|---|\n| 1 | 2 |"
+    );
 }

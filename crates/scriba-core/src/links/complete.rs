@@ -7,7 +7,7 @@ use crate::search::{match_files, match_text};
 use crate::vault::VaultPath;
 
 use super::LinkIndex;
-use super::blocks::{heading, is_fence, without_frontmatter};
+use super::blocks::{BlockInfo, blocks, heading, is_fence, without_frontmatter};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompletionKind {
@@ -149,4 +149,11 @@ pub fn suggest_headings(content: &str, query: &str) -> Vec<(usize, String)> {
         .filter(|(_, title)| match_text(query, title).is_some())
         .map(|(level, title)| (level, title.to_owned()))
         .collect()
+}
+
+/// Blocos de `content` cujo começo casa com `query`, na ordem do texto.
+pub fn suggest_blocks(content: &str, query: &str) -> Vec<BlockInfo> {
+    let mut found = blocks(content);
+    found.retain(|b| match_text(query, &b.text).is_some());
+    found
 }

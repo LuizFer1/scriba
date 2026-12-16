@@ -1,6 +1,10 @@
 //! Trechos de uma nota: títulos, seções, blocos e frontmatter.
 
+use std::collections::HashSet;
 use std::ops::Range;
+
+use super::rename::TextEdit;
+use crate::tasks::new_id;
 
 /// O `^id` no fim da linha, pela regra do Obsidian: `^` seguido só de A-Z, a-z,
 /// 0-9 e hífen, precedido de espaço, tab ou do começo.
@@ -246,4 +250,33 @@ pub fn blocks(content: &str) -> Vec<BlockInfo> {
         }
     }
     out
+}
+
+/// Dá um `^id` novo ao bloco: no fim da última linha de um parágrafo ou item,
+/// ou, numa estrutura (tabela, citação), em linha própria depois de uma vazia.
+/// Devolve a edição e o id, ou `None` se o bloco já tem id.
+pub fn add_block_id(content: &str, block: &BlockInfo) -> Option<(TextEdit, String)> {
+    if block.id.is_some() {
+        return None;
+    }
+    let taken: HashSet<String> = blocks(content).into_iter().filter_map(|b| b.id).collect();
+    let id = new_id(&taken);
+    let first = content.get(block.range.clone())?.trim_start();
+    let eol = if content[block.range.end..].starts_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let replacement = if first.starts_with(['>', '|']) {
+        format!("{eol}{eol}^{id}")
+    } else {
+        format!(" ^{id}")
+    };
+    let at = block.range.end;
+    let edit = TextEdit {
+        range: at..at,
+        original: String::new(),
+        replacement,
+    };
+    Some((edit, id))
 }
