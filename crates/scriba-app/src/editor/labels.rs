@@ -40,7 +40,10 @@ pub struct EditorLabels {
 impl EditorLabels {
     /// O nome traduzido de um grupo de callout.
     pub(super) fn callout(&self, kind: CalloutKind) -> SharedString {
-        self.callouts[kind as usize].clone()
+        match self.callouts.get(kind as usize) {
+            Some(label) if !label.is_empty() => label.clone(),
+            _ => kind.name().into(),
+        }
     }
 
     /// O texto de uma etiqueta de tarefa: rótulo e valor, sem quebrar no meio.

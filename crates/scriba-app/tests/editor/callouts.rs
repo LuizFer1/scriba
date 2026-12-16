@@ -41,6 +41,7 @@ fn without_a_title_the_translated_name_is_shown(cx: &mut TestAppContext) {
     place(&editor, cx, "fora");
     let width = |cx: &mut VisualTestContext| cx.debug_bounds("callout-name").map(|b| b.size.width);
     let short = width(cx).expect("nome do grupo");
+    assert!(short > px(0.), "sem rótulo, cai no nome do tipo");
     editor.update(cx, |editor, cx| {
         let mut labels = EditorLabels::default();
         labels.callouts[CalloutKind::Warning as usize] = "Atenção redobrada".into();

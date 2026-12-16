@@ -88,7 +88,10 @@ impl MarkdownEditor {
         let base = self.appearance.font_size;
         let (size, weight) = match unit.kind {
             UnitKind::Heading(level) => (base * heading_scale(level), FontWeight::SEMIBOLD),
-            UnitKind::Paragraph | UnitKind::Raw | UnitKind::Blank => (base, FontWeight::NORMAL),
+            UnitKind::Paragraph
+            | UnitKind::Raw
+            | UnitKind::Blank
+            | UnitKind::CalloutTitle(_) => (base, FontWeight::NORMAL),
             _ => return None,
         };
         let prefix = &row.source[unit.range.start..][..unit.prefix_len(row.source)];

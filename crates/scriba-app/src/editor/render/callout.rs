@@ -60,6 +60,7 @@ impl MarkdownEditor {
             .items_center()
             .gap(self.appearance.font_size * 0.5)
             .font_weight(FontWeight::SEMIBOLD)
+            .text_color(color)
             .child(icon)
             .child(div().flex().flex_1().min_w_0().child(title))
             .into_any_element()
