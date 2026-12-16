@@ -3,6 +3,7 @@
 //! Cada nota guarda uma cópia normalizada (sem maiúsculas nem acentos), e a
 //! busca a percorre inteira: não há índice invertido para manter.
 
+mod block;
 mod fold;
 mod fuzzy;
 mod mentions;
@@ -20,6 +21,7 @@ use std::ops::Range;
 use crate::links::extract;
 use crate::vault::VaultPath;
 
+pub use block::{BlockQuery, block_query};
 pub use fold::fold as fold_text;
 pub use fuzzy::{FileMatch, TextMatch, match_files, match_text};
 pub use mentions::{Mention, Mentions, mentioned_notes, unlinked_mentions};

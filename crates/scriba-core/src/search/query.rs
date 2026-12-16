@@ -3,6 +3,47 @@
 
 use super::fold::fold;
 
+/// Um token da consulta: vai até o espaço; entre aspas, os espaços são dele.
+pub(super) struct Token<'a> {
+    /// O trecho original, com as aspas.
+    pub raw: &'a str,
+    /// O texto sem as aspas.
+    pub text: String,
+    /// Posição em `text` onde a primeira aspa abriu, se houve.
+    pub quoted_at: Option<usize>,
+}
+
+pub(super) fn tokens(text: &str) -> impl Iterator<Item = Token<'_>> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return None;
+        }
+        let (mut text, mut quoted_at, mut inside) = (String::new(), None, false);
+        let mut end = rest.len();
+        for (i, c) in rest.char_indices() {
+            if !inside && c.is_whitespace() {
+                end = i;
+                break;
+            }
+            if c == '"' {
+                inside = !inside;
+                quoted_at.get_or_insert(text.len());
+            } else {
+                text.push(c);
+            }
+        }
+        let raw = &rest[..end];
+        rest = &rest[end..];
+        Some(Token {
+            raw,
+            text,
+            quoted_at,
+        })
+    })
+}
+
 /// Partes da consulta, já normalizadas.
 #[derive(Debug, Default)]
 pub(super) struct Query {
@@ -17,25 +58,13 @@ pub(super) struct Query {
 impl Query {
     pub fn parse(text: &str) -> Self {
         let mut query = Self::default();
-        let mut chars = text.chars().peekable();
-        loop {
-            while chars.next_if(|c| c.is_whitespace()).is_some() {}
-            if chars.peek().is_none() {
-                return query;
-            }
-            // Um token vai até o espaço; entre aspas, os espaços são dele.
-            let mut token = String::new();
-            let mut quoted_at = None;
-            let mut inside = false;
-            while let Some(c) = chars.next_if(|c| inside || !c.is_whitespace()) {
-                if c == '"' {
-                    inside = !inside;
-                    quoted_at.get_or_insert(token.len());
-                } else {
-                    token.push(c);
-                }
-            }
-            let mut token = fold(&token);
+        for Token {
+            text,
+            mut quoted_at,
+            ..
+        } in tokens(text)
+        {
+            let mut token = fold(&text);
             // `-x` exclui; `"-x"` entre aspas é texto e um `-` solto some.
             let negated = token.starts_with('-') && quoted_at.is_none_or(|at| at >= 1);
             if negated {
@@ -70,6 +99,7 @@ impl Query {
                 terms.push(token);
             }
         }
+        query
     }
 
     pub fn is_empty(&self) -> bool {

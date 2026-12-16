@@ -402,3 +402,34 @@ fn mentioned_notes_respect_keep_and_limit() {
 fn fold_text_drops_case_and_accents() {
     assert_eq!(fold_text("Fonte de Código"), "fonte de codigo");
 }
+
+mod block_query_tests {
+    use super::super::block_query;
+
+    #[test]
+    fn joins_lines_and_keeps_supported_parts() {
+        let block = block_query("alfa\n\"duas palavras\" tag:#x\n-beta");
+        assert_eq!(block.query, "alfa \"duas palavras\" tag:#x -beta");
+        assert!(block.warnings.is_empty());
+    }
+
+    #[test]
+    fn warns_and_drops_obsidian_operators() {
+        let block = block_query("alfa file:x /re/ FILE:y a OR b");
+        assert_eq!(block.query, "alfa a b");
+        assert_eq!(block.warnings.len(), 4);
+        assert!(block.warnings[0].contains("file:x"));
+    }
+
+    #[test]
+    fn quoted_operator_stays_text() {
+        let block = block_query("\"file:x\" \"/re/\"");
+        assert_eq!(block.query, "\"file:x\" \"/re/\"");
+        assert!(block.warnings.is_empty());
+    }
+
+    #[test]
+    fn empty_block() {
+        assert_eq!(block_query("  \n "), Default::default());
+    }
+}
