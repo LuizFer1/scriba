@@ -30,11 +30,14 @@ const WIDTH: f32 = 420.;
 const HEIGHT: f32 = 300.;
 
 /// Onde a prévia rola: o início, uma seção ou uma posição do texto da nota.
+#[derive(Clone)]
 pub enum PreviewAt {
     Start,
     Fragment(String),
     /// Deslocamento no arquivo, com o frontmatter.
     Offset(usize),
+    /// Linha do arquivo, a partir de 1.
+    Line(usize),
 }
 
 impl From<Option<String>> for PreviewAt {
@@ -169,7 +172,16 @@ impl Workspace {
         let text = without_frontmatter(full);
         let fragment = match at {
             PreviewAt::Start => return Some((text.to_owned(), 0)),
-            PreviewAt::Offset(offset) => {
+            PreviewAt::Offset(_) | PreviewAt::Line(_) => {
+                let offset = match at {
+                    PreviewAt::Line(line) => full
+                        .split_inclusive('\n')
+                        .take(line.saturating_sub(1))
+                        .map(str::len)
+                        .sum(),
+                    PreviewAt::Offset(offset) => *offset,
+                    _ => 0,
+                };
                 let start = offset.saturating_sub(full.len() - text.len());
                 return Some((text.to_owned(), start.min(text.len())));
             }

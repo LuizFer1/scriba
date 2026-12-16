@@ -11,7 +11,7 @@ use gpui_kit::*;
 use scriba_core::search::unlinked_mentions;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{hint, row, with_preview};
+use super::{PreviewAt, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -178,7 +178,7 @@ fn link_row(
 ) -> Stateful<Div> {
     let at = range.start;
     let row = row(("link", id), cx).debug_selector(move || format!("link-{id}"));
-    with_preview(row, workspace, path.clone(), at)
+    with_preview(row, workspace, path.clone(), PreviewAt::Offset(at))
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .child(div().pl_3().line_clamp(3).child(label))

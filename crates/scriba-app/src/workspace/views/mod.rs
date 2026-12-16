@@ -16,7 +16,7 @@ use std::rc::Rc;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
-use super::hover_preview::PreviewAt;
+pub(crate) use super::hover_preview::PreviewAt;
 use super::panels::{Placement, ViewSpec, register_view};
 
 pub(crate) fn register(cx: &mut App) {
@@ -99,11 +99,11 @@ fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
 
 /// Faz a linha mostrar a prévia de `path` em `at` ao passar o ponteiro, e a
 /// fechar ao sair. A espera é a da própria prévia.
-fn with_preview(
+pub(crate) fn with_preview(
     row: Stateful<Div>,
     workspace: WeakEntity<Workspace>,
     path: VaultPath,
-    at: usize,
+    at: PreviewAt,
 ) -> Stateful<Div> {
     let bounds = Rc::new(Cell::new(Bounds::default()));
     let measured = bounds.clone();
@@ -117,7 +117,7 @@ fn with_preview(
             workspace
                 .update(cx, |workspace, cx| {
                     if *hovered {
-                        workspace.preview_note(&path, PreviewAt::Offset(at), bounds.get(), cx)
+                        workspace.preview_note(&path, at.clone(), bounds.get(), cx)
                     } else {
                         workspace.end_preview(cx)
                     }

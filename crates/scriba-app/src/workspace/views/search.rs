@@ -11,7 +11,7 @@ use gpui_kit::*;
 use scriba_core::search::SearchHit;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{header, hint, row, with_preview};
+use super::{PreviewAt, header, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -135,54 +135,65 @@ impl Render for SearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let data = self.index.read(cx).shared();
-        let rows: Vec<AnyElement> =
-            self.hits
-                .iter()
-                .enumerate()
-                .map(|(index, hit)| {
-                    // As reticências deslocam os destaques.
-                    let lead = if hit.clipped_start { "…" } else { "" };
-                    let tail = if hit.clipped_end { "…" } else { "" };
-                    let snippet = format!("{lead}{}{tail}", hit.snippet);
-                    let matches: Vec<Range<usize>> = hit
-                        .matches
-                        .iter()
-                        .map(|m| m.start + lead.len()..m.end + lead.len())
-                        .collect();
-                    let folder = hit.path.parent().map(|folder| folder.to_string());
-                    let offset = line_offset(&data.borrow(), &hit.path, hit.line);
-                    let row = row(("hit", index), cx);
-                    with_preview(row, self.workspace.clone(), hit.path.clone(), offset)
-                        .debug_selector(move || format!("hit-{index}"))
-                        .py_1()
+        let rows: Vec<AnyElement> = self
+            .hits
+            .iter()
+            .enumerate()
+            .map(|(index, hit)| {
+                // As reticências deslocam os destaques.
+                let lead = if hit.clipped_start { "…" } else { "" };
+                let tail = if hit.clipped_end { "…" } else { "" };
+                let snippet = format!("{lead}{}{tail}", hit.snippet);
+                let matches: Vec<Range<usize>> = hit
+                    .matches
+                    .iter()
+                    .map(|m| m.start + lead.len()..m.end + lead.len())
+                    .collect();
+                let folder = hit.path.parent().map(|folder| folder.to_string());
+                let offset = line_offset(&data.borrow(), &hit.path, hit.line);
+                let row = row(("hit", index), cx);
+                with_preview(
+                    row,
+                    self.workspace.clone(),
+                    hit.path.clone(),
+                    PreviewAt::Offset(offset),
+                )
+                .debug_selector(move || format!("hit-{index}"))
+                .py_1()
+                .child(
+                    div()
+                        .h_flex()
+                        .gap_2()
                         .child(
                             div()
-                                .h_flex()
-                                .gap_2()
-                                .child(div().min_w_0().truncate().font_semibold().child(
-                                    highlighted(hit.path.stem().to_owned(), &hit.title_matches, cx),
-                                ))
-                                .children(folder.map(|folder| {
-                                    div()
-                                        .flex_none()
-                                        .text_xs()
-                                        .text_color(muted)
-                                        .child(SharedString::from(folder))
-                                })),
+                                .min_w_0()
+                                .truncate()
+                                .font_semibold()
+                                .child(highlighted(
+                                    hit.path.stem().to_owned(),
+                                    &hit.title_matches,
+                                    cx,
+                                )),
                         )
-                        .child(
+                        .children(folder.map(|folder| {
                             div()
+                                .flex_none()
                                 .text_xs()
                                 .text_color(muted)
-                                .line_clamp(3)
-                                .child(highlighted(snippet, &matches, cx)),
-                        )
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.open(index, window, cx)),
-                        )
-                        .into_any_element()
-                })
-                .collect();
+                                .child(SharedString::from(folder))
+                        })),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .line_clamp(3)
+                        .child(highlighted(snippet, &matches, cx)),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| this.open(index, window, cx)))
+                .into_any_element()
+            })
+            .collect();
         let count = (!self.searched.trim().is_empty())
             .then(|| tf("search.count", &[("count", &self.hits.len().to_string())]));
         div()

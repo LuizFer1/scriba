@@ -1,6 +1,7 @@
 //! Linhas da lista de tarefas.
 
 use super::*;
+use crate::workspace::{PreviewAt, with_preview};
 
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -96,8 +97,9 @@ impl TaskPanel {
                 this.open_task(&task, window, cx);
             })
         };
-        h_flex()
+        let row = h_flex()
             .id(("task", index))
+            .debug_selector(move || format!("task-{index}"))
             .h(crate::app::zoomed(cx, ROW_HEIGHT))
             .w_full()
             .px_3()
@@ -226,8 +228,17 @@ impl TaskPanel {
                 "tasks.rename",
                 Self::rename,
                 cx,
-            ))
-            .into_any_element()
+            ));
+        match TaskKey::of(task) {
+            Some(key) => with_preview(
+                row,
+                self.workspace.clone(),
+                key.path,
+                PreviewAt::Line(key.line),
+            ),
+            None => row,
+        }
+        .into_any_element()
     }
 
     pub(super) fn empty_text(&self, cx: &App) -> SharedString {

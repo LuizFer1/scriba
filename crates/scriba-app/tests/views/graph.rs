@@ -554,3 +554,34 @@ fn releasing_a_node_over_the_toolbar_also_lets_go(cx: &mut TestAppContext) {
     let saved = h.read(".scriba/graph/notes.json");
     assert!(saved.contains("Casa.md") && !saved.contains("pinned"));
 }
+
+fn previewing(h: &mut Harness) -> bool {
+    let shell = h.shell.clone();
+    h.cx.read(|cx| shell.read(cx).preview_visible())
+}
+
+fn wait_preview(h: &mut Harness) {
+    h.cx.executor().advance_clock(Duration::from_millis(500));
+    settle(h.cx);
+}
+
+#[gpui_kit::test]
+fn hovering_a_note_node_previews_it_but_a_ghost_does_not(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    h.graph();
+    let at = h.node("Sumida");
+    h.cx.simulate_mouse_move(at, None, Modifiers::none());
+    wait_preview(&mut h);
+    assert!(!previewing(&mut h));
+
+    let at = h.node("Solta");
+    h.cx.simulate_mouse_move(at, None, Modifiers::none());
+    wait_preview(&mut h);
+    assert!(previewing(&mut h));
+
+    let (button, none) = (MouseButton::Left, Modifiers::none());
+    h.cx.simulate_mouse_down(at, button, none);
+    settle(h.cx);
+    assert!(!previewing(&mut h));
+    h.cx.simulate_mouse_up(at, button, none);
+}

@@ -1,6 +1,7 @@
 //! Mouse, zoom, arrasto, vínculos e menu de contexto.
 
 use super::*;
+use crate::workspace::PreviewAt;
 
 impl GraphView {
     pub(super) fn size(&self) -> [f32; 2] {
@@ -26,6 +27,7 @@ impl GraphView {
         let size = self.size();
         let at = at.unwrap_or([size[0] / 2., size[1] / 2.]);
         self.follow = false;
+        self.end_preview(cx);
         self.camera.zoom_at(factor, at, size);
         cx.notify();
     }
@@ -64,6 +66,7 @@ impl GraphView {
                     Vec::new()
                 };
                 self.preview = None;
+                self.end_preview(cx);
                 self.drag = Some(Drag::Node {
                     node,
                     start: at,
@@ -81,6 +84,37 @@ impl GraphView {
             }
         }
         cx.notify();
+    }
+
+    fn end_preview(&self, cx: &mut Context<Self>) {
+        self.workspace
+            .update(cx, |workspace, cx| workspace.end_preview(cx))
+            .ok();
+    }
+
+    /// Mostra a prévia da nota do nó sob o ponteiro, ou fecha a que havia.
+    /// Nó fantasma ou tag não têm nota.
+    fn preview_hovered(&self, cx: &mut Context<Self>) {
+        let target = self.hover.and_then(|node| {
+            let (path, at) = match &self.data.nodes.get(node)?.source {
+                NodeSource::Note(path) => (path.clone(), PreviewAt::Start),
+                NodeSource::Task(key) => (key.path.clone(), PreviewAt::Line(key.line)),
+                _ => return None,
+            };
+            let center = self.node_on_screen(node)?;
+            let reach = px(self.data.radius(node) * self.camera.zoom);
+            Some((
+                path,
+                at,
+                Bounds::centered_at(center, size(reach * 2., reach * 2.)),
+            ))
+        });
+        self.workspace
+            .update(cx, |workspace, cx| match target {
+                Some((path, at, bounds)) => workspace.preview_note(&path, at, bounds, cx),
+                None => workspace.end_preview(cx),
+            })
+            .ok();
     }
 
     /// A aresta de dependência sob o ponteiro.
@@ -139,6 +173,7 @@ impl GraphView {
                 let hover = self.node_at(at);
                 if hover != self.hover {
                     self.hover = hover;
+                    self.preview_hovered(cx);
                     cx.notify();
                 }
             }

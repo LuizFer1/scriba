@@ -387,3 +387,21 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
     h.wait(65);
     assert_eq!(h.notifications().len(), 1);
 }
+
+#[gpui_kit::test]
+fn hovering_a_task_previews_its_note_and_leaving_closes(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "intro\n- [ ] Regar\nfim\n")]);
+    h.view(TASKS_VIEW);
+    let row = h.bounds("task-1");
+    h.cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+    settle(h.cx);
+    h.cx.executor().advance_clock(Duration::from_millis(500));
+    settle(h.cx);
+    let shell = h.shell.clone();
+    assert!(h.cx.read(|cx| shell.read(cx).preview_visible()));
+    let text = h.cx.read(|cx| shell.read(cx).preview_text(cx));
+    assert_eq!(text.as_deref(), Some("intro\n- [ ] Regar\nfim\n"));
+    h.cx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
+    settle(h.cx);
+    assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
+}
