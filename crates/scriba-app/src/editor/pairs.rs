@@ -81,8 +81,9 @@ fn opens_a_pair(typed: char, before: Option<char>, after: Option<char>) -> bool 
         return false;
     }
     match typed {
-        '\'' => !before.is_some_and(char::is_alphanumeric),
-        '`' => before != Some('`'),
+        '\'' | '"' | '`' => {
+            !before.is_some_and(char::is_alphanumeric) && (typed != '`' || before != Some('`'))
+        }
         _ => true,
     }
 }
@@ -169,6 +170,13 @@ mod tests {
     fn an_apostrophe_after_a_letter_does_not_open_a_pair() {
         assert_eq!(run("don", 3, 3, "'").0, Outcome::Ignored);
         assert_eq!(run("a ", 2, 2, "'").1, "a ''");
+    }
+
+    #[test]
+    fn a_quote_or_backtick_after_a_word_is_typed_alone() {
+        assert_eq!(run("\"word", 5, 5, "\"").0, Outcome::Ignored);
+        assert_eq!(run("`word", 5, 5, "`").0, Outcome::Ignored);
+        assert_eq!(run("a ", 2, 2, "\"").1, "a \"\"");
     }
 
     #[test]

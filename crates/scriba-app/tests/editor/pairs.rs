@@ -94,3 +94,15 @@ fn brackets_and_completion_make_one_link(cx: &mut TestAppContext) {
     keys(cx, "enter");
     assert_eq!(text(&editor, cx), "[[Projeto]]");
 }
+
+#[gpui_kit::test]
+fn a_closing_quote_or_backtick_after_a_word_is_typed_alone(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "\"word");
+    editor.update(cx, |editor, cx| editor.select(5..5, cx));
+    type_text(cx, "\"");
+    assert_eq!(text(&editor, cx), "\"word\"");
+    let (editor, cx) = open(cx, "`word");
+    editor.update(cx, |editor, cx| editor.select(5..5, cx));
+    type_text(cx, "`");
+    assert_eq!(text(&editor, cx), "`word`");
+}
