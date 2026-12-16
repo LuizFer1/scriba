@@ -64,7 +64,7 @@ fn the_source_mode_has_no_guides_nor_copy_button(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_reading_mode_has_guides_and_the_copy_button(cx: &mut TestAppContext) {
+fn the_reading_mode_has_guides_and_the_copy_button_but_no_handle(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, LIST);
     let child = unit_of(&editor, cx, "  - um");
     let code = unit_of(&editor, cx, "```rust");
@@ -72,6 +72,7 @@ fn the_reading_mode_has_guides_and_the_copy_button(cx: &mut TestAppContext) {
     settle(cx);
     assert!(has(cx, format!("list-guide-{child}")));
     assert!(has(cx, format!("code-copy-{code}")));
+    assert!(!has(cx, format!("item-handle-{child}")));
 }
 
 #[gpui_kit::test]

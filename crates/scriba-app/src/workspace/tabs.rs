@@ -371,15 +371,6 @@ impl Workspace {
         editor.update(cx, |editor, cx| editor.open_find(replacing, window, cx));
     }
 
-    /// Aplica uma operação de dobra ao editor da nota em foco.
-    pub fn fold_active(
-        &mut self,
-        run: fn(&mut MarkdownEditor, &mut Context<MarkdownEditor>),
-        cx: &mut Context<Self>,
-    ) {
-        self.edit_active(run, cx);
-    }
-
     /// Roda `run` no editor da nota em foco.
     pub fn edit_active(
         &mut self,

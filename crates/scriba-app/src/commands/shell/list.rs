@@ -377,13 +377,13 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             "editor.fold_all",
             "cmd.fold_all",
             &["ctrl-shift-["],
-            |w, _, cx| w.fold_active(MarkdownEditor::fold_all, cx),
+            |w, _, cx| w.edit_active(MarkdownEditor::fold_all, cx),
         ),
         command(
             "editor.unfold_all",
             "cmd.unfold_all",
             &["ctrl-shift-]"],
-            |w, _, cx| w.fold_active(MarkdownEditor::unfold_all, cx),
+            |w, _, cx| w.edit_active(MarkdownEditor::unfold_all, cx),
         ),
         command(
             "properties.add",
@@ -392,7 +392,7 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.add_properties(window, cx),
         ),
         command("editor.fold_toggle", "cmd.fold_toggle", &[], |w, _, cx| {
-            w.fold_active(MarkdownEditor::toggle_fold_at_cursor, cx)
+            w.edit_active(MarkdownEditor::toggle_fold_at_cursor, cx)
         }),
         command(
             "format.heading_none",

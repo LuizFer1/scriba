@@ -36,7 +36,9 @@ impl MarkdownEditor {
         else {
             return;
         };
-        let text = &self.buffer.text()[unit.range.clone()];
+        let Some(text) = self.buffer.text().get(unit.range.clone()) else {
+            return;
+        };
         let is_fence = |line: &str| {
             line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~")
         };

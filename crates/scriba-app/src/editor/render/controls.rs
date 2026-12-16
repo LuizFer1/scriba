@@ -4,7 +4,6 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, Root, WindowExt as _};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::preview::UnitKind;
 
@@ -103,7 +102,11 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let unit = row.unit;
-        if row.revealed || !row.keyed || unit.marker.is_none() || self.mode == EditorMode::Source {
+        if row.revealed
+            || !row.keyed
+            || unit.marker.is_none()
+            || self.mode != EditorMode::LivePreview
+        {
             return None;
         }
         let (ix, line_start, editor) = (row.ix, unit.range.start, cx.entity_id());
@@ -124,14 +127,14 @@ impl MarkdownEditor {
                 .opacity(0.)
                 .group_hover(FOLD_GROUP, |this| this.opacity(1.))
                 .child(Icon::new(IconName::GripVertical).size(width * 0.6))
-                .when(self.mode != EditorMode::Reading, |this| {
-                    let dragged = DraggedItem {
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_drag(
+                    DraggedItem {
                         editor,
                         line: line_start,
-                    };
-                    this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-                })
+                    },
+                    |dragged, _, _, cx| cx.new(|_| dragged.clone()),
+                )
                 .into_any_element(),
         )
     }

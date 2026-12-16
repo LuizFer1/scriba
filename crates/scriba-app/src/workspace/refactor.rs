@@ -255,6 +255,9 @@ impl Workspace {
         let merge = self.index.read(cx).data().links.merge_edits(from, into);
         let source = fs.read(from)?.content;
         let moved = apply_edits(&source, &merge.body).map_err(|_| FsError::Conflict)?;
+        if !self.apply_link_edits(merge.others, window, cx) {
+            return Ok(false);
+        }
         let body = frontmatter::body(&moved);
         match self.tabs_under(into).first() {
             Some(&id) => {
@@ -275,7 +278,7 @@ impl Workspace {
                     .update(cx, |index, cx| index.note_saved(into, &text, cx));
             }
         }
-        Ok(self.apply_link_edits(merge.others, window, cx))
+        Ok(true)
     }
 }
 

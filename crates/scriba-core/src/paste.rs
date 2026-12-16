@@ -4,7 +4,7 @@ use crate::links::is_openable_url;
 
 /// `[selecionado](url)` quando uma URL aberta pelo Scriba é colada sobre um
 /// texto de uma linha que não é URL. `(`, `)`, `<` e `>` da URL são codificados
-/// para o link não quebrar.
+/// para o link não quebrar, e `[` `]` do texto são escapados.
 pub fn link_over_selection(selected: &str, pasted: &str) -> Option<String> {
     let url = pasted.trim();
     let single_line = !selected.contains(['\n', '\r']);
@@ -21,7 +21,8 @@ pub fn link_over_selection(selected: &str, pasted: &str) -> Option<String> {
         .replace(')', "%29")
         .replace('<', "%3C")
         .replace('>', "%3E");
-    Some(format!("[{selected}]({url})"))
+    let label = selected.replace('[', "\\[").replace(']', "\\]");
+    Some(format!("[{label}]({url})"))
 }
 
 #[cfg(test)]
@@ -37,6 +38,14 @@ mod tests {
             )
             .as_deref(),
             Some("[documentação do GPUI](https://github.com/zed-industries/gpui)")
+        );
+    }
+
+    #[test]
+    fn brackets_in_the_selection_are_escaped() {
+        assert_eq!(
+            link("a]b[c", "https://a.com").as_deref(),
+            Some(r"[a\]b\[c](https://a.com)")
         );
     }
 
