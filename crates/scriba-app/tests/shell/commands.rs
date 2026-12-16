@@ -245,6 +245,18 @@ fn the_fold_commands_hide_and_restore_without_touching_the_file(cx: &mut TestApp
     assert!(hidden(cx) > before);
     run_from_palette(cx, "cmd.unfold_all");
     assert_eq!(hidden(cx), before);
+    keys(cx, "ctrl-shift-[");
+    assert!(hidden(cx) > before);
+    keys(cx, "ctrl-shift-]");
+    assert_eq!(hidden(cx), before);
+
+    // Cursor no corpo de B: o alternar dobra B.
+    let body = NOTE.find("dois").unwrap();
+    editor.update(cx, |e, cx| e.select(body..body, cx));
+    run_from_palette(cx, "cmd.fold_toggle");
+    assert!(hidden(cx) > before);
+    run_from_palette(cx, "cmd.fold_toggle");
+    assert_eq!(hidden(cx), before);
 
     editor.update(cx, |e, cx| e.select(0..0, cx));
     run_from_palette(cx, "cmd.fold_toggle");

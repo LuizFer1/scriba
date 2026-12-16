@@ -199,10 +199,13 @@ impl MarkdownEditor {
     /// Dobra todos os títulos que têm o que esconder.
     pub fn fold_all(&mut self, cx: &mut Context<Self>) {
         let (source, units) = (&self.source, &self.units);
-        let starts = (0..units.len())
-            .filter(|ix| matches!(units[*ix].kind, UnitKind::Heading(_)))
-            .filter(|ix| preview::is_foldable(source, units, *ix))
-            .map(|ix| units[ix].range.start)
+        let starts = units
+            .iter()
+            .enumerate()
+            .filter(|(ix, u)| {
+                matches!(u.kind, UnitKind::Heading(_)) && preview::is_foldable(source, units, *ix)
+            })
+            .map(|(_, u)| u.range.start)
             .collect();
         self.folds.starts = starts;
         self.after_fold_change(cx);

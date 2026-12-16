@@ -351,11 +351,9 @@ impl Workspace {
         run: fn(&mut MarkdownEditor, &mut Context<MarkdownEditor>),
         cx: &mut Context<Self>,
     ) {
-        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
-            return;
-        };
-        let editor = view.read(cx).editor().clone();
-        editor.update(cx, run);
+        if let Some(editor) = self.active_editor(cx) {
+            editor.update(cx, run);
+        }
     }
 
     /// Formata a seleção da nota em foco.

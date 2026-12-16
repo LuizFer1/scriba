@@ -496,7 +496,7 @@ Esforço: 10 dias.
 6. Estado das dobras por nota em `.scriba/session.json`: `folds: { "caminho.md": [linhas] }`, para as 200 notas mais recentes. Ao abrir, linha que deixou de ser título ou item com filhos é descartada.
 7. Cursor: as setas pulam o trecho dobrado; busca, link para dentro, desfazer e "ir para" expandem. Copiar uma seleção que atravessa a dobra leva o texto escondido.
 8. Vale em Live e Leitura. Em Fonte não há dobra.
-9. Comandos `editor.fold_all` (Ctrl+Shift+[), `editor.unfold_all` (Ctrl+Shift+]), `editor.fold_toggle` (sem atalho padrão). **A verificar** como o GPUI nomeia essas teclas no ABNT2.
+9. Comandos `editor.fold_all` (Ctrl+Shift+[), `editor.unfold_all` (Ctrl+Shift+]), `editor.fold_toggle` (sem atalho padrão). **Verificado** no código do GPUI (`keyboard.rs`): o Windows entrega Ctrl+Shift+[ como a tecla `{` com só ctrl (o shift se funde ao caractere). `KeyBinding::load` passa `ctrl-shift-[` e `ctrl-shift-]` pelo mapeador do layout ativo, que os leva às mesmas teclas; vale para EUA, EUA-Internacional e ABNT2 (a tecla rotulada `[` / `]`). Trocar de layout com o app aberto não é acompanhado. Os comandos agem só em títulos; callouts `-` / `+` seguem o clique. Conferir à mão no ABNT2 quando houver máquina.
 10. A seta de recolher aparece ao pairar. Alça, linhas-guia e "Copiar" ficam para a 0.1.7.
 
 **Onde mexer.** Core: novo `preview/callouts.rs`; `preview/blocks.rs` e `preview/units.rs` (unidade de callout). App: novo `editor/fold.rs` (conjunto de dobras que acompanha as edições), novo `editor/render/callout.rs`, `editor/navigation.rs`, `editor/blocks.rs` só para a seta, `theme/mod.rs`, `settings/mod.rs` e `workspace/store.rs` (sessão), `commands/shell.rs`, `locales/`.
