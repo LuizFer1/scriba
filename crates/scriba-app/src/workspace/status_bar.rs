@@ -109,10 +109,9 @@ impl Workspace {
             (!sources.is_empty()).then_some(sources.len())
         });
         let backlinks = backlinks.map(|count| {
-        let backlinks = count;
             div()
                 .id("status-backlinks")
-                .debug_selector(move || format!("status-backlinks-{backlinks}"))
+                .debug_selector(move || format!("status-backlinks-{count}"))
                 .cursor_pointer()
                 .on_click(
                     cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),

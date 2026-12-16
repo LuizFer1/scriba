@@ -269,3 +269,11 @@ fn the_backlinks_count_opens_the_panel(cx: &mut TestAppContext) {
         Some("backlinks")
     );
 }
+
+#[gpui_kit::test]
+fn an_empty_note_shows_no_reading_time(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    assert!(cx.debug_bounds("status-reading").is_none());
+}
