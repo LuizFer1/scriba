@@ -47,6 +47,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # Cada teste que abre um vault ou vigia o theme.json cria uma instância de
+      # inotify; o limite padrão do runner (128) acaba com os testes em paralelo.
+      - name: Limite do inotify
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
       - name: Testes
         if: ${{ !cancelled() }}
         run: cargo test --workspace
