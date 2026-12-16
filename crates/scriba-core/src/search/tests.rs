@@ -242,6 +242,13 @@ fn searches_ten_thousand_notes_within_budget() {
 
     let target = p("p7/Nota 7.md");
     let started = Instant::now();
+    let mentioned = mentioned_notes(&index, &links, &target, |_| true, 200);
+    let elapsed = started.elapsed();
+    println!("notas citadas: {} em {elapsed:?}", mentioned.0.len());
+    #[cfg(not(debug_assertions))]
+    assert!(elapsed < Duration::from_millis(200));
+
+    let started = Instant::now();
     let found = links.backlinks(&target).len();
     println!("backlinks: {found} em {:?}", started.elapsed());
 
@@ -345,16 +352,8 @@ fn mentioned_notes_find_names_and_aliases() {
         ("Nada.md", ""),
     ];
     let (found, more) = mentioned("src.md", &notes, |_| true, 50);
-    let expected = [("Atlas.md", vec!["Atlas"]), ("Outra.md", vec!["mapa"])];
-    let expected: Vec<_> = expected
-        .into_iter()
-        .map(|(p, m)| {
-            (
-                p.to_owned(),
-                m.into_iter().map(str::to_owned).collect::<Vec<_>>(),
-            )
-        })
-        .collect();
+    let expected = |p: &str, m: &str| (p.to_owned(), vec![m.to_owned()]);
+    let expected = vec![expected("Atlas.md", "Atlas"), expected("Outra.md", "mapa")];
     assert_eq!((found, more), (expected, false));
 }
 
@@ -370,13 +369,15 @@ fn mentioned_notes_ignore_case_accents_and_partial_words() {
 
 #[test]
 fn mentioned_notes_skip_code_links_linked_and_self() {
-    let body = "`atlas` [[Beta]] [x](Gama.md) src e delta";
+    let body = "`atlas` [[Beta]] [x](Gama.md) src e delta [[Beta|omega]] \n```\nsigma\n```\n";
     let notes = [
         ("src.md", body),
         ("Atlas.md", ""),
         ("Beta.md", ""),
         ("Gama.md", ""),
         ("Delta.md", ""),
+        ("Omega.md", ""),
+        ("Sigma.md", ""),
     ];
     assert_eq!(targets("src.md", &notes), ["Delta.md"]);
 }

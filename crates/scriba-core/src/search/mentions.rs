@@ -45,7 +45,8 @@ pub fn unlinked_mentions(
         if path == target || !keep(path) || !names.iter().any(|n| doc.folded.contains(n)) {
             continue;
         }
-        for range in note_mentions(doc, links.note(path).map(|n| &n.links[..]), &names) {
+        let scan = Scan::new(doc, links.note(path).map(|n| &n.links[..]));
+        for range in scan.find(&names) {
             if result.found.len() == limit {
                 result.more = true;
                 return result;
@@ -75,7 +76,7 @@ pub fn mentioned_notes(
         .filter_map(|o| o.resolved)
         .collect();
     let present: HashSet<&str> = words(&doc.folded).collect();
-    let source_links = links.note(source).map(|n| &n.links[..]);
+    let scan = Scan::new(doc, links.note(source).map(|n| &n.links[..]));
     let mut found = Vec::new();
     for path in search.docs.keys() {
         if path == source || linked.contains(path) || !keep(path) {
@@ -83,9 +84,12 @@ pub fn mentioned_notes(
         }
         let names: Vec<String> = names(links, path)
             .into_iter()
-            .filter(|n| words(n).next().is_some_and(|w| present.contains(w)))
+            .filter(|n| words(n).next().is_none_or(|w| present.contains(w)))
             .collect();
-        let ranges = note_mentions(doc, source_links, &names);
+        if names.is_empty() {
+            continue;
+        }
+        let ranges = scan.find(&names);
         if ranges.is_empty() {
             continue;
         }
@@ -117,36 +121,51 @@ fn names(links: &LinkIndex, target: &VaultPath) -> Vec<String> {
     names
 }
 
-/// Intervalos das menções válidas de uma nota, em ordem e sem sobreposição.
-fn note_mentions(
-    doc: &Doc,
-    links: Option<&[crate::links::Link]>,
-    names: &[String],
-) -> Vec<Range<usize>> {
-    let content = doc.content.as_str();
-    let body = content.len() - without_frontmatter(content).len();
-    let skip: Vec<Range<usize>> = code_ranges(content)
-        .into_iter()
-        .chain(links.unwrap_or_default().iter().map(|l| l.range.clone()))
-        .collect();
-    let folded = Folded::new(content);
-    let mut found: Vec<Range<usize>> = Vec::new();
-    for name in names {
-        for (at, matched) in folded.text.match_indices(name.as_str()) {
-            let range = folded.source_range(at, at + matched.len());
-            let free = range.start >= body
-                && whole_word(content, &range)
-                && !skip
-                    .iter()
-                    .any(|s| s.start < range.end && range.start < s.end);
-            if free {
-                found.push(range);
-            }
+/// Texto de uma nota preparado para procurar nomes: o que depende só dela
+/// (corpo, trechos a pular, texto dobrado) é feito uma vez.
+struct Scan<'a> {
+    content: &'a str,
+    body: usize,
+    skip: Vec<Range<usize>>,
+    folded: Folded<'a>,
+}
+
+impl<'a> Scan<'a> {
+    fn new(doc: &'a Doc, links: Option<&[crate::links::Link]>) -> Self {
+        let content = doc.content.as_str();
+        let skip = code_ranges(content)
+            .into_iter()
+            .chain(links.unwrap_or_default().iter().map(|l| l.range.clone()))
+            .collect();
+        Scan {
+            content,
+            body: content.len() - without_frontmatter(content).len(),
+            skip,
+            folded: Folded::new(content),
         }
     }
-    found.sort_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
-    found.dedup_by(|next, kept| next.start < kept.end);
-    found
+
+    /// Intervalos das menções válidas dos nomes, em ordem e sem sobreposição.
+    fn find(&self, names: &[String]) -> Vec<Range<usize>> {
+        let mut found: Vec<Range<usize>> = Vec::new();
+        for name in names {
+            for (at, matched) in self.folded.text.match_indices(name.as_str()) {
+                let range = self.folded.source_range(at, at + matched.len());
+                let free = range.start >= self.body
+                    && whole_word(self.content, &range)
+                    && !self
+                        .skip
+                        .iter()
+                        .any(|s| s.start < range.end && range.start < s.end);
+                if free {
+                    found.push(range);
+                }
+            }
+        }
+        found.sort_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
+        found.dedup_by(|next, kept| next.start < kept.end);
+        found
+    }
 }
 
 /// Nenhum dos vizinhos do trecho é alfanumérico.
