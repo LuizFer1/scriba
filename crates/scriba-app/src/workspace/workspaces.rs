@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::settings::{VaultSession, lenient};
+use crate::settings::{VaultSession, lenient, lenient_map};
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct WorkspacesFile {
     #[serde(deserialize_with = "lenient")]
     pub active: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_map")]
     pub workspaces: BTreeMap<String, VaultSession>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
@@ -56,14 +56,24 @@ mod tests {
     }
 
     #[test]
+    fn a_bad_workspace_is_dropped_without_the_others() {
+        let file: WorkspacesFile =
+            serde_json::from_str(r#"{"workspaces": {"A": {}, "B": {"active_pane": "x"}}}"#)
+                .unwrap();
+        assert_eq!(file.workspaces.keys().collect::<Vec<_>>(), ["A"]);
+    }
+
+    #[test]
     fn a_snapshot_drops_history_and_folds() {
-        let mut session = VaultSession::default();
-        session.panes = vec![PaneSession {
-            tabs: vec!["a.md".into()],
-            history: vec![HistoryEntry::default()],
-            history_at: 1,
+        let mut session = VaultSession {
+            panes: vec![PaneSession {
+                tabs: vec!["a.md".into()],
+                history: vec![HistoryEntry::default()],
+                history_at: 1,
+                ..Default::default()
+            }],
             ..Default::default()
-        }];
+        };
         session.folds.remember("a.md", vec![3]);
         let snap = snapshot(&session);
         assert_eq!(snap.panes[0].tabs, ["a.md"]);

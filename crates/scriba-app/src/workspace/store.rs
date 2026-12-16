@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::workspaces::{WorkspacesFile, snapshot};
-use crate::settings::{VaultSession, lenient};
+use crate::settings::{VaultSession, lenient, lenient_map};
 
 pub const DIR: &str = ".scriba";
 const CONFIG: &str = "config.json";
@@ -146,22 +146,10 @@ struct Favorites {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct PropertyTypes {
-    #[serde(deserialize_with = "lenient_types")]
+    #[serde(deserialize_with = "lenient_map")]
     types: BTreeMap<String, PropertyType>,
     #[serde(flatten)]
     unknown: Map<String, Value>,
-}
-
-fn lenient_types<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<BTreeMap<String, PropertyType>, D::Error> {
-    let Value::Object(entries) = Value::deserialize(deserializer)? else {
-        return Ok(BTreeMap::new());
-    };
-    Ok(entries
-        .into_iter()
-        .filter_map(|(key, value)| Some((key, serde_json::from_value(value).ok()?)))
-        .collect())
 }
 
 /// Grava por um arquivo temporário e renomeia por cima.
@@ -344,6 +332,9 @@ impl VaultStore {
     }
 
     pub fn set_active_workspace(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
+        if name.is_some_and(|name| !self.workspaces.workspaces.contains_key(name)) {
+            return;
+        }
         if self.workspaces.active.as_deref() != name {
             self.workspaces.active = name.map(str::to_owned);
             self.save_workspaces(cx);
@@ -533,6 +524,42 @@ mod tests {
             });
             assert_eq!(root.path().join(DIR).join(WORKSPACES).exists(), persist);
         }
+    }
+
+    #[gpui_kit::test]
+    fn workspaces_json_has_the_documented_format_and_no_history(cx: &mut gpui_kit::TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join(DIR).join(WORKSPACES);
+        let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+        let session = VaultSession {
+            panes: vec![crate::settings::PaneSession {
+                history: vec![Default::default()],
+                history_at: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let store = cx.new(|_| VaultStore::default());
+        store.update(cx, |store, cx| {
+            store.open(root.path(), true, cx);
+            store.save_workspace("Escrita", &session, cx);
+        });
+        let saved = read();
+        assert_eq!(saved["active"], "Escrita");
+        assert_eq!(
+            saved["workspaces"]["Escrita"]["panes"][0]["history"],
+            serde_json::json!([])
+        );
+        store.update(cx, |store, cx| {
+            store.set_active_workspace(Some("Nenhum"), cx);
+            assert_eq!(store.active_workspace(), Some("Escrita"));
+            store.delete_workspace("Nenhum", cx);
+            store.delete_workspace("Escrita", cx);
+            assert_eq!(store.active_workspace(), None);
+        });
+        let saved = read();
+        assert!(saved["active"].is_null());
+        assert!(saved["workspaces"].as_object().unwrap().is_empty());
     }
 
     #[test]
