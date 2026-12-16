@@ -209,7 +209,7 @@
   "settings.keyboard": "Atalhos",
   "settings.keyboard.help": "Clique em Alterar e pressione a combinação.",
   "settings.keyboard.none": "Sem atalho",
-  "settings.keyboard.open_file": "Abrir pasta das configurações",
+  "settings.keyboard.open_file": "Abrir pasta de configurações",
   "cmd.quick_open": "Abrir nota pelo nome",
   "quickopen.placeholder": "Buscar nota pelo nome…",
   "quickopen.empty": "Nenhuma nota encontrada",

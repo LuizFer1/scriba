@@ -78,6 +78,13 @@ pub fn config_folder(cx: &App) -> Option<PathBuf> {
     cx.global::<AppState>().dir.clone()
 }
 
+/// Abre a pasta de configuração no gerenciador de arquivos.
+pub fn open_config_folder(cx: &App) {
+    if let Some(folder) = config_folder(cx) {
+        cx.open_with_system(&folder);
+    }
+}
+
 /// Aplica tema, cor de destaque e idioma escolhidos.
 pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
     let appearance = settings(cx).appearance.clone();

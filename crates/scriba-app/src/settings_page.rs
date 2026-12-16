@@ -381,11 +381,7 @@ impl Render for SettingsView {
                         .text_sm()
                         .underline()
                         .child(t("settings.keyboard.open_file"))
-                        .on_click(|_, _, cx| {
-                            if let Some(folder) = app::config_folder(cx) {
-                                cx.reveal_path(&folder);
-                            }
-                        })
+                        .on_click(|_, _, cx| app::open_config_folder(cx))
                 })
                 .keywords(keywords("settings.keyboard.open_file", None)),
             )

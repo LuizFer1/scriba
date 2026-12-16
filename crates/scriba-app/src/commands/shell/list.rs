@@ -153,11 +153,7 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             "settings.open_folder",
             "cmd.settings_open_folder",
             &[],
-            |_, _, cx| {
-                if let Some(folder) = app::config_folder(cx) {
-                    cx.reveal_path(&folder);
-                }
-            },
+            |_, _, cx| app::open_config_folder(cx),
         ),
         command(
             "theme.create_example",
@@ -484,7 +480,7 @@ fn create_theme_example(window: &mut Window, cx: &mut App) {
             cx,
         ),
     }
-    cx.reveal_path(&folder);
+    cx.reveal_path(&folder.join(tokens::FILE_NAME));
 }
 
 fn set_theme(choice: ThemeChoice, cx: &mut Context<Workspace>) {

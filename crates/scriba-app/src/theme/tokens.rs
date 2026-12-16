@@ -196,9 +196,20 @@ pub fn write_example(dir: &Path) -> std::io::Result<bool> {
     let temp = dir.join(format!("{FILE_NAME}.tmp"));
     std::fs::write(&temp, example_json())?;
     let linked = std::fs::hard_link(&temp, &path);
-    std::fs::remove_file(&temp)?;
+    let _ = std::fs::remove_file(&temp);
     match linked {
         Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(_) => create_new(&path),
+    }
+}
+
+/// Alternativa para sistemas de arquivos sem hard link: `create_new` também
+/// não sobrescreve.
+fn create_new(path: &Path) -> std::io::Result<bool> {
+    use std::io::Write;
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut file) => file.write_all(example_json().as_bytes()).map(|()| true),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),
     }
