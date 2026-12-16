@@ -7,7 +7,9 @@ use std::rc::Rc;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::links::{TextEdit, add_block_id, apply_edits, blocks, suggest_blocks};
+use scriba_core::links::{
+    TextEdit, add_block_id, add_block_id_with, apply_edits, blocks, suggest_blocks,
+};
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
@@ -79,23 +81,16 @@ pub(super) fn block_items(
 }
 
 impl BlockRequest {
-    /// `text` com o id, ou `None` se o bloco mudou. A própria nota, ainda não
-    /// gravada, pode ter andado: o bloco é procurado de novo pelo texto.
-    fn apply(&self, text: &str, own: bool) -> Option<String> {
+    /// `text` com o id, ou `None` se o bloco mudou. Se a nota andou desde a
+    /// sugestão (edição não gravada), o bloco é procurado de novo pelo texto.
+    fn apply(&self, text: &str) -> Option<String> {
         if text == &*self.content {
             return apply_edits(text, std::slice::from_ref(&self.edit)).ok();
-        }
-        if !own {
-            return None;
         }
         let block = blocks(text)
             .into_iter()
             .find(|b| b.id.is_none() && b.text == self.block)?;
-        let (edit, fresh) = add_block_id(text, &block)?;
-        let edit = TextEdit {
-            replacement: edit.replacement.replace(&fresh, &self.id),
-            ..edit
-        };
+        let edit = add_block_id_with(text, &block, &self.id)?;
         apply_edits(text, &[edit]).ok()
     }
 }
@@ -120,14 +115,13 @@ impl Workspace {
             open.into_iter().collect(),
             window,
             cx,
-            Box::new(move |this, window, cx| this.write_block_id(&request, own, window, cx)),
+            Box::new(move |this, window, cx| this.write_block_id(&request, window, cx)),
         );
     }
 
     fn write_block_id(
         &mut self,
         request: &BlockRequest,
-        own: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -135,7 +129,7 @@ impl Workspace {
         let result = self.edit_note(
             &request.note,
             |text| {
-                request.apply(text, own).unwrap_or_else(|| {
+                request.apply(text).unwrap_or_else(|| {
                     stale.set(true);
                     text.to_owned()
                 })

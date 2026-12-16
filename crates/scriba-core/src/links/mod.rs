@@ -25,7 +25,7 @@ use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
 pub use blocks::{
-    BlockInfo, add_block_id, block_id, block_range, blocks, heading, section, without_frontmatter,
+    BlockInfo, add_block_id, add_block_id_with, block_id, block_range, blocks, heading, section, without_frontmatter,
 };
 pub use complete::{
     CompletionContext, CompletionKind, NoteSuggestion, completion_context, suggest_blocks,

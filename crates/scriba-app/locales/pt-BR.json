@@ -43,7 +43,7 @@
   "link.unsupported": "Este tipo de endereço não é aberto: {url}",
   "link.indexing": "Ainda lendo o vault. Tente de novo em instantes.",
   "complete.block_id_added": "^{id} acrescentado em {note}",
-  "complete.block_changed": "A nota mudou; o id do bloco não foi acrescentado",
+  "complete.block_changed": "A nota mudou; o link foi inserido, mas o id do bloco não foi acrescentado",
   "complete.create": "Criar “{name}”",
   "link.missing_file": "Arquivo não encontrado: {name}",
   "link.create.title": "Criar {name}?",

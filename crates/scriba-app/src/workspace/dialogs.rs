@@ -356,16 +356,20 @@ impl Workspace {
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("discard")
-                                .danger()
-                                .label(t("unsaved.discard"))
-                                .on_click(discard),
+                            div().debug_selector(|| "discard".to_owned()).child(
+                                Button::new("discard")
+                                    .danger()
+                                    .label(t("unsaved.discard"))
+                                    .on_click(discard),
+                            ),
                         )
                         .child(
-                            Button::new("save")
-                                .primary()
-                                .label(t("unsaved.save"))
-                                .on_click(save),
+                            div().debug_selector(|| "save".to_owned()).child(
+                                Button::new("save")
+                                    .primary()
+                                    .label(t("unsaved.save"))
+                                    .on_click(save),
+                            ),
                         ),
                 )
         });

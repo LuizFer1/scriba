@@ -166,8 +166,8 @@ fn a_block_with_an_id_links_without_touching_the_other_note(cx: &mut TestAppCont
     assert_eq!(content(&dir, "Reunião.md"), REUNIAO);
 }
 
-#[gpui_kit::test]
-fn with_manual_save_an_altered_open_target_asks_before_the_id_is_written(cx: &mut TestAppContext) {
+/// Reunião aberta com um "x" não gravado, e `[[Reunião#^decid` aceito em a.md.
+fn accept_over_unsaved_target(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualTestContext) {
     let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
     let (shell, cx) = open(cx, manual_save(), dir.path());
     open_note(&shell, cx, "Reunião.md");
@@ -177,4 +177,72 @@ fn with_manual_save_an_altered_open_target_asks_before_the_id_is_written(cx: &mu
     keys(cx, "enter");
     assert!(has_dialog(cx));
     assert_eq!(content(&dir, "Reunião.md"), REUNIAO);
+    (dir, shell, cx)
+}
+
+fn click_dialog(cx: &mut VisualTestContext, button: &'static str) {
+    let bounds = cx
+        .debug_bounds(button)
+        .unwrap_or_else(|| panic!("{button} não foi desenhado"));
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+}
+
+fn link_id(shell: &Shell, cx: &mut VisualTestContext) -> String {
+    let text = editor_of(shell, cx).read_with(cx, |e, _| e.text().to_owned());
+    text.strip_prefix("[[Reunião#^")
+        .and_then(|rest| rest.strip_suffix("]]"))
+        .unwrap()
+        .to_owned()
+}
+
+#[gpui_kit::test]
+fn with_manual_save_saving_the_open_target_writes_the_id_after_the_edit(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = accept_over_unsaved_target(cx);
+    click_dialog(cx, "save");
+    let id = link_id(&shell, cx);
+    let saved = content(&dir, "Reunião.md");
+    assert!(saved.contains(&format!("decidido ^{id}")), "{saved}");
+    assert!(saved.contains('x'));
+    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
+}
+
+#[gpui_kit::test]
+fn with_manual_save_discarding_the_open_target_still_writes_the_id(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = accept_over_unsaved_target(cx);
+    click_dialog(cx, "discard");
+    let id = link_id(&shell, cx);
+    assert_eq!(
+        content(&dir, "Reunião.md"),
+        REUNIAO.replace("decidido", &format!("decidido ^{id}"))
+    );
+}
+
+#[gpui_kit::test]
+fn a_block_of_the_note_being_edited_gets_its_id_in_the_same_editor(cx: &mut TestAppContext) {
+    let dir = vault(&[("Reunião.md", REUNIAO)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Reunião.md");
+    keys(cx, "ctrl-end");
+    type_text(cx, "\n[[#^decid");
+    keys(cx, "enter");
+    assert!(!has_dialog(cx));
+    let text = editor_of(&shell, cx).read_with(cx, |e, _| e.text().to_owned());
+    let (_, rest) = text.split_once("ficou decidido ^").unwrap();
+    let id: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
+    assert!(text.ends_with(&format!("[[Reunião#^{id}]]")), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_target_that_changed_on_disk_is_left_alone_with_an_error(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "[[Reunião#^decid");
+    let changed = REUNIAO.replace("decidido", "resolvido");
+    std::fs::write(dir.path().join("Reunião.md"), &changed).unwrap();
+    keys(cx, "enter");
+    assert_eq!(content(&dir, "Reunião.md"), changed);
+    let shown = cx.update(|window, cx| window.notifications(cx).len());
+    assert_eq!(shown, 1, "o erro aparece");
 }

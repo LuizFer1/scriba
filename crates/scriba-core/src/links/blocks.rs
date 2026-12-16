@@ -264,14 +264,19 @@ pub fn blocks(content: &str) -> Vec<BlockInfo> {
 /// ou, numa estrutura (tabela, citação), em linha própria depois de uma vazia.
 /// Devolve a edição e o id, ou `None` se o bloco já tem id.
 pub fn add_block_id(content: &str, block: &BlockInfo) -> Option<(TextEdit, String)> {
-    if block.id.is_some() {
-        return None;
-    }
     let taken: HashSet<String> = blocks(content)
         .into_iter()
         .filter_map(|b| b.id.map(|id| id.to_lowercase()))
         .collect();
     let id = new_id(&taken);
+    add_block_id_with(content, block, &id).map(|edit| (edit, id))
+}
+
+/// Como `add_block_id`, mas com o `id` dado (para repetir um id já mostrado).
+pub fn add_block_id_with(content: &str, block: &BlockInfo, id: &str) -> Option<TextEdit> {
+    if block.id.is_some() {
+        return None;
+    }
     let first = content.get(block.range.clone())?;
     let rest = &content[block.range.end..];
     let eol = if rest.starts_with("\r\n") || (rest.is_empty() && content.contains("\r\n")) {
@@ -284,10 +289,9 @@ pub fn add_block_id(content: &str, block: &BlockInfo) -> Option<(TextEdit, Strin
     } else {
         (block.id_at, format!(" ^{id}"))
     };
-    let edit = TextEdit {
+    Some(TextEdit {
         range: at..at,
         original: String::new(),
         replacement,
-    };
-    Some((edit, id))
+    })
 }

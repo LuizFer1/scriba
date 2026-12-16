@@ -43,7 +43,7 @@
   "link.unsupported": "This kind of address is not opened: {url}",
   "link.indexing": "Still reading the vault. Try again in a moment.",
   "complete.block_id_added": "^{id} added to {note}",
-  "complete.block_changed": "The note changed; the block id was not added",
+  "complete.block_changed": "The note changed; the link was inserted but the block id was not added",
   "complete.create": "Create “{name}”",
   "link.missing_file": "File not found: {name}",
   "link.create.title": "Create {name}?",
