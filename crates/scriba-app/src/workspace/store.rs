@@ -17,6 +17,7 @@ use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::workspaces::{WorkspacesFile, snapshot};
 use crate::settings::{VaultSession, lenient};
 
 pub const DIR: &str = ".scriba";
@@ -24,6 +25,7 @@ const CONFIG: &str = "config.json";
 const FAVORITES: &str = "favorites.json";
 const SESSION: &str = "session.json";
 const TYPES: &str = "types.json";
+const WORKSPACES: &str = "workspaces.json";
 
 /// Espera antes de gravar, para juntar mudanças seguidas.
 const DELAY: Duration = Duration::from_millis(400);
@@ -205,6 +207,7 @@ pub struct VaultStore {
     favorites: Vec<VaultPath>,
     session: VaultSession,
     types: PropertyTypes,
+    workspaces: WorkspacesFile,
     /// Chaves de `favorites.json` que esta versão não conhece.
     unknown_favorites: Map<String, Value>,
     session_changed: bool,
@@ -231,6 +234,7 @@ impl VaultStore {
         self.unknown_favorites = favorites.unknown;
         self.session = load(&dir, SESSION);
         self.types = load(&dir, TYPES);
+        self.workspaces = load(&dir, WORKSPACES);
         self.dir = persist.then_some(dir);
         cx.notify();
     }
@@ -308,6 +312,47 @@ impl VaultStore {
         };
         if let Some(dir) = &self.dir {
             save(dir, TYPES, &self.types);
+        }
+        cx.notify();
+    }
+
+    pub fn workspaces(&self) -> &BTreeMap<String, VaultSession> {
+        &self.workspaces.workspaces
+    }
+
+    pub fn active_workspace(&self) -> Option<&str> {
+        self.workspaces.active.as_deref()
+    }
+
+    /// Guarda a sessão sem o histórico, e a marca como a ativa.
+    pub fn save_workspace(&mut self, name: &str, session: &VaultSession, cx: &mut Context<Self>) {
+        self.workspaces
+            .workspaces
+            .insert(name.to_owned(), snapshot(session));
+        self.workspaces.active = Some(name.to_owned());
+        self.save_workspaces(cx);
+    }
+
+    pub fn delete_workspace(&mut self, name: &str, cx: &mut Context<Self>) {
+        if self.workspaces.workspaces.remove(name).is_none() {
+            return;
+        }
+        if self.workspaces.active.as_deref() == Some(name) {
+            self.workspaces.active = None;
+        }
+        self.save_workspaces(cx);
+    }
+
+    pub fn set_active_workspace(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
+        if self.workspaces.active.as_deref() != name {
+            self.workspaces.active = name.map(str::to_owned);
+            self.save_workspaces(cx);
+        }
+    }
+
+    fn save_workspaces(&self, cx: &mut Context<Self>) {
+        if let Some(dir) = &self.dir {
+            save(dir, WORKSPACES, &self.workspaces);
         }
         cx.notify();
     }
@@ -473,5 +518,29 @@ mod tests {
             });
             assert_eq!(root.path().join(DIR).join(TYPES).exists(), persist);
         }
+    }
+
+    #[gpui_kit::test]
+    fn workspaces_save_only_in_a_persisted_vault(cx: &mut gpui_kit::TestAppContext) {
+        for persist in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let store = cx.new(|_| VaultStore::default());
+            store.update(cx, |store, cx| {
+                store.open(root.path(), persist, cx);
+                store.save_workspace("Escrita", &VaultSession::default(), cx);
+                assert_eq!(store.active_workspace(), Some("Escrita"));
+                assert!(store.workspaces().contains_key("Escrita"));
+            });
+            assert_eq!(root.path().join(DIR).join(WORKSPACES).exists(), persist);
+        }
+    }
+
+    #[test]
+    fn a_malformed_workspaces_file_goes_to_bak() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(WORKSPACES), "{nope").unwrap();
+        let file: WorkspacesFile = load(dir.path(), WORKSPACES);
+        assert!(file.workspaces.is_empty());
+        assert!(dir.path().join("workspaces.json.bak").exists());
     }
 }

@@ -35,6 +35,7 @@ pub(crate) use hover_preview::PreviewAt;
 pub(crate) use views::with_preview;
 pub mod watcher;
 mod welcome;
+mod workspaces;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
