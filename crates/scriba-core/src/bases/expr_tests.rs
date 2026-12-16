@@ -155,7 +155,7 @@ fn malformed_text_is_syntax_error() {
 #[test]
 fn bracket_note_reference() {
     assert_eq!(
-        p("note[\"due date\"] > 3").clone(),
+        p("note[\"due date\"] > 3"),
         Expr::Cmp(prop("due date"), CmpOp::Gt, Box::new(Expr::Num(3.0)))
     );
     assert_eq!(p("note['x']"), *prop("x"));
@@ -169,4 +169,28 @@ fn bang_versus_not_equal() {
         p("!a != b"),
         Expr::Cmp(Box::new(Expr::Not(prop("a"))), CmpOp::Ne, prop("b"))
     );
+}
+
+#[test]
+fn file_fields_and_methods_on_refs() {
+    for f in ["name", "path", "folder", "mtime", "ctime", "tags"] {
+        assert_eq!(
+            p(&format!("file.{f}")),
+            Expr::Prop(PropertyRef::File(f.into()))
+        );
+    }
+    assert_eq!(
+        p("file.tags.contains(\"x\")"),
+        Expr::Contains(
+            Box::new(Expr::Prop(PropertyRef::File("tags".into()))),
+            Box::new(Expr::Str("x".into()))
+        )
+    );
+    assert_eq!(p("note.status.isEmpty()"), Expr::IsEmpty(prop("status")));
+    assert_eq!(p("note[\"x\"].isEmpty()"), Expr::IsEmpty(prop("x")));
+    assert!(matches!(
+        parse_expr("note[\"x\""),
+        Err(ExprError::Syntax(_))
+    ));
+    assert!(matches!(parse_expr("a == 1]"), Err(ExprError::Syntax(_))));
 }

@@ -181,7 +181,8 @@ pub fn parse_expr(text: &str) -> Result<Expr, ExprError> {
 fn unexpected(tok: &Tok) -> ExprError {
     match tok {
         Tok::Arith(c) => ExprError::Unsupported(c.to_string()),
-        Tok::LBracket | Tok::RBracket => ExprError::Unsupported("[".into()),
+        Tok::LBracket => ExprError::Unsupported("[".into()),
+        Tok::RBracket => ExprError::Syntax("`]` sem `[`".into()),
         other => ExprError::Syntax(format!("trecho inesperado {other:?}")),
     }
 }
@@ -310,11 +311,12 @@ impl Parser {
 
     /// `file.campo` ou uma função `file.f(...)`.
     fn file_ref(&mut self) -> Result<Expr, ExprError> {
-        if self.peek_at(2) == Some(&Tok::LParen) && self.peek() == Some(&Tok::Dot) {
-            if let Some(Tok::Ident(func)) = self.peek_at(1).cloned() {
-                self.pos += 2;
-                return self.file_function(&func);
-            }
+        if self.peek() == Some(&Tok::Dot)
+            && self.peek_at(2) == Some(&Tok::LParen)
+            && let Some(Tok::Ident(func)) = self.peek_at(1).cloned()
+        {
+            self.pos += 2;
+            return self.file_function(&func);
         }
         let name = self.field("file")?;
         if !matches!(
@@ -344,11 +346,9 @@ impl Parser {
             .into_iter()
             .map(|a| if let Expr::Str(s) = a { Some(s) } else { None })
             .collect();
-        match (func, texts) {
-            ("inFolder", Some(t)) if t.len() == 1 => {
-                Ok(t.into_iter().next().map_or(Expr::Null, Expr::InFolder))
-            }
-            ("hasTag", Some(t)) if !t.is_empty() => Ok(Expr::HasTag(t)),
+        match (func, texts.as_deref()) {
+            ("inFolder", Some([folder])) => Ok(Expr::InFolder(folder.clone())),
+            ("hasTag", Some(t)) if !t.is_empty() => Ok(Expr::HasTag(t.to_vec())),
             ("inFolder" | "hasTag", _) => syntax(format!("argumentos inválidos em file.{func}")),
             _ => Err(ExprError::Unsupported(format!("file.{func}("))),
         }
