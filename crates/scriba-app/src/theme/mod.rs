@@ -84,9 +84,9 @@ impl Colors {
                 border: s("#ffffff14"),
                 input: s("#ffffff1c"),
                 primary: s("#346bf1"),
-                link: s("#346bf1"),
+                link: String::new(),
                 heading: String::new(),
-                selection: s("#346bf1"),
+                selection: String::new(),
                 status_bar: String::new(),
                 overlay: s("#000000a6"),
                 scrollbar_thumb: s("#ffffff29"),
@@ -109,9 +109,9 @@ impl Colors {
                 border: s("#e4e4e7"),
                 input: s("#d4d4d8"),
                 primary: s("#1b4ed8"),
-                link: s("#1b4ed8"),
+                link: String::new(),
                 heading: String::new(),
-                selection: s("#1b4ed8"),
+                selection: String::new(),
                 status_bar: String::new(),
                 overlay: s("#00000033"),
                 scrollbar_thumb: s("#a1a1aa99"),
@@ -123,6 +123,8 @@ impl Colors {
                 callouts: Default::default(),
             }
         };
+        colors.link = colors.primary.clone();
+        colors.selection = colors.primary.clone();
         colors.heading = colors.foreground.clone();
         colors.status_bar = colors.sidebar.clone();
         colors.callouts = CalloutKind::ALL.map(|kind| match kind {
@@ -177,7 +179,7 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
     }
 }
 
-/// A configuração de tema de um modo, com a cor de destaque escolhida.
+/// A configuração de tema de um modo, a partir das cores já resolvidas.
 fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeConfig {
     let primary = palette.primary.clone();
     let on_primary = parse_hex(&primary).map_or("#ffffff", readable_foreground);
@@ -477,6 +479,8 @@ mod tests {
             apply(&chosen(ThemeChoice::Light, Some("#16a34a")), None, cx);
             assert_eq!(cx.theme().primary, rgb(0xe11d48).into());
             assert_eq!(cx.theme().ring, rgb(0xe11d48).into());
+            assert_eq!(cx.theme().primary_foreground, rgb(0xffffff).into());
+            assert_eq!(cx.theme().accent, rgb(0xf4f4f5).into());
             assert_eq!(highlight(cx), rgb(0xaabbcc).into());
             assert_eq!(heading(cx), rgb(0x223344).into());
             apply(&chosen(ThemeChoice::Dark, None), None, cx);

@@ -5,11 +5,13 @@
 //! desconhecido é ignorado; arquivo ausente ou vazio usa o padrão; malformado usa
 //! o padrão com um aviso.
 //!
-//! Tokens (snake_case): `background`, `foreground`, `muted` (fundo de código e
+//! Tokens (snake_case): `background`, `foreground`, `muted` (blocos de código e
 //! áreas discretas), `border`, `accent` (primary, anel de foco e texto legível
 //! sobre ele), `link`, `heading`, `highlight`, `selection`, `sidebar`,
 //! `status_bar` e os 13 `callout_*` (`callout_note` … `callout_quote`).
-//! `code_background` ficou de fora: o editor desenha o código sobre `muted`.
+//! `code_background` ficou de fora: blocos de código usam `muted`; o código
+//! em linha usa a cor de hover do Kit, que não é um token.
+//! Um valor do arquivo vale como escrito, opaco (sem o alfa do padrão).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -60,6 +62,7 @@ fn warned(warning: String) -> TokenFile {
 
 /// Interpreta o texto do arquivo.
 pub fn parse(text: &str) -> TokenFile {
+    let text = text.trim_start_matches('\u{feff}');
     if text.trim().is_empty() {
         return TokenFile::default();
     }
@@ -145,10 +148,9 @@ impl Colors {
         if let Some(accent) = accent.filter(|value| parse_hex(value).is_some()) {
             colors.primary = accent.to_owned();
         }
-        let pick = |name: &str, fallback: &str| match file.get(name) {
-            // O alfa do padrão (bordas translúcidas) continua valendo.
-            Some(hex) => format!("{hex}{}", fallback.get(7..).unwrap_or("")),
-            None => fallback.to_owned(),
+        // O valor do arquivo vale como escrito (`#rrggbb`, opaco), sem o alfa do padrão.
+        let pick = |name: &str, fallback: &str| {
+            file.get(name).map_or_else(|| fallback.to_owned(), Clone::clone)
         };
         colors.primary = pick("accent", &colors.primary);
         colors.background = pick("background", &colors.background);
@@ -172,13 +174,9 @@ impl Colors {
 mod tests {
     use super::*;
 
-    fn full_example() -> String {
-        example_json()
-    }
-
     #[test]
     fn a_complete_file_is_read_for_both_modes() {
-        let file = parse(&full_example());
+        let file = parse(&example_json());
         assert!(file.warnings.is_empty(), "{:?}", file.warnings);
         assert_eq!(file.light.len(), 24);
         assert_eq!(file.dark.len(), 24);
@@ -197,7 +195,7 @@ mod tests {
 
     #[test]
     fn missing_and_empty_files_use_the_defaults_silently() {
-        let dir = tempfile_dir("missing");
+        let dir = missing_dir("missing");
         assert!(load(&dir).light.is_empty() && load(&dir).warnings.is_empty());
         let empty = parse("  \n");
         assert!(empty.light.is_empty() && empty.warnings.is_empty());
@@ -226,6 +224,30 @@ mod tests {
             r##"{ "light": { "cor_nova": "#112233", "code_background": "#000000" }, "x": 1 }"##,
         );
         assert!(file.light.is_empty() && file.warnings.is_empty());
+    }
+
+    #[test]
+    fn a_file_value_is_used_as_written_even_over_a_translucent_default() {
+        let file = parse(r##"{ "dark": { "border": "#ff0000" } }"##);
+        assert_eq!(Colors::resolved(true, file.mode(true), None).border, "#ff0000");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_ignored() {
+        let file = parse("\u{feff}{ \"light\": { \"accent\": \"#112233\" } }");
+        assert!(file.warnings.is_empty() && file.light.len() == 1);
+    }
+
+    #[test]
+    fn load_reads_the_example_from_a_directory() {
+        let dir = missing_dir("load");
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = r##"{ "light": { "accent": "#1b4ed8", "highlight": "#fff1a1" } }"##;
+        std::fs::write(dir.join(FILE_NAME), text).unwrap();
+        let file = load(&dir);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(file.warnings.is_empty() && file.dark.is_empty());
+        assert_eq!(file.light.len(), 2);
     }
 
     #[test]
@@ -265,13 +287,12 @@ mod tests {
             let reread = Colors::resolved(dark, file.mode(dark), None);
             let defaults = Colors::defaults(dark);
             assert_eq!(reread.token_values(), defaults.token_values());
-            assert_eq!(reread.border, defaults.border);
             assert_eq!(reread.callouts, defaults.callouts);
             assert_eq!(reread.heading, defaults.foreground);
         }
     }
 
-    fn tempfile_dir(name: &str) -> std::path::PathBuf {
+    fn missing_dir(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("scriba-tokens-{name}-{}", std::process::id()))
     }
 }
