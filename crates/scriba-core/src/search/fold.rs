@@ -42,7 +42,7 @@ fn fold_char(c: char, mut push: impl FnMut(char)) {
     }
 }
 
-pub(super) fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
     for c in text.chars() {
         fold_char(c, |f| folded.push(f));

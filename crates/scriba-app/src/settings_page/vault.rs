@@ -5,6 +5,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::*;
 
+use super::search::searchable;
 use crate::i18n::t;
 use crate::workspace::store::{VaultConfig, VaultStore};
 
@@ -17,18 +18,22 @@ pub(super) fn vault_field(
     set: fn(&mut VaultConfig, String),
 ) -> SettingItem {
     let (read, write) = (store.clone(), store.clone());
-    SettingItem::new(
-        t(title_key),
-        SettingField::input(
-            move |cx: &App| get(read.read(cx).config()).to_owned().into(),
-            move |value: SharedString, cx: &mut App| {
-                write.update(cx, |store, cx| {
-                    store.update_config(|config| set(config, value.to_string()), cx);
-                });
-            },
-        ),
+    searchable(
+        SettingItem::new(
+            t(title_key),
+            SettingField::input(
+                move |cx: &App| get(read.read(cx).config()).to_owned().into(),
+                move |value: SharedString, cx: &mut App| {
+                    write.update(cx, |store, cx| {
+                        store.update_config(|config| set(config, value.to_string()), cx);
+                    });
+                },
+            ),
+        )
+        .description(t(help_key)),
+        title_key,
+        Some(help_key),
     )
-    .description(t(help_key))
 }
 
 fn vault_group(store: &Entity<VaultStore>) -> SettingGroup {

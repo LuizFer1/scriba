@@ -10,6 +10,7 @@ use gpui_kit::{App, Entity, SharedString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::search::searchable;
 use super::vault::vault_field;
 use crate::i18n::t;
 use crate::workspace::store::{VaultConfig, VaultStore};
@@ -77,22 +78,26 @@ fn enum_dropdown<T: Serialize + DeserializeOwned + Copy + 'static>(
     set: fn(&mut VaultConfig, T),
 ) -> SettingItem {
     let (read, write) = (store.clone(), store.clone());
-    SettingItem::new(
-        t(title_key),
-        SettingField::dropdown(
-            super::options(choices),
-            move |cx: &App| enum_value(&get(read.read(cx).config())),
-            move |value: SharedString, cx: &mut App| {
-                let Some(choice) = enum_from_value(&value) else {
-                    return;
-                };
-                write.update(cx, |store, cx| {
-                    store.update_config(|config| set(config, choice), cx);
-                });
-            },
-        ),
+    searchable(
+        SettingItem::new(
+            t(title_key),
+            SettingField::dropdown(
+                super::options(choices),
+                move |cx: &App| enum_value(&get(read.read(cx).config())),
+                move |value: SharedString, cx: &mut App| {
+                    let Some(choice) = enum_from_value(&value) else {
+                        return;
+                    };
+                    write.update(cx, |store, cx| {
+                        store.update_config(|config| set(config, choice), cx);
+                    });
+                },
+            ),
+        )
+        .description(t(help_key)),
+        title_key,
+        Some(help_key),
     )
-    .description(t(help_key))
 }
 
 /// O texto do campo: o digitado enquanto ainda vale a lista guardada.
@@ -109,25 +114,29 @@ fn excluded_folders_shown(typed: &str, stored: &[String]) -> String {
 fn excluded_folders_field(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingItem {
     let (read, write) = (store.clone(), store.clone());
     let (shown, kept) = (typed.clone(), typed.clone());
-    SettingItem::new(
-        t("settings.excluded_folders"),
-        SettingField::input(
-            move |cx: &App| {
-                let folders = &read.read(cx).config().excluded_folders;
-                excluded_folders_shown(&shown.borrow(), folders).into()
-            },
-            move |value: SharedString, cx: &mut App| {
-                *kept.borrow_mut() = value.to_string();
-                write.update(cx, |store, cx| {
-                    store.update_config(
-                        |config| config.excluded_folders = excluded_folders_from_text(&value),
-                        cx,
-                    );
-                });
-            },
-        ),
+    searchable(
+        SettingItem::new(
+            t("settings.excluded_folders"),
+            SettingField::input(
+                move |cx: &App| {
+                    let folders = &read.read(cx).config().excluded_folders;
+                    excluded_folders_shown(&shown.borrow(), folders).into()
+                },
+                move |value: SharedString, cx: &mut App| {
+                    *kept.borrow_mut() = value.to_string();
+                    write.update(cx, |store, cx| {
+                        store.update_config(
+                            |config| config.excluded_folders = excluded_folders_from_text(&value),
+                            cx,
+                        );
+                    });
+                },
+            ),
+        )
+        .description(t("settings.excluded_folders.help")),
+        "settings.excluded_folders",
+        Some("settings.excluded_folders.help"),
     )
-    .description(t("settings.excluded_folders.help"))
 }
 
 fn files_links_group(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingGroup {

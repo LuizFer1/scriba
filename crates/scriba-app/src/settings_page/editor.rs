@@ -4,6 +4,7 @@ use gpui_kit::SharedString;
 use gpui_kit::component::setting::{NumberFieldOptions, SettingField, SettingGroup, SettingItem};
 
 use super::files_links::{enum_from_value, enum_value};
+use super::search::searchable;
 use crate::app;
 use crate::i18n::t;
 use crate::settings::{
@@ -36,17 +37,21 @@ fn enum_item<T: Serialize + DeserializeOwned + Copy + 'static>(
     get: fn(&EditorAppearance) -> T,
     set: fn(&mut EditorAppearance, T),
 ) -> SettingItem {
-    SettingItem::new(
-        t(title_key),
-        SettingField::dropdown(
-            super::options(choices),
-            move |cx| enum_value(&get(&app::settings(cx).editor)),
-            move |value, cx| {
-                if let Some(choice) = enum_from_value(&value) {
-                    app::update_settings(cx, |s| set(&mut s.editor, choice));
-                }
-            },
+    searchable(
+        SettingItem::new(
+            t(title_key),
+            SettingField::dropdown(
+                super::options(choices),
+                move |cx| enum_value(&get(&app::settings(cx).editor)),
+                move |value, cx| {
+                    if let Some(choice) = enum_from_value(&value) {
+                        app::update_settings(cx, |s| set(&mut s.editor, choice));
+                    }
+                },
+            ),
         ),
+        title_key,
+        None,
     )
 }
 
@@ -55,12 +60,16 @@ fn switch_item(
     get: fn(&EditorAppearance) -> bool,
     set: fn(&mut EditorAppearance, bool),
 ) -> SettingItem {
-    SettingItem::new(
-        t(title_key),
-        SettingField::switch(
-            move |cx| get(&app::settings(cx).editor),
-            move |value, cx| app::update_settings(cx, |s| set(&mut s.editor, value)),
+    searchable(
+        SettingItem::new(
+            t(title_key),
+            SettingField::switch(
+                move |cx| get(&app::settings(cx).editor),
+                move |value, cx| app::update_settings(cx, |s| set(&mut s.editor, value)),
+            ),
         ),
+        title_key,
+        None,
     )
 }
 
@@ -74,56 +83,72 @@ pub(super) fn chosen_font(value: SharedString) -> Option<String> {
 
 pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingGroup {
     SettingGroup::new()
-        .item(SettingItem::new(
-            t("settings.text_font"),
-            SettingField::scrollable_dropdown(
-                fonts.clone(),
-                move |cx| font_value(&app::settings(cx).editor.text_font),
-                move |value, cx| {
-                    app::update_settings(cx, |s| s.editor.text_font = chosen_font(value));
-                },
+        .item(searchable(
+            SettingItem::new(
+                t("settings.text_font"),
+                SettingField::scrollable_dropdown(
+                    fonts.clone(),
+                    move |cx| font_value(&app::settings(cx).editor.text_font),
+                    move |value, cx| {
+                        app::update_settings(cx, |s| s.editor.text_font = chosen_font(value));
+                    },
+                ),
             ),
+            "settings.text_font",
+            None,
         ))
-        .item(SettingItem::new(
-            t("settings.code_font"),
-            SettingField::scrollable_dropdown(
-                fonts.clone(),
-                move |cx| font_value(&app::settings(cx).editor.code_font),
-                move |value, cx| {
-                    app::update_settings(cx, |s| s.editor.code_font = chosen_font(value));
-                },
+        .item(searchable(
+            SettingItem::new(
+                t("settings.code_font"),
+                SettingField::scrollable_dropdown(
+                    fonts.clone(),
+                    move |cx| font_value(&app::settings(cx).editor.code_font),
+                    move |value, cx| {
+                        app::update_settings(cx, |s| s.editor.code_font = chosen_font(value));
+                    },
+                ),
             ),
+            "settings.code_font",
+            None,
         ))
-        .item(SettingItem::new(
-            t("settings.font_size"),
-            SettingField::number_input(
-                NumberFieldOptions {
-                    min: f64::from(*FONT_SIZE_RANGE.start()),
-                    max: f64::from(*FONT_SIZE_RANGE.end()),
-                    step: 1.,
-                },
-                |cx| f64::from(app::settings(cx).editor.font_size),
-                |value, cx| {
-                    app::update_settings(cx, |s| s.editor.font_size = value as f32);
-                },
+        .item(searchable(
+            SettingItem::new(
+                t("settings.font_size"),
+                SettingField::number_input(
+                    NumberFieldOptions {
+                        min: f64::from(*FONT_SIZE_RANGE.start()),
+                        max: f64::from(*FONT_SIZE_RANGE.end()),
+                        step: 1.,
+                    },
+                    |cx| f64::from(app::settings(cx).editor.font_size),
+                    |value, cx| {
+                        app::update_settings(cx, |s| s.editor.font_size = value as f32);
+                    },
+                ),
             ),
+            "settings.font_size",
+            None,
         ))
-        .item(SettingItem::new(
-            t("settings.line_height"),
-            SettingField::number_input(
-                NumberFieldOptions {
-                    min: f64::from(*LINE_HEIGHT_RANGE.start()),
-                    max: f64::from(*LINE_HEIGHT_RANGE.end()),
-                    step: 0.1,
-                },
-                // Uma casa: o passo de 0,1 não deve mostrar 1,7000000476.
-                |cx| (f64::from(app::settings(cx).editor.line_height) * 10.).round() / 10.,
-                |value, cx| {
-                    app::update_settings(cx, |s| s.editor.line_height = value as f32);
-                },
+        .item(searchable(
+            SettingItem::new(
+                t("settings.line_height"),
+                SettingField::number_input(
+                    NumberFieldOptions {
+                        min: f64::from(*LINE_HEIGHT_RANGE.start()),
+                        max: f64::from(*LINE_HEIGHT_RANGE.end()),
+                        step: 0.1,
+                    },
+                    // Uma casa: o passo de 0,1 não deve mostrar 1,7000000476.
+                    |cx| (f64::from(app::settings(cx).editor.line_height) * 10.).round() / 10.,
+                    |value, cx| {
+                        app::update_settings(cx, |s| s.editor.line_height = value as f32);
+                    },
+                ),
             ),
+            "settings.line_height",
+            None,
         ))
-        .item(
+        .item(searchable(
             SettingItem::new(
                 t("settings.line_width"),
                 SettingField::number_input(
@@ -141,8 +166,10 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
                 ),
             )
             .description(t("settings.line_width.help")),
-        )
-        .item(
+            "settings.line_width",
+            Some("settings.line_width.help"),
+        ))
+        .item(searchable(
             SettingItem::new(
                 t("settings.hover_preview"),
                 SettingField::switch(
@@ -151,7 +178,9 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
                 ),
             )
             .description(t("settings.hover_preview.help")),
-        )
+            "settings.hover_preview",
+            Some("settings.hover_preview.help"),
+        ))
         .item(switch_item(
             "settings.line_numbers",
             |e| e.line_numbers,
@@ -173,17 +202,21 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
             |e| e.indent_with,
             |e, value: IndentWith| e.indent_with = value,
         ))
-        .item(SettingItem::new(
-            t("settings.indent_size"),
-            SettingField::number_input(
-                NumberFieldOptions {
-                    min: f64::from(*INDENT_SIZE_RANGE.start()),
-                    max: f64::from(*INDENT_SIZE_RANGE.end()),
-                    step: 1.,
-                },
-                |cx| f64::from(app::settings(cx).editor.indent_size),
-                |value, cx| app::update_settings(cx, |s| s.editor.indent_size = value as u32),
+        .item(searchable(
+            SettingItem::new(
+                t("settings.indent_size"),
+                SettingField::number_input(
+                    NumberFieldOptions {
+                        min: f64::from(*INDENT_SIZE_RANGE.start()),
+                        max: f64::from(*INDENT_SIZE_RANGE.end()),
+                        step: 1.,
+                    },
+                    |cx| f64::from(app::settings(cx).editor.indent_size),
+                    |value, cx| app::update_settings(cx, |s| s.editor.indent_size = value as u32),
+                ),
             ),
+            "settings.indent_size",
+            None,
         ))
         .item(enum_item(
             "settings.default_mode",

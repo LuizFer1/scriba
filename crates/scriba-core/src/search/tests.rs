@@ -397,3 +397,8 @@ fn mentioned_notes_respect_keep_and_limit() {
     let (found, more) = mentioned("src.md", &notes, |_| true, 3);
     assert_eq!((found.len(), more), (3, false));
 }
+
+#[test]
+fn fold_text_drops_case_and_accents() {
+    assert_eq!(fold_text("Fonte de Código"), "fonte de codigo");
+}

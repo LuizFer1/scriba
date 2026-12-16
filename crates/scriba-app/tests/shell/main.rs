@@ -34,6 +34,7 @@ mod pinned;
 mod preview;
 mod properties;
 mod refactor;
+mod settings_search;
 mod status;
 mod tabs;
 mod title;

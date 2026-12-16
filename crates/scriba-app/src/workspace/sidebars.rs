@@ -11,7 +11,7 @@ impl Workspace {
     }
 
     /// A vista registrada `id`, construída na primeira vez.
-    pub(super) fn view(
+    pub fn view(
         &mut self,
         id: &str,
         window: &mut Window,
