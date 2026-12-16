@@ -188,3 +188,17 @@ fn apply_edits_rejects_invalid_or_stale_edits() {
         assert!(apply_edits("abçd", &edits).is_err(), "{edits:?}");
     }
 }
+
+#[test]
+fn rename_keeps_the_block_fragment() {
+    let source = "[[Reunião#^decisao]] ![[Reunião#^decisao]] [[Reunião#^decisao|apelido]] \
+                  [x](Reunião.md#%5Edecisao)";
+    let result = rename(
+        &[("s.md", source), ("Reunião.md", "Texto ^decisao\n")],
+        &[("Reunião.md", "Ata.md")],
+    );
+    assert_eq!(
+        content(&result, "s.md"),
+        "[[Ata#^decisao]] ![[Ata#^decisao]] [[Ata#^decisao|apelido]] [x](Ata.md#%5Edecisao)"
+    );
+}
