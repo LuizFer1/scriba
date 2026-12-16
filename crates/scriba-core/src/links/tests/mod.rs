@@ -36,6 +36,7 @@ mod blocks;
 mod complete;
 mod extract;
 mod incremental;
+mod merge;
 mod rename;
 mod resolve;
 mod write;

@@ -32,7 +32,7 @@ pub use complete::{
     suggest_headings, suggest_notes,
 };
 pub use extract::extract;
-pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
+pub use rename::{EditError, MergeEdits, NoteEdits, TextEdit, apply_edits};
 pub use write::{LinkFormat, LinkStyle, write_link, write_new_link};
 
 use resolve::Names;

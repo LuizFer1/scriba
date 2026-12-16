@@ -236,6 +236,41 @@ impl LinkIndex {
     }
 }
 
+/// Edições para mesclar uma nota em outra que já existe.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeEdits {
+    /// Notas (inclusive o destino) com links para a mesclada, agora para o destino.
+    pub others: Vec<NoteEdits>,
+    /// Edições do texto da nota mesclada, como se ela morasse no caminho do destino.
+    pub body: Vec<TextEdit>,
+}
+
+impl LinkIndex {
+    /// Edições para mesclar `from` em `into`, que já existe: todo link para
+    /// `from` (ou para um apelido dele) passa a apontar para `into`. Chame
+    /// antes de atualizar o índice; não grava nada.
+    pub fn merge_edits(&self, from: &VaultPath, into: &VaultPath) -> MergeEdits {
+        let mut names = self.names.clone();
+        names.remove_file(from);
+        if let Some(entry) = self.notes.get(from) {
+            names.remove_aliases(from, &entry.data.aliases);
+        }
+        let moved = HashMap::from([(from, into)]);
+        let edits = |source: &VaultPath| {
+            let entry = self.notes.get(source)?;
+            edits_for(source, entry, &moved, &names)
+        };
+        let others = self
+            .reverse
+            .sources(from)
+            .filter(|source| *source != from)
+            .filter_map(edits)
+            .collect();
+        let body = edits(from).map(|note| note.edits).unwrap_or_default();
+        MergeEdits { others, body }
+    }
+}
+
 /// As edições de uma nota, se algum dos seus links precisar mudar.
 pub(super) fn edits_for(
     source: &VaultPath,
