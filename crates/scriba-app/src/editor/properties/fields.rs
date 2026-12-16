@@ -9,6 +9,7 @@ use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use scriba_core::bases;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 use scriba_core::preview::UnitKind;
 
@@ -182,14 +183,10 @@ impl MarkdownEditor {
         } else {
             text == field.original
         };
-        let value = Value::Scalar(match canonical {
-            Some(canonical) if dated => canonical,
-            _ => text,
-        });
-        if !frontmatter::check(ty, &value) {
-            self.reset_field(index, window, cx);
-        } else if !unchanged {
-            self.set_property(&key, Some(value), cx);
+        match bases::input_value(ty, &text) {
+            None => self.reset_field(index, window, cx),
+            Some(value) if !unchanged => self.set_property(&key, Some(value), cx),
+            Some(_) => {}
         }
     }
 
