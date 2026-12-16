@@ -1,5 +1,20 @@
 use super::*;
 
+/// Escuta uma ação só quando o próprio editor tem o foco; com o foco num
+/// campo dentro dele (propriedades), a tecla segue adiante sem mexer na nota.
+fn own<A: Action>(
+    cx: &mut Context<MarkdownEditor>,
+    handler: impl Fn(&mut MarkdownEditor, &A, &mut Window, &mut Context<MarkdownEditor>) + 'static,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    cx.listener(move |this, action: &A, window, cx| {
+        if this.focus_handle.is_focused(window) {
+            handler(this, action, window, cx);
+        } else {
+            cx.propagate();
+        }
+    })
+}
+
 impl Render for MarkdownEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -16,12 +31,10 @@ impl Render for MarkdownEditor {
 
         macro_rules! moves {
             ($element:expr, $($action:ident => |$this:ident, $window:ident, $cx:ident| $body:expr),* $(,)?) => {
-                $element$(.on_action(cx.listener(
-                    |$this: &mut Self, _: &$action, $window: &mut Window, $cx: &mut Context<Self>| {
-                        let _ = &$window;
-                        $body
-                    },
-                )))*
+                $element$(.on_action(own(cx, |$this: &mut Self, _: &$action, $window: &mut Window, $cx: &mut Context<Self>| {
+                    let _ = &$window;
+                    $body
+                })))*
             };
         }
 
@@ -49,14 +62,14 @@ impl Render for MarkdownEditor {
             .on_modifiers_changed(cx.listener(|this, event: &ModifiersChangedEvent, _, cx| {
                 this.modifiers_changed(event.modifiers.secondary(cx), cx);
             }))
-            .on_action(cx.listener(Self::copy))
-            .on_action(cx.listener(Self::cut))
-            .on_action(cx.listener(Self::paste_clipboard))
-            .on_action(cx.listener(Self::enter))
-            .on_action(cx.listener(Self::completion_next))
-            .on_action(cx.listener(Self::completion_previous))
-            .on_action(cx.listener(Self::completion_accept))
-            .on_action(cx.listener(Self::completion_dismiss));
+            .on_action(own(cx, Self::copy))
+            .on_action(own(cx, Self::cut))
+            .on_action(own(cx, Self::paste_clipboard))
+            .on_action(own(cx, Self::enter))
+            .on_action(own(cx, Self::completion_next))
+            .on_action(own(cx, Self::completion_previous))
+            .on_action(own(cx, Self::completion_accept))
+            .on_action(own(cx, Self::completion_dismiss));
         let element = moves!(element,
             Backspace => |this, window, cx| this.backspace(cx),
             LineBreak => |this, window, cx| this.edit(cx, Self::line_break),

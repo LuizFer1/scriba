@@ -169,3 +169,44 @@ fn reading_has_no_fields_and_source_shows_the_yaml(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("property-status").is_none());
     assert!(cx.debug_bounds("properties").is_none());
 }
+
+#[gpui_kit::test]
+fn leaving_the_field_commits_and_a_later_escape_does_not_write(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    let body = cx.debug_bounds("property-horas").expect("campo").center();
+    click(cx, body);
+    assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
+
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    keys(cx, "escape");
+    click(cx, body);
+    assert_eq!(text(&editor, cx), FIELDS);
+}
+
+#[gpui_kit::test]
+fn keys_in_a_field_do_not_reach_the_note(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "tab shift-tab down pagedown shift-enter");
+    assert_eq!(text(&editor, cx), FIELDS);
+}
+
+#[gpui_kit::test]
+fn fields_work_after_reading_goes_back_to_live(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::LivePreview, cx));
+    settle(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
+}

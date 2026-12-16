@@ -15,7 +15,8 @@ impl MarkdownEditor {
     ) -> AnyElement {
         let editors: Vec<_> = found
             .iter()
-            .map(|property| self.property_editor(property, cx))
+            .enumerate()
+            .map(|(index, property)| self.property_editor(index, property, cx))
             .collect();
         let theme = cx.theme();
         let base = self.appearance.font_size;
