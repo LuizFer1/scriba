@@ -9,6 +9,7 @@ use super::panels::{Placement, ViewRegistry, ViewSpec};
 use super::tabs::Content;
 use crate::app;
 use crate::i18n::t;
+use crate::settings::bars::arrange;
 
 const RAIL_WIDTH: f32 = 44.;
 
@@ -16,7 +17,27 @@ pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
     cx.global::<ViewRegistry>().placed(placement).collect()
 }
 
+/// As vistas na ordem e com os itens configurados para a ribbon.
+fn arranged(specs: Vec<ViewSpec>, configured: Option<&[String]>) -> Vec<ViewSpec> {
+    let ids: Vec<&'static str> = specs.iter().map(|spec| spec.id).collect();
+    arrange(configured, &ids)
+        .into_iter()
+        .filter_map(|id| specs.iter().find(|spec| spec.id == id).copied())
+        .collect()
+}
+
 impl Workspace {
+    fn rail_selected(&self, spec: ViewSpec) -> bool {
+        match spec.placement {
+            Placement::Left => self.left_open && self.left_view == spec.id,
+            Placement::Right => self.right_open && self.right_view == Some(spec.id),
+            _ => self
+                .panes
+                .active()
+                .is_some_and(|tab| matches!(tab.content, Content::View(id) if id == spec.id)),
+        }
+    }
+
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let button = |spec: ViewSpec, selected: bool, cx: &mut Context<Self>| {
             let name = format!("rail-{}", spec.id);
@@ -47,28 +68,18 @@ impl Workspace {
                     })),
             )
         };
-        let top: Vec<Div> = views(Placement::Left, cx)
+        let configured = app::settings(cx).ribbon.clone();
+        let order = configured.as_deref();
+        let top: Vec<Div> = arranged(views(Placement::Left, cx), order)
             .into_iter()
-            .map(|spec| {
-                let selected = self.left_open && self.left_view == spec.id;
-                button(spec, selected, cx)
-            })
+            .map(|spec| button(spec, self.rail_selected(spec), cx))
             .collect();
-        let mut bottom: Vec<Div> = views(Placement::Main, cx)
+        let mut bottom = views(Placement::Main, cx);
+        bottom.extend(views(Placement::Right, cx).into_iter().filter(|s| s.rail));
+        let bottom: Vec<Div> = arranged(bottom, order)
             .into_iter()
-            .map(|spec| {
-                let selected = self
-                    .panes
-                    .active()
-                    .is_some_and(|tab| matches!(tab.content, Content::View(id) if id == spec.id));
-                button(spec, selected, cx)
-            })
+            .map(|spec| button(spec, self.rail_selected(spec), cx))
             .collect();
-        let right_rail = views(Placement::Right, cx).into_iter().filter(|s| s.rail);
-        for spec in right_rail {
-            let selected = self.right_open && self.right_view == Some(spec.id);
-            bottom.push(button(spec, selected, cx));
-        }
         let theme = cx.theme();
         div()
             .v_flex()

@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+pub mod bars;
 mod folds;
 mod palette;
 mod session;
@@ -200,6 +201,12 @@ pub struct Settings {
     /// Comandos fixados e recentes da paleta (global).
     #[serde(deserialize_with = "lenient")]
     pub palette: PaletteMemory,
+    /// Ids das vistas no trilho, em ordem; sem a chave, todas.
+    #[serde(deserialize_with = "lenient")]
+    pub ribbon: Option<Vec<String>>,
+    /// Itens da barra de estado, em ordem; sem a chave, todos.
+    #[serde(deserialize_with = "lenient")]
+    pub status_bar: Option<Vec<String>>,
     /// Chaves que esta versão não conhece são preservadas.
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
@@ -220,6 +227,8 @@ impl Default for Settings {
             run_in_background: false,
             start_with_system: false,
             palette: PaletteMemory::default(),
+            ribbon: None,
+            status_bar: None,
             unknown: Map::new(),
         }
     }

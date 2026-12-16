@@ -15,6 +15,7 @@ use super::Workspace;
 use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
+use crate::settings::bars::arrange;
 use crate::update;
 use crate::views::{Services, TIMERS_VIEW, clock, host};
 
@@ -182,6 +183,34 @@ impl Workspace {
                     &[("line", &line.to_string()), ("column", &column.to_string())],
                 )
             });
+        let indicators = (!indicators.is_empty()).then(|| {
+            div()
+                .debug_selector(|| "status-indicators".to_owned())
+                .h_flex()
+                .gap_2()
+                .children(indicators)
+        });
+        let mut items: Vec<(&'static str, Option<AnyElement>)> = vec![
+            (
+                "saved",
+                state.map(|text| div().child(text).into_any_element()),
+            ),
+            ("indicators", indicators.map(IntoElement::into_any_element)),
+            (
+                "cursor",
+                cursor.map(|text| div().child(text).into_any_element()),
+            ),
+            ("words", words.map(IntoElement::into_any_element)),
+            ("reading_time", reading.map(IntoElement::into_any_element)),
+            ("backlinks", backlinks.map(IntoElement::into_any_element)),
+            ("workspace", workspace),
+        ];
+        let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
+        let configured = app::settings(cx).status_bar.clone();
+        let items: Vec<AnyElement> = arrange(configured.as_deref(), &ids)
+            .into_iter()
+            .filter_map(|id| items.iter_mut().find(|(known, _)| *known == id)?.1.take())
+            .collect();
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
@@ -196,8 +225,6 @@ impl Workspace {
             .bg(theme.status_bar)
             .text_xs()
             .text_color(theme.muted_foreground)
-            .children(state)
-            .children(workspace)
             .when(
                 matches!(update::status(cx), update::Status::Ready(_)),
                 |this| {
@@ -223,17 +250,7 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
-            .children((!indicators.is_empty()).then(|| {
-                div()
-                    .debug_selector(|| "status-indicators".to_owned())
-                    .h_flex()
-                    .gap_2()
-                    .children(indicators)
-            }))
-            .children(cursor)
-            .children(words)
-            .children(reading)
-            .children(backlinks);
+            .children(items);
         Some(bar.into_any_element())
     }
 }
