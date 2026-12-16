@@ -171,6 +171,9 @@ fn editor_labels() -> EditorLabels {
         missing_link: t("link.missing_tooltip"),
         callouts: CalloutKind::ALL.map(|kind| t(&["callout.", kind.name()].concat())),
         source_only: t("property.source_only"),
+        menu: ["rename", "remove", "type", "add"].map(|key| t(&["property.menu.", key].concat())),
+        types: ["text", "list", "number", "checkbox", "date", "datetime"]
+            .map(|key| t(&["property.type.", key].concat())),
         invalid: [
             t("property.invalid.text"),
             t("property.invalid.number"),

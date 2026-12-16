@@ -74,6 +74,7 @@ impl Field {
 pub(in crate::editor) struct PropertyFields {
     shown: Vec<Property>,
     fields: Vec<Option<Field>>,
+    pub(super) renaming: Option<super::menu::Rename>,
 }
 
 fn scalar(property: &Property) -> &str {
@@ -157,10 +158,7 @@ impl MarkdownEditor {
                 _ => None,
             });
         }
-        self.property_fields = PropertyFields {
-            shown: found.to_vec(),
-            fields,
-        };
+        self.property_fields.fields = fields;
     }
 
     fn new_field(

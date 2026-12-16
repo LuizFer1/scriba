@@ -3,6 +3,7 @@
 
 mod chips;
 mod fields;
+mod menu;
 mod render;
 mod unreadable;
 

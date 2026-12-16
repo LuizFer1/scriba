@@ -38,6 +38,10 @@ pub struct EditorLabels {
     pub callouts: [SharedString; 13],
     /// Valor que o editor não entende: edita-se na Fonte.
     pub source_only: SharedString,
+    /// O menu da propriedade: renomear, remover, trocar o tipo, e o botão de acrescentar.
+    pub menu: [SharedString; 4],
+    /// O nome de cada tipo, na ordem de `PropertyType`.
+    pub types: [SharedString; 6],
     /// O aviso de valor que não serve ao tipo: texto, número, caixa de
     /// marcação, data e data com hora (lista aceita qualquer valor lido).
     pub invalid: [SharedString; 5],

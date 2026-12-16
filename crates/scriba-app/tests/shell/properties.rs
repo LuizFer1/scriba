@@ -39,3 +39,90 @@ fn editing_the_start_of_an_event_note_moves_it_in_the_calendar(cx: &mut TestAppC
     assert_eq!(written, MEETING.replace("03-12T09", "03-10T09"));
     assert_eq!(event_days(cx), ["2026-03-10"]);
 }
+
+const NOTE: &str = "---\nstatus: aberto\nhoras: 3\n---\n\ncorpo\n";
+
+/// Abre o menu da linha `row` e escolhe o item `item` (e, num submenu, `sub`).
+fn pick(cx: &mut VisualTestContext, row: usize, item: usize, sub: Option<usize>) {
+    cx.update(|window, cx| window.click(format!("property-menu-{row}"), cx));
+    settle(cx);
+    cx.update(|window, cx| window.within("popup-menu").click(item, cx));
+    settle(cx);
+    if let Some(sub) = sub {
+        cx.update(|window, cx| window.within("submenu").click(sub, cx));
+        settle(cx);
+    }
+}
+
+fn open_properties<'a>(
+    cx: &'a mut TestAppContext,
+    dir: &TempDir,
+) -> (Shell, &'a mut VisualTestContext) {
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    click_text(&shell, cx, "corpo", Modifiers::none());
+    (shell, cx)
+}
+
+#[gpui_kit::test]
+fn changing_the_type_of_a_property_writes_types_json(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (_, cx) = open_properties(cx, &dir);
+    pick(cx, 1, 2, Some(0));
+    let types = content(&dir, ".scriba/types.json");
+    assert!(types.contains("\"horas\": \"text\""), "{types}");
+    assert_eq!(content(&dir, "a.md"), NOTE);
+}
+
+#[gpui_kit::test]
+fn renaming_a_property_keeps_its_row(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (_, cx) = open_properties(cx, &dir);
+    pick(cx, 0, 0, None);
+    keys(cx, "ctrl-a");
+    type_text(cx, "estado");
+    keys(cx, "enter");
+    wait(cx, 5);
+    assert_eq!(content(&dir, "a.md"), NOTE.replace("status", "estado"));
+}
+
+#[gpui_kit::test]
+fn removing_a_property_drops_only_its_lines(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (_, cx) = open_properties(cx, &dir);
+    pick(cx, 0, 1, None);
+    wait(cx, 5);
+    assert_eq!(content(&dir, "a.md"), NOTE.replace("status: aberto\n", ""));
+}
+
+#[gpui_kit::test]
+fn the_add_button_appends_a_property(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (_, cx) = open_properties(cx, &dir);
+    cx.update(|window, cx| window.click("property-add", cx));
+    wait(cx, 5);
+    assert_eq!(
+        content(&dir, "a.md"),
+        NOTE.replace("3\n", "3\nproperty: \"\"\n")
+    );
+}
+
+#[gpui_kit::test]
+fn an_adhoc_vault_changes_the_type_without_writing(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx)
+    });
+    let _ = std::fs::remove_dir_all(dir.path().join(".scriba"));
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.switch_vault(dir.path().to_owned(), true, None, window, cx);
+    });
+    open_note(&shell, cx, "a.md");
+    click_text(&shell, cx, "corpo", Modifiers::none());
+    pick(cx, 1, 2, Some(0));
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx)
+    });
+    assert!(!dir.path().join(".scriba").exists());
+}

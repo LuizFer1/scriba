@@ -587,5 +587,15 @@
   "property.invalid.number": "Not a valid number",
   "property.invalid.checkbox": "Not true or false",
   "property.invalid.date": "Not a valid date",
-  "property.invalid.datetime": "Not a valid date and time"
+  "property.invalid.datetime": "Not a valid date and time",
+  "property.menu.rename": "Rename",
+  "property.menu.remove": "Remove",
+  "property.menu.type": "Change type",
+  "property.menu.add": "Add property",
+  "property.type.text": "Text",
+  "property.type.list": "List",
+  "property.type.number": "Number",
+  "property.type.checkbox": "Checkbox",
+  "property.type.date": "Date",
+  "property.type.datetime": "Date and time"
 }
