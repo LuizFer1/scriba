@@ -12,6 +12,16 @@ impl Workspace {
         self.left_open
     }
 
+    /// A barra lateral direita está aberta.
+    pub fn right_open(&self) -> bool {
+        self.right_open
+    }
+
+    /// Quantos painéis de abas há.
+    pub fn pane_count(&self) -> usize {
+        self.panes.panes().len()
+    }
+
     /// Devolve as barras como a sessão as guardou; vista desconhecida usa o
     /// padrão e uma vista da esquerda não vai para o painel direito.
     pub(super) fn restore_sidebars(&mut self, session: &VaultSession, cx: &Context<Self>) {

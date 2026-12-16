@@ -1,10 +1,16 @@
 //! `workspaces.json`: sessões nomeadas do vault, para trocar de uma para outra.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use gpui_kit::{App, Context, Window};
+
+use super::Workspace;
+use super::dialogs::Accept;
+use crate::i18n::t;
 use crate::settings::{VaultSession, lenient, lenient_map};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -27,6 +33,66 @@ pub fn snapshot(session: &VaultSession) -> VaultSession {
     }
     session.folds = Default::default();
     session
+}
+
+impl Workspace {
+    /// Workspaces só existem em vaults de verdade, não em arquivos avulsos.
+    pub(super) fn has_workspaces(&self, cx: &App) -> bool {
+        let vault = self.vault.read(cx);
+        vault.fs.is_some() && !vault.adhoc
+    }
+
+    /// Pede o nome e guarda a arrumação de agora; um nome repetido substitui.
+    pub fn prompt_save_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_workspaces(cx) {
+            return;
+        }
+        let initial = self.store.read(cx).active_workspace().unwrap_or_default();
+        let accept: Accept = Rc::new(|this, name, _, cx| {
+            let name = name.trim();
+            if !name.is_empty() {
+                let session = this.current_session(cx);
+                this.store
+                    .update(cx, |store, cx| store.save_workspace(name, &session, cx));
+            }
+            true
+        });
+        let title = t("cmd.workspace_save");
+        self.prompt_name(
+            title,
+            initial.to_owned(),
+            t("cmd.file_save"),
+            None,
+            accept,
+            window,
+            cx,
+        );
+    }
+
+    /// Troca a janela inteira pela arrumação guardada em `name`.
+    pub fn load_workspace(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.store.read(cx).workspaces().get(&name).cloned() else {
+            return;
+        };
+        let ids = self.tab_ids();
+        self.with_saved(
+            ids,
+            window,
+            cx,
+            Box::new(move |this, window, cx| {
+                this.apply_session(&session, window, cx);
+                this.store
+                    .update(cx, |store, cx| store.set_active_workspace(Some(&name), cx));
+                this.remember_session(cx);
+                this.after_tab_change(window, cx);
+            }),
+        );
+    }
+
+    pub fn delete_workspace(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.store
+            .update(cx, |store, cx| store.delete_workspace(name, cx));
+    }
 }
 
 #[cfg(test)]

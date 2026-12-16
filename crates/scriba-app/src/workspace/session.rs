@@ -137,11 +137,18 @@ impl Workspace {
     }
 
     pub(super) fn remember_session(&self, cx: &mut Context<Self>) {
-        let vault = self.vault.read(cx);
-        if vault.fs.is_none() {
+        if self.vault.read(cx).fs.is_none() {
             return;
         }
-        let session = VaultSession {
+        let session = self.current_session(cx);
+        self.store
+            .update(cx, |store, cx| store.set_session(session, cx));
+    }
+
+    /// A arrumação da janela agora: painéis, abas, pastas abertas e barras.
+    pub(super) fn current_session(&self, cx: &App) -> VaultSession {
+        let vault = self.vault.read(cx);
+        VaultSession {
             panes: self
                 .panes
                 .panes()
@@ -179,9 +186,7 @@ impl Workspace {
             left_view: self.left_view.to_owned(),
             right_view: self.right_view.map(str::to_owned),
             ..self.store.read(cx).session().clone()
-        };
-        self.store
-            .update(cx, |store, cx| store.set_session(session, cx));
+        }
     }
 
     /// As dobras de `path` mudaram: ficam como as mais recentes da sessão.

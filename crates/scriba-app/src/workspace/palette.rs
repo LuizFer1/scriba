@@ -53,6 +53,7 @@ enum Entry {
     Template(VaultPath),
     /// Destino de `note.move`; `None` é a raiz do vault.
     Folder(Option<VaultPath>, SharedString),
+    Workspace(String),
 }
 
 impl Entry {
@@ -72,12 +73,21 @@ enum Pick {
     MergeFrom(VaultPath),
 }
 
+/// O que escolher um workspace faz.
+#[derive(Clone, Copy)]
+pub enum WorkspaceAction {
+    Load,
+    Delete,
+}
+
 enum Source {
     Commands(Vec<Entry>),
     Notes(Vec<VaultPath>, Pick),
     Templates(Vec<VaultPath>),
     /// Só `Entry::Folder`, no mesmo critério de busca dos comandos.
     Folders(Vec<Entry>),
+    /// Só `Entry::Workspace`, no mesmo critério de busca dos comandos.
+    Workspaces(Vec<Entry>, WorkspaceAction),
 }
 
 /// As notas que `pick` deixa escolher.
@@ -89,9 +99,10 @@ fn pickable(mut notes: Vec<VaultPath>, pick: &Pick) -> Vec<VaultPath> {
 }
 
 /// O texto em que a busca de comandos e de pastas procura.
-fn title(entry: &Entry) -> Option<&SharedString> {
+fn title(entry: &Entry) -> Option<&str> {
     match entry {
         Entry::Command { title, .. } | Entry::Folder(_, title) => Some(title),
+        Entry::Workspace(name) => Some(name),
         _ => None,
     }
 }
@@ -181,7 +192,9 @@ impl Palette {
             Source::Commands(all) if query.is_empty() => {
                 Self::grouped(all, &app::settings(cx).palette)
             }
-            Source::Commands(all) | Source::Folders(all) => vec![(None, ranked(query, all))],
+            Source::Commands(all) | Source::Folders(all) | Source::Workspaces(all, _) => {
+                vec![(None, ranked(query, all))]
+            }
             Source::Notes(files, pick) => vec![(
                 None,
                 match_files(query, files, NOTE_LIMIT)
@@ -237,6 +250,10 @@ impl Palette {
             update_settings(cx, |settings| settings.palette.remember(id));
         }
         let workspace = self.workspace.clone();
+        let workspace_action = match &self.source {
+            Source::Workspaces(_, action) => Some(*action),
+            _ => None,
+        };
         let merge_from = match &self.source {
             Source::Notes(_, Pick::MergeFrom(from)) => Some(from.clone()),
             _ => None,
@@ -257,6 +274,10 @@ impl Palette {
                         }
                     }
                     Entry::Template(path) => this.insert_template(&path, window, cx),
+                    Entry::Workspace(name) => match workspace_action {
+                        Some(WorkspaceAction::Delete) => this.delete_workspace(&name, cx),
+                        _ => this.load_workspace(name, window, cx),
+                    },
                     Entry::Folder(folder, _) => {
                         if let Some(note) = this.active_path() {
                             this.move_into(&note, folder.as_ref(), window, cx);
@@ -280,6 +301,7 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
     let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
         Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
         Entry::Folder(_, label) => (label.clone(), label.clone(), None),
+        Entry::Workspace(name) => (name.clone().into(), name.clone().into(), None),
         Entry::Note(path) | Entry::Template(path) => (
             path.as_str().to_owned().into(),
             path.stem().to_owned().into(),
@@ -337,6 +359,7 @@ impl Render for Palette {
             Source::Notes(_, Pick::MergeFrom(_)) => (t("merge.placeholder"), t("quickopen.empty")),
             Source::Templates(_) => (t("template.placeholder"), t("template.empty")),
             Source::Folders(_) => (t("move.placeholder"), t("move.empty")),
+            Source::Workspaces(..) => (t("workspace.placeholder"), t("workspace.empty")),
         };
         let on_query = cx.weak_entity();
         let on_confirm = cx.weak_entity();
@@ -443,6 +466,21 @@ impl Workspace {
         });
         let all = std::iter::once(root).chain(folders).collect();
         self.show_palette(Source::Folders(all), window, cx);
+    }
+
+    /// Escolher um dos workspaces guardados para trocar ou apagar.
+    pub fn open_workspaces(
+        &mut self,
+        action: WorkspaceAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_workspaces(cx) {
+            return;
+        }
+        let names = self.store.read(cx).workspaces().keys().cloned();
+        let all = names.map(Entry::Workspace).collect();
+        self.show_palette(Source::Workspaces(all, action), window, cx);
     }
 
     fn show_palette(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {

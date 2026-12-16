@@ -10,6 +10,7 @@ use crate::settings::ThemeChoice;
 use crate::update;
 use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
+use crate::workspace::palette::WorkspaceAction;
 
 pub(super) fn command(
     id: &'static str,
@@ -42,6 +43,24 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("vault.close", "cmd.vault_close", &[], |w, window, cx| {
             w.close_vault(window, cx)
         }),
+        command(
+            "workspace.save",
+            "cmd.workspace_save",
+            &[],
+            |w, window, cx| w.prompt_save_workspace(window, cx),
+        ),
+        command(
+            "workspace.load",
+            "cmd.workspace_load",
+            &[],
+            |w, window, cx| w.open_workspaces(WorkspaceAction::Load, window, cx),
+        ),
+        command(
+            "workspace.delete",
+            "cmd.workspace_delete",
+            &[],
+            |w, window, cx| w.open_workspaces(WorkspaceAction::Delete, window, cx),
+        ),
         command(
             "note.quick_open",
             "cmd.quick_open",
