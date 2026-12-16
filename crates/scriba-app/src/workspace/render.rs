@@ -490,5 +490,6 @@ impl Render for Workspace {
             .child(title_bar)
             .child(body)
             .children(status)
+            .children(self.render_preview(cx))
     }
 }

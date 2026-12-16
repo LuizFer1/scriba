@@ -93,6 +93,25 @@ fn editor_appearance(chosen: &settings::EditorAppearance, zoom: f32) -> EditorAp
     }
 }
 
+/// Um editor com o modo, a aparência e os textos do aplicativo.
+pub(super) fn new_editor(
+    text: &str,
+    mode: NoteMode,
+    appearance: &settings::EditorAppearance,
+    cx: &mut App,
+) -> Entity<MarkdownEditor> {
+    let text = text.to_owned();
+    let zoom = crate::app::settings(cx).appearance.zoom;
+    cx.new(|cx| {
+        let mut editor = MarkdownEditor::new(text, cx);
+        editor.set_mode(mode.editor(), cx);
+        editor.set_appearance(editor_appearance(appearance, zoom), cx);
+        editor.set_labels(editor_labels(), cx);
+        editor.set_today(today(), cx);
+        editor
+    })
+}
+
 pub struct NoteView {
     editor: Entity<MarkdownEditor>,
     mode: NoteMode,
@@ -145,16 +164,7 @@ impl NoteView {
         appearance: settings::EditorAppearance,
         cx: &mut Context<Self>,
     ) -> Self {
-        let text = text.to_owned();
-        let zoom = crate::app::settings(cx).appearance.zoom;
-        let editor = cx.new(|cx| {
-            let mut editor = MarkdownEditor::new(text, cx);
-            editor.set_mode(mode.editor(), cx);
-            editor.set_appearance(editor_appearance(&appearance, zoom), cx);
-            editor.set_labels(editor_labels(), cx);
-            editor.set_today(today(), cx);
-            editor
-        });
+        let editor = new_editor(text, mode, &appearance, cx);
         let subscriptions = [
             cx.subscribe(&editor, |_, _, event: &MarkdownEditorEvent, cx| {
                 match event {

@@ -206,7 +206,7 @@ impl Workspace {
         let ready = self.index.read(cx).is_ready();
         let vault = fs.vault().clone();
         install_resolvers(
-            &view,
+            &view.read(cx).editor().clone(),
             data,
             vault,
             location.clone(),
@@ -455,6 +455,23 @@ impl Workspace {
             // Ctrl+clique abre numa aba nova.
             let new_tab = window.modifiers().secondary(cx);
             self.follow_link(id, target, *wiki, new_tab, window, cx);
+        }
+        match event {
+            NoteViewEvent::LinkHovered {
+                target,
+                wiki,
+                origin,
+                anchor,
+            } => {
+                let source = origin
+                    .clone()
+                    .or_else(|| self.tab(id)?.note().map(|note| note.path.clone()));
+                if let Some(source) = source {
+                    self.preview_link(&source, target, *wiki, *anchor, window, cx);
+                }
+            }
+            NoteViewEvent::HoverEnded => self.end_preview(cx),
+            _ => {}
         }
         if let NoteViewEvent::Completed { key } = event {
             self.add_block_id_for(id, key, window, cx);

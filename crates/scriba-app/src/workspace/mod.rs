@@ -8,6 +8,7 @@ pub mod document;
 mod file_tree;
 pub mod fs;
 pub mod history;
+mod hover_preview;
 pub mod index;
 mod link_target;
 pub mod linking;
@@ -73,6 +74,7 @@ pub struct Workspace {
     resolver_epoch: u64,
     /// Os `^id` que as sugestões de bloco abertas gravariam.
     block_requests: block_complete::BlockRequests,
+    preview: hover_preview::HoverPreview,
     tree_sort: TreeSort,
     store: Entity<VaultStore>,
     focus: FocusHandle,
@@ -167,6 +169,7 @@ impl Workspace {
             index,
             resolver_epoch: 0,
             block_requests: Default::default(),
+            preview: Default::default(),
             tree_sort: TreeSort::default(),
             store,
             focus,

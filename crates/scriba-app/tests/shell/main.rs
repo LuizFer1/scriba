@@ -25,6 +25,7 @@ mod exclusion;
 mod links;
 mod mentions;
 mod navigation;
+mod preview;
 mod status;
 mod tabs;
 mod vault;

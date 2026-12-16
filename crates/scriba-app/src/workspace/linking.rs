@@ -19,10 +19,9 @@ use super::Workspace;
 use super::block_complete::{BlockRequests, block_items};
 use super::index::IndexData;
 use super::link_target::{Destination, destination};
-use super::note_view::NoteView;
 use super::store::{VaultConfig, VaultStore};
 use super::tabs::Content;
-use crate::editor::{CompletionItem, EmbedSource};
+use crate::editor::{CompletionItem, EmbedSource, MarkdownEditor};
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
@@ -34,7 +33,7 @@ const ATTACHMENTS: [&str; 17] = [
 /// Liga os resolvedores de imagem e de embed da nota. `location` acompanha a
 /// nota quando ela muda de lugar.
 pub(crate) fn install_resolvers(
-    view: &Entity<NoteView>,
+    editor: &Entity<MarkdownEditor>,
     data: Rc<RefCell<IndexData>>,
     vault: Vault,
     location: Rc<RefCell<VaultPath>>,
@@ -42,7 +41,6 @@ pub(crate) fn install_resolvers(
     ready: bool,
     cx: &mut App,
 ) {
-    let editor = view.read(cx).editor().clone();
     editor.update(cx, |editor, cx| {
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
@@ -260,7 +258,7 @@ impl Workspace {
             editor.update(cx, |editor, cx| editor.invalidate_resources(cx));
             let vault = fs.vault().clone();
             let deps = (self.store.clone(), self.block_requests.clone());
-            install_resolvers(&view, data.clone(), vault, location, deps, ready, cx);
+            install_resolvers(&editor, data.clone(), vault, location, deps, ready, cx);
         }
     }
 
