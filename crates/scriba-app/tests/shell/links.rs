@@ -210,3 +210,48 @@ fn embedding_a_block_shows_the_whole_paragraph(cx: &mut TestAppContext) {
     assert!(shown.contains("segunda sumiu"), "{shown}");
     assert!(!shown.contains("outro"), "{shown}");
 }
+
+fn save_note(shell: &Shell, cx: &mut VisualTestContext, path: &str, text: &str) {
+    let path = vault_path(path);
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell
+                .index()
+                .update(cx, |index, cx| index.note_saved(&path, text, cx));
+        });
+    });
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn a_link_to_a_missing_block_id_is_missing_until_the_block_exists(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        (
+            "inicio.md",
+            "# Início\n\n[[B#^nao]] e [[B#Título inexistente]]\n",
+        ),
+        ("B.md", "# B\n\ntexto\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    assert!(missing(&shell, cx, "B#^nao"));
+    assert!(!missing(&shell, cx, "B#Título"));
+
+    save_note(&shell, cx, "B.md", "# B\n\ntexto ^nao\n");
+    assert!(!missing(&shell, cx, "B#^nao"));
+}
+
+#[gpui_kit::test]
+fn clicking_a_missing_block_id_opens_the_note_at_the_top(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("inicio.md", "# Início\n\n[[B#^nao]]\n"),
+        ("B.md", "# B\n\ntexto\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    click_text(&shell, cx, "B#^nao", Modifiers::default());
+    assert!(!has_dialog(cx));
+    assert_eq!(active(&shell, cx).as_deref(), Some("B.md"));
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    assert_eq!(editor.read_with(cx, |editor, _| editor.cursor()), 0);
+}

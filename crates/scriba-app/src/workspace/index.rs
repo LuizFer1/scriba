@@ -20,7 +20,7 @@ use std::time::{Instant, SystemTime};
 
 use gpui_kit::{Context, SharedString, Task};
 use scriba_core::cache::{Cache, Row, Writer, extract_all, parallel_map};
-use scriba_core::links::{LinkIndex, LinkKind};
+use scriba_core::links::{LinkIndex, LinkKind, blocks};
 use scriba_core::search::SearchIndex;
 use scriba_core::vault::{Vault, VaultPath};
 
@@ -41,6 +41,9 @@ impl FileMeta {
         }
     }
 }
+
+/// Apelidos e ids de bloco de uma nota.
+type Targets = (Vec<String>, Vec<String>);
 
 /// Os índices em si.
 #[derive(Default)]
@@ -131,9 +134,9 @@ impl IndexData {
         for path in &others {
             self.search.remove(path);
         }
-        let aliases_before: Vec<_> = notes
+        let targets_before: Vec<_> = notes
             .iter()
-            .map(|(path, _)| self.aliases_of(path))
+            .map(|(path, _)| self.targets_of(path))
             .collect();
         let extracted = extract_all(&notes).into_iter().zip(&notes);
         let search = &mut self.search;
@@ -144,18 +147,23 @@ impl IndexData {
             })
             .collect();
         self.links.update_all(&removed, links, &others);
-        // Um `[[apelido]]` guardado pelo editor ficou com a resposta velha.
-        let renamed = |((path, _), old): (&(VaultPath, _), Option<Vec<String>>)| {
-            old.is_some() && old != self.aliases_of(path)
+        // Um `[[apelido]]` ou `[[nota#^id]]` guardado pelo editor ficou com a
+        // resposta velha.
+        let retargeted = |((path, _), old): (&(VaultPath, _), Option<Targets>)| {
+            old.is_some() && old != self.targets_of(path)
         };
-        if notes.iter().zip(aliases_before).any(renamed) {
+        if notes.iter().zip(targets_before).any(retargeted) {
             self.epoch += 1;
         }
         changed
     }
 
-    fn aliases_of(&self, path: &VaultPath) -> Option<Vec<String>> {
-        self.links.note(path).map(|note| note.aliases.clone())
+    /// O que outras notas podem citar em `path`: apelidos e ids de bloco.
+    fn targets_of(&self, path: &VaultPath) -> Option<Targets> {
+        let aliases = self.links.note(path)?.aliases.clone();
+        let content = self.search.content(path)?;
+        let ids = blocks(content).into_iter().filter_map(|b| b.id).collect();
+        Some((aliases, ids))
     }
 }
 

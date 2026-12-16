@@ -10,8 +10,8 @@ use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_core::links::{
-    CompletionContext, CompletionKind, LinkKind, section, suggest_headings, suggest_notes,
-    without_frontmatter, write_new_link,
+    CompletionContext, CompletionKind, LinkKind, block_range, section, suggest_headings,
+    suggest_notes, without_frontmatter, write_new_link,
 };
 use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
 
@@ -185,7 +185,7 @@ fn link_resolver(
     ready: bool,
 ) -> impl Fn(&str, bool, Option<&VaultPath>) -> bool {
     move |target, wiki, origin| {
-        let Destination::Internal { file, .. } = destination(target, wiki) else {
+        let Destination::Internal { file, fragment } = destination(target, wiki) else {
             return true;
         };
         let opened = location.borrow();
@@ -198,7 +198,14 @@ fn link_resolver(
         } else {
             LinkKind::Markdown
         };
-        data.borrow().links.resolve(source, &file, kind).is_some()
+        let data = data.borrow();
+        let Some(found) = data.links.resolve(source, &file, kind) else {
+            return false;
+        };
+        // Só `^id` é conferido; um título inexistente continua valendo.
+        let id = fragment.as_deref().and_then(|f| f.strip_prefix('^'));
+        let content = data.search.content(&found);
+        id.is_none_or(|id| content.is_none_or(|text| block_range(text, id).is_some()))
     }
 }
 
