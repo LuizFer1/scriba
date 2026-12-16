@@ -36,6 +36,10 @@ impl FoldedNotes {
     /// `old` (nota ou pasta) agora é `new`; `None` foi apagada.
     pub fn retarget(&mut self, old: &str, new: Option<&str>) {
         let inside = format!("{old}/");
+        if let Some(new) = new {
+            let under = format!("{new}/");
+            self.0.retain(|(note, _)| note != new && !note.starts_with(&under));
+        }
         self.0.retain_mut(|(note, _)| {
             if note != old && !note.starts_with(&inside) {
                 return true;

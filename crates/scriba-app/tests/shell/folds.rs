@@ -35,7 +35,9 @@ fn folds_come_back_after_closing_the_note_and_restarting(cx: &mut TestAppContext
 
     reopen_vault(&shell, cx, &dir);
     assert_eq!(folded(&shell, cx), [0, 4]);
-    assert!(content(&dir, ".scriba/session.json").contains(r#""a.md""#));
+    let json: serde_json::Value =
+        serde_json::from_str(&content(&dir, ".scriba/session.json")).unwrap();
+    assert_eq!(json["folds"], serde_json::json!({"a.md": [0, 4]}));
     assert_eq!(content(&dir, "a.md"), NOTE);
 }
 
@@ -86,4 +88,21 @@ fn an_adhoc_vault_writes_no_folds_to_disk(cx: &mut TestAppContext) {
         shell.close_vault(window, cx)
     });
     assert!(!dir.path().join(".scriba").exists());
+}
+
+#[gpui_kit::test]
+fn opening_a_fold_by_going_to_its_text_is_saved(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    fold_all(&shell, cx);
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let at = NOTE.find("dois").unwrap();
+    editor.update(cx, |editor, cx| editor.scroll_to_offset(at, cx));
+    settle(cx);
+    assert_eq!(folded(&shell, cx), [0]);
+
+    keys(cx, "ctrl-w");
+    open_note(&shell, cx, "a.md");
+    assert_eq!(folded(&shell, cx), [0]);
 }

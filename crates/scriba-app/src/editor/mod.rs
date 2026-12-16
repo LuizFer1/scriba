@@ -306,6 +306,7 @@ impl MarkdownEditor {
         if text == self.buffer.text() {
             self.refresh_folds();
             self.reveal_cursor();
+            self.notify_folds(cx);
             cx.notify();
             return;
         }
@@ -461,7 +462,6 @@ impl MarkdownEditor {
             self.refresh_completion(cx);
         }
         self.autoscroll = true;
-        self.notify_folds(cx);
         cx.notify();
     }
 
@@ -471,6 +471,7 @@ impl MarkdownEditor {
         self.goal_x = None;
         self.pending = None;
         self.autoscroll = true;
+        self.notify_folds(cx);
         cx.notify();
     }
 

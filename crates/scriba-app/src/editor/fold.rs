@@ -254,17 +254,17 @@ impl MarkdownEditor {
 
     /// As linhas (a partir de 0) dos títulos dobrados, em ordem.
     pub fn folded_lines(&self) -> Vec<usize> {
-        let mut lines: Vec<usize> = (self.folds.starts.iter())
+        let mut starts = self.folds.starts.clone();
+        starts.sort_unstable();
+        let (mut line, mut at) = (0, 0);
+        starts
+            .into_iter()
             .map(|start| {
-                self.source
-                    .get(..*start)
-                    .unwrap_or("")
-                    .matches('\n')
-                    .count()
+                line += self.source.get(at..start).unwrap_or("").matches('\n').count();
+                at = start;
+                line
             })
-            .collect();
-        lines.sort_unstable();
-        lines
+            .collect()
     }
 
     /// Dobra os títulos nas `lines`; as que deixaram de ser título dobrável
