@@ -61,7 +61,10 @@ impl MarkdownEditor {
         if apply && name != rename.key {
             self.rename_property(&rename.key, &name, cx);
         }
-        window.focus(&self.focus_handle, cx);
+        // Tab já levou o foco adiante (o Blur chega depois): não o tome de volta.
+        if rename.state.read(cx).focus_handle(cx).is_focused(window) {
+            window.focus(&self.focus_handle, cx);
+        }
         cx.notify();
     }
 

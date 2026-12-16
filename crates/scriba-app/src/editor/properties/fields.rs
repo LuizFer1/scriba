@@ -13,6 +13,7 @@ use gpui_kit::*;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 use scriba_core::preview::UnitKind;
 
+use super::properties;
 use crate::editor::{EditorMode, MarkdownEditor};
 
 /// Um campo: a chave e o tipo para os quais foi criado e o texto do arquivo
@@ -300,18 +301,27 @@ impl MarkdownEditor {
         self.units
             .first()
             .is_some_and(|first| first.kind == UnitKind::Frontmatter)
-            && self.units[1..unit.max(1)]
-                .iter()
-                .all(|unit| unit.kind == UnitKind::Blank)
+            && self
+                .units
+                .get(1..unit)
+                .is_none_or(|between| between.iter().all(|unit| unit.kind == UnitKind::Blank))
     }
 
     /// Seta para cima na primeira linha do corpo: foca o último campo.
-    /// Devolve `false` se não há campo para focar.
+    /// Devolve `false` se o painel não está na tela ou não há campo para focar.
     pub(in crate::editor) fn focus_last_field(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let drawn = self.mode == EditorMode::LivePreview
+            && self
+                .units
+                .first()
+                .is_some_and(|unit| properties(self.buffer.text(), unit).is_some());
+        if !drawn {
+            return false;
+        }
         let field = self.property_fields.fields.iter().flatten().next_back();
         field.inspect(|field| field.focus(window, cx)).is_some()
     }

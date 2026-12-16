@@ -62,14 +62,13 @@ impl MarkdownEditor {
             self.move_to(offset, select, cx);
             self.affinity = caret.affinity;
         } else {
+            if !down && !select && self.is_first_body_unit(unit) && self.focus_last_field(window, cx)
+            {
+                return;
+            }
             let next = self.next_visible(unit, down);
             let text = self.buffer.text();
             match next {
-                Some(_)
-                    if !down
-                        && !select
-                        && self.is_first_body_unit(unit)
-                        && self.focus_last_field(window, cx) => {}
                 Some(next) => {
                     let body = self.units[next].body(text);
                     let offset = if down { body.start } else { body.end };

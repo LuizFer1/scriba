@@ -410,6 +410,7 @@ fn up_on_the_first_body_line_focuses_the_last_field_and_tab_walks_the_fields(
 fn escape_and_down_on_the_last_field_return_to_the_body_start(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
     let body = place(&editor, cx, "corpo");
+    editor.update(cx, |e, cx| e.select(body + 3..body + 3, cx));
     keys(cx, "up");
     keys(cx, "escape");
     assert_eq!(cursor(&editor, cx), body);
@@ -427,4 +428,16 @@ fn up_without_frontmatter_only_moves_the_cursor(cx: &mut TestAppContext) {
     assert_eq!(cursor(&editor, cx), 0);
     keys(cx, "up");
     assert_eq!(text(&editor, cx), "um\ndois\n");
+}
+
+#[gpui_kit::test]
+fn up_in_source_mode_moves_into_the_yaml(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    let body = place(&editor, cx, "corpo");
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Source, cx));
+    settle(cx);
+    keys(cx, "up");
+    assert!(cursor(&editor, cx) < body);
+    type_text(cx, "x");
+    assert!(text(&editor, cx).contains('x'));
 }
