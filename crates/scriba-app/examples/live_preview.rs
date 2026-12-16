@@ -9,6 +9,8 @@
 //!
 //! `--bench` mede o tempo até o primeiro quadro, o custo de cada tecla (edição
 //! mais um quadro) e de rolar páginas, imprime os números e fecha.
+//!
+//! `examples/callouts.md` reúne os 13 tipos de callout, para capturas.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

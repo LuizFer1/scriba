@@ -12,6 +12,7 @@ use scriba_core::preview::{self, Block, DisplayText, ListMarker, Unit, UnitKind}
 use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
+mod callout;
 mod media;
 mod properties;
 mod row;
@@ -440,6 +441,14 @@ impl MarkdownEditor {
             window,
             cx,
         );
+
+        if let UnitKind::CalloutTitle(header) = &unit.kind
+            && !row.revealed
+            && !source_mode
+        {
+            let written = (!header.title.is_empty()).then_some(text);
+            return self.render_callout_title(row, header.kind, written, cx);
+        }
 
         let theme = cx.theme();
         let mut element = div().w_full().min_h(line);

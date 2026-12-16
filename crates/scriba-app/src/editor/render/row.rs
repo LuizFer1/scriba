@@ -7,6 +7,7 @@ use scriba_core::preview::{ListMarker, UnitKind};
 
 use super::{GUTTER, Row, heading_scale};
 use crate::editor::{EditorMode, MarkdownEditor};
+use crate::theme::callout_color;
 
 /// Barra de citação mais o espaço depois dela.
 const QUOTE_BAR: Pixels = px(15.);
@@ -25,14 +26,18 @@ impl MarkdownEditor {
         let line = base * self.appearance.line_height;
         let live_reveal = row.revealed && self.mode == EditorMode::LivePreview;
         // Revelada, a citação mostra o próprio `>` no lugar da barra.
+        let callout = unit.callout.map(|kind| callout_color(kind, cx));
         let border = if live_reveal {
             transparent_black()
         } else {
-            cx.theme().border
+            callout.unwrap_or(cx.theme().border)
         };
         let content = self.render_content(row, window, cx);
 
         let mut element = div().w_full().flex().items_stretch();
+        if let Some(color) = callout.filter(|_| self.mode != EditorMode::Source) {
+            element = element.bg(color.opacity(0.08));
+        }
         if self.mode != EditorMode::Source {
             for _ in 0..unit.quote_depth {
                 element = element.child(

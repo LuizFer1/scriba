@@ -21,6 +21,42 @@ pub enum CalloutKind {
 }
 
 impl CalloutKind {
+    /// Os 13 grupos, na ordem do enum.
+    pub const ALL: [Self; 13] = [
+        Self::Note,
+        Self::Abstract,
+        Self::Info,
+        Self::Todo,
+        Self::Tip,
+        Self::Success,
+        Self::Question,
+        Self::Warning,
+        Self::Failure,
+        Self::Danger,
+        Self::Bug,
+        Self::Example,
+        Self::Quote,
+    ];
+
+    /// O nome principal do grupo, em minúsculas.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Abstract => "abstract",
+            Self::Info => "info",
+            Self::Todo => "todo",
+            Self::Tip => "tip",
+            Self::Success => "success",
+            Self::Question => "question",
+            Self::Warning => "warning",
+            Self::Failure => "failure",
+            Self::Danger => "danger",
+            Self::Bug => "bug",
+            Self::Example => "example",
+            Self::Quote => "quote",
+        }
+    }
+
     /// Grupo do tipo escrito, sem diferenciar maiúsculas; tipo desconhecido vira `Note`.
     pub fn from_name(name: &str) -> Self {
         match name.to_lowercase().as_str() {

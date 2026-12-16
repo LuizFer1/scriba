@@ -10,6 +10,7 @@ use crate::editor::{
 };
 use crate::i18n::t;
 use crate::settings;
+use scriba_core::preview::CalloutKind;
 use scriba_core::vault::VaultPath;
 
 /// Modos do editor (D12).
@@ -160,6 +161,7 @@ fn editor_labels() -> EditorLabels {
         replace_all: t("editor.replace_all"),
         close: t("editor.close"),
         missing_link: t("link.missing_tooltip"),
+        callouts: CalloutKind::ALL.map(|kind| t(&["callout.", kind.name()].concat())),
     }
 }
 

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, Hsla, Window, WindowAppearance};
+use scriba_core::preview::CalloutKind;
 use serde_json::json;
 
 use crate::settings::{Appearance, ThemeChoice};
@@ -221,6 +222,18 @@ pub fn highlight(cx: &App) -> Hsla {
     swatch(palette.highlight)
 }
 
+/// A cor de um grupo de callout: um token de estado do tema, ou o neutro.
+pub fn callout_color(kind: CalloutKind, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    match kind {
+        CalloutKind::Info | CalloutKind::Note | CalloutKind::Todo => theme.info,
+        CalloutKind::Tip | CalloutKind::Success => theme.success,
+        CalloutKind::Warning | CalloutKind::Question => theme.warning,
+        CalloutKind::Danger | CalloutKind::Failure | CalloutKind::Bug => theme.danger,
+        CalloutKind::Quote | CalloutKind::Abstract | CalloutKind::Example => theme.muted_foreground,
+    }
+}
+
 /// A cor de um preset, para desenhar as amostras nas configurações.
 pub fn swatch(hex: &str) -> Hsla {
     let [r, g, b] = parse_hex(hex).unwrap_or_default();
@@ -322,6 +335,28 @@ mod tests {
             assert_eq!(highlight(cx), rgb(0xfff1a1).into());
             apply(&chosen(ThemeChoice::Dark, None), None, cx);
             assert_eq!(highlight(cx), rgb(0x5a4800).into());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn every_callout_group_has_a_theme_token_in_both_modes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            for choice in [ThemeChoice::Light, ThemeChoice::Dark] {
+                apply(&chosen(choice, None), None, cx);
+                let theme = cx.theme();
+                let tokens = [
+                    theme.info,
+                    theme.success,
+                    theme.warning,
+                    theme.danger,
+                    theme.muted_foreground,
+                ];
+                for kind in CalloutKind::ALL {
+                    assert!(tokens.contains(&callout_color(kind, cx)), "{kind:?}");
+                }
+                assert_eq!(callout_color(CalloutKind::Warning, cx), theme.warning);
+            }
         });
     }
 

@@ -1,6 +1,7 @@
 //! Textos visíveis do editor, preenchidos pelo app a partir das traduções.
 
 use gpui_kit::SharedString;
+use scriba_core::preview::CalloutKind;
 use scriba_core::tasks::FieldKey;
 
 /// Um texto vazio cai no que está escrito no arquivo (a chave ou o valor) ou,
@@ -32,9 +33,16 @@ pub struct EditorLabels {
     pub replace_all: SharedString,
     pub close: SharedString,
     pub missing_link: SharedString,
+    /// O nome de cada grupo de callout, na ordem de `CalloutKind::ALL`.
+    pub callouts: [SharedString; 13],
 }
 
 impl EditorLabels {
+    /// O nome traduzido de um grupo de callout.
+    pub(super) fn callout(&self, kind: CalloutKind) -> SharedString {
+        self.callouts[kind as usize].clone()
+    }
+
     /// O texto de uma etiqueta de tarefa: rótulo e valor, sem quebrar no meio.
     pub(super) fn chip(&self, key: FieldKey, name: &str, value: &str) -> String {
         let label = match key {
