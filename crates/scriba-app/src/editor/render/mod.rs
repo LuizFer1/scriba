@@ -476,6 +476,7 @@ impl MarkdownEditor {
                 element = element
                     .text_size(base * heading_scale(*level))
                     .line_height(relative(1.35))
+                    .text_color(crate::theme::heading(cx))
                     .font_weight(FontWeight::SEMIBOLD);
             }
             UnitKind::Code { .. } => {

@@ -1,0 +1,277 @@
+//! O `theme.json` do usuário: leitura, validação e mescla com as cores padrão.
+//!
+//! Formato: `{ "light": { … }, "dark": { … } }`, valores `#rrggbb`. O aplicativo
+//! nunca regrava o arquivo. Valor inválido usa o padrão e gera um aviso; token
+//! desconhecido é ignorado; arquivo ausente ou vazio usa o padrão; malformado usa
+//! o padrão com um aviso.
+//!
+//! Tokens (snake_case): `background`, `foreground`, `muted` (fundo de código e
+//! áreas discretas), `border`, `accent` (primary, anel de foco e texto legível
+//! sobre ele), `link`, `heading`, `highlight`, `selection`, `sidebar`,
+//! `status_bar` e os 13 `callout_*` (`callout_note` … `callout_quote`).
+//! `code_background` ficou de fora: o editor desenha o código sobre `muted`.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use gpui_kit::Global;
+use scriba_core::preview::CalloutKind;
+use serde_json::{Map, Value, json};
+
+use super::{Colors, parse_hex};
+
+/// Nome do arquivo na pasta de configuração.
+pub const FILE_NAME: &str = "theme.json";
+
+/// Os valores `#rrggbb` válidos de um modo, por nome de token.
+pub type Tokens = HashMap<String, String>;
+
+/// O conteúdo lido do arquivo; sem arquivo, tudo vazio.
+#[derive(Default)]
+pub struct TokenFile {
+    pub light: Tokens,
+    pub dark: Tokens,
+    pub warnings: Vec<String>,
+}
+
+impl Global for TokenFile {}
+
+impl TokenFile {
+    pub fn mode(&self, dark: bool) -> &Tokens {
+        if dark { &self.dark } else { &self.light }
+    }
+}
+
+/// Lê `<dir>/theme.json`; qualquer problema vira aviso e o padrão.
+pub fn load(dir: &Path) -> TokenFile {
+    match std::fs::read_to_string(dir.join(FILE_NAME)) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => TokenFile::default(),
+        Err(error) => warned(format!("{FILE_NAME}: {error}")),
+    }
+}
+
+fn warned(warning: String) -> TokenFile {
+    TokenFile {
+        warnings: vec![warning],
+        ..TokenFile::default()
+    }
+}
+
+/// Interpreta o texto do arquivo.
+pub fn parse(text: &str) -> TokenFile {
+    if text.trim().is_empty() {
+        return TokenFile::default();
+    }
+    let root = match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(root)) => root,
+        Ok(_) => return warned(format!("{FILE_NAME}: esperava um objeto")),
+        Err(error) => return warned(format!("{FILE_NAME}: {error}")),
+    };
+    let mut file = TokenFile::default();
+    file.light = read_mode("light", root.get("light"), &mut file.warnings);
+    file.dark = read_mode("dark", root.get("dark"), &mut file.warnings);
+    file
+}
+
+fn read_mode(mode: &str, value: Option<&Value>, warnings: &mut Vec<String>) -> Tokens {
+    let mut tokens = Tokens::new();
+    let known = Colors::defaults(false).token_values();
+    match value {
+        None => {}
+        Some(Value::Object(entries)) => {
+            for (name, value) in entries {
+                if !known.iter().any(|(known, _)| known == name) {
+                    continue;
+                }
+                match value.as_str().filter(|hex| parse_hex(hex).is_some()) {
+                    Some(hex) => {
+                        tokens.insert(name.clone(), hex.to_ascii_lowercase());
+                    }
+                    None => warnings.push(format!("{FILE_NAME}: {mode}.{name} não é #rrggbb")),
+                }
+            }
+        }
+        Some(_) => warnings.push(format!("{FILE_NAME}: \"{mode}\" não é um objeto")),
+    }
+    tokens
+}
+
+/// Um arquivo de exemplo com todos os tokens nos valores padrão.
+pub fn example_json() -> String {
+    let mode = |dark| -> Map<String, Value> {
+        Colors::defaults(dark)
+            .token_values()
+            .into_iter()
+            .map(|(name, hex)| (name, json!(hex)))
+            .collect()
+    };
+    let example = json!({ "light": mode(false), "dark": mode(true) });
+    serde_json::to_string_pretty(&example).unwrap_or_default()
+}
+
+impl Colors {
+    /// Cada token com o valor `#rrggbb` atual (o alfa dos padrões fica de fora).
+    pub(super) fn token_values(&self) -> Vec<(String, String)> {
+        let rgb = |hex: &str| hex.get(..7).unwrap_or(hex).to_owned();
+        let fixed = [
+            ("background", &self.background),
+            ("foreground", &self.foreground),
+            ("muted", &self.muted),
+            ("border", &self.border),
+            ("accent", &self.primary),
+            ("link", &self.link),
+            ("heading", &self.heading),
+            ("highlight", &self.highlight),
+            ("selection", &self.selection),
+            ("sidebar", &self.sidebar),
+            ("status_bar", &self.status_bar),
+        ];
+        let callouts = CalloutKind::ALL
+            .into_iter()
+            .zip(&self.callouts)
+            .map(|(kind, hex)| (format!("callout_{}", kind.name()), hex));
+        fixed
+            .into_iter()
+            .map(|(name, hex)| (name.to_owned(), hex))
+            .chain(callouts)
+            .map(|(name, hex)| (name, rgb(hex)))
+            .collect()
+    }
+
+    /// Os padrões do modo, o destaque das configurações e depois o arquivo.
+    pub(super) fn resolved(dark: bool, file: &Tokens, accent: Option<&str>) -> Self {
+        let mut colors = Self::defaults(dark);
+        if let Some(accent) = accent.filter(|value| parse_hex(value).is_some()) {
+            colors.primary = accent.to_owned();
+        }
+        let pick = |name: &str, fallback: &str| match file.get(name) {
+            // O alfa do padrão (bordas translúcidas) continua valendo.
+            Some(hex) => format!("{hex}{}", fallback.get(7..).unwrap_or("")),
+            None => fallback.to_owned(),
+        };
+        colors.primary = pick("accent", &colors.primary);
+        colors.background = pick("background", &colors.background);
+        colors.foreground = pick("foreground", &colors.foreground);
+        colors.muted = pick("muted", &colors.muted);
+        colors.border = pick("border", &colors.border);
+        colors.highlight = pick("highlight", &colors.highlight);
+        colors.sidebar = pick("sidebar", &colors.sidebar);
+        colors.heading = pick("heading", &colors.foreground);
+        colors.link = pick("link", &colors.primary);
+        colors.selection = pick("selection", &colors.primary);
+        colors.status_bar = pick("status_bar", &colors.sidebar);
+        for (kind, color) in CalloutKind::ALL.into_iter().zip(&mut colors.callouts) {
+            *color = pick(&format!("callout_{}", kind.name()), color);
+        }
+        colors
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn full_example() -> String {
+        example_json()
+    }
+
+    #[test]
+    fn a_complete_file_is_read_for_both_modes() {
+        let file = parse(&full_example());
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+        assert_eq!(file.light.len(), 24);
+        assert_eq!(file.dark.len(), 24);
+    }
+
+    #[test]
+    fn a_partial_file_only_sets_what_it_names() {
+        let file = parse(r##"{ "light": { "accent": "#1B4ED8" } }"##);
+        assert_eq!(
+            file.light.get("accent").map(String::as_str),
+            Some("#1b4ed8")
+        );
+        assert_eq!(file.light.len(), 1);
+        assert!(file.dark.is_empty() && file.warnings.is_empty());
+    }
+
+    #[test]
+    fn missing_and_empty_files_use_the_defaults_silently() {
+        let dir = tempfile_dir("missing");
+        assert!(load(&dir).light.is_empty() && load(&dir).warnings.is_empty());
+        let empty = parse("  \n");
+        assert!(empty.light.is_empty() && empty.warnings.is_empty());
+    }
+
+    #[test]
+    fn a_malformed_file_gives_one_warning_and_the_defaults() {
+        for text in ["{ nope", "[1]", "42"] {
+            let file = parse(text);
+            assert_eq!(file.warnings.len(), 1, "{text}");
+            assert!(file.light.is_empty() && file.dark.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_invalid_value_warns_once_and_keeps_the_others() {
+        let file = parse(r##"{ "dark": { "accent": "azul", "link": "#112233" } }"##);
+        assert_eq!(file.warnings.len(), 1);
+        assert!(file.warnings[0].contains("dark.accent"));
+        assert_eq!(file.dark.len(), 1);
+    }
+
+    #[test]
+    fn unknown_tokens_are_ignored() {
+        let file = parse(
+            r##"{ "light": { "cor_nova": "#112233", "code_background": "#000000" }, "x": 1 }"##,
+        );
+        assert!(file.light.is_empty() && file.warnings.is_empty());
+    }
+
+    #[test]
+    fn the_accent_precedence_is_file_then_setting_then_default() {
+        let file: Tokens = [("accent".to_owned(), "#112233".to_owned())].into();
+        let none = Tokens::new();
+        assert_eq!(
+            Colors::resolved(false, &file, Some("#16a34a")).primary,
+            "#112233"
+        );
+        assert_eq!(
+            Colors::resolved(false, &none, Some("#16a34a")).primary,
+            "#16a34a"
+        );
+        assert_eq!(Colors::resolved(false, &none, None).primary, "#1b4ed8");
+        assert_eq!(
+            Colors::resolved(false, &none, Some("lixo")).primary,
+            "#1b4ed8"
+        );
+    }
+
+    #[test]
+    fn the_text_over_the_file_accent_stays_readable() {
+        use crate::theme::readable_foreground;
+        let light: Tokens = [("accent".to_owned(), "#fde047".to_owned())].into();
+        let primary = Colors::resolved(false, &light, None).primary;
+        assert_eq!(
+            parse_hex(&primary).map(readable_foreground),
+            Some("#000000")
+        );
+    }
+
+    #[test]
+    fn the_reread_example_gives_exactly_the_defaults() {
+        let file = parse(&example_json());
+        for dark in [false, true] {
+            let reread = Colors::resolved(dark, file.mode(dark), None);
+            let defaults = Colors::defaults(dark);
+            assert_eq!(reread.token_values(), defaults.token_values());
+            assert_eq!(reread.border, defaults.border);
+            assert_eq!(reread.callouts, defaults.callouts);
+            assert_eq!(reread.heading, defaults.foreground);
+        }
+    }
+
+    fn tempfile_dir(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("scriba-tokens-{name}-{}", std::process::id()))
+    }
+}

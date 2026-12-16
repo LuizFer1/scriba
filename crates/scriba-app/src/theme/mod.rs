@@ -11,6 +11,10 @@ use serde_json::json;
 
 use crate::settings::{Appearance, ThemeChoice};
 
+pub mod tokens;
+
+use tokens::TokenFile;
+
 /// Cores de destaque oferecidas nas configurações; a primeira é o padrão do tema.
 pub const ACCENT_PRESETS: [&str; 6] = [
     "#2563eb", "#7c3aed", "#0d9488", "#16a34a", "#ea580c", "#db2777",
@@ -34,6 +38,14 @@ struct Colors {
     border: String,
     input: String,
     primary: String,
+    /// Cor dos links (padrão: o destaque).
+    link: String,
+    /// Cor dos títulos do editor (padrão: o texto).
+    heading: String,
+    /// Fundo da seleção, sem o alfa (padrão: o destaque).
+    selection: String,
+    /// Fundo da barra de status (padrão: o da barra lateral).
+    status_bar: String,
     overlay: String,
     scrollbar_thumb: String,
     /// Fundo do texto `==realçado==`.
@@ -72,6 +84,10 @@ impl Colors {
                 border: s("#ffffff14"),
                 input: s("#ffffff1c"),
                 primary: s("#346bf1"),
+                link: s("#346bf1"),
+                heading: String::new(),
+                selection: s("#346bf1"),
+                status_bar: String::new(),
                 overlay: s("#000000a6"),
                 scrollbar_thumb: s("#ffffff29"),
                 highlight: s("#5a4800"),
@@ -93,6 +109,10 @@ impl Colors {
                 border: s("#e4e4e7"),
                 input: s("#d4d4d8"),
                 primary: s("#1b4ed8"),
+                link: s("#1b4ed8"),
+                heading: String::new(),
+                selection: s("#1b4ed8"),
+                status_bar: String::new(),
                 overlay: s("#00000033"),
                 scrollbar_thumb: s("#a1a1aa99"),
                 highlight: s("#fff1a1"),
@@ -103,6 +123,8 @@ impl Colors {
                 callouts: Default::default(),
             }
         };
+        colors.heading = colors.foreground.clone();
+        colors.status_bar = colors.sidebar.clone();
         colors.callouts = CalloutKind::ALL.map(|kind| match kind {
             CalloutKind::Info | CalloutKind::Note | CalloutKind::Todo => colors.info.clone(),
             CalloutKind::Tip | CalloutKind::Success => colors.success.clone(),
@@ -157,12 +179,9 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 
 /// A configuração de tema de um modo, com a cor de destaque escolhida.
 fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeConfig {
-    let accent = appearance.accent.as_deref();
-    let (primary, on_primary) = match accent.and_then(|value| Some((value, parse_hex(value)?))) {
-        Some((value, rgb)) => (value.to_owned(), readable_foreground(rgb)),
-        None => (palette.primary.clone(), "#ffffff"),
-    };
-    let selection = format!("{primary}4d");
+    let primary = palette.primary.clone();
+    let on_primary = parse_hex(&primary).map_or("#ffffff", readable_foreground);
+    let selection = format!("{}4d", palette.selection);
     let transparent = "#00000000";
     let colors: serde_json::Map<String, serde_json::Value> = [
         ("background", palette.background.as_str()),
@@ -182,7 +201,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("primary.foreground", on_primary),
         ("ring", primary.as_str()),
         ("caret", palette.foreground.as_str()),
-        ("link", primary.as_str()),
+        ("link", palette.link.as_str()),
         ("selection.background", selection.as_str()),
         ("success.background", palette.success.as_str()),
         ("warning.background", palette.warning.as_str()),
@@ -199,7 +218,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("sidebar.accent.foreground", palette.foreground.as_str()),
         ("title_bar.background", palette.sidebar.as_str()),
         ("title_bar.border", palette.border.as_str()),
-        ("status_bar.background", palette.sidebar.as_str()),
+        ("status_bar.background", palette.status_bar.as_str()),
         ("status_bar.border", palette.border.as_str()),
         ("tab.background", transparent),
         ("tab.foreground", palette.muted_foreground.as_str()),
@@ -241,12 +260,25 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         Some(window) => window.appearance(),
         None => cx.window_appearance(),
     };
+    let file = cx.try_global::<TokenFile>();
+    let resolve = |dark| {
+        let tokens = file.map(|file| file.mode(dark));
+        Colors::resolved(
+            dark,
+            tokens.unwrap_or(&Default::default()),
+            appearance.accent.as_deref(),
+        )
+    };
     let all = ThemeColors {
-        light: Colors::defaults(false),
-        dark: Colors::defaults(true),
+        light: resolve(false),
+        dark: resolve(true),
     };
     for mode in [ThemeMode::Light, ThemeMode::Dark] {
-        let palette = if mode.is_dark() { &all.dark } else { &all.light };
+        let palette = if mode.is_dark() {
+            &all.dark
+        } else {
+            &all.light
+        };
         let mut theme = config(mode, palette, appearance);
         let registry = ThemeRegistry::global(cx);
         let base = if mode.is_dark() {
@@ -285,10 +317,27 @@ pub fn highlight(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.highlight)
 }
 
+/// A cor dos títulos do editor no modo ativo.
+pub fn heading(cx: &App) -> Hsla {
+    pick_color(cx, |colors| &colors.heading)
+}
+
+/// Lê o `theme.json` da pasta de configuração, uma vez; avisos vão para o erro padrão.
+pub fn load_tokens(dir: Option<&std::path::Path>, cx: &mut App) {
+    let file = dir.map(tokens::load).unwrap_or_default();
+    for warning in &file.warnings {
+        eprintln!("scriba: {warning}");
+    }
+    cx.set_global(file);
+}
+
 /// A cor de um grupo de callout no modo ativo.
 pub fn callout_color(kind: CalloutKind, cx: &App) -> Hsla {
     pick_color(cx, |colors| {
-        colors.callouts.get(kind as usize).unwrap_or(&colors.muted_foreground)
+        colors
+            .callouts
+            .get(kind as usize)
+            .unwrap_or(&colors.muted_foreground)
     })
 }
 
@@ -415,6 +464,25 @@ mod tests {
                 }
                 assert_eq!(callout_color(CalloutKind::Warning, cx), theme.warning);
             }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn the_theme_file_changes_only_the_mode_it_names(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            cx.set_global(tokens::parse(
+                r##"{ "light": { "accent": "#e11d48", "highlight": "#aabbcc", "heading": "#223344" } }"##,
+            ));
+            apply(&chosen(ThemeChoice::Light, Some("#16a34a")), None, cx);
+            assert_eq!(cx.theme().primary, rgb(0xe11d48).into());
+            assert_eq!(cx.theme().ring, rgb(0xe11d48).into());
+            assert_eq!(highlight(cx), rgb(0xaabbcc).into());
+            assert_eq!(heading(cx), rgb(0x223344).into());
+            apply(&chosen(ThemeChoice::Dark, None), None, cx);
+            assert_eq!(cx.theme().primary, rgb(0x346bf1).into());
+            assert_eq!(highlight(cx), rgb(0x5a4800).into());
+            assert_eq!(heading(cx), rgb(0xf1f3f7).into());
         });
     }
 

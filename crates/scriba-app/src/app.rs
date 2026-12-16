@@ -87,6 +87,7 @@ pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
 
 /// Prepara temas, idioma, vistas, comandos e atalhos. `gpui_kit::init` vem antes.
 pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    theme::load_tokens(dir.as_deref(), cx);
     cx.set_global(AppState { settings, dir });
     apply_appearance(None, cx);
     workspace::register_views(cx);
