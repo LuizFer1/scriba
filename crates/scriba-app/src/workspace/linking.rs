@@ -9,19 +9,17 @@ use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::links::{
-    CompletionContext, CompletionKind, LinkKind, block_range, section, suggest_headings,
-    suggest_notes, without_frontmatter, write_new_link,
-};
-use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
+use scriba_core::links::{LinkKind, block_range, section, without_frontmatter};
+use scriba_core::vault::{Vault, VaultPath};
 
 use super::Workspace;
-use super::block_complete::{BlockRequests, block_items};
+use super::block_complete::BlockRequests;
 use super::index::IndexData;
+use super::link_complete::completer;
 use super::link_target::{Destination, destination};
 use super::store::{VaultConfig, VaultStore};
 use super::tabs::Content;
-use crate::editor::{CompletionItem, EmbedSource, MarkdownEditor};
+use crate::editor::{EmbedSource, MarkdownEditor};
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
@@ -93,101 +91,6 @@ pub(crate) fn link_to(
         .link_text(from, to, fragment, alias, format, style)
 }
 
-/// As sugestões de `[[`, `[[nota#` e `[[nota#^`: notas (menos as de pastas
-/// excluídas, como no quick switcher), títulos e blocos.
-fn completer(
-    data: Rc<RefCell<IndexData>>,
-    location: Rc<RefCell<VaultPath>>,
-    store: Entity<VaultStore>,
-    requests: BlockRequests,
-) -> impl Fn(&CompletionContext, &App) -> Vec<CompletionItem> {
-    move |context, cx| {
-        let (data, from) = (data.borrow(), location.borrow());
-        let config = store.read(cx).config();
-        match &context.kind {
-            CompletionKind::Note => note_items(&data, config, &from, &context.query),
-            CompletionKind::Heading { note } => {
-                heading_items(&data, config, &from, note, &context.query)
-            }
-            CompletionKind::Block { note } => {
-                block_items(&data, config, &from, note, &context.query, &requests)
-            }
-        }
-    }
-}
-
-fn note_items(
-    data: &IndexData,
-    config: &VaultConfig,
-    from: &VaultPath,
-    query: &str,
-) -> Vec<CompletionItem> {
-    let excluded = ExcludedFolders::new(&config.excluded_folders);
-    let notes = data.files().filter(|path| !excluded.contains(path));
-    let found = suggest_notes(&data.links, notes, query, 50);
-    let mut items: Vec<_> = found
-        .iter()
-        .map(|found| {
-            let alias = found.alias.as_deref();
-            CompletionItem {
-                label: alias.unwrap_or_else(|| found.path.stem()).to_owned().into(),
-                detail: Some(found.path.as_str().to_owned().into()),
-                insert: link_to(data, config, from, &found.path, None, alias),
-                key: None,
-            }
-        })
-        .collect();
-    let exact = found
-        .iter()
-        .any(|found| found.path.stem().eq_ignore_ascii_case(query));
-    if !query.is_empty() && !exact {
-        items.push(CompletionItem {
-            label: tf("complete.create", &[("name", query)]),
-            detail: None,
-            insert: write_new_link(query, config.link_style),
-            key: None,
-        });
-    }
-    items
-}
-
-/// A nota que `[[note#…` cita (vazio é a própria) e o texto dela no índice.
-pub(super) fn completion_target<'a>(
-    data: &'a IndexData,
-    from: &VaultPath,
-    note: &str,
-) -> Option<(VaultPath, &'a str)> {
-    let target = if note.is_empty() {
-        from.clone()
-    } else {
-        data.links.resolve(from, note, LinkKind::Wiki)?
-    };
-    let content = data.search.content(&target)?;
-    Some((target, content))
-}
-
-fn heading_items(
-    data: &IndexData,
-    config: &VaultConfig,
-    from: &VaultPath,
-    note: &str,
-    query: &str,
-) -> Vec<CompletionItem> {
-    let Some((target, content)) = completion_target(data, from, note) else {
-        return Vec::new();
-    };
-    suggest_headings(content, query)
-        .into_iter()
-        .map(|(_, title)| CompletionItem {
-            label: title.clone().into(),
-            detail: None,
-            insert: link_to(data, config, from, &target, Some(&title), None),
-            key: None,
-        })
-        .collect()
-}
-
-/// Se um link leva a algum lugar. URLs, `#fragmentos` e anexos contam como
 /// resolvidos, e tudo conta enquanto o índice não está pronto, para nada
 /// piscar como quebrado na abertura.
 fn link_resolver(

@@ -14,7 +14,8 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::index::IndexData;
-use super::linking::{completion_target, link_to};
+use super::link_complete::completion_target;
+use super::linking::link_to;
 use super::store::VaultConfig;
 use crate::editor::CompletionItem;
 use crate::i18n::{t, tf};

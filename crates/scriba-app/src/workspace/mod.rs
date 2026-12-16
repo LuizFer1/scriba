@@ -13,6 +13,7 @@ pub mod history;
 mod hover_preview;
 pub mod index;
 pub mod inline_title;
+mod link_complete;
 mod link_target;
 pub mod linking;
 mod moving;
