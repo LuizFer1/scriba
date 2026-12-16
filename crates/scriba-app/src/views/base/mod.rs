@@ -348,7 +348,8 @@ impl BaseView {
 }
 
 impl Render for BaseView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus_new_edit(window, cx);
         let body = if self.shows_text {
             self.note.clone().into_any_element()
         } else {

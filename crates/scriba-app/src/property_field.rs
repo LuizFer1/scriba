@@ -4,9 +4,9 @@
 use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use scriba_core::frontmatter::{self, PropertyType};
 

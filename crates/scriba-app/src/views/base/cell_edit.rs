@@ -1,6 +1,8 @@
 //! Editar uma célula da tabela: o campo comum das propriedades abre sobre a
 //! tabela, e confirmar grava a chave no frontmatter da nota da linha.
 
+use std::mem;
+
 use gpui_kit::component::date_picker::DatePickerEvent;
 use gpui_kit::component::input::{Input, InputEvent};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
@@ -29,6 +31,11 @@ pub struct CellEdit {
     key: String,
     label: String,
     field: Field,
+    /// O foco da barra: sair dele (e dos seus controles) confirma.
+    focus: FocusHandle,
+    /// O foco no campo só vale depois da primeira pintura da barra: antes, sair
+    /// dele não seria notado.
+    focus_pending: bool,
 }
 
 fn as_value(value: &BaseValue) -> Value {
@@ -80,14 +87,16 @@ impl BaseView {
                 .state
                 .update(cx, |state, cx| state.set_value(text, window, cx));
         }
-        field.focus(window, cx);
-        field.subscriptions = self.edit_events(&field, window, cx);
+        let focus = cx.focus_handle();
+        field.subscriptions = self.edit_events(&field, &focus, window, cx);
         let (key, label) = (target.key, target.label);
         self.edit = Some(CellEdit {
             path,
             key,
             label,
             field,
+            focus,
+            focus_pending: true,
         });
         cx.notify();
     }
@@ -95,22 +104,28 @@ impl BaseView {
     fn edit_events(
         &mut self,
         field: &Field,
+        focus: &FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
         let input = cx.subscribe_in(&field.state, window, |this, _, event, window, cx| {
-            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                this.commit_edit(window, cx);
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                this.commit_edit(true, window, cx);
             }
+        });
+        // O foco foi para outro lugar (a data da data-hora ainda é a barra):
+        // confirma sem tomar o foco de volta.
+        let leave = cx.on_focus_out(focus, window, |this, _, window, cx| {
+            this.commit_edit(false, window, cx)
         });
         let picker = field.picker.iter().map(|picker| {
             cx.subscribe_in(
                 picker,
                 window,
-                |this, _, _: &DatePickerEvent, window, cx| this.commit_edit(window, cx),
+                |this, _, _: &DatePickerEvent, window, cx| this.commit_edit(true, window, cx),
             )
         });
-        std::iter::once(input).chain(picker).collect()
+        [input, leave].into_iter().chain(picker).collect()
     }
 
     /// Descarta a edição sem gravar e devolve o foco à tabela.
@@ -128,7 +143,7 @@ impl BaseView {
 
     /// Escreve o texto do campo na nota da linha: no buffer da aba, se a nota
     /// está aberta (com desfazer), ou no disco. Se falha, avisa e fecha o campo.
-    pub fn commit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn commit_edit(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(edit) = self.edit.take() else {
             return;
         };
@@ -139,7 +154,9 @@ impl BaseView {
                 });
             }
         }
-        self.focus_table(window, cx);
+        if refocus {
+            self.focus_table(window, cx);
+        }
         cx.notify();
     }
 
@@ -174,6 +191,21 @@ impl BaseView {
         }
     }
 
+    /// Depois da pintura da barra, põe o foco no campo (uma vez por edição).
+    pub(super) fn focus_new_edit(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self
+            .edit
+            .as_mut()
+            .is_some_and(|e| mem::take(&mut e.focus_pending))
+        {
+            cx.defer_in(window, |this, window, cx| {
+                if let Some(edit) = &this.edit {
+                    edit.field.focus(window, cx);
+                }
+            });
+        }
+    }
+
     /// A barra com o campo da célula em edição, acima da tabela.
     pub(super) fn edit_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
         let edit = self.edit.as_ref()?;
@@ -183,6 +215,7 @@ impl BaseView {
             None => Input::new(&edit.field.state).small().into_any_element(),
         };
         let bar = div()
+            .track_focus(&edit.focus)
             .h_flex()
             .flex_none()
             .gap_2()

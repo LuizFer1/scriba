@@ -410,7 +410,8 @@ fn enter_on_a_selected_cell_opens_the_field_again_after_an_edit(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_datetime_cell_shows_the_time_and_unchanged_does_not_write(cx: &mut TestAppContext) {
-    let doc = "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n      - quando\n";
+    let doc =
+        "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n      - quando\n";
     let notes = [("a.md", "---\nquando: 2026-01-01T10:00:30\n---\n")];
     let mut files = vec![("x.base", doc)];
     files.extend(notes);
@@ -424,4 +425,45 @@ fn a_datetime_cell_shows_the_time_and_unchanged_does_not_write(cx: &mut TestAppC
     h.keys("enter");
     h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
     assert_eq!(h.read("a.md"), notes[0].1);
+}
+
+#[gpui_kit::test]
+fn a_datetime_cell_changes_the_time_and_keeps_the_date(cx: &mut TestAppContext) {
+    let doc =
+        "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n      - quando\n";
+    let mut h = open(
+        cx,
+        &[
+            ("x.base", doc),
+            ("a.md", "---\nquando: 2026-01-01T10:00\n---\n"),
+        ],
+    );
+    let view = h.base("x.base");
+    h.edit_cell(&view, 0, 1, "11:30");
+    h.keys("enter");
+    assert_eq!(h.read("a.md"), "---\nquando: 2026-01-01T11:30\n---\n");
+}
+
+#[gpui_kit::test]
+fn leaving_the_bar_closes_the_edit_of_a_date_cell(cx: &mut TestAppContext) {
+    let doc =
+        "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n      - quando\n";
+    let notes = "---\nquando: 2026-01-01\n---\n";
+    let mut h = open(cx, &[("x.base", doc), ("a.md", notes)]);
+    let view = h.base("x.base");
+    h.cx.update(|window, _| window.activate_window());
+    settle(h.cx);
+    h.cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.begin_edit(0, 1, window, cx));
+    });
+    settle(h.cx);
+    h.cx.read(|cx| assert!(view.read(cx).is_editing()));
+    h.cx.update(|window, cx| {
+        let other = cx.focus_handle();
+        window.focus(&other, cx);
+        view.update(cx, |_, cx| cx.notify());
+    });
+    settle(h.cx);
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+    assert_eq!(h.read("a.md"), notes);
 }
