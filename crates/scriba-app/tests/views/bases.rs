@@ -115,17 +115,34 @@ fn the_toggle_switches_between_table_and_text_and_the_file_is_untouched(cx: &mut
 fn changing_a_note_updates_the_table(cx: &mut TestAppContext) {
     let mut h = open(cx, &with_base(DOC));
     let view = h.base("x.base");
-    let file = h.vault.path().join("Projetos/beta.md");
-    std::fs::write(file, "---\nstatus: feito\nhoras: 3\n---\n").unwrap();
+    std::fs::write(
+        h.vault.path().join("Projetos/beta.md"),
+        "---\nstatus: feito\nhoras: 3\n---\n",
+    )
+    .unwrap();
+    h.sync("Projetos/beta.md");
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx)[1][1], "feito"));
+}
+
+#[gpui_kit::test]
+fn saving_a_note_in_a_tab_updates_the_table(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    let before = h.cx.read(|cx| view.read(cx).rows_rebuilt());
     let shell = h.shell.clone();
-    h.cx.update(|_, cx| {
-        let index = shell.read(cx).index().clone();
-        let path = scriba_core::vault::VaultPath::new("Projetos/beta.md").unwrap();
-        let scope = scriba_app::workspace::index::Scope::Paths([path].into());
-        index.update(cx, |index, cx| index.sync(scope, cx));
+    let file = h.vault.path().join("Projetos/beta.md");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
     });
     settle(h.cx);
-    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx)[1][1], "feito"));
+    h.keys("ctrl-a");
+    h.type_text("---\nstatus: feito\n---\n");
+    h.cx.update(|window, cx| shell.update(cx, |shell, cx| shell.save_active(window, cx)));
+    settle(h.cx);
+    h.cx.read(|cx| {
+        assert_eq!(view.read(cx).rows(cx)[1][1], "feito");
+        assert_eq!(view.read(cx).rows_rebuilt(), before + 1);
+    });
 }
 
 impl Harness<'_> {
