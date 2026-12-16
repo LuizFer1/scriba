@@ -114,6 +114,7 @@ impl MarkdownEditor {
         if self.mode != EditorMode::LivePreview
             || repeated
             || property.value == Some(Value::Unsupported)
+            || self.mismatched_type(property, cx).is_some()
         {
             return None;
         }

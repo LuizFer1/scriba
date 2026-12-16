@@ -16,7 +16,10 @@ impl MarkdownEditor {
         let editors: Vec<_> = found
             .iter()
             .enumerate()
-            .map(|(index, property)| self.property_editor(index, property, cx))
+            .map(|(index, property)| {
+                self.property_editor(index, property, cx)
+                    .or_else(|| self.unreadable_value(index, property, cx))
+            })
             .collect();
         let theme = cx.theme();
         let base = self.appearance.font_size;
@@ -47,17 +50,7 @@ impl MarkdownEditor {
                 Some(Value::Scalar(text)) => {
                     div().child(SharedString::from(text)).into_any_element()
                 }
-                // O que não se entende aparece como foi escrito.
-                Some(Value::Unsupported) => div()
-                    .font_family(self.mono_family(cx))
-                    .children(
-                        property
-                            .raw
-                            .lines()
-                            .map(|line| div().child(SharedString::from(line.to_owned()))),
-                    )
-                    .into_any_element(),
-                None => div().into_any_element(),
+                Some(Value::Unsupported) | None => div().into_any_element(),
             });
             div()
                 .flex()

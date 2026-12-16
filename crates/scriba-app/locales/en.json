@@ -581,5 +581,12 @@
   "settings.tree_sort.help": "Folders always come first.",
   "settings.tree_sort.name": "Name",
   "settings.tree_sort.modified": "Modified",
-  "settings.tree_sort.created": "Created"
+  "settings.tree_sort.created": "Created",
+  "property.source_only": "A value the editor does not understand: edit it in Source.",
+  "property.invalid.text": "Not a valid text",
+  "property.invalid.list": "Not a valid list",
+  "property.invalid.number": "Not a valid number",
+  "property.invalid.checkbox": "Not true or false",
+  "property.invalid.date": "Not a valid date",
+  "property.invalid.datetime": "Not a valid date and time"
 }

@@ -581,5 +581,12 @@
   "settings.tree_sort.help": "Pastas vêm sempre primeiro.",
   "settings.tree_sort.name": "Nome",
   "settings.tree_sort.modified": "Modificação",
-  "settings.tree_sort.created": "Criação"
+  "settings.tree_sort.created": "Criação",
+  "property.source_only": "Valor que o editor não entende: edite na Fonte.",
+  "property.invalid.text": "Não é um texto válido",
+  "property.invalid.list": "Não é uma lista válida",
+  "property.invalid.number": "Não é um número válido",
+  "property.invalid.checkbox": "Não é verdadeiro ou falso",
+  "property.invalid.date": "Não é uma data válida",
+  "property.invalid.datetime": "Não é uma data e hora válida"
 }

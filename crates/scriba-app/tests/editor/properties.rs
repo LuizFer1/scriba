@@ -305,3 +305,64 @@ fn the_time_field_of_a_date_time_writes_on_enter_and_refuses_nonsense(cx: &mut T
     keys(cx, "enter");
     assert_eq!(text(&editor, cx), note.replace("09:00", "14:30"));
 }
+
+fn changes_counter(editor: &Editor, cx: &mut VisualTestContext) -> Rc<RefCell<u32>> {
+    let changes = Rc::new(RefCell::new(0));
+    let counted = changes.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(editor, move |_, event: &MarkdownEditorEvent, _| {
+            if *event == MarkdownEditorEvent::Changed {
+                *counted.borrow_mut() += 1;
+            }
+        })
+        .detach();
+    });
+    changes
+}
+
+#[gpui_kit::test]
+fn a_value_of_the_wrong_type_is_shown_raw_with_a_notice_and_never_rewritten(
+    cx: &mut TestAppContext,
+) {
+    let note = "---\nprazo: amanhã\n---\n\ncorpo\n";
+    let (editor, cx) = open(cx, note);
+    editor.update(cx, |e, _| {
+        e.set_property_type_provider(|key, _| (key == "prazo").then_some(PropertyType::Date));
+    });
+    place(&editor, cx, "corpo");
+    cx.update(|window, _| window.activate_window());
+    let changes = changes_counter(&editor, cx);
+    for lang in [scriba_app::i18n::Lang::PtBr, scriba_app::i18n::Lang::En] {
+        scriba_app::i18n::set_language(lang);
+        settle(cx);
+        assert!(cx.debug_bounds("property-prazo").is_none());
+        assert!(cx.debug_bounds("property-0-prazo").is_none());
+        let notice = cx.debug_bounds("property-notice-0").expect("aviso");
+        assert!(notice.size.width > px(40.), "{lang:?}");
+        let expected = scriba_app::i18n::t_in(lang, "property.invalid.date");
+        assert_ne!(expected.as_ref(), "property.invalid.date");
+    }
+    let at = cx
+        .debug_bounds("property-notice-0")
+        .expect("aviso")
+        .center();
+    click(cx, at);
+    settle(cx);
+    assert_eq!(text(&editor, cx), note);
+    assert_eq!(*changes.borrow(), 0);
+}
+
+#[gpui_kit::test]
+fn a_nested_map_is_shown_raw_and_is_not_editable(cx: &mut TestAppContext) {
+    let note = "---\nautor:\n  nome: Ana\ntitle: x\n---\n\ncorpo\n";
+    let (editor, cx) = open(cx, note);
+    place(&editor, cx, "corpo");
+    cx.update(|window, _| window.activate_window());
+    let changes = changes_counter(&editor, cx);
+    settle(cx);
+    assert!(cx.debug_bounds("property-notice-0").is_some());
+    assert!(cx.debug_bounds("property-0-autor").is_none());
+    assert!(cx.debug_bounds("property-1-title").is_some());
+    assert_eq!(text(&editor, cx), note);
+    assert_eq!(*changes.borrow(), 0);
+}

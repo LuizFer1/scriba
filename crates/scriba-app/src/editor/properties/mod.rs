@@ -4,6 +4,7 @@
 mod chips;
 mod fields;
 mod render;
+mod unreadable;
 
 use std::ops::Range;
 
