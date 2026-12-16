@@ -584,7 +584,6 @@
   "settings.tree_sort.created": "Criação",
   "property.source_only": "Valor que o editor não entende: edite na Fonte.",
   "property.invalid.text": "Não é um texto válido",
-  "property.invalid.list": "Não é uma lista válida",
   "property.invalid.number": "Não é um número válido",
   "property.invalid.checkbox": "Não é verdadeiro ou falso",
   "property.invalid.date": "Não é uma data válida",

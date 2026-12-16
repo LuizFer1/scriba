@@ -122,8 +122,7 @@ impl MarkdownEditor {
             .value
             .clone()
             .unwrap_or(Value::Scalar(String::new()));
-        let ty = self.resolved_type(&property.key, &value, cx);
-        (!matches!(value, Value::List(_)) || ty == PropertyType::List).then_some(ty)
+        Some(self.resolved_type(&property.key, &value, cx))
     }
 
     /// Ajusta os campos às propriedades mostradas, reaproveitando os que

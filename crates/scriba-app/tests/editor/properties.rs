@@ -332,21 +332,32 @@ fn a_value_of_the_wrong_type_is_shown_raw_with_a_notice_and_never_rewritten(
     place(&editor, cx, "corpo");
     cx.update(|window, _| window.activate_window());
     let changes = changes_counter(&editor, cx);
-    for lang in [scriba_app::i18n::Lang::PtBr, scriba_app::i18n::Lang::En] {
-        scriba_app::i18n::set_language(lang);
+    let mut widths = Vec::new();
+    for label in [
+        "Data inválida",
+        &"Este valor não é uma data válida. ".repeat(12),
+    ] {
+        editor.update(cx, |e, cx| {
+            let mut labels = EditorLabels::default();
+            labels.invalid[3] = label.to_string().into();
+            e.set_labels(labels, cx);
+        });
         settle(cx);
-        assert!(cx.debug_bounds("property-prazo").is_none());
         assert!(cx.debug_bounds("property-0-prazo").is_none());
-        let notice = cx.debug_bounds("property-notice-0").expect("aviso");
-        assert!(notice.size.width > px(40.), "{lang:?}");
-        let expected = scriba_app::i18n::t_in(lang, "property.invalid.date");
-        assert_ne!(expected.as_ref(), "property.invalid.date");
+        widths.push(
+            cx.debug_bounds("property-notice-0")
+                .expect("aviso")
+                .size
+                .height,
+        );
     }
+    assert!(widths[0] > px(10.) && widths[1] > widths[0], "{widths:?}");
     let at = cx
         .debug_bounds("property-notice-0")
         .expect("aviso")
         .center();
     click(cx, at);
+    place(&editor, cx, "corpo");
     settle(cx);
     assert_eq!(text(&editor, cx), note);
     assert_eq!(*changes.borrow(), 0);

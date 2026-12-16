@@ -9,18 +9,6 @@ use gpui_kit::*;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 
 use crate::editor::MarkdownEditor;
-use crate::i18n::t;
-
-fn invalid_key(ty: PropertyType) -> &'static str {
-    match ty {
-        PropertyType::Text => "property.invalid.text",
-        PropertyType::List => "property.invalid.list",
-        PropertyType::Number => "property.invalid.number",
-        PropertyType::Checkbox => "property.invalid.checkbox",
-        PropertyType::Date => "property.invalid.date",
-        PropertyType::Datetime => "property.invalid.datetime",
-    }
-}
 
 impl MarkdownEditor {
     /// O tipo registrado da chave quando o valor escrito não serve a ele.
@@ -46,10 +34,14 @@ impl MarkdownEditor {
     ) -> Option<AnyElement> {
         let theme = cx.theme();
         let (notice, warn) = match self.mismatched_type(property, cx) {
-            Some(ty) => (t(invalid_key(ty)), true),
-            None if property.value == Some(Value::Unsupported) => {
-                (t("property.source_only"), false)
-            }
+            Some(ty) => (self.labels.invalid(ty), true),
+            None if property.value == Some(Value::Unsupported) => (
+                match &self.labels.source_only {
+                    label if !label.is_empty() => label.clone(),
+                    _ => "property.source_only".into(),
+                },
+                false,
+            ),
             None => return None,
         };
         let raw = div().font_family(self.mono_family(cx)).children(

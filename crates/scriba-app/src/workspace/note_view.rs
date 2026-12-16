@@ -170,6 +170,14 @@ fn editor_labels() -> EditorLabels {
         close: t("editor.close"),
         missing_link: t("link.missing_tooltip"),
         callouts: CalloutKind::ALL.map(|kind| t(&["callout.", kind.name()].concat())),
+        source_only: t("property.source_only"),
+        invalid: [
+            t("property.invalid.text"),
+            t("property.invalid.number"),
+            t("property.invalid.checkbox"),
+            t("property.invalid.date"),
+            t("property.invalid.datetime"),
+        ],
     }
 }
 

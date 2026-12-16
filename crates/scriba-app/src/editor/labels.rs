@@ -1,6 +1,7 @@
 //! Textos visíveis do editor, preenchidos pelo app a partir das traduções.
 
 use gpui_kit::SharedString;
+use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::CalloutKind;
 use scriba_core::tasks::FieldKey;
 
@@ -35,6 +36,11 @@ pub struct EditorLabels {
     pub missing_link: SharedString,
     /// O nome de cada grupo de callout, na ordem de `CalloutKind::ALL`.
     pub callouts: [SharedString; 13],
+    /// Valor que o editor não entende: edita-se na Fonte.
+    pub source_only: SharedString,
+    /// O aviso de valor que não serve ao tipo: texto, número, caixa de
+    /// marcação, data e data com hora (lista aceita qualquer valor lido).
+    pub invalid: [SharedString; 5],
 }
 
 impl EditorLabels {
@@ -43,6 +49,22 @@ impl EditorLabels {
         match self.callouts.get(kind as usize) {
             Some(label) if !label.is_empty() => label.clone(),
             _ => kind.name().into(),
+        }
+    }
+
+    /// O aviso de um valor que não serve ao tipo registrado.
+    pub(super) fn invalid(&self, ty: PropertyType) -> SharedString {
+        let (at, key) = match ty {
+            // Um valor lido sempre serve à lista; nunca chega aqui.
+            PropertyType::Text | PropertyType::List => (0, "property.invalid.text"),
+            PropertyType::Number => (1, "property.invalid.number"),
+            PropertyType::Checkbox => (2, "property.invalid.checkbox"),
+            PropertyType::Date => (3, "property.invalid.date"),
+            PropertyType::Datetime => (4, "property.invalid.datetime"),
+        };
+        match &self.invalid[at] {
+            label if !label.is_empty() => label.clone(),
+            _ => key.into(),
         }
     }
 
