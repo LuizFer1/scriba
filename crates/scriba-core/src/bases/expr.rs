@@ -60,6 +60,7 @@ enum Tok {
     Comma,
     Dot,
     LBracket,
+    RBracket,
 }
 
 fn syntax<T>(msg: impl Into<String>) -> Result<T, ExprError> {
@@ -79,12 +80,14 @@ fn tokenize(text: &str) -> Result<Vec<Tok>, ExprError> {
                 continue;
             }
             '"' | '\'' => {
-                let (s, len) = string_lit(&chars[i..])?;
+                let (s, len) = string_lit(chars.get(i..).unwrap_or_default())?;
                 (Tok::Str(s), len)
             }
-            c if c.is_ascii_digit() => number_lit(&chars[i..])?,
+            c if c.is_ascii_digit() => number_lit(chars.get(i..).unwrap_or_default())?,
             c if c.is_alphabetic() || c == '_' => {
-                let word: String = chars[i..]
+                let word: String = chars
+                    .get(i..)
+                    .unwrap_or_default()
                     .iter()
                     .take_while(|c| c.is_alphanumeric() || **c == '_')
                     .collect();
@@ -104,7 +107,8 @@ fn tokenize(text: &str) -> Result<Vec<Tok>, ExprError> {
             ')' => (Tok::RParen, 1),
             ',' => (Tok::Comma, 1),
             '.' => (Tok::Dot, 1),
-            '[' | ']' => (Tok::LBracket, 1),
+            '[' => (Tok::LBracket, 1),
+            ']' => (Tok::RBracket, 1),
             '+' | '-' | '*' | '/' | '%' => (Tok::Arith(c), 1),
             other => return syntax(format!("caractere inesperado `{other}`")),
         };
@@ -147,12 +151,14 @@ fn number_lit(chars: &[char]) -> Result<(Tok, usize), ExprError> {
     let has_fraction =
         chars.get(len) == Some(&'.') && chars.get(len + 1).is_some_and(char::is_ascii_digit);
     if has_fraction {
-        len += 1 + chars[len + 1..]
+        len += 1 + chars
+            .get(len + 1..)
+            .unwrap_or_default()
             .iter()
             .take_while(|c| c.is_ascii_digit())
             .count();
     }
-    let text: String = chars[..len].iter().collect();
+    let text: String = chars.iter().take(len).collect();
     match text.parse() {
         Ok(n) => Ok((Tok::Num(n), len)),
         Err(_) => syntax(format!("número inválido `{text}`")),
@@ -175,7 +181,7 @@ pub fn parse_expr(text: &str) -> Result<Expr, ExprError> {
 fn unexpected(tok: &Tok) -> ExprError {
     match tok {
         Tok::Arith(c) => ExprError::Unsupported(c.to_string()),
-        Tok::LBracket => ExprError::Unsupported("[".into()),
+        Tok::LBracket | Tok::RBracket => ExprError::Unsupported("[".into()),
         other => ExprError::Syntax(format!("trecho inesperado {other:?}")),
     }
 }
@@ -266,7 +272,6 @@ impl Parser {
                 Ok(inner)
             }
             Tok::Ident(name) => self.ident(name),
-            Tok::LBracket => Err(ExprError::Unsupported("[".into())),
             other => Err(unexpected(&other)),
         }
     }
@@ -281,25 +286,56 @@ impl Parser {
         if self.peek() == Some(&Tok::LParen) {
             return Err(ExprError::Unsupported(format!("{name}(")));
         }
-        let mut path = name;
-        while let (Some(Tok::Dot), Some(Tok::Ident(seg)), after) =
-            (self.peek(), self.peek_at(1), self.peek_at(2))
-        {
-            if after == Some(&Tok::LParen) {
-                if path == "file" {
-                    let func = seg.clone();
-                    self.pos += 2;
-                    return self.file_function(&func);
-                }
-                break;
+        match name.as_str() {
+            "note" => self.note_ref(),
+            "file" => self.file_ref(),
+            "this" | "formula" => Err(ExprError::Unsupported(name)),
+            _ => Ok(Expr::Prop(PropertyRef::Note(name))),
+        }
+    }
+
+    /// `note.nome` ou `note["nome com espaços"]`.
+    fn note_ref(&mut self) -> Result<Expr, ExprError> {
+        if self.eat(&Tok::LBracket) {
+            let Some(Tok::Str(name)) = self.peek().cloned() else {
+                return Err(ExprError::Unsupported("note[".into()));
+            };
+            self.pos += 1;
+            self.expect(&Tok::RBracket)?;
+            return Ok(Expr::Prop(PropertyRef::Note(name)));
+        }
+        let name = self.field("note")?;
+        Ok(Expr::Prop(PropertyRef::Note(name)))
+    }
+
+    /// `file.campo` ou uma função `file.f(...)`.
+    fn file_ref(&mut self) -> Result<Expr, ExprError> {
+        if self.peek_at(2) == Some(&Tok::LParen) && self.peek() == Some(&Tok::Dot) {
+            if let Some(Tok::Ident(func)) = self.peek_at(1).cloned() {
+                self.pos += 2;
+                return self.file_function(&func);
             }
-            path = format!("{path}.{seg}");
-            self.pos += 2;
         }
-        if path.starts_with("formula.") || path == "formula" {
-            return Err(ExprError::Unsupported(path));
+        let name = self.field("file")?;
+        if !matches!(
+            name.as_str(),
+            "name" | "path" | "folder" | "mtime" | "ctime" | "tags"
+        ) {
+            return Err(ExprError::Unsupported(format!("file.{name}")));
         }
-        Ok(Expr::Prop(PropertyRef::parse(&path)))
+        Ok(Expr::Prop(PropertyRef::File(name)))
+    }
+
+    /// O `.campo` depois de `note` ou `file`.
+    fn field(&mut self, base: &str) -> Result<String, ExprError> {
+        match (self.peek(), self.peek_at(1)) {
+            (Some(Tok::Dot), Some(Tok::Ident(name))) => {
+                let name = name.clone();
+                self.pos += 2;
+                Ok(name)
+            }
+            _ => Err(ExprError::Unsupported(base.to_string())),
+        }
     }
 
     fn file_function(&mut self, func: &str) -> Result<Expr, ExprError> {
@@ -309,7 +345,9 @@ impl Parser {
             .map(|a| if let Expr::Str(s) = a { Some(s) } else { None })
             .collect();
         match (func, texts) {
-            ("inFolder", Some(mut t)) if t.len() == 1 => Ok(Expr::InFolder(t.remove(0))),
+            ("inFolder", Some(t)) if t.len() == 1 => {
+                Ok(t.into_iter().next().map_or(Expr::Null, Expr::InFolder))
+            }
             ("hasTag", Some(t)) if !t.is_empty() => Ok(Expr::HasTag(t)),
             ("inFolder" | "hasTag", _) => syntax(format!("argumentos inválidos em file.{func}")),
             _ => Err(ExprError::Unsupported(format!("file.{func}("))),
@@ -343,10 +381,10 @@ impl Parser {
             if self.peek() != Some(&Tok::LParen) {
                 return Err(ExprError::Unsupported(format!(".{name}")));
             }
-            let mut args = self.args()?;
-            recv = match (name.as_str(), args.len()) {
-                ("contains", 1) => Expr::Contains(Box::new(recv), Box::new(args.remove(0))),
-                ("isEmpty", 0) => Expr::IsEmpty(Box::new(recv)),
+            let mut args = self.args()?.into_iter();
+            recv = match (name.as_str(), args.next(), args.next()) {
+                ("contains", Some(arg), None) => Expr::Contains(Box::new(recv), Box::new(arg)),
+                ("isEmpty", None, None) => Expr::IsEmpty(Box::new(recv)),
                 _ => return Err(ExprError::Unsupported(format!(".{name}("))),
             };
         }

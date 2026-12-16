@@ -120,6 +120,14 @@ fn unsupported_syntax() {
         "now()",
         "a.lower()",
         "a[0]",
+        "this.status",
+        "author == this.author",
+        "tags.length",
+        "file.tags.length > 0",
+        "a.b",
+        "file.foo",
+        "\"x\".length",
+        "note[1]",
     ] {
         assert!(unsupported(text), "{text}");
     }
@@ -127,10 +135,38 @@ fn unsupported_syntax() {
 
 #[test]
 fn malformed_text_is_syntax_error() {
-    for text in ["", "a &&", "(a", "a b", "a = 1", "a.contains(", "@"] {
+    for text in [
+        "",
+        "a &&",
+        "(a",
+        "a b",
+        "a = 1",
+        "a.contains(",
+        "@",
+        "a == 1 == 2",
+    ] {
         assert!(
             matches!(parse_expr(text), Err(ExprError::Syntax(_))),
             "{text}"
         );
     }
+}
+
+#[test]
+fn bracket_note_reference() {
+    assert_eq!(
+        p("note[\"due date\"] > 3").clone(),
+        Expr::Cmp(prop("due date"), CmpOp::Gt, Box::new(Expr::Num(3.0)))
+    );
+    assert_eq!(p("note['x']"), *prop("x"));
+}
+
+#[test]
+fn bang_versus_not_equal() {
+    let ne = Expr::Cmp(prop("a"), CmpOp::Ne, prop("b"));
+    assert_eq!(p("a != b"), ne);
+    assert_eq!(
+        p("!a != b"),
+        Expr::Cmp(Box::new(Expr::Not(prop("a"))), CmpOp::Ne, prop("b"))
+    );
 }
