@@ -356,3 +356,22 @@ fn old_settings_load_with_an_empty_palette() {
     let settings: Settings = serde_json::from_str(r#"{"autosave":false}"#).unwrap();
     assert_eq!(settings.palette, PaletteMemory::default());
 }
+
+#[test]
+fn an_old_session_opens_with_the_left_sidebar() {
+    let old = session(r#"{"panes":[{"tabs":["a.md"]}]}"#);
+    assert!(old.left_open && !old.right_open);
+    assert_eq!(old.left_view, "files");
+    assert_eq!(old.right_view, None);
+    assert!(session(r#"{"left_open":5}"#).left_open);
+}
+
+#[test]
+fn sidebars_round_trip_with_unknown_keys() {
+    let json = r#"{"future":1,"left_open":false,"right_open":true,"left_view":"search","right_view":"outline"}"#;
+    let loaded = session(json);
+    assert!(!loaded.left_open && loaded.right_open);
+    let saved = serde_json::to_string(&loaded).unwrap();
+    assert!(saved.contains(r#""future":1"#));
+    assert_eq!(session(&saved), loaded);
+}

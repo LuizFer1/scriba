@@ -1,10 +1,35 @@
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
+use crate::settings::VaultSession;
+
 use super::panels::{PanelContext, Placement, ViewRegistry};
 use super::{Workspace, views};
 
 impl Workspace {
+    /// A barra lateral esquerda está aberta.
+    pub fn left_open(&self) -> bool {
+        self.left_open
+    }
+
+    /// Devolve as barras como a sessão as guardou; vista desconhecida usa o
+    /// padrão e uma vista da esquerda não vai para o painel direito.
+    pub(super) fn restore_sidebars(&mut self, session: &VaultSession, cx: &Context<Self>) {
+        let registry = cx.global::<ViewRegistry>();
+        let left = registry
+            .get(&session.left_view)
+            .filter(|spec| spec.placement == Placement::Left);
+        let right = session
+            .right_view
+            .as_deref()
+            .and_then(|id| registry.get(id))
+            .filter(|spec| spec.placement == Placement::Right);
+        self.left_open = session.left_open;
+        self.left_view = left.map_or("files", |spec| spec.id);
+        self.right_open = session.right_open && right.is_some();
+        self.right_view = right.map(|spec| spec.id);
+    }
+
     /// A vista mostrada na barra lateral esquerda.
     pub fn left_view(&self) -> &'static str {
         self.left_view
@@ -54,11 +79,13 @@ impl Workspace {
             }
             Placement::Main => self.open_view_tab(spec.id, window, cx),
         }
+        self.remember_session(cx);
         cx.notify();
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.left_open = !self.left_open;
+        self.remember_session(cx);
         cx.notify();
     }
 
@@ -69,6 +96,7 @@ impl Workspace {
 
     pub fn toggle_right_sidebar(&mut self, cx: &mut Context<Self>) {
         self.right_open = !self.right_open;
+        self.remember_session(cx);
         cx.notify();
     }
 

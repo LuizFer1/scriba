@@ -364,3 +364,23 @@ fn the_tree_reorders_when_tree_sort_changes(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(order(cx), ["pasta", "b.md", "c.md", "a.md"]);
 }
+
+#[gpui_kit::test]
+fn the_sidebars_come_back_when_the_vault_reopens(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.toggle_sidebar(cx);
+        shell.open_view("outline", window, cx);
+        shell.close_vault(window, cx);
+    });
+    let path = dir.path().to_owned();
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_external(&path, window, cx)
+    });
+    cx.update(|_, cx| {
+        let shell = shell.read(cx);
+        assert!(!shell.left_open());
+        assert_eq!(shell.open_right_view(), Some("outline"));
+    });
+}

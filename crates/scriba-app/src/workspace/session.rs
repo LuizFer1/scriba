@@ -153,6 +153,10 @@ impl Workspace {
                 .iter()
                 .map(|path| path.as_str().to_owned())
                 .collect(),
+            left_open: self.left_open,
+            right_open: self.right_open,
+            left_view: self.left_view.to_owned(),
+            right_view: self.right_view.map(str::to_owned),
             ..self.store.read(cx).session().clone()
         };
         self.store

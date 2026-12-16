@@ -349,6 +349,7 @@ impl Workspace {
             };
             cx.notify();
         });
+        self.restore_sidebars(&session, cx);
         self.restore_tabs(&session, window, cx);
         if !adhoc {
             app::update_settings(cx, |settings| {
