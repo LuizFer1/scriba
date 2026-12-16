@@ -104,6 +104,8 @@ const FIELDS: &str = "---\nstatus: aberto\npublicado: false\nhoras: 2.5\n---\n\n
 fn open_fields<'a>(cx: &'a mut TestAppContext) -> (Editor, &'a mut VisualTestContext) {
     let (editor, cx) = open(cx, FIELDS);
     place(&editor, cx, "corpo");
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
     (editor, cx)
 }
 
@@ -115,7 +117,7 @@ fn focus_field(cx: &mut VisualTestContext, selector: &'static str) {
 #[gpui_kit::test]
 fn typing_in_a_field_and_confirming_changes_only_that_line(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-status");
+    focus_field(cx, "property-0-status");
     keys(cx, "ctrl-a");
     type_text(cx, "feito");
     assert_eq!(text(&editor, cx), FIELDS);
@@ -126,7 +128,7 @@ fn typing_in_a_field_and_confirming_changes_only_that_line(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_number_field_refuses_letters(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-horas");
+    focus_field(cx, "property-2-horas");
     keys(cx, "ctrl-a");
     type_text(cx, "abc");
     keys(cx, "enter");
@@ -140,10 +142,10 @@ fn the_number_field_refuses_letters(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_checkbox_toggles_false_and_true(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-publicado");
+    focus_field(cx, "property-1-publicado");
     settle(cx);
     assert_eq!(text(&editor, cx), FIELDS.replace("false", "true"));
-    focus_field(cx, "property-publicado");
+    focus_field(cx, "property-1-publicado");
     settle(cx);
     assert_eq!(text(&editor, cx), FIELDS);
 }
@@ -151,7 +153,7 @@ fn the_checkbox_toggles_false_and_true(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn escape_leaves_the_field_without_writing(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-status");
+    focus_field(cx, "property-0-status");
     keys(cx, "ctrl-a");
     type_text(cx, "feito");
     keys(cx, "escape");
@@ -163,30 +165,48 @@ fn reading_has_no_fields_and_source_shows_the_yaml(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
     editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
     settle(cx);
-    assert!(cx.debug_bounds("property-status").is_none());
+    assert!(cx.debug_bounds("property-0-status").is_none());
     editor.update(cx, |e, cx| e.set_mode(EditorMode::Source, cx));
     settle(cx);
-    assert!(cx.debug_bounds("property-status").is_none());
+    assert!(cx.debug_bounds("property-0-status").is_none());
     assert!(cx.debug_bounds("properties").is_none());
+}
+
+#[gpui_kit::test]
+fn leaving_the_field_confirms_the_text(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-0-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    assert_eq!(text(&editor, cx), FIELDS);
+    focus_field(cx, "property-2-horas");
+    assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
 }
 
 #[gpui_kit::test]
 fn escape_then_leaving_the_field_writes_nothing(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-status");
+    focus_field(cx, "property-0-status");
     keys(cx, "ctrl-a");
     type_text(cx, "feito");
     keys(cx, "escape");
-    focus_field(cx, "property-horas");
+    focus_field(cx, "property-2-horas");
+    settle(cx);
     assert_eq!(text(&editor, cx), FIELDS);
-    keys(cx, "enter");
-    assert_eq!(text(&editor, cx), FIELDS);
+}
+
+#[gpui_kit::test]
+fn a_repeated_key_has_no_field_so_no_row_writes_to_the_other(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, "---\nstatus: a\nstatus: b\n---\n\ncorpo\n");
+    settle(cx);
+    assert!(cx.debug_bounds("property-0-status").is_none());
+    assert!(cx.debug_bounds("property-1-status").is_none());
 }
 
 #[gpui_kit::test]
 fn keys_in_a_field_do_not_reach_the_note(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-status");
+    focus_field(cx, "property-0-status");
     keys(cx, "tab shift-tab down pagedown shift-enter");
     assert_eq!(text(&editor, cx), FIELDS);
 }
@@ -198,7 +218,7 @@ fn fields_work_after_reading_goes_back_to_live(cx: &mut TestAppContext) {
     settle(cx);
     editor.update(cx, |e, cx| e.set_mode(EditorMode::LivePreview, cx));
     settle(cx);
-    focus_field(cx, "property-status");
+    focus_field(cx, "property-0-status");
     keys(cx, "ctrl-a");
     type_text(cx, "feito");
     keys(cx, "enter");

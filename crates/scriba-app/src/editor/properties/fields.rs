@@ -45,9 +45,17 @@ impl MarkdownEditor {
     }
 
     /// O tipo da propriedade se ela tem um campo ao vivo (texto, número ou
-    /// caixa); listas, datas e o que não se entende seguem só leitura.
+    /// caixa); chaves repetidas, listas, datas e o que não se entende seguem só leitura.
     fn field_type(&self, property: &Property, cx: &App) -> Option<PropertyType> {
+        let repeated = self
+            .property_fields
+            .shown
+            .iter()
+            .filter(|other| other.key == property.key)
+            .count()
+            > 1;
         if self.mode != EditorMode::LivePreview
+            || repeated
             || matches!(
                 property.value,
                 Some(Value::List(_)) | Some(Value::Unsupported)
@@ -75,6 +83,7 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.property_fields.shown = found.to_vec();
         let mut old = std::mem::take(&mut self.property_fields.fields);
         old.resize_with(found.len(), || None);
         let mut fields = Vec::with_capacity(found.len());
@@ -187,7 +196,7 @@ impl MarkdownEditor {
     ) -> Option<AnyElement> {
         let ty = self.field_type(property, cx)?;
         let key = property.key.clone();
-        let id = SharedString::from(format!("property-{key}"));
+        let id = SharedString::from(format!("property-{index}-{key}"));
         let field = if ty == PropertyType::Checkbox {
             let checked =
                 frontmatter::format(PropertyType::Checkbox, scalar(property)).as_deref() == Some("true");
