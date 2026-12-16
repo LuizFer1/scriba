@@ -249,16 +249,16 @@ Primeira linha
     let shown = cx.debug_bounds("properties").expect("propriedades");
 
     // Um clique no bloco revela o YAML.
-    click(cx, shown.center());
+    click(cx, shown.origin + point(px(20.), px(14.)));
     assert!(cursor(&editor, cx) < body);
     assert!(cx.debug_bounds("properties").is_none());
 
-    // Voltando ao corpo e subindo, o cursor entra no bloco outra vez.
+    // Voltando ao corpo, subir entra nos campos; o bloco segue como propriedades.
     set_cursor(&editor, cx, body);
     assert!(cx.debug_bounds("properties").is_some());
     keys(cx, "up");
-    assert!(cursor(&editor, cx) < body);
-    assert!(cx.debug_bounds("properties").is_none());
+    assert_eq!(cursor(&editor, cx), body);
+    assert!(cx.debug_bounds("properties").is_some());
     assert_eq!(text(&editor, cx), NOTE);
 
     // Em leitura continuam sendo propriedades.

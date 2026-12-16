@@ -142,7 +142,8 @@ fn up_and_down_walk_through_every_block(cx: &mut TestAppContext) {
         assert!(line_of(previous) - line_of(now) <= 1);
         previous = now;
     }
-    assert_eq!(line_of(previous), 0);
+    // Na primeira linha do corpo, Up entra nos campos do frontmatter.
+    assert_eq!(line_of(previous), 4);
 }
 
 #[gpui_kit::test]

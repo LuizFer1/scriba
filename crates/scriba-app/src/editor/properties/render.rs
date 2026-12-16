@@ -39,6 +39,11 @@ impl MarkdownEditor {
                         .child(SharedString::from(item))
                 }))
         };
+        let walk = cx.listener(|_, event: &KeyDownEvent, window, cx| {
+            if Self::walk_properties(event, window, cx) {
+                cx.stop_propagation();
+            }
+        });
         let rows = found
             .into_iter()
             .zip(editors)
@@ -78,6 +83,7 @@ impl MarkdownEditor {
             });
         div()
             .debug_selector(|| "properties".to_owned())
+            .capture_key_down(walk)
             .w_full()
             .flex()
             .flex_col()

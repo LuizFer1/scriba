@@ -377,3 +377,54 @@ fn a_nested_map_is_shown_raw_and_is_not_editable(cx: &mut TestAppContext) {
     assert_eq!(text(&editor, cx), note);
     assert_eq!(*changes.borrow(), 0);
 }
+
+#[gpui_kit::test]
+fn up_on_the_first_body_line_focuses_the_last_field_and_tab_walks_the_fields(
+    cx: &mut TestAppContext,
+) {
+    let (editor, cx) = open_fields(cx);
+    keys(cx, "up");
+    // O foco está no campo de horas: digitar muda só ele.
+    keys(cx, "ctrl-a");
+    type_text(cx, "7");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), FIELDS.replace("2.5", "7"));
+    // Cada linha tem o controle e o botão do menu: quatro paradas até o status.
+    keys(cx, "shift-tab shift-tab shift-tab shift-tab");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    keys(cx, "enter");
+    assert!(
+        text(&editor, cx).contains("status: feito"),
+        "{:?}",
+        text(&editor, cx)
+    );
+    // Tab avança pelas mesmas quatro paradas, de volta às horas.
+    keys(cx, "tab tab tab tab ctrl-a");
+    type_text(cx, "9");
+    keys(cx, "enter");
+    assert!(text(&editor, cx).contains("horas: 9"));
+}
+
+#[gpui_kit::test]
+fn escape_and_down_on_the_last_field_return_to_the_body_start(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    let body = place(&editor, cx, "corpo");
+    keys(cx, "up");
+    keys(cx, "escape");
+    assert_eq!(cursor(&editor, cx), body);
+    keys(cx, "up down");
+    assert_eq!(cursor(&editor, cx), body);
+    keys(cx, "right");
+    assert_eq!(cursor(&editor, cx), body + 1);
+}
+
+#[gpui_kit::test]
+fn up_without_frontmatter_only_moves_the_cursor(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "um\ndois\n");
+    place(&editor, cx, "dois");
+    keys(cx, "up");
+    assert_eq!(cursor(&editor, cx), 0);
+    keys(cx, "up");
+    assert_eq!(text(&editor, cx), "um\ndois\n");
+}

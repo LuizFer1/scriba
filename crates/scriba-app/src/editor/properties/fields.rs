@@ -11,6 +11,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
+use scriba_core::preview::UnitKind;
 
 use crate::editor::{EditorMode, MarkdownEditor};
 
@@ -46,6 +47,14 @@ impl Field {
         let input = input.to_owned();
         self.state
             .update(cx, |state, cx| state.set_value(input, window, cx));
+    }
+
+    /// Põe o foco no controle principal: o seletor numa data, o campo no resto.
+    fn focus(&self, window: &mut Window, cx: &mut App) {
+        match (&self.picker, self.ty) {
+            (Some(picker), PropertyType::Date) => window.focus(&picker.focus_handle(cx), cx),
+            _ => self.state.update(cx, |state, cx| state.focus(window, cx)),
+        }
     }
 
     /// O texto que os controles dizem agora. Sem hora, a data-hora é à meia-noite.
@@ -272,7 +281,63 @@ impl MarkdownEditor {
     /// Esc: volta o campo ao valor do arquivo e devolve o foco ao editor.
     fn cancel_property(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_field(index, window, cx);
+        self.leave_properties(window, cx);
+    }
+
+    /// Devolve o foco ao editor, com o cursor no começo do corpo da nota.
+    fn leave_properties(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let start = self
+            .units
+            .iter()
+            .find(|unit| !matches!(unit.kind, UnitKind::Frontmatter | UnitKind::Blank))
+            .map_or(self.buffer.text().len(), |unit| unit.range.start);
         window.focus(&self.focus_handle, cx);
+        self.select(start..start, cx);
+    }
+
+    /// A unidade é a primeira do corpo: só linhas em branco a separam do frontmatter.
+    pub(in crate::editor) fn is_first_body_unit(&self, unit: usize) -> bool {
+        self.units
+            .first()
+            .is_some_and(|first| first.kind == UnitKind::Frontmatter)
+            && self.units[1..unit.max(1)]
+                .iter()
+                .all(|unit| unit.kind == UnitKind::Blank)
+    }
+
+    /// Seta para cima na primeira linha do corpo: foca o último campo.
+    /// Devolve `false` se não há campo para focar.
+    pub(in crate::editor) fn focus_last_field(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let field = self.property_fields.fields.iter().flatten().next_back();
+        field.inspect(|field| field.focus(window, cx)).is_some()
+    }
+
+    /// Tab e Shift+Tab em qualquer controle do painel andam entre os controles.
+    pub(super) fn walk_properties(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+        match (
+            event.keystroke.key.as_str(),
+            event.keystroke.modifiers.shift,
+        ) {
+            ("tab", false) => window.focus_next(cx),
+            ("tab", true) => window.focus_prev(cx),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Seta para baixo no último campo volta ao corpo (a lista usa a seta para
+    /// escolher a sugestão, se vier a ter uma).
+    fn leave_from_last(&self, index: usize, event: &KeyDownEvent) -> bool {
+        let last = self
+            .property_fields
+            .fields
+            .iter()
+            .rposition(Option::is_some);
+        event.keystroke.key == "down" && last == Some(index)
     }
 
     /// O campo (ou a caixa) da propriedade, se ela tem um.
@@ -304,13 +369,20 @@ impl MarkdownEditor {
             };
             div()
                 .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    match event.keystroke.key.as_str() {
+                    let handled = match event.keystroke.key.as_str() {
                         "escape" => {
                             this.cancel_property(index, window, cx);
-                            cx.stop_propagation();
+                            true
                         }
-                        "backspace" if this.pop_chip(index, cx) => cx.stop_propagation(),
-                        _ => {}
+                        "backspace" => this.pop_chip(index, cx),
+                        _ if this.leave_from_last(index, event) => {
+                            this.leave_properties(window, cx);
+                            true
+                        }
+                        _ => false,
+                    };
+                    if handled {
+                        cx.stop_propagation();
                     }
                 }))
                 .child(control)
