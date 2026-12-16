@@ -417,8 +417,29 @@ mod block_query_tests {
     fn warns_and_drops_obsidian_operators() {
         let block = block_query("alfa file:x /re/ FILE:y a OR b");
         assert_eq!(block.query, "alfa a b");
-        assert_eq!(block.warnings.len(), 4);
-        assert!(block.warnings[0].contains("file:x"));
+        assert_eq!(block.warnings, ["file:x", "/re/", "FILE:y", "OR"]);
+    }
+
+    #[test]
+    fn drops_negated_and_quoted_value_operators() {
+        let block = block_query("-file:x file:\"a b\" task-todo: match-case:x or");
+        assert_eq!(block.query, "or");
+        assert_eq!(
+            block.warnings,
+            ["-file:x", "file:\"a b\"", "task-todo:", "match-case:x"]
+        );
+    }
+
+    #[test]
+    fn regex_with_spaces_is_one_warning() {
+        let block = block_query("a /foo bar/ b");
+        assert_eq!(block.query, "a b");
+        assert_eq!(block.warnings, ["/foo bar/"]);
+    }
+
+    #[test]
+    fn accented_operator_is_text() {
+        assert_eq!(block_query("fíle:x").query, "fíle:x");
     }
 
     #[test]
