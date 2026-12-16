@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -23,6 +24,8 @@ const LIMIT: usize = 200;
 
 struct Mention {
     range: Range<usize>,
+    /// O trecho citado; só as menções sem link o usam.
+    text: String,
     context: SharedString,
 }
 
@@ -76,6 +79,7 @@ impl Backlinks {
             for reference in data.links.backlinks(active) {
                 let mention = Mention {
                     range: reference.link.range.clone(),
+                    text: String::new(),
                     context: reference.link.context.trim().to_owned().into(),
                 };
                 group(&mut self.sources, reference.source, mention);
@@ -108,18 +112,37 @@ impl Backlinks {
         self.mentions_more = found.more;
         for mention in found.found {
             let context = mention.context.trim().to_owned().into();
-            let range = mention.range;
-            group(
-                &mut self.mentions,
-                &mention.path,
-                Mention { range, context },
-            );
+            let (range, text) = (mention.range, mention.text);
+            let found = Mention {
+                range,
+                text,
+                context,
+            };
+            group(&mut self.mentions, &mention.path, found);
         }
     }
 
     /// Quantas menções sem link foram calculadas (0 com a seção fechada).
     pub fn mention_count(&self) -> usize {
         self.mentions.iter().map(|(_, found)| found.len()).sum()
+    }
+
+    fn link(
+        &mut self,
+        source: &VaultPath,
+        mention: &Mention,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.vault.read(cx).active.clone() else {
+            return;
+        };
+        let (range, text) = (mention.range.clone(), mention.text.clone());
+        self.workspace
+            .update(cx, |workspace, cx| {
+                workspace.link_mention(source, range, &text, &target, window, cx)
+            })
+            .ok();
     }
 
     fn open(
@@ -181,7 +204,31 @@ impl Backlinks {
             for mention in found {
                 *next += 1;
                 let (context, range) = (mention.context.clone(), mention.range.clone());
-                rows.push(link_row(*next, context, source.clone(), range, cx).into_any_element());
+                let (path, found) = (
+                    source.clone(),
+                    (mention.range.clone(), mention.text.clone()),
+                );
+                let button = Button::new(("mention-link", *next))
+                    .ghost()
+                    .xsmall()
+                    .label(t("backlinks.mentions.link"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        let mention = Mention {
+                            range: found.0.clone(),
+                            text: found.1.clone(),
+                            context: SharedString::default(),
+                        };
+                        this.link(&path, &mention, window, cx)
+                    }));
+                let row = link_row(*next, context, source.clone(), range, cx);
+                let marked = div().debug_selector(move || format!("mention-link-{index}"));
+                rows.push(
+                    row.h_flex()
+                        .gap_1()
+                        .child(marked.child(button))
+                        .into_any_element(),
+                );
             }
         }
         if self.mentions_more {

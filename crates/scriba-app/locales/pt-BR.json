@@ -167,6 +167,8 @@
   "quickopen.create": "Criar “{name}”",
   "backlinks.count": "Menções: {count}",
   "backlinks.mentions": "Menções sem link",
+  "backlinks.mentions.changed": "O texto mudou; a lista foi atualizada.",
+  "backlinks.mentions.link": "Vincular",
   "backlinks.mentions.more": "Mostrar mais",
   "backlinks.mentions.none": "Nenhuma menção sem link.",
   "backlinks.none": "Nenhuma nota aponta para esta.",

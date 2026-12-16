@@ -167,6 +167,8 @@
   "quickopen.create": "Create “{name}”",
   "backlinks.count": "Mentions: {count}",
   "backlinks.mentions": "Mentions without a link",
+  "backlinks.mentions.changed": "The text changed; the list was refreshed.",
+  "backlinks.mentions.link": "Link",
   "backlinks.mentions.more": "Show more",
   "backlinks.mentions.none": "No unlinked mentions.",
   "backlinks.none": "No notes link to this one.",

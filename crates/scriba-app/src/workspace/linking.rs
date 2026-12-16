@@ -484,6 +484,44 @@ impl Workspace {
         }
     }
 
+    /// Troca a menção `text` em `range` de `source` por um link para `target`,
+    /// com o texto original como apelido quando difere do nome da nota.
+    pub(crate) fn link_mention(
+        &mut self,
+        source: &VaultPath,
+        range: std::ops::Range<usize>,
+        text: &str,
+        target: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let alias = (text != target.stem()).then_some(text);
+        let link = {
+            let (data, store) = (self.index.read(cx).data(), self.store.read(cx));
+            link_to(&data, store.config(), source, target, None, alias)
+        };
+        let stale = std::cell::Cell::new(false);
+        let result = self.edit_note(
+            source,
+            |note| match note.get(range.clone()) {
+                Some(found) if found == text => {
+                    format!("{}{link}{}", &note[..range.start], &note[range.end..])
+                }
+                _ => {
+                    stale.set(true);
+                    note.to_owned()
+                }
+            },
+            window,
+            cx,
+        );
+        match result {
+            _ if stale.get() => self.toast_error(t("backlinks.mentions.changed"), window, cx),
+            Err(error) => self.report(error, window, cx),
+            Ok(()) => {}
+        }
+    }
+
     /// Cria a nota (e as pastas que faltarem) com `content`.
     pub(crate) fn create_with(
         &mut self,
