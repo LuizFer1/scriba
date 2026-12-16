@@ -335,6 +335,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let from = self.leaving(cx);
+        let new_tab = new_tab || self.active_tab_pinned();
         let open = self
             .panes
             .position(|tab| tab.note().is_some_and(|note| note.path == path));

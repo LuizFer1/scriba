@@ -107,7 +107,9 @@ impl Workspace {
             .panes
             .position(|tab| tab.note().is_some_and(|note| note.path == visit.path));
         match current {
-            Some(id) if open.is_none() => self.replace_tab(id, &visit.path, window, cx),
+            Some(id) if open.is_none() && !self.is_pinned_tab(id) => {
+                self.replace_tab(id, &visit.path, window, cx)
+            }
             _ => self.open_note(&visit.path, false, window, cx),
         }
         if self.active_path().as_ref() == Some(&visit.path) {

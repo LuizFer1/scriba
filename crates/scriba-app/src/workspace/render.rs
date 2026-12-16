@@ -226,6 +226,7 @@ impl Workspace {
         let id = tab.id;
         let title = tab.title(cx);
         let unsaved = tab.shows_unsaved(app::settings(cx).autosave);
+        let pinned = self.panes.is_pinned(pane, index);
         let theme = cx.theme();
         let (hover, current) = (theme.accent, theme.tab_active);
         let drag = DraggedTab {
@@ -261,11 +262,19 @@ impl Workspace {
                 Button::new(("tab-close", id as usize))
                     .ghost()
                     .xsmall()
-                    .icon(Icon::new(IconName::X))
-                    .tooltip(t("menu.close_tab"))
+                    .icon(Icon::new(if pinned { IconName::Pin } else { IconName::X }))
+                    .tooltip(t(if pinned {
+                        "menu.unpin_tab"
+                    } else {
+                        "menu.close_tab"
+                    }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.close_tab(id, window, cx);
+                        if pinned {
+                            this.toggle_pin_tab(id, window, cx);
+                        } else {
+                            this.close_tab(id, window, cx);
+                        }
                     })),
             )
             .on_click(
@@ -277,7 +286,9 @@ impl Workspace {
                     // Senão o clique leva o foco para a janela depois que a
                     // próxima nota o recebeu.
                     window.prevent_default();
-                    this.close_tab(id, window, cx)
+                    if !this.is_pinned_tab(id) {
+                        this.close_tab(id, window, cx)
+                    }
                 }),
             )
             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))

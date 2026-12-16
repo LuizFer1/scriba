@@ -23,6 +23,7 @@ mod saving;
 mod session;
 mod status_bar;
 pub mod store;
+mod tab_menu;
 pub(crate) mod tabs;
 mod views;
 pub(crate) use hover_preview::PreviewAt;

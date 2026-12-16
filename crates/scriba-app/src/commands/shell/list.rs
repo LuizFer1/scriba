@@ -78,6 +78,21 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             &["ctrl-shift-tab"],
             |w, window, cx| w.cycle_tabs(false, window, cx),
         ),
+        command("tab.pin", "cmd.tab_pin", &[], |w, window, cx| {
+            w.toggle_pin_active(window, cx)
+        }),
+        command(
+            "tab.close_others",
+            "cmd.tab_close_others",
+            &[],
+            |w, window, cx| w.close_others_of_active(window, cx),
+        ),
+        command(
+            "tab.close_right",
+            "cmd.tab_close_right",
+            &[],
+            |w, window, cx| w.close_right_of_active(window, cx),
+        ),
         command(
             "tab.split",
             "cmd.tab_split",

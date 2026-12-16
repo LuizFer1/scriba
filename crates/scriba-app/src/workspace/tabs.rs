@@ -262,7 +262,10 @@ impl Workspace {
             self.report_open(path, error, window, cx);
             return;
         }
-        let Some(new_tab) = self.panes.close(pane, self.panes.panes()[pane].items.len() - 1) else {
+        let Some(new_tab) = self
+            .panes
+            .close(pane, self.panes.panes()[pane].items.len() - 1)
+        else {
             return;
         };
         self.panes.replace(pane, index, new_tab);
@@ -577,7 +580,9 @@ impl Workspace {
     }
 
     pub fn close_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.panes.active().map(|tab| tab.id) {
+        if let Some(id) = self.panes.active().map(|tab| tab.id)
+            && !self.is_pinned_tab(id)
+        {
             self.close_tab(id, window, cx);
         }
     }

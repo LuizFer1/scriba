@@ -26,6 +26,7 @@ mod folds;
 mod links;
 mod mentions;
 mod navigation;
+mod pinned;
 mod preview;
 mod properties;
 mod status;
