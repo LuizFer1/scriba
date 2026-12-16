@@ -1,5 +1,6 @@
 //! A página de configurações, aberta como aba.
 
+mod bars;
 mod editor;
 mod files_links;
 mod keyboard;
@@ -26,6 +27,7 @@ use crate::theme;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 use {
+    bars::bars_group,
     editor::{chosen_font, editor_group, font_value},
     files_links::files_links_page,
     keyboard::KeyboardEditor,
@@ -406,7 +408,8 @@ impl Render for SettingsView {
                         .icon(Icon::new(IconName::Palette))
                         .default_open(true)
                         .resettable(false)
-                        .group(appearance),
+                        .group(appearance)
+                        .group(bars_group()),
                 )
                 .page(
                     SettingPage::new(t("settings.editor"))

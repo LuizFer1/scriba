@@ -2,6 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,12 +13,24 @@ use std::collections::HashSet;
 use scriba_core::text_stats;
 
 use super::Workspace;
+use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
-use crate::settings::bars::arrange;
+use crate::settings::bars::{Bar, arrange};
 use crate::update;
 use crate::views::{Services, TIMERS_VIEW, clock, host};
+
+/// Os itens da barra de estado: id e chave do nome.
+pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [
+    ("saved", "status.item.saved"),
+    ("workspace", "status.item.workspace"),
+    ("indicators", "status.item.indicators"),
+    ("cursor", "status.item.cursor"),
+    ("words", "status.item.words"),
+    ("reading_time", "status.item.reading_time"),
+    ("backlinks", "status.item.backlinks"),
+];
 
 impl Workspace {
     /// O cronômetro avulso (D18), que não está entre os indicadores das vistas:
@@ -220,6 +233,8 @@ impl Workspace {
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
+            .id("status-bar")
+            .context_menu(bar_menu(Bar::Status, STATUS_ITEMS.to_vec(), None))
             .h_flex()
             .flex_none()
             .w_full()
@@ -270,7 +285,16 @@ fn arranged(
     let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
     arrange(configured, &ids)
         .into_iter()
-        .filter_map(|id| items.iter_mut().find(|(known, _)| *known == id)?.1.take())
+        .filter_map(|id| {
+            let element = items.iter_mut().find(|(known, _)| *known == id)?.1.take()?;
+            Some(
+                div()
+                    .id(id)
+                    .context_menu(bar_menu(Bar::Status, STATUS_ITEMS.to_vec(), Some(id)))
+                    .child(element)
+                    .into_any_element(),
+            )
+        })
         .collect()
 }
 

@@ -1,20 +1,35 @@
 //! O trilho de ícones à esquerda: atalhos para as vistas.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, StyledExt as _};
 use gpui_kit::*;
 
 use super::Workspace;
+use super::bar_menu::{Items, bar_menu};
 use super::panels::{Placement, ViewRegistry, ViewSpec};
 use super::tabs::Content;
 use crate::app;
 use crate::i18n::t;
-use crate::settings::bars::arrange;
+use crate::settings::bars::{Bar, arrange};
 
 const RAIL_WIDTH: f32 = 44.;
 
 pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
     cx.global::<ViewRegistry>().placed(placement).collect()
+}
+
+/// Todas as vistas que podem ter botão no trilho, na ordem do registro.
+pub(crate) fn rail_items(cx: &App) -> Items {
+    let right = views(Placement::Right, cx)
+        .into_iter()
+        .filter(|spec| spec.rail);
+    views(Placement::Left, cx)
+        .into_iter()
+        .chain(views(Placement::Main, cx))
+        .chain(right)
+        .map(|spec| (spec.id, spec.title_key))
+        .collect()
 }
 
 /// As vistas na ordem e com os itens configurados para a ribbon.
@@ -39,49 +54,57 @@ impl Workspace {
     }
 
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let items = rail_items(cx);
         let button = |spec: ViewSpec, selected: bool, cx: &mut Context<Self>| {
             let name = format!("rail-{}", spec.id);
-            let marked = div().debug_selector({
-                let name = name.clone();
-                move || name.clone()
-            });
-            marked.child(
-                Button::new(SharedString::from(name))
-                    .ghost()
-                    .selected(selected)
-                    .icon(Icon::new(spec.icon))
-                    .tooltip(t(spec.title_key))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if spec.placement == Placement::Left
-                            && this.left_open
-                            && this.left_view == spec.id
-                        {
-                            this.toggle_sidebar(cx);
-                        } else if spec.placement == Placement::Right
-                            && this.right_open
-                            && this.right_view == Some(spec.id)
-                        {
-                            this.toggle_right_sidebar(cx);
-                        } else {
-                            this.open_view(spec.id, window, cx);
-                        }
-                    })),
-            )
+            let marked = div()
+                .debug_selector({
+                    let name = name.clone();
+                    move || name.clone()
+                })
+                .id(SharedString::from(format!("{name}-menu")))
+                .context_menu(bar_menu(Bar::Ribbon, items.clone(), Some(spec.id)));
+            marked
+                .child(
+                    Button::new(SharedString::from(name))
+                        .ghost()
+                        .selected(selected)
+                        .icon(Icon::new(spec.icon))
+                        .tooltip(t(spec.title_key))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if spec.placement == Placement::Left
+                                && this.left_open
+                                && this.left_view == spec.id
+                            {
+                                this.toggle_sidebar(cx);
+                            } else if spec.placement == Placement::Right
+                                && this.right_open
+                                && this.right_view == Some(spec.id)
+                            {
+                                this.toggle_right_sidebar(cx);
+                            } else {
+                                this.open_view(spec.id, window, cx);
+                            }
+                        })),
+                )
+                .into_any_element()
         };
         let configured = app::settings(cx).ribbon.clone();
         let order = configured.as_deref();
-        let top: Vec<Div> = arranged(views(Placement::Left, cx), order)
+        let top: Vec<AnyElement> = arranged(views(Placement::Left, cx), order)
             .into_iter()
             .map(|spec| button(spec, self.rail_selected(spec), cx))
             .collect();
         let mut bottom = views(Placement::Main, cx);
         bottom.extend(views(Placement::Right, cx).into_iter().filter(|s| s.rail));
-        let bottom: Vec<Div> = arranged(bottom, order)
+        let bottom: Vec<AnyElement> = arranged(bottom, order)
             .into_iter()
             .map(|spec| button(spec, self.rail_selected(spec), cx))
             .collect();
         let theme = cx.theme();
         div()
+            .id("rail")
+            .context_menu(bar_menu(Bar::Ribbon, items.clone(), None))
             .v_flex()
             .flex_none()
             .w(app::zoomed(cx, RAIL_WIDTH))

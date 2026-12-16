@@ -2,6 +2,7 @@
 
 mod api;
 mod attachments;
+mod bar_menu;
 mod block_complete;
 pub mod daily;
 mod dialogs;
@@ -28,6 +29,8 @@ mod saving;
 mod session;
 mod sidebars;
 mod status_bar;
+pub(crate) use rail::rail_items;
+pub(crate) use status_bar::STATUS_ITEMS;
 pub mod store;
 mod tab_menu;
 pub(crate) mod tabs;

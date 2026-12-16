@@ -681,5 +681,17 @@
   "property.type.number": "Number",
   "property.type.checkbox": "Checkbox",
   "property.type.date": "Date",
-  "property.type.datetime": "Date and time"
+  "property.type.datetime": "Date and time",
+  "menu.move_up": "Move up",
+  "menu.move_down": "Move down",
+  "settings.ribbon": "Ribbon",
+  "settings.status_bar": "Status bar",
+  "settings.bars.help": "Choose which items appear and in what order.",
+  "status.item.saved": "Saved state",
+  "status.item.workspace": "Workspace",
+  "status.item.indicators": "View indicators",
+  "status.item.cursor": "Cursor position",
+  "status.item.words": "Word count",
+  "status.item.reading_time": "Reading time",
+  "status.item.backlinks": "Backlinks"
 }
