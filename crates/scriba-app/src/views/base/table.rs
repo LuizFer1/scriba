@@ -1,15 +1,19 @@
 //! A tabela de uma base: com linhas virtuais (só as visíveis são
 //! desenhadas) e ordenação ao clicar no cabeçalho.
 
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::*;
-use scriba_core::bases::{BaseValue, Direction, PropertyRef, ResultRow, ViewResult, sort_rows};
+use scriba_core::bases::{
+    BaseValue, Direction, PropertyRef, ResultRow, SummaryKind, ViewResult, sort_rows,
+};
 
 use super::cell_edit::CellTarget;
+use super::summary::{self, Summaries};
 use crate::i18n::t;
 
-const COLUMN_WIDTH: f32 = 180.;
+pub const COLUMN_WIDTH: f32 = 180.;
 
 /// O texto de uma célula.
 pub fn cell_text(value: &BaseValue) -> String {
@@ -30,6 +34,7 @@ pub struct BaseTable {
     original: Vec<ResultRow>,
     /// Vale até a aba fechar; sobrevive a um resultado novo.
     sorted: Option<(usize, Direction)>,
+    summaries: Summaries,
 }
 
 impl BaseTable {
@@ -39,11 +44,28 @@ impl BaseTable {
         if let Some((column, direction)) = self.sorted {
             self.sort(column, direction);
         }
+        self.summaries.compute(self.result.as_ref());
+    }
+
+    /// Os resumos escritos na visão.
+    pub fn declare_summaries(&mut self, declared: Vec<(PropertyRef, String)>) {
+        self.summaries.declare(declared);
+    }
+
+    /// Troca o resumo da coluna até a aba fechar; o `.base` não muda.
+    pub fn choose_summary(&mut self, col: usize, kind: Option<SummaryKind>) {
+        self.summaries.choose(col, kind);
+        self.summaries.compute(self.result.as_ref());
+    }
+
+    pub fn summary_texts(&self) -> &[String] {
+        self.summaries.texts()
     }
 
     pub fn clear(&mut self) {
         self.result = None;
         self.original.clear();
+        self.summaries.compute(None);
     }
 
     fn sort(&mut self, column: usize, direction: Direction) {
@@ -134,6 +156,20 @@ impl TableDelegate for BaseTable {
             }
         }
         cx.notify();
+    }
+
+    fn render_th(
+        &mut self,
+        col: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let table = cx.entity();
+        let label = self.column(col, cx).name;
+        div()
+            .w_full()
+            .child(label)
+            .context_menu(move |menu, _, _| summary::menu(menu, col, &table))
     }
 
     fn render_td(

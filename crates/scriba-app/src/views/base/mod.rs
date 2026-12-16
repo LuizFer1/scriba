@@ -7,6 +7,7 @@
 
 mod cell_edit;
 mod rows;
+mod summary;
 mod table;
 
 use std::time::Duration;
@@ -16,7 +17,7 @@ use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEven
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::bases::{BaseError, ViewResult, parse, run};
+use scriba_core::bases::{BaseError, SummaryKind, ViewResult, parse, run};
 
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
@@ -198,6 +199,25 @@ impl BaseView {
         self.table.read(cx).delegate().texts()
     }
 
+    /// O texto do resumo de cada coluna. Para os testes.
+    pub fn summaries(&self, cx: &App) -> Vec<String> {
+        self.table.read(cx).delegate().summary_texts().to_vec()
+    }
+
+    /// Escolhe o resumo da coluna `col`, como o menu do cabeçalho. Para os testes.
+    pub fn choose_summary(
+        &mut self,
+        col: usize,
+        kind: Option<SummaryKind>,
+        cx: &mut Context<Self>,
+    ) {
+        self.table.update(cx, |table, cx| {
+            table.delegate_mut().choose_summary(col, kind);
+            cx.notify();
+        });
+        cx.notify();
+    }
+
     /// Ordena a tabela pela coluna `col`, em ordem decrescente, como um clique
     /// no cabeçalho. Para os testes.
     pub fn sort_descending(&mut self, col: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -225,6 +245,12 @@ impl BaseView {
         self.chosen = self.chosen.min(self.names.len().saturating_sub(1));
         let chosen = self.chosen;
         let rows = self.cache.rows(index.data().base_sources());
+        let declared = base.views.get(chosen).map(|view| view.summaries.clone());
+        self.table.update(cx, |table, _| {
+            table
+                .delegate_mut()
+                .declare_summaries(declared.unwrap_or_default())
+        });
         let revision = self.seen.0;
         self.running = Some(cx.spawn(async move |this, cx| {
             let result = cx
@@ -341,7 +367,20 @@ impl BaseView {
                 let text = tf("base.view_error", &[("message", message)]);
                 self.message(text, false, cx)
             }
-            State::Table => return DataTable::new(&self.table).stripe(true).into_any_element(),
+            State::Table => {
+                let texts = self.table.read(cx).delegate().summary_texts();
+                return div()
+                    .v_flex()
+                    .size_full()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(DataTable::new(&self.table).stripe(true)),
+                    )
+                    .child(summary::footer(texts, cx))
+                    .into_any_element();
+            }
         }
         .into_any_element()
     }

@@ -467,3 +467,31 @@ fn leaving_the_bar_closes_the_edit_of_a_date_cell(cx: &mut TestAppContext) {
     h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
     assert_eq!(h.read("a.md"), notes);
 }
+
+const WITH_SUMMARY: &str = "views:\n  - type: table\n    name: Ativos\n    order:\n      - file.name\n      - horas\n    summaries:\n      horas: Sum\n";
+
+#[gpui_kit::test]
+fn the_hours_column_shows_the_sum_and_the_menu_choice_swaps_it_without_touching_the_file(
+    cx: &mut TestAppContext,
+) {
+    let mut h = open(cx, &with_base(WITH_SUMMARY));
+    let view = h.base("x.base");
+    h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "11"]));
+    h.cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+        })
+    });
+    h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "5.50"]));
+    assert_eq!(h.read("x.base"), WITH_SUMMARY);
+}
+
+#[gpui_kit::test]
+fn editing_an_hours_cell_updates_the_sum(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(WITH_SUMMARY));
+    let view = h.base("x.base");
+    h.edit_cell(&view, 1, 1, "10");
+    h.keys("enter");
+    settle(h.cx);
+    h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "18"]));
+}
