@@ -136,7 +136,7 @@ fn moving_a_note_to_a_folder_updates_its_links_and_the_links_to_it(cx: &mut Test
     );
 }
 
-fn missing(shell: &Shell, cx: &mut VisualTestContext, needle: &str) -> bool {
+pub(super) fn missing(shell: &Shell, cx: &mut VisualTestContext, needle: &str) -> bool {
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     editor.read_with(cx, |editor, _| {
         let at = editor.text().find(needle).unwrap();

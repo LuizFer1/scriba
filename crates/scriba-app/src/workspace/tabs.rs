@@ -210,7 +210,7 @@ impl Workspace {
             data,
             vault,
             location.clone(),
-            self.store.clone(),
+            (self.store.clone(), self.block_requests.clone()),
             ready,
             cx,
         );
@@ -455,6 +455,9 @@ impl Workspace {
             // Ctrl+clique abre numa aba nova.
             let new_tab = window.modifiers().secondary(cx);
             self.follow_link(id, target, *wiki, new_tab, window, cx);
+        }
+        if let NoteViewEvent::Completed { key } = event {
+            self.add_block_id_for(id, key, window, cx);
         }
         if *event == NoteViewEvent::Changed {
             let Some(view) = self.note_mut(id).map(|note| note.view.clone()) else {

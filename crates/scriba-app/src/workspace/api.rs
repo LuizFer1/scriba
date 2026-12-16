@@ -10,7 +10,7 @@ use super::tabs::Tab;
 use crate::app;
 
 impl Workspace {
-    fn tab_showing(&self, path: &VaultPath) -> Option<u64> {
+    pub(super) fn tab_showing(&self, path: &VaultPath) -> Option<u64> {
         self.panes
             .iter()
             .find(|tab| tab.note().is_some_and(|note| note.path == *path))

@@ -1,6 +1,7 @@
 //! A janela do Scriba: um vault, as abas em painéis e as barras laterais.
 
 mod api;
+mod block_complete;
 pub mod daily;
 mod dialogs;
 pub mod document;
@@ -70,6 +71,8 @@ pub struct Workspace {
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
     resolver_epoch: u64,
+    /// Os `^id` que as sugestões de bloco abertas gravariam.
+    block_requests: block_complete::BlockRequests,
     tree_sort: TreeSort,
     store: Entity<VaultStore>,
     focus: FocusHandle,
@@ -163,6 +166,7 @@ impl Workspace {
             vault,
             index,
             resolver_epoch: 0,
+            block_requests: Default::default(),
             tree_sort: TreeSort::default(),
             store,
             focus,

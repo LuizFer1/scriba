@@ -16,6 +16,7 @@ use scriba_core::links::{
 use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
 
 use super::Workspace;
+use super::block_complete::{BlockRequests, block_items};
 use super::index::IndexData;
 use super::link_target::{Destination, destination};
 use super::note_view::NoteView;
@@ -37,7 +38,7 @@ pub(crate) fn install_resolvers(
     data: Rc<RefCell<IndexData>>,
     vault: Vault,
     location: Rc<RefCell<VaultPath>>,
-    store: Entity<VaultStore>,
+    (store, requests): (Entity<VaultStore>, BlockRequests),
     ready: bool,
     cx: &mut App,
 ) {
@@ -46,7 +47,7 @@ pub(crate) fn install_resolvers(
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
         editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
-        editor.set_completion_provider(completer(data.clone(), location.clone(), store));
+        editor.set_completion_provider(completer(data.clone(), location.clone(), store, requests));
         editor.set_image_resolver(move |target| {
             let found = images.borrow().resolve_any(&current.borrow(), target)?;
             let mut full = root.clone();
@@ -94,12 +95,13 @@ pub(crate) fn link_to(
         .link_text(from, to, fragment, alias, format, style)
 }
 
-/// As sugestões de `[[` e `[[nota#`: notas (menos as de pastas excluídas, como
-/// no quick switcher) e títulos. Blocos ainda não.
+/// As sugestões de `[[`, `[[nota#` e `[[nota#^`: notas (menos as de pastas
+/// excluídas, como no quick switcher), títulos e blocos.
 fn completer(
     data: Rc<RefCell<IndexData>>,
     location: Rc<RefCell<VaultPath>>,
     store: Entity<VaultStore>,
+    requests: BlockRequests,
 ) -> impl Fn(&CompletionContext, &App) -> Vec<CompletionItem> {
     move |context, cx| {
         let (data, from) = (data.borrow(), location.borrow());
@@ -109,7 +111,9 @@ fn completer(
             CompletionKind::Heading { note } => {
                 heading_items(&data, config, &from, note, &context.query)
             }
-            CompletionKind::Block { .. } => Vec::new(),
+            CompletionKind::Block { note } => {
+                block_items(&data, config, &from, note, &context.query, &requests)
+            }
         }
     }
 }
@@ -149,6 +153,21 @@ fn note_items(
     items
 }
 
+/// A nota que `[[note#…` cita (vazio é a própria) e o texto dela no índice.
+pub(super) fn completion_target<'a>(
+    data: &'a IndexData,
+    from: &VaultPath,
+    note: &str,
+) -> Option<(VaultPath, &'a str)> {
+    let target = if note.is_empty() {
+        from.clone()
+    } else {
+        data.links.resolve(from, note, LinkKind::Wiki)?
+    };
+    let content = data.search.content(&target)?;
+    Some((target, content))
+}
+
 fn heading_items(
     data: &IndexData,
     config: &VaultConfig,
@@ -156,13 +175,7 @@ fn heading_items(
     note: &str,
     query: &str,
 ) -> Vec<CompletionItem> {
-    let target = if note.is_empty() {
-        Some(from.clone())
-    } else {
-        data.links.resolve(from, note, LinkKind::Wiki)
-    };
-    let Some((target, content)) = target.and_then(|t| Some((t.clone(), data.search.content(&t)?)))
-    else {
+    let Some((target, content)) = completion_target(data, from, note) else {
         return Vec::new();
     };
     suggest_headings(content, query)
@@ -246,8 +259,8 @@ impl Workspace {
             let editor = view.read(cx).editor().clone();
             editor.update(cx, |editor, cx| editor.invalidate_resources(cx));
             let vault = fs.vault().clone();
-            let store = self.store.clone();
-            install_resolvers(&view, data.clone(), vault, location, store, ready, cx);
+            let deps = (self.store.clone(), self.block_requests.clone());
+            install_resolvers(&view, data.clone(), vault, location, deps, ready, cx);
         }
     }
 

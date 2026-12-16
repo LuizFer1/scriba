@@ -58,6 +58,10 @@ pub enum NoteViewEvent {
         target: String,
         wiki: bool,
     },
+    /// Um item da lista de `[[` com chave foi aceito.
+    Completed {
+        key: String,
+    },
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -153,6 +157,11 @@ impl NoteView {
                         target: target.clone(),
                         wiki: true,
                     }),
+                    MarkdownEditorEvent::CompletionAccepted { key } => {
+                        cx.emit(NoteViewEvent::Completed {
+                            key: key.to_string(),
+                        })
+                    }
                     // Chega também como `Changed`.
                     _ => return,
                 }

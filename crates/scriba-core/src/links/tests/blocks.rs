@@ -156,7 +156,10 @@ fn add_block_id_puts_a_list_item_id_on_the_item_line() {
         assert_eq!(blocks(&out)[0].id.as_deref(), Some(id.as_str()));
         assert_eq!(
             &out[block_range(&out, &id).unwrap()],
-            format!("{first} ^{id}{}", &text[first.len()..text.find("\n\n").unwrap()])
+            format!(
+                "{first} ^{id}{}",
+                &text[first.len()..text.find("\n\n").unwrap()]
+            )
         );
     }
 }

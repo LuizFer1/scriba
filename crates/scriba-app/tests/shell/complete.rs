@@ -105,3 +105,76 @@ fn an_alias_inserts_the_link_with_the_alias(cx: &mut TestAppContext) {
     let (text, _) = wiki("a.md", "[[Map", cx);
     assert_eq!(text, "[[Projeto Atlas|Mapa]]");
 }
+
+const REUNIAO: &str = "# Reunião\n\nficou decidido\n\noutro ^fixo\n";
+
+#[gpui_kit::test]
+fn a_block_without_id_gets_one_in_the_target_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "[[Reunião#^decid");
+    keys(cx, "enter");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let text = editor.read_with(cx, |e, _| e.text().to_owned());
+    let saved = content(&dir, "Reunião.md");
+    let id = saved
+        .split_once("ficou decidido ^")
+        .and_then(|(_, rest)| rest.split_once('\n'))
+        .map(|(id, _)| id.to_owned())
+        .unwrap();
+    assert_eq!(text, format!("[[Reunião#^{id}]]"));
+    assert_eq!(
+        saved,
+        REUNIAO.replace("decidido", &format!("decidido ^{id}"))
+    );
+    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
+
+    // O link já aponta para o bloco e o clique leva até ele.
+    assert!(!super::links::missing(
+        &shell,
+        cx,
+        &format!("Reunião#^{id}")
+    ));
+    keys(cx, "ctrl-end");
+    type_text(cx, "\n\nfim");
+    click_text(&shell, cx, "Reunião#^", Modifiers::default());
+    assert_eq!(active(&shell, cx).as_deref(), Some("Reunião.md"));
+    let at = saved.find("ficou").unwrap();
+    let flash = editor_of(&shell, cx).read_with(cx, |e, _| e.flash_range());
+    assert_eq!(flash.map(|r| r.start), Some(at));
+}
+
+fn editor_of(
+    shell: &Shell,
+    cx: &mut VisualTestContext,
+) -> Entity<scriba_app::editor::MarkdownEditor> {
+    cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap())
+}
+
+#[gpui_kit::test]
+fn a_block_with_an_id_links_without_touching_the_other_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "[[Reunião#^outr");
+    keys(cx, "enter");
+    assert_eq!(
+        editor_of(&shell, cx).read_with(cx, |e, _| e.text().to_owned()),
+        "[[Reunião#^fixo]]"
+    );
+    assert_eq!(content(&dir, "Reunião.md"), REUNIAO);
+}
+
+#[gpui_kit::test]
+fn with_manual_save_an_altered_open_target_asks_before_the_id_is_written(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
+    let (shell, cx) = open(cx, manual_save(), dir.path());
+    open_note(&shell, cx, "Reunião.md");
+    type_text(cx, "x");
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "[[Reunião#^decid");
+    keys(cx, "enter");
+    assert!(has_dialog(cx));
+    assert_eq!(content(&dir, "Reunião.md"), REUNIAO);
+}
