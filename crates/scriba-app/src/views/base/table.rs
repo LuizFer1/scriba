@@ -4,8 +4,9 @@
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::*;
-use scriba_core::bases::{BaseValue, Direction, ResultRow, ViewResult, sort_rows};
+use scriba_core::bases::{BaseValue, Direction, PropertyRef, ResultRow, ViewResult, sort_rows};
 
+use super::cell_edit::CellTarget;
 use crate::i18n::t;
 
 const COLUMN_WIDTH: f32 = 180.;
@@ -60,6 +61,22 @@ impl BaseTable {
         let rows = self.result.iter().flat_map(|result| &result.rows);
         rows.map(|row| row.cells.iter().map(cell_text).collect())
             .collect()
+    }
+
+    /// A célula `(row, col)` se for de uma propriedade da nota.
+    pub fn target(&self, row: usize, col: usize) -> Option<CellTarget> {
+        let result = self.result.as_ref()?;
+        let column = result.columns.get(col)?;
+        let PropertyRef::Note(key) = &column.property else {
+            return None;
+        };
+        let row = result.rows.get(row)?;
+        Some(CellTarget {
+            path: row.path.clone(),
+            key: key.clone(),
+            label: column.label.clone(),
+            value: row.cells.get(col)?.clone(),
+        })
     }
 
     fn cell(&self, row: usize, col: usize) -> Option<&BaseValue> {

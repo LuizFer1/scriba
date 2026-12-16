@@ -240,7 +240,8 @@ impl Workspace {
         view.update(cx, |view, cx| view.restore_folds(&folded, cx));
         let base = path.is_base().then(|| {
             let (note, index) = (view.clone(), self.index.clone());
-            cx.new(|cx| BaseView::new(note, index, window, cx))
+            let (workspace, store) = (cx.entity().downgrade(), self.store.clone());
+            cx.new(|cx| BaseView::new(note, index, workspace, store, window, cx))
         });
         let id = self.next_tab;
         self.next_tab += 1;

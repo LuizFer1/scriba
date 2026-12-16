@@ -290,3 +290,105 @@ fn choosing_the_second_view_swaps_the_rows_and_cards_show_the_notice(cx: &mut Te
         assert_eq!(notice, scriba_app::i18n::t("base.drawn_as_table"));
     });
 }
+
+const ACTIVE_ONLY: &str = "filters:\n  and:\n    - status == \"ativo\"\nviews:\n  - type: table\n    name: Ativos\n    order:\n      - file.name\n      - status\n";
+
+impl Harness<'_> {
+    /// Abre o campo da célula e digita `text` no lugar do que havia.
+    fn edit_cell(&mut self, view: &Entity<BaseView>, row: usize, col: usize, text: &str) {
+        self.cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.begin_edit(row, col, window, cx));
+        });
+        settle(self.cx);
+        if self.cx.read(|cx| view.read(cx).is_editing()) {
+            self.keys("ctrl-a");
+            self.type_text(text);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn editing_status_changes_only_that_line_of_the_right_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.edit_cell(&view, 1, 1, "feito");
+    h.keys("enter");
+    assert_eq!(
+        h.read("Projetos/beta.md"),
+        "---\nstatus: feito\nhoras: 3\n---\n"
+    );
+    assert_eq!(h.read("Projetos/alfa.md"), NOTES[0].1);
+    assert_eq!(h.read("fora.md"), NOTES[2].1);
+    assert_eq!(h.read("x.base"), DOC);
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+}
+
+#[gpui_kit::test]
+fn escape_cancels_and_writes_nothing(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.edit_cell(&view, 1, 1, "feito");
+    h.keys("escape");
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+    assert_eq!(h.read("Projetos/beta.md"), NOTES[1].1);
+}
+
+#[gpui_kit::test]
+fn file_columns_do_not_open_the_field(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.edit_cell(&view, 0, 0, "outro");
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+}
+
+#[gpui_kit::test]
+fn an_edited_row_leaves_the_filtered_view(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(ACTIVE_ONLY));
+    let view = h.base("x.base");
+    h.cx.read(|cx| {
+        assert_eq!(
+            view.read(cx).rows(cx),
+            [["alfa", "ativo"], ["fora", "ativo"]]
+        )
+    });
+    h.edit_cell(&view, 0, 1, "feito");
+    h.keys("enter");
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx), [["fora", "ativo"]]));
+}
+
+#[gpui_kit::test]
+fn an_open_modified_note_takes_the_edit_in_its_buffer_and_undo_reverts(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    let shell = h.shell.clone();
+    let file = h.vault.path().join("Projetos/beta.md");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
+    });
+    settle(h.cx);
+    h.keys("ctrl-a");
+    h.type_text("---\nstatus: parado\nhoras: 3\n---\nrascunho\n");
+    let base_file = h.vault.path().join("x.base");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&base_file, window, cx));
+    });
+    settle(h.cx);
+    h.edit_cell(&view, 1, 1, "feito");
+    h.keys("enter");
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
+    });
+    settle(h.cx);
+    let text = |h: &mut Harness| {
+        h.cx.read(|cx| h.shell.read(cx).active_text().map(str::to_owned))
+    };
+    assert_eq!(
+        text(&mut h).as_deref(),
+        Some("---\nstatus: feito\nhoras: 3\n---\nrascunho\n")
+    );
+    h.keys("ctrl-z");
+    assert_eq!(
+        text(&mut h).as_deref(),
+        Some("---\nstatus: parado\nhoras: 3\n---\nrascunho\n")
+    );
+}

@@ -5,21 +5,25 @@
 //! linhas saem do índice na thread da interface; filtrar e ordenar roda no
 //! segundo plano.
 
+mod cell_edit;
 mod rows;
 mod table;
 
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableState};
+use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::bases::{BaseError, ViewResult, parse, run};
 
 use crate::i18n::{t, tf};
+use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::note_view::NoteView;
+use crate::workspace::store::VaultStore;
+use cell_edit::CellEdit;
 use rows::RowCache;
 use table::BaseTable;
 
@@ -54,6 +58,12 @@ pub struct BaseView {
     /// O texto da última leitura.
     parsed: String,
     typing: Option<Task<()>>,
+    workspace: WeakEntity<Workspace>,
+    store: Entity<VaultStore>,
+    /// A célula em edição e as assinaturas do seu campo.
+    edit: Option<CellEdit>,
+    edit_subscriptions: Vec<Subscription>,
+    _cells: Subscription,
     _index: Subscription,
     _note: Subscription,
 }
@@ -71,10 +81,21 @@ impl BaseView {
     pub fn new(
         note: Entity<NoteView>,
         index: Entity<VaultIndex>,
+        workspace: WeakEntity<Workspace>,
+        store: Entity<VaultStore>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let table = cx.new(|cx| TableState::new(BaseTable::default(), window, cx));
+        let table = cx.new(|cx| {
+            TableState::new(BaseTable::default(), window, cx)
+                .cell_selectable(true)
+                .row_header(false)
+        });
+        let cells = cx.subscribe_in(&table, window, |this, _, event, window, cx| {
+            if let TableEvent::DoubleClickedCell(row, col) = event {
+                this.begin_edit(*row, *col, window, cx);
+            }
+        });
         let subscription = cx.observe(&index, |this, index, cx| {
             let index = index.read(cx);
             let seen = (index.revision(), index.is_ready());
@@ -101,6 +122,11 @@ impl BaseView {
             cache: RowCache::default(),
             parsed: String::new(),
             typing: None,
+            workspace,
+            store,
+            edit: None,
+            edit_subscriptions: Vec::new(),
+            _cells: cells,
             _index: subscription,
             _note: typed,
         };
@@ -334,6 +360,14 @@ impl Render for BaseView {
         div()
             .v_flex()
             .size_full()
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let selected = this.table.read(cx).selected_cell();
+                if let ("enter", Some((row, col)), None) =
+                    (event.keystroke.key.as_str(), selected, &this.edit)
+                {
+                    this.begin_edit(row, col, window, cx);
+                }
+            }))
             .child(
                 div()
                     .h_flex()
@@ -346,6 +380,7 @@ impl Render for BaseView {
                     .child(self.view_tabs(cx))
                     .child(self.toggle_button(cx)),
             )
+            .children(self.edit_bar(cx))
             .children(self.notice().map(|text| {
                 let color = cx.theme().muted_foreground;
                 div()
