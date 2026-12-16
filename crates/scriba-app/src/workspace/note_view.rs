@@ -73,6 +73,8 @@ pub enum NoteViewEvent {
     },
     /// O ponteiro saiu do link.
     HoverEnded,
+    /// As dobras mudaram; o valor são as linhas dobradas.
+    FoldsChanged(Vec<usize>),
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -206,6 +208,9 @@ impl NoteView {
                         anchor: *anchor,
                     }),
                     MarkdownEditorEvent::HoverEnded => cx.emit(NoteViewEvent::HoverEnded),
+                    MarkdownEditorEvent::FoldsChanged(lines) => {
+                        cx.emit(NoteViewEvent::FoldsChanged(lines.clone()))
+                    }
                     // Chega também como `Changed`.
                     _ => return,
                 }
@@ -228,6 +233,12 @@ impl NoteView {
             position: (1, 1),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Dobra de novo as linhas guardadas, sem avisar a mudança.
+    pub fn restore_folds(&mut self, lines: &[usize], cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.set_folded_lines(lines, cx));
     }
 
     pub fn editor(&self) -> &Entity<MarkdownEditor> {

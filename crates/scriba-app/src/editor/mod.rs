@@ -121,6 +121,8 @@ pub enum MarkdownEditorEvent {
     },
     /// O ponteiro saiu do link, ou algo o tornou obsoleto (rolar, clicar, editar).
     HoverEnded,
+    /// As dobras de títulos mudaram; o valor são as linhas dobradas (a partir de 0).
+    FoldsChanged(Vec<usize>),
 }
 
 /// Texto de uma folha desenhada no último quadro.
@@ -419,6 +421,7 @@ impl MarkdownEditor {
         self.unit_hashes = hashes;
         self.refresh_folds();
         self.reveal_cursor();
+        self.notify_folds(cx);
         self.revision += 1;
         self.hint = None;
         self.end_link_hover(cx);
@@ -458,6 +461,7 @@ impl MarkdownEditor {
             self.refresh_completion(cx);
         }
         self.autoscroll = true;
+        self.notify_folds(cx);
         cx.notify();
     }
 

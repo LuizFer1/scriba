@@ -22,6 +22,7 @@ use tempfile::TempDir;
 mod commands;
 mod complete;
 mod exclusion;
+mod folds;
 mod links;
 mod mentions;
 mod navigation;

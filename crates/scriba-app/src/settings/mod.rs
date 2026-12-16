@@ -11,6 +11,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+mod folds;
+
+pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
+
 pub const FILE_NAME: &str = "settings.json";
 /// Quantos vaults recentes são lembrados (D8).
 pub const MAX_RECENT_VAULTS: usize = 12;
@@ -133,6 +137,11 @@ pub struct VaultSession {
     pub active_pane: usize,
     /// Pastas abertas na árvore.
     pub expanded: Vec<String>,
+    /// Linhas dobradas por nota (Decisão 6).
+    #[serde(deserialize_with = "folds::lenient_folds")]
+    pub folds: FoldedNotes,
+    #[serde(flatten)]
+    pub unknown: Map<String, Value>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

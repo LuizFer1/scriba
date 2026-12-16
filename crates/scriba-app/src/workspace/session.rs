@@ -124,9 +124,19 @@ impl Workspace {
                 .iter()
                 .map(|path| path.as_str().to_owned())
                 .collect(),
+            ..self.store.read(cx).session().clone()
         };
         self.store
             .update(cx, |store, cx| store.set_session(session, cx));
+    }
+
+    /// As dobras de `path` mudaram: ficam como as mais recentes da sessão.
+    pub(super) fn remember_folds(&self, path: &VaultPath, lines: &[usize], cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| {
+            let mut session = store.session().clone();
+            session.folds.remember(path.as_str(), lines.to_vec());
+            store.set_session(session, cx);
+        });
     }
 
     pub(crate) fn expanded_changed(&mut self, cx: &mut Context<Self>) {

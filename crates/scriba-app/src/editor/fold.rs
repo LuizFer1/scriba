@@ -6,12 +6,14 @@ use std::ops::Range;
 use gpui_kit::*;
 use scriba_core::preview::{self, CalloutFold, Unit, UnitKind};
 
-use super::{EditorMode, MarkdownEditor};
+use super::{EditorMode, MarkdownEditor, MarkdownEditorEvent};
 
 /// As dobras ativas, guardadas pelo início, em bytes, da unidade que as abre.
 #[derive(Default)]
 pub(super) struct Folds {
     starts: Vec<usize>,
+    /// As linhas dobradas da última vez que se avisou [`MarkdownEditorEvent::FoldsChanged`].
+    reported: Vec<usize>,
     /// Callouts cujo estado foi invertido por clique, com o sinal escrito que
     /// o clique inverteu: editar o sinal desfaz o clique. Não vai para a
     /// sessão e é refeito a cada `set_text`.
@@ -193,6 +195,7 @@ impl MarkdownEditor {
             self.buffer.set_selection(start, start);
             self.after_move(cx);
         }
+        self.notify_folds(cx);
         cx.notify();
     }
 
@@ -245,7 +248,56 @@ impl MarkdownEditor {
             self.buffer.set_selection(to, to);
             self.after_move(cx);
         }
+        self.notify_folds(cx);
         cx.notify();
+    }
+
+    /// As linhas (a partir de 0) dos títulos dobrados, em ordem.
+    pub fn folded_lines(&self) -> Vec<usize> {
+        let mut lines: Vec<usize> = (self.folds.starts.iter())
+            .map(|start| {
+                self.source
+                    .get(..*start)
+                    .unwrap_or("")
+                    .matches('\n')
+                    .count()
+            })
+            .collect();
+        lines.sort_unstable();
+        lines
+    }
+
+    /// Dobra os títulos nas `lines`; as que deixaram de ser título dobrável
+    /// são descartadas. Não avisa [`MarkdownEditorEvent::FoldsChanged`].
+    pub fn set_folded_lines(&mut self, lines: &[usize], cx: &mut Context<Self>) {
+        let (source, units) = (&self.source, &self.units);
+        let mut line = 0;
+        let mut at = 0;
+        let mut starts = Vec::new();
+        for (ix, unit) in units.iter().enumerate() {
+            let start = unit.range.start;
+            line += source.get(at..start).unwrap_or("").matches('\n').count();
+            at = start;
+            if lines.contains(&line)
+                && matches!(unit.kind, UnitKind::Heading(_))
+                && preview::is_foldable(source, units, ix)
+            {
+                starts.push(start);
+            }
+        }
+        self.folds.starts = starts;
+        self.refresh_folds();
+        self.folds.reported = self.folded_lines();
+        cx.notify();
+    }
+
+    /// Avisa quando as linhas dobradas mudaram desde o último aviso.
+    pub(super) fn notify_folds(&mut self, cx: &mut Context<Self>) {
+        let lines = self.folded_lines();
+        if lines != self.folds.reported {
+            self.folds.reported = lines.clone();
+            cx.emit(MarkdownEditorEvent::FoldsChanged(lines));
+        }
     }
 
     /// Recalcula o que as dobras escondem e remede o que mudou.
@@ -329,8 +381,7 @@ mod tests {
     fn folded(note: &str, at: usize) -> Folds {
         let mut folds = Folds {
             starts: vec![at],
-            flipped: Vec::new(),
-            hidden: Vec::new(),
+            ..Folds::default()
         };
         folds.refresh(note, &preview::units(note));
         folds
@@ -440,9 +491,8 @@ mod tests {
 
     fn flipped(note: &str) -> Folds {
         let mut folds = Folds {
-            starts: Vec::new(),
             flipped: vec![(3, CalloutFold::Closed)],
-            hidden: Vec::new(),
+            ..Folds::default()
         };
         folds.refresh(note, &preview::units(note));
         folds

@@ -30,6 +30,7 @@ fn sample() -> Settings {
             }],
             active_pane: 0,
             expanded: vec!["pasta".into()],
+            ..VaultSession::default()
         },
     );
     settings.window = Some(WindowRect {
@@ -241,4 +242,62 @@ fn an_old_file_without_zoom_loads_at_100_percent() {
     assert_eq!(appearance.zoom, 1.0);
     assert_eq!(appearance.ui_font_size, crate::theme::UI_FONT_SIZE);
     assert_eq!(appearance.ui_font, None);
+}
+
+fn session(json: &str) -> VaultSession {
+    serde_json::from_str(json).unwrap()
+}
+
+#[test]
+fn a_session_without_folds_still_loads() {
+    let session = session(r#"{"panes":[{"tabs":["a.md"]}]}"#);
+    assert_eq!(session.panes[0].tabs, ["a.md"]);
+    assert_eq!(session.folds, FoldedNotes::default());
+}
+
+#[test]
+fn folds_of_the_wrong_type_keep_the_tabs() {
+    for folds in ["5", r#""x""#, "[1]", r#"{"a.md":"x","b.md":[3]}"#] {
+        let session = session(&format!(
+            r#"{{"panes":[{{"tabs":["a.md"]}}],"folds":{folds}}}"#
+        ));
+        assert_eq!(session.panes[0].tabs, ["a.md"]);
+        assert!(session.folds.get("a.md").is_empty());
+    }
+    let session = session(r#"{"folds":{"a.md":"x","b.md":[3]}}"#);
+    assert_eq!(session.folds.get("b.md"), [3]);
+}
+
+#[test]
+fn folds_keep_their_order_and_unknown_keys_survive() {
+    let json = r#"{"future":1,"folds":{"z.md":[1],"a.md":[2,5],"m.md":[0]}}"#;
+    let saved = serde_json::to_string(&session(json)).unwrap();
+    assert!(saved.contains(r#""folds":{"z.md":[1],"a.md":[2,5],"m.md":[0]}"#));
+    assert!(saved.contains(r#""future":1"#));
+}
+
+#[test]
+fn only_the_most_recent_notes_keep_their_folds() {
+    let mut folds = FoldedNotes::default();
+    for note in 0..=MAX_FOLDED_NOTES {
+        folds.remember(&format!("{note}.md"), vec![1]);
+    }
+    assert!(folds.get("0.md").is_empty());
+    assert_eq!(folds.get("1.md"), [1]);
+    // Dobrar de novo a mais antiga a torna a mais recente.
+    folds.remember("1.md", vec![2]);
+    folds.remember("novo.md", vec![1]);
+    assert_eq!(folds.get("1.md"), [2]);
+    assert!(folds.get("2.md").is_empty());
+}
+
+#[test]
+fn folds_follow_a_rename_and_go_with_a_delete() {
+    let mut folds = FoldedNotes::default();
+    folds.remember("p/a.md", vec![1]);
+    folds.remember("b.md", vec![2]);
+    folds.retarget("p", Some("q"));
+    assert_eq!(folds.get("q/a.md"), [1]);
+    folds.retarget("b.md", None);
+    assert!(folds.get("b.md").is_empty());
 }

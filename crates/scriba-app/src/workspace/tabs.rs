@@ -196,6 +196,14 @@ impl Workspace {
         let mode = self.mode;
         let appearance = app::settings(cx).editor.clone();
         let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, cx));
+        let folded = self
+            .store
+            .read(cx)
+            .session()
+            .folds
+            .get(path.as_str())
+            .to_vec();
+        view.update(cx, |view, cx| view.restore_folds(&folded, cx));
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
@@ -478,6 +486,15 @@ impl Workspace {
                 anchor,
             } => self.hover_link_in(id, origin.as_ref(), target, *wiki, *anchor, window, cx),
             NoteViewEvent::HoverEnded => self.leave_link(cx),
+            NoteViewEvent::FoldsChanged(lines) => {
+                if let Some(path) = self
+                    .tab(id)
+                    .and_then(|tab| tab.note())
+                    .map(|n| n.path.clone())
+                {
+                    self.remember_folds(&path, lines, cx);
+                }
+            }
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             _ => {}
         }
