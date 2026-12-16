@@ -54,8 +54,14 @@ impl BaseTable {
 
     /// Troca o resumo da coluna até a aba fechar; o `.base` não muda.
     pub fn choose_summary(&mut self, col: usize, kind: Option<SummaryKind>) {
-        self.summaries.choose(col, kind);
-        self.summaries.compute(self.result.as_ref());
+        let column = self
+            .result
+            .as_ref()
+            .and_then(|result| result.columns.get(col));
+        if let Some(column) = column {
+            self.summaries.choose(column.property.clone(), kind);
+            self.summaries.compute(self.result.as_ref());
+        }
     }
 
     pub fn summary_texts(&self) -> &[String] {
@@ -167,7 +173,7 @@ impl TableDelegate for BaseTable {
         let table = cx.entity();
         let label = self.column(col, cx).name;
         div()
-            .w_full()
+            .size_full()
             .child(label)
             .context_menu(move |menu, _, _| summary::menu(menu, col, &table))
     }

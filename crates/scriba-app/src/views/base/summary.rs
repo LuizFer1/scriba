@@ -1,8 +1,6 @@
 //! A linha de resumos da tabela: o resumo de cada coluna, lido das `summaries` da
 //! visão. A escolha no menu do cabeçalho vale até a aba fechar e não grava o `.base`.
 
-use std::collections::HashMap;
-
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::TableState;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
@@ -28,8 +26,8 @@ const CHOICES: [(SummaryKind, &str); 8] = [
 pub struct Summaries {
     /// Os resumos escritos na visão.
     declared: Vec<(PropertyRef, String)>,
-    /// A escolha do menu por coluna (`None` tira o resumo); vale até a aba fechar.
-    chosen: HashMap<usize, Option<SummaryKind>>,
+    /// A escolha do menu por propriedade (`None` tira o resumo); vale até a aba fechar.
+    chosen: Vec<(PropertyRef, Option<SummaryKind>)>,
     /// O texto de cada coluna, na ordem das colunas.
     texts: Vec<String>,
 }
@@ -43,8 +41,9 @@ impl Summaries {
         &self.texts
     }
 
-    pub fn choose(&mut self, col: usize, kind: Option<SummaryKind>) {
-        self.chosen.insert(col, kind);
+    pub fn choose(&mut self, property: PropertyRef, kind: Option<SummaryKind>) {
+        self.chosen.retain(|(key, _)| *key != property);
+        self.chosen.push((property, kind));
     }
 
     /// Recalcula o texto de cada coluna de `result`.
@@ -54,7 +53,7 @@ impl Summaries {
             return;
         };
         let texts = result.columns.iter().enumerate().map(|(col, column)| {
-            let Some(kind) = self.kind(col, &column.property) else {
+            let Some(kind) = self.kind(&column.property) else {
                 return String::new();
             };
             let cells = result.rows.iter().filter_map(|row| row.cells.get(col));
@@ -63,8 +62,8 @@ impl Summaries {
         self.texts = texts.collect();
     }
 
-    fn kind(&self, col: usize, property: &PropertyRef) -> Option<SummaryKind> {
-        if let Some(chosen) = self.chosen.get(&col) {
+    fn kind(&self, property: &PropertyRef) -> Option<SummaryKind> {
+        if let Some((_, chosen)) = self.chosen.iter().find(|(key, _)| key == property) {
             return *chosen;
         }
         let declared = self.declared.iter().find(|(key, _)| key == property);
@@ -101,24 +100,31 @@ pub fn menu(menu: PopupMenu, col: usize, table: &Entity<TableState<BaseTable>>) 
     })
 }
 
-/// A linha de rodapé, uma célula por coluna.
-pub fn footer(texts: &[String], cx: &App) -> Div {
+/// A linha de rodapé: cada célula tem a largura atual da coluna e a linha
+/// acompanha a rolagem horizontal da tabela.
+pub fn footer(texts: &[String], table: &Entity<TableState<BaseTable>>, cx: &App) -> Div {
     let theme = cx.theme();
-    let cells = texts.iter().map(|text| {
+    let table = table.read(cx);
+    let cells = texts.iter().enumerate().map(|(col, text)| {
+        let width = table.col_width(col).unwrap_or(px(COLUMN_WIDTH));
         div()
-            .w(px(COLUMN_WIDTH))
+            .w(width)
             .flex_none()
             .px_2()
             .truncate()
             .child(text.clone())
     });
-    div()
+    let row = div()
         .h_flex()
+        .ml(table.horizontal_scroll_handle.offset().x)
+        .children(cells);
+    div()
         .flex_none()
         .py_1()
+        .overflow_hidden()
         .text_sm()
         .border_t_1()
         .border_color(theme.border)
         .text_color(theme.muted_foreground)
-        .children(cells)
+        .child(row)
 }

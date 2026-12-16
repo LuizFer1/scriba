@@ -495,3 +495,20 @@ fn editing_an_hours_cell_updates_the_sum(cx: &mut TestAppContext) {
     settle(h.cx);
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "18"]));
 }
+
+#[gpui_kit::test]
+fn a_menu_choice_survives_an_edit_and_none_removes_the_declared_summary(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(WITH_SUMMARY));
+    let view = h.base("x.base");
+    h.cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+        })
+    });
+    h.edit_cell(&view, 1, 1, "10");
+    h.keys("enter");
+    settle(h.cx);
+    h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "9"]));
+    h.cx.update(|_, cx| view.update(cx, |view, cx| view.choose_summary(1, None, cx)));
+    h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", ""]));
+}

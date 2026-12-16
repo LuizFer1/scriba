@@ -64,6 +64,7 @@ pub struct BaseView {
     /// A célula em edição.
     edit: Option<CellEdit>,
     _cells: Subscription,
+    _scrolled: Subscription,
     _index: Subscription,
     _note: Subscription,
 }
@@ -91,11 +92,12 @@ impl BaseView {
                 .cell_selectable(true)
                 .row_header(false)
         });
-        let cells = cx.subscribe_in(&table, window, |this, _, event, window, cx| {
-            if let TableEvent::DoubleClickedCell(row, col) = event {
-                this.begin_edit(*row, *col, window, cx);
-            }
+        let cells = cx.subscribe_in(&table, window, |this, _, event, window, cx| match event {
+            TableEvent::DoubleClickedCell(row, col) => this.begin_edit(*row, *col, window, cx),
+            TableEvent::ColumnWidthsChanged(_) => cx.notify(),
+            _ => {}
         });
+        let scrolled = cx.observe(&table, |_, _, cx| cx.notify());
         let subscription = cx.observe(&index, |this, index, cx| {
             let index = index.read(cx);
             let seen = (index.revision(), index.is_ready());
@@ -126,6 +128,7 @@ impl BaseView {
             store,
             edit: None,
             _cells: cells,
+            _scrolled: scrolled,
             _index: subscription,
             _note: typed,
         };
@@ -369,6 +372,8 @@ impl BaseView {
             }
             State::Table => {
                 let texts = self.table.read(cx).delegate().summary_texts();
+                let any = texts.iter().any(|text| !text.is_empty());
+                let footer = any.then(|| summary::footer(texts, &self.table, cx));
                 return div()
                     .v_flex()
                     .size_full()
@@ -378,7 +383,7 @@ impl BaseView {
                             .min_h_0()
                             .child(DataTable::new(&self.table).stripe(true)),
                     )
-                    .child(summary::footer(texts, cx))
+                    .children(footer)
                     .into_any_element();
             }
         }
