@@ -31,6 +31,7 @@ mod keys;
 mod labels;
 mod mouse;
 mod navigation;
+mod pairs;
 mod properties;
 mod render;
 mod resources;

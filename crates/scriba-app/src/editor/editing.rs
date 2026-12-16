@@ -1,5 +1,7 @@
 //! Edição: tarefas, Enter, Backspace e recuo.
 
+use scriba_core::markup::code_ranges;
+
 use super::*;
 
 impl MarkdownEditor {
@@ -53,9 +55,37 @@ impl MarkdownEditor {
         });
     }
 
+    /// O cursor está dentro de código em linha (`` `x` ``).
+    fn in_inline_code(&self) -> bool {
+        let cursor = self.cursor();
+        code_ranges(self.text())
+            .iter()
+            .any(|range| range.start < cursor && cursor < range.end)
+    }
+
+    /// Fecha um par digitado. Devolve `false` se o texto deve entrar normalmente.
+    pub(super) fn auto_pair(&mut self, typed: &str, cx: &mut Context<Self>) -> bool {
+        if !self.options.auto_pair || self.literal() {
+            return false;
+        }
+        let inline_code = self.in_inline_code();
+        let mut outcome = pairs::Outcome::Ignored;
+        self.edit(cx, |buffer| {
+            outcome = pairs::typed(buffer, typed, inline_code);
+        });
+        if outcome == pairs::Outcome::Skipped {
+            self.close_completion(cx);
+        }
+        outcome != pairs::Outcome::Ignored
+    }
+
     pub(super) fn backspace(&mut self, cx: &mut Context<Self>) {
         let literal = self.literal();
+        let pairing = self.options.auto_pair && !literal && !self.in_inline_code();
         self.edit(cx, |buffer| {
+            if pairing && pairs::backspace(buffer) {
+                return;
+            }
             if literal || !blocks::remove_marker(buffer) {
                 buffer.backspace();
             }

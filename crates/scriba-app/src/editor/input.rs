@@ -97,6 +97,9 @@ impl EntityInputHandler for MarkdownEditor {
         if self.mode == EditorMode::Reading {
             return;
         }
+        if range_utf16.is_none() && self.marked.is_none() && self.auto_pair(new_text, cx) {
+            return;
+        }
         let range = self.replaced_range(range_utf16);
         let composing = self.marked.take().is_some();
         self.edit(cx, |buffer| {

@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::editor::CompletionItem;
+use scriba_app::editor::{CompletionItem, EditorOptions};
 
 fn item(label: &str, insert: &str, key: Option<&str>) -> CompletionItem {
     CompletionItem {
@@ -15,7 +15,13 @@ fn open_with_provider<'a>(
     text: &str,
 ) -> (Editor, &'a mut VisualTestContext) {
     let (editor, cx) = open(cx, text);
-    editor.update(cx, |editor, _| {
+    editor.update(cx, |editor, cx| {
+        // Estes testes digitam texto puro; o fechamento tem testes em pairs.rs.
+        let options = EditorOptions {
+            auto_pair: false,
+            ..EditorOptions::default()
+        };
+        editor.set_options(options, cx);
         editor.set_completion_provider(|_, _| {
             vec![
                 item("Projeto", "[[Projeto]]", None),
@@ -146,7 +152,16 @@ fn moving_the_cursor_closes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn empty_provider_never_opens(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, "");
-    editor.update(cx, |e, _| e.set_completion_provider(|_, _| Vec::new()));
+    editor.update(cx, |e, cx| {
+        e.set_options(
+            EditorOptions {
+                auto_pair: false,
+                ..EditorOptions::default()
+            },
+            cx,
+        );
+        e.set_completion_provider(|_, _| Vec::new());
+    });
     type_text(cx, "[[x");
     assert!(items(&editor, cx).is_empty());
     keys(cx, "enter");
