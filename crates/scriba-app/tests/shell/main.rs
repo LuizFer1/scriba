@@ -11,7 +11,7 @@ use scriba_app::app::{self, Launch};
 use scriba_app::commands::shell::{Commands, rebind};
 use scriba_app::editor::EditorMode;
 use scriba_app::i18n::{Lang, t_in};
-use scriba_app::settings::{PaneSession, Settings, VaultSession};
+use scriba_app::settings::{LanguageChoice, PaneSession, Settings, VaultSession};
 use scriba_app::views::{CALENDAR_VIEW, Services, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
@@ -84,11 +84,13 @@ fn vault(notes: &[(&str, &str)]) -> TempDir {
 
 fn open<'a>(
     cx: &'a mut TestAppContext,
-    settings: Settings,
+    mut settings: Settings,
     folder: &Path,
 ) -> (Shell, &'a mut VisualTestContext) {
     // O vigia de arquivos avisa de outra thread.
     cx.executor().allow_parking();
+    // O idioma é global: fixá-lo evita que a máquina do teste mude o resultado.
+    settings.appearance.language = LanguageChoice::PtBr;
     cx.update(|cx| {
         gpui_kit::init(cx);
         app::init(cx, settings, None);
@@ -110,11 +112,17 @@ fn open<'a>(
 }
 
 /// A janela como o aplicativo a abre, com o que veio da linha de comando.
+fn pt_br_settings() -> Settings {
+    let mut settings = Settings::default();
+    settings.appearance.language = LanguageChoice::PtBr;
+    settings
+}
+
 fn launch(cx: &mut TestAppContext, path: PathBuf) -> (Shell, &mut VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        app::init(cx, pt_br_settings(), None);
     });
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();

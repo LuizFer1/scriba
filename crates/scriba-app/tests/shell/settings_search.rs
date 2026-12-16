@@ -55,3 +55,12 @@ fn a_search_without_results_hides_the_pages(cx: &mut TestAppContext) {
     search(&state, cx, "zzzxyz");
     assert!(cx.debug_bounds("settings-no-results").is_some());
 }
+
+#[gpui_kit::test]
+fn english_only_words_find_the_page(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    search(&state, cx, "line height");
+    assert!(shows(&state, cx, EDITOR));
+    assert!(!shows(&state, cx, VAULT));
+}

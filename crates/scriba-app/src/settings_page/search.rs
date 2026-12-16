@@ -10,14 +10,18 @@ use crate::i18n::{Lang, language, t_in};
 /// Título e ajuda no idioma atual e em inglês, cada um também sem acento.
 fn keywords_in(current: Lang, title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
     let mut words = Vec::new();
-    for lang in [current, Lang::En] {
+    let langs = if current == Lang::En {
+        vec![Lang::En]
+    } else {
+        vec![current, Lang::En]
+    };
+    for lang in langs {
         for key in std::iter::once(title_key).chain(help_key) {
             let text = t_in(lang, key);
             words.push(fold_text(&text).into());
             words.push(text);
         }
     }
-    words.dedup();
     words
 }
 
