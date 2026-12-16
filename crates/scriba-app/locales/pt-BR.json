@@ -125,6 +125,7 @@
   "cmd.workspace_load": "Trocar de workspace…",
   "cmd.workspace_delete": "Apagar workspace…",
   "workspace.placeholder": "Trocar para o workspace…",
+  "status.workspace_none": "Sem workspace",
   "workspace.empty": "Nenhum workspace salvo",
   "cmd.vault_close": "Trocar de vault",
   "cmd.tab_close": "Fechar aba",

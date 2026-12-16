@@ -105,3 +105,35 @@ fn saving_with_an_existing_name_replaces_it(cx: &mut TestAppContext) {
     });
     assert_eq!(saved, 2);
 }
+
+fn status_click(cx: &mut VisualTestContext) {
+    let bounds = cx
+        .debug_bounds("status-workspace")
+        .expect("status-workspace");
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn the_status_item_names_the_active_workspace_and_switches_it(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "a"), ("b.md", "b")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    assert!(cx.debug_bounds("status-workspace").is_none());
+    open_note(&shell, cx, "a.md");
+    save_as(&shell, cx, "Escrita");
+    open_note(&shell, cx, "b.md");
+    save_as(&shell, cx, "Revisão");
+    assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
+    pick(&shell, cx, "workspace.load", "Escrita");
+    on_shell(&shell, cx, |w, window, cx| w.close_active_tab(window, cx));
+    status_click(cx);
+    keys(cx, "down");
+    keys(cx, "down");
+    keys(cx, "enter");
+    settle(cx);
+    let active = shell.read_with(cx, |s, cx| {
+        s.store().read(cx).active_workspace().map(str::to_owned)
+    });
+    assert_eq!(active.as_deref(), Some("Revisão"));
+    assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
+}

@@ -2,6 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -64,6 +65,56 @@ impl Workspace {
         )
     }
 
+    /// O workspace ativo; o clique lista os salvos e oferece salvar. Some sem nenhum salvo.
+    fn render_workspace_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let store = self.store.read(cx);
+        if !self.has_workspaces(cx) || store.workspaces().is_empty() {
+            return None;
+        }
+        let label = store
+            .active_workspace()
+            .map_or_else(|| t("status.workspace_none"), |name| name.to_owned().into());
+        let names: Vec<String> = store.workspaces().keys().cloned().collect();
+        let workspace = cx.weak_entity();
+        Some(
+            div()
+                .debug_selector(|| "status-workspace".to_owned())
+                .child(
+                    Button::new("status-workspace")
+                        .ghost()
+                        .xsmall()
+                        .label(label)
+                        .dropdown_menu(move |menu, _, _| {
+                            let save = workspace.clone();
+                            let menu = names.iter().fold(menu, |menu, name| {
+                                let (workspace, name) = (workspace.clone(), name.clone());
+                                menu.item(PopupMenuItem::new(name.clone()).on_click(
+                                    move |_, window, cx| {
+                                        let name = name.clone();
+                                        workspace
+                                            .update(cx, |this, cx| {
+                                                this.load_workspace(name, window, cx)
+                                            })
+                                            .ok();
+                                    },
+                                ))
+                            });
+                            menu.separator().item(
+                                PopupMenuItem::new(t("cmd.workspace_save")).on_click(
+                                    move |_, window, cx| {
+                                        save.update(cx, |this, cx| {
+                                            this.prompt_save_workspace(window, cx)
+                                        })
+                                        .ok();
+                                    },
+                                ),
+                            )
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// `None` quando não há o que mostrar (uma vista no lugar da nota, sem
     /// indicadores nem avisos): uma barra vazia só ocuparia espaço.
     pub(super) fn render_status(
@@ -74,10 +125,12 @@ impl Workspace {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
         let mut indicators = crate::views::host::render_status_items(window, cx);
         indicators.extend(self.render_stopwatch_status(cx));
+        let workspace = self.render_workspace_status(cx);
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
         if note.is_none()
             && indicators.is_empty()
+            && workspace.is_none()
             && self.index.read(cx).is_ready()
             && !matches!(update::status(cx), update::Status::Ready(_))
         {
@@ -141,6 +194,7 @@ impl Workspace {
             .text_xs()
             .text_color(theme.muted_foreground)
             .children(state)
+            .children(workspace)
             .when(
                 matches!(update::status(cx), update::Status::Ready(_)),
                 |this| {

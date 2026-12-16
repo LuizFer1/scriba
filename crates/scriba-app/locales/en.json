@@ -125,6 +125,7 @@
   "cmd.workspace_load": "Switch workspace…",
   "cmd.workspace_delete": "Delete workspace…",
   "workspace.placeholder": "Switch to workspace…",
+  "status.workspace_none": "No workspace",
   "workspace.empty": "No saved workspaces",
   "cmd.vault_close": "Switch vault",
   "cmd.tab_close": "Close tab",
