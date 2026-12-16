@@ -4,11 +4,13 @@
 //! Um vault aberto só para ver um arquivo (avulso) não ganha a pasta: tudo vale
 //! só enquanto o app está aberto.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{Context, Task};
+use scriba_core::frontmatter::PropertyType;
 use scriba_core::links::{LinkFormat, LinkStyle};
 use scriba_core::vault::{AttachmentLocation, TreeSort, VaultPath};
 use serde::de::{DeserializeOwned, Deserializer};
@@ -21,6 +23,7 @@ pub const DIR: &str = ".scriba";
 const CONFIG: &str = "config.json";
 const FAVORITES: &str = "favorites.json";
 const SESSION: &str = "session.json";
+const TYPES: &str = "types.json";
 
 /// Espera antes de gravar, para juntar mudanças seguidas.
 const DELAY: Duration = Duration::from_millis(400);
@@ -136,6 +139,29 @@ struct Favorites {
     unknown: Map<String, Value>,
 }
 
+/// `types.json`: o tipo de cada propriedade, para o vault inteiro. Um valor que
+/// não é um tipo conhecido perde só aquela chave.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct PropertyTypes {
+    #[serde(deserialize_with = "lenient_types")]
+    types: BTreeMap<String, PropertyType>,
+    #[serde(flatten)]
+    unknown: Map<String, Value>,
+}
+
+fn lenient_types<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, PropertyType>, D::Error> {
+    let Value::Object(entries) = Value::deserialize(deserializer)? else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(entries
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, serde_json::from_value(value).ok()?)))
+        .collect())
+}
+
 /// Grava por um arquivo temporário e renomeia por cima.
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temp = path.with_extension("tmp");
@@ -178,6 +204,7 @@ pub struct VaultStore {
     config: VaultConfig,
     favorites: Vec<VaultPath>,
     session: VaultSession,
+    types: PropertyTypes,
     /// Chaves de `favorites.json` que esta versão não conhece.
     unknown_favorites: Map<String, Value>,
     session_changed: bool,
@@ -203,6 +230,7 @@ impl VaultStore {
             .collect();
         self.unknown_favorites = favorites.unknown;
         self.session = load(&dir, SESSION);
+        self.types = load(&dir, TYPES);
         self.dir = persist.then_some(dir);
         cx.notify();
     }
@@ -259,6 +287,29 @@ impl VaultStore {
             }
             cx.notify();
         }
+    }
+
+    pub fn types(&self) -> &BTreeMap<String, PropertyType> {
+        &self.types.types
+    }
+
+    pub fn type_of(&self, key: &str) -> Option<PropertyType> {
+        self.types.types.get(key).copied()
+    }
+
+    /// `None` tira o tipo registrado da chave.
+    pub fn set_type(&mut self, key: &str, kind: Option<PropertyType>, cx: &mut Context<Self>) {
+        if self.type_of(key) == kind {
+            return;
+        }
+        match kind {
+            Some(kind) => self.types.types.insert(key.to_owned(), kind),
+            None => self.types.types.remove(key),
+        };
+        if let Some(dir) = &self.dir {
+            save(dir, TYPES, &self.types);
+        }
+        cx.notify();
     }
 
     pub fn favorites(&self) -> &[VaultPath] {
@@ -322,6 +373,7 @@ impl VaultStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::AppContext as _;
 
     fn load_config(json: &str) -> (tempfile::TempDir, VaultConfig) {
         let dir = tempfile::tempdir().unwrap();
@@ -373,5 +425,53 @@ mod tests {
         assert_eq!(config.excluded_folders, ["A"]);
         assert_eq!(config.daily_folder, "D");
         assert!(!dir.path().join("config.json.bak").exists());
+    }
+
+    fn types_file(json: &str) -> (tempfile::TempDir, PropertyTypes) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(TYPES), json).unwrap();
+        let types = load(dir.path(), TYPES);
+        (dir, types)
+    }
+
+    #[test]
+    fn types_load_and_save() {
+        let (dir, types) = types_file(r#"{"types": {"prazo": "date", "horas": "number"}}"#);
+        assert_eq!(types.types["prazo"], PropertyType::Date);
+        save(dir.path(), TYPES, &types);
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(TYPES)).unwrap()).unwrap();
+        assert_eq!(saved["types"]["horas"], "number");
+    }
+
+    #[test]
+    fn an_invalid_type_drops_only_its_entry() {
+        let (dir, types) = types_file(r#"{"types": {"a": "date", "b": "nope", "c": 3}}"#);
+        assert_eq!(types.types.len(), 1);
+        assert_eq!(types.types["a"], PropertyType::Date);
+        assert!(!dir.path().join("types.json.bak").exists());
+    }
+
+    #[test]
+    fn unknown_type_file_keys_survive_a_save() {
+        let (dir, types) = types_file(r#"{"future": [1], "types": {"a": "text"}}"#);
+        save(dir.path(), TYPES, &types);
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(TYPES)).unwrap()).unwrap();
+        assert_eq!(saved["future"][0], 1);
+    }
+
+    #[gpui_kit::test]
+    fn set_type_saves_only_in_a_persisted_vault(cx: &mut gpui_kit::TestAppContext) {
+        for persist in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let store = cx.new(|_| VaultStore::default());
+            store.update(cx, |store, cx| {
+                store.open(root.path(), persist, cx);
+                store.set_type("prazo", Some(PropertyType::Date), cx);
+                assert_eq!(store.type_of("prazo"), Some(PropertyType::Date));
+            });
+            assert_eq!(root.path().join(DIR).join(TYPES).exists(), persist);
+        }
     }
 }
