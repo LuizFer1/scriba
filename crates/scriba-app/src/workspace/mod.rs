@@ -16,6 +16,7 @@ mod moving;
 mod navigation;
 pub mod note_view;
 mod palette;
+mod pane_header;
 pub mod panels;
 pub mod panes;
 mod render;
@@ -214,6 +215,11 @@ impl Workspace {
             }
         });
         this
+    }
+
+    /// A vista mostrada na barra lateral esquerda.
+    pub fn left_view(&self) -> &'static str {
+        self.left_view
     }
 
     pub fn vault(&self) -> &Entity<VaultModel> {

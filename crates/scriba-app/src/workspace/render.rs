@@ -371,6 +371,7 @@ impl Workspace {
             }
             None => self.render_empty(cx),
         };
+        let header = self.render_pane_header(pane, cx);
         let theme = cx.theme();
         let hover = theme.accent;
         div()
@@ -411,6 +412,7 @@ impl Workspace {
                         ),
                 )
             })
+            .children(header)
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
             .into_any_element()
     }

@@ -26,6 +26,7 @@ mod folds;
 mod links;
 mod mentions;
 mod navigation;
+mod pane_header;
 mod pinned;
 mod preview;
 mod properties;

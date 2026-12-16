@@ -86,7 +86,7 @@ impl Workspace {
         self.active_path().and_then(|path| path.parent())
     }
 
-    fn expand(&mut self, folder: &VaultPath, cx: &mut Context<Self>) {
+    pub(super) fn expand(&mut self, folder: &VaultPath, cx: &mut Context<Self>) {
         self.vault.update(cx, |vault, cx| {
             let mut current = Some(folder.clone());
             while let Some(path) = current {

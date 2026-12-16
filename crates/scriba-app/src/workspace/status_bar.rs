@@ -2,12 +2,11 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::note_view::NoteMode;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::update;
@@ -106,22 +105,6 @@ impl Workspace {
                     &[("line", &line.to_string()), ("column", &column.to_string())],
                 )
             });
-        let current = note.map(|note| note.view.read(cx).mode());
-        let modes: Vec<Button> = current
-            .into_iter()
-            .flat_map(|current| {
-                NoteMode::ALL.map(|mode| {
-                    Button::new(mode.title_key())
-                        .ghost()
-                        .xsmall()
-                        .selected(mode == current)
-                        .label(t(mode.title_key()))
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.set_mode(mode, window, cx)),
-                        )
-                })
-            })
-            .collect();
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
@@ -170,8 +153,7 @@ impl Workspace {
                     .children(indicators)
             }))
             .children(cursor)
-            .children(words)
-            .child(div().h_flex().gap_0p5().children(modes));
+            .children(words);
         Some(bar.into_any_element())
     }
 }

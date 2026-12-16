@@ -88,6 +88,14 @@ impl History {
         self.entries.get(self.at).map(|visit| &visit.path)
     }
 
+    pub fn can_back(&self) -> bool {
+        self.at > 0
+    }
+
+    pub fn can_forward(&self) -> bool {
+        self.at + 1 < self.entries.len()
+    }
+
     pub fn back(&mut self, cursor: usize) -> Option<Visit> {
         self.step(self.at.checked_sub(1)?, cursor)
     }
@@ -167,6 +175,18 @@ mod tests {
         assert_eq!(history.forward(21).expect("avança").cursor, 3);
         assert_eq!(history.forward(31), None);
         assert_eq!(History::default().back(0), None);
+    }
+
+    #[test]
+    fn can_back_and_forward_follow_the_position() {
+        let mut history = History::default();
+        assert!(!history.can_back() && !history.can_forward());
+        history.visit(path("a.md"), 0);
+        assert!(!history.can_back() && !history.can_forward());
+        history.visit(path("b.md"), 0);
+        assert!(history.can_back() && !history.can_forward());
+        history.back(0);
+        assert!(!history.can_back() && history.can_forward());
     }
 
     #[test]
