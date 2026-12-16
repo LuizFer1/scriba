@@ -83,6 +83,13 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
+    /// Refaz o desenho dos blocos de código, para quando o que um renderizador
+    /// mostra mudou.
+    pub fn refresh_code_views(&mut self, cx: &mut Context<Self>) {
+        self.list.remeasure();
+        cx.notify();
+    }
+
     /// Esquece imagens e embeds já resolvidos, para quando os arquivos mudam
     /// (inclusive os que antes não existiam).
     pub fn invalidate_resources(&mut self, cx: &mut Context<Self>) {

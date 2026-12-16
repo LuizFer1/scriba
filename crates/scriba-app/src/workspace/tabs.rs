@@ -17,6 +17,7 @@ use super::fs::FsError;
 use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
 use super::panels::ViewRegistry;
+use super::query_blocks;
 use super::{Workspace, cause};
 use crate::app;
 use crate::editor::Format;
@@ -232,6 +233,7 @@ impl Workspace {
             ready,
             cx,
         );
+        query_blocks::install(&self.query_blocks, &editor, cx);
         self.panes.push(Tab {
             id,
             content: Content::Note(OpenNote {

@@ -693,5 +693,10 @@
   "status.item.cursor": "Cursor position",
   "status.item.words": "Word count",
   "status.item.reading_time": "Reading time",
-  "status.item.backlinks": "Backlinks"
+  "status.item.backlinks": "Backlinks",
+  "query.indexing": "Indexing…",
+  "query.loading": "Querying…",
+  "query.empty": "No results",
+  "query.more": "{count} more",
+  "query.warning": "Unsupported and ignored: {operator}"
 }

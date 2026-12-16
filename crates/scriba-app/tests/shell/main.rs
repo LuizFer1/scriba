@@ -34,6 +34,7 @@ mod paste;
 mod pinned;
 mod preview;
 mod properties;
+mod query_blocks;
 mod refactor;
 mod settings_search;
 mod status;

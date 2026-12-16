@@ -23,6 +23,7 @@ pub(crate) mod palette;
 mod pane_header;
 pub mod panels;
 pub mod panes;
+pub mod query_blocks;
 mod rail;
 mod refactor;
 mod render;
@@ -88,6 +89,7 @@ pub struct Workspace {
     resolver_epoch: u64,
     /// Os `^id` que as sugestões de bloco abertas gravariam.
     block_requests: block_complete::BlockRequests,
+    query_blocks: Entity<query_blocks::QueryBlocks>,
     preview: hover_preview::HoverPreview,
     tree_sort: TreeSort,
     store: Entity<VaultStore>,
@@ -131,6 +133,10 @@ impl Workspace {
         let store = cx.new(|_| VaultStore::default());
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let query_blocks = {
+            let (workspace, index, store) = (cx.weak_entity(), index.clone(), store.clone());
+            cx.new(|cx| query_blocks::QueryBlocks::new(workspace, index, store, cx))
+        };
 
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -182,6 +188,7 @@ impl Workspace {
             index,
             resolver_epoch: 0,
             block_requests: Default::default(),
+            query_blocks,
             preview: Default::default(),
             tree_sort: TreeSort::default(),
             store,
@@ -229,6 +236,10 @@ impl Workspace {
     }
     pub fn vault(&self) -> &Entity<VaultModel> {
         &self.vault
+    }
+
+    pub fn query_blocks(&self) -> &Entity<query_blocks::QueryBlocks> {
+        &self.query_blocks
     }
 
     pub fn index(&self) -> &Entity<VaultIndex> {

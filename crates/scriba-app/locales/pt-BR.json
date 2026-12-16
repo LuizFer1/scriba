@@ -693,5 +693,10 @@
   "status.item.cursor": "Posição do cursor",
   "status.item.words": "Contagem de palavras",
   "status.item.reading_time": "Tempo de leitura",
-  "status.item.backlinks": "Backlinks"
+  "status.item.backlinks": "Backlinks",
+  "query.indexing": "Indexando…",
+  "query.loading": "Consultando…",
+  "query.empty": "Nenhum resultado",
+  "query.more": "mais {count}",
+  "query.warning": "Não suportado e ignorado: {operator}"
 }
