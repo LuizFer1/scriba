@@ -182,15 +182,30 @@ pub struct NoteStats {
     pub words: usize,
     /// Palavras e caracteres do trecho selecionado, se houver.
     pub selection: Option<(usize, usize)>,
+    /// Revisão do editor e trecho selecionado a que as contagens se referem.
+    revision: Option<u64>,
+    range: Option<Range<usize>>,
 }
 
 impl NoteStats {
-    fn of(text: &str, selection: Range<usize>) -> Self {
-        let selected = text.get(selection).filter(|part| !part.is_empty());
-        Self {
-            words: text_stats::words(text),
-            selection: selected.map(|part| (text_stats::words(part), text_stats::chars(part))),
+    /// Põe as contagens em dia; devolve se refez (palavras, seleção).
+    /// Mover o cursor sem selecionar não refaz nada.
+    fn update(&mut self, text: &str, revision: u64, selection: Range<usize>) -> (bool, bool) {
+        let range = Some(selection).filter(|range| !range.is_empty());
+        let new_text = self.revision != Some(revision);
+        let new_range = new_text || range != self.range;
+        if new_text {
+            self.words = text_stats::words(text);
+            self.revision = Some(revision);
         }
+        if new_range {
+            self.selection = range
+                .clone()
+                .and_then(|range| text.get(range))
+                .map(|part| (text_stats::words(part), text_stats::chars(part)));
+            self.range = range;
+        }
+        (new_text, new_range)
     }
 }
 
@@ -200,8 +215,6 @@ pub struct NoteView {
     cursor: usize,
     position: (u32, u32),
     stats: NoteStats,
-    /// Revisão e seleção do editor a que `stats` se refere.
-    stats_for: (u64, Range<usize>),
     title: Entity<InlineTitle>,
     _subscriptions: [Subscription; 3],
 }
@@ -323,11 +336,8 @@ impl NoteView {
             // O editor avisa a cada piscar do cursor; só o movimento interessa.
             cx.observe(&editor, |this: &mut Self, editor, cx| {
                 let editor = editor.read(cx);
-                let state = (editor.revision(), editor.selection());
-                if state != this.stats_for {
-                    this.stats = NoteStats::of(editor.text(), state.1.clone());
-                    this.stats_for = state;
-                }
+                this.stats
+                    .update(editor.text(), editor.revision(), editor.selection());
                 if editor.cursor() != this.cursor {
                     this.cursor = editor.cursor();
                     this.position = position(editor.text(), this.cursor);
@@ -335,21 +345,17 @@ impl NoteView {
                 }
             }),
         ];
-        let (stats, stats_for) = {
+        let mut stats = NoteStats::default();
+        {
             let editor = editor.read(cx);
-            let selection = editor.selection();
-            (
-                NoteStats::of(editor.text(), selection.clone()),
-                (editor.revision(), selection),
-            )
-        };
+            stats.update(editor.text(), editor.revision(), editor.selection());
+        }
         Self {
             editor,
             mode,
             cursor: 0,
             position: (1, 1),
             stats,
-            stats_for,
             title,
             _subscriptions: subscriptions,
         }
@@ -536,12 +542,29 @@ mod tests {
     #[test]
     fn the_selection_stats_ignore_comments_and_keep_accents() {
         let text = "ação %%oculto%% já\nfim";
-        let stats = NoteStats::of(text, 0..text.find('\n').unwrap_or(0));
+        let mut stats = NoteStats::default();
+        stats.update(text, 1, 0..text.find('\n').unwrap_or(0));
         assert_eq!(stats.words, 3);
         assert_eq!(stats.selection, Some((2, 9)));
-        assert_eq!(NoteStats::of(text, 3..3).selection, None);
+        stats.update(text, 1, 3..3);
+        assert_eq!(stats.selection, None);
         // Fora de uma fronteira de caractere: sem selecionar, sem estourar.
-        assert_eq!(NoteStats::of(text, 1..2).selection, None);
+        stats.update(text, 1, 1..2);
+        assert_eq!(stats.selection, None);
+    }
+
+    #[test]
+    fn only_a_change_recounts() {
+        let mut stats = NoteStats::default();
+        assert_eq!(stats.update("um dois", 1, 0..0), (true, true));
+        // Mover o cursor sem selecionar não reconta.
+        assert_eq!(stats.update("um dois", 1, 3..3), (false, false));
+        assert_eq!(stats.update("um dois", 1, 0..2), (false, true));
+        assert_eq!(stats.update("um dois", 1, 0..2), (false, false));
+        assert_eq!(stats.update("um dois", 1, 0..7), (false, true));
+        // Texto novo refaz as palavras, e a seleção junto.
+        assert_eq!(stats.update("um dois três", 2, 0..7), (true, true));
+        assert_eq!(stats.words, 3);
     }
 
     #[test]
