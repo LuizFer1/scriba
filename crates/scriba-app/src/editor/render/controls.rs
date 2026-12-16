@@ -46,9 +46,12 @@ impl MarkdownEditor {
             return element;
         }
         let target = row.unit.range.start;
-        let accent = cx.theme().accent;
+        let (accent, id) = (cx.theme().accent, cx.entity_id());
         element
-            .drag_over::<DraggedItem>(move |style, _, _, _| style.bg(accent))
+            .drag_over::<DraggedItem>(move |style, dragged, _, _| match dragged.editor == id {
+                true => style.bg(accent),
+                false => style,
+            })
             .on_drop(cx.listener(move |this, dragged: &DraggedItem, _, cx| {
                 cx.stop_propagation();
                 // Uma alça de outro painel não vale aqui: os deslocamentos são de outro texto.
