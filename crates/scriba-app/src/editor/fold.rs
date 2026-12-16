@@ -1,0 +1,170 @@
+//! Dobras do editor: o estado vale em qualquer modo, mas só aparece no Live e
+//! na Leitura. O texto nunca muda; dobrar só esconde unidades.
+
+use std::ops::Range;
+
+use gpui_kit::*;
+use scriba_core::preview::{self, Unit};
+
+use super::{EditorMode, MarkdownEditor};
+
+/// As dobras ativas, guardadas pelo início, em bytes, da unidade que as abre.
+#[derive(Default)]
+pub(super) struct Folds {
+    starts: Vec<usize>,
+    /// Por unidade: se alguma dobra a esconde.
+    hidden: Vec<bool>,
+}
+
+impl Folds {
+    /// Desloca as dobras para o texto novo. O trecho trocado sai do prefixo e
+    /// do sufixo comuns; uma dobra dentro dele é descartada.
+    pub(super) fn shift(&mut self, old: &str, new: &str) {
+        let (old, new) = (old.as_bytes(), new.as_bytes());
+        let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+        let suffix = old
+            .iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take(old.len().min(new.len()) - prefix)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let replaced_end = old.len() - suffix;
+        self.starts.retain_mut(|start| {
+            if *start >= replaced_end {
+                *start = (*start + new.len()).saturating_sub(old.len());
+                true
+            } else {
+                *start < prefix
+            }
+        });
+    }
+
+    /// Descarta as dobras cujo cabeçalho deixou de ser dobrável e recalcula as
+    /// unidades escondidas. Devolve o intervalo de unidades que mudou.
+    pub(super) fn refresh(&mut self, source: &str, units: &[Unit]) -> Option<Range<usize>> {
+        let mut hidden = vec![false; units.len()];
+        self.starts.retain(|start| {
+            let found = units.binary_search_by_key(start, |unit| unit.range.start);
+            let range = found
+                .ok()
+                .and_then(|ix| preview::fold_range(source, units, ix));
+            if let Some(slice) = range
+                .as_ref()
+                .and_then(|range| hidden.get_mut(range.clone()))
+            {
+                slice.fill(true);
+            }
+            range.is_some()
+        });
+        let old = std::mem::replace(&mut self.hidden, hidden);
+        if old.len() != self.hidden.len() {
+            return Some(0..self.hidden.len());
+        }
+        let changed = |(_, (a, b)): &(usize, (&bool, &bool))| a != b;
+        let pairs = old.iter().zip(&self.hidden).enumerate();
+        let first = pairs.clone().find(changed)?.0;
+        let last = pairs.filter(changed).last()?.0;
+        Some(first..last + 1)
+    }
+
+    pub(super) fn is_folded(&self, unit: &Unit) -> bool {
+        self.starts.contains(&unit.range.start)
+    }
+}
+
+impl MarkdownEditor {
+    /// Dobra ou desdobra o título (ou callout) da unidade `ix`.
+    pub(super) fn toggle_fold(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(unit) = self.units.get(ix) else {
+            return;
+        };
+        let start = unit.range.start;
+        if self.folds.is_folded(unit) {
+            self.folds.starts.retain(|folded| *folded != start);
+        } else if preview::is_foldable(&self.source, &self.units, ix) {
+            self.folds.starts.push(start);
+        }
+        self.refresh_folds();
+        // O cursor não fica numa unidade escondida.
+        if self.is_hidden(preview::unit_at(&self.units, self.cursor())) {
+            self.buffer.set_selection(start, start);
+            self.after_move(cx);
+        }
+        cx.notify();
+    }
+
+    /// Recalcula o que as dobras escondem e remede o que mudou.
+    pub(super) fn refresh_folds(&mut self) {
+        if let Some(changed) = self.folds.refresh(&self.source, &self.units) {
+            self.list.remeasure_items(changed);
+        }
+    }
+
+    /// Se a unidade está escondida por uma dobra. Na Fonte nada some.
+    pub(super) fn is_hidden(&self, ix: usize) -> bool {
+        self.mode != EditorMode::Source && self.folds.hidden.get(ix) == Some(&true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Folds, preview};
+
+    const NOTE: &str = "intro\n\n## A\n\ntexto\n\n## B\n\nfim\n";
+
+    fn folded(note: &str, at: usize) -> Folds {
+        let mut folds = Folds {
+            starts: vec![at],
+            hidden: Vec::new(),
+        };
+        folds.refresh(note, &preview::units(note));
+        folds
+    }
+
+    fn edit(folds: &mut Folds, old: &str, at: usize, cut: usize, put: &str) -> String {
+        let new = format!("{}{put}{}", &old[..at], &old[at + cut..]);
+        folds.shift(old, &new);
+        folds.refresh(&new, &preview::units(&new));
+        new
+    }
+
+    #[test]
+    fn insertion_before_moves_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        assert_eq!(folds.starts, [7]);
+        edit(&mut folds, NOTE, 0, 0, "xx");
+        assert_eq!(folds.starts, [9]);
+    }
+
+    #[test]
+    fn removal_before_moves_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        edit(&mut folds, NOTE, 0, 2, "");
+        assert_eq!(folds.starts, [5]);
+    }
+
+    #[test]
+    fn editing_inside_or_after_keeps_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        edit(&mut folds, NOTE, 14, 0, "mais ");
+        assert_eq!(folds.starts, [7]);
+        edit(&mut folds, NOTE, NOTE.len() - 1, 0, "!");
+        assert_eq!(folds.starts, [7]);
+    }
+
+    #[test]
+    fn deleting_the_title_drops_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        edit(&mut folds, NOTE, 7, 5, "");
+        assert!(folds.starts.is_empty());
+    }
+
+    #[test]
+    fn shifting_compares_texts_not_the_selection() {
+        let mut folds = folded(NOTE, 7);
+        // A troca é sempre a mesma, estando o cursor onde estiver.
+        folds.shift(NOTE, &format!("ab{NOTE}"));
+        assert_eq!(folds.starts, [9]);
+    }
+}

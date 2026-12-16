@@ -348,6 +348,9 @@ impl MarkdownEditor {
         let Some(unit) = units.get(ix) else {
             return Empty.into_any_element();
         };
+        if self.is_hidden(ix) {
+            return div().h(px(0.)).into_any_element();
+        }
         let source = self.source.clone();
         let row = Row {
             source: &source,

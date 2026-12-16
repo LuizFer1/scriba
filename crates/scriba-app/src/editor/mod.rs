@@ -23,6 +23,7 @@ mod config;
 mod editing;
 mod find;
 mod flash;
+mod fold;
 mod format;
 mod input;
 mod keys;
@@ -51,6 +52,7 @@ use buffer::{Buffer, EditKind};
 use complete::Completion;
 pub use complete::CompletionItem;
 use find::FindBar;
+use fold::Folds;
 pub use format::Format;
 pub use keys::*;
 pub use labels::EditorLabels;
@@ -198,6 +200,7 @@ pub struct MarkdownEditor {
     /// Onde o ponteiro está sobre o editor, para reavaliar quando o Ctrl muda.
     pointer: Option<Point<Pixels>>,
     find: Option<FindBar>,
+    folds: Folds,
     flash: Option<flash::Flash>,
     drag_scroll: Option<Task<()>>,
     caret_visible: bool,
@@ -273,6 +276,7 @@ impl MarkdownEditor {
             link_hover: None,
             pointer: None,
             find: None,
+            folds: Folds::default(),
             flash: None,
             drag_scroll: None,
             caret_visible: true,
@@ -398,9 +402,11 @@ impl MarkdownEditor {
         } else {
             self.list.splice(replaced, count);
         }
+        self.folds.shift(&self.source, self.buffer.text());
         self.units = Rc::new(units);
         self.source = self.buffer.text().to_owned().into();
         self.unit_hashes = hashes;
+        self.refresh_folds();
         self.revision += 1;
         self.hint = None;
         self.end_link_hover(cx);

@@ -3,7 +3,7 @@
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::preview::{ListMarker, UnitKind};
+use scriba_core::preview::{self, ListMarker, UnitKind};
 
 use super::{GUTTER, Row, heading_scale};
 use crate::editor::{EditorMode, MarkdownEditor};
@@ -11,6 +11,8 @@ use crate::theme::callout_color;
 
 /// Barra de citação mais o espaço depois dela.
 const QUOTE_BAR: Pixels = px(15.);
+/// Grupo de hover da linha, que mostra a seta de dobra.
+const FOLD_GROUP: &str = "fold-row";
 
 impl MarkdownEditor {
     /// Recuo, barras de citação e marcador de lista em volta do texto.
@@ -34,7 +36,10 @@ impl MarkdownEditor {
         };
         let content = self.render_content(row, window, cx);
 
-        let mut element = div().w_full().flex().items_stretch();
+        let mut element = div().w_full().relative().flex().items_stretch();
+        if let Some(arrow) = self.render_fold_arrow(row, line, cx) {
+            element = element.group(FOLD_GROUP).child(arrow);
+        }
         if let Some(color) = callout.filter(|_| self.mode != EditorMode::Source) {
             element = element.bg(color.opacity(0.08));
         }
@@ -71,6 +76,7 @@ impl MarkdownEditor {
         // Revelados, os marcadores crus ficam pendurados à esquerda, para o
         // texto não sair do lugar quando o cursor entra na linha.
         let hang = live_reveal.then(|| self.hang(row, window, cx)).flatten();
+        let folded = self.folds.is_folded(unit) && self.mode != EditorMode::Source;
         element
             .child(
                 div()
@@ -79,7 +85,63 @@ impl MarkdownEditor {
                     .when_some(hang, |this, hang| this.ml(hang))
                     .child(content),
             )
+            .when(folded, |this| {
+                this.child(
+                    div()
+                        .flex_none()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("…"),
+                )
+            })
             .into_any_element()
+    }
+
+    /// A seta à esquerda de um título dobrável: aparece ao pairar na linha, e
+    /// fica sempre à vista quando a dobra está fechada.
+    fn render_fold_arrow(
+        &mut self,
+        row: &Row,
+        line: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let ix = row.ix;
+        if !row.keyed
+            || self.mode == EditorMode::Source
+            || !preview::is_foldable(row.source, &self.units, ix)
+        {
+            return None;
+        }
+        let folded = self.folds.is_folded(row.unit);
+        let icon = if folded {
+            IconName::ChevronRight
+        } else {
+            IconName::ChevronDown
+        };
+        let width = self.appearance.font_size * 1.4;
+        let arrow = div()
+            .id(("fold", ix))
+            .debug_selector(move || format!("fold-{ix}"))
+            .absolute()
+            .left(-width)
+            .w(width)
+            .h(line)
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .text_color(cx.theme().muted_foreground)
+            .opacity(if folded { 1. } else { 0. })
+            .group_hover(FOLD_GROUP, |this| this.opacity(1.))
+            .hover(|this| this.opacity(1.))
+            .child(Icon::new(icon).size(width * 0.6))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle_fold(ix, cx);
+                }),
+            );
+        Some(arrow.into_any_element())
     }
 
     /// Quanto o texto de uma unidade revelada recua para a esquerda.
@@ -88,10 +150,9 @@ impl MarkdownEditor {
         let base = self.appearance.font_size;
         let (size, weight) = match unit.kind {
             UnitKind::Heading(level) => (base * heading_scale(level), FontWeight::SEMIBOLD),
-            UnitKind::Paragraph
-            | UnitKind::Raw
-            | UnitKind::Blank
-            | UnitKind::CalloutTitle(_) => (base, FontWeight::NORMAL),
+            UnitKind::Paragraph | UnitKind::Raw | UnitKind::Blank | UnitKind::CalloutTitle(_) => {
+                (base, FontWeight::NORMAL)
+            }
             _ => return None,
         };
         let prefix = &row.source[unit.range.start..][..unit.prefix_len(row.source)];
