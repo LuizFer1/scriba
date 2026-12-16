@@ -23,6 +23,7 @@ use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
 use crate::i18n::{t, tf};
+use crate::views::base::BaseView;
 
 /// Espera sem digitação antes de gravar sozinho.
 pub(crate) const AUTOSAVE_DELAY: Duration = Duration::from_secs(1);
@@ -44,6 +45,8 @@ pub(crate) struct OpenNote {
     pub location: Rc<RefCell<VaultPath>>,
     pub document: Document,
     pub view: Entity<NoteView>,
+    /// A tabela de um `.base`; o `view` é o texto dela.
+    pub base: Option<Entity<BaseView>>,
     /// A cópia de conflito não pôde ser gravada: o disco não pode ser sobrescrito.
     pub blocked: bool,
     /// A última gravação falhou.
@@ -136,6 +139,22 @@ impl Workspace {
         self.active_note().map(|note| note.document.text())
     }
 
+    /// A tabela da base em foco, se a aba for de um `.base`.
+    pub fn active_base(&self) -> Option<Entity<BaseView>> {
+        self.active_note()?.base.clone()
+    }
+
+    /// Alterna a base em foco entre a tabela e o texto.
+    pub fn toggle_base_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(base) = self.active_base() else {
+            return;
+        };
+        base.update(cx, |base, cx| base.toggle_source(cx));
+        if base.read(cx).shows_text() {
+            self.focus_active(window, cx);
+        }
+    }
+
     /// O editor da nota em foco.
     pub fn active_editor(&self, cx: &App) -> Option<Entity<MarkdownEditor>> {
         self.active_note()
@@ -219,6 +238,10 @@ impl Workspace {
             .get(path.as_str())
             .to_vec();
         view.update(cx, |view, cx| view.restore_folds(&folded, cx));
+        let base = path.is_base().then(|| {
+            let (note, index) = (view.clone(), self.index.clone());
+            cx.new(|cx| BaseView::new(note, index, window, cx))
+        });
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
@@ -247,6 +270,7 @@ impl Workspace {
                 path: path.clone(),
                 document,
                 view,
+                base,
                 blocked: false,
                 failed: false,
                 save: None,

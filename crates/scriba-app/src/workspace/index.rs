@@ -19,6 +19,7 @@ use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 use gpui_kit::{Context, SharedString, Task};
+use scriba_core::bases::{FileMeta as BaseMeta, Row as BaseRow};
 use scriba_core::cache::{Cache, Row, Writer, extract_all, parallel_map};
 use scriba_core::links::{LinkIndex, LinkKind, blocks};
 use scriba_core::search::SearchIndex;
@@ -26,18 +27,40 @@ use scriba_core::vault::{Vault, VaultPath};
 
 use crate::app;
 
-/// O que basta para saber se um arquivo mudou.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// O que basta para saber se um arquivo mudou. A criação só informa
+/// `file.ctime`: o cache não a guarda e ela não conta na comparação.
+#[derive(Clone, Copy, Debug)]
 struct FileMeta {
     modified: Option<SystemTime>,
+    created: Option<SystemTime>,
     len: u64,
+}
+
+impl PartialEq for FileMeta {
+    fn eq(&self, other: &Self) -> bool {
+        self.modified == other.modified && self.len == other.len
+    }
 }
 
 impl FileMeta {
     fn of(metadata: &std::fs::Metadata) -> Self {
         Self {
             modified: metadata.modified().ok(),
+            created: metadata.created().ok(),
             len: metadata.len(),
+        }
+    }
+
+    /// O mesmo, no formato das bases (hora local).
+    fn for_base(&self) -> BaseMeta {
+        let local = |time: Option<SystemTime>| {
+            let stamp = jiff::Timestamp::try_from(time?).ok()?;
+            Some(stamp.to_zoned(jiff::tz::TimeZone::system()).datetime())
+        };
+        BaseMeta {
+            mtime: local(self.modified),
+            ctime: local(self.created),
+            size: self.len,
         }
     }
 }
@@ -64,6 +87,17 @@ impl IndexData {
     /// Notas e anexos do vault, em ordem.
     pub fn files(&self) -> impl Iterator<Item = &VaultPath> {
         self.files.keys()
+    }
+
+    /// Uma linha por nota, para as bases.
+    pub fn base_rows(&self) -> Vec<BaseRow> {
+        let notes = self.files.iter().filter(|(path, _)| path.is_note());
+        notes
+            .filter_map(|(path, meta)| {
+                let note = self.links.note(path)?;
+                Some(BaseRow::from_note(path.as_str(), note, meta.for_base()))
+            })
+            .collect()
     }
 
     /// Os arquivos que estão em `path` (ele mesmo ou dentro dele).
@@ -194,6 +228,7 @@ fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>)
         .map(|row| {
             let meta = FileMeta {
                 modified: row.modified,
+                created: None,
                 len: row.len,
             };
             (row.path.clone(), meta)
@@ -218,6 +253,7 @@ fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>)
     delta.changed.extend(unchanged.map(|row| {
         let meta = FileMeta {
             modified: row.modified,
+            created: None,
             len: row.len,
         };
         (row.path, row.content, meta)
@@ -424,6 +460,7 @@ impl VaultIndex {
             .map(|metadata| FileMeta::of(&metadata))
             .unwrap_or(FileMeta {
                 modified: None,
+                created: None,
                 len: content.len() as u64,
             });
         self.data.borrow_mut().put(path, Some(content), meta);

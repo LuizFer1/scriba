@@ -1,0 +1,138 @@
+//! A tabela de uma base: só leitura, com linhas virtuais (só as visíveis são
+//! desenhadas) e ordenação ao clicar no cabeçalho.
+
+use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
+use gpui_kit::component::{ActiveTheme as _, h_flex};
+use gpui_kit::*;
+use scriba_core::bases::{BaseValue, Direction, ResultRow, ViewResult, sort_rows};
+
+use crate::i18n::t;
+
+const COLUMN_WIDTH: f32 = 180.;
+
+/// O texto de uma célula.
+pub fn cell_text(value: &BaseValue) -> String {
+    match value {
+        BaseValue::Null => String::new(),
+        BaseValue::Bool(on) => on.to_string(),
+        BaseValue::Number(number) => number.to_string(),
+        BaseValue::Date(when) => when.to_string(),
+        BaseValue::Text(text) => text.clone(),
+        BaseValue::List(items) => items.iter().map(cell_text).collect::<Vec<_>>().join(", "),
+    }
+}
+
+#[derive(Default)]
+pub struct BaseTable {
+    result: Option<ViewResult>,
+    /// A ordem do resultado, para a coluna voltar a "sem ordenação".
+    original: Vec<ResultRow>,
+    /// Vale até a aba fechar; sobrevive a um resultado novo.
+    sorted: Option<(usize, Direction)>,
+}
+
+impl BaseTable {
+    pub fn set(&mut self, result: ViewResult) {
+        self.original = result.rows.clone();
+        self.result = Some(result);
+        if let Some((column, direction)) = self.sorted {
+            self.sort(column, direction);
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.result = None;
+        self.original.clear();
+    }
+
+    fn sort(&mut self, column: usize, direction: Direction) {
+        if let Some(result) = &mut self.result {
+            sort_rows(result, column, direction);
+        }
+    }
+
+    pub fn labels(&self) -> Vec<String> {
+        let columns = self.result.iter().flat_map(|result| &result.columns);
+        columns.map(|column| column.label.clone()).collect()
+    }
+
+    pub fn texts(&self) -> Vec<Vec<String>> {
+        let rows = self.result.iter().flat_map(|result| &result.rows);
+        rows.map(|row| row.cells.iter().map(cell_text).collect())
+            .collect()
+    }
+
+    fn cell(&self, row: usize, col: usize) -> Option<&BaseValue> {
+        self.result.as_ref()?.rows.get(row)?.cells.get(col)
+    }
+}
+
+impl TableDelegate for BaseTable {
+    fn columns_count(&self, _: &App) -> usize {
+        self.result
+            .as_ref()
+            .map_or(0, |result| result.columns.len())
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.result.as_ref().map_or(0, |result| result.rows.len())
+    }
+
+    fn column(&self, col: usize, _: &App) -> Column {
+        let column = self
+            .result
+            .as_ref()
+            .and_then(|result| result.columns.get(col));
+        let label = column
+            .map(|column| column.label.clone())
+            .unwrap_or_default();
+        Column::new(format!("column-{col}"), label)
+            .width(px(COLUMN_WIDTH))
+            .sortable()
+    }
+
+    fn perform_sort(
+        &mut self,
+        col: usize,
+        sort: ColumnSort,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) {
+        self.sorted = match sort {
+            ColumnSort::Ascending => Some((col, Direction::Asc)),
+            ColumnSort::Descending => Some((col, Direction::Desc)),
+            ColumnSort::Default => None,
+        };
+        match self.sorted {
+            Some((column, direction)) => self.sort(column, direction),
+            None => {
+                if let Some(result) = &mut self.result {
+                    result.rows = self.original.clone();
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn render_td(
+        &mut self,
+        row: usize,
+        col: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        self.cell(row, col).map(cell_text).unwrap_or_default()
+    }
+
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        h_flex()
+            .size_full()
+            .justify_center()
+            .text_color(cx.theme().muted_foreground)
+            .child(t("base.empty"))
+    }
+}

@@ -206,6 +206,12 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.set_mode(NoteMode::Reading, window, cx),
         ),
         command(
+            "base.toggle_source",
+            "cmd.base_toggle_source",
+            &[],
+            |w, window, cx| w.toggle_base_source(window, cx),
+        ),
+        command(
             "palette.open",
             "cmd.palette",
             &["ctrl-p", "ctrl-shift-p"],

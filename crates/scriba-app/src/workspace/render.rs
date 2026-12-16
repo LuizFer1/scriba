@@ -288,7 +288,10 @@ impl Workspace {
             .map(|(index, tab)| self.render_tab(pane, index, index == active, tab, cx))
             .collect();
         let content = match state.items.get(active).map(|tab| &tab.content) {
-            Some(Content::Note(note)) => note.view.clone().into_any_element(),
+            Some(Content::Note(note)) => match &note.base {
+                Some(base) => base.clone().into_any_element(),
+                None => note.view.clone().into_any_element(),
+            },
             Some(Content::View(id)) => {
                 let id = *id;
                 match self.view(id, window, cx) {

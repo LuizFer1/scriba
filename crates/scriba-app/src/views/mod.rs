@@ -5,6 +5,7 @@
 //! quando ela é criada, sem o shell precisar chamá-los.
 
 pub mod alarms;
+pub mod base;
 pub mod calendar;
 pub mod calendar_model;
 mod commands;

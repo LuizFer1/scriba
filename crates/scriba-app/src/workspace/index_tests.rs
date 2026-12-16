@@ -53,9 +53,13 @@ fn a_scan_reports_only_what_changed() {
 
 /// Tudo o que as vistas perguntam aos índices, para comparar duas leituras.
 fn answers(data: &IndexData) -> String {
+    // A criação não vem do cache: só o que decide "mudou".
+    let files: Vec<_> = (data.files.iter())
+        .map(|(path, meta)| (path, meta.modified, meta.len))
+        .collect();
     let mut out = format!(
         "{:?}\n{:?}\n{:?}\n",
-        data.files,
+        files,
         data.links.graph(),
         data.links.tags()
     );
@@ -261,6 +265,7 @@ fn saving_a_different_body_bumps_the_revision_and_not_the_epoch() {
     let a = path("a.md");
     let meta = FileMeta {
         modified: None,
+        created: None,
         len: 0,
     };
     data.put(&a, Some("corpo"), meta);
