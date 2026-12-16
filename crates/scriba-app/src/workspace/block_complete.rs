@@ -8,7 +8,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_core::links::{
-    TextEdit, add_block_id, add_block_id_with, apply_edits, blocks, suggest_blocks,
+    TextEdit, add_block_id_with, apply_edits, blocks, fresh_block_id, suggest_blocks, taken_ids,
 };
 use scriba_core::vault::VaultPath;
 
@@ -18,6 +18,9 @@ use super::linking::{completion_target, link_to};
 use super::store::VaultConfig;
 use crate::editor::CompletionItem;
 use crate::i18n::{t, tf};
+
+/// Quantos blocos a lista mostra, como nas notas.
+const BLOCK_LIMIT: usize = 50;
 
 /// O `^id` que um bloco sem id ganha na nota de destino, se o link for aceito.
 pub(crate) struct BlockRequest {
@@ -49,12 +52,14 @@ pub(super) fn block_items(
     let shared: Rc<str> = content.into();
     let mut pending = requests.borrow_mut();
     pending.clear();
+    let mut taken = taken_ids(content);
     let mut items = Vec::new();
-    for block in suggest_blocks(content, query) {
+    for block in suggest_blocks(content, query).into_iter().take(BLOCK_LIMIT) {
         let (id, key) = match &block.id {
             Some(id) => (id.clone(), None),
             None => {
-                let Some((edit, id)) = add_block_id(content, &block) else {
+                let id = fresh_block_id(&mut taken);
+                let Some(edit) = add_block_id_with(content, &block, &id) else {
                     continue;
                 };
                 let key = format!("block:{}", block.range.start);
