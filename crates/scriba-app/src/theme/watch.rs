@@ -46,10 +46,16 @@ pub fn start(dir: &Path, cx: &mut App) {
     cx.spawn(async move |cx| {
         // O vigia vive enquanto a tarefa.
         let _watcher = watcher;
-        let mut shown = Vec::new();
+        let mut shown = cx.update(|cx| super::file_warnings(cx).to_vec());
         while signals.recv().await.is_ok() {
-            cx.background_executor().timer(SETTLE).await;
-            while signals.try_recv().is_ok() {}
+            // Reinicia a espera a cada evento novo, até haver uma pausa.
+            loop {
+                cx.background_executor().timer(SETTLE).await;
+                if signals.try_recv().is_err() {
+                    break;
+                }
+                while signals.try_recv().is_ok() {}
+            }
             cx.update(|cx| reload(&dir, &mut shown, cx));
         }
     })

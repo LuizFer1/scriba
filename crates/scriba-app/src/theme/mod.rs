@@ -327,7 +327,13 @@ pub fn heading(cx: &App) -> Hsla {
 
 /// Lê o `theme.json` da pasta de configuração, uma vez; avisos vão para o erro padrão.
 pub fn load_tokens(dir: Option<&std::path::Path>, cx: &mut App) {
-    let file = dir.map(tokens::load).unwrap_or_default();
+    let mut file = dir.map(tokens::load).unwrap_or_default();
+    if file.broken
+        && let Some(old) = cx.try_global::<TokenFile>()
+    {
+        file.light = old.light.clone();
+        file.dark = old.dark.clone();
+    }
     for warning in &file.warnings {
         eprintln!("scriba: {warning}");
     }

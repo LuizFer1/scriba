@@ -21,6 +21,7 @@ use scriba_core::preview::CalloutKind;
 use serde_json::{Map, Value, json};
 
 use super::{Colors, parse_hex};
+use crate::i18n::tf;
 
 /// Nome do arquivo na pasta de configuração.
 pub const FILE_NAME: &str = "theme.json";
@@ -34,6 +35,8 @@ pub struct TokenFile {
     pub light: Tokens,
     pub dark: Tokens,
     pub warnings: Vec<String>,
+    /// O arquivo não pôde ser lido; quem recarrega mantém os tokens anteriores.
+    pub broken: bool,
 }
 
 impl Global for TokenFile {}
@@ -56,6 +59,7 @@ pub fn load(dir: &Path) -> TokenFile {
 fn warned(warning: String) -> TokenFile {
     TokenFile {
         warnings: vec![warning],
+        broken: true,
         ..TokenFile::default()
     }
 }
@@ -68,7 +72,9 @@ pub fn parse(text: &str) -> TokenFile {
     }
     let root = match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(root)) => root,
-        Ok(_) => return warned(format!("{FILE_NAME}: esperava um objeto")),
+        Ok(_) => {
+            return warned(tf("settings.theme_file.not_object", &[("file", FILE_NAME)]).to_string());
+        }
         Err(error) => return warned(format!("{FILE_NAME}: {error}")),
     };
     let mut file = TokenFile::default();
@@ -91,11 +97,23 @@ fn read_mode(mode: &str, value: Option<&Value>, warnings: &mut Vec<String>) -> T
                     Some(hex) => {
                         tokens.insert(name.clone(), hex.to_ascii_lowercase());
                     }
-                    None => warnings.push(format!("{FILE_NAME}: {mode}.{name} não é #rrggbb")),
+                    None => warnings.push(
+                        tf(
+                            "settings.theme_file.not_hex",
+                            &[("file", FILE_NAME), ("token", &format!("{mode}.{name}"))],
+                        )
+                        .to_string(),
+                    ),
                 }
             }
         }
-        Some(_) => warnings.push(format!("{FILE_NAME}: \"{mode}\" não é um objeto")),
+        Some(_) => warnings.push(
+            tf(
+                "settings.theme_file.mode_not_object",
+                &[("file", FILE_NAME), ("mode", mode)],
+            )
+            .to_string(),
+        ),
     }
     tokens
 }
@@ -213,6 +231,7 @@ mod tests {
         let file = parse(r##"{ "dark": { "accent": "azul", "link": "#112233" } }"##);
         assert_eq!(file.warnings.len(), 1);
         assert!(file.warnings[0].contains("dark.accent"));
+        assert!(!file.broken);
         assert_eq!(file.dark.len(), 1);
     }
 

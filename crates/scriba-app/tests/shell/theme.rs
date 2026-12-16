@@ -53,18 +53,34 @@ fn saving_theme_json_changes_the_colors_and_deleting_it_restores_them(cx: &mut T
     assert!(wait_until(cx, |cx| primary(cx) == default));
 }
 
+const ACCENT: &str = r##"{ "light": { "accent": "#e11d48" }, "dark": { "accent": "#e11d48" } }"##;
+
 #[gpui_kit::test]
 fn a_broken_theme_file_keeps_the_colors_and_warns_once(cx: &mut TestAppContext) {
     let config = tempfile::tempdir().unwrap();
     let (_notes, cx) = open_watching(cx, &config);
-    let default = primary(cx);
     let path = config.path().join(THEME_FILE);
+
+    std::fs::write(&path, ACCENT).unwrap();
+    assert!(wait_until(cx, |cx| primary(cx) == rgb(0xe11d48).into()));
 
     std::fs::write(&path, "{ quebrado").unwrap();
     assert!(wait_until(cx, |cx| notices(cx) == 1));
-    assert_eq!(primary(cx), default);
+    assert_eq!(primary(cx), rgb(0xe11d48).into());
 
     std::fs::write(&path, "{ quebrado").unwrap();
     wait_until(cx, |_| false);
     assert_eq!(notices(cx), 1);
+}
+
+#[gpui_kit::test]
+fn saving_settings_json_does_not_reload_the_theme(cx: &mut TestAppContext) {
+    let config = tempfile::tempdir().unwrap();
+    std::fs::write(config.path().join(THEME_FILE), ACCENT).unwrap();
+    let (_notes, cx) = open_watching(cx, &config);
+    let default = primary(cx);
+
+    std::fs::write(config.path().join("settings.json"), "{}").unwrap();
+    wait_until(cx, |_| false);
+    assert_eq!(primary(cx), default);
 }
