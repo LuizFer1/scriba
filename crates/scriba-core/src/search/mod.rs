@@ -17,6 +17,7 @@ mod tests;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::links::extract;
 use crate::vault::VaultPath;
@@ -214,7 +215,7 @@ impl Prepared {
 /// Índice de busca de um vault. Não faz E/S: quem lê entrega o conteúdo.
 #[derive(Clone, Debug, Default)]
 pub struct SearchIndex {
-    docs: BTreeMap<VaultPath, Doc>,
+    docs: BTreeMap<VaultPath, Arc<Doc>>,
 }
 
 impl SearchIndex {
@@ -226,7 +227,7 @@ impl SearchIndex {
 
     /// Guarda uma nota preparada, talvez noutra thread.
     pub fn insert(&mut self, path: &VaultPath, prepared: Prepared) {
-        self.docs.insert(path.clone(), prepared.0);
+        self.docs.insert(path.clone(), Arc::new(prepared.0));
     }
 
     pub fn remove(&mut self, path: &VaultPath) {
@@ -235,7 +236,7 @@ impl SearchIndex {
 
     pub fn rename(&mut self, old: &VaultPath, new: &VaultPath) {
         if let Some(mut doc) = self.docs.remove(old) {
-            set_names(&mut doc, new);
+            set_names(Arc::make_mut(&mut doc), new);
             self.docs.insert(new.clone(), doc);
         }
     }

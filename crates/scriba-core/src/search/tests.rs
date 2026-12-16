@@ -462,3 +462,20 @@ mod block_query_tests {
         assert_eq!(block_query("  \n "), Default::default());
     }
 }
+
+#[test]
+fn clone_is_an_independent_snapshot() {
+    let mut original = index(&[("a.md", "alpha")]);
+    let snapshot = original.clone();
+    original.update(&p("b.md"), "alpha");
+    original.update(&p("a.md"), "beta");
+    original.rename(&p("a.md"), &p("c.md"));
+    assert_eq!(paths(&snapshot, "alpha"), ["a.md"]);
+    assert_eq!(snapshot.len(), 1);
+}
+
+#[test]
+fn search_index_is_send_and_sync() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<SearchIndex>();
+}
