@@ -185,7 +185,8 @@ impl BaseView {
         }
     }
 
-    /// Edição de células e resumos valem só se `interactive`.
+    /// A edição de células só vale se `interactive`; ordenar, abas de visão e
+    /// o menu de resumos seguem ativos.
     pub fn set_interactive(&mut self, interactive: bool) {
         self.interactive = interactive;
     }

@@ -21,7 +21,7 @@ struct Entry {
     embedded: bool,
 }
 
-/// Uma por janela; o desenho de cada bloco `base` de cada editor sai daqui.
+/// Uma por janela; blocos de mesmo texto na mesma aba compartilham a tabela. O desenho de cada bloco `base` de cada editor sai daqui.
 pub struct BaseBlocks {
     workspace: WeakEntity<Workspace>,
     index: Entity<VaultIndex>,
@@ -87,7 +87,13 @@ impl BaseBlocks {
         });
         let view = entry.view.clone();
         view.update(cx, |view, _| view.set_interactive(block.interactive));
-        div().h(px(HEIGHT)).child(view).into_any_element()
+        // O clique fica na tabela: sem isso o editor toma o foco e revela o YAML.
+        div()
+            .h(px(HEIGHT))
+            .debug_selector(|| "base-block".to_string())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(view)
+            .into_any_element()
     }
 }
 

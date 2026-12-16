@@ -599,3 +599,16 @@ fn closing_the_tab_drops_its_tables(cx: &mut TestAppContext) {
     h.close_tab();
     assert_eq!(h.block_count(), 0);
 }
+
+#[gpui_kit::test]
+fn clicking_the_block_keeps_the_table_instead_of_revealing_the_yaml(cx: &mut TestAppContext) {
+    let note = note_with_block();
+    let mut notes = with_base(DOC);
+    notes.push(("n.md", &note));
+    let mut h = open(cx, &notes);
+    h.block("n.md");
+    let at = h.cx.debug_bounds("base-block").expect("tabela").center();
+    h.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    h.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    assert!(h.cx.debug_bounds("base-block").is_some());
+}
