@@ -330,6 +330,16 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             &["ctrl-shift-6"],
             |w, window, cx| w.format(Format::Heading(6), window, cx),
         ),
+        command(
+            "editor.paste_plain",
+            "cmd.paste_plain",
+            &["ctrl-shift-v"],
+            |w, window, cx| {
+                if let Some(editor) = w.active_editor(cx) {
+                    editor.update(cx, |editor, cx| editor.paste_plain(window, cx));
+                }
+            },
+        ),
         command("editor.find", "cmd.find", &["ctrl-f"], |w, window, cx| {
             w.open_find(false, window, cx)
         }),

@@ -305,6 +305,7 @@
   "cmd.properties_add": "Add property",
   "cmd.fold_toggle": "Toggle fold at cursor",
   "cmd.find": "Find in note",
+  "cmd.paste_plain": "Paste as plain text",
   "cmd.replace": "Replace in note",
   "cmd.format_heading4": "Heading 4",
   "cmd.format_heading5": "Heading 5",

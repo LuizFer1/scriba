@@ -28,6 +28,7 @@ mod mentions;
 mod navigation;
 mod outgoing;
 mod pane_header;
+mod paste;
 mod pinned;
 mod preview;
 mod properties;

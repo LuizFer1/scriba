@@ -32,6 +32,7 @@ mod labels;
 mod mouse;
 mod navigation;
 mod pairs;
+mod paste;
 mod properties;
 mod render;
 mod resources;

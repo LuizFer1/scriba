@@ -81,6 +81,7 @@ pub fn rebind(cx: &mut App) {
 fn context(command: &str) -> &'static str {
     match command {
         "editor.find" | "editor.replace" => NOTE_CONTEXT,
+        "editor.paste_plain" => TEXT_CONTEXT,
         _ if command.starts_with("format.") => TEXT_CONTEXT,
         _ => KEY_CONTEXT,
     }

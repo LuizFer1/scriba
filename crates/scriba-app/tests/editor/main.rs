@@ -135,6 +135,7 @@ mod lists;
 mod media;
 mod mouse;
 mod pairs;
+mod paste;
 mod properties;
 mod source;
 mod typing;

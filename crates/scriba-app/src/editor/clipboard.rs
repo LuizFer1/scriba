@@ -1,4 +1,4 @@
-//! Área de transferência: copiar, recortar e colar.
+//! Área de transferência: copiar e recortar.
 
 use super::*;
 
@@ -20,11 +20,5 @@ impl MarkdownEditor {
         self.copy(&Copy, window, cx);
         let _ = action;
         self.edit(cx, |buffer| buffer.replace(range, "", EditKind::Other));
-    }
-
-    pub(super) fn paste_clipboard(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.edit(cx, |buffer| buffer.paste(&text));
-        }
     }
 }

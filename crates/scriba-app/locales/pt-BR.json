@@ -305,6 +305,7 @@
   "cmd.properties_add": "Adicionar propriedade",
   "cmd.fold_toggle": "Alternar dobra no cursor",
   "cmd.find": "Localizar na nota",
+  "cmd.paste_plain": "Colar como texto puro",
   "cmd.replace": "Substituir na nota",
   "cmd.format_heading4": "Título 4",
   "cmd.format_heading5": "Título 5",
