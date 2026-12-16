@@ -141,7 +141,11 @@ enum Show {
 
 impl Show {
     fn from_revealed(revealed: bool) -> Self {
-        if revealed { Self::Revealed } else { Self::Hidden }
+        if revealed {
+            Self::Revealed
+        } else {
+            Self::Hidden
+        }
     }
 }
 

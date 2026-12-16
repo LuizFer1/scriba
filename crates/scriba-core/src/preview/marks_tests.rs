@@ -93,10 +93,12 @@ fn comments_cover_code_images_and_edges() {
     let image = reading("a %%![[x.png]]%% b");
     assert!(!image.text.contains(OBJECT));
     assert_eq!(image.text, "a  b");
-    let flags = |source: &str| -> Vec<bool> {
-        units(source).iter().map(|unit| unit.in_comment).collect()
-    };
-    assert_eq!(flags("um\n\n%%\n\naberto\n"), [false, false, true, true, true, false]);
+    let flags =
+        |source: &str| -> Vec<bool> { units(source).iter().map(|unit| unit.in_comment).collect() };
+    assert_eq!(
+        flags("um\n\n%%\n\naberto\n"),
+        [false, false, true, true, true, false]
+    );
     assert!(flags("dois\n%% depois").iter().all(|hidden| !hidden));
     assert!(flags("- %%x\ny%%\n").iter().all(|hidden| !hidden));
 }
