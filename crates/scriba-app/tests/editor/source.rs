@@ -1,7 +1,9 @@
 use super::*;
 
 fn numbers(editor: &Editor, cx: &mut VisualTestContext) -> Vec<usize> {
-    editor.read_with(cx, |editor, _| editor.line_numbers())
+    editor.read_with(cx, |editor, _| {
+        editor.line_numbers().into_iter().map(|(n, _)| n).collect()
+    })
 }
 
 fn set_numbers(editor: &Editor, cx: &mut VisualTestContext, on: bool) {
@@ -36,8 +38,26 @@ fn números_de_linha_na_fonte_com_linha_quebrada_contam_uma_vez(cx: &mut TestApp
         last.y - first.y > px(40.),
         "a linha longa quebra em 3 linhas visuais"
     );
-    assert_eq!(numbers(&editor, cx), vec![1, 2]);
+    assert_eq!(numbers(&editor, cx), vec![1, 2, 3]);
+    let first_y = editor.read_with(cx, |editor, _| editor.line_numbers()[0].1);
+    assert!(
+        (first_y - (first.y - px(8.))).abs() < px(20.),
+        "número na primeira linha visual"
+    );
+    let indent_on = position(&editor, cx, 0).x;
 
     set_numbers(&editor, cx, false);
     assert!(numbers(&editor, cx).is_empty());
+    assert!(
+        position(&editor, cx, 0).x < indent_on,
+        "desligar remove o recuo"
+    );
+}
+
+#[gpui_kit::test]
+fn números_de_linha_documento_vazio_tem_a_linha_1(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "");
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Source, cx));
+    set_numbers(&editor, cx, true);
+    assert_eq!(numbers(&editor, cx), vec![1]);
 }

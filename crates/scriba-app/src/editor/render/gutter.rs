@@ -23,61 +23,86 @@ impl MarkdownEditor {
         if !self.shows_line_numbers() || self.frame.revision != self.revision {
             return Vec::new();
         }
-        let mut marks = Vec::new();
-        for (key, leaf) in &self.frame.texts {
-            let Some(geometry) = self.frame.geometry.get(key) else {
-                continue;
-            };
-            if key & EMBED_LEAF != 0 {
-                continue;
-            }
+        let mut leaves: Vec<_> = self
+            .frame
+            .texts
+            .iter()
+            .filter(|(key, _)| **key & EMBED_LEAF == 0)
+            .filter_map(|(key, leaf)| Some((leaf, self.frame.geometry.get(key)?)))
+            .collect();
+        leaves.sort_by_key(|(leaf, _)| leaf.display.source_range().start);
+        let mut marks: Vec<(usize, Point<Pixels>, Pixels)> = Vec::new();
+        // Newlines before `scanned`, counted incrementally between leaves.
+        let (mut scanned, mut newlines) = (0, 0);
+        for (leaf, geometry) in leaves {
             let range = leaf.display.source_range();
+            if range.start > scanned {
+                let Some(gap) = self.source.get(scanned..range.start) else {
+                    continue;
+                };
+                newlines += gap.matches('\n').count();
+                scanned = range.start;
+            }
+            let mut number = newlines + 1;
             let mut start = range.start;
-            let mut number = self.source[..start].matches('\n').count() + 1;
-            while start < range.end {
+            loop {
                 let position = geometry.position_for_index(leaf.display.to_display(start));
-                marks.push((number, position, geometry.line_height()));
+                if marks.last().is_none_or(|(last, ..)| *last < number) {
+                    marks.push((number, position, geometry.line_height()));
+                }
                 number += 1;
-                match self.source[start..range.end].find('\n') {
-                    Some(end) => start += end + 1,
-                    None => break,
+                let Some(rest) = self.source.get(start..range.end) else {
+                    break;
+                };
+                match rest.find('\n') {
+                    Some(end) if start + end + 1 < range.end => start += end + 1,
+                    _ => break,
                 }
             }
         }
-        marks.sort_by_key(|(number, ..)| *number);
         marks
     }
 
-    /// Os números pintados no último quadro, em ordem.
-    pub fn line_numbers(&self) -> Vec<usize> {
-        self.line_marks().into_iter().map(|(n, ..)| n).collect()
+    /// Os números pintados no último quadro, com o topo de cada um, em ordem.
+    pub fn line_numbers(&self) -> Vec<(usize, Pixels)> {
+        self.line_marks()
+            .into_iter()
+            .map(|(n, p, _)| (n, p.y))
+            .collect()
     }
 
-    pub(in crate::editor) fn paint_line_numbers(&self, window: &mut Window, cx: &mut App) {
+    pub(in crate::editor) fn paint_line_numbers(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let size = self.appearance.font_size * 0.85;
         let color = cx.theme().muted_foreground;
         let font = font(self.mono_family(cx));
-        for (number, position, line_height) in self.line_marks() {
-            let text = number.to_string();
-            let run = TextRun {
-                len: text.len(),
-                font: font.clone(),
-                color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let shaped = window
-                .text_system()
-                .shape_line(text.into(), size, &[run], None);
-            let origin = point(
-                position.x - self.appearance.font_size * GAP - shaped.width,
-                position.y,
-            );
-            // Falha de pintura de um número não deve derrubar o quadro.
-            shaped
-                .paint(origin, line_height, TextAlign::Left, None, window, cx)
-                .ok();
-        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            for (number, position, line_height) in self.line_marks() {
+                let text = number.to_string();
+                let run = TextRun {
+                    len: text.len(),
+                    font: font.clone(),
+                    color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window
+                    .text_system()
+                    .shape_line(text.into(), size, &[run], None);
+                let origin = point(
+                    position.x - self.appearance.font_size * GAP - shaped.width,
+                    position.y,
+                );
+                // Falha de pintura de um número não deve derrubar o quadro.
+                shaped
+                    .paint(origin, line_height, TextAlign::Left, None, window, cx)
+                    .ok();
+            }
+        });
     }
 }
