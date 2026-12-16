@@ -31,6 +31,7 @@ use jiff::tz::TimeZone;
 use jiff::{Span, ToSpan, Zoned};
 
 use super::TimeError;
+use crate::frontmatter::parse_bool;
 use crate::frontmatter::{self, Value};
 
 const MAX_INTERVAL: u32 = 10_000;
@@ -313,11 +314,9 @@ impl Event {
         let start = scalar_key(text, "start")?.ok_or(TimeError::MissingKey("start"))?;
         let mut event = Self::new(When::parse(&start).ok_or(TimeError::InvalidValue("start"))?);
         event.kind = kind;
-        event.all_day = match scalar_key(text, "allDay")?.as_deref() {
+        event.all_day = match scalar_key(text, "allDay")? {
             None => false,
-            Some("true" | "True" | "TRUE") => true,
-            Some("false" | "False" | "FALSE") => false,
-            Some(_) => return Err(TimeError::InvalidValue("allDay")),
+            Some(flag) => parse_bool(&flag).ok_or(TimeError::InvalidValue("allDay"))?,
         };
         if kind == EventKind::Event
             && let Some(end) = scalar_key(text, "end")?

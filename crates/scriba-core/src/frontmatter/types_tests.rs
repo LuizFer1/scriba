@@ -43,6 +43,7 @@ fn check_refuses_values_of_another_type() {
     assert!(!check(PropertyType::Number, &scalar("doze")));
     assert!(!check(PropertyType::Number, &scalar("inf")));
     assert!(check(PropertyType::Checkbox, &scalar("True")));
+    assert!(!check(PropertyType::Checkbox, &scalar("tRuE")));
     assert!(!check(PropertyType::Checkbox, &scalar("sim")));
     assert!(check(PropertyType::Date, &scalar("2026-12-15")));
     assert!(!check(PropertyType::Date, &scalar("2026-12-15T10:00")));
@@ -51,7 +52,7 @@ fn check_refuses_values_of_another_type() {
     assert!(check(PropertyType::Text, &scalar("12")));
     assert!(!check(PropertyType::Text, &list(&["a"])));
     assert!(check(PropertyType::List, &list(&["a"])));
-    assert!(!check(PropertyType::List, &scalar("a")));
+    assert!(check(PropertyType::List, &scalar("a")));
     assert!(!check(PropertyType::Number, &list(&["1"])));
 }
 
@@ -98,4 +99,28 @@ fn serializes_snake_case() {
     );
     let ty: PropertyType = serde_json::from_str("\"checkbox\"").unwrap();
     assert_eq!(ty, PropertyType::Checkbox);
+}
+
+#[test]
+fn infer_then_check_holds() {
+    for (k, v) in [
+        ("tags", scalar("a")),
+        ("aliases", scalar("Foo")),
+        ("x", list(&["a"])),
+    ] {
+        assert!(check(infer(k, &v), &v));
+    }
+    let note = "---\nstatus: a\ntags: b\nprazo: 2026-12-15\npublicado: false\nhoras: 12\n---\n";
+    for p in properties(note).unwrap() {
+        let v = p.value.unwrap();
+        assert!(check(infer(&p.key, &v), &v));
+    }
+}
+
+#[test]
+fn event_keys_only_get_readable_types() {
+    assert_eq!(infer("start", &scalar("12")), PropertyType::Text);
+    assert_eq!(infer("end", &scalar("true")), PropertyType::Text);
+    assert_eq!(infer("reminder", &scalar("1.5")), PropertyType::Text);
+    assert_eq!(infer("reminder", &scalar("-1")), PropertyType::Text);
 }

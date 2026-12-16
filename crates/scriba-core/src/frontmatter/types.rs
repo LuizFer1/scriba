@@ -17,13 +17,31 @@ pub enum PropertyType {
     Datetime,
 }
 
-/// O tipo de uma chave pelo valor. `tags` e `aliases` são sempre lista;
-/// `start`, `end`, `repeat` e `reminder` seguem o que `time::events` lê.
+/// O tipo de uma chave pelo valor (aspas não contam: `"12"` é número).
+/// `tags` e `aliases` são sempre lista; `start`, `end`, `repeat` e `reminder`
+/// só recebem tipos que `time::events` consegue ler.
 pub fn infer(key: &str, value: &Value) -> PropertyType {
     match (key, value) {
         ("tags" | "aliases", _) | (_, Value::List(_)) => PropertyType::List,
         ("repeat", _) | (_, Value::Unsupported) => PropertyType::Text,
+        ("start" | "end", Value::Scalar(text)) => match When::parse(text) {
+            Some(When::Date(_)) => PropertyType::Date,
+            Some(When::DateTime(_)) => PropertyType::Datetime,
+            None => PropertyType::Text,
+        },
+        ("reminder", Value::Scalar(text)) if text.trim().parse::<u32>().is_err() => {
+            PropertyType::Text
+        }
         (_, Value::Scalar(text)) => scalar_type(text),
+    }
+}
+
+/// `true`/`false` na grafia que o YAML 1.2 e `time::events` aceitam.
+pub(crate) fn parse_bool(text: &str) -> Option<bool> {
+    match text {
+        "true" | "True" | "TRUE" => Some(true),
+        "false" | "False" | "FALSE" => Some(false),
+        _ => None,
     }
 }
 
@@ -39,10 +57,10 @@ fn scalar_type(text: &str) -> PropertyType {
     .unwrap_or(PropertyType::Text)
 }
 
-/// Se o valor serve ao tipo.
+/// Se o valor serve ao tipo. Um escalar serve à lista (lista de um item).
 pub fn check(ty: PropertyType, value: &Value) -> bool {
     match (ty, value) {
-        (PropertyType::List, Value::List(_)) => true,
+        (PropertyType::List, Value::List(_) | Value::Scalar(_)) => true,
         (PropertyType::Text, Value::Scalar(_)) => true,
         (PropertyType::List | PropertyType::Text, _) | (_, Value::List(_) | Value::Unsupported) => {
             false
@@ -53,16 +71,14 @@ pub fn check(ty: PropertyType, value: &Value) -> bool {
 
 /// A forma canônica do texto no tipo escalar; `None` se não serve a ele.
 /// Checkbox é `true`/`false`, número fica como escrito, data é `AAAA-MM-DD`
-/// e data-hora é `AAAA-MM-DDTHH:mm`.
+/// e data-hora é `AAAA-MM-DDTHH:mm` (segundos são descartados: não use para
+/// regravar um valor que ninguém editou).
 pub fn format(ty: PropertyType, text: &str) -> Option<String> {
     let text = text.trim();
     match ty {
         PropertyType::Text => Some(text.to_owned()),
         PropertyType::List => None,
-        PropertyType::Checkbox => match text.to_ascii_lowercase().as_str() {
-            word @ ("true" | "false") => Some(word.to_owned()),
-            _ => None,
-        },
+        PropertyType::Checkbox => parse_bool(text).map(|b| b.to_string()),
         PropertyType::Number => text
             .parse::<f64>()
             .is_ok_and(f64::is_finite)
