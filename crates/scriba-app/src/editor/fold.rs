@@ -260,7 +260,12 @@ impl MarkdownEditor {
         starts
             .into_iter()
             .map(|start| {
-                line += self.source.get(at..start).unwrap_or("").matches('\n').count();
+                line += self
+                    .source
+                    .get(at..start)
+                    .unwrap_or("")
+                    .matches('\n')
+                    .count();
                 at = start;
                 line
             })

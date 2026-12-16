@@ -6,7 +6,7 @@ use std::ops::Range;
 /// As unidades que a dobra da unidade `ix` esconde, sem a própria `ix`.
 ///
 /// Um título esconde até o próximo título de nível igual ou menor, ou até o
-/// fim; o título de um callout esconde o corpo dele. `None` quando a unidade
+/// fim; o título de um callout esconde o corpo dele; um item de lista esconde os filhos. `None` quando a unidade
 /// não abre dobra ou só há linhas em branco a esconder.
 pub fn fold_range(_source: &str, units: &[Unit], ix: usize) -> Option<Range<usize>> {
     let unit = units.get(ix)?;
@@ -20,11 +20,28 @@ pub fn fold_range(_source: &str, units: &[Unit], ix: usize) -> Option<Range<usiz
             .iter()
             .take_while(|next| in_body(next, unit.quote_depth))
             .count(),
+        _ if unit.marker.is_some() && unit.list_depth > 0 => item_children(unit, rest),
         _ => 0,
     };
     let hidden = &rest[..len];
     let has_content = hidden.iter().any(|u| u.kind != UnitKind::Blank);
     has_content.then(|| ix + 1..ix + 1 + len)
+}
+
+/// Quantas unidades seguintes são filhas do item `unit`: itens mais fundos,
+/// linhas de continuação e as linhas em branco entre eles, sem as do fim.
+fn item_children(unit: &Unit, rest: &[Unit]) -> usize {
+    let inside = |next: &Unit| {
+        next.kind == UnitKind::Blank
+            || next.quote_depth == unit.quote_depth
+                && (next.list_depth > unit.list_depth
+                    || next.marker.is_none() && next.list_depth == unit.list_depth)
+    };
+    let run = rest.iter().take_while(|next| inside(next)).count();
+    rest[..run]
+        .iter()
+        .rposition(|next| next.kind != UnitKind::Blank)
+        .map_or(0, |last| last + 1)
 }
 
 /// Se a unidade `ix` pode ser dobrada.

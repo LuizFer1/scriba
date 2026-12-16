@@ -53,3 +53,36 @@ fn nested_callout_folds_inside_the_outer_one() {
     assert_eq!(fold(source, 0), Some(1..4));
     assert_eq!(fold(source, 2), Some(3..4));
 }
+
+#[test]
+fn list_item_hides_children_but_not_its_sibling() {
+    let source = "- um\n  - filha\n    - neta\n- irma\n";
+    assert_eq!(fold(source, 0), Some(1..3));
+    assert_eq!(fold(source, 1), Some(2..3));
+}
+
+#[test]
+fn list_item_without_children_is_not_foldable() {
+    assert_eq!(fold("- um\n- dois\n", 0), None);
+    assert_eq!(fold("- um\n\nfora\n", 0), None);
+}
+
+#[test]
+fn task_with_subtasks_folds() {
+    assert_eq!(
+        fold("- [ ] a\n  - [x] b\n  - [ ] c\n- [ ] d\n", 0),
+        Some(1..3)
+    );
+}
+
+#[test]
+fn list_inside_a_quote_folds() {
+    let source = "> - um\n>   - filha\n> - dois\n";
+    assert_eq!(fold(source, 0), Some(1..2));
+}
+
+#[test]
+fn blank_line_between_children_is_hidden_but_trailing_one_is_not() {
+    let source = "- um\n  - a\n\n  - b\n\nfora\n";
+    assert_eq!(fold(source, 0), Some(1..4));
+}

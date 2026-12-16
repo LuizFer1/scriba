@@ -176,3 +176,21 @@ fn a_closed_callout_opens_when_find_hits_it(cx: &mut TestAppContext) {
     type_text(cx, "secreto");
     assert!(shown(&editor, cx).iter().any(|t| t.contains("secreto")));
 }
+
+const LIST: &str = "- um\n  - filha\n- irma\n";
+
+#[gpui_kit::test]
+fn folding_a_list_item_hides_its_child_and_keeps_the_file(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, LIST);
+    fold(cx, 0);
+    let shown_now = shown(&editor, cx);
+    assert!(!shown_now.iter().any(|t| t == "filha"), "{shown_now:?}");
+    assert!(shown_now.iter().any(|t| t == "irma"), "{shown_now:?}");
+    set_cursor(&editor, cx, 3);
+    keys(cx, "down");
+    assert_eq!(cursor(&editor, cx), LIST.find("- irma").unwrap_or(0) + 3);
+    assert!(!hidden_cursor(&editor, cx));
+    assert_eq!(text(&editor, cx), LIST);
+    fold(cx, 0);
+    assert!(shown(&editor, cx).iter().any(|t| t == "filha"));
+}

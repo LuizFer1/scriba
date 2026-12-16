@@ -38,7 +38,8 @@ impl FoldedNotes {
         let inside = format!("{old}/");
         if let Some(new) = new {
             let under = format!("{new}/");
-            self.0.retain(|(note, _)| note != new && !note.starts_with(&under));
+            self.0
+                .retain(|(note, _)| note != new && !note.starts_with(&under));
         }
         self.0.retain_mut(|(note, _)| {
             if note != old && !note.starts_with(&inside) {
