@@ -14,9 +14,11 @@ pub enum Value {
     Unsupported,
 }
 
+mod index;
 mod read;
 mod write;
 
+pub(crate) use index::IndexedProperties;
 use read::{Document, is_comment_or_blank, unquote};
 pub use write::set;
 

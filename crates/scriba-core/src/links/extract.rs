@@ -4,7 +4,8 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
 
-use super::{Link, LinkKind, NoteData, TagUse, frontmatter, percent_decode};
+use super::{Link, LinkKind, NoteData, TagUse, percent_decode};
+use crate::frontmatter::{self, IndexedProperties};
 
 /// Extensões que tornam o destino de um link Markdown um arquivo do vault.
 const LOCAL_EXTENSIONS: [&str; 15] = [
@@ -33,24 +34,6 @@ impl<'a> Lines<'a> {
         let text = self.content[start..].split('\n').next().unwrap_or("");
         (line, text.trim_end_matches('\r').to_owned())
     }
-}
-
-/// Intervalo do conteúdo entre as linhas `---` e o fim da linha que fecha.
-fn find_frontmatter(content: &str, start: usize) -> Option<(Range<usize>, usize)> {
-    let mut lines = content[start..].split_inclusive('\n');
-    let first = lines.next()?;
-    if first.trim_end() != "---" {
-        return None;
-    }
-    let body = start + first.len();
-    let mut offset = body;
-    for line in lines {
-        if matches!(line.trim_end(), "---" | "...") {
-            return Some((body..offset, offset + line.len()));
-        }
-        offset += line.len();
-    }
-    None
 }
 
 /// Link Markdown como o parser o viu, antes de olhar o destino.
@@ -319,11 +302,8 @@ pub fn extract(content: &str) -> NoteData {
     } else {
         0
     };
-    let frontmatter = find_frontmatter(content, start);
-    let body = frontmatter.as_ref().map_or(start, |(_, end)| *end);
-    let properties = frontmatter
-        .map(|(inner, _)| frontmatter::parse(&content[inner]))
-        .unwrap_or_default();
+    let body = (content.len() - frontmatter::body(content).len()).max(start);
+    let properties = IndexedProperties::read(content).unwrap_or_default();
 
     let lines = Lines::new(content);
     let structure = structure(content, body);

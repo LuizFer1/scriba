@@ -8,7 +8,6 @@
 mod blocks;
 mod complete;
 mod extract;
-mod frontmatter;
 mod rename;
 mod resolve;
 mod reverse;

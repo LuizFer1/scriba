@@ -159,7 +159,7 @@ fn outside_quotes(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
 }
 
 /// Separa o valor do comentário (`#` no começo ou depois de espaço).
-fn split_comment(rest: &str) -> (&str, &str) {
+pub(super) fn split_comment(rest: &str) -> (&str, &str) {
     let value = rest.trim_start();
     let offset = rest.len() - value.len();
     let hash = outside_quotes(value)
@@ -180,7 +180,7 @@ fn split_comment(rest: &str) -> (&str, &str) {
     }
 }
 
-fn split_list(inner: &str) -> Vec<String> {
+pub(super) fn split_list(inner: &str) -> Vec<String> {
     if inner.trim().is_empty() {
         return Vec::new();
     }
@@ -209,7 +209,7 @@ pub(super) fn unquote(token: &str) -> String {
 }
 
 /// `None` para os nulos do YAML.
-fn scalar(text: &str) -> Option<String> {
+pub(super) fn scalar(text: &str) -> Option<String> {
     if text.len() >= 2 && text.starts_with('\'') && text.ends_with('\'') {
         return Some(text[1..text.len() - 1].replace("''", "'"));
     }
