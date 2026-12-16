@@ -324,7 +324,7 @@ fn hovering_a_missing_link_shows_the_hint(cx: &mut TestAppContext) {
 
     cx.simulate_mouse_move(on_link, None, Modifiers::default());
     settle(cx);
-    cx.simulate_event(gpui_kit::ScrollWheelEvent {
+    cx.simulate_event(gpui_kit::ScrollEvent {
         position: on_link,
         delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-5.))),
         ..Default::default()

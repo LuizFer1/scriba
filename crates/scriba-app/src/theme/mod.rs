@@ -229,7 +229,7 @@ pub fn swatch(hex: &str) -> Hsla {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::component::{ActiveTheme as _, Colorize as _};
+    use gpui_kit::component::Colorize as _;
     use gpui_kit::{TestAppContext, rgb, rgba};
 
     use super::*;

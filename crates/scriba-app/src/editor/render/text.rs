@@ -18,6 +18,9 @@ use super::Row;
 use super::media::is_image_path;
 use crate::editor::{EditorMode, LeafText, MarkdownEditor};
 
+/// Cores por trecho do texto exibido.
+type Colored = Vec<(Range<usize>, Hsla)>;
+
 /// A parte de `whole` dentro de um pedaço que começa em `start` com `len`
 /// bytes, contada a partir do pedaço.
 fn local_range(whole: &Range<usize>, start: usize, len: usize) -> Option<Range<usize>> {
@@ -58,6 +61,7 @@ impl MarkdownEditor {
     }
 
     /// Monta o parágrafo de uma folha e registra o texto para o hit-test.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn paragraph(
         &mut self,
         row: &Row,
@@ -67,11 +71,7 @@ impl MarkdownEditor {
         missing: &[Range<usize>],
         struck: bool,
         cx: &App,
-    ) -> (
-        Paragraph,
-        Vec<(Range<usize>, Hsla)>,
-        Vec<(Range<usize>, Hsla)>,
-    ) {
+    ) -> (Paragraph, Colored, Colored) {
         let theme = cx.theme();
         let code_unit = matches!(row.unit.kind, UnitKind::Code { .. });
         let source_mode = self.mode == EditorMode::Source;
@@ -149,9 +149,10 @@ impl MarkdownEditor {
                     theme.muted_foreground
                 };
                 colors.push((run.range.clone(), color));
-            } else if run.role == Role::Marker || style.comment {
-                colors.push((run.range.clone(), theme.muted_foreground));
-            } else if style.link && missing.iter().any(|link| link.contains(&run.range.start)) {
+            } else if run.role == Role::Marker
+                || style.comment
+                || (style.link && missing.iter().any(|link| link.contains(&run.range.start)))
+            {
                 colors.push((run.range.clone(), theme.muted_foreground));
             } else if style.link {
                 colors.push((run.range.clone(), theme.link));

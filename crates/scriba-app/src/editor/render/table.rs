@@ -3,7 +3,7 @@
 use gpui_kit::base::text::editor_host::{BlockNode, ColumnAlign, FlowPosition, Table};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
-use scriba_core::preview::{self, ColumnAlign as ModelAlign, DisplayText};
+use scriba_core::preview::{self, ColumnAlign as ModelAlign};
 
 use super::Row;
 use crate::editor::{LeafText, MarkdownEditor, leaf_key};
