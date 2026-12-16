@@ -548,7 +548,7 @@
   "settings.attachment_folder": "Attachment folder",
   "settings.attachment_folder.help": "Used by fixed folder and note subfolder.",
   "settings.excluded_folders": "Excluded folders",
-  "settings.excluded_folders.help": "Hidden from the tree, search and links. Separate with commas.",
+  "settings.excluded_folders.help": "Hidden from search, the quick switcher, the graph and tasks; they stay in the tree and links to them still work. Separate with commas.",
   "settings.tree_sort": "Tree order",
   "settings.tree_sort.help": "Folders always come first.",
   "settings.tree_sort.name": "Name",

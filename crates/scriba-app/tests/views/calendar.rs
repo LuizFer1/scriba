@@ -246,3 +246,21 @@ fn week_start_comes_from_the_settings(cx: &mut TestAppContext) {
         (date(2026, 3, 8), date(2026, 3, 14))
     );
 }
+
+#[gpui_kit::test]
+fn tasks_in_an_excluded_folder_leave_the_calendar_but_events_stay(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[
+            ("a.md", "- [ ] Fica [due:: 2026-03-12]\n"),
+            ("privado/b.md", "- [ ] Some [due:: 2026-03-12]\n"),
+            (
+                "privado/Reunião.md",
+                "---\ntype: event\nstart: 2026-03-12T09:00\n---\n",
+            ),
+        ],
+    );
+    assert_eq!(h.titles(12), ["Fica", "Some", "Reunião"]);
+    super::tasks::exclude_folder(&mut h, "privado");
+    assert_eq!(h.titles(12), ["Fica", "Reunião"]);
+}

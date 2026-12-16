@@ -345,7 +345,7 @@ impl CalendarView {
         }
         let mut tasks = Vec::new();
         let mut known = Vec::new();
-        for task in scan.tasks() {
+        for task in scan.shown_tasks() {
             if task.status == Status::Cancelled {
                 continue;
             }

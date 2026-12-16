@@ -548,7 +548,7 @@
   "settings.attachment_folder": "Pasta dos anexos",
   "settings.attachment_folder.help": "Vale em pasta fixa e subpasta da nota.",
   "settings.excluded_folders": "Pastas excluídas",
-  "settings.excluded_folders.help": "Fora da árvore, da busca e dos links. Separe por vírgula.",
+  "settings.excluded_folders.help": "Fora da busca, do quick switcher, do grafo e das tarefas; continuam na árvore e os links para elas funcionam. Separe por vírgula.",
   "settings.tree_sort": "Ordem da árvore",
   "settings.tree_sort.help": "Pastas vêm sempre primeiro.",
   "settings.tree_sort.name": "Nome",

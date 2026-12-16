@@ -1,4 +1,4 @@
-//! Pastas que a busca e o quick switcher não mostram (D40).
+//! Pastas que a busca e o quick switcher não mostram (D38).
 
 use super::VaultPath;
 

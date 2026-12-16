@@ -60,7 +60,8 @@ pub struct VaultConfig {
     /// Pasta dos anexos; só vale em `folder` e `note_subfolder`.
     #[serde(deserialize_with = "lenient")]
     pub attachment_folder: String,
-    /// Pastas fora da árvore, da busca e dos links.
+    /// Pastas fora da busca, do quick switcher, do grafo e das tarefas; seguem na
+    /// árvore e os links para elas funcionam (D3).
     #[serde(deserialize_with = "lenient")]
     pub excluded_folders: Vec<String>,
     #[serde(deserialize_with = "lenient")]

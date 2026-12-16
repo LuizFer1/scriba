@@ -320,7 +320,7 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
     assert!(load_running(h.vault.path()).unwrap().is_none());
 }
 
-fn exclude_folder(h: &mut Harness<'_>, folder: &str) {
+pub(crate) fn exclude_folder(h: &mut Harness<'_>, folder: &str) {
     let store = h.cx.read(|cx| h.shell.read(cx).store().clone());
     let folder = folder.to_owned();
     h.cx.update(|_, cx| {
