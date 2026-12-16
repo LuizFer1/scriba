@@ -1,4 +1,5 @@
 use super::callouts::{CalloutFold, CalloutKind, parse_header};
+use super::{DisplayText, Unit, UnitKind, units};
 
 fn kind(line: &str) -> Option<CalloutKind> {
     parse_header(line).map(|header| header.kind)
@@ -71,4 +72,59 @@ fn non_callouts_are_rejected() {
     assert_eq!(kind("> [ !note]"), None);
     assert_eq!(kind("> [!]"), None);
     assert_eq!(kind("> [!a b]"), None);
+}
+
+fn parts(source: &str) -> Vec<Unit> {
+    let units = units(source);
+    let mut end = 0;
+    for unit in &units {
+        assert_eq!(unit.range.start, end, "{source:?}");
+        end = unit.range.end;
+    }
+    assert_eq!(end, source.len(), "{source:?}");
+    units
+}
+
+fn shown(source: &str, unit: &Unit) -> String {
+    DisplayText::for_unit(source, unit, false).text
+}
+
+#[test]
+fn callout_line_is_its_own_unit() {
+    let source = "> [!warning]- Atenção\n> Renomear fora do app\n";
+    let units = parts(source);
+    assert_eq!(units.len(), 3);
+    assert!(matches!(units[0].kind, UnitKind::CalloutTitle(_)));
+    assert_eq!(units[0].callout, Some(CalloutKind::Warning));
+    assert_eq!(units[1].kind, UnitKind::Paragraph);
+    assert_eq!(units[1].callout, Some(CalloutKind::Warning));
+    assert_eq!(shown(source, &units[0]), "Atenção");
+    assert_eq!(units[2].callout, None);
+}
+
+#[test]
+fn nested_callout_marks_inner_units() {
+    let source = "> [!note]\n> a\n> > [!bug] b\n> > c\n>\n> d\n\nplain\n";
+    let units = parts(source);
+    let found: Vec<_> = units.iter().map(|unit| unit.callout).collect();
+    use CalloutKind::*;
+    assert_eq!(
+        &found[..6],
+        &[
+            Some(Note),
+            Some(Note),
+            Some(Bug),
+            Some(Bug),
+            Some(Note),
+            Some(Note)
+        ]
+    );
+    assert!(found[6..].iter().all(Option::is_none));
+}
+
+#[test]
+fn plain_quote_is_unchanged() {
+    let units = parts("> a\n> b\n");
+    assert_eq!(units[0].kind, UnitKind::Paragraph);
+    assert!(units.iter().all(|unit| unit.callout.is_none()));
 }

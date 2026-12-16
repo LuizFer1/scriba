@@ -104,6 +104,7 @@ pub struct Block {
 }
 
 mod blocks;
+mod callout_units;
 mod callouts;
 mod display;
 mod spans;

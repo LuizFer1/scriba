@@ -1,7 +1,10 @@
 use super::blocks::{analyze_marked, clip_segments, push_segment, trim_line_end};
+use super::callout_units::{mark_callouts, split_callout};
 use super::spans::{InlineSpan, SpanKind, mark_spans};
 use super::table::table_in;
-use super::{BlockKind, Container, Image, InlineStyle, Link, Role, Segment};
+use super::{
+    BlockKind, CalloutHeader, CalloutKind, Container, Image, InlineStyle, Link, Role, Segment,
+};
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub enum UnitKind {
     Rule,
     Table,
     Frontmatter,
+    /// Primeira linha de um callout (`> [!tipo]- Título`).
+    CalloutTitle(CalloutHeader),
     /// Texto mostrado como está (HTML, definição de link, nota de rodapé).
     Raw,
 }
@@ -50,6 +55,8 @@ pub struct Unit {
     /// A linha inteira está dentro de um comentário `%%`: a Leitura não a
     /// desenha.
     pub in_comment: bool,
+    /// O callout em que a unidade está, inclusive a linha do título.
+    pub callout: Option<CalloutKind>,
 }
 
 impl Unit {
@@ -64,6 +71,7 @@ impl Unit {
             links: Vec::new(),
             images: Vec::new(),
             in_comment: false,
+            callout: None,
         }
     }
 
@@ -302,7 +310,7 @@ pub fn units(source: &str) -> Vec<Unit> {
             BlockKind::Raw if start == 0 && source.starts_with("---") => UnitKind::Frontmatter,
             BlockKind::Raw => UnitKind::Raw,
         };
-        units.push(Unit {
+        let unit = Unit {
             range: start..end,
             kind,
             quote_depth: u8::try_from(quote_depth).unwrap_or(u8::MAX),
@@ -312,7 +320,9 @@ pub fn units(source: &str) -> Vec<Unit> {
             links: block.links,
             images: block.images,
             in_comment: false,
-        });
+            callout: None,
+        };
+        units.extend(split_callout(source, unit));
         cursor = end;
     }
     gap_units(source, cursor..source.len(), &mut units);
@@ -320,6 +330,7 @@ pub fn units(source: &str) -> Vec<Unit> {
         units.push(Unit::empty(source.len()..source.len()));
     }
     mark_commented(source, &marks, &mut units);
+    mark_callouts(&mut units);
     units
 }
 
