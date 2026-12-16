@@ -41,6 +41,7 @@
   "error.vault": "Could not open the folder {path}.",
   "error.path": "Could not open {path}.",
   "link.unsupported": "This kind of address is not opened: {url}",
+  "preview.block_missing": "Block ^{id} not found in {note}",
   "link.indexing": "Still reading the vault. Try again in a moment.",
   "complete.block_id_added": "^{id} added to {note}",
   "complete.block_changed": "The note changed; the link was inserted but the block id was not added",

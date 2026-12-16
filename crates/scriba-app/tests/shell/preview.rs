@@ -71,6 +71,7 @@ fn leaving_the_link_closes_the_preview(cx: &mut TestAppContext) {
     elapse(cx, 500);
     assert!(visible(&shell, cx));
     hover(&shell, cx, "veja", Modifiers::default());
+    elapse(cx, 400);
     assert!(!visible(&shell, cx));
 }
 
@@ -201,4 +202,69 @@ fn the_card_flips_above_a_link_near_the_bottom(cx: &mut TestAppContext) {
     elapse(cx, 500);
     let card = cx.debug_bounds("hover-preview").expect("hover-preview");
     assert!(!card.intersects(&link), "{card:?} cobre {link:?}");
+}
+
+fn card_center(cx: &mut VisualTestContext) -> gpui_kit::Point<gpui_kit::Pixels> {
+    cx.debug_bounds("hover-preview")
+        .expect("hover-preview")
+        .center()
+}
+
+#[gpui_kit::test]
+fn clicking_the_preview_opens_the_section_and_closes_it(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    let at = card_center(cx);
+    cx.simulate_click(at, Modifiers::default());
+    settle(cx);
+    assert_eq!(active_note(&shell, cx).as_deref(), Some("B.md"));
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn reaching_the_preview_in_time_keeps_it_open(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    hover(&shell, cx, "veja", Modifiers::default());
+    elapse(cx, 200);
+    let at = card_center(cx);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    elapse(cx, 600);
+    assert!(visible(&shell, cx));
+    cx.simulate_mouse_move(
+        gpui_kit::point(gpui_kit::px(1.), gpui_kit::px(1.)),
+        None,
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn escape_closes_only_the_preview(cx: &mut TestAppContext) {
+    let dir = notes();
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!visible(&shell, cx));
+    assert_eq!(active_note(&shell, cx).as_deref(), Some("A.md"));
+    elapse(cx, 600);
+    assert!(!visible(&shell, cx));
+}
+
+#[gpui_kit::test]
+fn a_missing_block_says_so_with_the_note_name(cx: &mut TestAppContext) {
+    let dir = vault(&[("A.md", "veja [[B#^nao]]\n"), ("B.md", B)]);
+    let (shell, cx) = open_a(Settings::default(), &dir, cx);
+    hover(&shell, cx, "B#", Modifiers::default());
+    elapse(cx, 500);
+    let text = shell.read_with(cx, |shell, cx| shell.preview_text(cx));
+    assert_eq!(text.as_deref(), Some("Bloco ^nao não encontrado em B"));
 }

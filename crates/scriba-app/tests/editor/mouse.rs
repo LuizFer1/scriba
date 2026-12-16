@@ -407,7 +407,7 @@ fn hovering_a_link_in_live_needs_ctrl(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn missing_links_do_not_emit_hover_and_keep_the_hint(cx: &mut TestAppContext) {
+fn missing_links_emit_hover_and_keep_the_hint(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, "[[Fantasma]] e texto");
     editor.update(cx, |editor, cx| {
         editor.set_link_resolver(|_, _, _| false);
@@ -419,7 +419,8 @@ fn missing_links_do_not_emit_hover_and_keep_the_hint(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(missing, None, Modifiers::default());
     settle(cx);
     assert!(editor.read_with(cx, |editor, _| editor.link_hint_visible()));
-    assert!(hovered(&events).is_empty());
+    // O workspace decide: arquivo ausente não abre prévia; bloco ausente, sim.
+    assert_eq!(hovered(&events), ["hover Fantasma"]);
 }
 
 #[gpui_kit::test]

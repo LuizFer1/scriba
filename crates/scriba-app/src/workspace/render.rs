@@ -479,6 +479,13 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .key_context(KEY_CONTEXT)
             .on_action(cx.listener(Self::run_command))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" && this.preview_visible() {
+                    this.end_preview(cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_scroll(cx.listener(|this, _, _, cx| this.end_preview(cx)))
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| this.nav_back(window, cx)),

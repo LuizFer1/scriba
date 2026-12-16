@@ -326,7 +326,7 @@ impl Workspace {
     }
 
     /// Abre a nota: na aba que já a mostra, numa nova ou no lugar da atual.
-    fn navigate(
+    pub(super) fn navigate(
         &mut self,
         path: VaultPath,
         fragment: Option<String>,

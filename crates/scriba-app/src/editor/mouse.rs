@@ -266,12 +266,12 @@ impl MarkdownEditor {
         self.hover_link(link, secondary, cx);
     }
 
-    /// Emite `LinkHovered` ao entrar num link interno com destino, uma vez por link.
+    /// Emite `LinkHovered` ao entrar num link interno, uma vez por link; um bloco
+    /// inexistente também, para a prévia dizê-lo.
     fn hover_link(&mut self, link: Option<LinkHit>, secondary: bool, cx: &mut Context<Self>) {
         let follows = self.mode == EditorMode::Reading || secondary;
-        let hovered = link.filter(|hit| {
-            follows && !hit.missing && (hit.link.wiki || !has_scheme(hit.link.target.trim()))
-        });
+        let hovered =
+            link.filter(|hit| follows && (hit.link.wiki || !has_scheme(hit.link.target.trim())));
         let key = hovered
             .as_ref()
             .map(|hit| (hit.link.range.clone(), hit.origin.clone()));

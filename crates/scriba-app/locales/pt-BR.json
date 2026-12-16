@@ -41,6 +41,7 @@
   "error.vault": "Não foi possível abrir a pasta {path}.",
   "error.path": "Não foi possível abrir {path}.",
   "link.unsupported": "Este tipo de endereço não é aberto: {url}",
+  "preview.block_missing": "Bloco ^{id} não encontrado em {note}",
   "link.indexing": "Ainda lendo o vault. Tente de novo em instantes.",
   "complete.block_id_added": "^{id} acrescentado em {note}",
   "complete.block_changed": "A nota mudou; o link foi inserido, mas o id do bloco não foi acrescentado",

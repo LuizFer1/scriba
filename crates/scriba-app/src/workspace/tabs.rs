@@ -466,7 +466,7 @@ impl Workspace {
                 origin,
                 anchor,
             } => self.hover_link_in(id, origin.as_ref(), target, *wiki, *anchor, window, cx),
-            NoteViewEvent::HoverEnded => self.end_preview(cx),
+            NoteViewEvent::HoverEnded => self.leave_link(cx),
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             _ => {}
         }

@@ -19,9 +19,13 @@ use super::linking::install_resolvers;
 use super::note_view::{NoteMode, configure_editor, new_editor};
 use crate::app;
 use crate::editor::MarkdownEditor;
+use crate::i18n::tf;
 
 /// Quanto o ponteiro espera no link antes da prévia aparecer.
 const DELAY: Duration = Duration::from_millis(400);
+/// Quanto a prévia espera depois do ponteiro sair do link, para dar tempo de
+/// chegar nela.
+const GRACE: Duration = Duration::from_millis(300);
 const WIDTH: f32 = 420.;
 const HEIGHT: f32 = 300.;
 
@@ -34,6 +38,10 @@ pub(super) struct HoverPreview {
     location: Option<Rc<RefCell<VaultPath>>>,
     /// A espera pelo atraso; soltá-la a cancela.
     pending: Option<Task<()>>,
+    /// A nota e o trecho mostrados, para o clique abri-los.
+    target: Option<(VaultPath, Option<String>)>,
+    /// A espera para fechar depois de sair do link; soltá-la a cancela.
+    closing: Option<Task<()>>,
 }
 
 impl Workspace {
@@ -82,6 +90,7 @@ impl Workspace {
             return;
         }
         let path = path.clone();
+        self.preview.closing = None;
         self.preview.pending = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DELAY).await;
             this.update(cx, |this, cx| {
@@ -91,11 +100,34 @@ impl Workspace {
         }));
     }
 
-    /// Cancela a espera e fecha a prévia.
+    /// Cancela as esperas e fecha a prévia.
     pub fn end_preview(&mut self, cx: &mut Context<Self>) {
         let preview = &mut self.preview;
-        if preview.pending.take().is_some() | preview.anchor.take().is_some() {
+        preview.target = None;
+        let waiting = preview.pending.take().is_some() | preview.closing.take().is_some();
+        if waiting | preview.anchor.take().is_some() {
             cx.notify();
+        }
+    }
+
+    /// O ponteiro saiu do link: a prévia aberta espera um instante, para dar
+    /// tempo de chegar nela.
+    pub fn leave_link(&mut self, cx: &mut Context<Self>) {
+        if self.preview.anchor.is_none() {
+            return self.end_preview(cx);
+        }
+        self.preview.closing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(GRACE).await;
+            this.update(cx, |this, cx| this.end_preview(cx)).ok();
+        }));
+    }
+
+    /// Abre a nota da prévia, no trecho, e a fecha.
+    fn open_previewed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.preview.target.clone();
+        self.end_preview(cx);
+        if let Some((path, fragment)) = target {
+            self.navigate(path, fragment, false, window, cx);
         }
     }
 
@@ -115,10 +147,22 @@ impl Workspace {
         let data = index.shared();
         let borrowed = data.borrow();
         let text = without_frontmatter(borrowed.search.content(path)?);
-        let start = fragment
-            .and_then(|fragment| section(text, fragment))
-            .map_or(0, |range| range.start);
-        Some((text.to_owned(), start))
+        let Some(fragment) = fragment else {
+            return Some((text.to_owned(), 0));
+        };
+        match section(text, fragment) {
+            Some(range) => Some((text.to_owned(), range.start)),
+            None => Some(
+                match fragment
+                    .rsplit('#')
+                    .next()
+                    .and_then(|f| f.strip_prefix('^'))
+                {
+                    Some(id) => (missing_block(path, id), 0),
+                    None => (text.to_owned(), 0),
+                },
+            ),
+        }
     }
 
     /// Põe o texto no editor reaproveitado, com as opções de agora.
@@ -163,11 +207,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.preview.pending = None;
+        let target = (path.clone(), fragment.map(str::to_owned));
         let Some(source) = self.preview_source(path, fragment, cx) else {
             return;
         };
         if self.load_preview_editor(path, source, cx).is_some() {
             self.preview.anchor = Some(anchor);
+            self.preview.target = Some(target);
             cx.notify();
         }
     }
@@ -195,12 +241,25 @@ impl Workspace {
     }
 
     /// A prévia aberta, se há uma.
-    pub(super) fn render_preview(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    pub(super) fn render_preview(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
         let (editor, anchor) = (self.preview.editor.clone()?, self.preview.anchor?);
         let zoom = app::settings(cx).appearance.zoom;
         let card = div()
             .id("hover-preview")
             .occlude()
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if *hovered {
+                    this.preview.closing = None;
+                } else {
+                    this.end_preview(cx);
+                }
+            }))
+            .on_click(cx.listener(|this, _, window, cx| this.open_previewed(window, cx)))
+            // Rolar a prévia não fecha a prévia.
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .debug_selector(|| "hover-preview".to_owned())
             .popover_style(cx)
             .w(px(WIDTH * zoom))
@@ -211,4 +270,12 @@ impl Workspace {
             anchored().attach(anchor, Anchor::BottomLeft).child(card),
         ))
     }
+}
+
+fn missing_block(note: &VaultPath, id: &str) -> String {
+    tf(
+        "preview.block_missing",
+        &[("id", id), ("note", note.stem())],
+    )
+    .to_string()
 }
