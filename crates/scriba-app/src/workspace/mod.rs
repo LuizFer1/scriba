@@ -32,6 +32,7 @@ mod status_bar;
 pub(crate) use rail::rail_items;
 pub(crate) use status_bar::STATUS_ITEMS;
 pub mod store;
+mod tab_events;
 mod tab_menu;
 pub(crate) mod tabs;
 mod views;
