@@ -58,12 +58,69 @@ fn undo_returns_the_text_but_keeps_the_new_note(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_frontmatter_is_not_copied(cx: &mut TestAppContext) {
-    let (dir, _shell, _cx) = extract(cx, "---", false);
+fn the_frontmatter_is_not_copied_and_stays_in_the_source(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = extract(cx, "---", false);
     assert_eq!(
         content(&dir, "Ideias de onboarding.md"),
         format!("Antes\n\n{PARAGRAPH}")
     );
+    let text = editor_text(&shell, cx);
+    assert!(
+        text.starts_with("---\ntags: [a]\n---\n[[Ideias de onboarding]]"),
+        "{text}"
+    );
+}
+
+#[gpui_kit::test]
+fn dashes_in_the_middle_of_a_note_are_copied(cx: &mut TestAppContext) {
+    let dir = vault(&[("Projeto Atlas.md", "Antes\n---\nfoo\n---\nbar\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projeto Atlas.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| editor.select(6..editor.text().len(), cx));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.extract_to("Trecho", false, window, cx)
+        });
+    });
+    settle(cx);
+    assert_eq!(content(&dir, "Trecho.md"), "---\nfoo\n---\nbar\n");
+}
+
+#[gpui_kit::test]
+fn nothing_happens_in_reading_mode(cx: &mut TestAppContext) {
+    let dir = vault(&[("Projeto Atlas.md", "texto\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projeto Atlas.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| {
+        editor.select(0..5, cx);
+        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+    });
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.extract_to("Trecho", false, window, cx)
+        });
+    });
+    settle(cx);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(editor_text(&shell, cx), "texto\n");
+}
+
+#[gpui_kit::test]
+fn a_name_with_a_slash_is_refused(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = extract(cx, PARAGRAPH, false);
+    editor_select_all(&shell, cx);
+    cx.update(|window, cx| {
+        let done = shell.update(cx, |shell, cx| shell.extract_to("a/b", false, window, cx));
+        assert!(!done);
+    });
+    assert!(!dir.path().join("a").exists());
+}
+
+fn editor_select_all(shell: &Shell, cx: &mut VisualTestContext) {
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| editor.select(0..editor.text().len(), cx));
 }
 
 #[gpui_kit::test]

@@ -193,9 +193,16 @@ impl VaultFs {
         folder: Option<&VaultPath>,
         name: &str,
     ) -> Result<VaultPath, FsError> {
-        let name = with_note_extension(typed_name(name)?);
-        let path = VaultPath::child(folder, &name)?;
+        let path = self.note_path(folder, name)?;
         Ok(self.vault.create_note(&path, "")?.0)
+    }
+
+    /// O caminho da nota digitada em `folder`; `.md` é acrescentado se faltar.
+    pub fn note_path(&self, folder: Option<&VaultPath>, name: &str) -> Result<VaultPath, FsError> {
+        Ok(VaultPath::child(
+            folder,
+            &with_note_extension(typed_name(name)?),
+        )?)
     }
 
     /// Cria o arquivo em `path` com `bytes`, com as pastas que faltarem, sem

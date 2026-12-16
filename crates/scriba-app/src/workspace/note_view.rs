@@ -446,7 +446,11 @@ impl NoteView {
     /// desfazer e emite [`NoteViewEvent::Changed`].
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| {
-            editor.replace_text_in_range(None, text, window, cx)
+            editor.replace_text_in_range(None, text, window, cx);
+            // Mover o cursor encerra o agrupamento: quem digita depois não
+            // entra no mesmo passo do desfazer.
+            let at = editor.cursor();
+            editor.select(at..at, cx);
         });
     }
 
