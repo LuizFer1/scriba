@@ -152,3 +152,34 @@ fn empty_provider_never_opens(cx: &mut TestAppContext) {
     keys(cx, "enter");
     assert_eq!(text(&editor, cx), "[[x\n");
 }
+
+fn many(count: usize) -> Vec<CompletionItem> {
+    (0..count)
+        .map(|n| item(&format!("Nota {n}"), &format!("[[Nota {n}]]"), None))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn the_list_is_drawn_and_clicking_accepts(cx: &mut TestAppContext) {
+    let (editor, cx) = open_with_provider(cx, "");
+    assert!(cx.debug_bounds("completion-list").is_none());
+    type_text(cx, "[[pro");
+    assert!(cx.debug_bounds("completion-list").is_some());
+    let second = cx.debug_bounds("completion-row-1").expect("segunda linha");
+    click(cx, second.center());
+    assert_eq!(text(&editor, cx), "[[Atlas]]");
+    assert!(cx.debug_bounds("completion-list").is_none());
+}
+
+#[gpui_kit::test]
+fn down_keeps_the_selected_row_in_view(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "");
+    editor.update(cx, |e, _| e.set_completion_provider(|_, _| many(20)));
+    type_text(cx, "[[n");
+    for _ in 0..19 {
+        keys(cx, "down");
+    }
+    let top = editor.read_with(cx, |e, _| e.completion_top());
+    assert!(top >= 12, "topo da rolagem em {top}");
+    assert!(cx.debug_bounds("completion-row-19").is_some());
+}

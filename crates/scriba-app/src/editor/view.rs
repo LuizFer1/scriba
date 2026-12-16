@@ -1,7 +1,7 @@
 use super::*;
 
 impl Render for MarkdownEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let family = if self.mode == EditorMode::Source {
             self.mono_family(cx)
@@ -154,5 +154,6 @@ impl Render for MarkdownEditor {
             .child(element)
             .children(self.render_find(cx))
             .children(self.render_hint())
+            .children(self.render_completion(window, cx))
     }
 }

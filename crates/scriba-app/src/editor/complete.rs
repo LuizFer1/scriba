@@ -1,5 +1,9 @@
 //! Autocompletar de `[[`: provedor de sugestões, estado da lista e teclado.
 
+use std::ops::Range;
+
+use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::{CompletionContext, completion_context};
 
@@ -55,6 +59,7 @@ pub(super) struct Completion {
     open: Option<OpenList>,
     /// Início do `[[` fechado com Esc, que não reabre enquanto for editado.
     dismissed: Option<usize>,
+    scroll: UniformListScrollHandle,
 }
 
 impl Completion {
@@ -166,7 +171,23 @@ impl MarkdownEditor {
             } else {
                 open.selected.saturating_sub(1)
             };
+            self.completion
+                .scroll
+                .scroll_to_item(open.selected, ScrollStrategy::Nearest);
             cx.notify();
+        }
+    }
+
+    /// O primeiro item visível da lista, para saber se a rolagem acompanha a seleção.
+    pub fn completion_top(&self) -> usize {
+        let scrolled = -self.completion.scroll.0.borrow().base_handle.offset().y;
+        (scrolled / self.completion_row_height()).round().max(0.) as usize
+    }
+
+    fn pick_completion(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(mut open) = self.completion.open.take() {
+            open.selected = ix;
+            self.insert_completion(open, cx);
         }
     }
 
@@ -181,6 +202,10 @@ impl MarkdownEditor {
         let Some(open) = self.completion.open.take() else {
             return;
         };
+        self.insert_completion(open, cx);
+    }
+
+    fn insert_completion(&mut self, open: OpenList, cx: &mut Context<Self>) {
         let Some(item) = open.items.into_iter().nth(open.selected) else {
             return cx.notify();
         };
@@ -191,4 +216,107 @@ impl MarkdownEditor {
             cx.emit(MarkdownEditorEvent::CompletionAccepted { key });
         }
     }
+}
+
+const MAX_ROWS: usize = 8;
+
+impl MarkdownEditor {
+    fn completion_row_height(&self) -> Pixels {
+        self.appearance.font_size * 1.8
+    }
+
+    /// A lista flutuante sob o cursor. Não toma o foco, que fica no editor.
+    pub(super) fn render_completion(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let open = self.completion.open.as_ref()?;
+        // O quadro só conhece o cursor depois de pintado: tenta de novo no próximo.
+        let Some(cursor) = self.bounds_for_offset(self.buffer.selection().head) else {
+            window.request_animation_frame();
+            return None;
+        };
+        let anchor = cursor.bottom_left();
+        let size = self.appearance.font_size;
+        let row_height = self.completion_row_height();
+        let rows = open.items.len().min(MAX_ROWS);
+        let theme = cx.theme();
+        let (selection, muted) = (theme.selection, theme.muted_foreground);
+        let entries: Vec<_> = open
+            .items
+            .iter()
+            .map(|item| (item.label.clone(), item.detail.clone()))
+            .collect();
+        let selected = open.selected;
+        let rows_list = uniform_list(
+            "completion-rows",
+            entries.len(),
+            cx.processor(move |_, range: Range<usize>, _, cx| {
+                range
+                    .filter_map(|ix| Some((ix, entries.get(ix)?.clone())))
+                    .map(|(ix, (label, detail))| {
+                        let pick = cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                            this.pick_completion(ix, cx)
+                        });
+                        let row = Row {
+                            label,
+                            detail,
+                            selected: ix == selected,
+                        };
+                        completion_row(ix, row, (selection, muted, size), pick)
+                    })
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.completion.scroll)
+        .h(row_height * rows as f32);
+        let list = div()
+            .id("completion-list")
+            .debug_selector(|| "completion-list".to_owned())
+            .popover_style(cx)
+            .w(size * 22.)
+            .p(size * 0.25)
+            .text_size(size)
+            .child(rows_list);
+        Some(deferred(
+            anchored().position(anchor).snap_to_window().child(list),
+        ))
+    }
+}
+
+struct Row {
+    label: SharedString,
+    detail: Option<SharedString>,
+    selected: bool,
+}
+
+fn completion_row(
+    ix: usize,
+    row: Row,
+    (selection, muted, size): (Hsla, Hsla, Pixels),
+    pick: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div()
+        .id(("completion-row", ix))
+        .debug_selector(move || format!("completion-row-{ix}"))
+        .h(size * 1.8)
+        .w_full()
+        .px(size * 0.5)
+        .flex()
+        .items_center()
+        .gap(size * 0.6)
+        .rounded(size * 0.25)
+        .cursor_pointer()
+        .when(row.selected, |div| div.bg(selection))
+        .on_mouse_down(MouseButton::Left, pick)
+        .child(div().flex_none().child(row.label))
+        .children(row.detail.map(|detail| {
+            div()
+                .flex_1()
+                .overflow_hidden()
+                .text_color(muted)
+                .child(detail)
+        }))
+        .into_any_element()
 }
