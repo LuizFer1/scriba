@@ -205,3 +205,17 @@ fn a_new_list_starts_at_the_top(cx: &mut TestAppContext) {
     type_text(cx, "[[");
     assert_eq!(editor.read_with(cx, |e, _| e.completion_top()), 0);
 }
+
+#[gpui_kit::test]
+fn the_list_follows_the_cursor_while_typing(cx: &mut TestAppContext) {
+    let (editor, cx) = open_with_provider(cx, "\nlinha um");
+    place(&editor, cx, "\nlinha um");
+    type_text(cx, "[[p");
+    type_text(cx, "ro");
+    let list = cx.debug_bounds("completion-list").expect("lista");
+    let head = editor.read_with(cx, |e, _| e.selection().end);
+    let cursor = editor
+        .read_with(cx, |e, _| e.bounds_for_offset(head))
+        .expect("cursor");
+    assert_eq!(list.left(), cursor.left());
+}

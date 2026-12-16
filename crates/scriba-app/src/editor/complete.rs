@@ -1,5 +1,6 @@
 //! Autocompletar de `[[`: provedor de sugestões, estado da lista e teclado.
 
+use std::cell::Cell;
 use std::ops::Range;
 
 use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
@@ -61,7 +62,7 @@ pub(super) struct Completion {
     dismissed: Option<usize>,
     scroll: UniformListScrollHandle,
     /// Última âncora conhecida, para a lista não sumir quando o quadro está defasado.
-    anchor: std::cell::Cell<Option<Point<Pixels>>>,
+    anchor: Cell<Option<Point<Pixels>>>,
 }
 
 impl Completion {
@@ -242,6 +243,9 @@ impl MarkdownEditor {
         let fresh = self.bounds_for_offset(self.buffer.selection().head);
         if let Some(cursor) = fresh {
             self.completion.anchor.set(Some(cursor.bottom_left()));
+        } else if self.frame.revision != self.revision {
+            // Mantém a âncora antiga e pede outro quadro para alcançar o cursor.
+            window.request_animation_frame();
         }
         let Some(anchor) = self.completion.anchor.get() else {
             window.request_animation_frame();
@@ -321,7 +325,7 @@ fn completion_row(
         .cursor_pointer()
         .when(row.selected, |div| div.bg(selection))
         .on_mouse_down(MouseButton::Left, pick)
-        .child(div().flex_none().min_w_0().truncate().child(row.label))
+        .child(div().flex_initial().min_w_0().truncate().child(row.label))
         .children(row.detail.map(|detail| {
             div()
                 .flex_1()
