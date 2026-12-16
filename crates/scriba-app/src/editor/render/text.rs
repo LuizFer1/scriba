@@ -127,6 +127,7 @@ impl MarkdownEditor {
                 // A etiqueta usa a pastilha do código.
                 code: chip.is_some() || (style.code && !code_unit && !source_mode),
                 underline: style.link && run.role == Role::Content,
+                highlight: style.highlight.then(|| crate::theme::highlight(cx)),
                 ..TextMark::default()
             };
             if mark != TextMark::default() {
@@ -139,7 +140,7 @@ impl MarkdownEditor {
                     theme.muted_foreground
                 };
                 colors.push((run.range.clone(), color));
-            } else if run.role == Role::Marker {
+            } else if run.role == Role::Marker || style.comment {
                 colors.push((run.range.clone(), theme.muted_foreground));
             } else if style.link && missing.iter().any(|link| link.contains(&run.range.start)) {
                 colors.push((run.range.clone(), theme.muted_foreground));

@@ -230,3 +230,29 @@ fn page_keys_move_about_one_screen_and_keep_the_caret_visible(cx: &mut TestAppCo
     type_text(cx, "x");
     assert!(text(&editor, cx).starts_with("x## Seção 0"));
 }
+
+#[gpui_kit::test]
+fn a_highlight_is_drawn_with_the_theme_color(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "ini\n\na ==x== b\n\nfim\n");
+    set_cursor(&editor, cx, 0);
+    let color = cx.update(|_, cx| scriba_app::theme::highlight(cx));
+    assert_ne!(color, gpui_kit::Hsla::default());
+    // Os marcadores somem e o miolo fica no texto exibido, com a cor do tema.
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(shown.contains(&"a x b".to_owned()), "{shown:?}");
+}
+
+#[gpui_kit::test]
+fn a_comment_is_invisible_in_reading_and_muted_in_live(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "ini\n\na %%x%% b\n\n%%\ninteiro\n%%\n\nfim\n");
+    let shown = |editor: &Editor, cx: &mut VisualTestContext| {
+        editor.read_with(cx, |editor, _| editor.displayed_texts())
+    };
+    assert!(shown(&editor, cx).contains(&"a x b".to_owned()));
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    let reading = shown(&editor, cx);
+    assert!(reading.contains(&"a  b".to_owned()), "{reading:?}");
+    assert!(reading.iter().all(|text| !text.contains("inteiro")));
+    assert!(reading.contains(&"fim".to_owned()));
+}

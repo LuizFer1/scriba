@@ -8,7 +8,7 @@ use gpui_kit::base::text::editor_host::LeafGeometry;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::preview::{self, DisplayText, ListMarker, Unit, UnitKind};
+use scriba_core::preview::{self, Block, DisplayText, ListMarker, Unit, UnitKind};
 use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
@@ -80,7 +80,7 @@ impl MarkdownEditor {
                             .enumerate()
                             .map(|(cell, block)| Part {
                                 part: cell + 1,
-                                display: DisplayText::build(source, block, false),
+                                display: self.block_display(source, block),
                             })
                             .collect();
                     }
@@ -93,6 +93,19 @@ impl MarkdownEditor {
             part: 0,
             display: self.unit_display(source, unit, revealed).0,
         }]
+    }
+
+    fn reading(&self) -> bool {
+        self.mode == EditorMode::Reading
+    }
+
+    /// O texto de um bloco não revelado; na Leitura, sem os comentários.
+    pub(super) fn block_display(&self, source: &str, block: &Block) -> DisplayText {
+        if self.reading() {
+            DisplayText::build_reading(source, block)
+        } else {
+            DisplayText::build(source, block, false)
+        }
     }
 
     /// O texto de uma unidade como é mostrado e os trechos que viraram
@@ -109,7 +122,12 @@ impl MarkdownEditor {
             preview::inline_fields(source, unit)
         };
         if fields.is_empty() {
-            return (DisplayText::for_unit(source, unit, revealed), Vec::new());
+            let display = if self.reading() && !revealed {
+                DisplayText::for_unit_reading(source, unit)
+            } else {
+                DisplayText::for_unit(source, unit, revealed)
+            };
+            return (display, Vec::new());
         }
         let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
         let labels: Vec<_> = fields
@@ -325,7 +343,10 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let units = self.units.clone();
-        let Some(unit) = units.get(ix) else {
+        let Some(unit) = units
+            .get(ix)
+            .filter(|unit| !(self.reading() && unit.in_comment))
+        else {
             return Empty.into_any_element();
         };
         let source = self.source.clone();

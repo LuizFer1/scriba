@@ -325,6 +325,16 @@ impl MarkdownEditor {
         Some(Bounds::new(position, size(px(1.5), geometry.line_height())))
     }
 
+    /// O texto exibido por cada folha do último quadro, em ordem.
+    pub fn displayed_texts(&self) -> Vec<String> {
+        let mut leaves: Vec<_> = self.frame.texts.iter().collect();
+        leaves.sort_by_key(|(key, _)| **key);
+        leaves
+            .into_iter()
+            .map(|(_, leaf)| leaf.display.text.clone())
+            .collect()
+    }
+
     /// Se o cursor está na fase visível do piscar.
     pub fn caret_visible(&self) -> bool {
         self.caret_visible

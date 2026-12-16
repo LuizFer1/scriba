@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, Hsla, Window, WindowAppearance};
 use serde_json::json;
 
@@ -31,6 +31,8 @@ struct Palette {
     primary: &'static str,
     overlay: &'static str,
     scrollbar_thumb: &'static str,
+    /// Fundo do texto `==realçado==`.
+    highlight: &'static str,
 }
 
 const DARK: Palette = Palette {
@@ -46,6 +48,7 @@ const DARK: Palette = Palette {
     primary: "#346bf1",
     overlay: "#000000a6",
     scrollbar_thumb: "#ffffff29",
+    highlight: "#5a4800",
 };
 
 const LIGHT: Palette = Palette {
@@ -61,6 +64,7 @@ const LIGHT: Palette = Palette {
     primary: "#1b4ed8",
     overlay: "#00000033",
     scrollbar_thumb: "#a1a1aa99",
+    highlight: "#fff1a1",
 };
 
 /// Lê `#rrggbb`; qualquer outra coisa é recusada.
@@ -211,6 +215,12 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
     Theme::change(resolve_mode(appearance.theme, system), window, cx);
 }
 
+/// O fundo do texto realçado (`==x==`) no modo ativo do tema.
+pub fn highlight(cx: &App) -> Hsla {
+    let palette = if cx.theme().is_dark() { &DARK } else { &LIGHT };
+    swatch(palette.highlight)
+}
+
 /// A cor de um preset, para desenhar as amostras nas configurações.
 pub fn swatch(hex: &str) -> Hsla {
     let [r, g, b] = parse_hex(hex).unwrap_or_default();
@@ -301,6 +311,17 @@ mod tests {
             apply(&chosen(ThemeChoice::Dark, Some("lixo")), None, cx);
             assert_eq!(cx.theme().primary, rgb(0x346bf1).into());
             let _ = cx.theme().primary.to_hex();
+        });
+    }
+
+    #[gpui_kit::test]
+    fn the_highlight_color_follows_the_mode(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply(&chosen(ThemeChoice::Light, None), None, cx);
+            assert_eq!(highlight(cx), rgb(0xfff1a1).into());
+            apply(&chosen(ThemeChoice::Dark, None), None, cx);
+            assert_eq!(highlight(cx), rgb(0x5a4800).into());
         });
     }
 
