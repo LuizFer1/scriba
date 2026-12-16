@@ -1,4 +1,5 @@
 use gpui_kit::test::TestWindowExt as _;
+use scriba_core::frontmatter::PropertyType;
 use scriba_core::time::events::When;
 
 use super::*;
@@ -72,6 +73,14 @@ fn changing_the_type_of_a_property_writes_types_json(cx: &mut TestAppContext) {
     let types = content(&dir, ".scriba/types.json");
     assert!(types.contains("\"horas\": \"text\""), "{types}");
     assert_eq!(content(&dir, "a.md"), NOTE);
+    // o campo agora é de texto: aceita o que um número recusaria
+    let field = cx.debug_bounds("property-1-horas").expect("campo horas");
+    cx.simulate_click(field.center(), Modifiers::none());
+    keys(cx, "ctrl-a");
+    type_text(cx, "muitas");
+    keys(cx, "enter");
+    wait(cx, 5);
+    assert_eq!(content(&dir, "a.md"), NOTE.replace("3\n", "muitas\n"));
 }
 
 #[gpui_kit::test]
@@ -121,8 +130,21 @@ fn an_adhoc_vault_changes_the_type_without_writing(cx: &mut TestAppContext) {
     open_note(&shell, cx, "a.md");
     click_text(&shell, cx, "corpo", Modifiers::none());
     pick(cx, 1, 2, Some(0));
+    let ty = cx.update(|_, cx| shell.read(cx).store().read(cx).type_of("horas"));
+    assert_eq!(ty, Some(PropertyType::Text));
     on_shell(&shell, cx, |shell, window, cx| {
         shell.close_vault(window, cx)
     });
     assert!(!dir.path().join(".scriba").exists());
+}
+
+#[gpui_kit::test]
+fn reading_mode_has_no_property_menu(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open_properties(cx, &dir);
+    assert!(cx.debug_bounds("property-menu-box-0").is_some());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    assert!(cx.debug_bounds("property-menu-box-0").is_none());
 }

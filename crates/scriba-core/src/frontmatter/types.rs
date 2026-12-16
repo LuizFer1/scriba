@@ -17,12 +17,20 @@ pub enum PropertyType {
     Datetime,
 }
 
+/// O tipo imposto à chave, que nenhum registro troca (`tags` e `aliases`).
+pub fn fixed_type(key: &str) -> Option<PropertyType> {
+    matches!(key, "tags" | "aliases").then_some(PropertyType::List)
+}
+
 /// O tipo de uma chave pelo valor (aspas não contam: `"12"` é número).
 /// `tags` e `aliases` são sempre lista; `start`, `end`, `repeat` e `reminder`
 /// só recebem tipos que `time::events` consegue ler.
 pub fn infer(key: &str, value: &Value) -> PropertyType {
+    if let Some(ty) = fixed_type(key) {
+        return ty;
+    }
     match (key, value) {
-        ("tags" | "aliases", _) | (_, Value::List(_)) => PropertyType::List,
+        (_, Value::List(_)) => PropertyType::List,
         ("repeat", _) | (_, Value::Unsupported) => PropertyType::Text,
         ("start" | "end", Value::Scalar(text)) => match When::parse(text) {
             Some(When::Date(_)) => PropertyType::Date,

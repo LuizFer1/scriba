@@ -21,7 +21,10 @@ impl MarkdownEditor {
                     .or_else(|| self.unreadable_value(index, property, cx))
             })
             .collect();
-        let theme = cx.theme().clone();
+        let (muted_bg, muted, border) = {
+            let theme = cx.theme();
+            (theme.muted, theme.muted_foreground, theme.border)
+        };
         let base = self.appearance.font_size;
         let chips = |items: Vec<String>| {
             div()
@@ -32,7 +35,7 @@ impl MarkdownEditor {
                     div()
                         .px(px(6.))
                         .rounded(px(4.))
-                        .bg(theme.muted)
+                        .bg(muted_bg)
                         .child(SharedString::from(item))
                 }))
         };
@@ -65,13 +68,13 @@ impl MarkdownEditor {
                             .w(base * 8.)
                             .flex_none()
                             .truncate()
-                            .text_color(theme.muted_foreground)
-                            .child(self.rename_input(&property.key, cx).unwrap_or_else(|| {
+                            .text_color(muted)
+                            .child(self.rename_input(index, cx).unwrap_or_else(|| {
                                 SharedString::from(property.key.clone()).into_any_element()
                             })),
                     )
                     .child(div().flex_1().min_w_0().child(value))
-                    .child(self.property_menu(index, &property.key, cx))
+                    .children(self.property_menu(index, &property.key, cx))
             });
         div()
             .debug_selector(|| "properties".to_owned())
@@ -82,7 +85,7 @@ impl MarkdownEditor {
             .px(px(12.))
             .py(px(8.))
             .border_1()
-            .border_color(theme.border)
+            .border_color(border)
             .rounded(px(6.))
             .text_size(base * 0.9)
             .child(div().flex().flex_col().gap(px(4.)).children(rows))

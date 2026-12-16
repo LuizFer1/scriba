@@ -22,7 +22,7 @@ mod write;
 pub(crate) use index::IndexedProperties;
 use read::{Document, is_comment_or_blank, unquote};
 pub(crate) use types::parse_bool;
-pub use types::{PropertyType, check, format, infer};
+pub use types::{PropertyType, check, fixed_type, format, infer};
 pub use write::{create_block, remove, rename, set};
 
 /// O valor de uma chave; `None` se ausente ou nula.
