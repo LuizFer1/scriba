@@ -15,7 +15,7 @@ use super::api::bind_property_types;
 use super::document::Document;
 use super::fs::FsError;
 use super::linking::install_resolvers;
-use super::note_view::{NoteMode, NoteView, NoteViewEvent};
+use super::note_view::{NoteMode, NoteView};
 use super::panels::ViewRegistry;
 use super::{Workspace, cause};
 use crate::app;
