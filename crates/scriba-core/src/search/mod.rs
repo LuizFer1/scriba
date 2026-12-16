@@ -5,6 +5,7 @@
 
 mod fold;
 mod fuzzy;
+mod mentions;
 mod query;
 
 #[cfg(test)]
@@ -18,6 +19,7 @@ use crate::links::extract;
 use crate::vault::VaultPath;
 
 pub use fuzzy::{FileMatch, TextMatch, match_files, match_text};
+pub use mentions::{Mention, Mentions, unlinked_mentions};
 
 use fold::{Folded, fold};
 use query::Query;

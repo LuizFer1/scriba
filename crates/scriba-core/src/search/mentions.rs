@@ -1,0 +1,248 @@
+//! Menções sem link: trechos que citam uma nota pelo nome sem apontar para ela.
+//!
+//! Os nomes são o `stem` da nota e seus apelidos; a comparação ignora
+//! maiúsculas e acentos (o `fold` da busca) e exige palavra inteira.
+
+use std::ops::Range;
+
+use super::fold::{Folded, fold};
+use super::{Doc, SearchIndex};
+use crate::links::{LinkIndex, without_frontmatter};
+use crate::markup::code_ranges;
+use crate::vault::VaultPath;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mention {
+    pub path: VaultPath,
+    /// Intervalo em bytes do conteúdo da nota.
+    pub range: Range<usize>,
+    pub text: String,
+    /// Linha, a partir de 1, e o texto dela.
+    pub line: usize,
+    pub context: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mentions {
+    pub found: Vec<Mention>,
+    /// Há mais menções além do limite.
+    pub more: bool,
+}
+
+/// Menções a `target` em notas sem link para ela, até `limit` no total. As
+/// notas vêm em ordem de caminho e cada uma, em ordem de posição.
+pub fn unlinked_mentions(
+    search: &SearchIndex,
+    links: &LinkIndex,
+    target: &VaultPath,
+    keep: impl Fn(&VaultPath) -> bool,
+    limit: usize,
+) -> Mentions {
+    let names = names(links, target);
+    let mut result = Mentions::default();
+    for (path, doc) in &search.docs {
+        if path == target || !keep(path) || !names.iter().any(|n| doc.folded.contains(n)) {
+            continue;
+        }
+        for range in note_mentions(doc, links.note(path).map(|n| &n.links[..]), &names) {
+            if result.found.len() == limit {
+                result.more = true;
+                return result;
+            }
+            result.found.push(mention(path, &doc.content, range));
+        }
+    }
+    result
+}
+
+/// Nomes procurados, dobrados e sem repetição nem vazios.
+fn names(links: &LinkIndex, target: &VaultPath) -> Vec<String> {
+    let aliases = links.note(target).map(|n| n.aliases.as_slice());
+    let mut names: Vec<String> = std::iter::once(target.stem())
+        .chain(aliases.unwrap_or_default().iter().map(String::as_str))
+        .map(|name| fold(name.trim()))
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Intervalos das menções válidas de uma nota, em ordem e sem sobreposição.
+fn note_mentions(
+    doc: &Doc,
+    links: Option<&[crate::links::Link]>,
+    names: &[String],
+) -> Vec<Range<usize>> {
+    let content = doc.content.as_str();
+    let body = content.len() - without_frontmatter(content).len();
+    let skip: Vec<Range<usize>> = code_ranges(content)
+        .into_iter()
+        .chain(links.unwrap_or_default().iter().map(|l| l.range.clone()))
+        .collect();
+    let folded = Folded::new(content);
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for name in names {
+        for (at, matched) in folded.text.match_indices(name.as_str()) {
+            let range = folded.source_range(at, at + matched.len());
+            let free = range.start >= body
+                && whole_word(content, &range)
+                && !skip
+                    .iter()
+                    .any(|s| s.start < range.end && range.start < s.end);
+            if free {
+                found.push(range);
+            }
+        }
+    }
+    found.sort_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
+    found.dedup_by(|next, kept| next.start < kept.end);
+    found
+}
+
+/// Nenhum dos vizinhos do trecho é alfanumérico.
+fn whole_word(content: &str, range: &Range<usize>) -> bool {
+    let before = content[..range.start].chars().next_back();
+    let after = content[range.end..].chars().next();
+    !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+}
+
+fn mention(path: &VaultPath, content: &str, range: Range<usize>) -> Mention {
+    let line_start = content[..range.start].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = content[range.end..]
+        .find('\n')
+        .map_or(content.len(), |i| range.end + i);
+    Mention {
+        path: path.clone(),
+        text: content[range.clone()].to_owned(),
+        line: content[..range.start].matches('\n').count() + 1,
+        context: content[line_start..line_end]
+            .trim_end_matches('\r')
+            .to_owned(),
+        range,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(path: &str) -> VaultPath {
+        VaultPath::new(path).unwrap()
+    }
+
+    fn run(
+        target: &str,
+        notes: &[(&str, &str)],
+        keep: impl Fn(&VaultPath) -> bool,
+        limit: usize,
+    ) -> (Mentions, Vec<(String, String)>) {
+        let (mut search, mut links) = (SearchIndex::default(), LinkIndex::default());
+        for (path, content) in notes {
+            search.update(&p(path), content);
+            links.update_note(&p(path), content);
+        }
+        let found = unlinked_mentions(&search, &links, &p(target), keep, limit);
+        let texts = found
+            .found
+            .iter()
+            .map(|m| (m.path.to_string(), m.text.clone()))
+            .collect();
+        (found, texts)
+    }
+
+    fn texts(target: &str, notes: &[(&str, &str)]) -> Vec<String> {
+        run(target, notes, |_| true, 50)
+            .1
+            .into_iter()
+            .map(|t| t.1)
+            .collect()
+    }
+
+    const ATLAS: (&str, &str) = ("Projeto Atlas.md", "");
+
+    #[test]
+    fn matches_ignoring_case_and_accents() {
+        let notes = [ATLAS, ("a.md", "veja projeto atlas e PROJETO ATLAS.")];
+        assert_eq!(
+            texts("Projeto Atlas.md", &notes),
+            ["projeto atlas", "PROJETO ATLAS"]
+        );
+        let notes = [("Ação.md", ""), ("a.md", "uma ação, outra AÇÃO e acao")];
+        assert_eq!(texts("Ação.md", &notes), ["ação", "AÇÃO", "acao"]);
+    }
+
+    #[test]
+    fn requires_whole_words() {
+        let notes = [
+            ATLAS,
+            ("a.md", "projeto atlasx, xprojeto atlas, projeto atlas1"),
+        ];
+        assert!(texts("Projeto Atlas.md", &notes).is_empty());
+        let notes = [ATLAS, ("a.md", "(projeto atlas), projeto atlas.")];
+        assert_eq!(texts("Projeto Atlas.md", &notes).len(), 2);
+    }
+
+    #[test]
+    fn skips_links_code_and_frontmatter() {
+        let body = "[[Projeto Atlas]] [x](Projeto%20Atlas.md) `projeto atlas`\n\
+                    ```\nprojeto atlas\n```\n";
+        let notes = [
+            ATLAS,
+            ("a.md", body),
+            ("b.md", "---\ntitle: projeto atlas\n---\nok\n"),
+        ];
+        assert!(texts("Projeto Atlas.md", &notes).is_empty());
+    }
+
+    #[test]
+    fn skips_own_note_and_rejected_notes() {
+        let notes = [
+            ("Projeto Atlas.md", "projeto atlas"),
+            ("a.md", "projeto atlas"),
+            ("skip/b.md", "projeto atlas"),
+        ];
+        let (found, _) = run(
+            "Projeto Atlas.md",
+            &notes,
+            |p| !p.as_str().starts_with("skip"),
+            50,
+        );
+        let paths: Vec<_> = found.found.iter().map(|m| m.path.to_string()).collect();
+        assert_eq!(paths, ["a.md"]);
+    }
+
+    #[test]
+    fn aliases_match() {
+        let notes = [
+            ("Atlas.md", "---\naliases: [Mapa]\n---\n"),
+            ("a.md", "o mapa e o Atlas"),
+        ];
+        assert_eq!(texts("Atlas.md", &notes), ["mapa", "Atlas"]);
+    }
+
+    #[test]
+    fn limit_sets_more() {
+        let notes = [
+            ATLAS,
+            ("a.md", "projeto atlas, projeto atlas, projeto atlas"),
+        ];
+        let (found, _) = run("Projeto Atlas.md", &notes, |_| true, 2);
+        assert_eq!((found.found.len(), found.more), (2, true));
+        let (found, _) = run("Projeto Atlas.md", &notes, |_| true, 3);
+        assert_eq!((found.found.len(), found.more), (3, false));
+    }
+
+    #[test]
+    fn offsets_point_into_the_original() {
+        let content = "---\nx: 1\n---\nÀ ordem\r\nvia AÇÃO aqui\n";
+        let notes = [("Ação.md", ""), ("a.md", content)];
+        let (found, _) = run("Ação.md", &notes, |_| true, 50);
+        let m = &found.found[0];
+        assert_eq!(&content[m.range.clone()], m.text);
+        assert_eq!(
+            (m.text.as_str(), m.line, m.context.as_str()),
+            ("AÇÃO", 5, "via AÇÃO aqui")
+        );
+    }
+}
