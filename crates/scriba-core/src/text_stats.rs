@@ -4,6 +4,10 @@ use crate::markup;
 
 /// Texto sem os comentários.
 fn visible(text: &str) -> String {
+    // Sem `%%` não há comentário: poupa a leitura do Markdown a cada tecla.
+    if !text.contains("%%") {
+        return text.to_owned();
+    }
     let code = markup::code_ranges(text);
     let mut visible = String::with_capacity(text.len());
     let mut from = 0;

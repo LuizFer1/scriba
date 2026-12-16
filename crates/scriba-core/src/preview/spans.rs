@@ -54,6 +54,10 @@ fn span_content(
 /// Realces e comentários, em ordem e sem sobreposição. Um comentário sem par
 /// não tem marcador de fechamento.
 pub(super) fn mark_spans(source: &str) -> Vec<InlineSpan> {
+    // Sem marcadores, nada a procurar: poupa a leitura do Markdown a cada tecla.
+    if !source.contains("%%") && !source.contains("==") {
+        return Vec::new();
+    }
     let code = markup::code_ranges(source);
     let comments = markup::comments(source, &code);
     let highlights = markup::highlights(source, &code, &comments);
