@@ -21,6 +21,7 @@ mod clipboard;
 mod complete;
 mod editing;
 mod find;
+mod flash;
 mod format;
 mod input;
 mod keys;
@@ -180,6 +181,7 @@ pub struct MarkdownEditor {
     /// Canto de baixo do link sem destino sob o ponteiro, onde fica a dica.
     hint: Option<(Point<Pixels>, Entity<Tooltip>)>,
     find: Option<FindBar>,
+    flash: Option<flash::Flash>,
     drag_scroll: Option<Task<()>>,
     caret_visible: bool,
     blink: Option<Task<()>>,
@@ -252,6 +254,7 @@ impl MarkdownEditor {
             drag: None,
             hint: None,
             find: None,
+            flash: None,
             drag_scroll: None,
             caret_visible: true,
             blink: None,

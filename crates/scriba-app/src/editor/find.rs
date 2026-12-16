@@ -57,6 +57,11 @@ pub fn matches(text: &str, query: &str, match_case: bool) -> Vec<Range<usize>> {
     found
 }
 
+/// O fundo das ocorrências da busca, também usado no destaque de chegada.
+pub(super) fn match_color(cx: &App) -> Hsla {
+    cx.theme().warning.opacity(0.35)
+}
+
 /// A barra de busca aberta.
 pub(super) struct FindBar {
     query: Entity<InputState>,
@@ -244,7 +249,7 @@ impl MarkdownEditor {
             return;
         };
         let top = self.list.logical_scroll_top().item_ix.saturating_sub(5);
-        let color = cx.theme().warning.opacity(0.35);
+        let color = match_color(cx);
         let selection = self.selection();
         let source = self.text();
         for (ix, unit) in self

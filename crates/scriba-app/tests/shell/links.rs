@@ -255,3 +255,33 @@ fn clicking_a_missing_block_id_opens_the_note_at_the_top(cx: &mut TestAppContext
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     assert_eq!(editor.read_with(cx, |editor, _| editor.cursor()), 0);
 }
+
+#[gpui_kit::test]
+fn arriving_by_a_fragment_flashes_the_block_or_section(cx: &mut TestAppContext) {
+    let text = "# Reunião\n\nabertura\n\nficou decidido ^decisao\n\n## Decisões\n\num\n\n## Fim\n";
+    let dir = vault(&[
+        (
+            "inicio.md",
+            "# Início\n\n[[Reuniao#^decisao]] [[Reuniao#Decisões]]\n",
+        ),
+        ("Reuniao.md", text),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "inicio.md");
+    click_text(&shell, cx, "Reuniao#^decisao", Modifiers::default());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let start = text.find("ficou").unwrap();
+    let block = start..text.find("\n\n## Decisões").unwrap();
+    assert_eq!(editor.read_with(cx, |e, _| e.cursor()), start);
+    assert_eq!(editor.read_with(cx, |e, _| e.flash_range()), Some(block));
+    wait(cx, 2);
+    assert_eq!(editor.read_with(cx, |e, _| e.flash_range()), None);
+
+    open_note(&shell, cx, "inicio.md");
+    click_text(&shell, cx, "Reuniao#Decisões", Modifiers::default());
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let from = text.find("## Decisões").unwrap();
+    let range = editor.read_with(cx, |e, _| e.flash_range()).unwrap();
+    assert_eq!(range.start, from);
+    assert!(range.end > from);
+}

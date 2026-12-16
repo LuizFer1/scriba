@@ -421,10 +421,12 @@ impl Workspace {
         let Some(view) = self.active_note().map(|note| note.view.clone()) else {
             return;
         };
-        let at = section(&view.read(cx).text(cx), fragment).map(|range| range.start);
-        if let Some(at) = at {
-            self.reveal_in_active(at..at, window, cx);
-        }
+        let Some(range) = section(&view.read(cx).text(cx), fragment) else {
+            return;
+        };
+        self.reveal_in_active(range.start..range.start, window, cx);
+        let editor = view.read(cx).editor().clone();
+        editor.update(cx, |editor, cx| editor.flash(range, cx));
     }
 
     fn offer_to_create(

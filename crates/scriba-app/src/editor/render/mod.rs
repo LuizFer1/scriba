@@ -175,6 +175,7 @@ impl MarkdownEditor {
         let selection = self.selection();
         let mut decorations: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
         self.highlight_matches(&mut decorations, window, cx);
+        self.highlight_flash(&mut decorations, window, cx);
         if selection.is_empty() {
             return decorations;
         }
