@@ -16,6 +16,8 @@ use super::store::VaultStore;
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
 
+mod tasks;
+
 const SHOWN: usize = 50;
 /// Corpos guardados; passando disso o cache recomeça.
 const CACHED: usize = 100;
@@ -27,8 +29,8 @@ struct Outcome {
     more: usize,
 }
 
-struct Entry {
-    outcome: Option<Rc<Outcome>>,
+struct Entry<T = Outcome> {
+    outcome: Option<Rc<T>>,
     /// A revisão do índice que a consulta (pronta ou em andamento) enxergou.
     revision: u64,
     _task: Task<()>,
@@ -45,9 +47,10 @@ pub struct QueryBlocks {
     workspace: WeakEntity<Workspace>,
     index: Entity<VaultIndex>,
     cache: HashMap<String, Entry>,
+    tasks: tasks::TaskResults,
     excluded: Vec<String>,
     seen: u64,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: Vec<Subscription>,
 }
 
 fn run(
@@ -73,7 +76,7 @@ impl QueryBlocks {
         store: Entity<VaultStore>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let subscriptions = [
+        let mut subscriptions = vec![
             cx.observe(&index, |this, index, cx| {
                 let revision = index.read(cx).revision();
                 if revision != this.seen {
@@ -86,14 +89,17 @@ impl QueryBlocks {
                 if *excluded != this.excluded {
                     this.excluded = excluded.clone();
                     this.cache.clear();
+                    this.tasks.clear();
                     cx.notify();
                 }
             }),
         ];
+        let tasks = tasks::TaskResults::new(cx, &mut subscriptions);
         Self {
             workspace,
             index,
             cache: HashMap::new(),
+            tasks,
             excluded: Vec::new(),
             seen: 0,
             _subscriptions: subscriptions,
@@ -258,6 +264,11 @@ pub(crate) fn install(blocks: &Entity<QueryBlocks>, editor: &Entity<MarkdownEdit
             source.update(cx, |blocks, cx| blocks.view(block, cx))
         });
         editor.set_code_renderer("query", renderer);
+        let source = blocks.clone();
+        let renderer = Rc::new(move |block: &CodeBlock, _: &mut Window, cx: &mut App| {
+            source.update(cx, |blocks, cx| blocks.tasks_view(block, cx))
+        });
+        editor.set_code_renderer("tasks", renderer);
         cx.observe(blocks, |editor, _, cx| editor.refresh_code_views(cx))
             .detach();
     });

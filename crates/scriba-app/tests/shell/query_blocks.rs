@@ -78,3 +78,82 @@ fn clicking_a_result_opens_the_note_and_the_file_stays_the_same(cx: &mut TestApp
     keys(cx, "ctrl-w");
     assert_eq!(std::fs::read(dir.path().join("painel.md")).unwrap(), before);
 }
+
+const TASKS: &str = "not done\ndue before 2026-12-15\ngroup by note";
+
+fn tasks_dir(block: &str) -> TempDir {
+    vault(&[
+        ("painel.md", &note_with(block).replace("query", "tasks")),
+        (
+            "a.md",
+            "- [ ] a1 [due:: 2026-12-10]\n- [x] a2 [due:: 2026-12-01]\n",
+        ),
+        (
+            "b.md",
+            "- [ ] b1 [due:: 2026-12-01]\n- [ ] b2 [due:: 2027-01-01]\n",
+        ),
+    ])
+}
+
+fn shown_tasks(shell: &Shell, cx: &mut VisualTestContext, body: &str) -> Option<Vec<String>> {
+    let body = format!("{body}\n");
+    shell.read_with(cx, |shell, cx| {
+        shell.query_blocks().read(cx).shown_tasks(&body)
+    })
+}
+
+#[gpui_kit::test]
+fn tasks_block_lists_tasks_grouped_by_note_in_live_and_reading(cx: &mut TestAppContext) {
+    let dir = tasks_dir(TASKS);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    assert_eq!(
+        shown_tasks(&shell, cx, TASKS),
+        Some(vec!["a1".to_owned(), "b1".to_owned()])
+    );
+    assert!(cx.debug_bounds("query-group-1").is_some(), "Live");
+    reading(&shell, cx);
+    assert!(cx.debug_bounds("query-group-1").is_some(), "Leitura");
+    assert!(cx.debug_bounds("query-task-1").is_some());
+    assert!(cx.debug_bounds("query-task-2").is_none());
+}
+
+#[gpui_kit::test]
+fn ticking_a_task_writes_the_other_note_and_it_leaves_the_block(cx: &mut TestAppContext) {
+    let dir = tasks_dir(TASKS);
+    let before = std::fs::read(dir.path().join("painel.md")).unwrap();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    reading(&shell, cx);
+    let bounds = cx.debug_bounds("query-task-check-0").expect("caixa");
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+    let written = std::fs::read_to_string(dir.path().join("a.md")).unwrap();
+    assert!(written.starts_with("- [x] a1"), "{written}");
+    assert_eq!(shown_tasks(&shell, cx, TASKS), Some(vec!["b1".to_owned()]));
+    assert_eq!(std::fs::read(dir.path().join("painel.md")).unwrap(), before);
+}
+
+#[gpui_kit::test]
+fn creating_a_task_elsewhere_updates_the_tasks_block(cx: &mut TestAppContext) {
+    let dir = tasks_dir(TASKS);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    std::fs::write(dir.path().join("c.md"), "- [ ] c1 [due:: 2026-11-30]\n").unwrap();
+    refresh(&shell, cx);
+    let shown = shown_tasks(&shell, cx, TASKS).unwrap();
+    assert_eq!(shown, ["a1", "b1", "c1"]);
+}
+
+#[gpui_kit::test]
+fn invalid_tasks_line_warns_and_the_rest_still_works(cx: &mut TestAppContext) {
+    let body = "not done\nhappens whenever\ndue before 2026-12-15";
+    let dir = tasks_dir(body);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    assert_eq!(
+        shown_tasks(&shell, cx, body),
+        Some(vec!["b1".to_owned(), "a1".to_owned()])
+    );
+    assert!(cx.debug_bounds("query-warning-0").is_some());
+}
