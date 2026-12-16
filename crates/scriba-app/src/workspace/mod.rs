@@ -508,6 +508,13 @@ impl Workspace {
         view.map_or(0, |view| view.read(cx).mention_count())
     }
 
+    /// Resolvidos, sem destino e menções do painel de links de saída (para os testes).
+    pub fn outgoing_counts(&self, cx: &App) -> (usize, usize, usize) {
+        let view = self.views.get("outgoing");
+        let view = view.and_then(|view| view.clone().downcast::<views::outgoing::Outgoing>().ok());
+        view.map_or((0, 0, 0), |view| view.read(cx).counts())
+    }
+
     /// Abre a busca no vault com o cursor no campo.
     pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_view("search", window, cx);

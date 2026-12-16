@@ -2,6 +2,7 @@
 //! pela mesma porta que qualquer outra vista ([`super::panels`]).
 
 pub(crate) mod backlinks;
+pub(crate) mod outgoing;
 mod outline;
 pub(crate) mod search;
 mod tags;
@@ -47,6 +48,14 @@ pub(crate) fn register(cx: &mut App) {
             placement: Placement::Right,
             rail: false,
             build: |context, _, cx| cx.new(|cx| backlinks::Backlinks::new(context, cx)).into(),
+        },
+        ViewSpec {
+            id: "outgoing",
+            title_key: "view.outgoing",
+            icon: IconName::Link,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, _, cx| cx.new(|cx| outgoing::Outgoing::new(context, cx)).into(),
         },
         ViewSpec {
             id: "outline",

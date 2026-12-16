@@ -215,6 +215,9 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("view.backlinks", "cmd.backlinks", &[], |w, window, cx| {
             w.open_view("backlinks", window, cx)
         }),
+        command("view.outgoing", "cmd.outgoing", &[], |w, window, cx| {
+            w.open_view("outgoing", window, cx)
+        }),
         command("view.outline", "cmd.outline", &[], |w, window, cx| {
             w.open_view("outline", window, cx)
         }),
