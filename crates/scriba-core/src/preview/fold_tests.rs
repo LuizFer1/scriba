@@ -86,3 +86,11 @@ fn blank_line_between_children_is_hidden_but_trailing_one_is_not() {
     let source = "- um\n  - a\n\n  - b\n\nfora\n";
     assert_eq!(fold(source, 0), Some(1..4));
 }
+
+#[test]
+fn empty_sibling_item_ends_the_children() {
+    let source = "- um\n  - a\n-\n  - b\n";
+    let units = units(source);
+    let range = fold_range(source, &units, 0).expect("dobra");
+    assert_eq!(range, 1..2);
+}

@@ -272,7 +272,7 @@ impl MarkdownEditor {
             .collect()
     }
 
-    /// Dobra os títulos nas `lines`; as que deixaram de ser título dobrável
+    /// Dobra os títulos e itens de lista nas `lines`; as que deixaram de ser dobráveis
     /// são descartadas. Não avisa [`MarkdownEditorEvent::FoldsChanged`].
     pub fn set_folded_lines(&mut self, lines: &[usize], cx: &mut Context<Self>) {
         let (source, units) = (&self.source, &self.units);
@@ -284,7 +284,7 @@ impl MarkdownEditor {
             line += source.get(at..start).unwrap_or("").matches('\n').count();
             at = start;
             if lines.contains(&line)
-                && matches!(unit.kind, UnitKind::Heading(_))
+                && !matches!(unit.kind, UnitKind::CalloutTitle(_))
                 && preview::is_foldable(source, units, ix)
             {
                 starts.push(start);

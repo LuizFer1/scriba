@@ -194,3 +194,12 @@ fn folding_a_list_item_hides_its_child_and_keeps_the_file(cx: &mut TestAppContex
     fold(cx, 0);
     assert!(shown(&editor, cx).iter().any(|t| t == "filha"));
 }
+
+#[gpui_kit::test]
+fn a_saved_list_fold_is_restored_on_reopen(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, LIST);
+    editor.update(cx, |editor, cx| editor.set_folded_lines(&[0], cx));
+    settle(cx);
+    assert!(!shown(&editor, cx).iter().any(|t| t == "filha"));
+    assert_eq!(editor.read_with(cx, |e, _| e.folded_lines()), vec![0]);
+}
