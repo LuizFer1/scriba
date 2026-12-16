@@ -95,6 +95,8 @@ pub enum NoteViewEvent {
     },
     /// O título dentro da nota foi confirmado com este nome.
     TitleSubmitted(String),
+    /// Uma imagem foi colada.
+    ImagePasted(Image),
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -261,6 +263,9 @@ impl NoteView {
                         anchor: *anchor,
                     }),
                     MarkdownEditorEvent::HoverEnded => cx.emit(NoteViewEvent::HoverEnded),
+                    MarkdownEditorEvent::ImagePasted(image) => {
+                        cx.emit(NoteViewEvent::ImagePasted(image.clone()))
+                    }
                     MarkdownEditorEvent::FoldsChanged(lines) => {
                         cx.emit(NoteViewEvent::FoldsChanged(lines.clone()))
                     }

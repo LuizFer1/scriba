@@ -108,7 +108,7 @@ impl Workspace {
             return self.pick_vault(window, cx);
         };
         let folder = folder.unwrap_or_else(|| self.current_folder());
-        let initial = fs.free_name(folder.as_ref(), &t("note.untitled"), true);
+        let initial = fs.free_name(folder.as_ref(), &t("note.untitled"), ".md");
         let accept: Accept = Rc::new(move |this, name, window, cx| {
             let Some(fs) = this.fs(cx) else { return true };
             match fs.create_note(folder.as_ref(), name) {
@@ -145,7 +145,7 @@ impl Workspace {
             return self.pick_vault(window, cx);
         };
         let folder = folder.unwrap_or_else(|| self.current_folder());
-        let initial = fs.free_name(folder.as_ref(), &t("folder.untitled"), false);
+        let initial = fs.free_name(folder.as_ref(), &t("folder.untitled"), "");
         let accept: Accept = Rc::new(move |this, name, window, cx| {
             let Some(fs) = this.fs(cx) else { return true };
             match fs.create_folder(folder.as_ref(), name) {

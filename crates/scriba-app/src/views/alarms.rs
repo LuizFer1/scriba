@@ -297,7 +297,7 @@ pub fn create_event_note(
         .fs
         .clone()
         .ok_or(FsError::NotFound)?;
-    let name = fs.free_name(folder.as_ref(), name, true);
+    let name = fs.free_name(folder.as_ref(), name, ".md");
     let path = match &folder {
         Some(folder) => format!("{folder}/{name}"),
         None => name,

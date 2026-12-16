@@ -7,6 +7,9 @@ use super::*;
 impl MarkdownEditor {
     pub(super) fn paste_clipboard(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = clipboard_text(cx) else {
+            if let Some(image) = clipboard_image(cx) {
+                cx.emit(MarkdownEditorEvent::ImagePasted(image));
+            }
             return;
         };
         let range = self.selection();
@@ -23,6 +26,14 @@ impl MarkdownEditor {
             self.edit(cx, |buffer| buffer.paste(&text));
         }
     }
+}
+
+fn clipboard_image(cx: &App) -> Option<Image> {
+    let item = cx.read_from_clipboard()?;
+    item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::Image(image) => Some(image.clone()),
+        _ => None,
+    })
 }
 
 fn clipboard_text(cx: &App) -> Option<String> {

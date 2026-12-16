@@ -362,12 +362,18 @@ impl Vault {
         path: &VaultPath,
         content: &str,
     ) -> Result<(VaultPath, FileStamp), VaultError> {
+        let path = self.create_file(path, content.as_bytes())?;
+        Ok((path, stamp_of(content.as_bytes())))
+    }
+
+    /// Cria um arquivo com `bytes`, e as pastas que faltarem; nunca sobrescreve.
+    pub fn create_file(&self, path: &VaultPath, bytes: &[u8]) -> Result<VaultPath, VaultError> {
         let (path, full) = self.new_target(path)?;
         if let Some(parent) = full.parent() {
             fs::create_dir_all(parent).map_err(io_error(parent))?;
         }
-        match create_file(&full, content.as_bytes()) {
-            Ok(()) => Ok((path, stamp_of(content.as_bytes()))),
+        match create_file(&full, bytes) {
+            Ok(()) => Ok(path),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 Err(VaultError::AlreadyExists(path))
             }

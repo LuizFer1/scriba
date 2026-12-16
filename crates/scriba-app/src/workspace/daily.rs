@@ -99,7 +99,7 @@ pub(crate) fn daily_path(folder: &str, format: &str, when: DateTime) -> Option<V
     VaultPath::new(&path).ok()
 }
 
-fn now() -> DateTime {
+pub(crate) fn now() -> DateTime {
     jiff::Zoned::now().datetime()
 }
 

@@ -39,4 +39,4 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "platform-verifier"] }
 getrandom = "=0.4.4"
 embed-resource = "=3.0.12"
-image = { version = "=0.25.10", default-features = false, features = ["png"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "bmp"] }

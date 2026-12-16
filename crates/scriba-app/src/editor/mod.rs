@@ -140,6 +140,8 @@ impl Default for EditorAppearance {
 pub enum MarkdownEditorEvent {
     /// O usuário mudou o texto.
     Changed,
+    /// Colou uma imagem: a área de transferência não tinha texto.
+    ImagePasted(Image),
     /// Clique num link Markdown; o valor é a URL.
     LinkClicked(String),
     /// Clique num wikilink; o valor é o alvo escrito entre colchetes.

@@ -1,6 +1,7 @@
 //! A janela do Scriba: um vault, as abas em painéis e as barras laterais.
 
 mod api;
+mod attachments;
 mod block_complete;
 pub mod daily;
 mod dialogs;

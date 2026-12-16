@@ -512,6 +512,7 @@ impl Workspace {
                 .update(cx, |store, cx| store.set_type(key, *ty, cx)),
             NoteViewEvent::TitleSubmitted(name) => self.rename_from_title(id, name, window, cx),
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
+            NoteViewEvent::ImagePasted(image) => self.paste_image(id, image, window, cx),
             _ => {}
         }
         if *event == NoteViewEvent::Changed {

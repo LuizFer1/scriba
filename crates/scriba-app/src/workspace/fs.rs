@@ -153,8 +153,9 @@ impl VaultFs {
         Ok(self.vault.write_conflict_copy(original, name, content)?)
     }
 
-    /// Primeiro nome livre em `folder`: `Base`, `Base 2`, `Base 3`...
-    pub fn free_name(&self, folder: Option<&VaultPath>, base: &str, note: bool) -> String {
+    /// Primeiro nome livre em `folder`: `Base`, `Base 2`, `Base 3`..., sem
+    /// contar `extension` (com o ponto, ou vazia) na hora de comparar.
+    pub fn free_name(&self, folder: Option<&VaultPath>, base: &str, extension: &str) -> String {
         let mut number = 1;
         loop {
             let name = if number > 1 {
@@ -162,12 +163,7 @@ impl VaultFs {
             } else {
                 base.to_owned()
             };
-            let file = if note {
-                format!("{name}.md")
-            } else {
-                name.clone()
-            };
-            if !self.exists(folder, &file) {
+            if !self.exists(folder, &format!("{name}{extension}")) {
                 return name;
             }
             number += 1;
@@ -200,6 +196,12 @@ impl VaultFs {
         let name = with_note_extension(typed_name(name)?);
         let path = VaultPath::child(folder, &name)?;
         Ok(self.vault.create_note(&path, "")?.0)
+    }
+
+    /// Cria o arquivo em `path` com `bytes`, com as pastas que faltarem, sem
+    /// sobrescrever.
+    pub fn create_file(&self, path: &VaultPath, bytes: &[u8]) -> Result<VaultPath, FsError> {
+        Ok(self.vault.create_file(path, bytes)?)
     }
 
     /// Cria a nota em `path`, com as pastas que faltarem, sem sobrescrever.
@@ -336,12 +338,15 @@ mod tests {
         assert_eq!(fs.create_note(None, "Ideia"), Ok(path("Ideia.md")));
         std::fs::write(dir.path().join("Ideia.md"), "conteúdo").unwrap();
         assert_eq!(fs.create_note(None, "ideia.md"), Err(FsError::Exists));
-        assert_eq!(fs.free_name(None, "Ideia", true), "Ideia 2");
-        assert_eq!(fs.free_name(None, "Outra", true), "Outra");
+        assert_eq!(fs.free_name(None, "Ideia", ".md"), "Ideia 2");
+        assert_eq!(fs.free_name(None, "Outra", ".md"), "Outra");
 
         let folder = fs.create_folder(None, "Pasta").unwrap();
         assert_eq!(fs.create_folder(None, "PASTA"), Err(FsError::Exists));
-        assert_eq!(fs.free_name(None, "Pasta", false), "Pasta 2");
+        assert_eq!(fs.free_name(None, "Pasta", ""), "Pasta 2");
+        std::fs::write(dir.path().join("Colado X.png"), "").unwrap();
+        assert_eq!(fs.free_name(None, "Colado X", ".png"), "Colado X 2");
+        assert_eq!(fs.free_name(None, "Colado X", ".md"), "Colado X");
         assert_eq!(
             fs.create_note(Some(&folder), "Dentro"),
             Ok(path("Pasta/Dentro.md"))
