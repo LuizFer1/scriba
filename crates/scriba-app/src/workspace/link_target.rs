@@ -1,6 +1,6 @@
 //! Leitura pura dos alvos de link: o destino de um link escrito.
 
-use scriba_core::links::percent_decode;
+use scriba_core::links::{has_scheme, percent_decode};
 
 /// Para onde um link escrito aponta.
 #[derive(Debug, PartialEq, Eq)]
@@ -12,17 +12,6 @@ pub(crate) enum Destination {
         file: String,
         fragment: Option<String>,
     },
-}
-
-/// Se começa com um esquema de URL. Uma letra só é unidade do Windows.
-fn has_scheme(text: &str) -> bool {
-    text.split_once(':').is_some_and(|(scheme, _)| {
-        scheme.len() > 1
-            && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-            && scheme
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
-    })
 }
 
 pub(crate) fn destination(target: &str, wiki: bool) -> Destination {

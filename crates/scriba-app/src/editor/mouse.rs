@@ -1,6 +1,8 @@
 //! Mouse: clique, arrasto com rolagem automática e seleção por pontos.
 
+use super::render::EMBED_LEAF;
 use super::*;
+use scriba_core::links::has_scheme;
 
 /// Intervalo da rolagem enquanto se arrasta uma seleção para fora.
 const DRAG_TICK: Duration = Duration::from_millis(16);
@@ -16,16 +18,23 @@ pub(super) struct Drag {
     pub(super) position: Point<Pixels>,
 }
 
+/// Um link sob o ponteiro.
+pub(super) struct LinkHit {
+    pub(super) link: Link,
+    /// A nota embutida onde o link está escrito.
+    pub(super) origin: Option<VaultPath>,
+    /// Se o link foi desenhado sem destino.
+    pub(super) missing: bool,
+    /// Os limites do link na janela.
+    pub(super) anchor: Bounds<Pixels>,
+}
+
 pub(super) struct Hit {
     pub(super) offset: usize,
     pub(super) unit: usize,
     pub(super) affinity: CaretAffinity,
-    pub(super) link: Option<Link>,
-    /// A nota embutida onde o link está escrito.
-    pub(super) origin: Option<VaultPath>,
+    pub(super) link: Option<LinkHit>,
     pub(super) revealed: bool,
-    /// Se o link sob o ponteiro foi desenhado sem destino.
-    pub(super) missing: bool,
 }
 
 impl MarkdownEditor {
@@ -50,9 +59,7 @@ impl MarkdownEditor {
             unit,
             affinity: CaretAffinity::Downstream,
             link: None,
-            origin: None,
             revealed: false,
-            missing: false,
         };
         // Abaixo do último bloco: fim do documento.
         if unit + 1 == self.units.len() && position.y >= bounds.bottom() {
@@ -87,35 +94,26 @@ impl MarkdownEditor {
             return Some(at_end(body.start));
         };
         let caret = geometry.caret_for_position(position);
-        let line = geometry.line_height();
-        let link = leaf.links.iter().find(|link| {
-            let start = leaf.display.to_display(link.range.start);
-            let end = leaf.display.to_display(link.range.end);
-            let from = geometry.position_for_caret(Caret::new(start));
-            let to = geometry.position_for_caret(Caret::upstream(end));
-            if from.y == to.y {
-                position.y >= from.y
-                    && position.y < from.y + line
-                    && position.x >= from.x
-                    && position.x <= to.x
-            } else {
-                caret.index > start && caret.index < end
-            }
-        });
         Some(Hit {
             offset: leaf.display.to_source(caret.index),
             unit,
             affinity: caret.affinity,
-            link: link.cloned(),
-            origin: leaf.origin.clone(),
+            link: link_at(leaf, geometry, position, caret.index),
             revealed: leaf.revealed,
-            // Dentro de um embed os offsets são da nota embutida, não da hospedeira.
-            missing: *key >> 63 == 0
-                && link.is_some_and(|link| {
-                    leaf.missing
-                        .iter()
-                        .any(|range| range.contains(&link.range.start))
-                }),
+        })
+    }
+
+    /// O link sob o ponteiro numa nota embutida, onde não há clique nem caret.
+    fn embed_link(&self, position: Point<Pixels>) -> Option<LinkHit> {
+        if self.frame.revision != self.revision {
+            return None;
+        }
+        self.frame.geometry.iter().find_map(|(key, geometry)| {
+            if *key & EMBED_LEAF == 0 || !geometry.bounds().contains(&position) {
+                return None;
+            }
+            let caret = geometry.caret_for_position(position);
+            link_at(self.frame.texts.get(key)?, geometry, position, caret.index)
         })
     }
 
@@ -134,7 +132,7 @@ impl MarkdownEditor {
         };
         let follows =
             self.mode == EditorMode::Reading || !hit.revealed || event.modifiers.secondary(cx);
-        if let Some(link) = hit.link
+        if let Some(LinkHit { link, .. }) = hit.link
             && follows
             && !event.modifiers.shift
         {
@@ -248,15 +246,15 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) {
         self.pointer = Some(position);
-        let hit = self.hit(position);
-        let anchor = hit.as_ref().and_then(|hit| {
-            if !hit.missing {
+        let link = self
+            .embed_link(position)
+            .or_else(|| self.hit(position)?.link);
+        // Dentro de um embed os offsets são da nota embutida: sem dica.
+        let anchor = link.as_ref().and_then(|hit| {
+            if !hit.missing || hit.origin.is_some() {
                 return None;
             }
-            Some(
-                self.bounds_for_offset(hit.link.as_ref()?.range.start)?
-                    .bottom_left(),
-            )
+            Some(self.bounds_for_offset(hit.link.range.start)?.bottom_left())
         });
         if anchor != self.hint.as_ref().map(|(at, _)| *at) {
             self.hint = anchor.map(|at| {
@@ -265,45 +263,31 @@ impl MarkdownEditor {
             });
             cx.notify();
         }
-        self.hover_link(hit, secondary, cx);
+        self.hover_link(link, secondary, cx);
     }
 
     /// Emite `LinkHovered` ao entrar num link interno com destino, uma vez por link.
-    fn hover_link(&mut self, hit: Option<Hit>, secondary: bool, cx: &mut Context<Self>) {
+    fn hover_link(&mut self, link: Option<LinkHit>, secondary: bool, cx: &mut Context<Self>) {
         let follows = self.mode == EditorMode::Reading || secondary;
-        let hovered = hit
-            .filter(|hit| follows && !hit.missing)
-            .and_then(|hit| Some((hit.link?, hit.origin)))
-            .filter(|(link, _)| {
-                link.wiki
-                    || !link
-                        .target
-                        .split('/')
-                        .next()
-                        .is_some_and(|s| s.contains(':'))
-            });
+        let hovered = link.filter(|hit| {
+            follows && !hit.missing && (hit.link.wiki || !has_scheme(hit.link.target.trim()))
+        });
         let key = hovered
             .as_ref()
-            .map(|(link, origin)| (link.range.clone(), origin.clone()));
+            .map(|hit| (hit.link.range.clone(), hit.origin.clone()));
         if key == self.link_hover {
             return;
         }
         self.end_link_hover(cx);
-        let Some((link, origin)) = hovered else {
-            return;
-        };
-        let (Some(start), Some(end)) = (
-            self.bounds_for_offset(link.range.start),
-            self.bounds_for_offset(link.range.end),
-        ) else {
+        let Some(hit) = hovered else {
             return;
         };
         self.link_hover = key;
         cx.emit(MarkdownEditorEvent::LinkHovered {
-            target: link.target,
-            wiki: link.wiki,
-            origin,
-            anchor: start.union(&end),
+            target: hit.link.target,
+            wiki: hit.link.wiki,
+            origin: hit.origin,
+            anchor: hit.anchor,
         });
     }
 
@@ -323,6 +307,9 @@ impl MarkdownEditor {
 
     /// O Ctrl mudou: reavalia o link sob o ponteiro parado.
     pub(super) fn modifiers_changed(&mut self, secondary: bool, cx: &mut Context<Self>) {
+        if self.drag.is_some() {
+            return;
+        }
         if let Some(position) = self.pointer {
             self.mouse_hover(position, secondary, cx);
         }
@@ -348,4 +335,44 @@ impl MarkdownEditor {
             cx.notify();
         }
     }
+}
+
+/// O link do texto da folha sob `position`, com os limites que ocupa.
+fn link_at(
+    leaf: &LeafText,
+    geometry: &LeafGeometry,
+    position: Point<Pixels>,
+    caret: usize,
+) -> Option<LinkHit> {
+    let line = geometry.line_height();
+    leaf.links.iter().find_map(|link| {
+        let start = leaf.display.to_display(link.range.start);
+        let end = leaf.display.to_display(link.range.end);
+        let from = geometry.position_for_caret(Caret::new(start));
+        let to = geometry.position_for_caret(Caret::upstream(end));
+        let single = from.y == to.y;
+        let under = if single {
+            position.y >= from.y
+                && position.y < from.y + line
+                && position.x >= from.x
+                && position.x <= to.x
+        } else {
+            caret > start && caret < end
+        };
+        // Um link em várias linhas ancora na primeira.
+        let last = if single {
+            to.x
+        } else {
+            geometry.bounds().right()
+        };
+        under.then(|| LinkHit {
+            link: link.clone(),
+            origin: leaf.origin.clone(),
+            missing: leaf
+                .missing
+                .iter()
+                .any(|range| range.contains(&link.range.start)),
+            anchor: Bounds::from_corners(from, point(last, from.y + line)),
+        })
+    })
 }

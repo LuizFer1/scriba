@@ -159,9 +159,7 @@ impl MarkdownEditor {
             }
         }
         flush(&mut paragraph, &mut text, &mut marks, chunk);
-        if row.keyed || !missing.is_empty() {
-            paragraph = paragraph.with_leaf_key(row.leaf_key(part));
-        }
+        paragraph = paragraph.with_leaf_key(row.leaf_key(part));
         (paragraph, colors, highlights)
     }
 
@@ -181,12 +179,10 @@ impl MarkdownEditor {
         let (paragraph, colors, highlights) =
             self.paragraph(row, part, &display, chips, &missing, struck, cx);
         let key = row.leaf_key(part);
-        // Links sem destino numa nota embutida também precisam da cor.
-        let tracked = row.keyed || !missing.is_empty();
-        let mut context = self.render_context(cx);
-        if tracked {
-            context = context.with_foreground_ranges(key, colors.clone());
-        }
+        // Também as folhas de embeds: a cor dos links e o hover dependem delas.
+        let mut context = self
+            .render_context(cx)
+            .with_foreground_ranges(key, colors.clone());
         if !row.unit.images.is_empty() {
             let paths: HashMap<String, PathBuf> = row
                 .unit
@@ -212,20 +208,18 @@ impl MarkdownEditor {
             ("embed-leaf", row.ix).into()
         };
         let element = node.render_with_id(id, flow, &context, window, cx);
-        if tracked {
-            self.frame.texts.insert(
-                key,
-                LeafText {
-                    display,
-                    links,
-                    origin: row.origin.cloned(),
-                    missing,
-                    revealed: row.revealed,
-                    colors,
-                    highlights,
-                },
-            );
-        }
+        self.frame.texts.insert(
+            key,
+            LeafText {
+                display,
+                links,
+                origin: row.origin.cloned(),
+                missing,
+                revealed: row.revealed,
+                colors,
+                highlights,
+            },
+        );
         element
     }
 }

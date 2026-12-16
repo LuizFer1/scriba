@@ -316,6 +316,8 @@ impl MarkdownEditor {
             self.marked = None;
             self.pending = None;
             self.close_completion(cx);
+            self.close_hint(cx);
+            self.end_link_hover(cx);
             self.list.remeasure();
             cx.notify();
         }

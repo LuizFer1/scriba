@@ -407,9 +407,8 @@ fn hovering_a_link_in_live_needs_ctrl(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn missing_and_external_links_do_not_emit_hover(cx: &mut TestAppContext) {
-    let source = "[[Fantasma]] e [site](https://exemplo.com) texto";
-    let (editor, cx) = open(cx, source);
+fn missing_links_do_not_emit_hover_and_keep_the_hint(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "[[Fantasma]] e texto");
     editor.update(cx, |editor, cx| {
         editor.set_link_resolver(|_, _, _| false);
         editor.set_mode(EditorMode::Reading, cx);
@@ -420,8 +419,100 @@ fn missing_and_external_links_do_not_emit_hover(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(missing, None, Modifiers::default());
     settle(cx);
     assert!(editor.read_with(cx, |editor, _| editor.link_hint_visible()));
+    assert!(hovered(&events).is_empty());
+}
+
+#[gpui_kit::test]
+fn external_urls_do_not_emit_hover(cx: &mut TestAppContext) {
+    let source = "[[Nota]] e [site](https://exemplo.com) texto";
+    let (editor, cx) = open(cx, source);
+    editor.update(cx, |editor, cx| {
+        editor.set_link_resolver(|target, _, _| target.contains(':') || target == "Nota");
+        editor.set_mode(EditorMode::Reading, cx);
+    });
+    settle(cx);
+    let events = events(&editor, cx);
     let external = position(&editor, cx, source.find("site").expect("site") + 1);
     cx.simulate_mouse_move(external, None, Modifiers::default());
     settle(cx);
     assert!(hovered(&events).is_empty());
+    assert!(!editor.read_with(cx, |editor, _| editor.link_hint_visible()));
+    let internal = position(&editor, cx, 4);
+    cx.simulate_mouse_move(internal, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(hovered(&events), ["hover Nota"]);
+}
+
+#[gpui_kit::test]
+fn hover_ends_on_click_edit_scroll_and_leaving(cx: &mut TestAppContext) {
+    let source = "[[Nota]] e texto longo";
+    for step in 0..4 {
+        let (editor, cx) = open(cx, source);
+        editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+        settle(cx);
+        let events = events(&editor, cx);
+        let on_link = position(&editor, cx, 4);
+        cx.simulate_mouse_move(on_link, None, Modifiers::default());
+        settle(cx);
+        let anchor = events.borrow().iter().find_map(|event| match event {
+            MarkdownEditorEvent::LinkHovered { anchor, origin, .. } => {
+                assert_eq!(*origin, None);
+                Some(*anchor)
+            }
+            _ => None,
+        });
+        assert!(anchor.expect("anunciou").contains(&on_link));
+        match step {
+            0 => cx.simulate_click(on_link, Modifiers::default()),
+            1 => editor.update(cx, |editor, cx| editor.set_text("outro", cx)),
+            2 => cx.simulate_event(gpui_kit::ScrollEvent {
+                position: on_link,
+                delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-5.))),
+                ..Default::default()
+            }),
+            _ => cx.simulate_mouse_move(point(px(-50.), px(-50.)), None, Modifiers::default()),
+        }
+        settle(cx);
+        assert_eq!(
+            hovered(&events).last().map(String::as_str),
+            Some("ended"),
+            "passo {step}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn hovering_a_link_in_an_embed_reports_its_origin(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut editor = MarkdownEditor::new("![[Nota]]\n\nfim", cx);
+        editor.set_embed_resolver(|_| {
+            Some(scriba_app::editor::EmbedSource {
+                text: "[[Outra]] longo".to_owned(),
+                origin: scriba_core::vault::VaultPath::new("Nota.md").ok(),
+            })
+        });
+        window.focus(&editor.focus_handle(cx), cx);
+        editor
+    });
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    let events = events(&editor, cx);
+    let embed = cx.debug_bounds("embed-1").expect("embed");
+    let on_link = embed.origin + point(px(30.), px(10.));
+    cx.simulate_mouse_move(on_link, None, Modifiers::default());
+    settle(cx);
+    let found = events.borrow().iter().find_map(|event| match event {
+        MarkdownEditorEvent::LinkHovered {
+            target,
+            origin,
+            anchor,
+            ..
+        } => Some((target.clone(), origin.clone(), *anchor)),
+        _ => None,
+    });
+    let (target, origin, anchor) = found.expect("anunciou");
+    assert_eq!(target, "Outra");
+    assert_eq!(origin.as_ref().map(|path| path.as_str()), Some("Nota.md"));
+    assert!(embed.contains(&anchor.origin));
 }

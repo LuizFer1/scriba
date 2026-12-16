@@ -51,7 +51,7 @@ impl Row<'_> {
     }
 }
 
-const EMBED_LEAF: u64 = 1 << 63;
+pub(super) const EMBED_LEAF: u64 = 1 << 63;
 const HEADING_SCALE: [f32; 6] = [1.8, 1.5, 1.3, 1.15, 1.05, 1.0];
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um

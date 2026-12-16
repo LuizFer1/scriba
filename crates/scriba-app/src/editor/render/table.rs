@@ -6,7 +6,7 @@ use gpui_kit::*;
 use scriba_core::preview::{self, ColumnAlign as ModelAlign};
 
 use super::Row;
-use crate::editor::{LeafText, MarkdownEditor, leaf_key};
+use crate::editor::{LeafText, MarkdownEditor};
 
 impl MarkdownEditor {
     pub(super) fn render_table(
@@ -33,8 +33,8 @@ impl MarkdownEditor {
                 if line == 0 && colors.is_empty() {
                     colors.push((0..display.text.len(), header_color));
                 }
-                if row.keyed {
-                    let key = leaf_key(row.ix, cell);
+                if row.keyed || !block.links.is_empty() {
+                    let key = row.leaf_key(cell);
                     context = context.with_foreground_ranges(key, colors.clone());
                     self.frame.texts.insert(
                         key,

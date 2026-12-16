@@ -146,6 +146,18 @@ pub struct Graph {
     pub edges: Vec<(usize, usize)>,
 }
 
+/// Se começa com um esquema de URL (`https:`, `mailto:`...). Uma letra só é
+/// unidade do Windows.
+pub fn has_scheme(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.len() > 1
+            && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    })
+}
+
 /// Desfaz o `%XX` (dois dígitos hexadecimais); o que não decodifica fica como está.
 pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
