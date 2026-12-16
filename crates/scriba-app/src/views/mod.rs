@@ -419,6 +419,7 @@ pub fn register(cx: &mut App) {
     register_view_specs(cx);
     task_panel::bind_keys(cx);
     calendar::bind_keys(cx);
+    crate::workspace::palette::bind_keys(cx);
     graph::bind_keys(cx);
     for (id, render) in [
         (

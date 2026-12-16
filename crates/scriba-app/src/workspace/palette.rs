@@ -3,19 +3,42 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::component::command::{Command, CommandItem, CommandState};
-use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt as _, WindowExt as _};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IndexPath, Selectable as _, Sizable as _, StyledExt as _,
+    WindowExt as _,
+};
 use gpui_kit::*;
 use scriba_core::search::match_files;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::Workspace;
+use crate::app::{self, update_settings};
 use crate::commands::display_keys;
 use crate::commands::shell::{self, Commands};
 use crate::i18n::{t, tf};
+use crate::settings::PaletteMemory;
 
 /// Quantas notas a abertura rápida mostra.
 const NOTE_LIMIT: usize = 50;
+
+/// Contexto de teclado da paleta, para atalhos que só valem nela.
+const CONTEXT: &str = "ScribaPalette";
+
+actions!(scriba_palette, [TogglePin]);
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new(
+        "ctrl-shift-enter",
+        TogglePin,
+        Some(CONTEXT),
+    )]);
+}
+
+/// Uma seção da lista: o título (se houver) e as entradas.
+type Section = (Option<SharedString>, Vec<Entry>);
 
 #[derive(Clone)]
 enum Entry {
@@ -119,33 +142,91 @@ struct Palette {
     state: Entity<CommandState>,
     workspace: WeakEntity<Workspace>,
     source: Source,
-    shown: Vec<Entry>,
+    shown: Vec<Section>,
 }
 
 impl Palette {
-    fn filter(&mut self, query: &str) {
+    /// Comandos sem busca: fixados, recentes e o resto, em seções.
+    fn grouped(all: &[Entry], memory: &PaletteMemory) -> Vec<Section> {
+        let id = |entry: &Entry| match entry {
+            Entry::Command { id, .. } => *id,
+            _ => "",
+        };
+        let ids: Vec<&str> = all.iter().map(id).collect();
+        let (pinned, recent, rest) = memory.empty_query_order(&ids);
+        let entries = |ids: Vec<&str>| -> Vec<Entry> {
+            ids.iter()
+                .filter_map(|wanted| all.iter().find(|entry| id(entry) == *wanted).cloned())
+                .collect()
+        };
+        [
+            ("palette.pinned", entries(pinned)),
+            ("palette.recent", entries(recent)),
+            ("palette.commands", entries(rest)),
+        ]
+        .into_iter()
+        .filter(|(_, entries)| !entries.is_empty())
+        .map(|(heading, entries)| (Some(t(heading)), entries))
+        .collect()
+    }
+
+    fn filter(&mut self, query: &str, cx: &App) {
         self.shown = match &self.source {
-            Source::Commands(all) | Source::Folders(all) => ranked(query, all),
-            Source::Notes(files, pick) => match_files(query, files, NOTE_LIMIT)
-                .into_iter()
-                .map(|found| Entry::Note(found.path))
-                .chain(
-                    missing_note(query, files)
-                        .filter(|_| matches!(pick, Pick::Open))
-                        .map(Entry::Create),
-                )
-                .collect(),
-            Source::Templates(files) => match_files(query, files, NOTE_LIMIT)
-                .into_iter()
-                .map(|found| Entry::Template(found.path))
-                .collect(),
+            Source::Commands(all) if query.is_empty() => {
+                Self::grouped(all, &app::settings(cx).palette)
+            }
+            Source::Commands(all) | Source::Folders(all) => vec![(None, ranked(query, all))],
+            Source::Notes(files, pick) => vec![(
+                None,
+                match_files(query, files, NOTE_LIMIT)
+                    .into_iter()
+                    .map(|found| Entry::Note(found.path))
+                    .chain(
+                        missing_note(query, files)
+                            .filter(|_| matches!(pick, Pick::Open))
+                            .map(Entry::Create),
+                    )
+                    .collect(),
+            )],
+            Source::Templates(files) => vec![(
+                None,
+                match_files(query, files, NOTE_LIMIT)
+                    .into_iter()
+                    .map(|found| Entry::Template(found.path))
+                    .collect(),
+            )],
         };
     }
 
-    fn confirm(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.shown.get(row).cloned() else {
+    fn entry_at(&self, index: IndexPath) -> Option<Entry> {
+        self.shown
+            .get(index.section)
+            .and_then(|(_, entries)| entries.get(index.row))
+            .cloned()
+    }
+
+    /// Fixa ou desafixa um comando, sem fechar a paleta.
+    fn toggle_pin(&mut self, id: &str, cx: &mut Context<Self>) {
+        update_settings(cx, |settings| settings.palette.toggle_pin(id));
+        let query = self.state.read(cx).query(cx);
+        self.filter(&query, cx);
+        cx.notify();
+    }
+
+    fn pin_selected(&mut self, cx: &mut Context<Self>) {
+        let selected = self.state.read(cx).selected_index();
+        if let Some(Entry::Command { id, .. }) = selected.and_then(|index| self.entry_at(index)) {
+            self.toggle_pin(id, cx);
+        }
+    }
+
+    fn confirm(&mut self, index: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = self.entry_at(index) else {
             return;
         };
+        if let Entry::Command { id, .. } = &entry {
+            update_settings(cx, |settings| settings.palette.remember(id));
+        }
         let workspace = self.workspace.clone();
         let merge_from = match &self.source {
             Source::Notes(_, Pick::MergeFrom(from)) => Some(from.clone()),
@@ -178,7 +259,15 @@ impl Palette {
     }
 }
 
-fn item(entry: &Entry) -> CommandItem {
+fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
+    let pin = match entry {
+        Entry::Command { id, .. } => Some((
+            *id,
+            app::settings(cx).palette.pinned.iter().any(|p| p == id),
+        )),
+        _ => None,
+    };
+    let palette = palette.downgrade();
     let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
         Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
         Entry::Folder(_, label) => (label.clone(), label.clone(), None),
@@ -195,6 +284,7 @@ fn item(entry: &Entry) -> CommandItem {
         }
     };
     CommandItem::new().label(label).child(move |_, cx| {
+        let palette = palette.clone();
         div()
             .h_flex()
             .w_full()
@@ -208,11 +298,30 @@ fn item(entry: &Entry) -> CommandItem {
                     .text_color(cx.theme().muted_foreground)
                     .child(detail)
             }))
+            .children(pin.map(|(id, pinned)| {
+                let palette = palette.clone();
+                Button::new(id)
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::Pin))
+                    .selected(pinned)
+                    .tooltip(t(if pinned {
+                        "palette.unpin"
+                    } else {
+                        "palette.pin"
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        palette.update(cx, |this, cx| this.toggle_pin(id, cx)).ok();
+                    })
+            }))
     })
 }
 
 impl Render for Palette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity();
         let (placeholder, empty) = match self.source {
             Source::Commands(_) => (t("palette.placeholder"), t("palette.empty")),
             Source::Notes(_, Pick::Open) => (t("quickopen.placeholder"), t("quickopen.empty")),
@@ -222,7 +331,7 @@ impl Render for Palette {
         };
         let on_query = cx.weak_entity();
         let on_confirm = cx.weak_entity();
-        Command::new(&self.state)
+        let mut command = Command::new(&self.state)
             .bordered(false)
             .filterable(false)
             .max_h(px(360.))
@@ -234,20 +343,32 @@ impl Render for Palette {
                     .text_color(cx.theme().muted_foreground)
                     .child(empty.clone())
             })
-            .items(self.shown.iter().map(item))
             .on_query(move |query, _, cx| {
                 on_query
                     .update(cx, |this, cx| {
-                        this.filter(query);
+                        this.filter(query, cx);
                         cx.notify();
                     })
                     .ok();
             })
             .on_confirm(move |index: IndexPath, window, cx| {
                 on_confirm
-                    .update(cx, |this, cx| this.confirm(index.row, window, cx))
+                    .update(cx, |this, cx| this.confirm(index, window, cx))
                     .ok();
-            })
+            });
+        for (heading, entries) in &self.shown {
+            let items = entries.iter().map(|entry| item(entry, &me, cx));
+            command = match heading {
+                Some(heading) => {
+                    command.group(CommandGroup::new().label(heading.clone()).items(items))
+                }
+                None => command.items(items),
+            };
+        }
+        div()
+            .key_context(CONTEXT)
+            .on_action(cx.listener(|this, _: &TogglePin, _, cx| this.pin_selected(cx)))
+            .child(command)
     }
 }
 
@@ -318,14 +439,14 @@ impl Workspace {
     fn show_palette(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
         let state = cx.new(|cx| CommandState::new(window, cx));
         let workspace = cx.weak_entity();
-        let palette = cx.new(|_| {
+        let palette = cx.new(|cx| {
             let mut palette = Palette {
                 state: state.clone(),
                 workspace,
                 source,
                 shown: Vec::new(),
             };
-            palette.filter("");
+            palette.filter("", cx);
             palette
         });
         let focus_once = Rc::new(Cell::new(true));
@@ -349,7 +470,8 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, Pick, fuzzy_score, pickable, ranked};
+    use super::{Entry, Palette, Pick, fuzzy_score, pickable, ranked};
+    use crate::settings::PaletteMemory;
     use scriba_core::vault::VaultPath;
 
     fn folder(path: Option<&str>) -> Entry {
@@ -374,6 +496,38 @@ mod tests {
             ranked("raiz", &all).as_slice(),
             [Entry::Folder(None, _)]
         ));
+    }
+
+    fn command(id: &'static str) -> Entry {
+        Entry::Command {
+            id,
+            title: id.into(),
+            keys: None,
+        }
+    }
+
+    #[test]
+    fn the_empty_palette_groups_pinned_recent_and_the_rest() {
+        let all = [command("a"), command("b"), command("c")];
+        let memory = PaletteMemory {
+            pinned: vec!["c".into()],
+            recent: vec!["b".into()],
+            ..Default::default()
+        };
+        let sections = Palette::grouped(&all, &memory);
+        let ids: Vec<Vec<&str>> = sections
+            .iter()
+            .map(|(_, entries)| {
+                entries
+                    .iter()
+                    .map(|e| match e {
+                        Entry::Command { id, .. } => *id,
+                        _ => "",
+                    })
+                    .collect()
+            })
+            .collect();
+        assert_eq!(ids, [vec!["c"], vec!["b"], vec!["a"]]);
     }
 
     #[test]

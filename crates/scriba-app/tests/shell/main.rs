@@ -27,6 +27,7 @@ mod links;
 mod mentions;
 mod navigation;
 mod outgoing;
+mod palette;
 mod pane_header;
 mod paste;
 mod pinned;
