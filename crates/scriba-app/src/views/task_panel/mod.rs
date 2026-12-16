@@ -25,6 +25,7 @@ use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, VaultModel};
 
 mod dates;
+mod labels;
 mod rows;
 
 actions!(
@@ -62,7 +63,7 @@ const GROUPS: [(GroupBy, &str); 3] = [
     (GroupBy::Priority, "tasks.group.priority"),
 ];
 
-const PRIORITIES: [(Option<Priority>, &str); 6] = [
+pub(super) const PRIORITIES: [(Option<Priority>, &str); 6] = [
     (None, "tasks.priority.none"),
     (Some(Priority::Lowest), "tasks.priority.lowest"),
     (Some(Priority::Low), "tasks.priority.low"),
@@ -133,28 +134,6 @@ pub struct TaskPanel {
     today: Date,
     scroll: UniformListScrollHandle,
     _subscriptions: Vec<Subscription>,
-}
-
-fn group_title(key: &GroupKey) -> SharedString {
-    match key {
-        GroupKey::Note(path) => path
-            .to_string_lossy()
-            .trim_end_matches(".md")
-            .to_owned()
-            .into(),
-        GroupKey::Date(bucket) => t(match bucket {
-            DateBucket::Overdue => "tasks.filter.overdue",
-            DateBucket::Today => "tasks.filter.today",
-            DateBucket::Upcoming => "tasks.filter.upcoming",
-            DateBucket::NoDate => "tasks.filter.no_date",
-            DateBucket::Done => "tasks.filter.done",
-            DateBucket::Cancelled => "tasks.cancelled",
-        }),
-        GroupKey::Priority(priority) => t(PRIORITIES
-            .iter()
-            .find(|(known, _)| known == priority)
-            .map_or("tasks.priority.none", |(_, key)| key)),
-    }
 }
 
 fn picked(state: &Entity<DatePickerState>, cx: &App) -> Option<Date> {
@@ -249,7 +228,7 @@ impl TaskPanel {
         self.rows = group(&selected, self.group_by, self.today)
             .into_iter()
             .flat_map(|group| {
-                let header = Row::Header(group_title(&group.key), group.tasks.len());
+                let header = Row::Header(labels::group_title(&group.key), group.tasks.len());
                 let tasks = group.tasks.into_iter().map(|task| Row::Task {
                     blocked: blocked.contains(&(task.path.clone(), task.line)),
                     task: Box::new(task.clone()),
