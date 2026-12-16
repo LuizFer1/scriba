@@ -9,15 +9,19 @@ use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::links::{LinkKind, section, without_frontmatter};
-use scriba_core::vault::{Vault, VaultPath};
+use scriba_core::links::{
+    CompletionContext, CompletionKind, LinkKind, section, suggest_headings, suggest_notes,
+    without_frontmatter, write_new_link,
+};
+use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
 
 use super::Workspace;
 use super::index::IndexData;
 use super::link_target::{Destination, destination};
 use super::note_view::NoteView;
+use super::store::{VaultConfig, VaultStore};
 use super::tabs::Content;
-use crate::editor::EmbedSource;
+use crate::editor::{CompletionItem, EmbedSource};
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
@@ -33,6 +37,7 @@ pub(crate) fn install_resolvers(
     data: Rc<RefCell<IndexData>>,
     vault: Vault,
     location: Rc<RefCell<VaultPath>>,
+    store: Entity<VaultStore>,
     ready: bool,
     cx: &mut App,
 ) {
@@ -41,6 +46,7 @@ pub(crate) fn install_resolvers(
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
         editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
+        editor.set_completion_provider(completer(data.clone(), location.clone(), store));
         editor.set_image_resolver(move |target| {
             let found = images.borrow().resolve_any(&current.borrow(), target)?;
             let mut full = root.clone();
@@ -72,6 +78,102 @@ pub(crate) fn install_resolvers(
         });
         cx.notify();
     });
+}
+
+/// O texto de um link de `from` para `to`, no formato e no estilo do vault.
+pub(crate) fn link_to(
+    data: &IndexData,
+    config: &VaultConfig,
+    from: &VaultPath,
+    to: &VaultPath,
+    fragment: Option<&str>,
+    alias: Option<&str>,
+) -> String {
+    let (format, style) = (config.link_format, config.link_style);
+    data.links
+        .link_text(from, to, fragment, alias, format, style)
+}
+
+/// As sugestões de `[[` e `[[nota#`: notas (menos as de pastas excluídas, como
+/// no quick switcher) e títulos. Blocos ainda não.
+fn completer(
+    data: Rc<RefCell<IndexData>>,
+    location: Rc<RefCell<VaultPath>>,
+    store: Entity<VaultStore>,
+) -> impl Fn(&CompletionContext, &App) -> Vec<CompletionItem> {
+    move |context, cx| {
+        let (data, from) = (data.borrow(), location.borrow());
+        let config = store.read(cx).config();
+        match &context.kind {
+            CompletionKind::Note => note_items(&data, config, &from, &context.query),
+            CompletionKind::Heading { note } => {
+                heading_items(&data, config, &from, note, &context.query)
+            }
+            CompletionKind::Block { .. } => Vec::new(),
+        }
+    }
+}
+
+fn note_items(
+    data: &IndexData,
+    config: &VaultConfig,
+    from: &VaultPath,
+    query: &str,
+) -> Vec<CompletionItem> {
+    let excluded = ExcludedFolders::new(&config.excluded_folders);
+    let notes = data.files().filter(|path| !excluded.contains(path));
+    let found = suggest_notes(&data.links, notes, query, 50);
+    let mut items: Vec<_> = found
+        .iter()
+        .map(|found| {
+            let alias = found.alias.as_deref();
+            CompletionItem {
+                label: alias.unwrap_or_else(|| found.path.stem()).to_owned().into(),
+                detail: Some(found.path.as_str().to_owned().into()),
+                insert: link_to(data, config, from, &found.path, None, alias),
+                key: None,
+            }
+        })
+        .collect();
+    let exact = found
+        .iter()
+        .any(|found| found.path.stem().eq_ignore_ascii_case(query));
+    if !query.is_empty() && !exact {
+        items.push(CompletionItem {
+            label: tf("complete.create", &[("name", query)]).into(),
+            detail: None,
+            insert: write_new_link(query, config.link_style),
+            key: None,
+        });
+    }
+    items
+}
+
+fn heading_items(
+    data: &IndexData,
+    config: &VaultConfig,
+    from: &VaultPath,
+    note: &str,
+    query: &str,
+) -> Vec<CompletionItem> {
+    let target = if note.is_empty() {
+        Some(from.clone())
+    } else {
+        data.links.resolve(from, note, LinkKind::Wiki)
+    };
+    let Some((target, content)) = target.and_then(|t| Some((t.clone(), data.search.content(&t)?)))
+    else {
+        return Vec::new();
+    };
+    suggest_headings(content, query)
+        .into_iter()
+        .map(|(_, title)| CompletionItem {
+            label: title.clone().into(),
+            detail: None,
+            insert: link_to(data, config, from, &target, Some(&title), None),
+            key: None,
+        })
+        .collect()
 }
 
 /// Se um link leva a algum lugar. URLs, `#fragmentos` e anexos contam como
@@ -137,7 +239,8 @@ impl Workspace {
             let editor = view.read(cx).editor().clone();
             editor.update(cx, |editor, cx| editor.invalidate_resources(cx));
             let vault = fs.vault().clone();
-            install_resolvers(&view, data.clone(), vault, location, ready, cx);
+            let store = self.store.clone();
+            install_resolvers(&view, data.clone(), vault, location, store, ready, cx);
         }
     }
 

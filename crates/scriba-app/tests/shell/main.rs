@@ -20,6 +20,7 @@ use scriba_core::vault::TreeSort;
 use tempfile::TempDir;
 
 mod commands;
+mod complete;
 mod exclusion;
 mod links;
 mod navigation;

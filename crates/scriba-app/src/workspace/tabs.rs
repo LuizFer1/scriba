@@ -205,7 +205,15 @@ impl Workspace {
         let data = self.index.read(cx).shared();
         let ready = self.index.read(cx).is_ready();
         let vault = fs.vault().clone();
-        install_resolvers(&view, data, vault, location.clone(), ready, cx);
+        install_resolvers(
+            &view,
+            data,
+            vault,
+            location.clone(),
+            self.store.clone(),
+            ready,
+            cx,
+        );
         self.panes.push(Tab {
             id,
             content: Content::Note(OpenNote {

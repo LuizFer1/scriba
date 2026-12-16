@@ -42,6 +42,7 @@
   "error.path": "Could not open {path}.",
   "link.unsupported": "This kind of address is not opened: {url}",
   "link.indexing": "Still reading the vault. Try again in a moment.",
+  "complete.create": "Create “{name}”",
   "link.missing_file": "File not found: {name}",
   "link.create.title": "Create {name}?",
   "link.create.body": "The note does not exist yet. It will be created at {path}.",
