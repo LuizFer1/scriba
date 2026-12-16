@@ -132,6 +132,12 @@ impl<T> Panes<T> {
         Some(item)
     }
 
+    /// Troca o item da aba no lugar, mantendo posição, fixação e aba ativa.
+    pub fn replace(&mut self, pane: usize, index: usize, item: T) -> Option<T> {
+        let slot = self.panes.get_mut(pane)?.items.get_mut(index)?;
+        Some(std::mem::replace(slot, item))
+    }
+
     /// Arrasta uma aba para a posição `to_index` do painel `to_pane`.
     pub fn move_tab(&mut self, from: (usize, usize), to_pane: usize, to_index: usize) {
         if self.get(from.0, from.1).is_none() || to_pane >= self.panes.len() {
@@ -143,7 +149,7 @@ impl<T> Panes<T> {
         let index = if pinned {
             to_index.min(target.pinned)
         } else {
-            to_index.clamp(target.pinned, target.items.len())
+            to_index.max(target.pinned).min(target.items.len())
         };
         target.items.insert(index, item);
         target.pinned += usize::from(pinned);
@@ -496,5 +502,25 @@ mod tests {
         assert_eq!(tabs(&panes), state(&[("ac", 0), ("b", 0)]));
         assert_eq!(panes.panes()[0].pinned, 0);
         assert_eq!(panes.panes()[1].pinned, 1);
+    }
+
+    #[test]
+    fn pinning_a_tab_right_of_the_active_one_shifts_the_active_one() {
+        let mut panes = open("abcd");
+        panes.activate(0, 1);
+        panes.toggle_pin(0, 3);
+        assert_eq!(tabs(&panes), state(&[("dabc", 2)]));
+        assert_eq!(panes.active(), Some(&'b'));
+    }
+
+    #[test]
+    fn replacing_a_pinned_tab_keeps_it_pinned_in_place() {
+        let mut panes = open("abc");
+        panes.toggle_pin(0, 0);
+        panes.toggle_pin(0, 1);
+        assert_eq!(panes.replace(0, 0, 'x'), Some('a'));
+        assert_eq!(tabs(&panes), state(&[("xbc", 2)]));
+        assert!(panes.is_pinned(0, 0) && panes.is_pinned(0, 1));
+        assert_eq!(panes.replace(0, 9, 'y'), None);
     }
 }

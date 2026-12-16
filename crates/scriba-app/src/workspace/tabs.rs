@@ -262,9 +262,10 @@ impl Workspace {
             self.report_open(path, error, window, cx);
             return;
         }
-        let last = self.panes.panes()[pane].items.len() - 1;
-        self.panes.move_tab((pane, last), pane, index);
-        self.panes.close(pane, index + 1);
+        let Some(new_tab) = self.panes.close(pane, self.panes.panes()[pane].items.len() - 1) else {
+            return;
+        };
+        self.panes.replace(pane, index, new_tab);
         self.panes.activate(pane, index);
         self.after_tab_change(window, cx);
         self.focus_active(window, cx);

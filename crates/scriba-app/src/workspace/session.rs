@@ -77,11 +77,11 @@ impl Workspace {
                     .is_ok()
                     && index == pane.active
                 {
-                    active = Some(tab.as_str());
+                    active = Some(path.as_str().to_string());
                 }
             }
             self.pin_restored(current, &pane.pinned);
-            let active = active.and_then(|tab| self.tab_index(current, tab));
+            let active = active.and_then(|tab| self.tab_index(current, &tab));
             if let Some(fs) = self.fs(cx) {
                 let exists = |path: &VaultPath| fs.absolute(path).is_ok_and(|full| full.is_file());
                 *self.panes.history_mut() =
@@ -100,8 +100,8 @@ impl Workspace {
 
     /// Fixa as abas de `pinned` que existem no painel, na ordem guardada.
     fn pin_restored(&mut self, pane: usize, pinned: &[String]) {
-        for path in pinned {
-            if let Some(index) = self.tab_index(pane, path)
+        for path in pinned.iter().filter_map(|path| VaultPath::new(path).ok()) {
+            if let Some(index) = self.tab_index(pane, path.as_str())
                 && !self.panes.is_pinned(pane, index)
             {
                 self.panes.toggle_pin(pane, index);
