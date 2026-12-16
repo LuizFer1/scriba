@@ -154,9 +154,11 @@ impl MarkdownEditor {
                 .filter(|ty| *ty != PropertyType::Checkbox);
             let kept = old[index]
                 .take()
-                .filter(|field| Some(field.ty) == ty && field.key == property.key);
+                .filter(|field| Some(field.ty) == ty);
             fields.push(match (kept, ty) {
                 (Some(mut field), Some(ty)) => {
+                    // Renomear só troca a chave: o campo (e o foco) sobrevive.
+                    field.key = property.key.clone();
                     let text = file_text(property, ty);
                     if field.original != text {
                         field.original = text.to_owned();
@@ -301,10 +303,11 @@ impl MarkdownEditor {
         self.units
             .first()
             .is_some_and(|first| first.kind == UnitKind::Frontmatter)
+            && unit > 0
             && self
                 .units
                 .get(1..unit)
-                .is_none_or(|between| between.iter().all(|unit| unit.kind == UnitKind::Blank))
+                .is_some_and(|between| between.iter().all(|unit| unit.kind == UnitKind::Blank))
     }
 
     /// Seta para cima na primeira linha do corpo: foca o último campo.

@@ -441,3 +441,21 @@ fn up_in_source_mode_moves_into_the_yaml(cx: &mut TestAppContext) {
     type_text(cx, "x");
     assert!(text(&editor, cx).contains('x'));
 }
+
+#[gpui_kit::test]
+fn the_menu_opens_by_keyboard_and_tab_from_a_changed_rename_keeps_the_focus(
+    cx: &mut TestAppContext,
+) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-0-status");
+    // Tab leva ao botão do menu; Enter o abre e Enter escolhe Renomear.
+    keys(cx, "tab enter");
+    keys(cx, "down enter");
+    keys(cx, "ctrl-a");
+    type_text(cx, "estado");
+    keys(cx, "tab");
+    type_text(cx, "x");
+    keys(cx, "enter");
+    let text = text(&editor, cx);
+    assert!(text.contains("estado: abertox"), "{text:?}");
+}
