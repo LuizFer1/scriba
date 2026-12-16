@@ -226,3 +226,43 @@ fn the_word_count_skips_comments(cx: &mut TestAppContext) {
     open_note(&shell, cx, "a.md");
     assert!(cx.debug_bounds("status-words-2").is_some());
 }
+
+#[gpui_kit::test]
+fn the_status_bar_counts_the_selection_and_the_reading_time(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um dois tres quatro\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    assert!(cx.debug_bounds("status-words-4").is_some());
+    assert!(cx.debug_bounds("status-reading").is_some());
+    assert!(cx.debug_bounds("status-selection-3").is_none());
+
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    cx.update(|_, cx| editor.update(cx, |editor, cx| editor.select(0..12, cx)));
+    settle(cx);
+    assert!(cx.debug_bounds("status-selection-3").is_some());
+    assert!(cx.debug_bounds("status-words-4").is_none());
+
+    cx.update(|_, cx| editor.update(cx, |editor, cx| editor.select(2..2, cx)));
+    settle(cx);
+    assert!(cx.debug_bounds("status-selection-3").is_none());
+    assert!(cx.debug_bounds("status-words-4").is_some());
+}
+
+#[gpui_kit::test]
+fn the_backlinks_count_opens_the_panel(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", "alvo\n"),
+        ("b.md", "vai para [[a]]\n"),
+        ("c.md", "tambem [[a]] e [[a]]\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    settle(cx);
+    let bounds = cx.debug_bounds("status-backlinks").expect("backlinks");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    settle(cx);
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).open_right_view()),
+        Some("backlinks")
+    );
+}

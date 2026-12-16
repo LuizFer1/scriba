@@ -118,24 +118,57 @@ pub(super) fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
 
 pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let now = host::now(cx).timestamp();
-    let remaining = cx
-        .global::<Services>()
-        .timers
+    let timers = cx.global::<Services>().timers.clone();
+    let (index, remaining, running) = timers
         .read(cx)
         .countdowns()
         .iter()
-        .filter(|countdown| countdown.status() == CountdownStatus::Running)
-        .map(|countdown| countdown.remaining_seconds(now))
-        .min()?;
+        .enumerate()
+        .filter(|(_, countdown)| {
+            matches!(
+                countdown.status(),
+                CountdownStatus::Running | CountdownStatus::Paused
+            )
+        })
+        .map(|(index, countdown)| {
+            let running = countdown.status() == CountdownStatus::Running;
+            (index, countdown.remaining_seconds(now), running)
+        })
+        .min_by_key(|(_, remaining, _)| *remaining)?;
     Some(
-        indicator(
-            "status-countdown",
-            IconName::Hourglass,
-            countdown_clock(remaining),
-            TIMERS_VIEW,
-            cx,
-        )
-        .into_any_element(),
+        h_flex()
+            .gap_1()
+            .items_center()
+            .child(indicator(
+                "status-countdown",
+                IconName::Hourglass,
+                countdown_clock(remaining),
+                TIMERS_VIEW,
+                cx,
+            ))
+            .child(
+                div()
+                    .debug_selector(|| "status-countdown-toggle".to_owned())
+                    .child(
+                        Button::new("status-countdown-toggle")
+                            .xsmall()
+                            .ghost()
+                            .icon(if running {
+                                IconName::Pause
+                            } else {
+                                IconName::Play
+                            })
+                            .tooltip(t(if running {
+                                "time.countdown.pause"
+                            } else {
+                                "time.countdown.resume"
+                            }))
+                            .on_click(move |_, _, cx| {
+                                timers.update(cx, |timers, cx| timers.toggle_countdown(index, cx));
+                            }),
+                    ),
+            )
+            .into_any_element(),
     )
 }
 

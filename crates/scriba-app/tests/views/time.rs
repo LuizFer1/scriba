@@ -392,3 +392,33 @@ fn timers_open_from_the_rail(cx: &mut TestAppContext) {
     h.click("rail-pomodoro");
     assert_eq!(right(&mut h), None);
 }
+
+#[gpui_kit::test]
+fn the_status_countdown_button_pauses_and_resumes(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    let services = h.services();
+    h.cx.update(|_, cx| {
+        services
+            .timers
+            .update(cx, |timers, cx| timers.add_countdown(60, None, cx));
+    });
+    settle(h.cx);
+    let status = |h: &mut Harness| {
+        h.cx.read(|cx| services.timers.read(cx).countdowns()[0].status())
+    };
+    assert_eq!(
+        status(&mut h),
+        scriba_core::time::timers::CountdownStatus::Running
+    );
+    h.wait(5);
+    h.click("status-countdown-toggle");
+    assert_eq!(
+        status(&mut h),
+        scriba_core::time::timers::CountdownStatus::Paused
+    );
+    h.click("status-countdown-toggle");
+    assert_eq!(
+        status(&mut h),
+        scriba_core::time::timers::CountdownStatus::Running
+    );
+}

@@ -6,7 +6,12 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use std::collections::HashSet;
+
+use scriba_core::text_stats;
+
 use super::Workspace;
+use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::update;
@@ -85,16 +90,33 @@ impl Workspace {
                 t("status.saved")
             }
         });
-        let words = note.map(|note| {
-            let count = note.view.read(cx).stats().words;
-            let key = if count == 1 {
-                "status.word"
-            } else {
-                "status.words"
-            };
+        let stats = note.map(|note| note.view.read(cx).stats().clone());
+        let words = stats.as_ref().map(words_item);
+        let reading = stats.as_ref().map(|stats| {
+            let minutes = text_stats::reading_minutes(stats.words);
             div()
-                .debug_selector(|| format!("status-words-{count}"))
-                .child(tf(key, &[("count", &count.to_string())]))
+                .debug_selector(|| "status-reading".to_owned())
+                .child(tf("status.reading", &[("count", &minutes.to_string())]))
+        });
+        let backlinks = note.and_then(|note| {
+            let data = self.index.read(cx).data();
+            let sources: HashSet<_> = data
+                .links
+                .backlinks(&note.path)
+                .into_iter()
+                .map(|link| link.source.clone())
+                .collect();
+            (!sources.is_empty()).then_some(sources.len())
+        });
+        let backlinks = backlinks.map(|count| {
+            div()
+                .id("status-backlinks")
+                .debug_selector(|| "status-backlinks".to_owned())
+                .cursor_pointer()
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
+                )
+                .child(tf(backlinks_key(count), &[("count", &count.to_string())]))
         });
         let cursor = note
             .and_then(|note| note.view.read(cx).cursor())
@@ -152,7 +174,47 @@ impl Workspace {
                     .children(indicators)
             }))
             .children(cursor)
-            .children(words);
+            .children(words)
+            .children(reading)
+            .children(backlinks);
         Some(bar.into_any_element())
     }
+}
+
+fn backlinks_key(count: usize) -> &'static str {
+    if count == 1 {
+        "status.backlinks_one"
+    } else {
+        "status.backlinks"
+    }
+}
+
+/// "182 palavras", ou "3 de 182 palavras \u00b7 20 caracteres" com seleção.
+fn words_item(stats: &NoteStats) -> Div {
+    let total = stats.words;
+    let (selector, text) = match stats.selection {
+        Some((words, chars)) => (
+            format!("status-selection-{words}"),
+            tf(
+                "status.selection",
+                &[
+                    ("count", &words.to_string()),
+                    ("total", &total.to_string()),
+                    ("chars", &chars.to_string()),
+                ],
+            ),
+        ),
+        None => {
+            let key = if total == 1 {
+                "status.word"
+            } else {
+                "status.words"
+            };
+            (
+                format!("status-words-{total}"),
+                tf(key, &[("count", &total.to_string())]),
+            )
+        }
+    };
+    div().debug_selector(move || selector.clone()).child(text)
 }
