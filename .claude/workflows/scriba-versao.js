@@ -177,7 +177,7 @@ Rode os testes relevantes e faça um NOVO commit local (sem push, sem amend) com
   }
   const ok = work && work.status === 'done' && review && (review.approved || !blocking(review).length)
   done.push({ task: t.id, title: t.title, ok, work, review })
-  if (!ok) {
+  if (!ok && !((args && args.accept) || []).includes(t.id)) {
     log(`Tarefa ${t.id} não passou: parando a versão para decisão humana.`)
     return { version, baseRev, stopped: t.id, plan, done }
   }
