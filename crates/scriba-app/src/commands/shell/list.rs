@@ -206,6 +206,9 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("note.extract", "cmd.note_extract", &[], |w, window, cx| {
             w.extract_selection(window, cx)
         }),
+        command("note.merge", "cmd.note_merge", &[], |w, window, cx| {
+            w.open_merge(window, cx)
+        }),
         command(
             "view.search",
             "cmd.search",

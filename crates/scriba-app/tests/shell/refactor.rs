@@ -133,3 +133,51 @@ fn without_a_selection_it_warns_and_creates_nothing(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     assert_eq!(editor_text(&shell, cx), "texto\n");
 }
+
+fn merge_vault<'a>(cx: &'a mut TestAppContext) -> (TempDir, Shell, &'a mut VisualTestContext) {
+    let dir = vault(&[
+        ("A.md", "---\ntags: [x]\n---\nCorpo de A\n"),
+        ("B.md", "Corpo de B\n"),
+        ("C.md", "[[A]] [[A#H]] ![[A]]\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "A.md");
+    (dir, shell, cx)
+}
+
+fn confirm_merge(shell: &Shell, cx: &mut VisualTestContext) {
+    on_shell(shell, cx, |shell, window, cx| {
+        shell.confirm_merge(vault_path("A.md"), vault_path("B.md"), window, cx)
+    });
+}
+
+#[gpui_kit::test]
+fn merging_moves_the_body_and_the_links_and_trashes_the_source(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = merge_vault(cx);
+    confirm_merge(&shell, cx);
+    assert!(has_dialog(cx));
+    keys(cx, "enter");
+    wait(cx, 2);
+    assert_eq!(content(&dir, "B.md"), "Corpo de B\n\nCorpo de A\n");
+    assert_eq!(content(&dir, "C.md"), "[[B]] [[B#H]] ![[B]]\n");
+    assert!(!dir.path().join("A.md").exists());
+    assert_eq!(tabs(&shell, cx), ["B.md"]);
+}
+
+#[gpui_kit::test]
+fn cancelling_the_merge_changes_nothing(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = merge_vault(cx);
+    confirm_merge(&shell, cx);
+    keys(cx, "escape");
+    assert!(!has_dialog(cx));
+    assert!(dir.path().join("A.md").exists());
+    assert_eq!(content(&dir, "B.md"), "Corpo de B\n");
+    assert_eq!(content(&dir, "C.md"), "[[A]] [[A#H]] ![[A]]\n");
+}
+
+#[gpui_kit::test]
+fn merge_is_in_the_palette(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = merge_vault(cx);
+    run_from_palette(cx, "cmd.note_merge");
+    assert!(has_dialog(cx));
+}

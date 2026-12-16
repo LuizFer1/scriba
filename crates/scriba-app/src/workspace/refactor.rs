@@ -5,16 +5,20 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::ButtonVariant;
+use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::links::without_frontmatter;
-use scriba_core::vault::is_forbidden_name_char;
+use scriba_core::frontmatter;
+use scriba_core::links::{apply_edits, without_frontmatter};
+use scriba_core::vault::{VaultPath, is_forbidden_name_char};
 
-use super::Workspace;
 use super::dialogs::Accept;
+use super::fs::FsError;
 use super::linking::link_to;
+use super::{Workspace, cause};
 use crate::editor::EditorMode;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 
 const NAME_LIMIT: usize = 60;
 
@@ -141,9 +145,160 @@ impl Workspace {
     }
 }
 
+/// O que o diálogo de mesclar diz: as chaves do frontmatter que se perdem e o
+/// destino do texto.
+fn merge_description(from: &VaultPath, into: &VaultPath, text: &str) -> String {
+    let keys: Vec<String> = frontmatter::properties(text)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|property| property.key)
+        .collect();
+    let (from, into) = (from.stem(), into.stem());
+    let trash = tf("merge.trash", &[("from", from), ("to", into)]);
+    if keys.is_empty() {
+        return trash.to_string();
+    }
+    let lost = tf("merge.lost", &[("from", from), ("keys", &keys.join(", "))]);
+    format!("{lost}\n\n{trash}")
+}
+
+/// `into` com o corpo de `from` no fim, separado por uma linha em branco.
+fn appended(into: &str, body: &str) -> String {
+    match (into.trim_end(), body.trim()) {
+        (head, "") => format!("{head}\n"),
+        ("", body) => format!("{body}\n"),
+        (head, body) => format!("{head}\n\n{body}\n"),
+    }
+}
+
+impl Workspace {
+    /// Pergunta antes de mesclar `from` em `into`.
+    pub fn confirm_merge(
+        &mut self,
+        from: VaultPath,
+        into: VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(text) = self.fs(cx).and_then(|fs| fs.read(&from).ok()) else {
+            return;
+        };
+        let title = tf("merge.title", &[("from", from.stem()), ("to", into.stem())]);
+        let body = merge_description(&from, &into, &text.content);
+        let workspace = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (workspace, from, into) = (workspace.clone(), from.clone(), into.clone());
+            dialog
+                .title(title.clone())
+                .description(body.clone())
+                .button_props(
+                    DialogButtonProps::default()
+                        .ok_text(t("cmd.note_merge"))
+                        .ok_variant(ButtonVariant::Danger)
+                        .cancel_text(t("dialog.cancel"))
+                        .show_cancel(true),
+                )
+                .on_ok(move |_, window, cx| {
+                    workspace
+                        .update(cx, |this, cx| this.merge(&from, &into, window, cx))
+                        .ok();
+                    true
+                })
+        });
+    }
+
+    /// Leva o texto de `from` para o fim de `into`, reaponta os links e manda
+    /// `from` para a lixeira. Antes dela, qualquer falha deixa `from` onde está.
+    fn merge(
+        &mut self,
+        from: &VaultPath,
+        into: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from_tabs = self.tabs_under(from);
+        match self.append_merged(from, into, window, cx) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => {
+                let message = tf("merge.failed", &[("error", &cause(error))]);
+                return self.toast_error(message, window, cx);
+            }
+        }
+        if self.trash_and_forget(from, &from_tabs, window, cx) {
+            let into = into.clone();
+            cx.defer_in(window, move |this, window, cx| {
+                this.open_note(&into, false, window, cx);
+            });
+        }
+    }
+
+    /// Tudo o que vem antes da lixeira. `Ok(false)`: já avisado.
+    fn append_merged(
+        &mut self,
+        from: &VaultPath,
+        into: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<bool, FsError> {
+        let fs = self.fs(cx).ok_or(FsError::NotFound)?;
+        for id in self
+            .tabs_under(from)
+            .into_iter()
+            .chain(self.tabs_under(into))
+        {
+            if !self.save_tab(id, window, cx) {
+                return Err(FsError::Io);
+            }
+        }
+        self.index.update(cx, |index, cx| index.ensure_current(cx));
+        let merge = self.index.read(cx).data().links.merge_edits(from, into);
+        let source = fs.read(from)?.content;
+        let moved = apply_edits(&source, &merge.body).map_err(|_| FsError::Conflict)?;
+        let body = frontmatter::body(&moved);
+        match self.tabs_under(into).first() {
+            Some(&id) => {
+                let current = match self.tab(id).and_then(|tab| tab.note()) {
+                    Some(note) => note.document.text().to_owned(),
+                    None => return Err(FsError::NotFound),
+                };
+                self.replace_text(id, appended(&current, body), cx);
+                if !self.save_tab(id, window, cx) {
+                    return Err(FsError::Io);
+                }
+            }
+            None => {
+                let note = fs.read(into)?;
+                let text = appended(&note.content, body);
+                fs.write(into, &text, &note.stamp)?;
+                self.index
+                    .update(cx, |index, cx| index.note_saved(into, &text, cx));
+            }
+        }
+        Ok(self.apply_link_edits(merge.others, window, cx))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::suggested_name;
+    use super::{appended, merge_description, suggested_name};
+    use scriba_core::vault::VaultPath;
+
+    #[test]
+    fn the_merge_dialog_lists_the_lost_keys() {
+        let path = |name| VaultPath::new(name).expect("caminho válido");
+        let text = "---\ntags: [a]\nstatus: x\n---\ncorpo\n";
+        let said = merge_description(&path("A.md"), &path("B.md"), text);
+        assert!(said.contains("tags, status"), "{said}");
+        let plain = merge_description(&path("A.md"), &path("B.md"), "corpo");
+        assert!(!plain.contains("tags"));
+    }
+
+    #[test]
+    fn the_body_goes_after_a_blank_line() {
+        assert_eq!(appended("B\n\n", "\ncorpo\n"), "B\n\ncorpo\n");
+        assert_eq!(appended("", "corpo"), "corpo\n");
+    }
 
     #[test]
     fn the_name_comes_from_the_first_line_without_marks() {

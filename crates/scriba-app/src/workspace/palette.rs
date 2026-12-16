@@ -32,12 +32,28 @@ enum Entry {
     Folder(Option<VaultPath>, SharedString),
 }
 
+/// O que escolher uma nota faz.
+#[derive(Clone)]
+enum Pick {
+    Open,
+    /// Mesclar esta nota na escolhida; a lista não traz a própria nota.
+    MergeFrom(VaultPath),
+}
+
 enum Source {
     Commands(Vec<Entry>),
-    Notes(Vec<VaultPath>),
+    Notes(Vec<VaultPath>, Pick),
     Templates(Vec<VaultPath>),
     /// Só `Entry::Folder`, no mesmo critério de busca dos comandos.
     Folders(Vec<Entry>),
+}
+
+/// As notas que `pick` deixa escolher.
+fn pickable(mut notes: Vec<VaultPath>, pick: &Pick) -> Vec<VaultPath> {
+    if let Pick::MergeFrom(current) = pick {
+        notes.retain(|note| note != current);
+    }
+    notes
 }
 
 /// O texto em que a busca de comandos e de pastas procura.
@@ -110,10 +126,14 @@ impl Palette {
     fn filter(&mut self, query: &str) {
         self.shown = match &self.source {
             Source::Commands(all) | Source::Folders(all) => ranked(query, all),
-            Source::Notes(files) => match_files(query, files, NOTE_LIMIT)
+            Source::Notes(files, pick) => match_files(query, files, NOTE_LIMIT)
                 .into_iter()
                 .map(|found| Entry::Note(found.path))
-                .chain(missing_note(query, files).map(Entry::Create))
+                .chain(
+                    missing_note(query, files)
+                        .filter(|_| matches!(pick, Pick::Open))
+                        .map(Entry::Create),
+                )
                 .collect(),
             Source::Templates(files) => match_files(query, files, NOTE_LIMIT)
                 .into_iter()
@@ -127,13 +147,20 @@ impl Palette {
             return;
         };
         let workspace = self.workspace.clone();
+        let merge_from = match &self.source {
+            Source::Notes(_, Pick::MergeFrom(from)) => Some(from.clone()),
+            _ => None,
+        };
         window.close_dialog(cx);
         // Depois do fechamento, que devolve o foco a quem o tinha.
         window.defer(cx, move |window, cx| {
             workspace
                 .update(cx, |this, cx| match entry {
                     Entry::Command { id, .. } => shell::run(this, id, window, cx),
-                    Entry::Note(path) => this.go_to_note(&path, false, window, cx),
+                    Entry::Note(path) => match merge_from {
+                        Some(from) => this.confirm_merge(from, path, window, cx),
+                        None => this.go_to_note(&path, false, window, cx),
+                    },
                     Entry::Create(path) => {
                         if this.create_with(&path, "", window, cx) {
                             this.open_note(&path, false, window, cx);
@@ -188,7 +215,8 @@ impl Render for Palette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (placeholder, empty) = match self.source {
             Source::Commands(_) => (t("palette.placeholder"), t("palette.empty")),
-            Source::Notes(_) => (t("quickopen.placeholder"), t("quickopen.empty")),
+            Source::Notes(_, Pick::Open) => (t("quickopen.placeholder"), t("quickopen.empty")),
+            Source::Notes(_, Pick::MergeFrom(_)) => (t("merge.placeholder"), t("quickopen.empty")),
             Source::Templates(_) => (t("template.placeholder"), t("template.empty")),
             Source::Folders(_) => (t("move.placeholder"), t("move.empty")),
         };
@@ -249,7 +277,19 @@ impl Workspace {
         let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
         let mut notes = self.vault.read(cx).notes();
         notes.retain(|note| !excluded.contains(note));
-        self.show_palette(Source::Notes(notes), window, cx);
+        self.show_palette(Source::Notes(notes, Pick::Open), window, cx);
+    }
+
+    /// Escolher a nota que recebe o texto da nota em foco.
+    pub fn open_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(current) = self.active_path() else {
+            return;
+        };
+        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
+        let mut notes = self.vault.read(cx).notes();
+        notes.retain(|note| !excluded.contains(note));
+        let notes = pickable(notes, &Pick::MergeFrom(current.clone()));
+        self.show_palette(Source::Notes(notes, Pick::MergeFrom(current)), window, cx);
     }
 
     /// Escolher um modelo para inserir na nota em foco.
@@ -309,7 +349,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, fuzzy_score, ranked};
+    use super::{Entry, Pick, fuzzy_score, pickable, ranked};
     use scriba_core::vault::VaultPath;
 
     fn folder(path: Option<&str>) -> Entry {
@@ -334,6 +374,15 @@ mod tests {
             ranked("raiz", &all).as_slice(),
             [Entry::Folder(None, _)]
         ));
+    }
+
+    #[test]
+    fn the_merge_pick_does_not_list_the_current_note() {
+        let note = |path| VaultPath::new(path).expect("caminho válido");
+        let notes = vec![note("A.md"), note("B.md")];
+        let merge = Pick::MergeFrom(note("A.md"));
+        assert_eq!(pickable(notes.clone(), &merge), [note("B.md")]);
+        assert_eq!(pickable(notes, &Pick::Open).len(), 2);
     }
 
     #[test]

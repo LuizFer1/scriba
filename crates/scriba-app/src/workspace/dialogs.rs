@@ -257,7 +257,6 @@ impl Workspace {
     }
 
     pub(crate) fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(fs) = self.fs(cx) else { return };
         let ids = self.tabs_under(path);
         // O que vai para a lixeira leva o texto mais recente.
         for id in &ids {
@@ -265,24 +264,35 @@ impl Workspace {
                 return;
             }
         }
-        match fs.trash(path) {
-            Ok(()) => {
-                self.drop_tabs(&ids, window, cx);
-                for history in self.panes.histories_mut() {
-                    history.remove(path);
-                }
-                self.store
-                    .update(cx, |store, cx| store.retarget(path, None, cx));
-                self.index.update(cx, |index, cx| {
-                    index.sync(Scope::Paths([path.clone()].into()), cx)
-                });
-                self.refresh_tree(cx);
-            }
-            Err(error) => {
-                let message = tf("error.delete", &[("error", &cause(error))]);
-                self.toast_error(message, window, cx);
-            }
+        self.trash_and_forget(path, &ids, window, cx);
+    }
+
+    /// Manda `path` para a lixeira e tira dele as abas, o histórico e o que mais
+    /// o lembra. `false` quando a lixeira falhou (já avisado).
+    pub(super) fn trash_and_forget(
+        &mut self,
+        path: &VaultPath,
+        ids: &[u64],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(fs) = self.fs(cx) else { return true };
+        if let Err(error) = fs.trash(path) {
+            let message = tf("error.delete", &[("error", &cause(error))]);
+            self.toast_error(message, window, cx);
+            return false;
         }
+        self.drop_tabs(ids, window, cx);
+        for history in self.panes.histories_mut() {
+            history.remove(path);
+        }
+        self.store
+            .update(cx, |store, cx| store.retarget(path, None, cx));
+        self.index.update(cx, |index, cx| {
+            index.sync(Scope::Paths([path.clone()].into()), cx)
+        });
+        self.refresh_tree(cx);
+        true
     }
 
     pub fn reveal(&mut self, path: &VaultPath, cx: &mut Context<Self>) {

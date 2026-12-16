@@ -127,7 +127,7 @@ impl Workspace {
         self.store
             .update(cx, |store, cx| store.retarget(path, Some(&moved), cx));
         self.retarget_vault_state(path, &moved, cx);
-        self.apply_link_edits(edits, window, cx);
+        let _ = self.apply_link_edits(edits, window, cx);
         self.refresh_tree(cx);
         self.refresh_resolvers(cx);
         self.refresh_titles(window, cx);
@@ -152,16 +152,17 @@ impl Workspace {
     }
 
     /// Reescreve os links nas notas e diz quantos mudaram.
-    fn apply_link_edits(
+    /// `false` quando alguma nota não pôde ser reescrita.
+    pub(super) fn apply_link_edits(
         &mut self,
         edits: Vec<NoteEdits>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         if edits.is_empty() {
-            return;
+            return true;
         }
-        let Some(fs) = self.fs(cx) else { return };
+        let Some(fs) = self.fs(cx) else { return true };
         let open: HashMap<VaultPath, u64> = self
             .panes
             .iter()
@@ -202,6 +203,7 @@ impl Workspace {
             let message = tf("link.update_failed", &[("names", &failed.join(", "))]);
             self.toast_error(message, window, cx);
         }
+        failed.is_empty()
     }
 
     /// Aplica as edições ao texto de uma aba e grava.
