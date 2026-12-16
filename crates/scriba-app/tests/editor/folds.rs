@@ -70,3 +70,64 @@ fn the_source_mode_has_no_fold_arrow(cx: &mut TestAppContext) {
     settle(cx);
     assert!(cx.debug_bounds("fold-2").is_none());
 }
+
+fn hidden_cursor(editor: &Editor, cx: &mut VisualTestContext) -> bool {
+    editor.read_with(cx, |editor, _| editor.cursor_in_fold())
+}
+
+#[gpui_kit::test]
+fn vertical_moves_skip_the_folded_section(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    fold(cx, 2);
+    let pauta = place(&editor, cx, "## Pauta") + 3;
+    set_cursor(&editor, cx, pauta);
+    keys(cx, "down");
+    let decisoes = text(&editor, cx).find("Decisões").unwrap();
+    assert_eq!(cursor(&editor, cx), decisoes);
+    keys(cx, "up");
+    assert_eq!(cursor(&editor, cx), pauta);
+    assert!(!hidden_cursor(&editor, cx));
+}
+
+#[gpui_kit::test]
+fn right_at_the_end_of_a_folded_title_leaves_the_fold(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    fold(cx, 2);
+    let end = text(&editor, cx).find("\n\nponto").unwrap();
+    set_cursor(&editor, cx, end);
+    keys(cx, "right");
+    let next = text(&editor, cx).find("Decisões").unwrap();
+    assert_eq!(cursor(&editor, cx), next);
+    keys(cx, "left left left left");
+    assert_eq!(cursor(&editor, cx), end);
+}
+
+#[gpui_kit::test]
+fn selecting_across_a_fold_copies_the_hidden_text(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    fold(cx, 2);
+    place(&editor, cx, "Pauta");
+    keys(cx, "shift-down ctrl-c");
+    assert!(!hidden_cursor(&editor, cx));
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(clipboard.as_deref(), Some("Pauta\n\nponto um\n\n## "));
+}
+
+#[gpui_kit::test]
+fn paging_through_folds_never_stops_inside_one(cx: &mut TestAppContext) {
+    let note = (0..30)
+        .map(|n| format!("## S{n}\n\ncorpo {n}\n\n"))
+        .collect::<String>();
+    let (editor, cx) = open(cx, &note);
+    for n in 0..30 {
+        fold(cx, n * 4);
+    }
+    for _ in 0..4 {
+        keys(cx, "pagedown");
+        assert!(!hidden_cursor(&editor, cx));
+    }
+    for _ in 0..4 {
+        keys(cx, "pageup");
+        assert!(!hidden_cursor(&editor, cx));
+    }
+}

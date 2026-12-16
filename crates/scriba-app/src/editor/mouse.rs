@@ -148,13 +148,14 @@ impl MarkdownEditor {
             revealed: revealed.or(Some(hit.unit)),
             position: event.position,
         });
+        let offset = self.skip_hidden(hit.offset, true);
         let (anchor, head) = if event.modifiers.shift {
-            (self.buffer.selection().anchor, hit.offset)
+            (self.buffer.selection().anchor, offset)
         } else {
             let range = match event.click_count {
-                0 | 1 => hit.offset..hit.offset,
-                2 => self.buffer.word_at(hit.offset),
-                _ => self.buffer.line_at(hit.offset),
+                0 | 1 => offset..offset,
+                2 => self.buffer.word_at(offset),
+                _ => self.buffer.line_at(offset),
             };
             (range.start, range.end)
         };
@@ -196,8 +197,9 @@ impl MarkdownEditor {
             return;
         };
         let selection = self.buffer.selection();
-        if hit.offset != selection.head {
-            self.buffer.set_selection(selection.anchor, hit.offset);
+        let offset = self.skip_hidden(hit.offset, hit.offset > selection.head);
+        if offset != selection.head {
+            self.buffer.set_selection(selection.anchor, offset);
             self.affinity = hit.affinity;
             self.close_completion(cx);
             cx.notify();

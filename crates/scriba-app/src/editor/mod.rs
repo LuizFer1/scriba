@@ -468,6 +468,7 @@ impl MarkdownEditor {
     }
 
     fn move_to(&mut self, head: usize, select: bool, cx: &mut Context<Self>) {
+        let head = self.skip_hidden(head, head > self.cursor());
         let anchor = if select {
             self.buffer.selection().anchor
         } else {

@@ -326,6 +326,7 @@ impl MarkdownEditor {
                 }
             }
         };
+        let offset = self.skip_hidden(offset, offset > self.cursor());
         let anchor = if select {
             self.buffer.selection().anchor
         } else {

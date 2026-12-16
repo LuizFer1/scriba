@@ -62,11 +62,7 @@ impl MarkdownEditor {
             self.move_to(offset, select, cx);
             self.affinity = caret.affinity;
         } else {
-            let next = if down {
-                (unit + 1 < self.units.len()).then(|| unit + 1)
-            } else {
-                unit.checked_sub(1)
-            };
+            let next = self.next_visible(unit, down);
             let text = self.buffer.text();
             match next {
                 Some(next) => {

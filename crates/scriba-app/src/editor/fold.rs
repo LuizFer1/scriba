@@ -212,6 +212,39 @@ impl MarkdownEditor {
         }
     }
 
+    /// A unidade visível mais próxima de `from`, para baixo ou para cima.
+    pub(super) fn next_visible(&self, from: usize, down: bool) -> Option<usize> {
+        if down {
+            (from + 1..self.units.len()).find(|ix| !self.is_hidden(*ix))
+        } else {
+            (0..from).rev().find(|ix| !self.is_hidden(*ix))
+        }
+    }
+
+    /// Tira `offset` de dentro de uma dobra: para a borda de baixo ao descer,
+    /// para o fim do título ao subir (ou se não há nada visível abaixo).
+    pub(super) fn skip_hidden(&self, offset: usize, down: bool) -> usize {
+        let unit = preview::unit_at(&self.units, offset);
+        if !self.is_hidden(unit) {
+            return offset;
+        }
+        let text = self.buffer.text();
+        let below = self.next_visible(unit, true).filter(|_| down);
+        match below.or(self.next_visible(unit, false)) {
+            Some(ix) if below.is_some() => {
+                let unit = &self.units[ix];
+                unit.range.start + unit.prefix_len(text)
+            }
+            Some(ix) => self.units[ix].body(text).end,
+            None => offset,
+        }
+    }
+
+    /// Se o cursor está numa unidade escondida por uma dobra.
+    pub fn cursor_in_fold(&self) -> bool {
+        self.is_hidden(preview::unit_at(&self.units, self.cursor()))
+    }
+
     /// Se a unidade está escondida por uma dobra. Na Fonte nada some.
     pub(super) fn is_hidden(&self, ix: usize) -> bool {
         self.mode != EditorMode::Source && self.folds.hidden.get(ix) == Some(&true)
