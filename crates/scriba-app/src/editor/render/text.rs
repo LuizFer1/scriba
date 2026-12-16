@@ -67,7 +67,11 @@ impl MarkdownEditor {
         missing: &[Range<usize>],
         struck: bool,
         cx: &App,
-    ) -> (Paragraph, Vec<(Range<usize>, Hsla)>) {
+    ) -> (
+        Paragraph,
+        Vec<(Range<usize>, Hsla)>,
+        Vec<(Range<usize>, Hsla)>,
+    ) {
         let theme = cx.theme();
         let code_unit = matches!(row.unit.kind, UnitKind::Code { .. });
         let source_mode = self.mode == EditorMode::Source;
@@ -85,6 +89,7 @@ impl MarkdownEditor {
             .collect();
         let mut paragraph = Paragraph::default();
         let mut colors = Vec::new();
+        let mut highlights = Vec::new();
         let mut text = String::new();
         let mut marks: Vec<(Range<usize>, TextMark)> = Vec::new();
         // Onde o trecho de texto aberto começa no texto exibido: as imagens
@@ -120,6 +125,10 @@ impl MarkdownEditor {
             let range = start..text.len();
             let style = run.style;
             let chip = chips.iter().find(|(chip, _)| *chip == run.range);
+            let highlight = style.highlight.then(|| crate::theme::highlight(cx));
+            if let Some(color) = highlight {
+                highlights.push((run.range.clone(), color));
+            }
             let mark = TextMark {
                 bold: style.bold,
                 italic: style.italic,
@@ -127,7 +136,7 @@ impl MarkdownEditor {
                 // A etiqueta usa a pastilha do código.
                 code: chip.is_some() || (style.code && !code_unit && !source_mode),
                 underline: style.link && run.role == Role::Content,
-                highlight: style.highlight.then(|| crate::theme::highlight(cx)),
+                highlight,
                 ..TextMark::default()
             };
             if mark != TextMark::default() {
@@ -152,7 +161,7 @@ impl MarkdownEditor {
         if row.keyed || !missing.is_empty() {
             paragraph = paragraph.with_leaf_key(row.leaf_key(part));
         }
-        (paragraph, colors)
+        (paragraph, colors, highlights)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -168,13 +177,14 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let missing = self.missing_links(&links, row.origin);
-        let (paragraph, colors) = self.paragraph(row, part, &display, chips, &missing, struck, cx);
+        let (paragraph, colors, highlights) =
+            self.paragraph(row, part, &display, chips, &missing, struck, cx);
         let key = row.leaf_key(part);
         // Links sem destino numa nota embutida também precisam da cor.
         let tracked = row.keyed || !missing.is_empty();
         let mut context = self.render_context(cx);
         if tracked {
-            context = context.with_foreground_ranges(key, colors);
+            context = context.with_foreground_ranges(key, colors.clone());
         }
         if !row.unit.images.is_empty() {
             let paths: HashMap<String, PathBuf> = row
@@ -209,6 +219,8 @@ impl MarkdownEditor {
                     links,
                     missing,
                     revealed: row.revealed,
+                    colors,
+                    highlights,
                 },
             );
         }

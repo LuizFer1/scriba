@@ -110,6 +110,17 @@ struct LeafText {
     /// Intervalos, na origem, dos links desenhados sem destino.
     missing: Vec<Range<usize>>,
     revealed: bool,
+    /// Cores do texto por trecho do texto exibido.
+    colors: Vec<(Range<usize>, Hsla)>,
+    /// Trechos do texto exibido desenhados com realce, e a cor dele.
+    highlights: Vec<(Range<usize>, Hsla)>,
+}
+
+/// O que uma folha mostrou: texto, cores e realces, para os testes.
+pub struct LeafStyle {
+    pub text: String,
+    pub colors: Vec<(Range<usize>, Hsla)>,
+    pub highlights: Vec<(Range<usize>, Hsla)>,
 }
 
 /// O que o último quadro desenhou, para converter pixels em posições.
@@ -332,6 +343,21 @@ impl MarkdownEditor {
         leaves
             .into_iter()
             .map(|(_, leaf)| leaf.display.text.clone())
+            .collect()
+    }
+
+    /// O texto exibido, as cores e os realces de cada folha do último quadro,
+    /// em ordem.
+    pub fn leaf_styles(&self) -> Vec<LeafStyle> {
+        let mut leaves: Vec<_> = self.frame.texts.iter().collect();
+        leaves.sort_by_key(|(key, _)| **key);
+        leaves
+            .into_iter()
+            .map(|(_, leaf)| LeafStyle {
+                text: leaf.display.text.clone(),
+                colors: leaf.colors.clone(),
+                highlights: leaf.highlights.clone(),
+            })
             .collect()
     }
 

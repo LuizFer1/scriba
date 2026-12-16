@@ -236,10 +236,12 @@ fn a_highlight_is_drawn_with_the_theme_color(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, "ini\n\na ==x== b\n\nfim\n");
     set_cursor(&editor, cx, 0);
     let color = cx.update(|_, cx| scriba_app::theme::highlight(cx));
-    assert_ne!(color, gpui_kit::Hsla::default());
-    // Os marcadores somem e o miolo fica no texto exibido, com a cor do tema.
-    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
-    assert!(shown.contains(&"a x b".to_owned()), "{shown:?}");
+    let leaves = editor.read_with(cx, |editor, _| editor.leaf_styles());
+    let leaf = leaves
+        .iter()
+        .find(|leaf| leaf.text == "a x b")
+        .expect("leaf");
+    assert_eq!(leaf.highlights, vec![(2..3, color)]);
 }
 
 #[gpui_kit::test]
@@ -248,11 +250,32 @@ fn a_comment_is_invisible_in_reading_and_muted_in_live(cx: &mut TestAppContext) 
     let shown = |editor: &Editor, cx: &mut VisualTestContext| {
         editor.read_with(cx, |editor, _| editor.displayed_texts())
     };
-    assert!(shown(&editor, cx).contains(&"a x b".to_owned()));
+    let muted = cx.update(|_, cx| gpui_kit::component::ActiveTheme::theme(cx).muted_foreground);
+    let leaves = editor.read_with(cx, |editor, _| editor.leaf_styles());
+    let leaf = leaves
+        .iter()
+        .find(|leaf| leaf.text == "a x b")
+        .expect("leaf");
+    assert!(leaf.colors.contains(&(2..3, muted)), "{:?}", leaf.colors);
     editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
     settle(cx);
     let reading = shown(&editor, cx);
     assert!(reading.contains(&"a  b".to_owned()), "{reading:?}");
     assert!(reading.iter().all(|text| !text.contains("inteiro")));
     assert!(reading.contains(&"fim".to_owned()));
+}
+
+#[gpui_kit::test]
+fn a_task_comment_is_hidden_in_reading_next_to_a_chip(cx: &mut TestAppContext) {
+    let (editor, cx) = open(
+        cx,
+        "ini\n\n- [ ] pagar %%conta 1234%% [due:: 2026-12-20]\n\nfim\n",
+    );
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    let reading = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(
+        reading.iter().all(|text| !text.contains("1234")),
+        "{reading:?}"
+    );
 }

@@ -137,7 +137,7 @@ impl MarkdownEditor {
                 (field.range.clone(), label)
             })
             .collect();
-        let display = DisplayText::for_unit_with_chips(source, unit, &labels);
+        let display = DisplayText::for_unit_with_chips(source, unit, &labels, self.reading());
         let chips = fields
             .iter()
             .map(|field| {
@@ -343,10 +343,8 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let units = self.units.clone();
-        let Some(unit) = units
-            .get(ix)
-            .filter(|unit| !(self.reading() && unit.in_comment))
-        else {
+        let hidden = self.reading() && units.get(ix).is_some_and(|unit| unit.in_comment);
+        let Some(unit) = units.get(ix) else {
             return Empty.into_any_element();
         };
         let source = self.source.clone();
@@ -359,7 +357,12 @@ impl MarkdownEditor {
             depth: 0,
             origin: None,
         };
-        let content = self.render_row(&row, window, cx);
+        // Comentário na Leitura: sem conteúdo, mas com as margens do começo e do fim.
+        let content = if hidden {
+            Empty.into_any_element()
+        } else {
+            self.render_row(&row, window, cx)
+        };
 
         div()
             .w_full()

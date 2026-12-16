@@ -26,7 +26,7 @@ impl MarkdownEditor {
                 cell += 1;
                 let display = self.block_display(row.source, block);
                 let missing = self.missing_links(&block.links, row.origin);
-                let (paragraph, mut colors) =
+                let (paragraph, mut colors, highlights) =
                     self.paragraph(row, cell, &display, &[], &missing, false, cx);
                 cells.push(paragraph);
                 // O cabeçalho do componente é apagado demais no tema escuro.
@@ -35,7 +35,7 @@ impl MarkdownEditor {
                 }
                 if row.keyed {
                     let key = leaf_key(row.ix, cell);
-                    context = context.with_foreground_ranges(key, colors);
+                    context = context.with_foreground_ranges(key, colors.clone());
                     self.frame.texts.insert(
                         key,
                         LeafText {
@@ -43,6 +43,8 @@ impl MarkdownEditor {
                             links: block.links.clone(),
                             missing,
                             revealed: false,
+                            colors,
+                            highlights,
                         },
                     );
                 }

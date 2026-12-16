@@ -171,8 +171,12 @@ fn chips_replace_fields_and_map_to_their_edges() {
     let source = "- [ ] ação [due:: 2026-12-15] fim";
     let unit = &units(source)[0];
     let field = inline_fields(source, unit)[0].range.clone();
-    let shown =
-        DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "d 15".to_owned())]);
+    let shown = DisplayText::for_unit_with_chips(
+        source,
+        unit,
+        &[(field.clone(), "d 15".to_owned())],
+        false,
+    );
     assert_eq!(shown.text, "ação d 15 fim");
     let start = "ação ".len();
     // A etiqueta é um trecho só dela, sem engolir o texto em volta.
@@ -189,10 +193,25 @@ fn chips_replace_fields_and_map_to_their_edges() {
     let source = "- [ ] [id:: x]";
     let unit = &units(source)[0];
     let field = inline_fields(source, unit)[0].range.clone();
-    let shown = DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "x".to_owned())]);
+    let shown =
+        DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "x".to_owned())], false);
     assert_eq!(shown.text, "x");
     assert_eq!(shown.to_source(0), field.start);
     assert_eq!(shown.to_source(1), field.end);
+}
+
+#[test]
+fn reading_hides_comments_on_lines_with_chips_and_skips_fields_inside_them() {
+    let source = "- [ ] pagar %%conta 1234%% [due:: 2026-12-20]";
+    let unit = &units(source)[0];
+    let fields = inline_fields(source, unit);
+    assert_eq!(fields.len(), 1);
+    let field = fields[0].range.clone();
+    let chips = [(field, "d 20".to_owned())];
+    let shown = DisplayText::for_unit_with_chips(source, unit, &chips, true);
+    assert_eq!(shown.text, "pagar  d 20");
+    let source = "- [ ] a %%[due:: 2026-12-20]%% b";
+    assert!(inline_fields(source, &units(source)[0]).is_empty());
 }
 
 #[test]

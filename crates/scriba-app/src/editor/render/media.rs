@@ -117,10 +117,12 @@ impl MarkdownEditor {
             .border_color(cx.theme().border)
             .pl(px(12.));
         // As propriedades são da nota, não do trecho incorporado.
+        let reading = self.reading();
         let shown = embed
             .units
             .iter()
-            .filter(|unit| unit.kind != UnitKind::Frontmatter);
+            .filter(|unit| unit.kind != UnitKind::Frontmatter)
+            .filter(|unit| !(reading && unit.in_comment));
         for (ix, unit) in shown.take(EMBED_LIMIT).enumerate() {
             let row = Row {
                 source: &embed.source,

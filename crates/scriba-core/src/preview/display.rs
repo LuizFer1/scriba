@@ -93,7 +93,10 @@ pub fn inline_fields(source: &str, unit: &Unit) -> Vec<InlineField> {
     let mut at = body.start + unit.prefix_len(source);
     while at < body.end {
         let visible = unit.segments.iter().any(|segment| {
-            segment.range.contains(&at) && segment.role == Role::Content && !segment.style.code
+            segment.range.contains(&at)
+                && segment.role == Role::Content
+                && !segment.style.code
+                && !segment.style.comment
         });
         match visible.then(|| inline_field(text, at)).flatten() {
             Some(field) => {
@@ -324,6 +327,7 @@ impl DisplayText {
         source: &str,
         unit: &Unit,
         chips: &[(Range<usize>, String)],
+        reading: bool,
     ) -> Self {
         Self::assemble(
             source,
@@ -332,7 +336,7 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             chips,
-            Show::Hidden,
+            if reading { Show::Reading } else { Show::Hidden },
         )
     }
 
