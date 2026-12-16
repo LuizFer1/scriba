@@ -89,7 +89,10 @@ fn a_pasted_image_is_saved_where_the_attachments_go(cx: &mut TestAppContext) {
         );
         let names = pngs(&dir, saved_in);
         assert_eq!(names.len(), 1, "{location:?}");
-        assert!(names[0].starts_with("Colado "), "{names:?}");
+        assert!(
+            names[0].starts_with(&format!("{} ", scriba_app::i18n::t("paste.image_prefix"))),
+            "{names:?}"
+        );
         assert_eq!(text, format!("![[{}]]", names[0]), "{location:?}");
     }
 }
