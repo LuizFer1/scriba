@@ -1,4 +1,4 @@
-//! A tabela de uma base: só leitura, com linhas virtuais (só as visíveis são
+//! A tabela de uma base: com linhas virtuais (só as visíveis são
 //! desenhadas) e ordenação ao clicar no cabeçalho.
 
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};

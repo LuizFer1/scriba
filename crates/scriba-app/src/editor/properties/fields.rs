@@ -4,10 +4,8 @@
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent};
-use gpui_kit::component::h_flex;
+use gpui_kit::component::date_picker::DatePickerEvent;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::bases;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
@@ -299,7 +297,7 @@ impl MarkdownEditor {
             let field = self.field(index)?;
             let control = match ty {
                 PropertyType::List => self.chips_editor(index, property, &field.state, cx),
-                PropertyType::Date | PropertyType::Datetime => Self::date_editor(index, field),
+                PropertyType::Date | PropertyType::Datetime => field.date_editor(index),
                 _ => Input::new(&field.state).small().into_any_element(),
             };
             div()
@@ -330,29 +328,5 @@ impl MarkdownEditor {
                 .child(field)
                 .into_any_element(),
         )
-    }
-
-    /// O seletor de data e, na data-hora, o campo da hora ao lado.
-    fn date_editor(index: usize, field: &Field) -> AnyElement {
-        let picker = field.picker.as_ref().map(|picker| {
-            div()
-                .debug_selector(move || format!("property-date-{index}"))
-                .w(px(150.))
-                .flex_none()
-                .child(DatePicker::new(picker).small())
-        });
-        h_flex()
-            .gap_2()
-            .children(picker)
-            .when(field.ty == PropertyType::Datetime, |row| {
-                row.child(
-                    div()
-                        .debug_selector(move || format!("property-time-{index}"))
-                        .w(px(90.))
-                        .flex_none()
-                        .child(Input::new(&field.state).small()),
-                )
-            })
-            .into_any_element()
     }
 }

@@ -2,7 +2,10 @@
 //! digitação, data (seletor) e data-hora (seletor e hora). Não sabe quem o usa.
 
 use gpui_kit::component::calendar::Date as PickerDate;
-use gpui_kit::component::date_picker::DatePickerState;
+use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use scriba_core::frontmatter::{self, PropertyType};
@@ -82,5 +85,30 @@ impl Field {
             (PropertyType::Date | PropertyType::Datetime, None) => String::new(),
             _ => self.state.read(cx).value().to_string(),
         }
+    }
+
+    /// O seletor de data e, na data-hora, o campo da hora ao lado. `index`
+    /// só nomeia os seletores dos testes.
+    pub fn date_editor(&self, index: usize) -> AnyElement {
+        let picker = self.picker.as_ref().map(|picker| {
+            div()
+                .debug_selector(move || format!("property-date-{index}"))
+                .w(px(150.))
+                .flex_none()
+                .child(DatePicker::new(picker).small())
+        });
+        h_flex()
+            .gap_2()
+            .children(picker)
+            .when(self.ty == PropertyType::Datetime, |row| {
+                row.child(
+                    div()
+                        .debug_selector(move || format!("property-time-{index}"))
+                        .w(px(90.))
+                        .flex_none()
+                        .child(Input::new(&self.state).small()),
+                )
+            })
+            .into_any_element()
     }
 }

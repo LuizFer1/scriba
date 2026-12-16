@@ -1,10 +1,9 @@
 //! Editar uma célula da tabela: o campo comum das propriedades abre sobre a
 //! tabela, e confirmar grava a chave no frontmatter da nota da linha.
 
-use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent};
+use gpui_kit::component::date_picker::DatePickerEvent;
 use gpui_kit::component::input::{Input, InputEvent};
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::*;
 use scriba_core::bases::{BaseValue, input_value, write_cell};
 use scriba_core::frontmatter::{self, PropertyType, Value};
@@ -29,8 +28,6 @@ pub struct CellEdit {
     path: VaultPath,
     key: String,
     label: String,
-    /// O texto da célula ao abrir; confirmar sem mudar não grava.
-    initial: String,
     field: Field,
 }
 
@@ -41,15 +38,16 @@ fn as_value(value: &BaseValue) -> Value {
     }
 }
 
-fn toast(window: &mut Window, cx: &mut App, key: &str) {
-    let message = Notification::error(t(key)).title(t("error.title"));
-    window.push_notification(message, cx);
-}
-
 impl BaseView {
     /// Se uma edição está aberta. Para os testes.
     pub fn is_editing(&self) -> bool {
         self.edit.is_some()
+    }
+
+    /// Seleciona a célula, como um clique. Para os testes.
+    pub fn select_cell(&mut self, row: usize, col: usize, cx: &mut Context<Self>) {
+        let table = self.table.clone();
+        table.update(cx, |table, cx| table.set_selected_cell(row, col, cx));
     }
 
     /// Abre o campo da célula; colunas `file.*` e `formula.*` não abrem.
@@ -72,28 +70,34 @@ impl BaseView {
             .read(cx)
             .type_of(&target.key)
             .unwrap_or_else(|| frontmatter::infer(&target.key, &value));
+        if ty == PropertyType::Checkbox {
+            return;
+        }
         let text = cell_text(&target.value);
-        let initial = text.clone();
-        let field = Field::new(ty, &text, window, cx);
+        let mut field = Field::new(ty, &text, window, cx);
         if ty == PropertyType::List {
             field
                 .state
                 .update(cx, |state, cx| state.set_value(text, window, cx));
         }
         field.focus(window, cx);
-        self.edit_events(&field, window, cx);
+        field.subscriptions = self.edit_events(&field, window, cx);
         let (key, label) = (target.key, target.label);
         self.edit = Some(CellEdit {
             path,
             key,
             label,
-            initial,
             field,
         });
         cx.notify();
     }
 
-    fn edit_events(&mut self, field: &Field, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_events(
+        &mut self,
+        field: &Field,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
         let input = cx.subscribe_in(&field.state, window, |this, _, event, window, cx| {
             if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                 this.commit_edit(window, cx);
@@ -106,15 +110,20 @@ impl BaseView {
                 |this, _, _: &DatePickerEvent, window, cx| this.commit_edit(window, cx),
             )
         });
-        self.edit_subscriptions = std::iter::once(input).chain(picker).collect();
+        std::iter::once(input).chain(picker).collect()
     }
 
-    /// Descarta a edição sem gravar.
-    pub fn cancel_edit(&mut self, cx: &mut Context<Self>) {
-        self.edit_subscriptions.clear();
+    /// Descarta a edição sem gravar e devolve o foco à tabela.
+    pub fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.edit.take().is_some() {
+            self.focus_table(window, cx);
             cx.notify();
         }
+    }
+
+    fn focus_table(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let handle = self.table.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
     }
 
     /// Escreve o texto do campo na nota da linha: no buffer da aba, se a nota
@@ -123,27 +132,45 @@ impl BaseView {
         let Some(edit) = self.edit.take() else {
             return;
         };
-        self.edit_subscriptions.clear();
-        let (ty, text) = (edit.field.ty, edit.field.text(cx));
-        if text == edit.initial {
-            return cx.notify();
+        if let Some(message) = self.write_edit(&edit, window, cx) {
+            if let Some(workspace) = self.workspace.upgrade() {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.toast_error(t(message), window, cx)
+                });
+            }
+        }
+        self.focus_table(window, cx);
+        cx.notify();
+    }
+
+    /// Grava a edição; devolve a chave do aviso se não gravou por erro.
+    fn write_edit(
+        &self,
+        edit: &CellEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<&'static str> {
+        let field = &edit.field;
+        let (ty, text) = (field.ty, field.text(cx));
+        // Sem mudança, nada de gravar: compara com o texto canônico do tipo.
+        let canonical = frontmatter::format(ty, &field.original);
+        if canonical.as_deref().unwrap_or(&field.original) == text {
+            return None;
         }
         if input_value(ty, &text).is_none() {
-            return toast(window, cx, "base.edit_invalid");
+            return Some("base.edit_invalid");
         }
-        let Some(workspace) = self.workspace.upgrade() else {
-            return;
-        };
-        let key = edit.key;
+        let workspace = self.workspace.upgrade()?;
+        let key = &edit.key;
         let result = workspace.update(cx, |workspace, cx| {
             let change =
-                |note: &str| write_cell(note, &key, ty, &text).unwrap_or_else(|| note.to_owned());
+                |note: &str| write_cell(note, key, ty, &text).unwrap_or_else(|| note.to_owned());
             workspace.edit_note(&edit.path, change, window, cx)
         });
         match result {
-            Ok(()) => cx.notify(),
-            Err(FsError::Conflict) => toast(window, cx, "base.edit_blocked"),
-            Err(_) => toast(window, cx, "base.edit_failed"),
+            Ok(()) => None,
+            Err(FsError::Conflict) => Some("base.edit_blocked"),
+            Err(_) => Some("base.edit_failed"),
         }
     }
 
@@ -151,8 +178,8 @@ impl BaseView {
     pub(super) fn edit_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
         let edit = self.edit.as_ref()?;
         let border = cx.theme().border;
-        let control = match &edit.field.picker {
-            Some(picker) => DatePicker::new(picker).small().into_any_element(),
+        let control = match edit.field.picker {
+            Some(_) => edit.field.date_editor(0),
             None => Input::new(&edit.field.state).small().into_any_element(),
         };
         let bar = div()
@@ -163,9 +190,9 @@ impl BaseView {
             .py_1()
             .border_b_1()
             .border_color(border)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    this.cancel_edit(cx);
+                    this.cancel_edit(window, cx);
                     cx.stop_propagation();
                 }
             }))

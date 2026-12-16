@@ -1,4 +1,4 @@
-//! A vista de um arquivo `.base`: a tabela da primeira visão, só leitura, e um
+//! A vista de um arquivo `.base`: a tabela da primeira visão, com células editáveis, e um
 //! botão que alterna com o texto (o editor em Fonte).
 //!
 //! O texto vem da nota aberta, então a tabela mostra o que está no editor. As
@@ -60,9 +60,8 @@ pub struct BaseView {
     typing: Option<Task<()>>,
     workspace: WeakEntity<Workspace>,
     store: Entity<VaultStore>,
-    /// A célula em edição e as assinaturas do seu campo.
+    /// A célula em edição.
     edit: Option<CellEdit>,
-    edit_subscriptions: Vec<Subscription>,
     _cells: Subscription,
     _index: Subscription,
     _note: Subscription,
@@ -125,7 +124,6 @@ impl BaseView {
             workspace,
             store,
             edit: None,
-            edit_subscriptions: Vec::new(),
             _cells: cells,
             _index: subscription,
             _note: typed,
@@ -362,8 +360,9 @@ impl Render for BaseView {
             .size_full()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let selected = this.table.read(cx).selected_cell();
-                if let ("enter", Some((row, col)), None) =
-                    (event.keystroke.key.as_str(), selected, &this.edit)
+                let idle = this.edit.is_none() && !this.shows_text;
+                if let ("enter", Some((row, col)), true) =
+                    (event.keystroke.key.as_str(), selected, idle)
                 {
                     this.begin_edit(row, col, window, cx);
                 }
@@ -380,7 +379,7 @@ impl Render for BaseView {
                     .child(self.view_tabs(cx))
                     .child(self.toggle_button(cx)),
             )
-            .children(self.edit_bar(cx))
+            .children(self.edit_bar(cx).filter(|_| !self.shows_text))
             .children(self.notice().map(|text| {
                 let color = cx.theme().muted_foreground;
                 div()

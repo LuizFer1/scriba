@@ -254,7 +254,7 @@ impl Workspace {
         self.vault.read(cx).fs.clone()
     }
 
-    fn toast_error(&self, message: SharedString, window: &mut Window, cx: &mut App) {
+    pub(crate) fn toast_error(&self, message: SharedString, window: &mut Window, cx: &mut App) {
         window.push_notification(Notification::error(message).title(t("error.title")), cx);
     }
 
