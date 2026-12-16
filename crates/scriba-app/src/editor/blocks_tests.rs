@@ -320,3 +320,56 @@ fn move_item_renumbers_and_handles_any_indent() {
         ],
     );
 }
+
+/// Move o item que começa em `from` para antes do que começa em `to`.
+fn drag(text: &str, from: &str, to: &str) -> (bool, String) {
+    let mut buffer = Buffer::new(text.to_owned());
+    let at = |needle: &str| text.find(needle).expect("trecho");
+    let moved = move_item_to(&mut buffer, at(from), at(to));
+    (moved, buffer.text().to_owned())
+}
+
+#[test]
+fn move_item_to_takes_the_children_past_the_third_item() {
+    let text = "- a\n  - x\n- b\n- c\n- d\n";
+    assert_eq!(
+        drag(text, "- a", "- d"),
+        (true, "- b\n- c\n- a\n  - x\n- d\n".into())
+    );
+    assert_eq!(drag("- a\n- b\n- c", "- c", "- a").1, "- c\n- a\n- b");
+    assert_eq!(drag("- a\n- b\n- c", "- a", "- c").1, "- b\n- a\n- c");
+}
+
+#[test]
+fn move_item_to_does_nothing_inside_itself_or_outside_lists() {
+    for (text, from, to) in [
+        ("- a\n  - x\n- b", "- a", "  - x"),
+        ("- a\n- b", "- a", "- a"),
+        ("- a\n\ntexto\n", "- a", "texto"),
+        ("texto\n\n- a\n", "texto", "- a"),
+    ] {
+        assert_eq!(drag(text, from, to), (false, text.to_owned()), "{text:?}");
+    }
+}
+
+#[test]
+fn move_item_to_renumbers_the_lists() {
+    assert_eq!(
+        drag("1. a\n2. b\n3. c\n4. d", "1. a", "4. d").1,
+        "1. b\n2. c\n3. a\n4. d"
+    );
+    assert_eq!(
+        drag("1. a\n2. b\n3. c\n4. d", "4. d", "1. a").1,
+        "1. d\n2. a\n3. b\n4. c"
+    );
+}
+
+#[test]
+fn move_item_to_takes_the_level_of_the_target() {
+    let text = "- a\n  - b\n    - y\n- c";
+    assert_eq!(drag(text, "  - b", "- c").1, "- a\n- b\n  - y\n- c");
+    assert_eq!(
+        drag("- a\n- b\n- c\n  - d", "- a", "  - d").1,
+        "- b\n- c\n  - a\n  - d"
+    );
+}

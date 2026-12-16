@@ -13,6 +13,19 @@ impl MarkdownEditor {
         });
     }
 
+    /// Soltar a alça de um item sobre outro: leva o item, com os filhos, para
+    /// antes do item que começa em `target_line`.
+    pub(super) fn move_item_to(
+        &mut self,
+        item_line: usize,
+        target_line: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit(cx, |buffer| {
+            blocks::move_item_to(buffer, item_line, target_line);
+        });
+    }
+
     pub(super) fn toggle_task(&mut self, unit: usize, cx: &mut Context<Self>) {
         if self.mode == EditorMode::Reading {
             return;

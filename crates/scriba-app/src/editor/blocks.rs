@@ -45,11 +45,11 @@ fn number(prefix: &LinePrefix) -> Option<u64> {
     }
 }
 
-/// Depois de um item `n` entrar (`added`) ou sair da lista na linha do cursor:
-/// renumera os irmãos de baixo que seguiam a contagem a partir de `n + 1`. Uma
+/// Depois de um item entrar (`added`) ou sair da lista na linha do cursor:
+/// renumera os irmãos de baixo que seguiam a contagem a partir de `first`. Uma
 /// lista numerada de outro jeito (todos `1.`, por exemplo) fica como está.
-fn renumber(buffer: &mut Buffer, indent: usize, quote: u8, n: u64, added: bool) {
-    let mut expected = n.saturating_add(1);
+fn renumber(buffer: &mut Buffer, indent: usize, quote: u8, first: u64, added: bool) {
+    let mut expected = first;
     let mut current = buffer.line_at(buffer.selection().head);
     while let Some(next) = next_line(buffer, &current) {
         current = next.clone();
@@ -108,7 +108,7 @@ pub fn enter(buffer: &mut Buffer) {
         };
         buffer.replace(range, &kept, EditKind::Other);
         if let Some(n) = ordered {
-            renumber(buffer, indent, quote, n, false);
+            renumber(buffer, indent, quote, n.saturating_add(1), false);
         }
     } else {
         let before = prefix.quote_len + prefix.indent;
@@ -122,7 +122,7 @@ pub fn enter(buffer: &mut Buffer) {
         };
         buffer.insert(&format!("{eol}{continuation}"), EditKind::Other);
         if let Some(n) = ordered {
-            renumber(buffer, indent, quote, n, true);
+            renumber(buffer, indent, quote, n.saturating_add(1), true);
         }
     }
     buffer.end_group();
@@ -151,7 +151,7 @@ pub fn remove_marker(buffer: &mut Buffer) -> bool {
     buffer.begin_group();
     buffer.replace(range.start + start..head, "", EditKind::Other);
     if let Some((n, item)) = item {
-        renumber(buffer, item.indent, item.quote, n, false);
+        renumber(buffer, item.indent, item.quote, n.saturating_add(1), false);
     }
     buffer.end_group();
     true
@@ -327,6 +327,116 @@ fn with_number(text: &str, n: u64) -> String {
     format!("{}{n}{}", &text[..start], &text[start + digits..])
 }
 
+/// O recuo cru da linha de `at`, depois da citação.
+fn indent_of(buffer: &Buffer, at: usize) -> String {
+    let (range, prefix) = line(buffer, at);
+    let start = range.start + prefix.quote_len;
+    buffer.text()[start..start + prefix.indent].to_owned()
+}
+
+/// A linha com o recuo `old` trocado por `new`; sem `old`, como está.
+fn reindent(text: &str, old: &str, new: &str) -> String {
+    let quote = line_prefix(text).quote_len;
+    match text[quote..].strip_prefix(old) {
+        Some(rest) => format!("{}{new}{rest}", &text[..quote]),
+        None => text.to_owned(),
+    }
+}
+
+/// Quantas quebras de linha vêm antes de `offset`.
+fn line_index(text: &str, offset: usize) -> usize {
+    text[..offset].matches('\n').count()
+}
+
+/// Leva o item `item` (linhas inteiras, com os filhos) para antes de `dest`,
+/// com o recuo `indent`, e renumera as listas atingidas. Devolve onde o item
+/// começa no texto novo; `None` se `dest` cai dentro dele.
+fn relocate_in(work: &mut Buffer, item: Range<usize>, dest: usize, indent: &str) -> Option<usize> {
+    if (item.start..=item.end).contains(&dest) {
+        return None;
+    }
+    let (eol, old) = (work.eol(), indent_of(work, item.start));
+    let first = level(work, work.line_at(item.start));
+    let n = number(&line(work, item.start).1);
+    let text = work.text();
+    let moved = text[item.clone()]
+        .split('\n')
+        .map(|line| reindent(line, &old, indent))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (index, lines) = (
+        line_index(text, item.start),
+        moved.matches('\n').count() + 1,
+    );
+    let target = line_index(text, dest);
+    // A última linha sem quebra leva junto a quebra de antes.
+    let cut = match text[item.end..].starts_with(eol) {
+        true => item.start..item.end + eol.len(),
+        false => item.start.checked_sub(eol.len())?..item.end,
+    };
+    if let Some(n) = n {
+        work.set_selection(item.start, item.start);
+        renumber(work, first.indent, first.quote, n.saturating_add(1), false);
+    }
+    work.replace(cut, "", EditKind::Other);
+    let text = work.text();
+    let line = target - if target > index { lines } else { 0 };
+    let at = text.split_inclusive('\n').take(line).map(str::len).sum();
+    let (head, tail) = match text.ends_with('\n') || at < text.len() {
+        true => ("", eol),
+        false => (eol, ""),
+    };
+    work.replace(at..at, &format!("{head}{moved}{tail}"), EditKind::Other);
+    let at = at + head.len();
+    if n.is_some() {
+        renumber_moved(work, at);
+    }
+    Some(at)
+}
+
+/// O item numerado que acabou de entrar em `at` segue o irmão de cima, ou
+/// toma o número do de baixo; os de baixo são empurrados.
+fn renumber_moved(work: &mut Buffer, at: usize) {
+    let row = work.line_at(at);
+    let me = level(work, row.clone());
+    let block = block(work, row);
+    let above = sibling(work, &block, &me, true)
+        .and_then(|above| number(&line(work, above.start).1))
+        .map(|above| above.saturating_add(1));
+    let below = next_line(work, &work.line_at(block.end))
+        .filter(|next| {
+            let below = level(work, next.clone());
+            below.indent == me.indent && below.quote == me.quote
+        })
+        .and_then(|next| number(&line(work, next.start).1));
+    let Some(new) = above.or(below) else { return };
+    let row = work.line_at(at);
+    let fixed = with_number(&work.text()[row.clone()], new);
+    work.replace(row, &fixed, EditKind::Other);
+    work.set_selection(at, at);
+    renumber(work, me.indent, me.quote, new, true);
+}
+
+/// Troca no buffer só o trecho que difere de `new`, num passo de desfazer.
+fn replace_changed(buffer: &mut Buffer, new: &str) {
+    let old = buffer.text();
+    let size = |(a, b): (char, char)| (a == b).then_some(a.len_utf8());
+    let start: usize = old.chars().zip(new.chars()).map_while(size).sum();
+    let (tail_old, tail_new) = (old[start..].chars().rev(), new[start..].chars().rev());
+    let end: usize = tail_old.zip(tail_new).map_while(size).sum();
+    let replacement = new[start..new.len() - end].to_owned();
+    buffer.replace(start..old.len() - end, &replacement, EditKind::Other);
+}
+
+/// O núcleo de mover itens: faz o trabalho num buffer de rascunho e leva o
+/// resultado ao verdadeiro de uma vez só.
+fn relocate(buffer: &mut Buffer, item: Range<usize>, dest: usize, indent: &str) -> Option<usize> {
+    let mut work = Buffer::new(buffer.text().to_owned());
+    let at = relocate_in(&mut work, item, dest, indent)?;
+    replace_changed(buffer, work.text());
+    Some(at)
+}
+
 /// Alt+Cima e Alt+Baixo: troca o item sob o cursor, com os filhos, pelo irmão
 /// de cima ou de baixo, e o cursor vai junto. Devolve `false` sem irmão.
 pub fn move_item(buffer: &mut Buffer, up: bool) -> bool {
@@ -342,35 +452,38 @@ pub fn move_item(buffer: &mut Buffer, up: bool) -> bool {
     let Some(other) = sibling(buffer, &item, &first_level, up) else {
         return false;
     };
-    let (a, b) = if up { (&other, &item) } else { (&item, &other) };
-    let text = buffer.text();
-    let (mut moved_up, mut moved_down) = (text[b.clone()].to_owned(), text[a.clone()].to_owned());
-    // Numeradas em sequência continuam em sequência.
-    let numbered = |range: &Range<usize>| number(&line_prefix(&text[range.clone()]));
-    if let (Some(n), Some(m)) = (numbered(a), numbered(b))
-        && m == n.saturating_add(1)
-    {
-        moved_up = with_number(&moved_up, n);
-        moved_down = with_number(&moved_down, m);
-    }
-    let separator = text[a.end..b.start].to_owned();
-    let new_start = if up {
-        a.start
-    } else {
-        a.start + moved_up.len() + separator.len()
+    let dest = match up {
+        true => other.start,
+        false => next_line(buffer, &buffer.line_at(other.end))
+            .map_or(buffer.text().len(), |next| next.start),
     };
-    let shift = new_start as isize - item.start as isize;
+    let indent = indent_of(buffer, other.start);
     let selection = buffer.selection();
-    buffer.begin_group();
-    buffer.replace(
-        a.start..b.end,
-        &format!("{moved_up}{separator}{moved_down}"),
-        EditKind::Other,
-    );
+    let Some(start) = relocate(buffer, item.clone(), dest, &indent) else {
+        return false;
+    };
+    let shift = start as isize - item.start as isize;
     let moved = |at: usize| buffer.clip(at.saturating_add_signed(shift));
     let (anchor, head) = (moved(selection.anchor), moved(selection.head));
     buffer.set_selection(anchor, head);
-    buffer.end_group();
+    true
+}
+
+/// Arrastar a alça: leva o item que começa em `item_line`, com os filhos, para
+/// antes do item que começa em `target_line`, no nível dele. Não faz nada, e
+/// devolve `false`, se o destino está dentro do item ou fora de uma lista.
+pub fn move_item_to(buffer: &mut Buffer, item_line: usize, target_line: usize) -> bool {
+    let (first, target) = (buffer.line_at(item_line), buffer.line_at(target_line));
+    let (item_level, target_level) = (level(buffer, first.clone()), level(buffer, target.clone()));
+    if !item_level.listed || !target_level.listed || item_level.quote != target_level.quote {
+        return false;
+    }
+    let item = block(buffer, first);
+    let indent = indent_of(buffer, target.start);
+    let Some(start) = relocate(buffer, item, target.start, &indent) else {
+        return false;
+    };
+    buffer.set_selection(start, start);
     true
 }
 

@@ -4,6 +4,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, Root, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::preview::UnitKind;
 
@@ -14,7 +15,45 @@ use crate::editor::{EditorMode, MarkdownEditor};
 /// Grupo de hover do bloco de código, que mostra o botão Copiar.
 pub(super) const CODE_GROUP: &str = "code-block";
 
+/// O item que a alça está arrastando, pelo começo da linha dele.
+#[derive(Clone)]
+struct DraggedItem {
+    line: usize,
+}
+
+impl Render for DraggedItem {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .p(px(4.))
+            .rounded(theme.radius)
+            .bg(theme.popover)
+            .text_color(theme.muted_foreground)
+            .child(Icon::new(IconName::GripVertical))
+    }
+}
+
 impl MarkdownEditor {
+    /// As linhas de item aceitam uma alça solta sobre elas e se destacam com o
+    /// arrasto por cima.
+    pub(super) fn with_item_drop(&self, element: Div, row: &Row, cx: &mut Context<Self>) -> Div {
+        if row.revealed
+            || !row.keyed
+            || row.unit.marker.is_none()
+            || self.mode == EditorMode::Source
+        {
+            return element;
+        }
+        let target = row.unit.range.start;
+        let accent = cx.theme().accent;
+        element
+            .drag_over::<DraggedItem>(move |style, _, _, _| style.bg(accent))
+            .on_drop(cx.listener(move |this, dragged: &DraggedItem, _, cx| {
+                cx.stop_propagation();
+                this.move_item_to(dragged.line, target, cx);
+            }))
+    }
+
     /// Uma linha vertical por nível de ancestral, na coluna do marcador do pai.
     pub(super) fn render_list_guides(
         &self,
@@ -60,11 +99,12 @@ impl MarkdownEditor {
         if row.revealed || !row.keyed || unit.marker.is_none() || self.mode == EditorMode::Source {
             return None;
         }
-        let ix = row.ix;
+        let (ix, line_start) = (row.ix, unit.range.start);
         let width = self.control_width();
         let room = self.gutter_room(unit.quote_depth);
         Some(
             div()
+                .id(("item-handle", ix))
                 .debug_selector(move || format!("item-handle-{ix}"))
                 .absolute()
                 .left((-width * 2.).max(-room))
@@ -77,6 +117,11 @@ impl MarkdownEditor {
                 .opacity(0.)
                 .group_hover(FOLD_GROUP, |this| this.opacity(1.))
                 .child(Icon::new(IconName::GripVertical).size(width * 0.6))
+                .when(self.mode != EditorMode::Reading, |this| {
+                    this.on_drag(DraggedItem { line: line_start }, |dragged, _, _, cx| {
+                        cx.new(|_| dragged.clone())
+                    })
+                })
                 .into_any_element(),
         )
     }

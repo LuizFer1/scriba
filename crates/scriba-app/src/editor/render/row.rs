@@ -48,6 +48,7 @@ impl MarkdownEditor {
             .children(self.render_fold_arrow(row, line, hang, cx))
             .children(self.render_list_guides(row, cx))
             .children(self.render_item_handle(row, line, cx));
+        element = self.with_item_drop(element, row, cx);
         if let Some(color) = callout.filter(|_| self.mode != EditorMode::Source) {
             element = element.bg(color.opacity(0.08));
         }
