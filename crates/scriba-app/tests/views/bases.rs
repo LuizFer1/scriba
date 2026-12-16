@@ -662,6 +662,7 @@ fn changing_the_base_updates_the_embed(cx: &mut TestAppContext) {
     std::fs::write(h.vault.path().join("x.base"), &changed).unwrap();
     h.sync("x.base");
     settle(h.cx);
+    assert!(h.embed(DOC).is_none(), "a tabela antiga foi descartada");
     let view = h.embed(&changed).expect("tabela nova");
     h.cx.read(|cx| assert!(view.read(cx).rows(cx).is_empty()));
 }

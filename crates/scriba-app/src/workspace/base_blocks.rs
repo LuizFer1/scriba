@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::*;
+use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::index::VaultIndex;
@@ -19,6 +20,8 @@ struct Entry {
     view: Entity<BaseView>,
     /// Vem de um embed: o corpo não está no texto da aba.
     embedded: bool,
+    /// O arquivo do embed; um corpo novo do mesmo arquivo substitui o antigo.
+    origin: Option<VaultPath>,
 }
 
 /// Uma por janela; blocos de mesmo texto na mesma aba compartilham a tabela. O desenho de cada bloco `base` de cada editor sai daqui.
@@ -77,12 +80,19 @@ impl BaseBlocks {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = (tab, block.body.clone());
+        if block.origin.is_some() {
+            // O `.base` mudou: a tabela do corpo antigo não é mais desenhada.
+            self.views.retain(|(owner, body), entry| {
+                *owner != tab || *body == key.1 || entry.origin != block.origin
+            });
+        }
         let entry = self.views.entry(key).or_insert_with(|| {
             let (index, store) = (self.index.clone(), self.store.clone());
             let (text, workspace) = (block.body.clone(), self.workspace.clone());
             Entry {
                 view: cx.new(|cx| BaseView::fixed(text, index, workspace, store, window, cx)),
                 embedded: block.origin.is_some(),
+                origin: block.origin.clone(),
             }
         });
         let view = entry.view.clone();

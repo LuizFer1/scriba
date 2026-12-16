@@ -60,17 +60,27 @@ pub(crate) fn install_resolvers(
             } else {
                 data.resolve_any(&location.borrow(), &file)?
             };
-            if !found.is_note() && !found.is_base() {
-                return None;
-            }
-            let content = data.embedded(&vault, &found)?;
             if found.is_base() {
-                // A tabela sai do bloco `base`, sem interação (T12).
+                // A tabela sai do bloco `base`, sem interação (T12). O fragmento
+                // (a vista, no Obsidian) é ignorado: o embed mostra a base inteira.
+                let content = data.embedded(&vault, &found)?;
+                let ticks = content
+                    .split(|c| c != '`')
+                    .map(str::len)
+                    .max()
+                    .unwrap_or(0)
+                    .max(2)
+                    + 1;
+                let fence = "`".repeat(ticks);
                 return Some(EmbedSource {
-                    text: format!("```base\n{}\n```", content.trim_end()),
+                    text: format!("{fence}base\n{}\n{fence}", content.trim_end()),
                     origin: Some(found),
                 });
             }
+            if !found.is_note() {
+                return None;
+            }
+            let content = data.embedded(&vault, &found)?;
             let shown = match fragment {
                 Some(fragment) => &content[section(&content, &fragment)?],
                 None => without_frontmatter(&content),
