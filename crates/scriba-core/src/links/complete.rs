@@ -38,7 +38,7 @@ pub fn completion_context(text: &str, cursor: usize) -> Option<CompletionContext
     }
     let in_code = code_ranges(text)
         .iter()
-        .any(|r| r.start <= open && cursor < r.end);
+        .any(|r| r.contains(&open) || (r.start < cursor && cursor < r.end));
     if in_code {
         return None;
     }
@@ -64,10 +64,15 @@ pub fn completion_context(text: &str, cursor: usize) -> Option<CompletionContext
 
 /// Fim do trecho a trocar: depois do `]]` se o que sobra do alvo vem a seguir.
 fn close_end(text: &str, cursor: usize) -> usize {
-    let line = text.get(cursor..).unwrap_or("");
-    let line = line.split('\n').next().unwrap_or("");
+    let Some(line) = text.get(cursor..).and_then(|rest| rest.split('\n').next()) else {
+        return cursor;
+    };
     match line.find("]]") {
-        Some(at) if !line.get(..at).unwrap_or("[").contains(['[', ']', '|']) => cursor + at + 2,
+        Some(at) if line.get(..at).is_some_and(is_rest_of_target) => cursor + at + 2,
         _ => cursor,
     }
+}
+
+fn is_rest_of_target(s: &str) -> bool {
+    !s.contains(['[', ']', '|'])
 }

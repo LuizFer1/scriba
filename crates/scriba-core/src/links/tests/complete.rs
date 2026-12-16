@@ -37,6 +37,22 @@ fn heading_and_block() {
         }
     );
     assert_eq!(c.query, "dec");
+    let c = ctx("[[nota#¦").unwrap();
+    assert_eq!(
+        c.kind,
+        CompletionKind::Heading {
+            note: "nota".into()
+        }
+    );
+    assert_eq!(c.query, "");
+    let c = ctx("[[nota#^¦").unwrap();
+    assert_eq!(
+        c.kind,
+        CompletionKind::Block {
+            note: "nota".into()
+        }
+    );
+    assert_eq!(c.query, "");
     let c = ctx("[[#tit¦").unwrap();
     assert_eq!(
         c.kind,
@@ -59,6 +75,9 @@ fn none_after_pipe_or_closed_link() {
 fn none_inside_code() {
     assert_eq!(ctx("`[[ab¦`"), None);
     assert_eq!(ctx("```\n[[ab¦\n```"), None);
+    assert_eq!(ctx("```\n[[ab¦"), None);
+    assert_eq!(ctx("`[[` x¦"), None);
+    assert_eq!(ctx("[[a `b¦`"), None);
 }
 
 #[test]
@@ -68,6 +87,7 @@ fn replace_includes_existing_close() {
     assert_eq!(c.query, "ab");
     let c = ctx("antes [[ab¦]] depois").unwrap();
     assert_eq!(c.replace, 6..12);
+    assert_eq!(ctx("[[ab¦cd|al]]").unwrap().replace, 0..4);
     let c = ctx("[[ab¦ e [[x]]").unwrap();
     assert_eq!(c.replace, 0..4);
 }
