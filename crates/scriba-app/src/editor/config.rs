@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use gpui_kit::*;
 use scriba_core::preview;
 
-use super::{EditorAppearance, EditorLabels, EmbedSource, LeafStyle, MarkdownEditor};
+use super::{
+    EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle, MarkdownEditor,
+};
 
 impl MarkdownEditor {
     pub fn appearance(&self) -> &EditorAppearance {
@@ -15,6 +17,14 @@ impl MarkdownEditor {
     pub fn set_appearance(&mut self, appearance: EditorAppearance, cx: &mut Context<Self>) {
         if appearance != self.appearance {
             self.appearance = appearance;
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
+    pub fn set_options(&mut self, options: EditorOptions, cx: &mut Context<Self>) {
+        if options != self.options {
+            self.options = options;
             self.list.remeasure();
             cx.notify();
         }

@@ -75,6 +75,39 @@ pub enum EditorMode {
 }
 
 /// Aparência controlada pelas configurações do app (D21). Cores vêm do tema.
+/// Como o bloco de Properties aparece (Decisão 8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PropertiesDisplay {
+    #[default]
+    Visible,
+    /// Some no Live e na Leitura.
+    Hidden,
+    /// O YAML cru no Live.
+    Source,
+}
+
+/// Opções de edição vindas das configurações. Só `properties` vale por
+/// enquanto; as demais são lidas nas tarefas seguintes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorOptions {
+    pub line_numbers: bool,
+    pub auto_pair: bool,
+    /// `None` recua com Tab; `Some(n)` com `n` espaços.
+    pub indent_spaces: Option<usize>,
+    pub properties: PropertiesDisplay,
+}
+
+impl Default for EditorOptions {
+    fn default() -> Self {
+        Self {
+            line_numbers: false,
+            auto_pair: true,
+            indent_spaces: None,
+            properties: PropertiesDisplay::default(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorAppearance {
     /// `None` usa a fonte do tema.
@@ -189,6 +222,7 @@ pub struct MarkdownEditor {
     revision: u64,
     mode: EditorMode,
     appearance: EditorAppearance,
+    options: EditorOptions,
     labels: EditorLabels,
     /// Data de hoje, `AAAA-MM-DD`, para destacar prazos vencidos.
     today: SharedString,
@@ -276,6 +310,7 @@ impl MarkdownEditor {
             revision: 0,
             mode: EditorMode::default(),
             appearance: EditorAppearance::default(),
+            options: EditorOptions::default(),
             labels: EditorLabels::default(),
             today: SharedString::default(),
             focus_handle: cx.focus_handle(),
@@ -510,11 +545,21 @@ impl MarkdownEditor {
             .then(|| preview::unit_at(&self.units, self.cursor()))
     }
 
+    fn shows_properties_source(&self, unit: usize) -> bool {
+        self.options.properties == PropertiesDisplay::Source
+            && self
+                .units
+                .get(unit)
+                .is_some_and(|u| u.kind == UnitKind::Frontmatter)
+    }
+
     fn is_revealed(&self, unit: usize, window: &Window) -> bool {
         match self.mode {
             EditorMode::Source => true,
             EditorMode::Reading => false,
-            EditorMode::LivePreview => self.revealed_unit(window) == Some(unit),
+            EditorMode::LivePreview => {
+                self.revealed_unit(window) == Some(unit) || self.shows_properties_source(unit)
+            }
         }
     }
 }

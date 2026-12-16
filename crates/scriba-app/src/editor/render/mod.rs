@@ -19,7 +19,7 @@ mod table;
 mod text;
 
 use super::properties::properties;
-use super::{EditorMode, Frame, MarkdownEditor, Pending, leaf_key};
+use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
 
 /// Uma folha de texto de uma unidade.
 pub(super) struct Part {
@@ -358,7 +358,7 @@ impl MarkdownEditor {
             origin: None,
         };
         // Comentário na Leitura ou unidade dobrada: sem conteúdo, mas com as margens do começo e do fim.
-        let content = if in_comment || self.is_hidden(ix) {
+        let content = if in_comment || self.is_hidden(ix) || self.properties_hidden(&row) {
             Empty.into_any_element()
         } else {
             self.render_row(&row, window, cx)
@@ -388,6 +388,14 @@ impl MarkdownEditor {
         Some(deferred(
             anchored().position(anchor).snap_to_window().child(tooltip),
         ))
+    }
+
+    /// O bloco de Properties some no Live e na Leitura quando as opções pedem.
+    fn properties_hidden(&self, row: &Row) -> bool {
+        self.options.properties == PropertiesDisplay::Hidden
+            && !row.revealed
+            && row.unit.kind == UnitKind::Frontmatter
+            && properties(row.source, row.unit).is_some()
     }
 
     fn render_content(

@@ -6,7 +6,8 @@ use std::ops::Range;
 use gpui_kit::*;
 
 use crate::editor::{
-    EditorAppearance, EditorLabels, EditorMode, Format, MarkdownEditor, MarkdownEditorEvent,
+    EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
+    MarkdownEditorEvent, PropertiesDisplay,
 };
 use crate::i18n::t;
 use crate::settings;
@@ -21,6 +22,16 @@ pub enum NoteMode {
     Live,
     Source,
     Reading,
+}
+
+impl From<settings::DefaultMode> for NoteMode {
+    fn from(mode: settings::DefaultMode) -> Self {
+        match mode {
+            settings::DefaultMode::Live => NoteMode::Live,
+            settings::DefaultMode::Source => NoteMode::Source,
+            settings::DefaultMode::Reading => NoteMode::Reading,
+        }
+    }
 }
 
 impl NoteMode {
@@ -102,6 +113,20 @@ fn editor_appearance(chosen: &settings::EditorAppearance, zoom: f32) -> EditorAp
     }
 }
 
+fn editor_options(chosen: &settings::EditorAppearance) -> EditorOptions {
+    EditorOptions {
+        line_numbers: chosen.line_numbers,
+        auto_pair: chosen.auto_pair,
+        indent_spaces: (chosen.indent_with == settings::IndentWith::Spaces)
+            .then_some(chosen.indent_size as usize),
+        properties: match chosen.properties {
+            settings::PropertiesView::Visible => PropertiesDisplay::Visible,
+            settings::PropertiesView::Hidden => PropertiesDisplay::Hidden,
+            settings::PropertiesView::Source => PropertiesDisplay::Source,
+        },
+    }
+}
+
 /// Um editor com o modo, a aparência e os textos do aplicativo.
 /// Aparência, idioma e data de hoje do editor, no estado atual das opções.
 pub(super) fn configure_editor(
@@ -111,6 +136,7 @@ pub(super) fn configure_editor(
     cx: &mut Context<MarkdownEditor>,
 ) {
     editor.set_appearance(editor_appearance(appearance, zoom), cx);
+    editor.set_options(editor_options(appearance), cx);
     editor.set_labels(editor_labels(), cx);
     editor.set_today(today(), cx);
 }

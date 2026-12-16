@@ -23,6 +23,8 @@ pub const UI_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 10.0..=24.0;
 pub const ZOOM_RANGE: std::ops::RangeInclusive<f32> = 0.5..=2.0;
 pub const LINE_HEIGHT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=2.5;
 pub const LINE_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 480.0..=1600.0;
+pub const INDENT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=8;
+const DEFAULT_INDENT_SIZE: u32 = 4;
 
 /// Variável que troca a pasta de configuração (testes e instâncias isoladas).
 pub const CONFIG_DIR_VAR: &str = "SCRIBA_CONFIG_DIR";
@@ -93,8 +95,49 @@ pub struct EditorAppearance {
     /// Decisão 7: prévia de links ao passar o mouse; ligada por padrão.
     #[serde(deserialize_with = "lenient_true")]
     pub hover_preview: bool,
+    /// Decisão 8: só guardado aqui; o editor ainda não numera as linhas.
+    #[serde(deserialize_with = "lenient")]
+    pub line_numbers: bool,
+    #[serde(deserialize_with = "lenient_true")]
+    pub auto_pair: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub indent_with: IndentWith,
+    #[serde(deserialize_with = "lenient_indent_size")]
+    pub indent_size: u32,
+    /// Modo em que as abas novas abrem.
+    #[serde(deserialize_with = "lenient")]
+    pub default_mode: DefaultMode,
+    #[serde(deserialize_with = "lenient")]
+    pub properties: PropertiesView,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IndentWith {
+    #[default]
+    Tab,
+    Spaces,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DefaultMode {
+    #[default]
+    Live,
+    Source,
+    Reading,
+}
+
+/// Como o bloco de Properties aparece na nota.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PropertiesView {
+    #[default]
+    Visible,
+    Hidden,
+    Source,
 }
 
 impl Default for EditorAppearance {
@@ -106,6 +149,12 @@ impl Default for EditorAppearance {
             line_height: 1.6,
             max_line_width: 760.0,
             hover_preview: true,
+            line_numbers: false,
+            auto_pair: true,
+            indent_with: IndentWith::default(),
+            indent_size: DEFAULT_INDENT_SIZE,
+            default_mode: DefaultMode::default(),
+            properties: PropertiesView::default(),
             unknown: Map::new(),
         }
     }
@@ -219,6 +268,13 @@ fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::E
     Ok(Value::deserialize(deserializer)?.as_bool().unwrap_or(true))
 }
 
+fn lenient_indent_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_u64().map_or(DEFAULT_INDENT_SIZE, |size| {
+        size.min(u64::from(u32::MAX)) as u32
+    }))
+}
+
 fn lenient_f32<'de, D: Deserializer<'de>>(deserializer: D, fallback: f32) -> Result<f32, D::Error> {
     let value = Value::deserialize(deserializer)?;
     Ok(value.as_f64().map_or(fallback, |number| number as f32))
@@ -286,6 +342,9 @@ impl Settings {
         } else {
             1.0
         };
+        editor.indent_size = editor
+            .indent_size
+            .clamp(*INDENT_SIZE_RANGE.start(), *INDENT_SIZE_RANGE.end());
         appearance.zoom =
             (zoom.clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end()) * 10.0).round() / 10.0;
         for (value, range, fallback) in [

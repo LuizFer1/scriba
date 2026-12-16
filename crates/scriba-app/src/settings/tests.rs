@@ -301,3 +301,39 @@ fn folds_follow_a_rename_and_go_with_a_delete() {
     folds.retarget("b.md", None);
     assert!(folds.get("b.md").is_empty());
 }
+
+#[test]
+fn the_editor_options_default_when_the_keys_are_missing() {
+    let editor: EditorAppearance = serde_json::from_str("{}").unwrap();
+    assert!(!editor.line_numbers && editor.auto_pair);
+    assert_eq!(editor.indent_with, IndentWith::Tab);
+    assert_eq!(editor.indent_size, 4);
+    assert_eq!(editor.default_mode, DefaultMode::Live);
+    assert_eq!(editor.properties, PropertiesView::Visible);
+}
+
+#[test]
+fn wrongly_typed_editor_options_fall_back_without_losing_the_rest() {
+    let editor: EditorAppearance = serde_json::from_str(
+        r#"{"line_numbers":"x","auto_pair":3,"indent_with":"tabs","indent_size":"a",
+            "default_mode":7,"properties":"nope","font_size":20,"ruler":80}"#,
+    )
+    .unwrap();
+    assert_eq!(editor.indent_with, IndentWith::Tab);
+    assert_eq!(editor.indent_size, 4);
+    assert!(editor.auto_pair && !editor.line_numbers);
+    assert_eq!(editor.default_mode, DefaultMode::Live);
+    assert_eq!(editor.properties, PropertiesView::Visible);
+    assert_eq!(editor.font_size, 20.0);
+    assert_eq!(editor.unknown["ruler"], 80);
+}
+
+#[test]
+fn the_indent_size_is_clamped() {
+    for (written, expected) in [(0, 1), (3, 3), (99, 8)] {
+        let mut settings: Settings =
+            serde_json::from_str(&format!(r#"{{"editor":{{"indent_size":{written}}}}}"#)).unwrap();
+        settings.sanitize();
+        assert_eq!(settings.editor.indent_size, expected);
+    }
+}

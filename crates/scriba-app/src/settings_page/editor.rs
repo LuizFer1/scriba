@@ -3,9 +3,66 @@
 use gpui_kit::SharedString;
 use gpui_kit::component::setting::{NumberFieldOptions, SettingField, SettingGroup, SettingItem};
 
+use super::files_links::{enum_from_value, enum_value};
 use crate::app;
 use crate::i18n::t;
-use crate::settings::{FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE};
+use crate::settings::{
+    DefaultMode, EditorAppearance, FONT_SIZE_RANGE, INDENT_SIZE_RANGE, IndentWith,
+    LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, PropertiesView,
+};
+use serde::{Serialize, de::DeserializeOwned};
+
+const INDENT_WITH: [(&str, &str); 2] = [
+    ("tab", "settings.indent_with.tab"),
+    ("spaces", "settings.indent_with.spaces"),
+];
+
+const DEFAULT_MODES: [(&str, &str); 3] = [
+    ("live", "mode.live"),
+    ("source", "mode.source"),
+    ("reading", "mode.reading"),
+];
+
+const PROPERTIES_VIEWS: [(&str, &str); 3] = [
+    ("visible", "settings.properties.visible"),
+    ("hidden", "settings.properties.hidden"),
+    ("source", "settings.properties.source"),
+];
+
+/// Um dropdown ligado a um enum de `editor` em `settings.json`.
+fn enum_item<T: Serialize + DeserializeOwned + Copy + 'static>(
+    title_key: &str,
+    choices: &[(&'static str, &str)],
+    get: fn(&EditorAppearance) -> T,
+    set: fn(&mut EditorAppearance, T),
+) -> SettingItem {
+    SettingItem::new(
+        t(title_key),
+        SettingField::dropdown(
+            super::options(choices),
+            move |cx| enum_value(&get(&app::settings(cx).editor)),
+            move |value, cx| {
+                if let Some(choice) = enum_from_value(&value) {
+                    app::update_settings(cx, |s| set(&mut s.editor, choice));
+                }
+            },
+        ),
+    )
+}
+
+fn switch_item(
+    title_key: &str,
+    get: fn(&EditorAppearance) -> bool,
+    set: fn(&mut EditorAppearance, bool),
+) -> SettingItem {
+    SettingItem::new(
+        t(title_key),
+        SettingField::switch(
+            move |cx| get(&app::settings(cx).editor),
+            move |value, cx| app::update_settings(cx, |s| set(&mut s.editor, value)),
+        ),
+    )
+}
 
 pub(super) fn font_value(value: &Option<String>) -> SharedString {
     value.clone().unwrap_or_default().into()
@@ -95,4 +152,44 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
             )
             .description(t("settings.hover_preview.help")),
         )
+        .item(switch_item(
+            "settings.line_numbers",
+            |e| e.line_numbers,
+            |e, value| e.line_numbers = value,
+        ))
+        .item(switch_item(
+            "settings.auto_pair",
+            |e| e.auto_pair,
+            |e, value| e.auto_pair = value,
+        ))
+        .item(enum_item(
+            "settings.indent_with",
+            &INDENT_WITH,
+            |e| e.indent_with,
+            |e, value: IndentWith| e.indent_with = value,
+        ))
+        .item(SettingItem::new(
+            t("settings.indent_size"),
+            SettingField::number_input(
+                NumberFieldOptions {
+                    min: f64::from(*INDENT_SIZE_RANGE.start()),
+                    max: f64::from(*INDENT_SIZE_RANGE.end()),
+                    step: 1.,
+                },
+                |cx| f64::from(app::settings(cx).editor.indent_size),
+                |value, cx| app::update_settings(cx, |s| s.editor.indent_size = value as u32),
+            ),
+        ))
+        .item(enum_item(
+            "settings.default_mode",
+            &DEFAULT_MODES,
+            |e| e.default_mode,
+            |e, value: DefaultMode| e.default_mode = value,
+        ))
+        .item(enum_item(
+            "settings.properties",
+            &PROPERTIES_VIEWS,
+            |e| e.properties,
+            |e, value: PropertiesView| e.properties = value,
+        ))
 }

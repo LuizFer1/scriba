@@ -194,8 +194,9 @@ impl Workspace {
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
         let document = Document::new(fs.read(path)?);
-        let mode = self.mode;
         let appearance = app::settings(cx).editor.clone();
+        // Decisão 8: a aba nova abre no modo padrão, não no último escolhido.
+        let mode = NoteMode::from(appearance.default_mode);
         let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, cx));
         let folded = self
             .store

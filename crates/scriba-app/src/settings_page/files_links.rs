@@ -56,14 +56,14 @@ const TREE_SORTS: [(&str, &str); 3] = [
 ];
 
 /// O valor de um enum como no `config.json` (`snake_case`).
-fn enum_value<T: Serialize>(value: &T) -> SharedString {
+pub(super) fn enum_value<T: Serialize>(value: &T) -> SharedString {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(text)) => text.into(),
         _ => SharedString::default(),
     }
 }
 
-fn enum_from_value<T: DeserializeOwned>(value: &str) -> Option<T> {
+pub(super) fn enum_from_value<T: DeserializeOwned>(value: &str) -> Option<T> {
     serde_json::from_value(serde_json::Value::String(value.to_owned())).ok()
 }
 

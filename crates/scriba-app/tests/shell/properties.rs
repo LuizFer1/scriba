@@ -1,4 +1,5 @@
 use gpui_kit::test::TestWindowExt as _;
+use scriba_app::settings::{DefaultMode, PropertiesView};
 use scriba_core::frontmatter::PropertyType;
 use scriba_core::time::events::When;
 
@@ -147,4 +148,36 @@ fn reading_mode_has_no_property_menu(cx: &mut TestAppContext) {
     editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
     settle(cx);
     assert!(cx.debug_bounds("property-menu-box-0").is_none());
+}
+
+fn set_properties(cx: &mut VisualTestContext, view: PropertiesView) {
+    cx.update(|_, cx| app::update_settings(cx, |s| s.editor.properties = view));
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn hidden_properties_vanish_without_reopening_the_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let (_, cx) = open_properties(cx, &dir);
+    assert!(cx.debug_bounds("property-1-horas").is_some());
+    set_properties(cx, PropertiesView::Hidden);
+    assert!(cx.debug_bounds("property-1-horas").is_none());
+    set_properties(cx, PropertiesView::Source);
+    assert!(cx.debug_bounds("property-1-horas").is_none());
+    set_properties(cx, PropertiesView::Visible);
+    assert!(cx.debug_bounds("property-1-horas").is_some());
+}
+
+#[gpui_kit::test]
+fn a_new_tab_opens_in_the_default_mode(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", NOTE)]);
+    let mut settings = Settings::default();
+    settings.editor.default_mode = DefaultMode::Reading;
+    let (shell, cx) = open(cx, settings, dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.mode()),
+        EditorMode::Reading
+    );
 }
