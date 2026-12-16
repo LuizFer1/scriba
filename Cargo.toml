@@ -40,3 +40,5 @@ ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "pl
 getrandom = "=0.4.4"
 embed-resource = "=3.0.12"
 image = { version = "=0.25.10", default-features = false, features = ["png", "bmp"] }
+# Leitor de YAML dos arquivos .base (R6, só no scriba-core).
+saphyr = "=0.4.1"

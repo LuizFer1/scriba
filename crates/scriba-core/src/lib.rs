@@ -1,5 +1,6 @@
 //! Lógica do Scriba sem dependência de interface.
 
+pub mod bases;
 pub mod cache;
 pub mod frontmatter;
 pub mod graph;
