@@ -23,7 +23,6 @@ pub const UI_FONT_SIZE: f32 = 15.0;
 pub const HEADER_HEIGHT: f32 = 36.;
 
 /// As cores resolvidas de um modo: fonte única de `config` e das leituras de cor.
-#[derive(Clone)]
 struct Colors {
     background: String,
     foreground: String,
@@ -44,7 +43,7 @@ struct Colors {
     danger: String,
     info: String,
     /// Uma cor por grupo de callout, na ordem de `CalloutKind::ALL`.
-    callouts: [String; 13],
+    callouts: [String; CalloutKind::ALL.len()],
 }
 
 /// Cores dos dois modos, guardadas pelo `apply` para as leituras de `highlight` e callouts.
@@ -157,9 +156,8 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 }
 
 /// A configuração de tema de um modo, com a cor de destaque escolhida.
-fn config(mode: ThemeMode, appearance: &Appearance) -> ThemeConfig {
+fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeConfig {
     let accent = appearance.accent.as_deref();
-    let palette = Colors::defaults(mode.is_dark());
     let (primary, on_primary) = match accent.and_then(|value| Some((value, parse_hex(value)?))) {
         Some((value, rgb)) => (value.to_owned(), readable_foreground(rgb)),
         None => (palette.primary.clone(), "#ffffff"),
@@ -243,10 +241,13 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         Some(window) => window.appearance(),
         None => cx.window_appearance(),
     };
-    let (mut light, mut dark) = (None, None);
+    let all = ThemeColors {
+        light: Colors::defaults(false),
+        dark: Colors::defaults(true),
+    };
     for mode in [ThemeMode::Light, ThemeMode::Dark] {
-        let mut theme = config(mode, appearance);
-        let palette = Colors::defaults(mode.is_dark());
+        let palette = if mode.is_dark() { &all.dark } else { &all.light };
+        let mut theme = config(mode, palette, appearance);
         let registry = ThemeRegistry::global(cx);
         let base = if mode.is_dark() {
             registry.default_dark_theme()
@@ -265,38 +266,30 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         } else {
             global.light_theme = Rc::new(theme);
         }
-        if mode.is_dark() {
-            dark = Some(palette);
-        } else {
-            light = Some(palette);
-        }
     }
-    cx.set_global(ThemeColors {
-        light: light.unwrap_or_else(|| Colors::defaults(false)),
-        dark: dark.unwrap_or_else(|| Colors::defaults(true)),
-    });
+    cx.set_global(all);
     Theme::change(resolve_mode(appearance.theme, system), window, cx);
 }
 
-/// As cores resolvidas do modo ativo.
-fn active(cx: &App) -> &Colors {
-    let colors = cx.global::<ThemeColors>();
-    if cx.theme().is_dark() {
-        &colors.dark
-    } else {
-        &colors.light
+/// Aplica `pick` às cores do modo ativo; sem `apply`, usa os padrões do modo.
+fn pick_color(cx: &App, pick: impl FnOnce(&Colors) -> &str) -> Hsla {
+    let dark = cx.theme().is_dark();
+    match cx.try_global::<ThemeColors>() {
+        Some(colors) => swatch(pick(if dark { &colors.dark } else { &colors.light })),
+        None => swatch(pick(&Colors::defaults(dark))),
     }
 }
 
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.
 pub fn highlight(cx: &App) -> Hsla {
-    swatch(&active(cx).highlight)
+    pick_color(cx, |colors| &colors.highlight)
 }
 
 /// A cor de um grupo de callout no modo ativo.
 pub fn callout_color(kind: CalloutKind, cx: &App) -> Hsla {
-    let hex = active(cx).callouts.get(kind as usize);
-    swatch(hex.unwrap_or(&active(cx).muted_foreground))
+    pick_color(cx, |colors| {
+        colors.callouts.get(kind as usize).unwrap_or(&colors.muted_foreground)
+    })
 }
 
 /// A cor de um preset, para desenhar as amostras nas configurações.
