@@ -196,6 +196,55 @@ impl MarkdownEditor {
         cx.notify();
     }
 
+    /// Dobra todos os títulos que têm o que esconder.
+    pub fn fold_all(&mut self, cx: &mut Context<Self>) {
+        let (source, units) = (&self.source, &self.units);
+        let starts = (0..units.len())
+            .filter(|ix| matches!(units[*ix].kind, UnitKind::Heading(_)))
+            .filter(|ix| preview::is_foldable(source, units, *ix))
+            .map(|ix| units[ix].range.start)
+            .collect();
+        self.folds.starts = starts;
+        self.after_fold_change(cx);
+    }
+
+    /// Abre todas as dobras de títulos.
+    pub fn unfold_all(&mut self, cx: &mut Context<Self>) {
+        self.folds.starts.clear();
+        self.after_fold_change(cx);
+    }
+
+    /// Dobra ou desdobra a seção (ou o callout) mais próxima do cursor.
+    pub fn toggle_fold_at_cursor(&mut self, cx: &mut Context<Self>) {
+        let at = preview::unit_at(&self.units, self.cursor());
+        let (source, units) = (&self.source, &self.units);
+        let found = (0..=at).rev().find(|ix| {
+            preview::fold_range(source, units, *ix)
+                .is_some_and(|range| *ix == at || range.contains(&at))
+        });
+        if let Some(ix) = found {
+            self.toggle_fold(ix, cx);
+        }
+    }
+
+    /// Quantas unidades as dobras escondem agora.
+    pub fn hidden_count(&self) -> usize {
+        (0..self.units.len())
+            .filter(|ix| self.is_hidden(*ix))
+            .count()
+    }
+
+    fn after_fold_change(&mut self, cx: &mut Context<Self>) {
+        self.refresh_folds();
+        if self.cursor_in_fold() {
+            // O cursor sobe para a dobra que o esconde.
+            let to = self.skip_hidden(self.cursor(), false);
+            self.buffer.set_selection(to, to);
+            self.after_move(cx);
+        }
+        cx.notify();
+    }
+
     /// Recalcula o que as dobras escondem e remede o que mudou.
     pub(super) fn refresh_folds(&mut self) {
         if let Some(changed) = self.folds.refresh(&self.source, &self.units) {

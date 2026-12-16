@@ -345,6 +345,21 @@ fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.open_find(true, window, cx),
         ),
         command(
+            "editor.fold_all",
+            "cmd.fold_all",
+            &["ctrl-shift-["],
+            |w, _, cx| w.fold_active(MarkdownEditor::fold_all, cx),
+        ),
+        command(
+            "editor.unfold_all",
+            "cmd.unfold_all",
+            &["ctrl-shift-]"],
+            |w, _, cx| w.fold_active(MarkdownEditor::unfold_all, cx),
+        ),
+        command("editor.fold_toggle", "cmd.fold_toggle", &[], |w, _, cx| {
+            w.fold_active(MarkdownEditor::toggle_fold_at_cursor, cx)
+        }),
+        command(
             "format.heading_none",
             "cmd.format_heading_none",
             &["ctrl-shift-0"],

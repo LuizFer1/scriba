@@ -224,3 +224,35 @@ fn ctrl_equals_zooms_in_and_survives_a_restart(cx: &mut TestAppContext) {
         assert_eq!(rem, gpui_kit::px(scriba_app::theme::UI_FONT_SIZE * 1.1));
     });
 }
+
+fn run_from_palette(cx: &mut VisualTestContext, title_key: &str) {
+    keys(cx, "ctrl-p");
+    type_text(cx, &scriba_app::i18n::t(title_key));
+    keys(cx, "enter");
+}
+
+#[gpui_kit::test]
+fn the_fold_commands_hide_and_restore_without_touching_the_file(cx: &mut TestAppContext) {
+    const NOTE: &str = "# A\n\num\n\n# B\n\ndois\n\n# C\n\ntres\n";
+    let dir = vault(&[("a.md", NOTE)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    let hidden = |cx: &mut VisualTestContext| editor.read_with(cx, |e, _| e.hidden_count());
+    let before = hidden(cx);
+
+    run_from_palette(cx, "cmd.fold_all");
+    assert!(hidden(cx) > before);
+    run_from_palette(cx, "cmd.unfold_all");
+    assert_eq!(hidden(cx), before);
+
+    editor.update(cx, |e, cx| e.select(0..0, cx));
+    run_from_palette(cx, "cmd.fold_toggle");
+    assert!(hidden(cx) > before);
+    run_from_palette(cx, "cmd.fold_toggle");
+    assert_eq!(hidden(cx), before);
+
+    keys(cx, "ctrl-s");
+    wait(cx, 2);
+    assert_eq!(content(&dir, "a.md"), NOTE);
+}

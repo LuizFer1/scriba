@@ -345,6 +345,19 @@ impl Workspace {
         editor.update(cx, |editor, cx| editor.open_find(replacing, window, cx));
     }
 
+    /// Aplica uma operação de dobra ao editor da nota em foco.
+    pub fn fold_active(
+        &mut self,
+        run: fn(&mut MarkdownEditor, &mut Context<MarkdownEditor>),
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+            return;
+        };
+        let editor = view.read(cx).editor().clone();
+        editor.update(cx, run);
+    }
+
     /// Formata a seleção da nota em foco.
     pub fn format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.active_note().map(|note| note.view.clone()) else {
