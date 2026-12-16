@@ -449,12 +449,16 @@ impl<'a> Walker<'a> {
 
 /// Divide o Markdown em blocos e segmentos.
 pub fn analyze(source: &str) -> Vec<Block> {
+    analyze_marked(source, &mark_spans(source))
+}
+
+/// Como [`analyze`], com os realces e comentários já calculados.
+pub fn analyze_marked(source: &str, marks: &[InlineSpan]) -> Vec<Block> {
     let mut walker = Walker::new(source, false);
     walker.run(0..source.len());
-    let marks = mark_spans(source);
     if !marks.is_empty() {
         for block in &mut walker.blocks {
-            apply_marks(&mut block.segments, &marks);
+            apply_marks(&mut block.segments, marks);
         }
     }
     walker.blocks
@@ -470,7 +474,18 @@ fn apply_marks(segments: &mut Vec<Segment>, marks: &[InlineSpan]) {
             .iter()
             .take_while(|mark| mark.range.start < segment.range.end)
             .collect();
-        if segment.role != Role::Content || segment.style.code || hits.is_empty() {
+        if segment.style.code {
+            // Código dentro de um comentário também é comentário.
+            let mut segment = segment;
+            segment.style.comment |= hits.iter().any(|mark| {
+                mark.kind == SpanKind::Comment
+                    && mark.content.start <= segment.range.start
+                    && segment.range.end <= mark.content.end
+            });
+            out.push(segment);
+            continue;
+        }
+        if segment.role != Role::Content || hits.is_empty() {
             out.push(segment);
             continue;
         }

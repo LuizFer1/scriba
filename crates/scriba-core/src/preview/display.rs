@@ -128,6 +128,23 @@ pub struct DisplayText {
     body_end: usize,
 }
 
+/// Como os marcadores e comentários aparecem.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Show {
+    /// Marcadores à mostra (bloco sob o cursor).
+    Revealed,
+    /// Marcadores escondidos.
+    Hidden,
+    /// Marcadores e comentários `%%` escondidos.
+    Reading,
+}
+
+impl Show {
+    fn from_revealed(revealed: bool) -> Self {
+        if revealed { Self::Revealed } else { Self::Hidden }
+    }
+}
+
 struct DisplayBuilder<'a> {
     source: &'a str,
     display: DisplayText,
@@ -251,7 +268,7 @@ impl DisplayText {
             &block.segments,
             &block.images,
             &[],
-            (revealed, false),
+            Show::from_revealed(revealed),
         )
     }
 
@@ -265,7 +282,7 @@ impl DisplayText {
             &block.segments,
             &block.images,
             &[],
-            (false, true),
+            Show::Reading,
         )
     }
 
@@ -279,7 +296,7 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             &[],
-            (revealed, false),
+            Show::from_revealed(revealed),
         )
     }
 
@@ -293,7 +310,7 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             &[],
-            (false, true),
+            Show::Reading,
         )
     }
 
@@ -311,7 +328,7 @@ impl DisplayText {
             &unit.segments,
             &unit.images,
             chips,
-            (false, false),
+            Show::Hidden,
         )
     }
 
@@ -322,12 +339,13 @@ impl DisplayText {
         segments: &[Segment],
         images: &[Image],
         chips: &[(Range<usize>, String)],
-        (revealed, hide_comments): (bool, bool),
+        show: Show,
     ) -> Self {
+        let revealed = show == Show::Revealed;
         let mut builder = DisplayBuilder {
             source,
             revealed,
-            hide_comments,
+            hide_comments: show == Show::Reading,
             chip_end: None,
             display: DisplayText {
                 text: String::new(),
@@ -339,10 +357,22 @@ impl DisplayText {
         };
         // Fim da última imagem ou etiqueta já substituída.
         let mut done = 0;
+        // Na Leitura, uma imagem que toca um comentário some com ele.
+        let commented = |image: &Image| {
+            show == Show::Reading
+                && segments.iter().any(|segment| {
+                    segment.style.comment
+                        && segment.range.start < image.range.end
+                        && image.range.start < segment.range.end
+                })
+        };
         for segment in segments {
             let mut start = segment.range.start.max(done);
             if !revealed {
                 for (ix, image) in images.iter().enumerate() {
+                    if commented(image) {
+                        continue;
+                    }
                     if image.range.start >= start && image.range.start < segment.range.end {
                         builder.emit(start..image.range.start, segment);
                         builder.object(image.range.clone(), segment, ix);

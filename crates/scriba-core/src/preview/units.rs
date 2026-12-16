@@ -1,7 +1,7 @@
-use super::blocks::{analyze, clip_segments, push_segment, trim_line_end};
+use super::blocks::{analyze_marked, clip_segments, push_segment, trim_line_end};
+use super::spans::{InlineSpan, SpanKind, mark_spans};
 use super::table::table_in;
 use super::{BlockKind, Container, Image, InlineStyle, Link, Role, Segment};
-use crate::markup;
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,7 +246,8 @@ fn hide_last_newline(source: &str, segments: &mut Vec<Segment>) {
 /// Há sempre pelo menos uma, e um texto terminado em quebra de linha ganha uma
 /// unidade vazia no fim, onde o cursor fica.
 pub fn units(source: &str) -> Vec<Unit> {
-    let blocks = analyze(source);
+    let marks = mark_spans(source);
+    let blocks = analyze_marked(source, &marks);
     let mut units = Vec::with_capacity(blocks.len() * 2 + 1);
     let mut cursor = 0;
     let mut blocks = blocks.into_iter().peekable();
@@ -318,17 +319,23 @@ pub fn units(source: &str) -> Vec<Unit> {
     if source.is_empty() || source.ends_with('\n') {
         units.push(Unit::empty(source.len()..source.len()));
     }
-    mark_commented(source, &mut units);
+    mark_commented(source, &marks, &mut units);
     units
 }
 
 /// Marca as unidades cujo texto, sem a quebra final, cabe num comentário.
-fn mark_commented(source: &str, units: &mut [Unit]) {
-    let comments = markup::comments(source, &markup::code_ranges(source));
+fn mark_commented(source: &str, marks: &[InlineSpan], units: &mut [Unit]) {
+    let comments: Vec<_> = marks
+        .iter()
+        .filter(|mark| mark.kind == SpanKind::Comment)
+        .map(|mark| &mark.range)
+        .collect();
     for unit in units {
         let body = unit.body(source);
+        // Os comentários não se sobrepõem: só um pode conter a unidade.
+        let ix = comments.partition_point(|comment| comment.end < body.end);
         // Uma linha em branco só conta se estiver no meio do comentário.
-        unit.in_comment = comments.iter().any(|comment| {
+        unit.in_comment = comments.get(ix).is_some_and(|comment| {
             comment.start <= body.start
                 && body.end <= comment.end
                 && (body.start < body.end || (comment.start < body.start && body.end < comment.end))

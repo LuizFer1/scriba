@@ -77,9 +77,26 @@ fn a_block_comment_marks_its_whole_units() {
         .map(|unit| source[unit.range.clone()].trim().to_owned())
         .collect();
     assert_eq!(hidden, ["%%\num", "", "dois\n%%"]);
-    assert!(units(source).iter().all(|unit| {
-        let text = source[unit.range.clone()].trim();
-        !unit.in_comment || !["antes", "depois"].contains(&text)
-    }));
     assert!(!units("a %%b%% c")[0].in_comment);
+}
+
+#[test]
+fn comments_cover_code_images_and_edges() {
+    let reading = |source: &str| {
+        let unit = &units(source)[0];
+        DisplayText::for_unit_reading(source, unit)
+    };
+    let code = reading("a %%`x`%% b");
+    assert_eq!(code.text, "a  b");
+    assert_eq!(code.to_display(6), 2);
+    assert_eq!(code.to_source(2), 9);
+    let image = reading("a %%![[x.png]]%% b");
+    assert!(!image.text.contains(OBJECT));
+    assert_eq!(image.text, "a  b");
+    let flags = |source: &str| -> Vec<bool> {
+        units(source).iter().map(|unit| unit.in_comment).collect()
+    };
+    assert_eq!(flags("um\n\n%%\n\naberto\n"), [false, false, true, true, true, false]);
+    assert!(flags("dois\n%% depois").iter().all(|hidden| !hidden));
+    assert!(flags("- %%x\ny%%\n").iter().all(|hidden| !hidden));
 }
