@@ -33,6 +33,7 @@ fn tag_names(content: &str) -> Vec<String> {
 }
 
 mod blocks;
+mod complete;
 mod extract;
 mod incremental;
 mod rename;

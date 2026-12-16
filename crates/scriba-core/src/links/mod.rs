@@ -6,6 +6,7 @@
 //! diz o que resolver de novo a cada mudança de nomes.
 
 mod blocks;
+mod complete;
 mod extract;
 mod frontmatter;
 mod rename;
@@ -24,6 +25,7 @@ use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
 pub use blocks::{block_id, heading, section, without_frontmatter};
+pub use complete::{CompletionContext, CompletionKind, completion_context};
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
 pub use write::{LinkFormat, LinkStyle, write_link};
