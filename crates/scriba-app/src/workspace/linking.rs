@@ -142,7 +142,7 @@ fn note_items(
         .any(|found| found.path.stem().eq_ignore_ascii_case(query));
     if !query.is_empty() && !exact {
         items.push(CompletionItem {
-            label: tf("complete.create", &[("name", query)]).into(),
+            label: tf("complete.create", &[("name", query)]),
             detail: None,
             insert: write_new_link(query, config.link_style),
             key: None,
