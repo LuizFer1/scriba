@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-use gpui_kit::{App, Hsla, Window, WindowAppearance};
+use gpui_kit::{App, Global, Hsla, Window, WindowAppearance};
 use scriba_core::preview::CalloutKind;
 use serde_json::json;
 
@@ -22,54 +22,100 @@ pub const UI_FONT_SIZE: f32 = 15.0;
 /// Altura única dos cabeçalhos de painel e das barras laterais.
 pub const HEADER_HEIGHT: f32 = 36.;
 
-struct Palette {
-    background: &'static str,
-    foreground: &'static str,
-    surface: &'static str,
-    sidebar: &'static str,
-    muted: &'static str,
-    muted_foreground: &'static str,
-    hover: &'static str,
-    border: &'static str,
-    input: &'static str,
-    primary: &'static str,
-    overlay: &'static str,
-    scrollbar_thumb: &'static str,
+/// As cores resolvidas de um modo: fonte única de `config` e das leituras de cor.
+#[derive(Clone)]
+struct Colors {
+    background: String,
+    foreground: String,
+    surface: String,
+    sidebar: String,
+    muted: String,
+    muted_foreground: String,
+    hover: String,
+    border: String,
+    input: String,
+    primary: String,
+    overlay: String,
+    scrollbar_thumb: String,
     /// Fundo do texto `==realçado==`.
-    highlight: &'static str,
+    highlight: String,
+    success: String,
+    warning: String,
+    danger: String,
+    info: String,
+    /// Uma cor por grupo de callout, na ordem de `CalloutKind::ALL`.
+    callouts: [String; 13],
 }
 
-const DARK: Palette = Palette {
-    background: "#000000",
-    foreground: "#f1f3f7",
-    surface: "#111111",
-    sidebar: "#000000",
-    muted: "#0a0a0a",
-    muted_foreground: "#a3a3a3",
-    hover: "#191a1d",
-    border: "#ffffff14",
-    input: "#ffffff1c",
-    primary: "#346bf1",
-    overlay: "#000000a6",
-    scrollbar_thumb: "#ffffff29",
-    highlight: "#5a4800",
-};
+/// Cores dos dois modos, guardadas pelo `apply` para as leituras de `highlight` e callouts.
+struct ThemeColors {
+    light: Colors,
+    dark: Colors,
+}
 
-const LIGHT: Palette = Palette {
-    background: "#fcfcfc",
-    foreground: "#18181b",
-    surface: "#ffffff",
-    sidebar: "#fafafa",
-    muted: "#fafafa",
-    muted_foreground: "#71717b",
-    hover: "#f4f4f5",
-    border: "#e4e4e7",
-    input: "#d4d4d8",
-    primary: "#1b4ed8",
-    overlay: "#00000033",
-    scrollbar_thumb: "#a1a1aa99",
-    highlight: "#fff1a1",
-};
+impl Global for ThemeColors {}
+
+impl Colors {
+    /// Os padrões de um modo; os callouts usam os tokens de estado (P21).
+    fn defaults(dark: bool) -> Self {
+        let s = String::from;
+        let (success, warning, danger, info) =
+            (s("#00bc7d"), s("#fe9a00"), s("#fb2c36"), s("#2b7fff"));
+        let mut colors = if dark {
+            Self {
+                background: s("#000000"),
+                foreground: s("#f1f3f7"),
+                surface: s("#111111"),
+                sidebar: s("#000000"),
+                muted: s("#0a0a0a"),
+                muted_foreground: s("#a3a3a3"),
+                hover: s("#191a1d"),
+                border: s("#ffffff14"),
+                input: s("#ffffff1c"),
+                primary: s("#346bf1"),
+                overlay: s("#000000a6"),
+                scrollbar_thumb: s("#ffffff29"),
+                highlight: s("#5a4800"),
+                success,
+                warning,
+                danger,
+                info,
+                callouts: Default::default(),
+            }
+        } else {
+            Self {
+                background: s("#fcfcfc"),
+                foreground: s("#18181b"),
+                surface: s("#ffffff"),
+                sidebar: s("#fafafa"),
+                muted: s("#fafafa"),
+                muted_foreground: s("#71717b"),
+                hover: s("#f4f4f5"),
+                border: s("#e4e4e7"),
+                input: s("#d4d4d8"),
+                primary: s("#1b4ed8"),
+                overlay: s("#00000033"),
+                scrollbar_thumb: s("#a1a1aa99"),
+                highlight: s("#fff1a1"),
+                success,
+                warning,
+                danger,
+                info,
+                callouts: Default::default(),
+            }
+        };
+        colors.callouts = CalloutKind::ALL.map(|kind| match kind {
+            CalloutKind::Info | CalloutKind::Note | CalloutKind::Todo => colors.info.clone(),
+            CalloutKind::Tip | CalloutKind::Success => colors.success.clone(),
+            CalloutKind::Warning | CalloutKind::Question => colors.warning.clone(),
+            CalloutKind::Danger | CalloutKind::Failure | CalloutKind::Bug => colors.danger.clone(),
+            CalloutKind::Quote | CalloutKind::Abstract | CalloutKind::Example => {
+                colors.muted_foreground.clone()
+            }
+        });
+        colors
+    }
+}
 
 /// Lê `#rrggbb`; qualquer outra coisa é recusada.
 pub fn parse_hex(value: &str) -> Option<[u8; 3]> {
@@ -113,62 +159,65 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 /// A configuração de tema de um modo, com a cor de destaque escolhida.
 fn config(mode: ThemeMode, appearance: &Appearance) -> ThemeConfig {
     let accent = appearance.accent.as_deref();
-    let palette = if mode.is_dark() { &DARK } else { &LIGHT };
+    let palette = Colors::defaults(mode.is_dark());
     let (primary, on_primary) = match accent.and_then(|value| Some((value, parse_hex(value)?))) {
         Some((value, rgb)) => (value.to_owned(), readable_foreground(rgb)),
-        None => (palette.primary.to_owned(), "#ffffff"),
+        None => (palette.primary.clone(), "#ffffff"),
     };
     let selection = format!("{primary}4d");
     let transparent = "#00000000";
     let colors: serde_json::Map<String, serde_json::Value> = [
-        ("background", palette.background),
-        ("foreground", palette.foreground),
-        ("border", palette.border),
-        ("input.border", palette.input),
-        ("muted.background", palette.muted),
-        ("muted.foreground", palette.muted_foreground),
-        ("accent.background", palette.hover),
-        ("accent.foreground", palette.foreground),
-        ("secondary.background", palette.hover),
-        ("secondary.foreground", palette.foreground),
-        ("popover.background", palette.surface),
-        ("popover.foreground", palette.foreground),
-        ("group_box.background", palette.surface),
-        ("primary.background", &primary),
+        ("background", palette.background.as_str()),
+        ("foreground", palette.foreground.as_str()),
+        ("border", palette.border.as_str()),
+        ("input.border", palette.input.as_str()),
+        ("muted.background", palette.muted.as_str()),
+        ("muted.foreground", palette.muted_foreground.as_str()),
+        ("accent.background", palette.hover.as_str()),
+        ("accent.foreground", palette.foreground.as_str()),
+        ("secondary.background", palette.hover.as_str()),
+        ("secondary.foreground", palette.foreground.as_str()),
+        ("popover.background", palette.surface.as_str()),
+        ("popover.foreground", palette.foreground.as_str()),
+        ("group_box.background", palette.surface.as_str()),
+        ("primary.background", primary.as_str()),
         ("primary.foreground", on_primary),
-        ("ring", &primary),
-        ("caret", palette.foreground),
-        ("link", &primary),
-        ("selection.background", &selection),
-        ("success.background", "#00bc7d"),
-        ("warning.background", "#fe9a00"),
-        ("danger.background", "#fb2c36"),
-        ("info.background", "#2b7fff"),
+        ("ring", primary.as_str()),
+        ("caret", palette.foreground.as_str()),
+        ("link", primary.as_str()),
+        ("selection.background", selection.as_str()),
+        ("success.background", palette.success.as_str()),
+        ("warning.background", palette.warning.as_str()),
+        ("danger.background", palette.danger.as_str()),
+        ("info.background", palette.info.as_str()),
         ("success.foreground", "#ffffff"),
         ("warning.foreground", "#000000"),
         ("danger.foreground", "#ffffff"),
         ("info.foreground", "#ffffff"),
-        ("sidebar.background", palette.sidebar),
-        ("sidebar.foreground", palette.foreground),
-        ("sidebar.border", palette.border),
-        ("sidebar.accent.background", palette.hover),
-        ("sidebar.accent.foreground", palette.foreground),
-        ("title_bar.background", palette.sidebar),
-        ("title_bar.border", palette.border),
-        ("status_bar.background", palette.sidebar),
-        ("status_bar.border", palette.border),
+        ("sidebar.background", palette.sidebar.as_str()),
+        ("sidebar.foreground", palette.foreground.as_str()),
+        ("sidebar.border", palette.border.as_str()),
+        ("sidebar.accent.background", palette.hover.as_str()),
+        ("sidebar.accent.foreground", palette.foreground.as_str()),
+        ("title_bar.background", palette.sidebar.as_str()),
+        ("title_bar.border", palette.border.as_str()),
+        ("status_bar.background", palette.sidebar.as_str()),
+        ("status_bar.border", palette.border.as_str()),
         ("tab.background", transparent),
-        ("tab.foreground", palette.muted_foreground),
-        ("tab.active.background", palette.hover),
-        ("tab.active.foreground", palette.foreground),
-        ("tab_bar.background", palette.sidebar),
-        ("list.hover.background", palette.hover),
-        ("list.active.background", palette.hover),
+        ("tab.foreground", palette.muted_foreground.as_str()),
+        ("tab.active.background", palette.hover.as_str()),
+        ("tab.active.foreground", palette.foreground.as_str()),
+        ("tab_bar.background", palette.sidebar.as_str()),
+        ("list.hover.background", palette.hover.as_str()),
+        ("list.active.background", palette.hover.as_str()),
         ("list.active.border", transparent),
         ("scrollbar.background", transparent),
-        ("scrollbar.thumb.background", palette.scrollbar_thumb),
-        ("window.border", palette.border),
-        ("overlay", palette.overlay),
+        (
+            "scrollbar.thumb.background",
+            palette.scrollbar_thumb.as_str(),
+        ),
+        ("window.border", palette.border.as_str()),
+        ("overlay", palette.overlay.as_str()),
     ]
     .into_iter()
     .map(|(key, value): (&str, &str)| (key.to_owned(), value.into()))
@@ -194,8 +243,10 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         Some(window) => window.appearance(),
         None => cx.window_appearance(),
     };
+    let (mut light, mut dark) = (None, None);
     for mode in [ThemeMode::Light, ThemeMode::Dark] {
         let mut theme = config(mode, appearance);
+        let palette = Colors::defaults(mode.is_dark());
         let registry = ThemeRegistry::global(cx);
         let base = if mode.is_dark() {
             registry.default_dark_theme()
@@ -205,9 +256,8 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         // Realce de sintaxe do tema padrão sobre o nosso fundo.
         theme.highlight = base.highlight.clone();
         if let Some(highlight) = &mut theme.highlight {
-            let palette = if mode.is_dark() { &DARK } else { &LIGHT };
-            highlight.editor_background = Some(swatch(palette.background));
-            highlight.editor_foreground = Some(swatch(palette.foreground));
+            highlight.editor_background = Some(swatch(&palette.background));
+            highlight.editor_foreground = Some(swatch(&palette.foreground));
         }
         let global = Theme::global_mut(cx);
         if mode.is_dark() {
@@ -215,26 +265,38 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         } else {
             global.light_theme = Rc::new(theme);
         }
+        if mode.is_dark() {
+            dark = Some(palette);
+        } else {
+            light = Some(palette);
+        }
     }
+    cx.set_global(ThemeColors {
+        light: light.unwrap_or_else(|| Colors::defaults(false)),
+        dark: dark.unwrap_or_else(|| Colors::defaults(true)),
+    });
     Theme::change(resolve_mode(appearance.theme, system), window, cx);
+}
+
+/// As cores resolvidas do modo ativo.
+fn active(cx: &App) -> &Colors {
+    let colors = cx.global::<ThemeColors>();
+    if cx.theme().is_dark() {
+        &colors.dark
+    } else {
+        &colors.light
+    }
 }
 
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.
 pub fn highlight(cx: &App) -> Hsla {
-    let palette = if cx.theme().is_dark() { &DARK } else { &LIGHT };
-    swatch(palette.highlight)
+    swatch(&active(cx).highlight)
 }
 
-/// A cor de um grupo de callout: um token de estado do tema, ou o neutro.
+/// A cor de um grupo de callout no modo ativo.
 pub fn callout_color(kind: CalloutKind, cx: &App) -> Hsla {
-    let theme = cx.theme();
-    match kind {
-        CalloutKind::Info | CalloutKind::Note | CalloutKind::Todo => theme.info,
-        CalloutKind::Tip | CalloutKind::Success => theme.success,
-        CalloutKind::Warning | CalloutKind::Question => theme.warning,
-        CalloutKind::Danger | CalloutKind::Failure | CalloutKind::Bug => theme.danger,
-        CalloutKind::Quote | CalloutKind::Abstract | CalloutKind::Example => theme.muted_foreground,
-    }
+    let hex = active(cx).callouts.get(kind as usize);
+    swatch(hex.unwrap_or(&active(cx).muted_foreground))
 }
 
 /// A cor de um preset, para desenhar as amostras nas configurações.
