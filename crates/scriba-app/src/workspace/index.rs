@@ -383,7 +383,7 @@ impl VaultIndex {
         // Sem cache: a leitura em andamento ainda o está usando.
         let (mut data, _) = first_read(root, None);
         data.epoch += self.data.borrow().epoch;
-        data.revision += self.data.borrow().revision;
+        data.revision += self.data.borrow().revision + 1;
         *self.data.borrow_mut() = data;
         // A varredura em andamento ficou velha.
         self.generation += 1;
@@ -402,7 +402,12 @@ impl VaultIndex {
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.generation += 1;
-        self.data = Rc::default();
+        // A contagem segue subindo: um cache por revisão não pode confundir vaults.
+        let revision = self.data.borrow().revision + 1;
+        self.data = Rc::new(RefCell::new(IndexData {
+            revision,
+            ..IndexData::default()
+        }));
         self.root = None;
         self.ready = false;
         self.running = None;
