@@ -16,11 +16,10 @@ use scriba_core::preview::UnitKind;
 use super::properties;
 use crate::editor::{EditorMode, MarkdownEditor};
 
-/// Um campo: a chave e o tipo para os quais foi criado e o texto do arquivo
-/// que ele mostrou por último. `state` é o texto, o número, a etiqueta em
+/// Um campo: o tipo para o qual foi criado e o texto do arquivo que ele
+/// mostrou por último. `state` é o texto, o número, a etiqueta em
 /// digitação ou a hora; `picker` é o seletor de data.
 struct Field {
-    key: String,
     ty: PropertyType,
     original: String,
     state: Entity<InputState>,
@@ -78,7 +77,7 @@ impl Field {
 }
 
 /// As propriedades mostradas e seus campos, um por linha. O campo é refeito
-/// só quando a chave ou o tipo da linha muda; se só o texto do arquivo mudou
+/// só quando o tipo da linha muda (uma chave renomeada mantém o campo e o foco); se só o texto do arquivo mudou
 /// por fora, o campo recebe o novo texto.
 #[derive(Default)]
 pub(in crate::editor) struct PropertyFields {
@@ -152,13 +151,10 @@ impl MarkdownEditor {
             let ty = self
                 .field_type(property, cx)
                 .filter(|ty| *ty != PropertyType::Checkbox);
-            let kept = old[index]
-                .take()
-                .filter(|field| Some(field.ty) == ty);
+            let kept = old[index].take().filter(|field| Some(field.ty) == ty);
             fields.push(match (kept, ty) {
                 (Some(mut field), Some(ty)) => {
-                    // Renomear só troca a chave: o campo (e o foco) sobrevive.
-                    field.key = property.key.clone();
+                    // Renomear mantém o campo da linha, e com ele o foco.
                     let text = file_text(property, ty);
                     if field.original != text {
                         field.original = text.to_owned();
@@ -207,7 +203,6 @@ impl MarkdownEditor {
             )
         }));
         let field = Field {
-            key: property.key.clone(),
             ty,
             original,
             state,

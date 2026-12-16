@@ -30,7 +30,13 @@ pub(in crate::editor) struct Rename {
 
 impl MarkdownEditor {
     /// Troca o nome da chave por um campo; Enter ou sair confirma, Esc descarta.
-    fn start_rename(&mut self, index: usize, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn start_rename(
+        &mut self,
+        index: usize,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let state = cx.new(|cx| InputState::new(window, cx).default_value(key.to_owned()));
         state.update(cx, |state, cx| state.focus(window, cx));
         let subscription = cx.subscribe_in(&state, window, |this, _, event, window, cx| {

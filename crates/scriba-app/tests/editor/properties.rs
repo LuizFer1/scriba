@@ -101,7 +101,7 @@ fn the_editor_reports_a_requested_type(cx: &mut TestAppContext) {
 
 const FIELDS: &str = "---\nstatus: aberto\npublicado: false\nhoras: 2.5\n---\n\ncorpo\n";
 
-fn open_fields<'a>(cx: &'a mut TestAppContext) -> (Editor, &'a mut VisualTestContext) {
+fn open_fields(cx: &mut TestAppContext) -> (Editor, &mut VisualTestContext) {
     let (editor, cx) = open(cx, FIELDS);
     place(&editor, cx, "corpo");
     cx.update(|window, _| window.activate_window());

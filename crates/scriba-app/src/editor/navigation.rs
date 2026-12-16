@@ -62,7 +62,10 @@ impl MarkdownEditor {
             self.move_to(offset, select, cx);
             self.affinity = caret.affinity;
         } else {
-            if !down && !select && self.is_first_body_unit(unit) && self.focus_last_field(window, cx)
+            if !down
+                && !select
+                && self.is_first_body_unit(unit)
+                && self.focus_last_field(window, cx)
             {
                 return;
             }

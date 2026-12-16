@@ -4,7 +4,7 @@
 
 use super::Value;
 use super::read::{
-    Document, Entry, content, is_comment_or_blank, scalar, split_comment, split_list, unquote,
+    Document, Entry, content, is_comment_or_blank, split_comment, split_list, unquote,
 };
 
 #[derive(Default)]
