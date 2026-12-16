@@ -27,6 +27,7 @@ mod links;
 mod mentions;
 mod navigation;
 mod preview;
+mod properties;
 mod status;
 mod tabs;
 mod vault;

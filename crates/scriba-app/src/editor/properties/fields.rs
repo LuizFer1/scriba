@@ -1,22 +1,70 @@
-//! Linhas editáveis do frontmatter: campo de texto, de número e caixa de
-//! seleção. Gravam ao confirmar (Enter ou sair do campo); Esc descarta.
+//! Linhas editáveis do frontmatter: campo de texto, de número, caixa de
+//! seleção, etiquetas (ver `chips`), data e data-hora. Gravam ao confirmar
+//! (Enter, sair do campo ou escolher a data); Esc descarta.
 
 use gpui_kit::component::Sizable as _;
+use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState};
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 
 use crate::editor::{EditorMode, MarkdownEditor};
 
-/// Um campo de texto ou número: a chave e o tipo para os quais foi criado e
-/// o texto do arquivo que ele mostrou por último.
+/// Um campo: a chave e o tipo para os quais foi criado e o texto do arquivo
+/// que ele mostrou por último. `state` é o texto, o número, a etiqueta em
+/// digitação ou a hora; `picker` é o seletor de data.
 struct Field {
     key: String,
     ty: PropertyType,
     original: String,
     state: Entity<InputState>,
-    _subscription: Subscription,
+    picker: Option<Entity<DatePickerState>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Field {
+    /// Mostra o texto do arquivo nos controles do campo.
+    fn show(&self, text: &str, window: &mut Window, cx: &mut App) {
+        let canonical = frontmatter::format(self.ty, text).unwrap_or_default();
+        let (date, time) = canonical.split_once('T').unwrap_or((&canonical, ""));
+        if let Some(picker) = &self.picker {
+            let date = PickerDate::Single(date.parse::<jiff1::civil::Date>().ok());
+            // Pôr a mesma data fecharia o seletor e tiraria o foco da hora.
+            if picker.read(cx).date() != date {
+                picker.update(cx, |picker, cx| picker.set_date(date, window, cx));
+            }
+        }
+        let input = match self.ty {
+            PropertyType::List | PropertyType::Date => "",
+            PropertyType::Datetime => time,
+            _ => text,
+        };
+        let input = input.to_owned();
+        self.state
+            .update(cx, |state, cx| state.set_value(input, window, cx));
+    }
+
+    /// O texto que os controles dizem agora. Sem hora, a data-hora é à meia-noite.
+    fn text(&self, cx: &App) -> String {
+        let date = self
+            .picker
+            .as_ref()
+            .and_then(|picker| match picker.read(cx).date() {
+                PickerDate::Single(date) | PickerDate::Range(date, _) => date,
+            });
+        let input = self.state.read(cx).value().trim().to_owned();
+        match (self.ty, date) {
+            (PropertyType::Date, Some(date)) => date.to_string(),
+            (PropertyType::Datetime, Some(date)) if input.is_empty() => format!("{date}T00:00"),
+            (PropertyType::Datetime, Some(date)) => format!("{date}T{input}"),
+            (PropertyType::Date | PropertyType::Datetime, None) => String::new(),
+            _ => self.state.read(cx).value().to_string(),
+        }
+    }
 }
 
 /// As propriedades mostradas e seus campos, um por linha. O campo é refeito
@@ -35,6 +83,15 @@ fn scalar(property: &Property) -> &str {
     }
 }
 
+/// O texto do arquivo que o campo mostra: a lista não tem (são etiquetas).
+fn file_text(property: &Property, ty: PropertyType) -> &str {
+    if ty == PropertyType::List {
+        ""
+    } else {
+        scalar(property)
+    }
+}
+
 impl MarkdownEditor {
     /// O tipo registrado da chave, ou o que o valor sugere.
     pub(super) fn resolved_type(&self, key: &str, value: &Value, cx: &App) -> PropertyType {
@@ -44,8 +101,8 @@ impl MarkdownEditor {
             .unwrap_or_else(|| frontmatter::infer(key, value))
     }
 
-    /// O tipo da propriedade se ela tem um campo ao vivo (texto, número ou
-    /// caixa); chaves repetidas, listas, datas e o que não se entende seguem só leitura.
+    /// O tipo da propriedade se ela tem um campo ao vivo; chaves repetidas, o
+    /// que não se entende e um valor que não é do tipo registrado seguem só leitura.
     fn field_type(&self, property: &Property, cx: &App) -> Option<PropertyType> {
         let repeated = self
             .property_fields
@@ -56,10 +113,7 @@ impl MarkdownEditor {
             > 1;
         if self.mode != EditorMode::LivePreview
             || repeated
-            || matches!(
-                property.value,
-                Some(Value::List(_)) | Some(Value::Unsupported)
-            )
+            || property.value == Some(Value::Unsupported)
         {
             return None;
         }
@@ -68,11 +122,7 @@ impl MarkdownEditor {
             .clone()
             .unwrap_or(Value::Scalar(String::new()));
         let ty = self.resolved_type(&property.key, &value, cx);
-        matches!(
-            ty,
-            PropertyType::Text | PropertyType::Number | PropertyType::Checkbox
-        )
-        .then_some(ty)
+        (!matches!(value, Value::List(_)) || ty == PropertyType::List).then_some(ty)
     }
 
     /// Ajusta os campos às propriedades mostradas, reaproveitando os que
@@ -90,22 +140,21 @@ impl MarkdownEditor {
         for (index, property) in found.iter().enumerate() {
             let ty = self
                 .field_type(property, cx)
-                .filter(|ty| matches!(ty, PropertyType::Text | PropertyType::Number));
-            let text = scalar(property).to_owned();
+                .filter(|ty| *ty != PropertyType::Checkbox);
             let kept = old[index]
                 .take()
                 .filter(|field| Some(field.ty) == ty && field.key == property.key);
             fields.push(match (kept, ty) {
-                (Some(mut field), _) => {
+                (Some(mut field), Some(ty)) => {
+                    let text = file_text(property, ty);
                     if field.original != text {
-                        field.original = text.clone();
-                        let state = field.state.clone();
-                        state.update(cx, |input, cx| input.set_value(text, window, cx));
+                        field.original = text.to_owned();
+                        field.show(text, window, cx);
                     }
                     Some(field)
                 }
                 (None, Some(ty)) => Some(self.new_field(index, property, ty, window, cx)),
-                (None, None) => None,
+                _ => None,
             });
         }
         self.property_fields = PropertyFields {
@@ -122,44 +171,88 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Field {
-        let original = scalar(property).to_owned();
+        let original = file_text(property, ty).to_owned();
         let state = cx.new(|cx| InputState::new(window, cx));
-        state.update(cx, |input, cx| {
-            input.set_value(original.clone(), window, cx)
-        });
-        let subscription = cx.subscribe_in(&state, window, move |this, state, event, window, cx| {
-            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                this.commit_property(index, state.read(cx).value().to_string(), window, cx);
-            }
-        });
-        Field {
+        let dated = matches!(ty, PropertyType::Date | PropertyType::Datetime);
+        let picker =
+            dated.then(|| cx.new(|cx| DatePickerState::new(window, cx).date_format("%Y-%m-%d")));
+        let mut subscriptions = vec![cx.subscribe_in(
+            &state,
+            window,
+            move |this, _, event, window, cx| match event {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.confirm_field(index, window, cx)
+                }
+                InputEvent::Change => this.split_chips(index, window, cx),
+                _ => {}
+            },
+        )];
+        subscriptions.extend(picker.iter().map(|picker| {
+            cx.subscribe_in(
+                picker,
+                window,
+                move |this, _, _: &DatePickerEvent, window, cx| {
+                    this.commit_property(index, window, cx)
+                },
+            )
+        }));
+        let field = Field {
             key: property.key.clone(),
             ty,
             original,
             state,
-            _subscription: subscription,
+            picker,
+            _subscriptions: subscriptions,
+        };
+        field.show(&field.original, window, cx);
+        field
+    }
+
+    fn field(&self, index: usize) -> Option<&Field> {
+        self.property_fields.fields.get(index)?.as_ref()
+    }
+
+    /// O campo de digitação da propriedade e a propriedade como está no arquivo.
+    pub(super) fn field_input(&self, index: usize) -> Option<(Entity<InputState>, &Property)> {
+        let field = self.field(index)?;
+        Some((field.state.clone(), self.property_fields.shown.get(index)?))
+    }
+
+    pub(super) fn is_list_field(&self, index: usize) -> bool {
+        self.field(index)
+            .is_some_and(|field| field.ty == PropertyType::List)
+    }
+
+    /// Enter ou sair do campo: acrescenta a etiqueta ou grava o valor.
+    fn confirm_field(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_list_field(index) {
+            self.add_chips(index, window, cx);
+        } else {
+            self.commit_property(index, window, cx);
         }
     }
 
-    /// Grava o texto do campo se mudou e o tipo o aceita; se não aceita,
-    /// o campo volta ao valor do arquivo.
-    fn commit_property(
-        &mut self,
-        index: usize,
-        text: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(property) = self.property_fields.shown.get(index) else {
+    /// Grava o valor do campo se mudou e o tipo o aceita; se não aceita, o
+    /// campo volta ao valor do arquivo.
+    fn commit_property(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(field), Some(property)) =
+            (self.field(index), self.property_fields.shown.get(index))
+        else {
             return;
         };
-        let key = property.key.clone();
-        let unchanged = text == scalar(property);
-        let value = Value::Scalar(text);
-        let valid = self
-            .field_type(property, cx)
-            .is_some_and(|ty| frontmatter::check(ty, &value));
-        if !valid {
+        let (key, ty, text) = (property.key.clone(), field.ty, field.text(cx));
+        let canonical = frontmatter::format(ty, &text);
+        let dated = matches!(ty, PropertyType::Date | PropertyType::Datetime);
+        let unchanged = if dated {
+            canonical == frontmatter::format(ty, &field.original)
+        } else {
+            text == field.original
+        };
+        let value = Value::Scalar(match canonical {
+            Some(canonical) if dated => canonical,
+            _ => text,
+        });
+        if !frontmatter::check(ty, &value) {
             self.reset_field(index, window, cx);
         } else if !unchanged {
             self.set_property(&key, Some(value), cx);
@@ -167,17 +260,14 @@ impl MarkdownEditor {
     }
 
     /// Devolve o campo ao texto do arquivo.
-    fn reset_field(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let original = self
-            .property_fields
-            .shown
-            .get(index)
-            .map(|property| scalar(property).to_owned());
-        let field = self.property_fields.fields.get(index).and_then(Option::as_ref);
-        if let (Some(original), Some(field)) = (original, field) {
-            field
-                .state
-                .update(cx, |input, cx| input.set_value(original, window, cx));
+    pub(super) fn reset_field(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(field) = self.field(index) {
+            field.show(&field.original, window, cx);
         }
     }
 
@@ -198,8 +288,8 @@ impl MarkdownEditor {
         let key = property.key.clone();
         let id = SharedString::from(format!("property-{index}-{key}"));
         let field = if ty == PropertyType::Checkbox {
-            let checked =
-                frontmatter::format(PropertyType::Checkbox, scalar(property)).as_deref() == Some("true");
+            let checked = frontmatter::format(PropertyType::Checkbox, scalar(property)).as_deref()
+                == Some("true");
             Checkbox::new(id.clone())
                 .checked(checked)
                 .on_click(cx.listener(move |this, checked: &bool, _, cx| {
@@ -208,15 +298,24 @@ impl MarkdownEditor {
                 }))
                 .into_any_element()
         } else {
-            let field = self.property_fields.fields.get(index)?.as_ref()?;
+            let field = self.field(index)?;
+            let control = match ty {
+                PropertyType::List => self.chips_editor(index, property, &field.state, cx),
+                PropertyType::Date | PropertyType::Datetime => Self::date_editor(index, field),
+                _ => Input::new(&field.state).small().into_any_element(),
+            };
             div()
                 .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        this.cancel_property(index, window, cx);
-                        cx.stop_propagation();
+                    match event.keystroke.key.as_str() {
+                        "escape" => {
+                            this.cancel_property(index, window, cx);
+                            cx.stop_propagation();
+                        }
+                        "backspace" if this.pop_chip(index, cx) => cx.stop_propagation(),
+                        _ => {}
                     }
                 }))
-                .child(Input::new(&field.state).small())
+                .child(control)
                 .into_any_element()
         };
         Some(
@@ -226,5 +325,29 @@ impl MarkdownEditor {
                 .child(field)
                 .into_any_element(),
         )
+    }
+
+    /// O seletor de data e, na data-hora, o campo da hora ao lado.
+    fn date_editor(index: usize, field: &Field) -> AnyElement {
+        let picker = field.picker.as_ref().map(|picker| {
+            div()
+                .debug_selector(move || format!("property-date-{index}"))
+                .w(px(150.))
+                .flex_none()
+                .child(DatePicker::new(picker).small())
+        });
+        h_flex()
+            .gap_2()
+            .children(picker)
+            .when(field.ty == PropertyType::Datetime, |row| {
+                row.child(
+                    div()
+                        .debug_selector(move || format!("property-time-{index}"))
+                        .w(px(90.))
+                        .flex_none()
+                        .child(Input::new(&field.state).small()),
+                )
+            })
+            .into_any_element()
     }
 }

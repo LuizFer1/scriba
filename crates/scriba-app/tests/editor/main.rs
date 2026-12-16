@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler as _, Focusable as _,
     InteractiveElement as _, IntoElement, KeyBinding, Modifiers, MouseButton, ParentElement as _,

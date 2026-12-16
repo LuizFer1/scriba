@@ -224,3 +224,84 @@ fn fields_work_after_reading_goes_back_to_live(cx: &mut TestAppContext) {
     keys(cx, "enter");
     assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
 }
+
+const LISTS: &str = "---\ntags:\n  - a\n  - b\naliases: [x]\nprazo: 2026-01-01\n---\n\ncorpo\n";
+
+fn open_lists(cx: &mut TestAppContext) -> (Editor, &mut VisualTestContext) {
+    let (editor, cx) = open(cx, LISTS);
+    place(&editor, cx, "corpo");
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
+    (editor, cx)
+}
+
+#[gpui_kit::test]
+fn a_chip_added_and_removed_keeps_the_block_format(cx: &mut TestAppContext) {
+    let (editor, cx) = open_lists(cx);
+    focus_field(cx, "chip-input-0");
+    type_text(cx, "c");
+    keys(cx, "enter");
+    assert_eq!(
+        text(&editor, cx),
+        LISTS.replace("  - b\n", "  - b\n  - c\n")
+    );
+    focus_field(cx, "chip-remove-0-0");
+    assert_eq!(
+        text(&editor, cx),
+        LISTS.replace("  - a\n  - b\n", "  - b\n  - c\n")
+    );
+}
+
+#[gpui_kit::test]
+fn a_comma_closes_a_chip_and_backspace_in_an_empty_field_removes_the_last(cx: &mut TestAppContext) {
+    let (editor, cx) = open_lists(cx);
+    focus_field(cx, "chip-input-1");
+    type_text(cx, "y,");
+    assert_eq!(text(&editor, cx), LISTS.replace("[x]", "[x, y]"));
+    keys(cx, "backspace");
+    assert_eq!(text(&editor, cx), LISTS);
+    keys(cx, "backspace");
+    assert_eq!(
+        text(&editor, cx),
+        LISTS.replace("aliases: [x]", "aliases: []")
+    );
+}
+
+#[gpui_kit::test]
+fn backspace_with_text_in_the_chip_field_only_edits_the_text(cx: &mut TestAppContext) {
+    let (editor, cx) = open_lists(cx);
+    focus_field(cx, "chip-input-1");
+    type_text(cx, "yz");
+    keys(cx, "backspace");
+    assert_eq!(text(&editor, cx), LISTS);
+    keys(cx, "escape");
+    assert_eq!(text(&editor, cx), LISTS);
+}
+
+#[gpui_kit::test]
+fn picking_a_date_writes_it_as_year_month_day(cx: &mut TestAppContext) {
+    let (editor, cx) = open_lists(cx);
+    focus_field(cx, "property-date-2");
+    settle(cx);
+    cx.update(|window, cx| window.click("calendar-2026-01-15-0-2", cx));
+    settle(cx);
+    assert_eq!(text(&editor, cx), LISTS.replace("2026-01-01", "2026-01-15"));
+}
+
+#[gpui_kit::test]
+fn the_time_field_of_a_date_time_writes_on_enter_and_refuses_nonsense(cx: &mut TestAppContext) {
+    let note = "---\ninicio: 2026-03-12T09:00\n---\n\ncorpo\n";
+    let (editor, cx) = open(cx, note);
+    place(&editor, cx, "corpo");
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
+    focus_field(cx, "property-time-0");
+    keys(cx, "ctrl-a");
+    type_text(cx, "xx");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), note);
+    keys(cx, "ctrl-a");
+    type_text(cx, "14:30");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), note.replace("09:00", "14:30"));
+}

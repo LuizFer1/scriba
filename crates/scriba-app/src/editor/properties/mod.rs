@@ -1,6 +1,7 @@
 //! O frontmatter como propriedades: leitura para desenhar e edição por chave.
 //! Cada mudança é uma edição do buffer (desfazer, autosave e `Changed`).
 
+mod chips;
 mod fields;
 mod render;
 
