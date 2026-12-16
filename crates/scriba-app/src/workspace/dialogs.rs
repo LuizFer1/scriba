@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
@@ -283,6 +284,16 @@ impl Workspace {
         if let Some(path) = self.active_path() {
             self.reveal(&path, cx);
         }
+    }
+
+    /// Põe o caminho da nota em foco, relativo ao vault, na área de transferência.
+    pub fn copy_active_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.active_path() else {
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(path.as_str().to_owned()));
+        let message = tf("note.path_copied", &[("path", path.as_str())]);
+        window.push_notification(Notification::info(message), cx);
     }
 
     /// Salvar, descartar ou desistir, antes de fechar o que não foi gravado.

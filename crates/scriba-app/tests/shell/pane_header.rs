@@ -85,3 +85,51 @@ fn a_view_tab_has_no_header(cx: &mut TestAppContext) {
     });
     assert!(cx.debug_bounds("pane-header").is_none());
 }
+
+#[gpui_kit::test]
+fn copy_path_puts_the_vault_relative_path_on_the_clipboard(cx: &mut TestAppContext) {
+    let dir = roteiro();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projetos/Roteiro v0.7.md");
+    run_from_palette(cx, "cmd.note_copy_path");
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some("Projetos/Roteiro v0.7.md"));
+}
+
+#[gpui_kit::test]
+fn move_by_the_palette_moves_the_note_and_updates_links(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("Projetos/Roteiro.md", "# R\n"),
+        ("Arquivo/x.md", "x"),
+        ("b.md", "veja [[Projetos/Roteiro]]\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "Projetos/Roteiro.md");
+    run_from_palette(cx, "cmd.note_move");
+    type_text(cx, "Arquivo");
+    keys(cx, "enter");
+    settle(cx);
+    assert!(dir.path().join("Arquivo/Roteiro.md").is_file());
+    assert!(!dir.path().join("Projetos/Roteiro.md").exists());
+    assert!(content(&dir, "b.md").contains("[[Arquivo/Roteiro]]"));
+}
+
+#[gpui_kit::test]
+fn jumping_two_entries_opens_the_right_note(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", "# A\n\n[[b]]\n"),
+        ("b.md", "# B\n\n[[c]]\n"),
+        ("c.md", "# C\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    for needle in ["b]]", "c]]"] {
+        on_shell(&shell, cx, |w, window, cx| {
+            w.reveal_in_active(3..3, window, cx)
+        });
+        click_text(&shell, cx, needle, Modifiers::default());
+    }
+    assert_eq!(active(&shell, cx).as_deref(), Some("c.md"));
+    on_shell(&shell, cx, |w, window, cx| w.nav_jump(0, window, cx));
+    assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
+}

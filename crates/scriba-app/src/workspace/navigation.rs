@@ -63,11 +63,26 @@ impl Workspace {
         self.step_history(History::forward, window, cx);
     }
 
+    /// Salta para a entrada `index` da pilha (menu de voltar e avançar).
+    pub fn nav_jump(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        // Uma tentativa só: uma entrada que sumiu não pode repetir para sempre.
+        let mut pending = true;
+        self.step_history(
+            move |history, cursor| {
+                std::mem::take(&mut pending)
+                    .then(|| history.jump(index, cursor))
+                    .flatten()
+            },
+            window,
+            cx,
+        );
+    }
+
     /// Anda na pilha, pulando o que não existe mais, e mostra a nota no lugar da
     /// aba ativa (ou na aba que já a tem), sem registrar uma visita nova.
     fn step_history(
         &mut self,
-        step: fn(&mut History, usize) -> Option<Visit>,
+        mut step: impl FnMut(&mut History, usize) -> Option<Visit>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

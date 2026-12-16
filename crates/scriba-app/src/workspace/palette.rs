@@ -28,12 +28,35 @@ enum Entry {
     /// A nota que a busca pede e ainda não existe.
     Create(VaultPath),
     Template(VaultPath),
+    /// Destino de `note.move`; `None` é a raiz do vault.
+    Folder(Option<VaultPath>, SharedString),
 }
 
 enum Source {
     Commands(Vec<Entry>),
     Notes(Vec<VaultPath>),
     Templates(Vec<VaultPath>),
+    /// Só `Entry::Folder`, no mesmo critério de busca dos comandos.
+    Folders(Vec<Entry>),
+}
+
+/// O texto em que a busca de comandos e de pastas procura.
+fn title(entry: &Entry) -> Option<&SharedString> {
+    match entry {
+        Entry::Command { title, .. } | Entry::Folder(_, title) => Some(title),
+        _ => None,
+    }
+}
+
+/// As entradas que casam com `query`, da melhor à pior; sem busca, a ordem dada.
+fn ranked(query: &str, all: &[Entry]) -> Vec<Entry> {
+    let mut found: Vec<(i32, &Entry)> = all
+        .iter()
+        .filter_map(|entry| Some((fuzzy_score(query, title(entry)?)?, entry)))
+        .collect();
+    // Estável: sem busca, fica a ordem original.
+    found.sort_by_key(|(score, _)| -score);
+    found.into_iter().map(|(_, entry)| entry.clone()).collect()
 }
 
 /// A nota que `query` criaria, se nenhuma tiver esse nome ou caminho.
@@ -86,18 +109,7 @@ struct Palette {
 impl Palette {
     fn filter(&mut self, query: &str) {
         self.shown = match &self.source {
-            Source::Commands(all) => {
-                let mut found: Vec<(i32, &Entry)> = all
-                    .iter()
-                    .filter_map(|entry| match entry {
-                        Entry::Command { title, .. } => Some((fuzzy_score(query, title)?, entry)),
-                        _ => None,
-                    })
-                    .collect();
-                // Estável: sem busca, fica a ordem do registro.
-                found.sort_by_key(|(score, _)| -score);
-                found.into_iter().map(|(_, entry)| entry.clone()).collect()
-            }
+            Source::Commands(all) | Source::Folders(all) => ranked(query, all),
             Source::Notes(files) => match_files(query, files, NOTE_LIMIT)
                 .into_iter()
                 .map(|found| Entry::Note(found.path))
@@ -128,6 +140,11 @@ impl Palette {
                         }
                     }
                     Entry::Template(path) => this.insert_template(&path, window, cx),
+                    Entry::Folder(folder, _) => {
+                        if let Some(note) = this.active_path() {
+                            this.move_into(&note, folder.as_ref(), window, cx);
+                        }
+                    }
                 })
                 .ok();
         });
@@ -137,6 +154,7 @@ impl Palette {
 fn item(entry: &Entry) -> CommandItem {
     let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
         Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
+        Entry::Folder(_, label) => (label.clone(), label.clone(), None),
         Entry::Note(path) | Entry::Template(path) => (
             path.as_str().to_owned().into(),
             path.stem().to_owned().into(),
@@ -172,6 +190,7 @@ impl Render for Palette {
             Source::Commands(_) => (t("palette.placeholder"), t("palette.empty")),
             Source::Notes(_) => (t("quickopen.placeholder"), t("quickopen.empty")),
             Source::Templates(_) => (t("template.placeholder"), t("template.empty")),
+            Source::Folders(_) => (t("move.placeholder"), t("move.empty")),
         };
         let on_query = cx.weak_entity();
         let on_confirm = cx.weak_entity();
@@ -242,6 +261,20 @@ impl Workspace {
         self.show_palette(Source::Templates(templates), window, cx);
     }
 
+    /// Escolher a pasta para onde levar a nota em foco (a raiz inclusive).
+    pub fn open_move_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_note().is_none() {
+            return;
+        }
+        let root = Entry::Folder(None, t("move.root"));
+        let folders = self.vault.read(cx).folders().into_iter().map(|folder| {
+            let label = folder.as_str().to_owned().into();
+            Entry::Folder(Some(folder), label)
+        });
+        let all = std::iter::once(root).chain(folders).collect();
+        self.show_palette(Source::Folders(all), window, cx);
+    }
+
     fn show_palette(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
         let state = cx.new(|cx| CommandState::new(window, cx));
         let workspace = cx.weak_entity();
@@ -276,7 +309,32 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::fuzzy_score;
+    use super::{Entry, fuzzy_score, ranked};
+    use scriba_core::vault::VaultPath;
+
+    fn folder(path: Option<&str>) -> Entry {
+        let path = path.map(|p| VaultPath::new(p).expect("caminho válido"));
+        let label = path.as_ref().map_or("Raiz", |p| p.as_str()).to_owned();
+        Entry::Folder(path, label.into())
+    }
+
+    #[test]
+    fn the_folder_list_has_the_root_and_filters_folders() {
+        let all = [
+            folder(None),
+            folder(Some("Projetos")),
+            folder(Some("Diário")),
+        ];
+        assert_eq!(ranked("", &all).len(), 3);
+        let found = ranked("proj", &all);
+        assert!(
+            matches!(found.as_slice(), [Entry::Folder(Some(p), _)] if p.as_str() == "Projetos")
+        );
+        assert!(matches!(
+            ranked("raiz", &all).as_slice(),
+            [Entry::Folder(None, _)]
+        ));
+    }
 
     #[test]
     fn the_command_search_is_a_subsequence() {

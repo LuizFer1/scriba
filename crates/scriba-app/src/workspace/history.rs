@@ -97,11 +97,40 @@ impl History {
     }
 
     pub fn back(&mut self, cursor: usize) -> Option<Visit> {
-        self.step(self.at.checked_sub(1)?, cursor)
+        self.jump(self.at.checked_sub(1)?, cursor)
     }
 
     pub fn forward(&mut self, cursor: usize) -> Option<Visit> {
-        self.step(self.at + 1, cursor)
+        self.jump(self.at + 1, cursor)
+    }
+
+    /// As entradas atrás da atual (posição e caminho), da mais próxima à mais antiga.
+    pub fn back_entries(&self) -> Vec<(usize, VaultPath)> {
+        let before = self.entries.get(..self.at).unwrap_or_default();
+        before
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(index, visit)| (index, visit.path.clone()))
+            .collect()
+    }
+
+    /// As entradas à frente da atual (posição e caminho), da mais próxima à mais distante.
+    pub fn forward_entries(&self) -> Vec<(usize, VaultPath)> {
+        let after = self.entries.get(self.at + 1..).unwrap_or_default();
+        after
+            .iter()
+            .enumerate()
+            .map(|(offset, visit)| (self.at + 1 + offset, visit.path.clone()))
+            .collect()
+    }
+
+    /// Vai direto para a entrada `index`, como voltar ou avançar várias vezes.
+    pub fn jump(&mut self, index: usize, cursor: usize) -> Option<Visit> {
+        let target = self.entries.get(index)?.clone();
+        self.save_cursor(cursor);
+        self.at = index;
+        Some(target)
     }
 
     /// A nota (ou pasta) apagada sai da pilha.
@@ -130,13 +159,6 @@ impl History {
         if let Some(current) = self.entries.get_mut(self.at) {
             current.cursor = cursor;
         }
-    }
-
-    fn step(&mut self, to: usize, cursor: usize) -> Option<Visit> {
-        let target = self.entries.get(to)?.clone();
-        self.save_cursor(cursor);
-        self.at = to;
-        Some(target)
     }
 }
 
@@ -175,6 +197,37 @@ mod tests {
         assert_eq!(history.forward(21).expect("avança").cursor, 3);
         assert_eq!(history.forward(31), None);
         assert_eq!(History::default().back(0), None);
+    }
+
+    #[test]
+    fn the_entries_on_each_side_are_listed_nearest_first() {
+        let mut history = visited(&["a.md", "b.md", "c.md", "d.md"]);
+        history.back(0);
+        history.back(0);
+        let names = |entries: Vec<(usize, VaultPath)>| {
+            entries
+                .into_iter()
+                .map(|(i, p)| (i, p.as_str().to_owned()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(history.back_entries()), [(0, "a.md".to_owned())]);
+        assert_eq!(
+            names(history.forward_entries()),
+            [(2, "c.md".to_owned()), (3, "d.md".to_owned())]
+        );
+    }
+
+    #[test]
+    fn jumping_moves_the_position_like_repeated_back() {
+        let mut jumped = visited(&["a.md", "b.md", "c.md", "d.md"]);
+        let mut stepped = jumped.clone();
+        let target = jumped.jump(1, 7).expect("salta");
+        stepped.back(7);
+        stepped.back(7);
+        assert_eq!(target.path.as_str(), "b.md");
+        assert_eq!(jumped.saved().1, stepped.saved().1);
+        assert_eq!(jumped.current(), stepped.current());
+        assert_eq!(jumped.jump(9, 0), None);
     }
 
     #[test]

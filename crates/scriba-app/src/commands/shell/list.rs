@@ -194,6 +194,15 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("note.reveal", "cmd.note_reveal", &[], |w, _, cx| {
             w.reveal_active(cx)
         }),
+        command("note.move", "cmd.note_move", &[], |w, window, cx| {
+            w.open_move_note(window, cx)
+        }),
+        command(
+            "note.copy_path",
+            "cmd.note_copy_path",
+            &[],
+            |w, window, cx| w.copy_active_path(window, cx),
+        ),
         command(
             "view.search",
             "cmd.search",

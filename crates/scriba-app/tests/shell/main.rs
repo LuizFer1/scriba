@@ -55,6 +55,12 @@ fn type_text(cx: &mut VisualTestContext, text: &str) {
     settle(cx);
 }
 
+fn run_from_palette(cx: &mut VisualTestContext, title_key: &str) {
+    keys(cx, "ctrl-p");
+    type_text(cx, &scriba_app::i18n::t(title_key));
+    keys(cx, "enter");
+}
+
 fn wait(cx: &mut VisualTestContext, seconds: u64) {
     cx.executor().advance_clock(Duration::from_secs(seconds));
     settle(cx);

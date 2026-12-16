@@ -69,6 +69,19 @@ impl VaultModel {
         )
     }
 
+    /// Todas as pastas, na ordem da árvore.
+    pub fn folders(&self) -> Vec<VaultPath> {
+        fn collect(nodes: &[Node], out: &mut Vec<VaultPath>) {
+            for node in nodes.iter().filter(|node| node.is_dir) {
+                out.push(node.path.clone());
+                collect(&node.children, out);
+            }
+        }
+        let mut out = Vec::new();
+        collect(&self.tree, &mut out);
+        out
+    }
+
     /// Todas as notas, na ordem da árvore.
     pub fn notes(&self) -> Vec<VaultPath> {
         fn collect(nodes: &[Node], out: &mut Vec<VaultPath>) {
