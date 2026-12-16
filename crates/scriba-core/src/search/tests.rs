@@ -407,6 +407,14 @@ mod block_query_tests {
     use super::super::block_query;
 
     #[test]
+    fn unclosed_regex_is_kept_as_text() {
+        let block = block_query("/usr/bin alfa\nbeta tag:#x");
+        assert_eq!(block.query, "/usr/bin alfa beta tag:#x");
+        assert!(block.warnings.is_empty());
+        assert_eq!(block_query("a / b").query, "a / b");
+    }
+
+    #[test]
     fn joins_lines_and_keeps_supported_parts() {
         let block = block_query("alfa\n\"duas palavras\" tag:#x\n-beta");
         assert_eq!(block.query, "alfa \"duas palavras\" tag:#x -beta");

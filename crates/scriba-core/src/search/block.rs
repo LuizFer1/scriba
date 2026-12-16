@@ -26,23 +26,10 @@ pub struct BlockQuery {
     pub warnings: Vec<String>,
 }
 
-/// O token sem o `-` de exclusão, quando não está entre aspas; `None` se o
-/// token é texto entre aspas e, portanto, nunca é operador.
-fn unquoted_body<'a>(token: &'a Token) -> Option<&'a str> {
-    let body = token.text.strip_prefix('-').unwrap_or(&token.text);
-    let skipped = token.text.len() - body.len();
-    token
-        .quoted_at
-        .is_none_or(|at| at >= skipped)
-        .then_some(body)
-}
-
 /// `file:`, `task-todo:` etc., sem diferenciar maiúsculas; aspas depois do
 /// operador (`file:"a b"`) não o salvam.
 fn is_operator(token: &Token) -> bool {
-    let Some(body) = unquoted_body(token) else {
-        return false;
-    };
+    let body = token.text.strip_prefix('-').unwrap_or(&token.text);
     let skipped = token.text.len() - body.len();
     UNSUPPORTED.iter().any(|op| {
         body.get(..op.len())
@@ -58,7 +45,9 @@ fn is_or(token: &Token) -> bool {
 
 /// Começo de uma expressão `/…/`, com ou sem `-`.
 fn starts_regex(token: &Token) -> bool {
-    token.quoted_at.is_none() && token.text.trim_start_matches('-').starts_with('/')
+    let body = token.text.strip_prefix('-').unwrap_or(&token.text);
+    let skipped = token.text.len() - body.len();
+    body.starts_with('/') && token.quoted_at.is_none_or(|at| at > skipped)
 }
 
 /// Lê o corpo de um bloco `query`: junta as linhas, separa o que a busca
@@ -66,22 +55,29 @@ fn starts_regex(token: &Token) -> bool {
 pub fn block_query(body: &str) -> BlockQuery {
     let mut block = BlockQuery::default();
     let mut kept = Vec::new();
-    let mut tokens = tokens(body);
-    while let Some(token) = tokens.next() {
-        if starts_regex(&token) {
-            let mut span = vec![token.raw];
-            let mut closed = token.text.len() > 1 && token.text.ends_with('/');
-            // Uma regex com espaços vira vários tokens; engole até o `/` final.
-            while !closed {
-                let Some(next) = tokens.next() else { break };
-                closed = next.text.ends_with('/');
-                span.push(next.raw);
+    // Uma regex nunca atravessa linhas: sem `/` final na linha, é só texto.
+    for line in body.lines() {
+        let toks: Vec<Token> = tokens(line).collect();
+        let mut i = 0;
+        while i < toks.len() {
+            let token = &toks[i];
+            let regex_end = starts_regex(token).then(|| {
+                let single = token.text.len() > 1 && token.text.ends_with('/');
+                // Uma regex com espaços vira vários tokens; vai até o `/` final.
+                let close =
+                    (!single).then(|| (i + 1..toks.len()).find(|&j| toks[j].text.ends_with('/')));
+                if single { Some(i) } else { close.flatten() }
+            });
+            if let Some(Some(end)) = regex_end {
+                let span: Vec<&str> = toks[i..=end].iter().map(|t| t.raw).collect();
+                block.warnings.push(span.join(" "));
+                i = end;
+            } else if is_operator(token) || is_or(token) {
+                block.warnings.push(token.raw.to_owned());
+            } else {
+                kept.push(token.raw);
             }
-            block.warnings.push(span.join(" "));
-        } else if is_operator(&token) || is_or(&token) {
-            block.warnings.push(token.raw.to_owned());
-        } else {
-            kept.push(token.raw);
+            i += 1;
         }
     }
     block.query = kept.join(" ");
