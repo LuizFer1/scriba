@@ -86,7 +86,14 @@ pub fn without_frontmatter(content: &str) -> &str {
 pub struct BlockInfo {
     pub id: Option<String>,
     pub range: Range<usize>,
+    /// Onde o `^id` entra: o fim da linha do item, ou da última do parágrafo.
+    pub id_at: usize,
     pub text: String,
+}
+
+/// Linha de tabela ou citação: estrutura que `blocks()` não lista.
+fn structured(text: &str) -> bool {
+    text.trim_start().starts_with(['>', '|'])
 }
 
 struct Line<'a> {
@@ -223,6 +230,7 @@ fn block_info(
     BlockInfo {
         id,
         range: lines[first].start..lines[last].end,
+        id_at: lines[id_line].end,
         text: text.trim().chars().take(80).collect(),
     }
 }
@@ -243,7 +251,7 @@ pub fn blocks(content: &str) -> Vec<BlockInfo> {
             let (_, last) = paragraph(&lines, at);
             let prev = &lines[at.saturating_sub(1)];
             let continued = at > 0 && !prev.blank() && !prev.code && heading(prev.text).is_none();
-            if !continued && !line.text.trim_start().starts_with(['>', '|']) {
+            if !continued && !structured(line.text) {
                 out.push(block_info(&lines, at, last, last, 0));
             }
             at = last + 1;
@@ -259,20 +267,26 @@ pub fn add_block_id(content: &str, block: &BlockInfo) -> Option<(TextEdit, Strin
     if block.id.is_some() {
         return None;
     }
-    let taken: HashSet<String> = blocks(content).into_iter().filter_map(|b| b.id).collect();
+    let taken: HashSet<String> = blocks(content)
+        .into_iter()
+        .filter_map(|b| b.id.map(|id| id.to_lowercase()))
+        .collect();
     let id = new_id(&taken);
-    let first = content.get(block.range.clone())?.trim_start();
-    let eol = if content[block.range.end..].starts_with("\r\n") {
+    let first = content.get(block.range.clone())?;
+    let rest = &content[block.range.end..];
+    let eol = if rest.starts_with("\r\n") || (rest.is_empty() && content.contains("\r\n")) {
         "\r\n"
     } else {
         "\n"
     };
-    let replacement = if first.starts_with(['>', '|']) {
-        format!("{eol}{eol}^{id}")
+    let (at, replacement) = if structured(first) {
+        let next = rest.split_once('\n').map_or("", |(_, next)| next);
+        let glued = next.lines().next().is_some_and(|l| !l.trim().is_empty());
+        let tail = if glued { eol } else { "" };
+        (block.range.end, format!("{eol}{eol}^{id}{tail}"))
     } else {
-        format!(" ^{id}")
+        (block.id_at, format!(" ^{id}"))
     };
-    let at = block.range.end;
     let edit = TextEdit {
         range: at..at,
         original: String::new(),

@@ -130,6 +130,7 @@ fn add_block_id_puts_a_table_id_on_its_own_line() {
     let table = BlockInfo {
         id: None,
         range: 0..text.find("\n\nfim").unwrap(),
+        id_at: 0,
         text: String::new(),
     };
     let (edit, id) = add_block_id(text, &table).unwrap();
@@ -142,4 +143,34 @@ fn add_block_id_puts_a_table_id_on_its_own_line() {
         &out[block_range(&out, &id).unwrap()],
         "| a | b |\n|---|---|\n| 1 | 2 |"
     );
+}
+
+#[test]
+fn add_block_id_puts_a_list_item_id_on_the_item_line() {
+    for text in ["- pai\n  - filho\n\nfim\n", "- item\n  continua\n\nfim\n"] {
+        let block = &blocks(text)[0];
+        let (edit, id) = add_block_id(text, block).unwrap();
+        let out = apply_edits(text, &[edit]).unwrap();
+        let first = text.lines().next().unwrap();
+        assert!(out.starts_with(&format!("{first} ^{id}\n")));
+        assert_eq!(blocks(&out)[0].id.as_deref(), Some(id.as_str()));
+        assert_eq!(
+            &out[block_range(&out, &id).unwrap()],
+            format!("{first} ^{id}{}", &text[first.len()..text.find("\n\n").unwrap()])
+        );
+    }
+}
+
+#[test]
+fn add_block_id_keeps_a_structure_apart_from_the_next_line() {
+    let text = "| a |\r\n|---|\r\nfim";
+    let table = BlockInfo {
+        id: None,
+        range: 0..12,
+        id_at: 0,
+        text: String::new(),
+    };
+    let (edit, id) = add_block_id(text, &table).unwrap();
+    let out = apply_edits(text, &[edit]).unwrap();
+    assert_eq!(out, format!("| a |\r\n|---|\r\n\r\n^{id}\r\nfim"));
 }
