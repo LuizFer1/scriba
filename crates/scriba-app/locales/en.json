@@ -148,6 +148,7 @@
   "settings.hover_preview.help": "Show a preview of a linked note when the pointer rests on a link.",
   "settings.line_numbers": "Line numbers",
   "settings.auto_pair": "Auto-close pairs",
+  "settings.inline_title": "Title inside the note",
   "settings.indent_with": "Indent with",
   "settings.indent_with.tab": "Tab",
   "settings.indent_with.spaces": "Spaces",

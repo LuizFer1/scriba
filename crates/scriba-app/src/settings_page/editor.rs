@@ -162,6 +162,11 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
             |e| e.auto_pair,
             |e, value| e.auto_pair = value,
         ))
+        .item(switch_item(
+            "settings.inline_title",
+            |e| e.inline_title,
+            |e, value| e.inline_title = value,
+        ))
         .item(enum_item(
             "settings.indent_with",
             &INDENT_WITH,

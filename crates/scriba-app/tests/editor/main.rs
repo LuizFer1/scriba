@@ -130,6 +130,7 @@ mod callouts;
 mod complete;
 mod find;
 mod folds;
+mod header;
 mod lists;
 mod media;
 mod mouse;

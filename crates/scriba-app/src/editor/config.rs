@@ -22,6 +22,12 @@ impl MarkdownEditor {
         }
     }
 
+    pub fn set_header(&mut self, header: Option<AnyView>, cx: &mut Context<Self>) {
+        self.header = header;
+        self.list.remeasure();
+        cx.notify();
+    }
+
     pub fn set_options(&mut self, options: EditorOptions, cx: &mut Context<Self>) {
         if options != self.options {
             self.options = options;

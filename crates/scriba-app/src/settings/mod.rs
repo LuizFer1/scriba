@@ -100,6 +100,9 @@ pub struct EditorAppearance {
     pub line_numbers: bool,
     #[serde(deserialize_with = "lenient_true")]
     pub auto_pair: bool,
+    /// Mostra o título da nota dentro dela, acima das Properties.
+    #[serde(deserialize_with = "lenient_true")]
+    pub inline_title: bool,
     #[serde(deserialize_with = "lenient")]
     pub indent_with: IndentWith,
     #[serde(deserialize_with = "lenient_indent_size")]
@@ -151,6 +154,7 @@ impl Default for EditorAppearance {
             hover_preview: true,
             line_numbers: false,
             auto_pair: true,
+            inline_title: true,
             indent_with: IndentWith::default(),
             indent_size: DEFAULT_INDENT_SIZE,
             default_mode: DefaultMode::default(),

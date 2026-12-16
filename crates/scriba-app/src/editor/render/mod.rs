@@ -365,6 +365,8 @@ impl MarkdownEditor {
             self.render_row(&row, window, cx)
         };
 
+        let header = self.header.clone().filter(|_| ix == 0);
+
         div()
             .w_full()
             .flex()
@@ -381,6 +383,7 @@ impl MarkdownEditor {
                     .when(self.shows_line_numbers(), |this| {
                         this.pl(self.appearance.font_size * gutter::WIDTH)
                     })
+                    .children(header)
                     .child(content),
             )
             .into_any_element()

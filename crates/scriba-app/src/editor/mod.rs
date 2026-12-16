@@ -225,6 +225,8 @@ pub struct MarkdownEditor {
     mode: EditorMode,
     appearance: EditorAppearance,
     options: EditorOptions,
+    /// Vista desenhada no topo da primeira unidade, rolando com a nota.
+    header: Option<AnyView>,
     labels: EditorLabels,
     /// Data de hoje, `AAAA-MM-DD`, para destacar prazos vencidos.
     today: SharedString,
@@ -313,6 +315,7 @@ impl MarkdownEditor {
             mode: EditorMode::default(),
             appearance: EditorAppearance::default(),
             options: EditorOptions::default(),
+            header: None,
             labels: EditorLabels::default(),
             today: SharedString::default(),
             focus_handle: cx.focus_handle(),
