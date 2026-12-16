@@ -72,6 +72,12 @@ impl VaultPath {
             .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     }
 
+    /// Arquivo `.base` (visão de Bases), aberto como texto.
+    pub fn is_base(&self) -> bool {
+        self.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("base"))
+    }
+
     /// Pasta que contém o caminho; `None` na raiz do vault.
     pub fn parent(&self) -> Option<VaultPath> {
         self.0

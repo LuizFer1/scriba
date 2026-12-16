@@ -286,7 +286,7 @@ impl Workspace {
         // O caminho canônico do vault é o que vale para comparar.
         if let Some(fs) = self.fs(cx)
             && let Some(note) = fs.relative(&path)
-            && note.is_note()
+            && (note.is_note() || note.is_base())
         {
             self.open_note(&note, false, window, cx);
             return;

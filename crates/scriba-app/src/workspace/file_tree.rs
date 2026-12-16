@@ -268,6 +268,7 @@ impl FileTree {
         let icon = match (row.is_dir, row.expanded) {
             (true, true) => IconName::FolderOpen,
             (true, false) => IconName::Folder,
+            (false, _) if row.path.is_base() => IconName::Table,
             (false, _) => IconName::FileText,
         };
         div()

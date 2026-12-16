@@ -60,6 +60,8 @@ fn normalizes_paths() {
     assert_eq!(p("a.md").parent(), None);
     assert!(p("a.MD").is_note());
     assert!(!p("a.png").is_note());
+    assert!(p("x.BASE").is_base());
+    assert!(!p("x.md").is_base() && !p("base").is_base());
 }
 
 #[test]

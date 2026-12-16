@@ -214,7 +214,7 @@ impl Workspace {
         };
         let found = index.data().links.resolve(&source, &file, kind);
         match found {
-            Some(found) if found.is_note() => {
+            Some(found) if found.is_note() || found.is_base() => {
                 self.navigate(found, fragment, new_tab, window, cx);
             }
             Some(found) => {

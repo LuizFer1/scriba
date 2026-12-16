@@ -102,7 +102,7 @@ impl VaultFs {
         fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
             entries
                 .into_iter()
-                .filter(|entry| entry.kind != EntryKind::File)
+                .filter(|entry| entry.kind != EntryKind::File || entry.path.is_base())
                 .map(|entry| Node {
                     is_dir: entry.kind == EntryKind::Folder,
                     path: entry.path,

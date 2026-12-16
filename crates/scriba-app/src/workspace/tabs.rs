@@ -201,6 +201,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
+        // Um `.base` não é Markdown: só faz sentido como texto.
+        let mode = if path.is_base() {
+            NoteMode::Source
+        } else {
+            mode
+        };
         let document = Document::new(fs.read(path)?);
         let appearance = app::settings(cx).editor.clone();
         let view =
