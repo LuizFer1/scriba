@@ -132,12 +132,11 @@ impl Colors {
         let callouts = CalloutKind::ALL
             .into_iter()
             .zip(&self.callouts)
-            .map(|(kind, hex)| (format!("callout_{}", kind.name()), hex));
+            .map(|(kind, hex)| (format!("callout_{}", kind.name()), hex.clone()));
         fixed
             .into_iter()
-            .map(|(name, hex)| (name.to_owned(), hex))
+            .map(|(name, hex)| (name.to_owned(), hex.clone()))
             .chain(callouts)
-            .map(|(name, hex)| (name, hex.clone()))
             .collect()
     }
 
@@ -148,7 +147,8 @@ impl Colors {
             colors.primary = accent.to_owned();
         }
         let pick = |name: &str, fallback: &str| {
-            file.get(name).map_or_else(|| fallback.to_owned(), Clone::clone)
+            file.get(name)
+                .map_or_else(|| fallback.to_owned(), Clone::clone)
         };
         colors.primary = pick("accent", &colors.primary);
         colors.background = pick("background", &colors.background);
@@ -227,7 +227,10 @@ mod tests {
     #[test]
     fn a_file_value_is_used_as_written() {
         let file = parse(r##"{ "dark": { "border": "#ff0000" } }"##);
-        assert_eq!(Colors::resolved(true, file.mode(true), None).border, "#ff0000");
+        assert_eq!(
+            Colors::resolved(true, file.mode(true), None).border,
+            "#ff0000"
+        );
     }
 
     #[test]
@@ -286,9 +289,6 @@ mod tests {
             let defaults = Colors::defaults(dark);
             assert_eq!(reread.token_values(), defaults.token_values());
             assert_eq!(reread.callouts, defaults.callouts);
-            assert_eq!(reread.border, defaults.border);
-            assert_eq!(reread.primary, defaults.primary);
-            assert_eq!(reread.background, defaults.background);
             assert_eq!(reread.heading, defaults.foreground);
         }
     }
