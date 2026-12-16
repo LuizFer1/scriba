@@ -7,7 +7,8 @@ use super::*;
 impl MarkdownEditor {
     pub(super) fn paste_clipboard(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = clipboard_text(cx) else {
-            if let Some(image) = clipboard_image(cx) {
+            let image = clipboard_image(cx).filter(|_| self.mode != EditorMode::Reading);
+            if let Some(image) = image {
                 cx.emit(MarkdownEditorEvent::ImagePasted(image));
             }
             return;

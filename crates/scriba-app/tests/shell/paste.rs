@@ -126,3 +126,31 @@ fn a_pasted_bmp_is_saved_as_a_readable_png(cx: &mut TestAppContext) {
     let saved = std::fs::read(dir.path().join(&names[0])).unwrap();
     assert!(image::load_from_memory_with_format(&saved, image::ImageFormat::Png).is_ok());
 }
+
+#[gpui_kit::test]
+fn a_pasted_image_can_be_undone_and_the_file_stays(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    cx.write_to_clipboard(ClipboardItem::new_image(&png()));
+    keys(cx, "ctrl-v");
+    settle(cx);
+    keys(cx, "ctrl-z");
+    assert_eq!(editor.read_with(cx, |editor, _| editor.text().to_owned()), "");
+    assert_eq!(pngs(&dir, "").len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_pasted_image_in_reading_mode_creates_no_file(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    editor.update(cx, |editor, cx| editor.set_mode(scriba_app::editor::EditorMode::Reading, cx));
+    cx.write_to_clipboard(ClipboardItem::new_image(&png()));
+    keys(cx, "ctrl-v");
+    settle(cx);
+    assert!(pngs(&dir, "").is_empty());
+    assert_eq!(editor.read_with(cx, |editor, _| editor.text().to_owned()), "x");
+}
