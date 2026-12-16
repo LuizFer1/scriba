@@ -254,6 +254,9 @@ impl MarkdownEditor {
         let unit_hashes = hash_units(buffer.text(), &units);
         let source = SharedString::from(buffer.text().to_owned());
         let list = ListState::new(units.len(), ListAlignment::Top, px(300.));
+        // Callouts com `-` já nascem recolhidos.
+        let mut folds = Folds::default();
+        folds.refresh(&source, &units);
         Self {
             buffer,
             units,
@@ -276,7 +279,7 @@ impl MarkdownEditor {
             link_hover: None,
             pointer: None,
             find: None,
-            folds: Folds::default(),
+            folds,
             flash: None,
             drag_scroll: None,
             caret_visible: true,
@@ -297,7 +300,10 @@ impl MarkdownEditor {
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         let text = text.into();
         self.invalidate_resources(cx);
+        self.folds.reset_callouts();
         if text == self.buffer.text() {
+            self.refresh_folds();
+            cx.notify();
             return;
         }
         let selection = self.buffer.selection();

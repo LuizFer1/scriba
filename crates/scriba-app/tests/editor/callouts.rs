@@ -50,3 +50,47 @@ fn without_a_title_the_translated_name_is_shown(cx: &mut TestAppContext) {
     settle(cx);
     assert!(width(cx).expect("nome do grupo") > short);
 }
+
+const CLOSED: &str = "> [!warning]- Atenção\n> corpo\n\nfora";
+
+fn has_body(editor: &Editor, cx: &mut VisualTestContext) -> bool {
+    editor.read_with(cx, |editor, _| {
+        editor.displayed_texts().iter().any(|t| t == "corpo")
+    })
+}
+
+fn click_arrow(cx: &mut VisualTestContext) {
+    let bounds = cx.debug_bounds("fold-0").expect("seta do callout");
+    click(cx, bounds.center());
+}
+
+#[gpui_kit::test]
+fn a_minus_callout_opens_closed_and_a_click_opens_it_without_editing(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, CLOSED);
+    place(&editor, cx, "fora");
+    let seen = events(&editor, cx);
+    assert!(!has_body(&editor, cx));
+    assert!(cx.debug_bounds("callout-icon-warning").is_some());
+    click_arrow(cx);
+    assert!(has_body(&editor, cx));
+    assert_eq!(text(&editor, cx), CLOSED);
+    assert!(seen.borrow().is_empty(), "{:?}", seen.borrow());
+}
+
+#[gpui_kit::test]
+fn a_plus_callout_opens_open_and_a_click_closes_it(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "> [!tip]+ Dica\n> corpo\n\nfora");
+    assert!(has_body(&editor, cx));
+    click_arrow(cx);
+    assert!(!has_body(&editor, cx));
+}
+
+#[gpui_kit::test]
+fn set_text_with_the_same_content_restores_the_written_state(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, CLOSED);
+    click_arrow(cx);
+    assert!(has_body(&editor, cx));
+    editor.update(cx, |editor, cx| editor.set_text(CLOSED, cx));
+    settle(cx);
+    assert!(!has_body(&editor, cx));
+}

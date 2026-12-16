@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use gpui_kit::*;
-use scriba_core::preview::{self, Unit};
+use scriba_core::preview::{self, CalloutFold, Unit, UnitKind};
 
 use super::{EditorMode, MarkdownEditor};
 
@@ -12,50 +12,23 @@ use super::{EditorMode, MarkdownEditor};
 #[derive(Default)]
 pub(super) struct Folds {
     starts: Vec<usize>,
+    /// Callouts cujo estado foi invertido por clique em relação ao escrito.
+    /// Não vai para a sessão e é refeito a cada `set_text`.
+    flipped: Vec<usize>,
     /// Por unidade: se alguma dobra a esconde.
     hidden: Vec<bool>,
 }
 
 impl Folds {
-    /// Desloca as dobras para o texto novo. O trecho trocado sai do prefixo e
-    /// do sufixo comuns; uma dobra cujo marcador ou cuja linha entra nele é
-    /// descartada (o prefixo comum pode emprestar o `#` do título seguinte).
+    /// Desloca as dobras e os cliques para o texto novo.
     pub(super) fn shift(&mut self, old: &str, new: &str, units: &[Unit]) {
-        if self.starts.is_empty() {
-            return;
-        }
-        let (old_bytes, new_bytes) = (old.as_bytes(), new.as_bytes());
-        let prefix = old_bytes
-            .iter()
-            .zip(new_bytes)
-            .take_while(|(a, b)| a == b)
-            .count();
-        let suffix = old_bytes
-            .iter()
-            .rev()
-            .zip(new_bytes.iter().rev())
-            .take(old_bytes.len().min(new_bytes.len()) - prefix)
-            .take_while(|(a, b)| a == b)
-            .count();
-        let replaced_end = old_bytes.len() - suffix;
-        self.starts.retain_mut(|start| {
-            if *start >= replaced_end {
-                *start = (*start + new_bytes.len()).saturating_sub(old_bytes.len());
-                true
-            } else {
-                let line_end = old_bytes
-                    .get(*start..)
-                    .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
-                    .map_or(old_bytes.len(), |end| *start + end);
-                let marker = units
-                    .binary_search_by_key(&*start, |unit| unit.range.start)
-                    .ok()
-                    .and_then(|ix| units.get(ix))
-                    .map_or(usize::MAX, |unit| unit.prefix_len(old));
-                prefix >= start.saturating_add(marker)
-                    && (replaced_end <= line_end || prefix > line_end)
-            }
-        });
+        shift_starts(&mut self.starts, old, new, units);
+        shift_starts(&mut self.flipped, old, new, units);
+    }
+
+    /// Esquece os cliques nos callouts: vale de novo o que está escrito.
+    pub(super) fn reset_callouts(&mut self) {
+        self.flipped.clear();
     }
 
     /// Descarta as dobras cujo cabeçalho deixou de ser dobrável e recalcula as
@@ -75,6 +48,20 @@ impl Folds {
             }
             range.is_some()
         });
+        self.flipped.retain(|start| {
+            units
+                .binary_search_by_key(start, |unit| unit.range.start)
+                .is_ok_and(|ix| matches!(units[ix].kind, UnitKind::CalloutTitle(_)))
+        });
+        for (ix, unit) in units.iter().enumerate() {
+            let range = self
+                .callout_folded(unit)
+                .then(|| preview::fold_range(source, units, ix))
+                .flatten();
+            if let Some(slice) = range.and_then(|range| hidden.get_mut(range)) {
+                slice.fill(true);
+            }
+        }
         let old = std::mem::replace(&mut self.hidden, hidden);
         if old.len() != self.hidden.len() {
             return (old.contains(&true) || self.hidden.contains(&true))
@@ -87,8 +74,68 @@ impl Folds {
         Some(first..last + 1)
     }
 
+    /// Um callout nasce como está escrito (`-` recolhido); o clique inverte.
+    fn callout_folded(&self, unit: &Unit) -> bool {
+        let UnitKind::CalloutTitle(header) = &unit.kind else {
+            return false;
+        };
+        let written = header.fold == CalloutFold::Closed;
+        written != self.flipped.contains(&unit.range.start)
+    }
+
     pub(super) fn is_folded(&self, unit: &Unit) -> bool {
-        self.starts.contains(&unit.range.start)
+        self.starts.contains(&unit.range.start) || self.callout_folded(unit)
+    }
+}
+
+/// Desloca as dobras para o texto novo. O trecho trocado sai do prefixo e
+/// do sufixo comuns; uma dobra cujo marcador ou cuja linha entra nele é
+/// descartada (o prefixo comum pode emprestar o `#` do título seguinte).
+fn shift_starts(starts: &mut Vec<usize>, old: &str, new: &str, units: &[Unit]) {
+    if starts.is_empty() {
+        return;
+    }
+    let (old_bytes, new_bytes) = (old.as_bytes(), new.as_bytes());
+    let prefix = old_bytes
+        .iter()
+        .zip(new_bytes)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let suffix = old_bytes
+        .iter()
+        .rev()
+        .zip(new_bytes.iter().rev())
+        .take(old_bytes.len().min(new_bytes.len()) - prefix)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let replaced_end = old_bytes.len() - suffix;
+    starts.retain_mut(|start| {
+        if *start >= replaced_end {
+            *start = (*start + new_bytes.len()).saturating_sub(old_bytes.len());
+            true
+        } else {
+            let line_end = old_bytes
+                .get(*start..)
+                .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
+                .map_or(old_bytes.len(), |end| *start + end);
+            let marker = units
+                .binary_search_by_key(&*start, |unit| unit.range.start)
+                .ok()
+                .and_then(|ix| units.get(ix))
+                .map_or(usize::MAX, |unit| unit.prefix_len(old));
+            prefix >= start.saturating_add(marker)
+                && (replaced_end <= line_end || prefix > line_end)
+        }
+    });
+}
+
+/// Põe `start` na lista, ou tira se já estiver.
+fn toggle(list: &mut Vec<usize>, start: usize) {
+    match list.iter().position(|item| *item == start) {
+        Some(at) => {
+            list.remove(at);
+        }
+        None => list.push(start),
     }
 }
 
@@ -99,7 +146,11 @@ impl MarkdownEditor {
             return;
         };
         let start = unit.range.start;
-        if self.folds.is_folded(unit) {
+        if matches!(unit.kind, UnitKind::CalloutTitle(_)) {
+            if preview::is_foldable(&self.source, &self.units, ix) {
+                toggle(&mut self.folds.flipped, start);
+            }
+        } else if self.folds.is_folded(unit) {
             self.folds.starts.retain(|folded| *folded != start);
         } else if preview::is_foldable(&self.source, &self.units, ix) {
             self.folds.starts.push(start);
@@ -135,6 +186,7 @@ mod tests {
     fn folded(note: &str, at: usize) -> Folds {
         let mut folds = Folds {
             starts: vec![at],
+            flipped: Vec::new(),
             hidden: Vec::new(),
         };
         folds.refresh(note, &preview::units(note));
