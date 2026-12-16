@@ -182,6 +182,14 @@ mod tests {
                     }
                     continue;
                 }
+                // Arquivos de teste irmãos (`tests.rs`, `*_tests.rs`) só têm chaves de mentira.
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("");
+                if name == "tests.rs" || name.ends_with("_tests.rs") {
+                    continue;
+                }
                 let source = std::fs::read_to_string(&path).unwrap();
                 // Chaves de mentira dos testes não contam.
                 let source = source.split("#[cfg(test)]").next().unwrap_or_default();
