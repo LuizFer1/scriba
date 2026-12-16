@@ -35,6 +35,9 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("note.new", "cmd.note_new", &["ctrl-n"], |w, window, cx| {
             w.prompt_new_note(None, window, cx)
         }),
+        command("base.new", "cmd.base_new", &[], |w, window, cx| {
+            w.new_base(window, cx)
+        }),
         command("folder.new", "cmd.folder_new", &[], |w, window, cx| {
             w.prompt_new_folder(None, window, cx)
         }),

@@ -119,6 +119,8 @@
   "view.files": "Arquivos",
   "view.settings": "Configurações",
   "cmd.note_new": "Nova nota",
+  "cmd.base_new": "Nova base",
+  "base.default_view": "Tabela",
   "cmd.folder_new": "Nova pasta",
   "cmd.vault_open": "Abrir pasta como vault…",
   "cmd.workspace_save": "Salvar workspace…",

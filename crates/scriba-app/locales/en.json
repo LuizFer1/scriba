@@ -119,6 +119,8 @@
   "view.files": "Files",
   "view.settings": "Settings",
   "cmd.note_new": "New note",
+  "cmd.base_new": "New base",
+  "base.default_view": "Table",
   "cmd.folder_new": "New folder",
   "cmd.vault_open": "Open folder as vault…",
   "cmd.workspace_save": "Save workspace…",

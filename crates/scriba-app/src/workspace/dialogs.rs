@@ -122,6 +122,30 @@ impl Workspace {
         });
     }
 
+    /// Cria `Sem título.base` (com número se já existir) na pasta da nota em
+    /// foco, com uma visão de tabela, e abre a aba em texto.
+    pub fn new_base(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(fs) = self.fs(cx) else {
+            return self.pick_vault(window, cx);
+        };
+        let folder = self.current_folder();
+        let name = fs.free_name(folder.as_ref(), &t("note.untitled"), ".base");
+        let model = format!(
+            "views:\n  - type: table\n    name: {}\n    order: [file.name]\n",
+            t("base.default_view")
+        );
+        match fs.create_base(folder.as_ref(), &name, &model) {
+            Ok(path) => {
+                self.refresh_tree(cx);
+                if let Some(folder) = &folder {
+                    self.expand(folder, cx);
+                }
+                self.open_note(&path, false, window, cx);
+            }
+            Err(error) => self.report(error, window, cx),
+        }
+    }
+
     pub fn prompt_new_note(
         &mut self,
         folder: Option<Option<VaultPath>>,

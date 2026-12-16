@@ -209,6 +209,17 @@ impl VaultFs {
         )?)
     }
 
+    /// Cria `name.base` em `folder` com `content`, sem sobrescrever.
+    pub fn create_base(
+        &self,
+        folder: Option<&VaultPath>,
+        name: &str,
+        content: &str,
+    ) -> Result<VaultPath, FsError> {
+        let file = with_extension(typed_name(name)?, "base");
+        self.create_file(&VaultPath::child(folder, &file)?, content.as_bytes())
+    }
+
     /// Cria o arquivo em `path` com `bytes`, com as pastas que faltarem, sem
     /// sobrescrever.
     pub fn create_file(&self, path: &VaultPath, bytes: &[u8]) -> Result<VaultPath, FsError> {
