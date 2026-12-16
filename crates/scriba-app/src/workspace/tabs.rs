@@ -157,8 +157,8 @@ impl Workspace {
 
     /// O editor da nota em foco.
     pub fn active_editor(&self, cx: &App) -> Option<Entity<MarkdownEditor>> {
-        self.active_note()
-            .map(|note| note.view.read(cx).editor().clone())
+        let view = self.editable_note(cx)?.view.clone();
+        Some(view.read(cx).editor().clone())
     }
 
     // ----- Abrir -----
@@ -385,7 +385,7 @@ impl Workspace {
     /// Leva o foco do teclado para a nota ou a vista visível, ou para a janela.
     pub(crate) fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
-        if let Some(view) = self.active_note().map(|note| note.view.clone()) {
+        if let Some(view) = self.editable_note(cx).map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.focus(window, cx));
         } else if let Some(Content::View(id)) = self.panes.active().map(|tab| &tab.content)
             && let Some(focus) = self.view_focus.get(id)
@@ -396,10 +396,9 @@ impl Workspace {
 
     /// Abre a busca (ou a substituição) dentro da nota em foco.
     pub fn open_find(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+        let Some(editor) = self.active_editor(cx) else {
             return;
         };
-        let editor = view.read(cx).editor().clone();
         editor.update(cx, |editor, cx| editor.open_find(replacing, window, cx));
     }
 

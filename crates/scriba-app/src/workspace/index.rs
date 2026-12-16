@@ -19,7 +19,6 @@ use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 use gpui_kit::{Context, SharedString, Task};
-use scriba_core::bases::{FileMeta as BaseMeta, Row as BaseRow};
 use scriba_core::cache::{Cache, Row, Writer, extract_all, parallel_map};
 use scriba_core::links::{LinkIndex, LinkKind, blocks};
 use scriba_core::search::SearchIndex;
@@ -50,19 +49,6 @@ impl FileMeta {
             len: metadata.len(),
         }
     }
-
-    /// O mesmo, no formato das bases (hora local).
-    fn for_base(&self) -> BaseMeta {
-        let local = |time: Option<SystemTime>| {
-            let stamp = jiff::Timestamp::try_from(time?).ok()?;
-            Some(stamp.to_zoned(jiff::tz::TimeZone::system()).datetime())
-        };
-        BaseMeta {
-            mtime: local(self.modified),
-            ctime: local(self.created),
-            size: self.len,
-        }
-    }
 }
 
 /// Apelidos e ids de bloco de uma nota.
@@ -87,17 +73,6 @@ impl IndexData {
     /// Notas e anexos do vault, em ordem.
     pub fn files(&self) -> impl Iterator<Item = &VaultPath> {
         self.files.keys()
-    }
-
-    /// Uma linha por nota, para as bases.
-    pub fn base_rows(&self) -> Vec<BaseRow> {
-        let notes = self.files.iter().filter(|(path, _)| path.is_note());
-        notes
-            .filter_map(|(path, meta)| {
-                let note = self.links.note(path)?;
-                Some(BaseRow::from_note(path.as_str(), note, meta.for_base()))
-            })
-            .collect()
     }
 
     /// Os arquivos que estão em `path` (ele mesmo ou dentro dele).
@@ -131,6 +106,7 @@ impl IndexData {
         let delta = Delta {
             changed: vec![(path.clone(), content.map(str::to_owned), meta)],
             removed: Vec::new(),
+            unchanged: Vec::new(),
         };
         self.apply(delta, &HashSet::new());
     }
@@ -159,6 +135,11 @@ impl IndexData {
             match content {
                 Some(content) if path.is_note() => notes.push((path, content)),
                 _ => others.push(path),
+            }
+        }
+        for (path, fresh) in delta.unchanged {
+            if let Some(meta) = self.files.get_mut(&path) {
+                meta.created = fresh.created;
             }
         }
         for path in &removed {
@@ -267,6 +248,8 @@ fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>)
 #[derive(Default)]
 struct Delta {
     changed: Vec<(VaultPath, Option<String>, FileMeta)>,
+    /// Metadados lidos do disco de quem não mudou: só a criação é aproveitada.
+    unchanged: Vec<(VaultPath, FileMeta)>,
     removed: Vec<VaultPath>,
 }
 
@@ -348,7 +331,14 @@ fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Del
     }
     let mut known = known;
     let vault = Vault::open(root).ok();
-    found.retain(|(path, meta)| known.remove(path) != Some(*meta));
+    let mut unchanged = Vec::new();
+    found.retain(|(path, meta)| {
+        let same = known.remove(path) == Some(*meta);
+        if same {
+            unchanged.push((path.clone(), *meta));
+        }
+        !same
+    });
     let contents = parallel_map(&found, |(path, _)| {
         path.is_note()
             .then(|| vault.as_ref()?.read(path).ok())
@@ -361,6 +351,7 @@ fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Del
             .zip(contents)
             .map(|((path, meta), content)| (path, content, meta))
             .collect(),
+        unchanged,
         removed: known.into_keys().collect(),
     }
 }
@@ -597,6 +588,9 @@ impl VaultIndex {
         }
     }
 }
+
+#[path = "index_bases.rs"]
+mod bases;
 
 #[cfg(test)]
 #[path = "index_tests.rs"]

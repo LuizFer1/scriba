@@ -104,6 +104,26 @@ fn the_toggle_switches_between_table_and_text_and_the_file_is_untouched(cx: &mut
     h.cx.read(|cx| assert!(view.read(cx).shows_text()));
     toggle(&mut h);
     h.cx.read(|cx| assert!(!view.read(cx).shows_text()));
+    h.cx.update(|window, cx| view.update(cx, |view, cx| view.sort_descending(1, window, cx)));
+    settle(h.cx);
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx)[0][0], "beta"));
     h.close_tab();
     assert_eq!(h.read("x.base"), DOC);
+}
+
+#[gpui_kit::test]
+fn changing_a_note_updates_the_table(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    let file = h.vault.path().join("Projetos/beta.md");
+    std::fs::write(file, "---\nstatus: feito\nhoras: 3\n---\n").unwrap();
+    let shell = h.shell.clone();
+    h.cx.update(|_, cx| {
+        let index = shell.read(cx).index().clone();
+        let path = scriba_core::vault::VaultPath::new("Projetos/beta.md").unwrap();
+        let scope = scriba_app::workspace::index::Scope::Paths([path].into());
+        index.update(cx, |index, cx| index.sync(scope, cx));
+    });
+    settle(h.cx);
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx)[1][1], "feito"));
 }

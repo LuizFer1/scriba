@@ -5,9 +5,19 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::note_view::NoteViewEvent;
+use super::tabs::OpenNote;
 use crate::app;
 
 impl Workspace {
+    /// A nota em foco, salvo se uma base mostra a tabela no lugar do editor.
+    pub(super) fn editable_note(&self, cx: &App) -> Option<&OpenNote> {
+        let note = self.active_note()?;
+        note.base
+            .as_ref()
+            .is_none_or(|base| base.read(cx).shows_text())
+            .then_some(note)
+    }
+
     pub(super) fn note_event(
         &mut self,
         id: u64,

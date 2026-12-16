@@ -274,3 +274,14 @@ fn saving_a_different_body_bumps_the_revision_and_not_the_epoch() {
     assert_eq!(data.epoch, epoch);
     assert_eq!(data.revision, revision + 1);
 }
+
+#[test]
+fn the_creation_time_survives_a_warm_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cached = tempfile::tempdir().unwrap();
+    let (root, cache) = (dir.path(), cached.path().join("index/c.sqlite"));
+    write(root, "a.md", b"# a", long_ago());
+    open(root, &cache);
+    let warm = open(root, &cache);
+    assert!(warm.files.values().all(|meta| meta.created.is_some()));
+}

@@ -86,9 +86,14 @@ impl TableDelegate for BaseTable {
         let label = column
             .map(|column| column.label.clone())
             .unwrap_or_default();
+        let sort = match self.sorted {
+            Some((sorted, Direction::Asc)) if sorted == col => ColumnSort::Ascending,
+            Some((sorted, Direction::Desc)) if sorted == col => ColumnSort::Descending,
+            _ => ColumnSort::Default,
+        };
         Column::new(format!("column-{col}"), label)
             .width(px(COLUMN_WIDTH))
-            .sortable()
+            .sort(sort)
     }
 
     fn perform_sort(

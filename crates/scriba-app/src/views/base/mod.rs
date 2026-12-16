@@ -8,7 +8,7 @@
 mod table;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::table::{DataTable, TableState};
+use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -109,7 +109,17 @@ impl BaseView {
         self.table.read(cx).delegate().texts()
     }
 
+    /// Ordena a tabela pela coluna `col`, em ordem decrescente, como um clique
+    /// no cabeçalho. Para os testes.
+    pub fn sort_descending(&mut self, col: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.table.update(cx, |table, cx| {
+            let sort = ColumnSort::Descending;
+            table.delegate_mut().perform_sort(col, sort, window, cx);
+        });
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.running = None;
         let index = self.index.read(cx);
         self.seen = (index.revision(), index.is_ready());
         if !index.is_ready() {
