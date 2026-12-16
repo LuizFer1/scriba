@@ -3,6 +3,7 @@
 //! Os nomes são o `stem` da nota e seus apelidos; a comparação ignora
 //! maiúsculas e acentos (o `fold` da busca) e exige palavra inteira.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use super::fold::{Folded, fold};
@@ -53,6 +54,54 @@ pub fn unlinked_mentions(
         }
     }
     result
+}
+
+/// Notas do vault citadas pelo nome no texto de `source` sem link dela, com as
+/// menções (no conteúdo de `source`), em ordem de caminho; no máximo `limit`
+/// notas. O `bool` diz se havia mais.
+pub fn mentioned_notes(
+    search: &SearchIndex,
+    links: &LinkIndex,
+    source: &VaultPath,
+    keep: impl Fn(&VaultPath) -> bool,
+    limit: usize,
+) -> (Vec<(VaultPath, Vec<Mention>)>, bool) {
+    let Some(doc) = search.docs.get(source) else {
+        return (Vec::new(), false);
+    };
+    let linked: HashSet<VaultPath> = links
+        .outgoing(source)
+        .into_iter()
+        .filter_map(|o| o.resolved)
+        .collect();
+    let present: HashSet<&str> = words(&doc.folded).collect();
+    let source_links = links.note(source).map(|n| &n.links[..]);
+    let mut found = Vec::new();
+    for path in search.docs.keys() {
+        if path == source || linked.contains(path) || !keep(path) {
+            continue;
+        }
+        let names: Vec<String> = names(links, path)
+            .into_iter()
+            .filter(|n| words(n).next().is_some_and(|w| present.contains(w)))
+            .collect();
+        let ranges = note_mentions(doc, source_links, &names);
+        if ranges.is_empty() {
+            continue;
+        }
+        if found.len() == limit {
+            return (found, true);
+        }
+        let mentions = ranges.into_iter().map(|r| mention(source, &doc.content, r));
+        found.push((path.clone(), mentions.collect()));
+    }
+    (found, false)
+}
+
+/// Palavras (sequências alfanuméricas) de um texto.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
 }
 
 /// Nomes procurados, dobrados e sem repetição nem vazios.

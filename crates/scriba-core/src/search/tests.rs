@@ -311,3 +311,88 @@ fn content_returns_indexed_text() {
     assert_eq!(index.content(&p("a.md")), Some("olá mundo"));
     assert_eq!(index.content(&p("b.md")), None);
 }
+
+fn mentioned(
+    source: &str,
+    notes: &[(&str, &str)],
+    keep: impl Fn(&VaultPath) -> bool,
+    limit: usize,
+) -> (Vec<(String, Vec<String>)>, bool) {
+    let (mut search, mut links) = (SearchIndex::default(), LinkIndex::default());
+    for (path, content) in notes {
+        search.update(&p(path), content);
+        links.update_note(&p(path), content);
+    }
+    let (found, more) = mentioned_notes(&search, &links, &p(source), keep, limit);
+    let found = found
+        .into_iter()
+        .map(|(path, ms)| (path.to_string(), ms.into_iter().map(|m| m.text).collect()))
+        .collect();
+    (found, more)
+}
+
+fn targets(source: &str, notes: &[(&str, &str)]) -> Vec<String> {
+    let (found, _) = mentioned(source, notes, |_| true, 50);
+    found.into_iter().map(|f| f.0).collect()
+}
+
+#[test]
+fn mentioned_notes_find_names_and_aliases() {
+    let notes = [
+        ("src.md", "falo do Atlas e do mapa"),
+        ("Atlas.md", ""),
+        ("Outra.md", "---\naliases: [Mapa]\n---\n"),
+        ("Nada.md", ""),
+    ];
+    let (found, more) = mentioned("src.md", &notes, |_| true, 50);
+    let expected = [("Atlas.md", vec!["Atlas"]), ("Outra.md", vec!["mapa"])];
+    let expected: Vec<_> = expected
+        .into_iter()
+        .map(|(p, m)| {
+            (
+                p.to_owned(),
+                m.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!((found, more), (expected, false));
+}
+
+#[test]
+fn mentioned_notes_ignore_case_accents_and_partial_words() {
+    let notes = [
+        ("src.md", "uma AÇÃO e atlasx"),
+        ("Ação.md", ""),
+        ("Atlas.md", ""),
+    ];
+    assert_eq!(targets("src.md", &notes), ["Ação.md"]);
+}
+
+#[test]
+fn mentioned_notes_skip_code_links_linked_and_self() {
+    let body = "`atlas` [[Beta]] [x](Gama.md) src e delta";
+    let notes = [
+        ("src.md", body),
+        ("Atlas.md", ""),
+        ("Beta.md", ""),
+        ("Gama.md", ""),
+        ("Delta.md", ""),
+    ];
+    assert_eq!(targets("src.md", &notes), ["Delta.md"]);
+}
+
+#[test]
+fn mentioned_notes_respect_keep_and_limit() {
+    let notes = [
+        ("src.md", "a b c"),
+        ("a.md", ""),
+        ("b.md", ""),
+        ("c.md", ""),
+    ];
+    let (found, _) = mentioned("src.md", &notes, |p| p.as_str() != "b.md", 50);
+    assert_eq!(found.len(), 2);
+    let (found, more) = mentioned("src.md", &notes, |_| true, 2);
+    assert_eq!((found.len(), more), (2, true));
+    let (found, more) = mentioned("src.md", &notes, |_| true, 3);
+    assert_eq!((found.len(), more), (3, false));
+}

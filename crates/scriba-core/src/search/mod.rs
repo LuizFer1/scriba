@@ -19,7 +19,7 @@ use crate::links::extract;
 use crate::vault::VaultPath;
 
 pub use fuzzy::{FileMatch, TextMatch, match_files, match_text};
-pub use mentions::{Mention, Mentions, unlinked_mentions};
+pub use mentions::{Mention, Mentions, mentioned_notes, unlinked_mentions};
 
 use fold::{Folded, fold};
 use query::Query;
