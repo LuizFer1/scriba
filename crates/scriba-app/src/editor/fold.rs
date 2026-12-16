@@ -75,12 +75,12 @@ impl Folds {
         let old = std::mem::replace(&mut self.hidden, hidden);
         if old.len() != self.hidden.len() {
             return (old.contains(&true) || self.hidden.contains(&true))
-                .then(|| 0..self.hidden.len());
+                .then_some(0..self.hidden.len());
         }
         let changed = |(_, (a, b)): &(usize, (&bool, &bool))| a != b;
         let pairs = old.iter().zip(&self.hidden).enumerate();
         let first = pairs.clone().find(changed)?.0;
-        let last = pairs.filter(changed).last()?.0;
+        let last = pairs.rev().find(changed)?.0;
         Some(first..last + 1)
     }
 
