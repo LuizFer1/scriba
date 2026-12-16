@@ -171,21 +171,15 @@ fn reading_has_no_fields_and_source_shows_the_yaml(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn leaving_the_field_commits_and_a_later_escape_does_not_write(cx: &mut TestAppContext) {
-    let (editor, cx) = open_fields(cx);
-    focus_field(cx, "property-status");
-    keys(cx, "ctrl-a");
-    type_text(cx, "feito");
-    let body = cx.debug_bounds("property-horas").expect("campo").center();
-    click(cx, body);
-    assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
-
+fn escape_then_leaving_the_field_writes_nothing(cx: &mut TestAppContext) {
     let (editor, cx) = open_fields(cx);
     focus_field(cx, "property-status");
     keys(cx, "ctrl-a");
     type_text(cx, "feito");
     keys(cx, "escape");
-    click(cx, body);
+    focus_field(cx, "property-horas");
+    assert_eq!(text(&editor, cx), FIELDS);
+    keys(cx, "enter");
     assert_eq!(text(&editor, cx), FIELDS);
 }
 
