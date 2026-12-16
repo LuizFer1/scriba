@@ -77,9 +77,11 @@ impl Workspace {
                     .is_ok()
                     && index == pane.active
                 {
-                    active = Some(self.panes.panes()[current].items.len() - 1);
+                    active = Some(tab.as_str());
                 }
             }
+            self.pin_restored(current, &pane.pinned);
+            let active = active.and_then(|tab| self.tab_index(current, tab));
             if let Some(fs) = self.fs(cx) {
                 let exists = |path: &VaultPath| fs.absolute(path).is_ok_and(|full| full.is_file());
                 *self.panes.history_mut() =
@@ -94,6 +96,23 @@ impl Workspace {
             self.panes.activate(pane, index);
         }
         self.panes.focus_pane(session.active_pane);
+    }
+
+    /// Fixa as abas de `pinned` que existem no painel, na ordem guardada.
+    fn pin_restored(&mut self, pane: usize, pinned: &[String]) {
+        for path in pinned {
+            if let Some(index) = self.tab_index(pane, path)
+                && !self.panes.is_pinned(pane, index)
+            {
+                self.panes.toggle_pin(pane, index);
+            }
+        }
+    }
+
+    fn tab_index(&self, pane: usize, path: &str) -> Option<usize> {
+        let tabs = self.panes.panes().get(pane)?;
+        let same = |tab: &Tab| tab.note_path_text().as_deref() == Some(path);
+        tabs.items.iter().position(same)
     }
 
     pub(super) fn remember_session(&self, cx: &mut Context<Self>) {
@@ -112,6 +131,12 @@ impl Workspace {
                         history,
                         history_at,
                         tabs: pane.items.iter().filter_map(Tab::note_path_text).collect(),
+                        pinned: pane
+                            .items
+                            .iter()
+                            .take(pane.pinned)
+                            .filter_map(Tab::note_path_text)
+                            .collect(),
                         // Posição entre as notas: abas de vistas não são guardadas.
                         active: pane
                             .items

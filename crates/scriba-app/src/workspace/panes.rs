@@ -8,8 +8,36 @@ pub const MAX_PANES: usize = 3;
 pub struct Pane<T> {
     pub items: Vec<T>,
     pub active: usize,
+    /// As `pinned` primeiras abas estão fixadas.
+    pub pinned: usize,
     /// Notas visitadas neste painel; some junto com ele.
     pub history: History,
+}
+
+impl<T> Pane<T> {
+    fn new(items: Vec<T>) -> Self {
+        Self {
+            items,
+            active: 0,
+            pinned: 0,
+            history: History::default(),
+        }
+    }
+
+    /// Leva a aba de `from` para `to`, mantendo a mesma aba ativa.
+    fn relocate(&mut self, from: usize, to: usize) {
+        let item = self.items.remove(from);
+        self.items.insert(to, item);
+        self.active = if self.active == from {
+            to
+        } else if from < self.active && to >= self.active {
+            self.active - 1
+        } else if from > self.active && to <= self.active {
+            self.active + 1
+        } else {
+            self.active
+        };
+    }
 }
 
 /// Há sempre pelo menos um painel, e `active_pane` aponta para um existente.
@@ -21,11 +49,7 @@ pub struct Panes<T> {
 impl<T> Default for Panes<T> {
     fn default() -> Self {
         Self {
-            panes: vec![Pane {
-                items: Vec::new(),
-                active: 0,
-                history: History::default(),
-            }],
+            panes: vec![Pane::new(Vec::new())],
             active_pane: 0,
         }
     }
@@ -113,15 +137,64 @@ impl<T> Panes<T> {
         if self.get(from.0, from.1).is_none() || to_pane >= self.panes.len() {
             return;
         }
+        let pinned = self.is_pinned(from.0, from.1);
         let item = self.take(from.0, from.1);
         let target = &mut self.panes[to_pane];
-        let index = to_index.min(target.items.len());
+        let index = if pinned {
+            to_index.min(target.pinned)
+        } else {
+            to_index.clamp(target.pinned, target.items.len())
+        };
         target.items.insert(index, item);
+        target.pinned += usize::from(pinned);
         target.active = index;
         self.active_pane = to_pane;
         if from.0 != to_pane {
             self.drop_if_empty(from.0);
         }
+    }
+
+    pub fn is_pinned(&self, pane: usize, index: usize) -> bool {
+        self.panes
+            .get(pane)
+            .is_some_and(|tabs| index < tabs.pinned && index < tabs.items.len())
+    }
+
+    /// Fixa a aba (levando-a ao fim das fixadas) ou a desafixa (levando-a ao
+    /// começo das demais).
+    pub fn toggle_pin(&mut self, pane: usize, index: usize) {
+        if self.get(pane, index).is_none() {
+            return;
+        }
+        let was_pinned = self.is_pinned(pane, index);
+        let tabs = &mut self.panes[pane];
+        if was_pinned {
+            tabs.pinned -= 1;
+            tabs.relocate(index, tabs.pinned);
+        } else {
+            tabs.relocate(index, tabs.pinned);
+            tabs.pinned += 1;
+        }
+    }
+
+    /// As abas não fixadas do painel, menos `keep`.
+    pub fn unpinned_others(&self, pane: usize, keep: usize) -> Vec<usize> {
+        self.unpinned_from(pane, 0)
+            .filter(|&index| index != keep)
+            .collect()
+    }
+
+    /// As abas não fixadas à direita de `index`.
+    pub fn unpinned_right_of(&self, pane: usize, index: usize) -> Vec<usize> {
+        self.unpinned_from(pane, index + 1).collect()
+    }
+
+    fn unpinned_from(&self, pane: usize, start: usize) -> impl Iterator<Item = usize> {
+        let (pinned, len) = self
+            .panes
+            .get(pane)
+            .map_or((0, 0), |tabs| (tabs.pinned, tabs.items.len()));
+        start.max(pinned)..len
     }
 
     /// Ctrl+Tab: a próxima (ou anterior) aba do painel em foco, dando a volta.
@@ -140,16 +213,13 @@ impl<T> Panes<T> {
         if self.panes.len() >= MAX_PANES || self.panes[pane].items.len() < 2 {
             return false;
         }
-        let item = self.take(pane, self.panes[pane].active);
+        let active = self.panes[pane].active;
+        let pinned = self.is_pinned(pane, active);
+        let item = self.take(pane, active);
         self.active_pane = pane + 1;
-        self.panes.insert(
-            self.active_pane,
-            Pane {
-                items: vec![item],
-                active: 0,
-                history: History::default(),
-            },
-        );
+        let mut created = Pane::new(vec![item]);
+        created.pinned = usize::from(pinned);
+        self.panes.insert(self.active_pane, created);
         true
     }
 
@@ -160,14 +230,7 @@ impl<T> Panes<T> {
             return false;
         }
         self.active_pane += 1;
-        self.panes.insert(
-            self.active_pane,
-            Pane {
-                items: Vec::new(),
-                active: 0,
-                history: History::default(),
-            },
-        );
+        self.panes.insert(self.active_pane, Pane::new(Vec::new()));
         true
     }
 
@@ -182,6 +245,7 @@ impl<T> Panes<T> {
     fn take(&mut self, pane: usize, index: usize) -> T {
         let tabs = &mut self.panes[pane];
         let item = tabs.items.remove(index);
+        tabs.pinned -= usize::from(index < tabs.pinned);
         if index < tabs.active || tabs.active >= tabs.items.len() {
             tabs.active = tabs.active.saturating_sub(1);
         }
@@ -351,5 +415,86 @@ mod tests {
         assert!(panes.close(0, 0).is_some());
         assert!(panes.close(0, 0).is_some());
         assert!(panes.panes[0].history.back(0).is_none());
+    }
+
+    #[test]
+    fn pinning_moves_the_tab_left_and_keeps_the_active_one() {
+        let mut panes = open("abcd");
+        panes.activate(0, 2);
+        panes.toggle_pin(0, 2);
+        assert_eq!(tabs(&panes), state(&[("cabd", 0)]));
+        assert!(panes.is_pinned(0, 0) && !panes.is_pinned(0, 1));
+        panes.toggle_pin(0, 3);
+        assert_eq!(tabs(&panes), state(&[("cdab", 0)]));
+        assert_eq!(panes.active(), Some(&'c'));
+        panes.toggle_pin(0, 9);
+        assert!(!panes.is_pinned(0, 9));
+    }
+
+    #[test]
+    fn unpinning_returns_the_tab_to_the_start_of_the_others() {
+        let mut panes = open("abcd");
+        panes.toggle_pin(0, 2);
+        panes.toggle_pin(0, 3);
+        assert_eq!(tabs(&panes), state(&[("cdab", 1)]));
+        panes.toggle_pin(0, 0);
+        assert_eq!(tabs(&panes), state(&[("dcab", 0)]));
+        assert!(panes.is_pinned(0, 0) && !panes.is_pinned(0, 1));
+    }
+
+    #[test]
+    fn dragging_stays_inside_the_zone_of_the_tab() {
+        let mut panes = open("abcd");
+        panes.toggle_pin(0, 0);
+        panes.toggle_pin(0, 1);
+        panes.move_tab((0, 3), 0, 0);
+        assert_eq!(tabs(&panes), state(&[("abdc", 2)]));
+        panes.move_tab((0, 0), 0, 3);
+        assert_eq!(tabs(&panes), state(&[("badc", 1)]));
+        assert!(panes.is_pinned(0, 1) && !panes.is_pinned(0, 2));
+    }
+
+    #[test]
+    fn a_pinned_tab_keeps_its_state_between_panes() {
+        let mut panes = open("abc");
+        panes.toggle_pin(0, 0);
+        panes.split_right();
+        panes.move_tab((0, 0), 1, 5);
+        assert_eq!(tabs(&panes), state(&[("b", 0), ("ac", 0)]));
+        assert!(panes.is_pinned(1, 0) && !panes.is_pinned(1, 1));
+        assert_eq!(panes.panes()[0].pinned, 0);
+    }
+
+    #[test]
+    fn closing_a_pinned_tab_adjusts_the_count() {
+        let mut panes = open("abc");
+        panes.toggle_pin(0, 0);
+        panes.toggle_pin(0, 1);
+        panes.close(0, 0);
+        assert_eq!(panes.panes()[0].pinned, 1);
+        panes.close(0, 1);
+        assert_eq!(panes.panes()[0].pinned, 1);
+    }
+
+    #[test]
+    fn bulk_closing_spares_the_pinned_tabs() {
+        let mut panes = open("abcde");
+        panes.toggle_pin(0, 0);
+        panes.toggle_pin(0, 1);
+        assert_eq!(panes.unpinned_others(0, 3), [2, 4]);
+        assert_eq!(panes.unpinned_right_of(0, 2), [3, 4]);
+        assert_eq!(panes.unpinned_right_of(0, 0), [2, 3, 4]);
+        assert!(panes.unpinned_others(7, 0).is_empty());
+    }
+
+    #[test]
+    fn splitting_a_pinned_tab_creates_a_pinned_pane() {
+        let mut panes = open("abc");
+        panes.toggle_pin(0, 1);
+        panes.activate(0, 0);
+        assert!(panes.split_right());
+        assert_eq!(tabs(&panes), state(&[("ac", 0), ("b", 0)]));
+        assert_eq!(panes.panes()[0].pinned, 0);
+        assert_eq!(panes.panes()[1].pinned, 1);
     }
 }

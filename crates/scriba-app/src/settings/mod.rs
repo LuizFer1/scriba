@@ -166,6 +166,8 @@ impl Default for EditorAppearance {
 pub struct PaneSession {
     pub tabs: Vec<String>,
     pub active: usize,
+    /// Caminhos das notas fixadas, na ordem das abas.
+    pub pinned: Vec<String>,
     /// Pilha de notas visitadas, da mais antiga à mais nova.
     pub history: Vec<HistoryEntry>,
     /// Entrada atual de `history`.

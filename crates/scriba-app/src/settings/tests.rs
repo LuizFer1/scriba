@@ -16,6 +16,7 @@ fn sample() -> Settings {
             panes: vec![PaneSession {
                 tabs: vec!["a.md".into(), "pasta/á.md".into()],
                 active: 1,
+                pinned: vec!["a.md".into()],
                 history: vec![
                     HistoryEntry {
                         path: "a.md".into(),
@@ -56,6 +57,18 @@ fn saved_settings_load_back_equal() {
     assert_eq!(Settings::load(dir.path()), settings);
     // Nenhum temporário sobra.
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_session_without_pinned_tabs_loads_with_an_empty_list() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"sessions":{"/v":{"panes":[{"tabs":["a.md"],"active":0}]}}}"#,
+    )
+    .unwrap();
+    let loaded = Settings::load(dir.path());
+    assert!(loaded.sessions["/v"].panes[0].pinned.is_empty());
 }
 
 #[test]
