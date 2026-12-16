@@ -218,3 +218,11 @@ fn the_status_bar_grows_with_zoom(cx: &mut TestAppContext) {
     set_zoom(cx, 2.0);
     assert_eq!(height(cx), normal * 2.0);
 }
+
+#[gpui_kit::test]
+fn the_word_count_skips_comments(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um %%dois três%% quatro")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    assert!(cx.debug_bounds("status-words-2").is_some());
+}

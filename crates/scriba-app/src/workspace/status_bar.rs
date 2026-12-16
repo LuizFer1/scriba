@@ -7,11 +7,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::note_view::{NoteMode, count_words};
+use super::note_view::NoteMode;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::update;
 use crate::views::{Services, TIMERS_VIEW, clock, host};
+use scriba_core::text_stats;
 
 impl Workspace {
     /// O cronômetro avulso (D18), que não está entre os indicadores das vistas:
@@ -87,13 +88,15 @@ impl Workspace {
             }
         });
         let words = note.map(|note| {
-            let count = count_words(note.document.text());
+            let count = text_stats::words(note.document.text());
             let key = if count == 1 {
                 "status.word"
             } else {
                 "status.words"
             };
-            tf(key, &[("count", &count.to_string())])
+            div()
+                .debug_selector(|| format!("status-words-{count}"))
+                .child(tf(key, &[("count", &count.to_string())]))
         });
         let cursor = note
             .and_then(|note| note.view.read(cx).cursor())

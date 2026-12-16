@@ -60,13 +60,6 @@ pub enum NoteViewEvent {
     },
 }
 
-/// Palavras de um texto: trechos separados por espaço com alguma letra ou número.
-pub fn count_words(text: &str) -> usize {
-    text.split_whitespace()
-        .filter(|word| word.chars().any(char::is_alphanumeric))
-        .count()
-}
-
 /// Linha e coluna de `offset` em `text`, a partir de 1.
 fn position(text: &str, offset: usize) -> (u32, u32) {
     let before = text.get(..offset).unwrap_or(text);
@@ -316,14 +309,7 @@ impl Render for NoteView {
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
-    use super::{NoteMode, count_words, position};
-
-    #[test]
-    fn words_are_counted_ignoring_markup_symbols() {
-        assert_eq!(count_words(""), 0);
-        assert_eq!(count_words("# Título\n\n- [ ] ação número 2"), 4);
-        assert_eq!(count_words("**negrito** — e   ç"), 3);
-    }
+    use super::{NoteMode, position};
 
     #[test]
     fn the_modes_cycle() {

@@ -7,6 +7,7 @@ pub mod markup;
 pub mod preview;
 pub mod search;
 pub mod tasks;
+pub mod text_stats;
 pub mod time;
 pub mod update;
 pub mod vault;
