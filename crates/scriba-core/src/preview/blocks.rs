@@ -503,10 +503,7 @@ fn apply_marks(segments: &mut Vec<Segment>, marks: &[InlineSpan]) {
         cuts.dedup();
         for piece in cuts.windows(2) {
             let range = piece[0]..piece[1];
-            let mark = hits
-                .iter()
-                .find(|mark| mark.range.start <= range.start && range.end <= mark.range.end);
-            match mark {
+            match covering_mark(&hits, &range) {
                 None => push_segment(&mut out, range, Role::Content, segment.style),
                 Some(mark)
                     if mark.content.start <= range.start && range.end <= mark.content.end =>
@@ -523,4 +520,16 @@ fn apply_marks(segments: &mut Vec<Segment>, marks: &[InlineSpan]) {
         }
     }
     *segments = out;
+}
+
+/// A marca que cobre `range`. Um comentário vence o realce em volta dele:
+/// em `==a %%b%% c==` o `b` some na Leitura.
+fn covering_mark<'a>(hits: &[&'a InlineSpan], range: &Range<usize>) -> Option<&'a InlineSpan> {
+    let covers =
+        |mark: &&&InlineSpan| mark.range.start <= range.start && range.end <= mark.range.end;
+    let comment = hits
+        .iter()
+        .filter(covers)
+        .find(|mark| mark.kind == SpanKind::Comment);
+    comment.or_else(|| hits.iter().find(covers)).copied()
 }

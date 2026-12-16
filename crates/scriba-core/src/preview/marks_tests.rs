@@ -31,6 +31,16 @@ fn an_inline_comment_is_styled_as_comment() {
 }
 
 #[test]
+fn a_comment_inside_a_highlight_is_still_a_comment() {
+    let source = "==a %%b%% c==";
+    let found = contents(source);
+    let b = found.iter().find(|(text, _)| text == "b");
+    assert!(b.is_some_and(|(_, style)| style.comment));
+    let block = &analyze(source)[0];
+    assert_eq!(DisplayText::build_reading(source, block).text, "a  c");
+}
+
+#[test]
 fn marks_inside_inline_code_stay_text() {
     let source = "`==x==` e `%%y%%`";
     let found = contents(source);
