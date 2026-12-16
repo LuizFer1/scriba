@@ -350,3 +350,9 @@ fn the_indent_size_is_clamped() {
         assert_eq!(settings.editor.indent_size, expected);
     }
 }
+
+#[test]
+fn old_settings_load_with_an_empty_palette() {
+    let settings: Settings = serde_json::from_str(r#"{"autosave":false}"#).unwrap();
+    assert_eq!(settings.palette, PaletteMemory::default());
+}

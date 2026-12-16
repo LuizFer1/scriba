@@ -12,9 +12,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 mod folds;
+mod palette;
 mod session;
 
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
+pub use palette::{MAX_RECENT_COMMANDS, PaletteMemory};
 pub use session::{HistoryEntry, PaneSession, VaultSession, WindowRect};
 
 pub const FILE_NAME: &str = "settings.json";
@@ -195,6 +197,9 @@ pub struct Settings {
     pub run_in_background: bool,
     #[serde(deserialize_with = "lenient")]
     pub start_with_system: bool,
+    /// Comandos fixados e recentes da paleta (global).
+    #[serde(deserialize_with = "lenient")]
+    pub palette: PaletteMemory,
     /// Chaves que esta versão não conhece são preservadas.
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
@@ -214,6 +219,7 @@ impl Default for Settings {
             keybindings: BTreeMap::new(),
             run_in_background: false,
             start_with_system: false,
+            palette: PaletteMemory::default(),
             unknown: Map::new(),
         }
     }
