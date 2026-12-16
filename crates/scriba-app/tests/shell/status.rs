@@ -258,7 +258,10 @@ fn the_backlinks_count_opens_the_panel(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
     settle(cx);
-    let bounds = cx.debug_bounds("status-backlinks").expect("backlinks");
+    assert!(cx.debug_bounds("status-backlinks-3").is_none());
+    let bounds = cx
+        .debug_bounds("status-backlinks-2")
+        .expect("two source notes");
     cx.simulate_click(bounds.center(), Modifiers::none());
     settle(cx);
     assert_eq!(

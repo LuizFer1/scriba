@@ -134,7 +134,7 @@ pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyEle
             let running = countdown.status() == CountdownStatus::Running;
             (index, countdown.remaining_seconds(now), running)
         })
-        .min_by_key(|(_, remaining, _)| *remaining)?;
+        .min_by_key(|(_, remaining, running)| (!running, *remaining))?;
     Some(
         h_flex()
             .gap_1()

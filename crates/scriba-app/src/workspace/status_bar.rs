@@ -92,7 +92,7 @@ impl Workspace {
         });
         let stats = note.map(|note| note.view.read(cx).stats().clone());
         let words = stats.as_ref().map(words_item);
-        let reading = stats.as_ref().map(|stats| {
+        let reading = stats.as_ref().filter(|stats| stats.words > 0).map(|stats| {
             let minutes = text_stats::reading_minutes(stats.words);
             div()
                 .debug_selector(|| "status-reading".to_owned())
@@ -109,9 +109,10 @@ impl Workspace {
             (!sources.is_empty()).then_some(sources.len())
         });
         let backlinks = backlinks.map(|count| {
+        let backlinks = count;
             div()
                 .id("status-backlinks")
-                .debug_selector(|| "status-backlinks".to_owned())
+                .debug_selector(move || format!("status-backlinks-{backlinks}"))
                 .cursor_pointer()
                 .on_click(
                     cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
@@ -189,7 +190,7 @@ fn backlinks_key(count: usize) -> &'static str {
     }
 }
 
-/// "182 palavras", ou "3 de 182 palavras \u00b7 20 caracteres" com seleção.
+/// "182 palavras", ou "3 de 182 palavras · 20 caracteres" com seleção.
 fn words_item(stats: &NoteStats) -> Div {
     let total = stats.words;
     let (selector, text) = match stats.selection {
