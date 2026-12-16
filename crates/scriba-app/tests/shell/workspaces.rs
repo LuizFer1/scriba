@@ -125,8 +125,10 @@ fn the_status_item_names_the_active_workspace_and_switches_it(cx: &mut TestAppCo
     save_as(&shell, cx, "Revisão");
     assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
     pick(&shell, cx, "workspace.load", "Escrita");
-    on_shell(&shell, cx, |w, window, cx| w.close_active_tab(window, cx));
+    assert_eq!(tabs(&shell, cx), ["a.md"]);
+    assert!(cx.debug_bounds("status-workspace-Escrita").is_some());
     status_click(cx);
+    // O primeiro `down` seleciona "Escrita"; o segundo, "Revisão".
     keys(cx, "down");
     keys(cx, "down");
     keys(cx, "enter");
@@ -136,4 +138,8 @@ fn the_status_item_names_the_active_workspace_and_switches_it(cx: &mut TestAppCo
     });
     assert_eq!(active.as_deref(), Some("Revisão"));
     assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
+    assert!(cx.debug_bounds("status-workspace-Revisão").is_some());
+    pick(&shell, cx, "workspace.delete", "Escrita");
+    pick(&shell, cx, "workspace.delete", "Revisão");
+    assert!(cx.debug_bounds("status-workspace").is_none());
 }

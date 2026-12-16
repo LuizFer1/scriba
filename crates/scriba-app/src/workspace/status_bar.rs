@@ -76,40 +76,43 @@ impl Workspace {
             .map_or_else(|| t("status.workspace_none"), |name| name.to_owned().into());
         let names: Vec<String> = store.workspaces().keys().cloned().collect();
         let workspace = cx.weak_entity();
+        let named = format!("status-workspace-{label}");
         Some(
             div()
                 .debug_selector(|| "status-workspace".to_owned())
                 .child(
-                    Button::new("status-workspace")
-                        .ghost()
-                        .xsmall()
-                        .label(label)
-                        .dropdown_menu(move |menu, _, _| {
-                            let save = workspace.clone();
-                            let menu = names.iter().fold(menu, |menu, name| {
-                                let (workspace, name) = (workspace.clone(), name.clone());
-                                menu.item(PopupMenuItem::new(name.clone()).on_click(
-                                    move |_, window, cx| {
-                                        let name = name.clone();
-                                        workspace
-                                            .update(cx, |this, cx| {
-                                                this.load_workspace(name, window, cx)
+                    div().debug_selector(move || named.clone()).child(
+                        Button::new("status-workspace")
+                            .ghost()
+                            .xsmall()
+                            .label(label)
+                            .dropdown_menu(move |menu, _, _| {
+                                let save = workspace.clone();
+                                let menu = names.iter().fold(menu, |menu, name| {
+                                    let (workspace, name) = (workspace.clone(), name.clone());
+                                    menu.item(PopupMenuItem::new(name.clone()).on_click(
+                                        move |_, window, cx| {
+                                            let name = name.clone();
+                                            workspace
+                                                .update(cx, |this, cx| {
+                                                    this.load_workspace(name, window, cx)
+                                                })
+                                                .ok();
+                                        },
+                                    ))
+                                });
+                                menu.separator().item(
+                                    PopupMenuItem::new(t("cmd.workspace_save")).on_click(
+                                        move |_, window, cx| {
+                                            save.update(cx, |this, cx| {
+                                                this.prompt_save_workspace(window, cx)
                                             })
                                             .ok();
-                                    },
-                                ))
-                            });
-                            menu.separator().item(
-                                PopupMenuItem::new(t("cmd.workspace_save")).on_click(
-                                    move |_, window, cx| {
-                                        save.update(cx, |this, cx| {
-                                            this.prompt_save_workspace(window, cx)
-                                        })
-                                        .ok();
-                                    },
-                                ),
-                            )
-                        }),
+                                        },
+                                    ),
+                                )
+                            }),
+                    ),
                 )
                 .into_any_element(),
         )
