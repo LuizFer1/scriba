@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::MouseButton;
 
 fn four() -> TempDir {
     vault(&[("a.md", "a"), ("b.md", "b"), ("c.md", "c"), ("d.md", "d")])
@@ -84,4 +85,41 @@ fn a_pinned_tab_comes_back_pinned_after_reopening(cx: &mut TestAppContext) {
     open_note(&shell, cx, "c.md");
     run(&shell, cx, "tab.close_others");
     assert_eq!(tabs(&shell, cx), ["d.md", "c.md"]);
+}
+
+fn right_click_tab(cx: &mut VisualTestContext, index: usize) {
+    let bounds = cx
+        .debug_bounds(["tab-0-0", "tab-0-1", "tab-0-2", "tab-0-3"][index])
+        .expect("aba");
+    cx.simulate_mouse_down(bounds.center(), MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(bounds.center(), MouseButton::Right, Modifiers::default());
+    settle(cx);
+}
+
+/// Escolhe o item `n` (0 = primeiro) do menu aberto, pelo teclado.
+fn choose(cx: &mut VisualTestContext, n: usize) {
+    for _ in 0..=n {
+        keys(cx, "down");
+    }
+    keys(cx, "enter");
+}
+
+#[gpui_kit::test]
+fn right_click_opens_the_tab_menu_and_pin_pins(cx: &mut TestAppContext) {
+    let dir = four();
+    let (shell, cx) = open_all(cx, &dir);
+    right_click_tab(cx, 1);
+    choose(cx, 0);
+    assert_eq!(tabs(&shell, cx), ["b.md", "a.md", "c.md", "d.md"]);
+}
+
+#[gpui_kit::test]
+fn the_menu_close_others_keeps_the_pinned_and_the_clicked(cx: &mut TestAppContext) {
+    let dir = four();
+    let (shell, cx) = open_all(cx, &dir);
+    open_note(&shell, cx, "a.md");
+    run(&shell, cx, "tab.pin");
+    right_click_tab(cx, 3);
+    choose(cx, 2);
+    assert_eq!(tabs(&shell, cx), ["a.md", "d.md"]);
 }

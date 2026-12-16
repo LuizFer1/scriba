@@ -15,6 +15,7 @@
   "menu.rename": "Renomear",
   "menu.delete": "Apagar",
   "menu.reveal": "Mostrar no gerenciador de arquivos",
+  "menu.pin_tab": "Fixar",
   "menu.unpin_tab": "Desafixar",
   "menu.close_tab": "Fechar aba",
   "dialog.new_note.title": "Nova nota",

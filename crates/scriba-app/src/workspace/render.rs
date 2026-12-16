@@ -3,6 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TitleBar,
@@ -12,6 +13,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use super::panels::{Placement, ViewRegistry, ViewSpec};
+use super::tab_menu::tab_menu;
 use super::tabs::{Content, Tab};
 use crate::app;
 use crate::commands::display_keys;
@@ -236,6 +238,7 @@ impl Workspace {
         };
         div()
             .id(("tab", id as usize))
+            .debug_selector(move || format!("tab-{pane}-{index}"))
             .h_flex()
             .flex_none()
             .h_full()
@@ -296,6 +299,7 @@ impl Workspace {
             .on_drop(cx.listener(move |this, drag: &DraggedTab, window, cx| {
                 this.move_tab((drag.pane, drag.index), pane, index, window, cx)
             }))
+            .context_menu(tab_menu(cx.weak_entity(), id))
             .into_any_element()
     }
 
