@@ -8,8 +8,8 @@ use scriba_core::vault::VaultPath;
 use super::{hint, row};
 use crate::i18n::t;
 use crate::workspace::Workspace;
-use crate::workspace::link_target::heading;
 use crate::workspace::panels::PanelContext;
+use scriba_core::links::heading;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Title {

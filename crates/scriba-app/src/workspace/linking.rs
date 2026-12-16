@@ -9,12 +9,12 @@ use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::links::LinkKind;
+use scriba_core::links::{LinkKind, section, without_frontmatter};
 use scriba_core::vault::{Vault, VaultPath};
 
 use super::Workspace;
 use super::index::IndexData;
-use super::link_target::{Destination, destination, section, without_frontmatter};
+use super::link_target::{Destination, destination};
 use super::note_view::NoteView;
 use super::tabs::Content;
 use crate::editor::EmbedSource;

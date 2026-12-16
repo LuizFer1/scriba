@@ -5,6 +5,7 @@
 //! reler as outras. O destino de cada link fica resolvido, e um índice reverso
 //! diz o que resolver de novo a cada mudança de nomes.
 
+mod blocks;
 mod extract;
 mod frontmatter;
 mod rename;
@@ -22,6 +23,7 @@ use std::ops::Range;
 use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
+pub use blocks::{heading, section, without_frontmatter};
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
 pub use write::{LinkFormat, LinkStyle, write_link};

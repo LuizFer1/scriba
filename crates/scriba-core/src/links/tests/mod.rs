@@ -32,6 +32,7 @@ fn tag_names(content: &str) -> Vec<String> {
     extract(content).tags.into_iter().map(|t| t.name).collect()
 }
 
+mod blocks;
 mod extract;
 mod incremental;
 mod rename;
