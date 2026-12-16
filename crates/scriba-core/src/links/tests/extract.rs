@@ -1,4 +1,5 @@
 use super::*;
+use crate::frontmatter;
 
 #[test]
 fn extracts_every_wikilink_form_with_ranges() {
@@ -133,4 +134,31 @@ fn links_inside_comments_are_still_indexed_like_obsidian() {
         .map(|l| l.target)
         .collect();
     assert_eq!(found, ["Oculta", "Outra.md", "Visível"]);
+}
+
+fn field_list(content: &str) -> Vec<(String, frontmatter::Value)> {
+    extract(content).fields
+}
+
+#[test]
+fn fields_keep_scalars_and_lists_in_file_order() {
+    let content =
+        "---\ntitle: Olá\ntags: [a, b]\nitems:\n  - x\n  - y\nempty:\nstatus: ok\n---\ncorpo";
+    let scalar = |t: &str| frontmatter::Value::Scalar(t.to_owned());
+    let list = |v: &[&str]| frontmatter::Value::List(v.iter().map(|s| (*s).to_owned()).collect());
+    assert_eq!(
+        field_list(content),
+        vec![
+            ("title".to_owned(), scalar("Olá")),
+            ("tags".to_owned(), list(&["a", "b"])),
+            ("items".to_owned(), list(&["x", "y"])),
+            ("status".to_owned(), scalar("ok")),
+        ]
+    );
+}
+
+#[test]
+fn fields_are_empty_without_readable_frontmatter() {
+    assert!(field_list("só texto").is_empty());
+    assert!(field_list("---\nlinha solta\n---\ncorpo").is_empty());
 }

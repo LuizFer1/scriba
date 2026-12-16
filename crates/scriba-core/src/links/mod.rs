@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use crate::cache::parallel_map;
+use crate::frontmatter;
 use crate::vault::VaultPath;
 
 pub use blocks::{
@@ -86,6 +87,8 @@ pub struct NoteData {
     /// Valores das outras chaves do frontmatter; ver
     /// [`LinkIndex::property_links`].
     pub properties: Vec<String>,
+    /// Chaves do frontmatter com valor, na ordem do arquivo.
+    pub fields: Vec<(String, frontmatter::Value)>,
 }
 
 impl NoteData {

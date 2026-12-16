@@ -294,6 +294,15 @@ fn tags(content: &str, from: usize, excluded: &[Range<usize>]) -> Vec<TagUse> {
     tags
 }
 
+/// Chaves com valor, como o painel de Properties as lê.
+fn fields(content: &str) -> Vec<(String, frontmatter::Value)> {
+    frontmatter::properties(content)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| Some((p.key, p.value?)))
+        .collect()
+}
+
 /// Lê os links, tags e propriedades de uma nota. Nunca falha: o que não for
 /// reconhecido é texto.
 pub fn extract(content: &str) -> NoteData {
@@ -326,6 +335,7 @@ pub fn extract(content: &str) -> NoteData {
     excluded.extend(structure.html);
 
     NoteData {
+        fields: fields(content),
         links,
         tags: tags(content, body, &merged(excluded)),
         frontmatter_tags: properties.tags,
