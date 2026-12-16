@@ -220,6 +220,7 @@ pub struct MarkdownEditor {
     resources: Resources,
     completion: Completion,
     property_types: Option<properties::TypeProvider>,
+    property_fields: properties::PropertyFields,
 }
 
 impl EventEmitter<MarkdownEditorEvent> for MarkdownEditor {}
@@ -299,6 +300,7 @@ impl MarkdownEditor {
             resources: Resources::default(),
             completion: Completion::default(),
             property_types: None,
+            property_fields: Default::default(),
         }
     }
 

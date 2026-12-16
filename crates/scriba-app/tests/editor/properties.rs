@@ -98,3 +98,74 @@ fn the_editor_reports_a_requested_type(cx: &mut TestAppContext) {
     );
     assert_eq!(text(&editor, cx), NOTE);
 }
+
+const FIELDS: &str = "---\nstatus: aberto\npublicado: false\nhoras: 2.5\n---\n\ncorpo\n";
+
+fn open_fields<'a>(cx: &'a mut TestAppContext) -> (Editor, &'a mut VisualTestContext) {
+    let (editor, cx) = open(cx, FIELDS);
+    place(&editor, cx, "corpo");
+    (editor, cx)
+}
+
+fn focus_field(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx.debug_bounds(selector).expect("campo da propriedade");
+    click(cx, bounds.center());
+}
+
+#[gpui_kit::test]
+fn typing_in_a_field_and_confirming_changes_only_that_line(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    assert_eq!(text(&editor, cx), FIELDS);
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), FIELDS.replace("aberto", "feito"));
+}
+
+#[gpui_kit::test]
+fn the_number_field_refuses_letters(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-horas");
+    keys(cx, "ctrl-a");
+    type_text(cx, "abc");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), FIELDS);
+    keys(cx, "ctrl-a");
+    type_text(cx, "4");
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), FIELDS.replace("2.5", "4"));
+}
+
+#[gpui_kit::test]
+fn the_checkbox_toggles_false_and_true(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-publicado");
+    settle(cx);
+    assert_eq!(text(&editor, cx), FIELDS.replace("false", "true"));
+    focus_field(cx, "property-publicado");
+    settle(cx);
+    assert_eq!(text(&editor, cx), FIELDS);
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_field_without_writing(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    focus_field(cx, "property-status");
+    keys(cx, "ctrl-a");
+    type_text(cx, "feito");
+    keys(cx, "escape");
+    assert_eq!(text(&editor, cx), FIELDS);
+}
+
+#[gpui_kit::test]
+fn reading_has_no_fields_and_source_shows_the_yaml(cx: &mut TestAppContext) {
+    let (editor, cx) = open_fields(cx);
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Reading, cx));
+    settle(cx);
+    assert!(cx.debug_bounds("property-status").is_none());
+    editor.update(cx, |e, cx| e.set_mode(EditorMode::Source, cx));
+    settle(cx);
+    assert!(cx.debug_bounds("property-status").is_none());
+    assert!(cx.debug_bounds("properties").is_none());
+}

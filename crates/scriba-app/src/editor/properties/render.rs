@@ -11,8 +11,12 @@ impl MarkdownEditor {
     pub(in crate::editor) fn render_properties(
         &self,
         found: Vec<Property>,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
+        let editors: Vec<_> = found
+            .iter()
+            .map(|property| self.property_editor(property, cx))
+            .collect();
         let theme = cx.theme();
         let base = self.appearance.font_size;
         let chips = |items: Vec<String>| {
@@ -28,9 +32,9 @@ impl MarkdownEditor {
                         .child(SharedString::from(item))
                 }))
         };
-        let rows = found.into_iter().map(|property| {
+        let rows = found.into_iter().zip(editors).map(|(property, editor)| {
             let tags = matches!(property.key.as_str(), "tags" | "tag" | "aliases");
-            let value = match property.value {
+            let value = editor.unwrap_or_else(|| match property.value {
                 Some(Value::List(items)) => chips(items).into_any_element(),
                 Some(Value::Scalar(text)) if tags => chips(
                     text.split(',')
@@ -53,7 +57,7 @@ impl MarkdownEditor {
                     )
                     .into_any_element(),
                 None => div().into_any_element(),
-            };
+            });
             div()
                 .flex()
                 .items_start()

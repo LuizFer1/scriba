@@ -1,6 +1,7 @@
 //! O frontmatter como propriedades: leitura para desenhar e edição por chave.
 //! Cada mudança é uma edição do buffer (desfazer, autosave e `Changed`).
 
+mod fields;
 mod render;
 
 use std::ops::Range;
@@ -13,6 +14,8 @@ use super::{EditorMode, MarkdownEditor, MarkdownEditorEvent};
 
 /// O tipo registrado de uma chave, se houver.
 pub(super) type TypeProvider = Box<dyn Fn(&str, &App) -> Option<PropertyType>>;
+
+pub(super) use fields::PropertyFields;
 
 /// Nome da chave que `add_properties` cria, com número se já existir.
 const NEW_KEY: &str = "property";

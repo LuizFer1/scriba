@@ -413,6 +413,7 @@ impl MarkdownEditor {
                 }
                 UnitKind::Frontmatter => {
                     if let Some(found) = properties(row.source, unit) {
+                        self.sync_property_fields(&found, window, cx);
                         return self.render_properties(found, cx);
                     }
                 }
