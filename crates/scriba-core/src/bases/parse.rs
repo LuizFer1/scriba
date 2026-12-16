@@ -11,7 +11,7 @@ pub struct BaseError {
     pub line: usize,
 }
 
-fn shape_error(message: &str) -> BaseError {
+pub(super) fn shape_error(message: &str) -> BaseError {
     BaseError {
         message: message.to_string(),
         line: 1,

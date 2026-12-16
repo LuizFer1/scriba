@@ -5,10 +5,11 @@
 
 use std::cmp::Ordering;
 
-use super::eval::{BaseValue, EvalError, Row, compare, eval_filter, value_of};
-use super::expr::ExprError;
+use super::eval::{BaseValue, EvalError, Row, eval_filter, value_of};
+use super::expr::{ExprError, parse_expr};
 use super::model::{Base, Direction, PropertyRef, View, ViewKind};
-use super::parse::BaseError;
+use super::model::Filter;
+use super::parse::{BaseError, shape_error};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
@@ -33,8 +34,9 @@ pub struct ViewResult {
     pub drawn_as_table: bool,
 }
 
+/// Erro de execução; `line: 1` quer dizer "sem localização" no arquivo.
 fn error(message: String) -> BaseError {
-    BaseError { message, line: 1 }
+    shape_error(&message)
 }
 
 fn eval_message(err: EvalError) -> String {
@@ -77,7 +79,32 @@ fn columns(base: &Base, view: &View) -> Vec<Column> {
     view.order.iter().map(|p| column(base, p)).collect()
 }
 
-/// Vazios vão para o fim, em qualquer direção; valores que não se comparam empatam.
+/// Posto do tipo: ordena de forma total valores que `compare` não relaciona.
+fn rank(v: &BaseValue) -> u8 {
+    match v {
+        BaseValue::Bool(_) => 0,
+        BaseValue::Number(_) => 1,
+        _ if v.as_date().is_some() => 2,
+        BaseValue::Text(_) => 3,
+        _ => 4,
+    }
+}
+
+/// Ordem total entre valores não vazios: por tipo, depois dentro do tipo.
+fn total_cmp(a: &BaseValue, b: &BaseValue) -> Ordering {
+    use BaseValue::{Bool, Number, Text};
+    rank(a).cmp(&rank(b)).then_with(|| match (a, b) {
+        (Bool(x), Bool(y)) => x.cmp(y),
+        (Number(x), Number(y)) => x.total_cmp(y),
+        (Text(x), Text(y)) if rank(a) == 3 => x.to_lowercase().cmp(&y.to_lowercase()),
+        _ => match (a.as_date(), b.as_date()) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            _ => Ordering::Equal,
+        },
+    })
+}
+
+/// Vazios vão para o fim, em qualquer direção; tipos diferentes seguem o posto do tipo.
 fn cmp_values(a: &BaseValue, b: &BaseValue, direction: Direction) -> Ordering {
     match (a.is_empty(), b.is_empty()) {
         (true, true) => return Ordering::Equal,
@@ -85,7 +112,7 @@ fn cmp_values(a: &BaseValue, b: &BaseValue, direction: Direction) -> Ordering {
         (false, true) => return Ordering::Less,
         _ => {}
     }
-    let order = compare(a, b).unwrap_or(Ordering::Equal);
+    let order = total_cmp(a, b);
     match direction {
         Direction::Asc => order,
         Direction::Desc => order.reverse(),
@@ -121,6 +148,18 @@ fn sort_keyed(items: &mut [Keyed], directions: &[Direction]) {
     });
 }
 
+/// Lê cada folha uma vez, para o erro aparecer mesmo sem linhas.
+fn check_filter(filter: &Filter) -> Result<(), BaseError> {
+    match filter {
+        Filter::And(list) | Filter::Or(list) | Filter::Not(list) => {
+            list.iter().try_for_each(check_filter)
+        }
+        Filter::Expr(text) => parse_expr(text)
+            .map(drop)
+            .map_err(|e| eval_error(EvalError::Expr(e))),
+    }
+}
+
 /// Roda a visão `view` sobre as linhas.
 pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseError> {
     let view = base
@@ -129,6 +168,14 @@ pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseErr
         .ok_or_else(|| error("visão inexistente".into()))?;
     if let ViewKind::Other(kind) = &view.kind {
         return Err(error(format!("não suportado: visão do tipo {kind}")));
+    }
+    for filter in base.filters.iter().chain(&view.filters) {
+        check_filter(filter)?;
+    }
+    for property in view.order.iter().chain(view.sort.iter().map(|k| &k.property)) {
+        if let PropertyRef::Formula(name) = property {
+            return Err(error(format!("não suportado: formula.{name}")));
+        }
     }
     let columns = columns(base, view);
     let directions: Vec<Direction> = view.sort.iter().map(|k| k.direction).collect();

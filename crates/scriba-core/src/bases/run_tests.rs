@@ -124,3 +124,49 @@ fn ten_thousand_rows_run() {
         .collect();
     assert_eq!(run(&base, 0, &rows).unwrap().rows.len(), 10_000);
 }
+
+#[test]
+fn mixed_types_sort_is_total_and_input_order_independent() {
+    let text = "views:\n  - type: table\n    name: v\n    order: [n]\n    sort:\n      - property: n\n        direction: ASC\n";
+    let base = parse(text).unwrap();
+    let vals = ["1", "x", "2026-01-02", "NaN", "3", "abc", "2025-05-05", "-4"];
+    let mut rows: Vec<Row> = (0..30)
+        .map(|i| row(&format!("r{i:02}.md"), &[("n", vals[i % vals.len()])]))
+        .collect();
+    let first = run(&base, 0, &rows).unwrap();
+    rows.reverse();
+    let second = run(&base, 0, &rows).unwrap();
+    assert_eq!(first, second);
+    let mut a = first.clone();
+    let mut b = second.clone();
+    b.rows.reverse();
+    sort_rows(&mut a, 0, Direction::Desc);
+    sort_rows(&mut b, 0, Direction::Desc);
+    assert_eq!(a, b);
+}
+
+#[test]
+fn view_filters_intersect_global_ones() {
+    let text = "filters: file.inFolder(\"P\")\nviews:\n  - type: table\n    name: v\n    filters: file.hasTag(\"x\")\n";
+    let base = parse(text).unwrap();
+    let r = run(&base, 0, &[row("P/a.md", &[]), row("Q/b.md", &[])]);
+    assert!(r.is_ok());
+    let text = "filters: file.inFolder(\"P\")\nviews:\n  - type: table\n    name: v\n    filters: file.inFolder(\"P/s\")\n";
+    let base = parse(text).unwrap();
+    let rows = [row("P/a.md", &[]), row("P/s/b.md", &[]), row("Q/s/c.md", &[])];
+    assert_eq!(paths(&run(&base, 0, &rows).unwrap()), ["P/s/b.md"]);
+}
+
+#[test]
+fn formula_columns_and_other_views_are_errors() {
+    let base = parse("views:\n  - type: table\n    name: v\n    order: [formula.x]\n").unwrap();
+    assert!(run(&base, 0, &[row("a.md", &[])]).is_err());
+    let base = parse("views:\n  - type: map\n    name: v\n").unwrap();
+    assert!(run(&base, 0, &[]).is_err());
+}
+
+#[test]
+fn unsupported_filter_errors_even_without_rows() {
+    let base = parse("filters: foo.bar()\nviews:\n  - type: table\n    name: v\n").unwrap();
+    assert!(run(&base, 0, &[]).is_err());
+}

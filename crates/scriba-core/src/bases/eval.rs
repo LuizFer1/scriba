@@ -170,7 +170,7 @@ impl BaseValue {
         }
     }
 
-    fn as_date(&self) -> Option<DateTime> {
+    pub(super) fn as_date(&self) -> Option<DateTime> {
         let when = match self {
             Self::Date(when) => *when,
             Self::Text(text) => When::parse(text.trim())?,
