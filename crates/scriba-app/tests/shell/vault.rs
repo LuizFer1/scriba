@@ -373,6 +373,15 @@ fn the_sidebars_come_back_when_the_vault_reopens(cx: &mut TestAppContext) {
         shell.toggle_sidebar(cx);
         shell.open_view("outline", window, cx);
         shell.close_vault(window, cx);
+        // Muda o estado em memória sem vault (nada é gravado), para que só a
+        // sessão do disco possa devolvê-lo.
+        shell.toggle_sidebar(cx);
+        shell.toggle_right_sidebar(cx);
+    });
+    cx.update(|_, cx| {
+        let shell = shell.read(cx);
+        assert!(shell.left_open());
+        assert_eq!(shell.open_right_view(), None);
     });
     let path = dir.path().to_owned();
     on_shell(&shell, cx, |shell, window, cx| {
@@ -382,5 +391,22 @@ fn the_sidebars_come_back_when_the_vault_reopens(cx: &mut TestAppContext) {
         let shell = shell.read(cx);
         assert!(!shell.left_open());
         assert_eq!(shell.open_right_view(), Some("outline"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_session_with_bad_sidebar_views_falls_back(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    std::fs::create_dir(dir.path().join(".scriba")).unwrap();
+    std::fs::write(
+        dir.path().join(".scriba/session.json"),
+        r#"{"left_view":"nope","right_view":"search","right_open":true}"#,
+    )
+    .unwrap();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    cx.update(|_, cx| {
+        let shell = shell.read(cx);
+        assert_eq!(shell.left_view(), "files");
+        assert_eq!(shell.open_right_view(), None);
     });
 }
