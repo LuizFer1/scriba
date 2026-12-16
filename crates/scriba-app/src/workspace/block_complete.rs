@@ -26,7 +26,7 @@ pub(crate) struct BlockRequest {
     content: Rc<str>,
     edit: TextEdit,
     id: String,
-    /// O texto do bloco, para achá-lo se o texto da própria nota já andou.
+    /// O texto do bloco, para achá-lo se o texto da nota já andou.
     block: String,
 }
 
@@ -87,7 +87,14 @@ impl BlockRequest {
         if text == &*self.content {
             return apply_edits(text, std::slice::from_ref(&self.edit)).ok();
         }
-        let block = blocks(text)
+        let all = blocks(text);
+        if all
+            .iter()
+            .any(|b| b.id.as_deref() == Some(self.id.as_str()))
+        {
+            return None;
+        }
+        let block = all
             .into_iter()
             .find(|b| b.id.is_none() && b.text == self.block)?;
         let edit = add_block_id_with(text, &block, &self.id)?;

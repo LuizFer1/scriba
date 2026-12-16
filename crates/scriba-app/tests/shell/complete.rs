@@ -202,8 +202,11 @@ fn with_manual_save_saving_the_open_target_writes_the_id_after_the_edit(cx: &mut
     click_dialog(cx, "save");
     let id = link_id(&shell, cx);
     let saved = content(&dir, "Reunião.md");
-    assert!(saved.contains(&format!("decidido ^{id}")), "{saved}");
-    assert!(saved.contains('x'));
+    let expected = format!(
+        "x{}",
+        REUNIAO.replace("decidido", &format!("decidido ^{id}"))
+    );
+    assert_eq!(saved, expected);
     assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
 }
 
@@ -245,4 +248,9 @@ fn a_target_that_changed_on_disk_is_left_alone_with_an_error(cx: &mut TestAppCon
     assert_eq!(content(&dir, "Reunião.md"), changed);
     let shown = cx.update(|window, cx| window.notifications(cx).len());
     assert_eq!(shown, 1, "o erro aparece");
+    let text = editor_of(&shell, cx).read_with(cx, |e, _| e.text().to_owned());
+    assert!(
+        text.starts_with("[[Reunião#^") && text.ends_with("]]"),
+        "{text}"
+    );
 }
