@@ -30,6 +30,7 @@ mod keys;
 mod labels;
 mod mouse;
 mod navigation;
+mod properties;
 mod render;
 mod resources;
 mod surface;
@@ -45,6 +46,7 @@ use gpui_kit::base::text::editor_host::{Caret, CaretAffinity, LeafGeometry};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, scroll::ScrollableElement as _};
 use gpui_kit::*;
+use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 use scriba_core::vault::VaultPath;
 
@@ -123,6 +125,11 @@ pub enum MarkdownEditorEvent {
     HoverEnded,
     /// As dobras de títulos mudaram; o valor são as linhas dobradas (a partir de 0).
     FoldsChanged(Vec<usize>),
+    /// Pediu-se o tipo de uma propriedade (`None` volta a deduzi-lo do valor).
+    PropertyTypeChanged {
+        key: String,
+        ty: Option<PropertyType>,
+    },
 }
 
 /// Texto de uma folha desenhada no último quadro.
@@ -212,6 +219,7 @@ pub struct MarkdownEditor {
     frame: Frame,
     resources: Resources,
     completion: Completion,
+    property_types: Option<properties::TypeProvider>,
 }
 
 impl EventEmitter<MarkdownEditorEvent> for MarkdownEditor {}
@@ -290,6 +298,7 @@ impl MarkdownEditor {
             frame: Frame::default(),
             resources: Resources::default(),
             completion: Completion::default(),
+            property_types: None,
         }
     }
 

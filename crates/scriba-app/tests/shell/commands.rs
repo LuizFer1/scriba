@@ -268,3 +268,19 @@ fn the_fold_commands_hide_and_restore_without_touching_the_file(cx: &mut TestApp
     wait(cx, 2);
     assert_eq!(content(&dir, "a.md"), NOTE);
 }
+
+#[gpui_kit::test]
+fn properties_add_writes_the_block_to_disk_after_the_autosave_delay(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "corpo\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+
+    keys(cx, "ctrl-;");
+    assert_eq!(content(&dir, "a.md"), "corpo\n");
+    wait(cx, 2);
+    assert_eq!(content(&dir, "a.md"), "---\nproperty: \"\"\n---\ncorpo\n");
+
+    keys(cx, "ctrl-z");
+    wait(cx, 2);
+    assert_eq!(content(&dir, "a.md"), "corpo\n");
+}

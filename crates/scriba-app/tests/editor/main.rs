@@ -131,4 +131,5 @@ mod folds;
 mod lists;
 mod media;
 mod mouse;
+mod properties;
 mod typing;

@@ -263,6 +263,7 @@
   "cmd.format_code_block": "Bloco de código",
   "cmd.fold_all": "Recolher tudo",
   "cmd.unfold_all": "Expandir tudo",
+  "cmd.properties_add": "Adicionar propriedade",
   "cmd.fold_toggle": "Alternar dobra no cursor",
   "cmd.find": "Localizar na nota",
   "cmd.replace": "Substituir na nota",

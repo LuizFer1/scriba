@@ -14,13 +14,11 @@ use scriba_core::vault::VaultPath;
 
 mod callout;
 mod media;
-mod properties;
 mod row;
 mod table;
 mod text;
 
-use properties::properties;
-
+use super::properties::properties;
 use super::{EditorMode, Frame, MarkdownEditor, Pending, leaf_key};
 
 /// Uma folha de texto de uma unidade.

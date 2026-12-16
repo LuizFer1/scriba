@@ -1,24 +1,18 @@
-//! O frontmatter mostrado como propriedades.
+//! O frontmatter desenhado como propriedades.
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
-use scriba_core::frontmatter::{self, Property, Value};
-use scriba_core::preview::{Unit, UnitKind};
+use scriba_core::frontmatter::{Property, Value};
 
 use crate::editor::MarkdownEditor;
 
-/// As chaves do frontmatter, quando dá para mostrá-las como propriedades. Um
-/// bloco vazio ou com linhas que não se entendem fica como texto.
-pub(super) fn properties(source: &str, unit: &Unit) -> Option<Vec<Property>> {
-    if unit.kind != UnitKind::Frontmatter {
-        return None;
-    }
-    frontmatter::properties(&source[unit.range.clone()]).filter(|found| !found.is_empty())
-}
-
 impl MarkdownEditor {
     /// O frontmatter como linhas de chave e valor; as listas viram etiquetas.
-    pub(super) fn render_properties(&self, found: Vec<Property>, cx: &App) -> AnyElement {
+    pub(in crate::editor) fn render_properties(
+        &self,
+        found: Vec<Property>,
+        cx: &App,
+    ) -> AnyElement {
         let theme = cx.theme();
         let base = self.appearance.font_size;
         let chips = |items: Vec<String>| {

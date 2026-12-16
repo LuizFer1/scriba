@@ -1,15 +1,37 @@
 //! O que as vistas usam para ler e mudar notas sem passar por cima do que está
 //! aberto. Para abrir uma nota numa posição há [`Workspace::open_at`].
 
-use gpui_kit::{App, Context, Window};
+use gpui_kit::{App, Context, Entity, Window};
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::fs::FsError;
+use super::store::VaultStore;
 use super::tabs::Tab;
 use crate::app;
+use crate::editor::MarkdownEditor;
+
+/// Faz o editor consultar, no `types.json` do vault, o tipo de cada propriedade.
+pub(super) fn bind_property_types(
+    editor: &Entity<MarkdownEditor>,
+    store: &Entity<VaultStore>,
+    cx: &mut App,
+) {
+    let store = store.clone();
+    editor.update(cx, |editor, _| {
+        editor.set_property_type_provider(move |key, cx| store.read(cx).type_of(key));
+    });
+}
 
 impl Workspace {
+    /// Acrescenta uma propriedade à nota em foco (o comando `properties.add`).
+    pub fn add_properties(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = self.active_editor(cx) {
+            editor.update(cx, |editor, cx| editor.add_properties(cx));
+            self.focus_active(window, cx);
+        }
+    }
+
     pub(super) fn tab_showing(&self, path: &VaultPath) -> Option<u64> {
         self.panes
             .iter()

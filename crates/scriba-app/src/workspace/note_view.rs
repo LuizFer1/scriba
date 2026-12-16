@@ -10,6 +10,7 @@ use crate::editor::{
 };
 use crate::i18n::t;
 use crate::settings;
+use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::CalloutKind;
 use scriba_core::vault::VaultPath;
 
@@ -75,6 +76,11 @@ pub enum NoteViewEvent {
     HoverEnded,
     /// As dobras mudaram; o valor são as linhas dobradas.
     FoldsChanged(Vec<usize>),
+    /// O editor pediu para registrar o tipo de uma propriedade.
+    PropertyTypeChanged {
+        key: String,
+        ty: Option<PropertyType>,
+    },
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -210,6 +216,12 @@ impl NoteView {
                     MarkdownEditorEvent::HoverEnded => cx.emit(NoteViewEvent::HoverEnded),
                     MarkdownEditorEvent::FoldsChanged(lines) => {
                         cx.emit(NoteViewEvent::FoldsChanged(lines.clone()))
+                    }
+                    MarkdownEditorEvent::PropertyTypeChanged { key, ty } => {
+                        cx.emit(NoteViewEvent::PropertyTypeChanged {
+                            key: key.clone(),
+                            ty: *ty,
+                        })
                     }
                     // Chega também como `Changed`.
                     _ => return,

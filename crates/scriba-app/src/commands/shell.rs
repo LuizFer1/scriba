@@ -356,6 +356,12 @@ fn all() -> Vec<Command<Handler>> {
             &["ctrl-shift-]"],
             |w, _, cx| w.fold_active(MarkdownEditor::unfold_all, cx),
         ),
+        command(
+            "properties.add",
+            "cmd.properties_add",
+            &["ctrl-;"],
+            |w, window, cx| w.add_properties(window, cx),
+        ),
         command("editor.fold_toggle", "cmd.fold_toggle", &[], |w, _, cx| {
             w.fold_active(MarkdownEditor::toggle_fold_at_cursor, cx)
         }),

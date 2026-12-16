@@ -11,6 +11,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
+use super::api::bind_property_types;
 use super::document::Document;
 use super::fs::FsError;
 use super::linking::install_resolvers;
@@ -213,8 +214,10 @@ impl Workspace {
         let data = self.index.read(cx).shared();
         let ready = self.index.read(cx).is_ready();
         let vault = fs.vault().clone();
+        let editor = view.read(cx).editor().clone();
+        bind_property_types(&editor, &self.store, cx);
         install_resolvers(
-            &view.read(cx).editor().clone(),
+            &editor,
             data,
             vault,
             location.clone(),
@@ -495,6 +498,9 @@ impl Workspace {
                     self.remember_folds(&path, lines, cx);
                 }
             }
+            NoteViewEvent::PropertyTypeChanged { key, ty } => self
+                .store
+                .update(cx, |store, cx| store.set_type(key, *ty, cx)),
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             _ => {}
         }
