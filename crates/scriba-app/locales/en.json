@@ -155,6 +155,7 @@
   "base.show_text": "View text",
   "base.show_table": "View table",
   "base.indexing": "Indexing…",
+  "base.drawn_as_table": "This view type is not drawn yet; showing as a table",
   "base.empty": "No notes in this view.",
   "base.read_error": "Could not read this base: {message}",
   "base.view_error": "This view cannot be shown: {message}",

@@ -155,6 +155,7 @@
   "base.show_text": "Ver texto",
   "base.show_table": "Ver tabela",
   "base.indexing": "Indexando…",
+  "base.drawn_as_table": "Este tipo de visão ainda não é desenhado; mostrando como tabela",
   "base.empty": "Nenhuma nota nesta visão.",
   "base.read_error": "Não foi possível ler esta base: {message}",
   "base.view_error": "Esta visão não pode ser mostrada: {message}",

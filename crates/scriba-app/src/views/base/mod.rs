@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::bases::{BaseError, ViewResult, parse, run};
@@ -41,6 +41,12 @@ pub struct BaseView {
     table: Entity<TableState<BaseTable>>,
     state: State,
     shows_text: bool,
+    /// A visão escolhida; vale até a aba fechar.
+    chosen: usize,
+    /// Os nomes das visões do último texto lido.
+    names: Vec<String>,
+    /// A visão é cards ou lista, mostrada como tabela.
+    drawn_as_table: bool,
     /// Revisão do índice (e se ele estava pronto) da última leitura.
     seen: (u64, bool),
     running: Option<Task<()>>,
@@ -87,6 +93,9 @@ impl BaseView {
             table,
             state: State::Indexing,
             shows_text: false,
+            chosen: 0,
+            names: Vec::new(),
+            drawn_as_table: false,
             seen: (0, false),
             running: None,
             cache: RowCache::default(),
@@ -130,6 +139,23 @@ impl BaseView {
         cx.notify();
     }
 
+    /// Os nomes das visões da base.
+    pub fn view_names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// O aviso de que a visão não é desenhada, se for o caso.
+    pub fn notice(&self) -> Option<SharedString> {
+        let shown = matches!(self.state, State::Table) && self.drawn_as_table;
+        shown.then(|| t("base.drawn_as_table"))
+    }
+
+    /// Mostra a visão `index`.
+    pub fn select_view(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.chosen = index;
+        self.refresh(cx);
+    }
+
     /// A mensagem que ocupa o lugar da tabela, se houver.
     pub fn error(&self) -> Option<&str> {
         match &self.state {
@@ -171,12 +197,15 @@ impl BaseView {
             Ok(base) => base,
             Err(error) => return self.show_error(State::Unreadable(describe(&error)), cx),
         };
+        self.names = base.views.iter().map(|view| view.name.clone()).collect();
+        self.chosen = self.chosen.min(self.names.len().saturating_sub(1));
+        let chosen = self.chosen;
         let rows = self.cache.rows(index.data().base_sources());
         let revision = self.seen.0;
         self.running = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { run(&base, 0, &rows) })
+                .spawn(async move { run(&base, chosen, &rows) })
                 .await;
             this.update(cx, |this, cx| this.finish(revision, result, cx))
                 .ok();
@@ -197,6 +226,7 @@ impl BaseView {
         match result {
             Ok(result) => {
                 self.state = State::Table;
+                self.drawn_as_table = result.drawn_as_table;
                 self.table.update(cx, |table, cx| {
                     table.delegate_mut().set(result);
                     table.refresh(cx);
@@ -227,6 +257,26 @@ impl BaseView {
             .xsmall()
             .label(t(key))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_source(cx)))
+    }
+
+    fn view_tabs(&self, cx: &mut Context<Self>) -> Div {
+        let tabs = self.names.iter().enumerate().map(|(index, name)| {
+            let tab = Button::new(("base-view", index))
+                .ghost()
+                .xsmall()
+                .selected(index == self.chosen)
+                .label(name.clone())
+                .on_click(cx.listener(move |this, _, _, cx| this.select_view(index, cx)));
+            div()
+                .debug_selector(move || format!("base-view-{index}"))
+                .child(tab)
+        });
+        // Uma só visão não precisa de seletor.
+        let shown = self.names.len() > 1;
+        div()
+            .h_flex()
+            .gap_1()
+            .when(shown, |this| this.children(tabs))
     }
 
     fn message(&self, text: SharedString, with_button: bool, cx: &mut Context<Self>) -> Div {
@@ -288,13 +338,23 @@ impl Render for BaseView {
                 div()
                     .h_flex()
                     .flex_none()
-                    .justify_end()
+                    .justify_between()
                     .px_2()
                     .py_1()
                     .border_b_1()
                     .border_color(border)
+                    .child(self.view_tabs(cx))
                     .child(self.toggle_button(cx)),
             )
+            .children(self.notice().map(|text| {
+                let color = cx.theme().muted_foreground;
+                div()
+                    .flex_none()
+                    .px_2()
+                    .text_xs()
+                    .text_color(color)
+                    .child(text)
+            }))
             .child(div().flex_1().min_h_0().child(body))
     }
 }

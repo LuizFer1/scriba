@@ -269,3 +269,24 @@ fn reopening_the_tab_restores_the_file_order_and_the_file_is_untouched(cx: &mut 
     assert_eq!(names(&mut h, &view), ["alfa", "beta", "gama"]);
     assert_eq!(h.read("x.base"), DOC);
 }
+
+const TWO_VIEWS: &str = "views:\n  - type: table\n    name: Todas\n    order:\n      - file.name\n  - type: cards\n    name: Fora\n    filters:\n      and:\n        - file.inFolder(\"Projetos\")\n    order:\n      - file.name\n";
+
+#[gpui_kit::test]
+fn choosing_the_second_view_swaps_the_rows_and_cards_show_the_notice(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(TWO_VIEWS));
+    let view = h.base("x.base");
+    h.cx.read(|cx| {
+        let view = view.read(cx);
+        assert_eq!(view.view_names(), ["Todas", "Fora"]);
+        assert_eq!(view.rows(cx).len(), 3);
+        assert_eq!(view.notice(), None);
+    });
+    h.click("base-view-1");
+    h.cx.read(|cx| {
+        let view = view.read(cx);
+        assert_eq!(view.rows(cx), [["alfa"], ["beta"]]);
+        let notice = view.notice().expect("aviso");
+        assert_eq!(notice, scriba_app::i18n::t("base.drawn_as_table"));
+    });
+}
