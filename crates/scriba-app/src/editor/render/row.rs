@@ -119,11 +119,13 @@ impl MarkdownEditor {
             IconName::ChevronDown
         };
         let width = self.appearance.font_size * 1.4;
+        // Nunca passa da borda da lista, como o recuo do texto revelado.
+        let room = self.appearance.font_size * GUTTER + QUOTE_BAR * f32::from(row.unit.quote_depth);
         let arrow = div()
             .id(("fold", ix))
             .debug_selector(move || format!("fold-{ix}"))
             .absolute()
-            .left(hang.unwrap_or_default() - width)
+            .left((hang.unwrap_or_default() - width).max(-room))
             .w(width)
             .h(line)
             .flex()

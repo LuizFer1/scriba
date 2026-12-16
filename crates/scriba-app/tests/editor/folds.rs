@@ -62,3 +62,11 @@ fn typing_before_a_fold_keeps_it(cx: &mut TestAppContext) {
     type_text(cx, "novo ");
     assert!(!shown(&editor, cx).iter().any(|text| text == "ponto um"));
 }
+
+#[gpui_kit::test]
+fn the_source_mode_has_no_fold_arrow(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, MINUTES);
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Source, cx));
+    settle(cx);
+    assert!(cx.debug_bounds("fold-2").is_none());
+}

@@ -24,31 +24,34 @@ impl Folds {
         if self.starts.is_empty() {
             return;
         }
-        let source = old;
-        let (old, new) = (old.as_bytes(), new.as_bytes());
-        let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
-        let suffix = old
+        let (old_bytes, new_bytes) = (old.as_bytes(), new.as_bytes());
+        let prefix = old_bytes
             .iter()
-            .rev()
-            .zip(new.iter().rev())
-            .take(old.len().min(new.len()) - prefix)
+            .zip(new_bytes)
             .take_while(|(a, b)| a == b)
             .count();
-        let replaced_end = old.len() - suffix;
+        let suffix = old_bytes
+            .iter()
+            .rev()
+            .zip(new_bytes.iter().rev())
+            .take(old_bytes.len().min(new_bytes.len()) - prefix)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let replaced_end = old_bytes.len() - suffix;
         self.starts.retain_mut(|start| {
             if *start >= replaced_end {
-                *start = (*start + new.len()).saturating_sub(old.len());
+                *start = (*start + new_bytes.len()).saturating_sub(old_bytes.len());
                 true
             } else {
-                let line_end = old[*start..]
-                    .iter()
-                    .position(|byte| *byte == b'\n')
-                    .map_or(old.len(), |end| *start + end);
+                let line_end = old_bytes
+                    .get(*start..)
+                    .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
+                    .map_or(old_bytes.len(), |end| *start + end);
                 let marker = units
                     .binary_search_by_key(&*start, |unit| unit.range.start)
                     .ok()
                     .and_then(|ix| units.get(ix))
-                    .map_or(usize::MAX, |unit| unit.prefix_len(source));
+                    .map_or(usize::MAX, |unit| unit.prefix_len(old));
                 prefix >= start.saturating_add(marker)
                     && (replaced_end <= line_end || prefix > line_end)
             }
@@ -195,6 +198,39 @@ mod tests {
         let mut folds = folded(NOTE, 7);
         edit(&mut folds, NOTE, 7, 5, "");
         assert!(folds.starts.is_empty());
+    }
+
+    #[test]
+    fn refresh_without_folds_reports_nothing() {
+        let mut folds = Folds::default();
+        folds.refresh(NOTE, &preview::units(NOTE));
+        let shorter = "intro\n";
+        assert_eq!(folds.refresh(shorter, &preview::units(shorter)), None);
+    }
+
+    #[test]
+    fn joining_the_next_line_into_the_title_drops_the_fold() {
+        let note = "## A\ntexto\n";
+        let mut folds = folded(note, 0);
+        edit(&mut folds, note, 4, 1, "");
+        assert!(folds.starts.is_empty());
+    }
+
+    #[test]
+    fn changing_the_level_drops_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        edit(&mut folds, NOTE, 9, 0, "#");
+        assert!(folds.starts.is_empty());
+    }
+
+    /// Limite conhecido: o deslocamento compara textos, então ao apagar uma
+    /// seção cujo título é idêntico ao seguinte, a dobra passa para o segundo.
+    #[test]
+    fn identical_titles_hand_the_fold_over() {
+        let note = "## A\n\nx\n\n## A\n\ny\n";
+        let mut folds = folded(note, 0);
+        edit(&mut folds, note, 0, 9, "");
+        assert_eq!(folds.starts, [0]);
     }
 
     #[test]
