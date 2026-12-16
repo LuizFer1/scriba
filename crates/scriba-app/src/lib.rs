@@ -4,6 +4,7 @@ pub mod app;
 pub mod commands;
 pub mod editor;
 pub mod i18n;
+pub mod property_field;
 pub mod settings;
 pub mod settings_page;
 pub mod single_instance;

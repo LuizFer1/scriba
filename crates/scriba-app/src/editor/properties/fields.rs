@@ -3,9 +3,8 @@
 //! (Enter, sair do campo ou escolher a data); Esc descarta.
 
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState};
+use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -15,66 +14,7 @@ use scriba_core::preview::UnitKind;
 
 use super::properties;
 use crate::editor::{EditorMode, MarkdownEditor, PropertiesDisplay};
-
-/// Um campo: o tipo para o qual foi criado e o texto do arquivo que ele
-/// mostrou por último. `state` é o texto, o número, a etiqueta em
-/// digitação ou a hora; `picker` é o seletor de data.
-struct Field {
-    ty: PropertyType,
-    original: String,
-    state: Entity<InputState>,
-    picker: Option<Entity<DatePickerState>>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl Field {
-    /// Mostra o texto do arquivo nos controles do campo.
-    fn show(&self, text: &str, window: &mut Window, cx: &mut App) {
-        let canonical = frontmatter::format(self.ty, text).unwrap_or_default();
-        let (date, time) = canonical.split_once('T').unwrap_or((&canonical, ""));
-        if let Some(picker) = &self.picker {
-            let date = PickerDate::Single(date.parse::<jiff1::civil::Date>().ok());
-            // Pôr a mesma data fecharia o seletor e tiraria o foco da hora.
-            if picker.read(cx).date() != date {
-                picker.update(cx, |picker, cx| picker.set_date(date, window, cx));
-            }
-        }
-        let input = match self.ty {
-            PropertyType::List | PropertyType::Date => "",
-            PropertyType::Datetime => time,
-            _ => text,
-        };
-        let input = input.to_owned();
-        self.state
-            .update(cx, |state, cx| state.set_value(input, window, cx));
-    }
-
-    /// Põe o foco no controle principal: o seletor numa data, o campo no resto.
-    fn focus(&self, window: &mut Window, cx: &mut App) {
-        match (&self.picker, self.ty) {
-            (Some(picker), PropertyType::Date) => window.focus(&picker.focus_handle(cx), cx),
-            _ => self.state.update(cx, |state, cx| state.focus(window, cx)),
-        }
-    }
-
-    /// O texto que os controles dizem agora. Sem hora, a data-hora é à meia-noite.
-    fn text(&self, cx: &App) -> String {
-        let date = self
-            .picker
-            .as_ref()
-            .and_then(|picker| match picker.read(cx).date() {
-                PickerDate::Single(date) | PickerDate::Range(date, _) => date,
-            });
-        let input = self.state.read(cx).value().trim().to_owned();
-        match (self.ty, date) {
-            (PropertyType::Date, Some(date)) => date.to_string(),
-            (PropertyType::Datetime, Some(date)) if input.is_empty() => format!("{date}T00:00"),
-            (PropertyType::Datetime, Some(date)) => format!("{date}T{input}"),
-            (PropertyType::Date | PropertyType::Datetime, None) => String::new(),
-            _ => self.state.read(cx).value().to_string(),
-        }
-    }
-}
+use crate::property_field::Field;
 
 /// As propriedades mostradas e seus campos, um por linha. O campo é refeito
 /// só quando o tipo da linha muda (uma chave renomeada mantém o campo e o foco); se só o texto do arquivo mudou
@@ -177,13 +117,9 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Field {
-        let original = file_text(property, ty).to_owned();
-        let state = cx.new(|cx| InputState::new(window, cx));
-        let dated = matches!(ty, PropertyType::Date | PropertyType::Datetime);
-        let picker =
-            dated.then(|| cx.new(|cx| DatePickerState::new(window, cx).date_format("%Y-%m-%d")));
+        let mut field = Field::new(ty, file_text(property, ty), window, cx);
         let mut subscriptions = vec![cx.subscribe_in(
-            &state,
+            &field.state,
             window,
             move |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { .. } | InputEvent::Blur => {
@@ -193,7 +129,7 @@ impl MarkdownEditor {
                 _ => {}
             },
         )];
-        subscriptions.extend(picker.iter().map(|picker| {
+        subscriptions.extend(field.picker.iter().map(|picker| {
             cx.subscribe_in(
                 picker,
                 window,
@@ -202,14 +138,7 @@ impl MarkdownEditor {
                 },
             )
         }));
-        let field = Field {
-            ty,
-            original,
-            state,
-            picker,
-            _subscriptions: subscriptions,
-        };
-        field.show(&field.original, window, cx);
+        field.subscriptions = subscriptions;
         field
     }
 
