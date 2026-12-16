@@ -127,3 +127,86 @@ fn changing_a_note_updates_the_table(cx: &mut TestAppContext) {
     settle(h.cx);
     h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx)[1][1], "feito"));
 }
+
+impl Harness<'_> {
+    fn sync(&mut self, path: &str) {
+        let shell = self.shell.clone();
+        self.cx.update(|_, cx| {
+            let index = shell.read(cx).index().clone();
+            let path = scriba_core::vault::VaultPath::new(path).unwrap();
+            let scope = scriba_app::workspace::index::Scope::Paths([path].into());
+            index.update(cx, |index, cx| index.sync(scope, cx));
+        });
+        settle(self.cx);
+    }
+
+    /// Escreve na tela da base e espera a pausa da digitação.
+    fn edit_base(&mut self, view: &Entity<BaseView>, text: &str) {
+        let note = self.cx.read(|cx| view.read(cx).note().clone());
+        self.cx
+            .update(|_, cx| note.update(cx, |note, cx| note.set_text(text, cx)));
+        self.cx
+            .executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        settle(self.cx);
+    }
+}
+
+#[gpui_kit::test]
+fn a_change_rebuilds_only_the_row_of_the_changed_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    let before = h.cx.read(|cx| view.read(cx).rows_rebuilt());
+    assert!(before >= 3);
+    std::fs::write(h.vault.path().join("fora.md"), "---\nstatus: feito\n---\n").unwrap();
+    h.sync("fora.md");
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows_rebuilt(), before + 1));
+    std::fs::write(
+        h.vault.path().join("Projetos/beta.md"),
+        "---\nstatus: feito\n---\n",
+    )
+    .unwrap();
+    h.sync("Projetos/beta.md");
+    h.cx.read(|cx| {
+        assert_eq!(view.read(cx).rows_rebuilt(), before + 2);
+        assert_eq!(view.read(cx).rows(cx)[1][1], "feito");
+    });
+}
+
+#[gpui_kit::test]
+fn a_new_note_in_the_folder_appears(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    std::fs::write(
+        h.vault.path().join("Projetos/gama.md"),
+        "---\nstatus: novo\n---\n",
+    )
+    .unwrap();
+    h.sync("Projetos/gama.md");
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx).len(), 3));
+}
+
+#[gpui_kit::test]
+fn editing_the_filter_in_the_text_changes_the_rows(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.edit_base(&view, &DOC.replace("Projetos", "fora"));
+    h.cx.read(|cx| assert!(view.read(cx).rows(cx).is_empty()));
+    h.edit_base(&view, DOC);
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx).len(), 2));
+}
+
+#[gpui_kit::test]
+fn a_late_result_of_an_old_revision_is_dropped(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    let stale = scriba_core::bases::ViewResult {
+        columns: Vec::new(),
+        rows: Vec::new(),
+        drawn_as_table: true,
+    };
+    h.cx.update(|_, cx| {
+        view.update(cx, |view, cx| view.finish(0, Ok(stale), cx));
+    });
+    h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx).len(), 2));
+}

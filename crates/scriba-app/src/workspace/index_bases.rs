@@ -2,7 +2,8 @@
 
 use std::time::SystemTime;
 
-use scriba_core::bases::{FileMeta as BaseMeta, Row as BaseRow};
+use scriba_core::bases::FileMeta as BaseMeta;
+use scriba_core::links::NoteData;
 
 use super::{FileMeta, IndexData};
 
@@ -22,14 +23,12 @@ impl FileMeta {
 }
 
 impl IndexData {
-    /// Uma linha por nota, para as bases.
-    pub fn base_rows(&self) -> Vec<BaseRow> {
+    /// Cada nota com o que uma linha de base precisa.
+    pub fn base_sources(&self) -> impl Iterator<Item = (&str, &NoteData, BaseMeta)> {
         let notes = self.files.iter().filter(|(path, _)| path.is_note());
-        notes
-            .filter_map(|(path, meta)| {
-                let note = self.links.note(path)?;
-                Some(BaseRow::from_note(path.as_str(), note, meta.for_base()))
-            })
-            .collect()
+        notes.filter_map(|(path, meta)| {
+            let note = self.links.note(path)?;
+            Some((path.as_str(), note, meta.for_base()))
+        })
     }
 }

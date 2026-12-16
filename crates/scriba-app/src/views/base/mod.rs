@@ -5,7 +5,10 @@
 //! linhas saem do índice na thread da interface; filtrar e ordenar roda no
 //! segundo plano.
 
+mod rows;
 mod table;
+
+use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableState};
@@ -17,7 +20,11 @@ use scriba_core::bases::{BaseError, ViewResult, parse, run};
 use crate::i18n::{t, tf};
 use crate::workspace::index::VaultIndex;
 use crate::workspace::note_view::NoteView;
+use rows::RowCache;
 use table::BaseTable;
+
+/// A pausa na digitação antes de ler o texto de novo, como a busca do painel.
+const TYPING_PAUSE: Duration = Duration::from_millis(300);
 
 enum State {
     Indexing,
@@ -37,7 +44,12 @@ pub struct BaseView {
     /// Revisão do índice (e se ele estava pronto) da última leitura.
     seen: (u64, bool),
     running: Option<Task<()>>,
+    cache: RowCache,
+    /// O texto da última leitura.
+    parsed: String,
+    typing: Option<Task<()>>,
     _index: Subscription,
+    _note: Subscription,
 }
 
 fn describe(error: &BaseError) -> String {
@@ -64,6 +76,11 @@ impl BaseView {
                 this.refresh(cx);
             }
         });
+        let typed = cx.observe(&note, |this, note, cx| {
+            if note.read(cx).text(cx) != this.parsed {
+                this.wait_for_pause(cx);
+            }
+        });
         let mut view = Self {
             note,
             index,
@@ -72,7 +89,11 @@ impl BaseView {
             shows_text: false,
             seen: (0, false),
             running: None,
+            cache: RowCache::default(),
+            parsed: String::new(),
+            typing: None,
             _index: subscription,
+            _note: typed,
         };
         view.refresh(cx);
         view
@@ -80,6 +101,24 @@ impl BaseView {
 
     pub fn shows_text(&self) -> bool {
         self.shows_text
+    }
+
+    /// A nota aberta, cujo texto é o do arquivo. Para os testes.
+    pub fn note(&self) -> &Entity<NoteView> {
+        &self.note
+    }
+
+    /// Quantas linhas já foram refeitas. Para os testes.
+    pub fn rows_rebuilt(&self) -> usize {
+        self.cache.rebuilt()
+    }
+
+    /// Lê o texto de novo depois de uma pausa na digitação.
+    fn wait_for_pause(&mut self, cx: &mut Context<Self>) {
+        self.typing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TYPING_PAUSE).await;
+            this.update(cx, |this, cx| this.refresh(cx)).ok();
+        }));
     }
 
     /// Alterna entre a tabela e o texto; ao voltar à tabela, relê o texto.
@@ -120,28 +159,41 @@ impl BaseView {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.running = None;
+        self.typing = None;
         let index = self.index.read(cx);
         self.seen = (index.revision(), index.is_ready());
         if !index.is_ready() {
             self.state = State::Indexing;
             return cx.notify();
         }
-        let text = self.note.read(cx).text(cx);
-        let base = match parse(&text) {
+        self.parsed = self.note.read(cx).text(cx);
+        let base = match parse(&self.parsed) {
             Ok(base) => base,
             Err(error) => return self.show_error(State::Unreadable(describe(&error)), cx),
         };
-        let rows = index.data().base_rows();
+        let rows = self.cache.rows(index.data().base_sources());
+        let revision = self.seen.0;
         self.running = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { run(&base, 0, &rows) })
                 .await;
-            this.update(cx, |this, cx| this.finish(result, cx)).ok();
+            this.update(cx, |this, cx| this.finish(revision, result, cx))
+                .ok();
         }));
     }
 
-    fn finish(&mut self, result: Result<ViewResult, BaseError>, cx: &mut Context<Self>) {
+    /// Aplica o resultado da revisão `revision`; um resultado de revisão velha
+    /// é descartado.
+    pub fn finish(
+        &mut self,
+        revision: u64,
+        result: Result<ViewResult, BaseError>,
+        cx: &mut Context<Self>,
+    ) {
+        if revision != self.seen.0 {
+            return;
+        }
         match result {
             Ok(result) => {
                 self.state = State::Table;

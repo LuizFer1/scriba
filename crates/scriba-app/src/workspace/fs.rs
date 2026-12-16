@@ -305,7 +305,13 @@ mod tests {
         for folder in ["zeta", "Alfa", ".obsidian", ".scriba"] {
             std::fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
-        for file in ["b.md", "foto.png", "x.base", "Alfa/ç.md", ".obsidian/app.json"] {
+        for file in [
+            "b.md",
+            "foto.png",
+            "x.base",
+            "Alfa/ç.md",
+            ".obsidian/app.json",
+        ] {
             std::fs::write(dir.path().join(file), "x").unwrap();
         }
         let tree = fs.tree(TreeSort::Name).unwrap();

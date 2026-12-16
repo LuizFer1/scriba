@@ -129,7 +129,16 @@ fn ten_thousand_rows_run() {
 fn mixed_types_sort_is_total_and_input_order_independent() {
     let text = "views:\n  - type: table\n    name: v\n    order: [n]\n    sort:\n      - property: n\n        direction: ASC\n";
     let base = parse(text).unwrap();
-    let vals = ["1", "x", "2026-01-02", "NaN", "3", "abc", "2025-05-05", "-4"];
+    let vals = [
+        "1",
+        "x",
+        "2026-01-02",
+        "NaN",
+        "3",
+        "abc",
+        "2025-05-05",
+        "-4",
+    ];
     let mut rows: Vec<Row> = (0..30)
         .map(|i| row(&format!("r{i:02}.md"), &[("n", vals[i % vals.len()])]))
         .collect();
@@ -153,7 +162,11 @@ fn view_filters_intersect_global_ones() {
     assert!(r.is_ok());
     let text = "filters: file.inFolder(\"P\")\nviews:\n  - type: table\n    name: v\n    filters: file.inFolder(\"P/s\")\n";
     let base = parse(text).unwrap();
-    let rows = [row("P/a.md", &[]), row("P/s/b.md", &[]), row("Q/s/c.md", &[])];
+    let rows = [
+        row("P/a.md", &[]),
+        row("P/s/b.md", &[]),
+        row("Q/s/c.md", &[]),
+    ];
     assert_eq!(paths(&run(&base, 0, &rows).unwrap()), ["P/s/b.md"]);
 }
 

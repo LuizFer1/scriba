@@ -33,7 +33,7 @@ pub enum EvalError {
 }
 
 /// Dados do arquivo que a nota sozinha não tem.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FileMeta {
     pub mtime: Option<DateTime>,
     pub ctime: Option<DateTime>,

@@ -7,8 +7,8 @@ use std::cmp::Ordering;
 
 use super::eval::{BaseValue, EvalError, Row, eval_filter, value_of};
 use super::expr::{ExprError, parse_expr};
-use super::model::{Base, Direction, PropertyRef, View, ViewKind};
 use super::model::Filter;
+use super::model::{Base, Direction, PropertyRef, View, ViewKind};
 use super::parse::{BaseError, shape_error};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +172,11 @@ pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseErr
     for filter in base.filters.iter().chain(&view.filters) {
         check_filter(filter)?;
     }
-    for property in view.order.iter().chain(view.sort.iter().map(|k| &k.property)) {
+    for property in view
+        .order
+        .iter()
+        .chain(view.sort.iter().map(|k| &k.property))
+    {
         if let PropertyRef::Formula(name) = property {
             return Err(error(format!("não suportado: formula.{name}")));
         }
