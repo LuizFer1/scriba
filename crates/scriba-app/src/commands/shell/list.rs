@@ -1,49 +1,17 @@
 //! Os comandos da janela principal e seus atalhos.
 
-use std::rc::Rc;
-
 use gpui_kit::*;
 
-use super::{Command, CommandRegistry, Keymap, strokes};
+use super::Handler;
 use crate::app;
+use crate::commands::Command;
 use crate::editor::{Format, MarkdownEditor};
 use crate::settings::ThemeChoice;
 use crate::update;
 use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
 
-/// Contexto de teclado da janela principal.
-pub const KEY_CONTEXT: &str = "Scriba";
-/// O texto da nota com o foco.
-const TEXT_CONTEXT: &str = "Scriba > ScribaEditor";
-/// A nota com o foco, incluindo os campos da busca nela.
-const NOTE_CONTEXT: &str = "Scriba > ScribaMarkdown";
-/// O contexto em que o editor liga os atalhos da busca dele.
-const EDITOR_FIND_CONTEXT: &str = "ScribaMarkdown";
-
-/// A única ação do GPUI para comandos: leva o id do registro.
-#[derive(Clone, PartialEq, Default, Debug, gpui_kit::Action)]
-#[action(namespace = scriba, no_json)]
-pub struct RunCommand {
-    pub id: SharedString,
-    /// Qual montagem dos atalhos o ligou; ver [`rebind`].
-    pub generation: u64,
-}
-
-pub type Handler = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
-
-#[derive(Default)]
-pub struct Commands {
-    pub registry: CommandRegistry<Handler>,
-    /// Atalhos efetivos, depois do que o usuário configurou.
-    pub keymap: Keymap,
-    /// Muda a cada [`rebind`]: os atalhos de montagens anteriores não valem.
-    pub generation: u64,
-}
-
-impl Global for Commands {}
-
-fn command(
+pub(super) fn command(
     id: &'static str,
     title_key: &'static str,
     default_keys: &'static [&'static str],
@@ -57,7 +25,7 @@ fn command(
     }
 }
 
-fn all() -> Vec<Command<Handler>> {
+pub(super) fn all() -> Vec<Command<Handler>> {
     vec![
         command("note.new", "cmd.note_new", &["ctrl-n"], |w, window, cx| {
             w.prompt_new_note(None, window, cx)
@@ -407,147 +375,4 @@ fn set_theme(choice: ThemeChoice, cx: &mut Context<Workspace>) {
 
 fn zoom_by(step: f32, cx: &mut Context<Workspace>) {
     app::update_settings(cx, |settings| settings.appearance.zoom += step);
-}
-
-/// Registra os comandos e liga os atalhos.
-pub fn init(cx: &mut App) {
-    let mut registry = CommandRegistry::default();
-    for command in all() {
-        registry.register(command);
-    }
-    let keymap = registry.keymap(&app::settings(cx).keybindings);
-    for (command, keys) in &keymap.rejected {
-        eprintln!("scriba: atalho ignorado: {command} = \"{keys}\"");
-    }
-    cx.set_global(Commands {
-        registry,
-        keymap,
-        generation: 0,
-    });
-    // O editor liga os atalhos dele quando o primeiro é criado. Criar um agora
-    // faz os nossos virem depois, e valerem mais no mesmo contexto.
-    cx.new(|cx| MarkdownEditor::new("", cx));
-    bind(cx);
-}
-
-/// Refaz os atalhos depois que o usuário os mudou, sem reiniciar. O GPUI não
-/// tira um atalho sem tirar também os do GPUI Kit e do editor: os antigos desta
-/// janela continuam no mapa, mas com uma geração vencida, e passam a tecla
-/// adiante. (Um `NoAction` não serve: num contexto mais fundo ele calaria
-/// também os atalhos novos dos contextos de cima.)
-pub fn rebind(cx: &mut App) {
-    let overrides = app::settings(cx).keybindings.clone();
-    let commands = cx.global_mut::<Commands>();
-    commands.keymap = commands.registry.keymap(&overrides);
-    commands.generation += 1;
-    bind(cx);
-}
-
-/// Onde o atalho do comando vale: os de formatação só com o foco no texto, os
-/// de busca com o foco na nota.
-fn context(command: &str) -> &'static str {
-    match command {
-        "editor.find" | "editor.replace" => NOTE_CONTEXT,
-        _ if command.starts_with("format.") => TEXT_CONTEXT,
-        _ => KEY_CONTEXT,
-    }
-}
-
-fn predicate(context: &str) -> Option<Rc<KeyBindingContextPredicate>> {
-    KeyBindingContextPredicate::parse(context).ok().map(Rc::new)
-}
-
-fn load(
-    keys: &str,
-    action: Box<dyn Action>,
-    predicate: Option<Rc<KeyBindingContextPredicate>>,
-    cx: &App,
-) -> Option<KeyBinding> {
-    KeyBinding::load(keys, action, predicate, false, None, cx).ok()
-}
-
-/// Anula os atalhos de busca que o editor liga por conta própria, para ela
-/// obedecer ao registro como os outros comandos. Só a ação da busca é anulada.
-fn unbind_editor_find(cx: &App) -> Vec<KeyBinding> {
-    let Some(wanted) = predicate(EDITOR_FIND_CONTEXT) else {
-        return Vec::new();
-    };
-    let wanted = wanted.to_string();
-    let find: Vec<(&str, &'static str)> = ["ctrl-f", "ctrl-h"]
-        .into_iter()
-        .filter_map(|keys| {
-            let stroke = strokes(keys)?;
-            let keymap = cx.key_bindings();
-            let keymap = keymap.borrow();
-            let name = keymap.bindings().find_map(|binding| {
-                let theirs = binding.match_keystrokes(&stroke) == Some(false)
-                    && binding.predicate().is_some_and(|p| p.to_string() == wanted)
-                    && !binding.action().as_any().is::<Unbind>();
-                theirs.then(|| binding.action().name())
-            })?;
-            Some((keys, name))
-        })
-        .collect();
-    find.into_iter()
-        .filter_map(|(keys, name)| {
-            let unbind = Box::new(Unbind(name.into()));
-            load(keys, unbind, predicate(EDITOR_FIND_CONTEXT), cx)
-        })
-        .collect()
-}
-
-fn bind(cx: &mut App) {
-    let mut bindings = unbind_editor_find(cx);
-    let commands = cx.global::<Commands>();
-    let generation = commands.generation;
-    bindings.extend(commands.keymap.bindings.iter().filter_map(|binding| {
-        let action = RunCommand {
-            id: binding.command.into(),
-            generation,
-        };
-        let predicate = predicate(context(binding.command));
-        load(&binding.keys, Box::new(action), predicate, cx)
-    }));
-    cx.bind_keys(bindings);
-}
-
-/// Outro comando que já usa o atalho `keys`.
-pub fn command_using(keys: &str, except: &str, cx: &App) -> Option<&'static str> {
-    let wanted = strokes(keys)?;
-    cx.global::<Commands>()
-        .keymap
-        .bindings
-        .iter()
-        .find(|binding| {
-            binding.command != except && strokes(&binding.keys).as_ref() == Some(&wanted)
-        })
-        .map(|binding| binding.command)
-}
-
-/// Se o editor ou um componente também usa o atalho de `command`: com o foco
-/// neles pode valer o deles.
-pub fn used_elsewhere(command: &str, keys: &str, cx: &App) -> bool {
-    // A busca do editor é a mesma coisa que o comando.
-    if context(command) == NOTE_CONTEXT {
-        return false;
-    }
-    let Some(wanted) = strokes(keys) else {
-        return false;
-    };
-    cx.key_bindings().borrow().bindings().any(|binding| {
-        let action = binding.action().as_any();
-        binding.match_keystrokes(&wanted) == Some(false)
-            && !action.is::<RunCommand>()
-            && !action.is::<Unbind>()
-            && !action.is::<NoAction>()
-            && binding.predicate().is_some()
-    })
-}
-
-/// Executa um comando pelo id.
-pub fn run(workspace: &mut Workspace, id: &str, window: &mut Window, cx: &mut Context<Workspace>) {
-    let handler = cx.global::<Commands>().registry.get(id).map(|c| c.run);
-    if let Some(handler) = handler {
-        handler(workspace, window, cx);
-    }
 }
