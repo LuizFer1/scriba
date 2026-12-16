@@ -3,6 +3,7 @@
 mod api;
 mod attachments;
 mod bar_menu;
+pub mod base_blocks;
 mod block_complete;
 pub mod daily;
 mod dialogs;
@@ -90,6 +91,7 @@ pub struct Workspace {
     /// Os `^id` que as sugestões de bloco abertas gravariam.
     block_requests: block_complete::BlockRequests,
     query_blocks: Entity<query_blocks::QueryBlocks>,
+    base_blocks: Entity<base_blocks::BaseBlocks>,
     preview: hover_preview::HoverPreview,
     tree_sort: TreeSort,
     store: Entity<VaultStore>,
@@ -136,6 +138,10 @@ impl Workspace {
         let query_blocks = {
             let (workspace, index, store) = (cx.weak_entity(), index.clone(), store.clone());
             cx.new(|cx| query_blocks::QueryBlocks::new(workspace, index, store, cx))
+        };
+        let base_blocks = {
+            let (workspace, index, store) = (cx.weak_entity(), index.clone(), store.clone());
+            cx.new(|_| base_blocks::BaseBlocks::new(workspace, index, store))
         };
 
         let this = cx.weak_entity();
@@ -189,6 +195,7 @@ impl Workspace {
             resolver_epoch: 0,
             block_requests: Default::default(),
             query_blocks,
+            base_blocks,
             preview: Default::default(),
             tree_sort: TreeSort::default(),
             store,
@@ -240,6 +247,10 @@ impl Workspace {
 
     pub fn query_blocks(&self) -> &Entity<query_blocks::QueryBlocks> {
         &self.query_blocks
+    }
+
+    pub fn base_blocks(&self) -> &Entity<base_blocks::BaseBlocks> {
+        &self.base_blocks
     }
 
     pub fn index(&self) -> &Entity<VaultIndex> {

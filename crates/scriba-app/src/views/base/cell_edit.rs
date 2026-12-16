@@ -65,6 +65,9 @@ impl BaseView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.interactive {
+            return;
+        }
         let Some(target) = self.table.read(cx).delegate().target(row, col) else {
             return;
         };

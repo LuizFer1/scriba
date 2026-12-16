@@ -40,8 +40,18 @@ enum State {
     Table,
 }
 
+/// De onde vem o texto da base.
+enum Source {
+    /// A nota de um arquivo `.base` aberto.
+    Note(Entity<NoteView>),
+    /// O corpo de um bloco `base` dentro de uma nota.
+    Text(String),
+}
+
 pub struct BaseView {
-    note: Entity<NoteView>,
+    source: Source,
+    /// Falso no bloco de um embed: a tabela só mostra.
+    interactive: bool,
     index: Entity<VaultIndex>,
     table: Entity<TableState<BaseTable>>,
     state: State,
@@ -66,7 +76,7 @@ pub struct BaseView {
     _cells: Subscription,
     _scrolled: Subscription,
     _index: Subscription,
-    _note: Subscription,
+    _note: Option<Subscription>,
 }
 
 fn describe(error: &BaseError) -> String {
@@ -81,6 +91,29 @@ fn describe(error: &BaseError) -> String {
 impl BaseView {
     pub fn new(
         note: Entity<NoteView>,
+        index: Entity<VaultIndex>,
+        workspace: WeakEntity<Workspace>,
+        store: Entity<VaultStore>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(Source::Note(note), index, workspace, store, window, cx)
+    }
+
+    /// A tabela de `text`, sem aba de `.base`: o bloco `base` de uma nota.
+    pub fn fixed(
+        text: String,
+        index: Entity<VaultIndex>,
+        workspace: WeakEntity<Workspace>,
+        store: Entity<VaultStore>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(Source::Text(text), index, workspace, store, window, cx)
+    }
+
+    fn build(
+        source: Source,
         index: Entity<VaultIndex>,
         workspace: WeakEntity<Workspace>,
         store: Entity<VaultStore>,
@@ -105,13 +138,17 @@ impl BaseView {
                 this.refresh(cx);
             }
         });
-        let typed = cx.observe(&note, |this, note, cx| {
-            if note.read(cx).text(cx) != this.parsed {
-                this.wait_for_pause(cx);
-            }
-        });
+        let typed = match &source {
+            Source::Note(note) => Some(cx.observe(note, |this, note, cx| {
+                if note.read(cx).text(cx) != this.parsed {
+                    this.wait_for_pause(cx);
+                }
+            })),
+            Source::Text(_) => None,
+        };
         let mut view = Self {
-            note,
+            source,
+            interactive: true,
             index,
             table,
             state: State::Indexing,
@@ -140,9 +177,25 @@ impl BaseView {
         self.shows_text
     }
 
-    /// A nota aberta, cujo texto é o do arquivo. Para os testes.
-    pub fn note(&self) -> &Entity<NoteView> {
-        &self.note
+    /// A nota aberta, cujo texto é o do arquivo; `None` no bloco de uma nota.
+    pub fn note(&self) -> Option<&Entity<NoteView>> {
+        match &self.source {
+            Source::Note(note) => Some(note),
+            Source::Text(_) => None,
+        }
+    }
+
+    /// Edição de células e resumos valem só se `interactive`.
+    pub fn set_interactive(&mut self, interactive: bool) {
+        self.interactive = interactive;
+    }
+
+    /// O texto da base: o do arquivo aberto ou o corpo do bloco.
+    fn text(&self, cx: &App) -> String {
+        match &self.source {
+            Source::Note(note) => note.read(cx).text(cx),
+            Source::Text(text) => text.clone(),
+        }
     }
 
     /// Quantas linhas já foram refeitas. Para os testes.
@@ -160,6 +213,9 @@ impl BaseView {
 
     /// Alterna entre a tabela e o texto; ao voltar à tabela, relê o texto.
     pub fn toggle_source(&mut self, cx: &mut Context<Self>) {
+        if self.note().is_none() {
+            return;
+        }
         self.shows_text = !self.shows_text;
         if !self.shows_text {
             self.refresh(cx);
@@ -239,7 +295,7 @@ impl BaseView {
             self.state = State::Indexing;
             return cx.notify();
         }
-        self.parsed = self.note.read(cx).text(cx);
+        self.parsed = self.text(cx);
         let base = match parse(&self.parsed) {
             Ok(base) => base,
             Err(error) => return self.show_error(State::Unreadable(describe(&error)), cx),
@@ -364,7 +420,7 @@ impl BaseView {
             State::Indexing => self.message(t("base.indexing"), false, cx),
             State::Unreadable(message) => {
                 let text = tf("base.read_error", &[("message", message)]);
-                self.message(text, true, cx)
+                self.message(text, self.note().is_some(), cx)
             }
             State::Failed(message) => {
                 let text = tf("base.view_error", &[("message", message)]);
@@ -394,10 +450,9 @@ impl BaseView {
 impl Render for BaseView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus_new_edit(window, cx);
-        let body = if self.shows_text {
-            self.note.clone().into_any_element()
-        } else {
-            self.body(cx)
+        let body = match &self.source {
+            Source::Note(note) if self.shows_text => note.clone().into_any_element(),
+            _ => self.body(cx),
         };
         let border = cx.theme().border;
         div()
@@ -422,7 +477,7 @@ impl Render for BaseView {
                     .border_b_1()
                     .border_color(border)
                     .child(self.view_tabs(cx))
-                    .child(self.toggle_button(cx)),
+                    .children(self.note().map(|_| self.toggle_button(cx))),
             )
             .children(self.edit_bar(cx).filter(|_| !self.shows_text))
             .children(self.notice().map(|text| {

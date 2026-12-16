@@ -159,7 +159,9 @@ impl Harness<'_> {
 
     /// Escreve na tela da base e espera a pausa da digitação.
     fn edit_base(&mut self, view: &Entity<BaseView>, text: &str) {
-        let note = self.cx.read(|cx| view.read(cx).note().clone());
+        let note = self
+            .cx
+            .read(|cx| view.read(cx).note().cloned().expect("arquivo .base"));
         self.cx
             .update(|_, cx| note.update(cx, |note, cx| note.set_text(text, cx)));
         self.cx
@@ -511,4 +513,89 @@ fn a_menu_choice_survives_an_edit_and_none_removes_the_declared_summary(cx: &mut
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "9"]));
     h.cx.update(|_, cx| view.update(cx, |view, cx| view.choose_summary(1, None, cx)));
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", ""]));
+}
+
+fn note_with_block() -> String {
+    format!("Texto antes.\n\n```base\n{DOC}```\n\nTexto depois.\n")
+}
+
+impl Harness<'_> {
+    /// Abre `path` e devolve a tabela do bloco `base` da nota, com a aba dela.
+    fn block(&mut self, path: &str) -> (u64, Entity<BaseView>) {
+        let file = self.vault.path().join(path);
+        let shell = self.shell.clone();
+        self.cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
+        });
+        settle(self.cx);
+        self.cx.read(|cx| {
+            let shell = self.shell.read(cx);
+            let tab = shell.active_tab_id().expect("aba");
+            let view = shell.base_blocks().read(cx).view(tab, DOC);
+            (tab, view.expect("tabela do bloco"))
+        })
+    }
+
+    fn block_count(&mut self) -> usize {
+        self.cx
+            .read(|cx| self.shell.read(cx).base_blocks().read(cx).len())
+    }
+}
+
+#[gpui_kit::test]
+fn the_block_shows_the_rows_of_the_file_and_leaves_the_note_alone(cx: &mut TestAppContext) {
+    let note = note_with_block();
+    let mut notes = with_base(DOC);
+    notes.push(("n.md", &note));
+    let mut h = open(cx, &notes);
+    let file = h.base("x.base");
+    let rows = h.cx.read(|cx| file.read(cx).rows(cx));
+    let (_, block) = h.block("n.md");
+    h.cx.read(|cx| {
+        assert_eq!(block.read(cx).rows(cx), rows);
+        assert!(block.read(cx).note().is_none());
+    });
+    assert_eq!(h.read("n.md"), note);
+}
+
+#[gpui_kit::test]
+fn editing_through_the_block_writes_the_note_of_the_row(cx: &mut TestAppContext) {
+    let note = note_with_block();
+    let mut notes = with_base(DOC);
+    notes.push(("n.md", &note));
+    let mut h = open(cx, &notes);
+    let (_, block) = h.block("n.md");
+    h.edit_cell(&block, 1, 1, "feito");
+    h.keys("enter");
+    assert_eq!(
+        h.read("Projetos/beta.md"),
+        "---\nstatus: feito\nhoras: 3\n---\n"
+    );
+    assert_eq!(h.read("Projetos/alfa.md"), NOTES[0].1);
+    assert_eq!(h.read("n.md"), note);
+}
+
+#[gpui_kit::test]
+fn tables_of_removed_blocks_are_dropped(cx: &mut TestAppContext) {
+    let note = note_with_block();
+    let mut notes = with_base(DOC);
+    notes.push(("n.md", &note));
+    let mut h = open(cx, &notes);
+    h.block("n.md");
+    assert_eq!(h.block_count(), 1);
+    h.keys("ctrl-a");
+    h.type_text("sem bloco");
+    assert_eq!(h.block_count(), 0);
+}
+
+#[gpui_kit::test]
+fn closing_the_tab_drops_its_tables(cx: &mut TestAppContext) {
+    let note = note_with_block();
+    let mut notes = with_base(DOC);
+    notes.push(("n.md", &note));
+    let mut h = open(cx, &notes);
+    h.block("n.md");
+    assert_eq!(h.block_count(), 1);
+    h.close_tab();
+    assert_eq!(h.block_count(), 0);
 }

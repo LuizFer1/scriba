@@ -17,8 +17,8 @@ use super::fs::FsError;
 use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
 use super::panels::ViewRegistry;
-use super::query_blocks;
 use super::{Workspace, cause};
+use super::{base_blocks, query_blocks};
 use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
@@ -264,6 +264,7 @@ impl Workspace {
             cx,
         );
         query_blocks::install(&self.query_blocks, &editor, cx);
+        base_blocks::install(&self.base_blocks, id, &editor, cx);
         self.panes.push(Tab {
             id,
             content: Content::Note(OpenNote {
@@ -427,6 +428,9 @@ impl Workspace {
     pub(crate) fn after_tab_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // O editor de origem deixa de existir na tela sem avisar que o mouse saiu.
         self.end_preview(cx);
+        let open = self.tab_ids();
+        self.base_blocks
+            .update(cx, |blocks, _| blocks.keep_tabs(&open));
         let active = self.active_path();
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.refresh_today(cx));
