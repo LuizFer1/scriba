@@ -402,7 +402,8 @@ impl MarkdownEditor {
         } else {
             self.list.splice(replaced, count);
         }
-        self.folds.shift(&self.source, self.buffer.text());
+        self.folds
+            .shift(&self.source, self.buffer.text(), &self.units);
         self.units = Rc::new(units);
         self.source = self.buffer.text().to_owned().into();
         self.unit_hashes = hashes;

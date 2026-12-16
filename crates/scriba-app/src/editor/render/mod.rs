@@ -344,13 +344,10 @@ impl MarkdownEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let units = self.units.clone();
-        let hidden = self.reading() && units.get(ix).is_some_and(|unit| unit.in_comment);
+        let in_comment = self.reading() && units.get(ix).is_some_and(|unit| unit.in_comment);
         let Some(unit) = units.get(ix) else {
             return Empty.into_any_element();
         };
-        if self.is_hidden(ix) {
-            return div().h(px(0.)).into_any_element();
-        }
         let source = self.source.clone();
         let row = Row {
             source: &source,
@@ -361,8 +358,8 @@ impl MarkdownEditor {
             depth: 0,
             origin: None,
         };
-        // Comentário na Leitura: sem conteúdo, mas com as margens do começo e do fim.
-        let content = if hidden {
+        // Comentário na Leitura ou unidade dobrada: sem conteúdo, mas com as margens do começo e do fim.
+        let content = if in_comment || self.is_hidden(ix) {
             Empty.into_any_element()
         } else {
             self.render_row(&row, window, cx)

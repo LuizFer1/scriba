@@ -36,8 +36,11 @@ impl MarkdownEditor {
         };
         let content = self.render_content(row, window, cx);
 
+        // Revelados, os marcadores crus ficam pendurados à esquerda, para o
+        // texto não sair do lugar quando o cursor entra na linha.
+        let hang = live_reveal.then(|| self.hang(row, window, cx)).flatten();
         let mut element = div().w_full().relative().flex().items_stretch();
-        if let Some(arrow) = self.render_fold_arrow(row, line, cx) {
+        if let Some(arrow) = self.render_fold_arrow(row, line, hang, cx) {
             element = element.group(FOLD_GROUP).child(arrow);
         }
         if let Some(color) = callout.filter(|_| self.mode != EditorMode::Source) {
@@ -73,9 +76,6 @@ impl MarkdownEditor {
                 );
             }
         }
-        // Revelados, os marcadores crus ficam pendurados à esquerda, para o
-        // texto não sair do lugar quando o cursor entra na linha.
-        let hang = live_reveal.then(|| self.hang(row, window, cx)).flatten();
         let folded = self.folds.is_folded(unit) && self.mode != EditorMode::Source;
         element
             .child(
@@ -102,6 +102,7 @@ impl MarkdownEditor {
         &mut self,
         row: &Row,
         line: Pixels,
+        hang: Option<Pixels>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let ix = row.ix;
@@ -122,7 +123,7 @@ impl MarkdownEditor {
             .id(("fold", ix))
             .debug_selector(move || format!("fold-{ix}"))
             .absolute()
-            .left(-width)
+            .left(hang.unwrap_or_default() - width)
             .w(width)
             .h(line)
             .flex()

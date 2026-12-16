@@ -18,8 +18,13 @@ pub(super) struct Folds {
 
 impl Folds {
     /// Desloca as dobras para o texto novo. O trecho trocado sai do prefixo e
-    /// do sufixo comuns; uma dobra dentro dele é descartada.
-    pub(super) fn shift(&mut self, old: &str, new: &str) {
+    /// do sufixo comuns; uma dobra cujo marcador ou cuja linha entra nele é
+    /// descartada (o prefixo comum pode emprestar o `#` do título seguinte).
+    pub(super) fn shift(&mut self, old: &str, new: &str, units: &[Unit]) {
+        if self.starts.is_empty() {
+            return;
+        }
+        let source = old;
         let (old, new) = (old.as_bytes(), new.as_bytes());
         let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
         let suffix = old
@@ -35,7 +40,17 @@ impl Folds {
                 *start = (*start + new.len()).saturating_sub(old.len());
                 true
             } else {
-                *start < prefix
+                let line_end = old[*start..]
+                    .iter()
+                    .position(|byte| *byte == b'\n')
+                    .map_or(old.len(), |end| *start + end);
+                let marker = units
+                    .binary_search_by_key(&*start, |unit| unit.range.start)
+                    .ok()
+                    .and_then(|ix| units.get(ix))
+                    .map_or(usize::MAX, |unit| unit.prefix_len(source));
+                prefix >= start.saturating_add(marker)
+                    && (replaced_end <= line_end || prefix > line_end)
             }
         });
     }
@@ -59,7 +74,8 @@ impl Folds {
         });
         let old = std::mem::replace(&mut self.hidden, hidden);
         if old.len() != self.hidden.len() {
-            return Some(0..self.hidden.len());
+            return (old.contains(&true) || self.hidden.contains(&true))
+                .then(|| 0..self.hidden.len());
         }
         let changed = |(_, (a, b)): &(usize, (&bool, &bool))| a != b;
         let pairs = old.iter().zip(&self.hidden).enumerate();
@@ -124,7 +140,7 @@ mod tests {
 
     fn edit(folds: &mut Folds, old: &str, at: usize, cut: usize, put: &str) -> String {
         let new = format!("{}{put}{}", &old[..at], &old[at + cut..]);
-        folds.shift(old, &new);
+        folds.shift(old, &new, &preview::units(old));
         folds.refresh(&new, &preview::units(&new));
         new
     }
@@ -147,9 +163,30 @@ mod tests {
     #[test]
     fn editing_inside_or_after_keeps_the_fold() {
         let mut folds = folded(NOTE, 7);
-        edit(&mut folds, NOTE, 14, 0, "mais ");
+        let next = edit(&mut folds, NOTE, 14, 0, "mais ");
         assert_eq!(folds.starts, [7]);
-        edit(&mut folds, NOTE, NOTE.len() - 1, 0, "!");
+        let next = edit(&mut folds, &next, 15, 1, "");
+        assert_eq!(folds.starts, [7]);
+        edit(&mut folds, &next, next.len() - 1, 0, "!");
+        assert_eq!(folds.starts, [7]);
+    }
+
+    #[test]
+    fn deleting_a_heading_never_hands_the_fold_to_the_next() {
+        let note = "# A\n## B\n\nb\n";
+        let mut folds = folded(note, 0);
+        edit(&mut folds, note, 0, 4, "");
+        assert!(folds.starts.is_empty());
+        let note = "## A\n\ntexto\n\n## B\n\nb\n";
+        let mut folds = folded(note, 0);
+        edit(&mut folds, note, 0, 13, "");
+        assert!(folds.starts.is_empty());
+    }
+
+    #[test]
+    fn typing_in_the_title_keeps_the_fold() {
+        let mut folds = folded(NOTE, 7);
+        edit(&mut folds, NOTE, 11, 0, "x");
         assert_eq!(folds.starts, [7]);
     }
 
@@ -164,7 +201,7 @@ mod tests {
     fn shifting_compares_texts_not_the_selection() {
         let mut folds = folded(NOTE, 7);
         // A troca é sempre a mesma, estando o cursor onde estiver.
-        folds.shift(NOTE, &format!("ab{NOTE}"));
+        folds.shift(NOTE, &format!("ab{NOTE}"), &preview::units(NOTE));
         assert_eq!(folds.starts, [9]);
     }
 }
