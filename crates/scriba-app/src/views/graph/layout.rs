@@ -219,6 +219,7 @@ impl GraphView {
         self.pinned = pinned;
         self.data = Arc::new(data);
         self.hover = None;
+        self.end_preview(cx);
         self.drag = None;
         self.preview = None;
         self.menu_target = None;

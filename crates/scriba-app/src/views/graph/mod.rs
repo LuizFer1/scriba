@@ -590,6 +590,12 @@ impl Render for GraphView {
             .child(
                 div()
                     .debug_selector(|| "graph-area".into())
+                    .id("graph-area")
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if !*hovered {
+                            this.leave_area(cx);
+                        }
+                    }))
                     // Os atalhos de uma tecla valem só com o foco aqui: um
                     // contexto na raiz também tomaria as teclas dos campos.
                     .key_context(KEY_CONTEXT)

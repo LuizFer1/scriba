@@ -585,3 +585,15 @@ fn hovering_a_note_node_previews_it_but_a_ghost_does_not(cx: &mut TestAppContext
     assert!(!previewing(&mut h));
     h.cx.simulate_mouse_up(at, button, none);
 }
+
+#[gpui_kit::test]
+fn leaving_the_area_from_a_node_cancels_the_pending_preview(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    h.graph();
+    let at = h.node("Solta");
+    h.cx.simulate_mouse_move(at, None, Modifiers::none());
+    let toolbar = h.bounds("graph-fit").center();
+    h.cx.simulate_mouse_move(toolbar, None, Modifiers::none());
+    wait_preview(&mut h);
+    assert!(!previewing(&mut h));
+}

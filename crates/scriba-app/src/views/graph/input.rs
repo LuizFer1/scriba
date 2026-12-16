@@ -34,6 +34,7 @@ impl GraphView {
 
     pub(super) fn pan(&mut self, delta: [f32; 2], cx: &mut Context<Self>) {
         self.follow = false;
+        self.end_preview(cx);
         self.camera.pan(delta);
         cx.notify();
     }
@@ -50,6 +51,7 @@ impl GraphView {
         // O menu do kit é montado depois deste clique e lê o alvo daqui.
         if event.button == MouseButton::Right {
             self.drag = None;
+            self.end_preview(cx);
             self.menu_target = match self.node_at(at) {
                 Some(node) => Some(MenuTarget::Node(node)),
                 None => self.edge_at(at).map(MenuTarget::Edge),
@@ -86,7 +88,16 @@ impl GraphView {
         cx.notify();
     }
 
-    fn end_preview(&self, cx: &mut Context<Self>) {
+    /// O ponteiro saiu da área do grafo: sem arrasto, o nó sob ele não vale mais.
+    pub(super) fn leave_area(&mut self, cx: &mut Context<Self>) {
+        if self.drag.is_none() {
+            self.hover = None;
+            self.end_preview(cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn end_preview(&self, cx: &mut Context<Self>) {
         self.workspace
             .update(cx, |workspace, cx| workspace.end_preview(cx))
             .ok();
