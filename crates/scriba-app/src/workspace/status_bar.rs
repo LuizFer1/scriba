@@ -190,27 +190,33 @@ impl Workspace {
                 .gap_2()
                 .children(indicators)
         });
-        let mut items: Vec<(&'static str, Option<AnyElement>)> = vec![
-            (
-                "saved",
-                state.map(|text| div().child(text).into_any_element()),
-            ),
-            ("indicators", indicators.map(IntoElement::into_any_element)),
-            (
-                "cursor",
-                cursor.map(|text| div().child(text).into_any_element()),
-            ),
-            ("words", words.map(IntoElement::into_any_element)),
-            ("reading_time", reading.map(IntoElement::into_any_element)),
-            ("backlinks", backlinks.map(IntoElement::into_any_element)),
-            ("workspace", workspace),
-        ];
-        let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
+        let saved = state.map(|text| {
+            div()
+                .debug_selector(|| "status-saved".to_owned())
+                .child(text)
+                .into_any_element()
+        });
+        let cursor = cursor.map(|text| {
+            div()
+                .debug_selector(|| "status-cursor".to_owned())
+                .child(text)
+                .into_any_element()
+        });
         let configured = app::settings(cx).status_bar.clone();
-        let items: Vec<AnyElement> = arrange(configured.as_deref(), &ids)
-            .into_iter()
-            .filter_map(|id| items.iter_mut().find(|(known, _)| *known == id)?.1.take())
-            .collect();
+        let left = arranged(
+            configured.as_deref(),
+            vec![("saved", saved), ("workspace", workspace)],
+        );
+        let right = arranged(
+            configured.as_deref(),
+            vec![
+                ("indicators", indicators.map(IntoElement::into_any_element)),
+                ("cursor", cursor),
+                ("words", words.map(IntoElement::into_any_element)),
+                ("reading_time", reading.map(IntoElement::into_any_element)),
+                ("backlinks", backlinks.map(IntoElement::into_any_element)),
+            ],
+        );
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
@@ -225,6 +231,7 @@ impl Workspace {
             .bg(theme.status_bar)
             .text_xs()
             .text_color(theme.muted_foreground)
+            .children(left)
             .when(
                 matches!(update::status(cx), update::Status::Ready(_)),
                 |this| {
@@ -250,9 +257,21 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
-            .children(items);
+            .children(right);
         Some(bar.into_any_element())
     }
+}
+
+/// Os itens de um grupo na ordem configurada; cada grupo mantém o seu lado da barra.
+fn arranged(
+    configured: Option<&[String]>,
+    mut items: Vec<(&'static str, Option<AnyElement>)>,
+) -> Vec<AnyElement> {
+    let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
+    arrange(configured, &ids)
+        .into_iter()
+        .filter_map(|id| items.iter_mut().find(|(known, _)| *known == id)?.1.take())
+        .collect()
 }
 
 fn backlinks_key(count: usize) -> &'static str {
