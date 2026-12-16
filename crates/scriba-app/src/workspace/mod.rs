@@ -45,7 +45,6 @@ use crate::i18n::{t, tf};
 use crate::update;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
-use note_view::NoteMode;
 use panels::{PanelContext, Placement, VaultModel, ViewRegistry, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;
@@ -83,7 +82,6 @@ pub struct Workspace {
     panes: Panes<Tab>,
     next_tab: u64,
     /// Modo das próximas notas abertas.
-    mode: NoteMode,
     left_open: bool,
     right_open: bool,
     left_view: &'static str,
@@ -177,7 +175,6 @@ impl Workspace {
             focus,
             panes: Panes::default(),
             next_tab: 0,
-            mode: NoteMode::default(),
             left_open: true,
             right_open: false,
             left_view: "files",

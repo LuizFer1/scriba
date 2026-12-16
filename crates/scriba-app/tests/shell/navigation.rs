@@ -172,3 +172,25 @@ fn a_link_to_a_title_inside_a_fold_shows_it(cx: &mut TestAppContext) {
     let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
     assert!(shown.iter().any(|text| text == "texto fundo"), "{shown:?}");
 }
+
+#[gpui_kit::test]
+fn navigating_inside_a_tab_keeps_its_mode(cx: &mut TestAppContext) {
+    let dir = chain();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.set_mode(NoteMode::Reading, window, cx)
+    });
+    follow(&shell, cx, "b]]");
+    assert_eq!(active(&shell, cx).as_deref(), Some("b.md"));
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).mode(cx)),
+        NoteMode::Reading
+    );
+    go_back(cx);
+    assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).mode(cx)),
+        NoteMode::Reading
+    );
+}

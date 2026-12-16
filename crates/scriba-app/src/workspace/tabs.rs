@@ -155,7 +155,8 @@ impl Workspace {
         if let Some((pane, index)) = existing {
             self.panes.activate(pane, index);
         } else {
-            if let Err(error) = self.push_note(path, window, cx) {
+            let mode = default_note_mode(cx);
+            if let Err(error) = self.push_note(path, mode, window, cx) {
                 self.report_open(path, error, window, cx);
                 return;
             }
@@ -189,14 +190,13 @@ impl Workspace {
     pub(crate) fn push_note(
         &mut self,
         path: &VaultPath,
+        mode: NoteMode,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
         let document = Document::new(fs.read(path)?);
         let appearance = app::settings(cx).editor.clone();
-        // Decisão 8: a aba nova abre no modo padrão, não no último escolhido.
-        let mode = NoteMode::from(appearance.default_mode);
         let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, cx));
         let folded = self
             .store
@@ -254,7 +254,11 @@ impl Workspace {
             return;
         };
         self.panes.activate(pane, index);
-        if let Err(error) = self.push_note(path, window, cx) {
+        // Navegar dentro da aba mantém o modo dela.
+        let mode = self
+            .active_note()
+            .map_or_else(|| default_note_mode(cx), |note| note.view.read(cx).mode());
+        if let Err(error) = self.push_note(path, mode, window, cx) {
             self.report_open(path, error, window, cx);
             return;
         }
@@ -448,7 +452,6 @@ impl Workspace {
     }
 
     pub fn set_mode(&mut self, mode: NoteMode, window: &mut Window, cx: &mut Context<Self>) {
-        self.mode = mode;
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.set_mode(mode, cx));
             self.focus_active(window, cx);
@@ -459,7 +462,7 @@ impl Workspace {
     /// O modo da nota em foco.
     pub fn mode(&self, cx: &App) -> NoteMode {
         self.active_note()
-            .map_or(self.mode, |note| note.view.read(cx).mode())
+            .map_or_else(|| default_note_mode(cx), |note| note.view.read(cx).mode())
     }
 
     pub fn cycle_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -607,6 +610,11 @@ impl Workspace {
             self.remove_tab(*id, window, cx);
         }
     }
+}
+
+/// Decisão 8: a aba nova abre no modo padrão, não no último escolhido.
+pub(crate) fn default_note_mode(cx: &App) -> NoteMode {
+    NoteMode::from(app::settings(cx).editor.default_mode)
 }
 
 #[cfg(test)]

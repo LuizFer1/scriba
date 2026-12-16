@@ -9,7 +9,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::history::History;
 use super::note_view::NoteView;
-use super::tabs::Tab;
+use super::tabs::{Tab, default_note_mode};
 use crate::app;
 use crate::settings::{PaneSession, VaultSession, WindowRect};
 
@@ -72,7 +72,11 @@ impl Workspace {
                     continue;
                 };
                 // Notas que sumiram são esquecidas sem aviso.
-                if self.push_note(&path, window, cx).is_ok() && index == pane.active {
+                if self
+                    .push_note(&path, default_note_mode(cx), window, cx)
+                    .is_ok()
+                    && index == pane.active
+                {
                     active = Some(self.panes.panes()[current].items.len() - 1);
                 }
             }
