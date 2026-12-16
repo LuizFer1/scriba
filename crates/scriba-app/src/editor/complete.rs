@@ -88,6 +88,9 @@ impl MarkdownEditor {
     pub(super) fn refresh_completion(&mut self, cx: &mut Context<Self>) {
         let state = &mut self.completion;
         state.open = None;
+        if state.provider.is_none() {
+            return;
+        }
         let context = (self.mode != EditorMode::Reading)
             .then(|| completion_context(self.buffer.text(), self.buffer.selection().head))
             .flatten();
@@ -99,8 +102,11 @@ impl MarkdownEditor {
             return;
         }
         state.dismissed = None;
-        if let Some(provider) = &state.provider {
-            let items = provider(&context, cx);
+        let items = state
+            .provider
+            .as_ref()
+            .map_or_else(Vec::new, |p| p(&context, cx));
+        if !items.is_empty() {
             state.open = Some(OpenList {
                 context,
                 items,
@@ -112,17 +118,48 @@ impl MarkdownEditor {
 
     pub(super) fn close_completion(&mut self, cx: &mut Context<Self>) {
         self.completion.open = None;
+        self.completion.dismissed = None;
         cx.notify();
     }
 
-    pub(super) fn completion_active(&self) -> bool {
-        self.completion.is_open()
+    pub(super) fn completion_next(
+        &mut self,
+        _: &CompletionNext,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.completion_step(true, cx);
     }
 
-    pub(super) fn completion_step(&mut self, down: bool, cx: &mut Context<Self>) {
-        if let Some(open) = &mut self.completion.open
-            && !open.items.is_empty()
-        {
+    pub(super) fn completion_previous(
+        &mut self,
+        _: &CompletionPrevious,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.completion_step(false, cx);
+    }
+
+    pub(super) fn completion_accept(
+        &mut self,
+        _: &CompletionAccept,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.accept_completion(cx);
+    }
+
+    pub(super) fn completion_dismiss(
+        &mut self,
+        _: &CompletionDismiss,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dismiss_completion(cx);
+    }
+
+    fn completion_step(&mut self, down: bool, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.completion.open {
             let last = open.items.len() - 1;
             open.selected = if down {
                 (open.selected + 1).min(last)
@@ -133,14 +170,14 @@ impl MarkdownEditor {
         }
     }
 
-    pub(super) fn dismiss_completion(&mut self, cx: &mut Context<Self>) {
+    fn dismiss_completion(&mut self, cx: &mut Context<Self>) {
         if let Some(open) = self.completion.open.take() {
             self.completion.dismissed = Some(open.context.replace.start);
             cx.notify();
         }
     }
 
-    pub(super) fn accept_completion(&mut self, cx: &mut Context<Self>) {
+    fn accept_completion(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.completion.open.take() else {
             return;
         };
@@ -150,7 +187,6 @@ impl MarkdownEditor {
         self.edit(cx, |buffer| {
             buffer.replace(open.context.replace, &item.insert, EditKind::Other);
         });
-        self.completion.open = None;
         if let Some(key) = item.key {
             cx.emit(MarkdownEditorEvent::CompletionAccepted { key });
         }

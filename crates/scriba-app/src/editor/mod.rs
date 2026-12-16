@@ -280,6 +280,7 @@ impl MarkdownEditor {
         self.marked = None;
         self.drag = None;
         self.drag_scroll = None;
+        self.close_completion(cx);
         self.rebuild(cx);
     }
 

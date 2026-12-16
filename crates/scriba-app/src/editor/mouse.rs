@@ -159,6 +159,7 @@ impl MarkdownEditor {
         self.affinity = hit.affinity;
         self.goal_x = None;
         self.pending = None;
+        self.close_completion(cx);
         cx.notify();
     }
 
@@ -195,6 +196,7 @@ impl MarkdownEditor {
         if hit.offset != selection.head {
             self.buffer.set_selection(selection.anchor, hit.offset);
             self.affinity = hit.affinity;
+            self.close_completion(cx);
             cx.notify();
         }
     }

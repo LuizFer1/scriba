@@ -97,6 +97,7 @@ fn deleting_the_brackets_closes(cx: &mut TestAppContext) {
 fn fast_typing_loses_nothing(cx: &mut TestAppContext) {
     let (editor, cx) = open_with_provider(cx, "");
     type_text(cx, "[[projeto atlas");
+    assert!(!items(&editor, cx).is_empty());
     assert_eq!(text(&editor, cx), "[[projeto atlas");
 }
 
@@ -118,4 +119,36 @@ fn enter_continues_lists_when_closed(cx: &mut TestAppContext) {
     keys(cx, "ctrl-end");
     keys(cx, "enter");
     assert_eq!(text(&editor, cx), "- a\n- ");
+}
+
+#[gpui_kit::test]
+fn up_goes_back(cx: &mut TestAppContext) {
+    let (editor, cx) = open_with_provider(cx, "");
+    type_text(cx, "[[pro");
+    keys(cx, "down");
+    keys(cx, "up");
+    assert_eq!(
+        editor.read_with(cx, |e, _| e.completion_selected()),
+        Some(0)
+    );
+}
+
+#[gpui_kit::test]
+fn moving_the_cursor_closes(cx: &mut TestAppContext) {
+    let (editor, cx) = open_with_provider(cx, "");
+    type_text(cx, "[[pro");
+    keys(cx, "left");
+    assert!(items(&editor, cx).is_empty());
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), "[[pr\no");
+}
+
+#[gpui_kit::test]
+fn empty_provider_never_opens(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "");
+    editor.update(cx, |e, _| e.set_completion_provider(|_, _| Vec::new()));
+    type_text(cx, "[[x");
+    assert!(items(&editor, cx).is_empty());
+    keys(cx, "enter");
+    assert_eq!(text(&editor, cx), "[[x\n");
 }
