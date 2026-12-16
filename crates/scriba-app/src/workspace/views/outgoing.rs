@@ -218,7 +218,7 @@ impl Outgoing {
 }
 
 fn count_header(key: &str, count: usize, cx: &App) -> Div {
-    header(tf(key, &[("count", &count.to_string())]).into(), cx)
+    header(tf(key, &[("count", &count.to_string())]), cx)
 }
 
 impl Render for Outgoing {

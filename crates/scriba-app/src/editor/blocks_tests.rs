@@ -408,5 +408,8 @@ fn move_item_keeps_numbers_of_lists_out_of_sequence() {
             ("1. a|\n1. b", "1. b\n1. a|"),
         ],
     );
-    assert_eq!(drag("1. a\n1. b\n1. c", "1. c", "1. a").1, "1. c\n1. a\n1. b");
+    assert_eq!(
+        drag("1. a\n1. b\n1. c", "1. c", "1. a").1,
+        "1. c\n1. a\n1. b"
+    );
 }

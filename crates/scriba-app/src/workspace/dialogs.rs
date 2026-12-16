@@ -25,6 +25,7 @@ pub(super) type Accept =
 pub(super) type ExtraOption = (SharedString, Rc<Cell<bool>>);
 
 impl Workspace {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn prompt_name(
         &mut self,
         title: SharedString,

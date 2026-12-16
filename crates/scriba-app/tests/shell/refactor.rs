@@ -134,7 +134,7 @@ fn without_a_selection_it_warns_and_creates_nothing(cx: &mut TestAppContext) {
     assert_eq!(editor_text(&shell, cx), "texto\n");
 }
 
-fn merge_vault<'a>(cx: &'a mut TestAppContext) -> (TempDir, Shell, &'a mut VisualTestContext) {
+fn merge_vault(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualTestContext) {
     let dir = vault(&[
         ("A.md", "---\ntags: [x]\n---\nCorpo de A\n"),
         ("B.md", "Corpo de B\n"),

@@ -125,7 +125,10 @@ impl MarkdownEditor {
                 .group_hover(FOLD_GROUP, |this| this.opacity(1.))
                 .child(Icon::new(IconName::GripVertical).size(width * 0.6))
                 .when(self.mode != EditorMode::Reading, |this| {
-                    let dragged = DraggedItem { editor, line: line_start };
+                    let dragged = DraggedItem {
+                        editor,
+                        line: line_start,
+                    };
                     this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
                 })
