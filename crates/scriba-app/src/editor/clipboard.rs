@@ -39,16 +39,8 @@ impl MarkdownEditor {
         let Some(text) = self.buffer.text().get(unit.range.clone()) else {
             return;
         };
-        let is_fence = |line: &str| {
-            line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~")
-        };
-        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
-        if lines.first().is_some_and(|line| is_fence(line)) {
-            lines.remove(0);
-            if lines.last().is_some_and(|line| is_fence(line)) {
-                lines.pop();
-            }
-        }
-        cx.write_to_clipboard(ClipboardItem::new_string(lines.concat()));
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            preview::code_body(text).to_string(),
+        ));
     }
 }

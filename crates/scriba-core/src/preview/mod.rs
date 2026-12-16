@@ -106,6 +106,7 @@ pub struct Block {
 mod blocks;
 mod callout_units;
 mod callouts;
+mod code;
 mod display;
 mod folds;
 mod spans;
@@ -114,6 +115,7 @@ mod units;
 
 pub use blocks::analyze;
 pub use callouts::{CalloutFold, CalloutHeader, CalloutKind, parse_header};
+pub use code::code_body;
 pub use display::{DisplayRun, DisplayText, InlineField, inline_fields, is_past};
 pub use folds::{fold_range, is_foldable};
 pub use spans::{InlineSpan, SpanKind, inline_spans};
