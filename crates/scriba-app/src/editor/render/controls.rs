@@ -26,7 +26,7 @@ impl MarkdownEditor {
             return None;
         }
         let ix = row.ix;
-        let column = self.appearance.font_size * 1.6;
+        let column = self.list_column();
         let border = cx.theme().border;
         let guides = (0..levels).map(|level| {
             div()
@@ -61,14 +61,13 @@ impl MarkdownEditor {
             return None;
         }
         let ix = row.ix;
-        let width = self.appearance.font_size * 1.4;
-        let column = self.appearance.font_size * 1.6;
-        let quotes = QUOTE_BAR * f32::from(unit.quote_depth);
+        let width = self.control_width();
+        let room = self.gutter_room(unit.quote_depth);
         Some(
             div()
                 .debug_selector(move || format!("item-handle-{ix}"))
                 .absolute()
-                .left(quotes + column * f32::from(unit.list_depth - 1) - width * 2.)
+                .left((-width * 2.).max(-room))
                 .w(width)
                 .h(line)
                 .flex()

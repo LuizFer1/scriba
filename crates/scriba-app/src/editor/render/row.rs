@@ -24,7 +24,7 @@ impl MarkdownEditor {
     ) -> AnyElement {
         let unit = row.unit;
         let base = self.appearance.font_size;
-        let column = base * 1.6;
+        let column = self.list_column();
         let line = base * self.appearance.line_height;
         let live_reveal = row.revealed && self.mode == EditorMode::LivePreview;
         // Revelada, a citação mostra o próprio `>` no lugar da barra.
@@ -124,9 +124,8 @@ impl MarkdownEditor {
         } else {
             IconName::ChevronDown
         };
-        let width = self.appearance.font_size * 1.4;
-        // Nunca passa da borda da lista, como o recuo do texto revelado.
-        let room = self.appearance.font_size * GUTTER + QUOTE_BAR * f32::from(row.unit.quote_depth);
+        let width = self.control_width();
+        let room = self.gutter_room(row.unit.quote_depth);
         let arrow = div()
             .id(("fold", ix))
             .debug_selector(move || format!("fold-{ix}"))
@@ -151,6 +150,21 @@ impl MarkdownEditor {
                 }),
             );
         Some(arrow.into_any_element())
+    }
+
+    /// Largura de uma coluna de lista (recuo e marcador).
+    pub(super) fn list_column(&self) -> Pixels {
+        self.appearance.font_size * 1.6
+    }
+
+    /// Largura dos controles à esquerda da linha (seta de dobra e alça).
+    pub(super) fn control_width(&self) -> Pixels {
+        self.appearance.font_size * 1.4
+    }
+
+    /// Até onde um controle ou texto pendurado pode passar da borda da lista.
+    pub(super) fn gutter_room(&self, quote_depth: u8) -> Pixels {
+        self.appearance.font_size * GUTTER + QUOTE_BAR * f32::from(quote_depth)
     }
 
     /// Quanto o texto de uma unidade revelada recua para a esquerda.
@@ -183,9 +197,8 @@ impl MarkdownEditor {
             .text_system()
             .shape_line(prefix.to_owned().into(), size, &[run], None)
             .width;
-        let hang = base * 1.6 * f32::from(unit.list_depth) - width;
-        // O texto não passa da borda da janela.
-        let room = base * GUTTER + QUOTE_BAR * f32::from(unit.quote_depth);
+        let hang = self.list_column() * f32::from(unit.list_depth) - width;
+        let room = self.gutter_room(unit.quote_depth);
         Some(hang.max(-room))
     }
 
