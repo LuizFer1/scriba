@@ -475,10 +475,13 @@ fn create_theme_example(window: &mut Window, cx: &mut App) {
         Ok(false) => {
             window.push_notification(Notification::new().message(t("theme.example.exists")), cx)
         }
-        Err(error) => window.push_notification(
-            Notification::error(tf("theme.example.failed", &[("error", &error.to_string())])),
-            cx,
-        ),
+        Err(error) => {
+            window.push_notification(
+                Notification::error(tf("theme.example.failed", &[("error", &error.to_string())])),
+                cx,
+            );
+            return;
+        }
     }
     cx.reveal_path(&folder.join(tokens::FILE_NAME));
 }

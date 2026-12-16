@@ -255,7 +255,7 @@ pub(crate) fn lenient_map<'de, D: Deserializer<'de>, T: DeserializeOwned>(
         .collect())
 }
 
-fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+pub(super) fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(Value::deserialize(deserializer)?.as_bool().unwrap_or(true))
 }
 

@@ -2,7 +2,7 @@
 //! próprio: relógio, efeitos no sistema operacional, estado fora do vault,
 //! itens de barra de status e a janela principal.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::*;
@@ -81,7 +81,7 @@ impl Global for Host {}
 
 pub(super) fn init(cx: &mut App) {
     let live = app::persists(cx);
-    let dir = app::settings_file(cx).and_then(|file| file.parent().map(Path::to_owned));
+    let dir = app::config_folder(cx);
     let effects: Rc<dyn Effects> = if live {
         Rc::new(SystemEffects::default())
     } else {

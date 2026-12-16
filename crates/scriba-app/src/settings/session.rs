@@ -1,6 +1,6 @@
 //! Estado de sessão guardado nas preferências: painéis, abas, histórico e janela.
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::folds::{self, FoldedNotes};
@@ -37,7 +37,7 @@ pub struct VaultSession {
     #[serde(deserialize_with = "folds::lenient_folds")]
     pub folds: FoldedNotes,
     /// Barra lateral esquerda aberta; sessões antigas a abrem.
-    #[serde(deserialize_with = "lenient_true")]
+    #[serde(deserialize_with = "super::lenient_true")]
     pub left_open: bool,
     pub right_open: bool,
     /// Id da vista da barra esquerda.
@@ -63,11 +63,6 @@ impl Default for VaultSession {
             unknown: Map::new(),
         }
     }
-}
-
-/// Um valor que não é booleano volta a `true` sem descartar a sessão.
-fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(Value::deserialize(deserializer)?.as_bool().unwrap_or(true))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

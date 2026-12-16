@@ -87,20 +87,26 @@ pub fn open_config_folder(cx: &App) {
 
 /// Aplica tema, cor de destaque e idioma escolhidos.
 pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
-    let appearance = settings(cx).appearance.clone();
-    i18n::set_language(match appearance.language {
+    apply_language(cx);
+    theme::apply(&settings(cx).appearance.clone(), window, cx);
+    cx.refresh_windows();
+}
+
+fn apply_language(cx: &App) {
+    i18n::set_language(match settings(cx).appearance.language {
         LanguageChoice::System => i18n::Lang::system(),
         LanguageChoice::PtBr => i18n::Lang::PtBr,
         LanguageChoice::En => i18n::Lang::En,
     });
-    theme::apply(&appearance, window, cx);
-    cx.refresh_windows();
 }
 
 /// Prepara temas, idioma, vistas, comandos e atalhos. `gpui_kit::init` vem antes.
+/// O idioma vem antes do theme.json para os avisos dele saírem no idioma certo.
 pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
-    theme::load_tokens(dir.as_deref(), cx);
+    let tokens_dir = dir.clone();
     cx.set_global(AppState { settings, dir });
+    apply_language(cx);
+    theme::load_tokens(tokens_dir.as_deref(), cx);
     apply_appearance(None, cx);
     workspace::register_views(cx);
     crate::views::register(cx);
