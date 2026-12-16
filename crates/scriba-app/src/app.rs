@@ -205,7 +205,8 @@ pub fn run(launch: Launch) {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            init(cx, settings, Some(dir));
+            init(cx, settings, Some(dir.clone()));
+            theme::watch::start(&dir, cx);
             update::init(cx, update::real_source());
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

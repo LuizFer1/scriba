@@ -37,6 +37,7 @@ mod refactor;
 mod settings_search;
 mod status;
 mod tabs;
+mod theme;
 mod title;
 mod vault;
 mod workspaces;

@@ -12,6 +12,7 @@ use serde_json::json;
 use crate::settings::{Appearance, ThemeChoice};
 
 pub mod tokens;
+pub mod watch;
 
 use tokens::TokenFile;
 
@@ -331,6 +332,18 @@ pub fn load_tokens(dir: Option<&std::path::Path>, cx: &mut App) {
         eprintln!("scriba: {warning}");
     }
     cx.set_global(file);
+}
+
+/// Os avisos da última leitura do `theme.json`.
+pub fn file_warnings(cx: &App) -> &[String] {
+    cx.try_global::<TokenFile>()
+        .map_or(&[], |file| file.warnings.as_slice())
+}
+
+/// Se o `theme.json` define o token no modo ativo.
+pub fn file_defines(name: &str, cx: &App) -> bool {
+    cx.try_global::<TokenFile>()
+        .is_some_and(|file| file.mode(cx.theme().is_dark()).contains_key(name))
 }
 
 /// A cor de um grupo de callout no modo ativo.

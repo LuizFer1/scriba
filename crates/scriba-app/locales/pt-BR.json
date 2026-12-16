@@ -167,6 +167,8 @@
   "settings.ui_font": "Fonte da interface",
   "settings.ui_font_size": "Tamanho da fonte da interface",
   "settings.accent": "Cor de destaque",
+  "settings.theme_file.defined": "definido em theme.json",
+  "settings.theme_file.help": "Apagar theme.json volta às cores padrão",
   "settings.accent.default": "Padrão",
   "settings.language": "Idioma",
   "settings.language.system": "Sistema",

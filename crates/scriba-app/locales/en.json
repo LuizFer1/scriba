@@ -167,6 +167,8 @@
   "settings.ui_font": "Interface font",
   "settings.ui_font_size": "Interface font size",
   "settings.accent": "Accent color",
+  "settings.theme_file.defined": "defined in theme.json",
+  "settings.theme_file.help": "Deleting theme.json restores the default colors",
   "settings.accent.default": "Default",
   "settings.language": "Language",
   "settings.language.system": "System",

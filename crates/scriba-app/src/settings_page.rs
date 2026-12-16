@@ -162,7 +162,20 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
         .w_full()
         .justify_between()
         .gap_4()
-        .child(div().child(t("settings.accent")))
+        .child(
+            div()
+                .h_flex()
+                .gap_2()
+                .child(div().child(t("settings.accent")))
+                .when(theme::file_defines("accent", cx), |this| {
+                    this.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t("settings.theme_file.defined")),
+                    )
+                }),
+        )
         .child(
             div().h_flex().gap_1().child(default).children(
                 theme::ACCENT_PRESETS
@@ -171,6 +184,22 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                     .map(|(id, value)| swatch(id, Some(value))),
             ),
         )
+}
+
+/// Os avisos do `theme.json` e a ajuda de como voltar ao padrão.
+fn theme_file_notes(cx: &mut App) -> impl IntoElement + use<> {
+    let muted = cx.theme().muted_foreground;
+    let danger = cx.theme().danger;
+    div()
+        .v_flex()
+        .gap_1()
+        .text_xs()
+        .children(
+            theme::file_warnings(cx)
+                .iter()
+                .map(|warning| div().text_color(danger).child(warning.clone())),
+        )
+        .child(div().text_color(muted).child(t("settings.theme_file.help")))
 }
 
 impl Render for SettingsView {
@@ -204,6 +233,10 @@ impl Render for SettingsView {
             .item(
                 SettingItem::render(|_, _, cx| accent_swatches(cx))
                     .keywords(keywords("settings.accent", None)),
+            )
+            .item(
+                SettingItem::render(|_, _, cx| theme_file_notes(cx))
+                    .keywords(keywords("settings.theme_file.help", None)),
             )
             .item(searchable(
                 SettingItem::new(
