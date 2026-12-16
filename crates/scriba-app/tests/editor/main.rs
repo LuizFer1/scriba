@@ -10,7 +10,8 @@ use gpui_kit::{
     Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use scriba_app::editor::{
-    EditorAppearance, EditorLabels, EditorMode, Format, MarkdownEditor, MarkdownEditorEvent,
+    EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
+    MarkdownEditorEvent,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -134,4 +135,5 @@ mod media;
 mod mouse;
 mod pairs;
 mod properties;
+mod source;
 mod typing;

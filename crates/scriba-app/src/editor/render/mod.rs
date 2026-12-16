@@ -13,6 +13,7 @@ use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
 mod callout;
+mod gutter;
 mod media;
 mod row;
 mod table;
@@ -376,6 +377,9 @@ impl MarkdownEditor {
                     .w_full()
                     .when_some(self.appearance.max_line_width, |this, width| {
                         this.max_w(width)
+                    })
+                    .when(self.shows_line_numbers(), |this| {
+                        this.pl(self.appearance.font_size * gutter::WIDTH)
                     })
                     .child(content),
             )

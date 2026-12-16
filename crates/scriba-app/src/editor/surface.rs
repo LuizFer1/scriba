@@ -73,6 +73,8 @@ impl Element for Surface {
         cx: &mut App,
     ) {
         self.child.paint(window, cx);
+        self.editor
+            .update(cx, |editor, cx| editor.paint_line_numbers(window, cx));
         if let Some(caret) = caret.take() {
             window.paint_quad(fill(caret, cx.theme().caret));
         }
