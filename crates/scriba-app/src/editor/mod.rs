@@ -19,6 +19,7 @@ mod blocks;
 mod buffer;
 mod clipboard;
 mod complete;
+mod config;
 mod editing;
 mod find;
 mod flash;
@@ -36,7 +37,6 @@ mod view;
 use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -349,57 +349,6 @@ impl MarkdownEditor {
         self.after_move(cx);
     }
 
-    /// Retângulo, em coordenadas da janela, onde fica o cursor na posição
-    /// `offset`, se ela foi desenhada no último quadro. Serve para ancorar
-    /// popups no texto.
-    pub fn bounds_for_offset(&self, offset: usize) -> Option<Bounds<Pixels>> {
-        if self.frame.revision != self.revision {
-            return None;
-        }
-        let unit = preview::unit_at(&self.units, offset);
-        // Numa tabela há uma folha por célula; as outras unidades têm uma só.
-        let (key, text) = self
-            .frame
-            .texts
-            .iter()
-            .filter(|(key, _)| (**key >> 32) as usize == unit)
-            .filter(|(_, text)| text.display.source_range().start <= offset)
-            .max_by_key(|(_, text)| text.display.source_range().start)?;
-        let geometry = self.frame.geometry.get(key)?;
-        let position = geometry.position_for_index(text.display.to_display(offset));
-        Some(Bounds::new(position, size(px(1.5), geometry.line_height())))
-    }
-
-    /// O texto exibido por cada folha do último quadro, em ordem.
-    pub fn displayed_texts(&self) -> Vec<String> {
-        let mut leaves: Vec<_> = self.frame.texts.iter().collect();
-        leaves.sort_by_key(|(key, _)| **key);
-        leaves
-            .into_iter()
-            .map(|(_, leaf)| leaf.display.text.clone())
-            .collect()
-    }
-
-    /// O texto exibido, as cores e os realces de cada folha do último quadro,
-    /// em ordem.
-    pub fn leaf_styles(&self) -> Vec<LeafStyle> {
-        let mut leaves: Vec<_> = self.frame.texts.iter().collect();
-        leaves.sort_by_key(|(key, _)| **key);
-        leaves
-            .into_iter()
-            .map(|(_, leaf)| LeafStyle {
-                text: leaf.display.text.clone(),
-                colors: leaf.colors.clone(),
-                highlights: leaf.highlights.clone(),
-            })
-            .collect()
-    }
-
-    /// Se o cursor está na fase visível do piscar.
-    pub fn caret_visible(&self) -> bool {
-        self.caret_visible
-    }
-
     /// Pisca só quando há cursor para ver, e recomeça visível quando ele anda.
     fn sync_blink(&mut self, active: bool, cx: &mut Context<Self>) {
         let selection = self.buffer.selection();
@@ -427,68 +376,6 @@ impl MarkdownEditor {
         }
     }
 
-    pub fn appearance(&self) -> &EditorAppearance {
-        &self.appearance
-    }
-
-    pub fn set_appearance(&mut self, appearance: EditorAppearance, cx: &mut Context<Self>) {
-        if appearance != self.appearance {
-            self.appearance = appearance;
-            self.list.remeasure();
-            cx.notify();
-        }
-    }
-
-    /// Textos que o editor mostra, vindos das traduções do app.
-    pub fn set_labels(&mut self, labels: EditorLabels, cx: &mut Context<Self>) {
-        if labels != self.labels {
-            self.labels = labels;
-            self.list.remeasure();
-            cx.notify();
-        }
-    }
-
-    /// A data de hoje (`AAAA-MM-DD`). Sem ela, nenhum prazo aparece vencido.
-    pub fn set_today(&mut self, today: impl Into<SharedString>, cx: &mut Context<Self>) {
-        let today = today.into();
-        if today != self.today {
-            self.today = today;
-            self.list.remeasure();
-            cx.notify();
-        }
-    }
-
-    /// Como achar o arquivo de uma imagem local: recebe o caminho escrito na
-    /// nota (já sem `%20`) e devolve o caminho no disco. É chamado uma vez por
-    /// alvo; o resultado fica guardado até [`Self::invalidate_resources`].
-    /// Endereços remotos nunca são carregados.
-    pub fn set_image_resolver(&mut self, resolver: impl Fn(&str) -> Option<PathBuf> + 'static) {
-        self.resources.set_image_resolver(resolver);
-        self.list.remeasure();
-    }
-
-    /// Como obter o Markdown de um `![[nota]]`: recebe o alvo escrito e devolve
-    /// o texto, com a nota de onde veio se ela tiver outra pasta. Também é
-    /// chamado uma vez por alvo.
-    pub fn set_embed_resolver<S: Into<EmbedSource>>(
-        &mut self,
-        resolver: impl Fn(&str) -> Option<S> + 'static,
-    ) {
-        self.resources.set_embed_resolver(resolver);
-        self.list.remeasure();
-    }
-
-    /// Esquece imagens e embeds já resolvidos, para quando os arquivos mudam
-    /// (inclusive os que antes não existiam).
-    pub fn invalidate_resources(&mut self, cx: &mut Context<Self>) {
-        for path in self.resources.clear() {
-            ImageSource::from(path).remove_asset(cx);
-        }
-        self.list.remeasure();
-        cx.notify();
-    }
-
-    /// Refaz as unidades depois de o texto mudar.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         let units = preview::units(self.buffer.text());
         let hashes = hash_units(self.buffer.text(), &units);

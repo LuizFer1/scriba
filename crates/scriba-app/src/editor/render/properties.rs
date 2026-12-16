@@ -2,8 +2,8 @@
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
-use scriba_core::preview::{Unit, UnitKind};
 use scriba_core::frontmatter::{self, Property, Value};
+use scriba_core::preview::{Unit, UnitKind};
 
 use crate::editor::MarkdownEditor;
 

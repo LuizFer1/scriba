@@ -37,7 +37,9 @@ impl IndexedProperties {
                     let loose = matches!(document.value(&entry), Some(Value::Scalar(_)))
                         && !entry.inline.starts_with(['"', '\'']);
                     if loose {
-                        properties.aliases.extend(values.flat_map(|v| comma_parts(&v)));
+                        properties
+                            .aliases
+                            .extend(values.flat_map(|v| comma_parts(&v)));
                     } else {
                         properties.aliases.extend(values);
                     }
@@ -111,6 +113,9 @@ mod tests {
     #[test]
     fn continuation_line_keeps_quoted_items_after_a_comma() {
         let text = "---\ntags: [a,\n  b, \"c #d\"]\n---\n";
-        assert_eq!(IndexedProperties::read(text).unwrap().tags, ["a", "b", "c", "d"]);
+        assert_eq!(
+            IndexedProperties::read(text).unwrap().tags,
+            ["a", "b", "c", "d"]
+        );
     }
 }
