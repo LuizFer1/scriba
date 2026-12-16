@@ -128,6 +128,8 @@
   "settings.line_height": "Altura da linha",
   "settings.line_width": "Largura máxima da linha",
   "settings.line_width.help": "Em pixels.",
+  "settings.hover_preview": "Prévia ao passar o mouse",
+  "settings.hover_preview.help": "Mostra uma prévia da nota ao deixar o mouse sobre um link.",
   "settings.files": "Arquivos",
   "settings.autosave": "Salvar automaticamente",
   "settings.autosave.help": "Desligado, use Ctrl+S; abas com alterações mostram um ponto.",

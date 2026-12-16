@@ -128,6 +128,8 @@
   "settings.line_height": "Line height",
   "settings.line_width": "Maximum line width",
   "settings.line_width.help": "In pixels.",
+  "settings.hover_preview": "Hover preview",
+  "settings.hover_preview.help": "Show a preview of a linked note when the pointer rests on a link.",
   "settings.files": "Files",
   "settings.autosave": "Autosave",
   "settings.autosave.help": "When off, press Ctrl+S; tabs with changes show a dot.",

@@ -369,6 +369,16 @@ impl Render for SettingsView {
                     ),
                 )
                 .description(t("settings.line_width.help")),
+            )
+            .item(
+                SettingItem::new(
+                    t("settings.hover_preview"),
+                    SettingField::switch(
+                        |cx| app::settings(cx).editor.hover_preview,
+                        |value, cx| app::update_settings(cx, |s| s.editor.hover_preview = value),
+                    ),
+                )
+                .description(t("settings.hover_preview.help")),
             );
 
         let files = SettingGroup::new()

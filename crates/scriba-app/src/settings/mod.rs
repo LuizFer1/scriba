@@ -86,6 +86,9 @@ pub struct EditorAppearance {
     /// Múltiplo do tamanho da fonte.
     pub line_height: f32,
     pub max_line_width: f32,
+    /// Decisão 7: prévia de links ao passar o mouse; ligada por padrão.
+    #[serde(deserialize_with = "lenient_true")]
+    pub hover_preview: bool,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -98,6 +101,7 @@ impl Default for EditorAppearance {
             font_size: 15.0,
             line_height: 1.6,
             max_line_width: 760.0,
+            hover_preview: true,
             unknown: Map::new(),
         }
     }
@@ -467,6 +471,32 @@ mod tests {
         assert_eq!(saved["future"]["x"], 1);
         assert_eq!(saved["appearance"]["glow"], 2);
         assert_eq!(saved["editor"]["ruler"], 80);
+    }
+
+    #[test]
+    fn hover_preview_defaults_to_true_when_absent() {
+        assert!(EditorAppearance::default().hover_preview);
+        let editor: EditorAppearance = serde_json::from_str("{}").unwrap();
+        assert!(editor.hover_preview);
+    }
+
+    #[test]
+    fn a_wrongly_typed_hover_preview_keeps_the_rest_of_the_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"editor":{"hover_preview":"x","font_size":18,"ruler":80}}"#,
+        )
+        .unwrap();
+        let settings = Settings::load(dir.path());
+        assert!(settings.editor.hover_preview);
+        assert_eq!(settings.editor.font_size, 18.0);
+        settings.save(dir.path()).unwrap();
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap())
+                .unwrap();
+        assert_eq!(saved["editor"]["ruler"], 80);
+        assert_eq!(saved["editor"]["hover_preview"], true);
     }
 
     #[test]
