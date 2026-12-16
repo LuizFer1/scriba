@@ -32,6 +32,7 @@ mod preview;
 mod properties;
 mod status;
 mod tabs;
+mod title;
 mod vault;
 
 type Shell = Entity<Workspace>;

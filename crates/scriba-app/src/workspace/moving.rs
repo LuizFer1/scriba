@@ -130,6 +130,7 @@ impl Workspace {
         self.apply_link_edits(edits, window, cx);
         self.refresh_tree(cx);
         self.refresh_resolvers(cx);
+        self.refresh_titles(window, cx);
         self.after_tab_change(window, cx);
         true
     }

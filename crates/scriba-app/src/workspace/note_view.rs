@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use gpui_kit::*;
 
+use super::inline_title::{InlineTitle, InlineTitleEvent};
 use crate::editor::{
     EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
     MarkdownEditorEvent, PropertiesDisplay,
@@ -92,6 +93,8 @@ pub enum NoteViewEvent {
         key: String,
         ty: Option<PropertyType>,
     },
+    /// O título dentro da nota foi confirmado com este nome.
+    TitleSubmitted(String),
 }
 
 /// Linha e coluna de `offset` em `text`, a partir de 1.
@@ -162,7 +165,8 @@ pub struct NoteView {
     mode: NoteMode,
     cursor: usize,
     position: (u32, u32),
-    _subscriptions: [Subscription; 2],
+    title: Entity<InlineTitle>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
@@ -219,9 +223,15 @@ impl NoteView {
         text: &str,
         mode: NoteMode,
         appearance: settings::EditorAppearance,
+        stem: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let editor = new_editor(text, mode, &appearance, cx);
+        let title = cx.new(|cx| InlineTitle::new(stem, window, cx));
+        editor.update(cx, |editor, cx| {
+            editor.set_header(appearance.inline_title.then(|| title.clone().into()), cx)
+        });
         let subscriptions = [
             cx.subscribe(&editor, |_, _, event: &MarkdownEditorEvent, cx| {
                 match event {
@@ -265,6 +275,9 @@ impl NoteView {
                 }
                 cx.notify();
             }),
+            cx.subscribe(&title, |_, _, InlineTitleEvent::Submit(name), cx| {
+                cx.emit(NoteViewEvent::TitleSubmitted(name.clone()))
+            }),
             // O editor avisa a cada piscar do cursor; só o movimento interessa.
             cx.observe(&editor, |this: &mut Self, editor, cx| {
                 let editor = editor.read(cx);
@@ -280,6 +293,7 @@ impl NoteView {
             mode,
             cursor: 0,
             position: (1, 1),
+            title,
             _subscriptions: subscriptions,
         }
     }
@@ -368,9 +382,21 @@ impl NoteView {
         cx: &mut Context<Self>,
     ) {
         let zoom = crate::app::settings(cx).appearance.zoom;
+        let title = appearance.inline_title.then(|| self.title.clone().into());
         self.editor.update(cx, |editor, cx| {
-            configure_editor(editor, &appearance, zoom, cx)
+            configure_editor(editor, &appearance, zoom, cx);
+            editor.set_header(title, cx);
         });
+    }
+
+    pub fn title(&self) -> &Entity<InlineTitle> {
+        &self.title
+    }
+
+    /// O nome do arquivo no título dentro da nota.
+    pub fn set_title(&mut self, stem: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.title
+            .update(cx, |title, cx| title.set_title(stem, window, cx));
     }
 
     /// Atualiza a data que decide quais prazos estão vencidos.

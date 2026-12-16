@@ -197,7 +197,8 @@ impl Workspace {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
         let document = Document::new(fs.read(path)?);
         let appearance = app::settings(cx).editor.clone();
-        let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, cx));
+        let view =
+            cx.new(|cx| NoteView::new(document.text(), mode, appearance, path.stem(), window, cx));
         let folded = self
             .store
             .read(cx)
@@ -509,6 +510,7 @@ impl Workspace {
             NoteViewEvent::PropertyTypeChanged { key, ty } => self
                 .store
                 .update(cx, |store, cx| store.set_type(key, *ty, cx)),
+            NoteViewEvent::TitleSubmitted(name) => self.rename_from_title(id, name, window, cx),
             NoteViewEvent::Completed { key } => self.add_block_id_for(id, key, window, cx),
             _ => {}
         }

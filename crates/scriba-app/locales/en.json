@@ -71,6 +71,7 @@
   "status.saved": "Saved",
   "cmd.note_move": "Move current note to...",
   "cmd.note_copy_path": "Copy current note path",
+  "note.title_placeholder": "Untitled",
   "note.path_copied": "Path copied: {path}",
   "move.placeholder": "Move to folder…",
   "move.empty": "No folders found.",
