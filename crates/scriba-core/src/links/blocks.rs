@@ -20,6 +20,12 @@ pub fn heading(line: &str) -> Option<(usize, &str)> {
         .then(|| (level, rest.trim().trim_end_matches('#').trim_end()))
 }
 
+/// Linha que abre ou fecha um bloco de código cercado.
+pub(super) fn is_fence(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
 /// Onde fica o trecho `fragment` em `content`: do título até o próximo do mesmo
 /// nível, ou a linha marcada com `^bloco`.
 pub fn section(content: &str, fragment: &str) -> Option<std::ops::Range<usize>> {
@@ -37,7 +43,7 @@ pub fn section(content: &str, fragment: &str) -> Option<std::ops::Range<usize>> 
         let start = at;
         at += line.len();
         let text = line.trim_end_matches(['\n', '\r']);
-        if text.trim_start().starts_with("```") || text.trim_start().starts_with("~~~") {
+        if is_fence(text) {
             fenced = !fenced;
         }
         if fenced {

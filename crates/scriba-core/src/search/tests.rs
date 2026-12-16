@@ -304,3 +304,10 @@ fn search_skips_what_the_filter_rejects_before_the_limit() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].path.as_str(), "b/tres.md");
 }
+
+#[test]
+fn content_returns_indexed_text() {
+    let index = index(&[("a.md", "olá mundo")]);
+    assert_eq!(index.content(&p("a.md")), Some("olá mundo"));
+    assert_eq!(index.content(&p("b.md")), None);
+}

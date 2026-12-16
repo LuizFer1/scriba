@@ -233,6 +233,11 @@ impl SearchIndex {
         }
     }
 
+    /// O texto que o índice guarda da nota.
+    pub fn content(&self, path: &VaultPath) -> Option<&str> {
+        self.docs.get(path).map(|doc| doc.content.as_str())
+    }
+
     pub fn len(&self) -> usize {
         self.docs.len()
     }

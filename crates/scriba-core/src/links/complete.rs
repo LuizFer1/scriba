@@ -3,6 +3,11 @@
 use std::ops::Range;
 
 use crate::markup::code_ranges;
+use crate::search::{match_files, match_text};
+use crate::vault::VaultPath;
+
+use super::LinkIndex;
+use super::blocks::{heading, is_fence, without_frontmatter};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompletionKind {
@@ -75,4 +80,73 @@ fn close_end(text: &str, cursor: usize) -> usize {
 
 fn is_rest_of_target(s: &str) -> bool {
     !s.contains(['[', ']', '|'])
+}
+
+/// Nota sugerida para `[[`; `alias` é o apelido que casou, se foi ele.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteSuggestion {
+    pub path: VaultPath,
+    pub alias: Option<String>,
+    /// Intervalos, em bytes do nome, do caminho ou do apelido que casou.
+    pub matches: Vec<Range<usize>>,
+}
+
+/// As `limit` melhores notas para `query`, por nome, caminho ou apelido, uma
+/// sugestão por nota.
+pub fn suggest_notes<'a>(
+    index: &LinkIndex,
+    notes: impl IntoIterator<Item = &'a VaultPath>,
+    query: &str,
+    limit: usize,
+) -> Vec<NoteSuggestion> {
+    let notes: Vec<&VaultPath> = notes.into_iter().filter(|p| p.is_note()).collect();
+    let mut found: Vec<(i32, NoteSuggestion)> =
+        match_files(query, notes.iter().copied(), usize::MAX)
+            .into_iter()
+            .map(|m| {
+                let suggestion = NoteSuggestion {
+                    path: m.path,
+                    alias: None,
+                    matches: m.matches,
+                };
+                (m.score, suggestion)
+            })
+            .collect();
+    for path in &notes {
+        let aliases = index
+            .note(path)
+            .map(|data| data.aliases.as_slice())
+            .unwrap_or_default();
+        for alias in aliases {
+            if let Some(m) = match_text(query, alias) {
+                let suggestion = NoteSuggestion {
+                    path: (*path).clone(),
+                    alias: Some(alias.clone()),
+                    matches: m.matches,
+                };
+                found.push((m.score, suggestion));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.path.cmp(&b.1.path)));
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|(_, s)| seen.insert(s.path.clone()));
+    found.truncate(limit);
+    found.into_iter().map(|(_, s)| s).collect()
+}
+
+/// Títulos de `content` (nível e texto) que casam com `query`, fora de código
+/// e do frontmatter.
+pub fn suggest_headings(content: &str, query: &str) -> Vec<(usize, String)> {
+    let mut fenced = false;
+    without_frontmatter(content)
+        .lines()
+        .filter(|line| {
+            fenced ^= is_fence(line);
+            !fenced
+        })
+        .filter_map(heading)
+        .filter(|(_, title)| match_text(query, title).is_some())
+        .map(|(level, title)| (level, title.to_owned()))
+        .collect()
 }

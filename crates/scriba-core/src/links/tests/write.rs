@@ -110,3 +110,15 @@ fn relative_markdown_matches_obsidian() {
     );
     assert_eq!(link, "[Nota x](../pasta/Nota%20x.md)");
 }
+
+#[test]
+fn writes_new_links_in_both_styles() {
+    assert_eq!(
+        write_new_link("Nova nota", LinkStyle::Wiki),
+        "[[Nova nota]]"
+    );
+    assert_eq!(
+        write_new_link("Nova nota", LinkStyle::Markdown),
+        "[Nova nota](Nova%20nota.md)"
+    );
+}

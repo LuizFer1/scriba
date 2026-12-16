@@ -25,10 +25,13 @@ use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
 pub use blocks::{block_id, heading, section, without_frontmatter};
-pub use complete::{CompletionContext, CompletionKind, completion_context};
+pub use complete::{
+    CompletionContext, CompletionKind, NoteSuggestion, completion_context, suggest_headings,
+    suggest_notes,
+};
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
-pub use write::{LinkFormat, LinkStyle, write_link};
+pub use write::{LinkFormat, LinkStyle, write_link, write_new_link};
 
 use resolve::Names;
 use reverse::{Reverse, Sources};

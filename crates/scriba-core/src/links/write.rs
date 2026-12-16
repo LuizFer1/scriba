@@ -105,6 +105,14 @@ pub fn write_link(
     format!("[[{target}{fragment}{alias}]]")
 }
 
+/// Link para uma nota que ainda não existe, a partir do nome digitado.
+pub fn write_new_link(name: &str, style: LinkStyle) -> String {
+    match style {
+        LinkStyle::Wiki => format!("[[{name}]]"),
+        LinkStyle::Markdown => format!("[{name}]({}.md)", encode(name, false)),
+    }
+}
+
 /// Sufixos de `full`, do menor ao caminho todo; só o caminho todo para
 /// [`LinkFormat::Absolute`].
 fn suffixes(full: &str, whole_only: bool) -> Vec<String> {

@@ -1,4 +1,6 @@
+use super::super::LinkIndex;
 use super::super::complete::*;
+use crate::vault::VaultPath;
 
 fn ctx(text: &str) -> Option<CompletionContext> {
     let cursor = text.find('¦').expect("cursor marker");
@@ -104,4 +106,56 @@ fn multibyte_offsets() {
     assert_eq!(c.query, "ação");
     assert_eq!(c.replace, 8..18);
     assert_eq!(completion_context("é[[", 1), None);
+}
+
+fn paths(names: &[&str]) -> Vec<VaultPath> {
+    names.iter().map(|n| VaultPath::new(n).unwrap()).collect()
+}
+
+fn suggestion_index(notes: &[VaultPath]) -> LinkIndex {
+    let mut index = LinkIndex::default();
+    for path in notes {
+        let content = if path.as_str() == "Outra.md" {
+            "---\naliases: [Atlas Beta]\n---\n"
+        } else {
+            ""
+        };
+        index.update_note(path, content);
+    }
+    index
+}
+
+#[test]
+fn suggests_notes_by_name_and_alias() {
+    let files = paths(&["Projeto Atlas.md", "Outra.md", "img.png"]);
+    let index = suggestion_index(&files);
+    for q in ["atl", "ATL"] {
+        let found = suggest_notes(&index, &files, q, 10);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].path.as_str(), "Projeto Atlas.md");
+        assert_eq!(found[0].alias, None);
+    }
+    let found = suggest_notes(&index, &files, "beta", 10);
+    assert_eq!(found[0].path.as_str(), "Outra.md");
+    assert_eq!(found[0].alias.as_deref(), Some("Atlas Beta"));
+}
+
+#[test]
+fn suggestions_respect_limit_and_skip_attachments() {
+    let files = paths(&["a.md", "b.md", "c.md", "a.png"]);
+    let index = suggestion_index(&files);
+    assert_eq!(suggest_notes(&index, &files, "", 2).len(), 2);
+    let all = suggest_notes(&index, &files, "a", 10);
+    assert!(all.iter().all(|s| s.path.is_note()));
+}
+
+#[test]
+fn suggests_headings_outside_code_and_frontmatter() {
+    let text = "---\n# dec\n---\n# Decisões\n```\n# x\n```\n## Outro\n";
+    assert_eq!(
+        suggest_headings(text, "dec"),
+        vec![(1, "Decisões".to_owned())]
+    );
+    assert!(suggest_headings(text, "x").is_empty());
+    assert_eq!(suggest_headings(text, "").len(), 2);
 }
