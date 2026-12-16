@@ -54,79 +54,98 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let state = self.panes.panes().get(pane)?;
         let note = state.items.get(state.active)?.note()?;
-        let (can_back, can_forward) = (state.history.can_back(), state.history.can_forward());
         let current = note.view.read(cx).mode();
         let path = note.path.clone();
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let (border, foreground) = (theme.border, theme.foreground);
-
-        let (back_entries, forward_entries) = (
+        let back = Self::nav_button(
+            Nav::Back,
+            state.history.can_back(),
             state.history.back_entries(),
+            pane,
+            cx,
+        );
+        let forward = Self::nav_button(
+            Nav::Forward,
+            state.history.can_forward(),
             state.history.forward_entries(),
-        );
-        let nav = |id: &'static str,
-                   icon,
-                   tip,
-                   enabled: bool,
-                   forward: bool,
-                   entries: Vec<(usize, VaultPath)>,
-                   cx: &mut Context<Self>| {
-            let workspace = cx.weak_entity();
-            div()
-                .id(id)
-                .debug_selector(move || id.to_owned())
-                .context_menu(move |menu, _, _| {
-                    entries.iter().fold(menu, |menu, (index, path)| {
-                        let (workspace, index) = (workspace.clone(), *index);
-                        menu.item(PopupMenuItem::new(path.stem().to_owned()).on_click(
-                            move |_, window, cx| {
-                                workspace
-                                    .update(cx, |this, cx| {
-                                        this.focus_pane(pane, window, cx);
-                                        this.nav_jump(index, window, cx)
-                                    })
-                                    .ok();
-                            },
-                        ))
-                    })
-                })
-                .child(
-                    Button::new(id)
-                        .ghost()
-                        .xsmall()
-                        .icon(Icon::new(icon))
-                        .tooltip(t(tip))
-                        .disabled(!enabled)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.focus_pane(pane, window, cx);
-                            if forward {
-                                this.nav_forward(window, cx)
-                            } else {
-                                this.nav_back(window, cx)
-                            }
-                        })),
-                )
-        };
-        let back = nav(
-            "header-back",
-            IconName::ArrowLeft,
-            "header.back",
-            can_back,
-            false,
-            back_entries,
+            pane,
             cx,
         );
-        let forward = nav(
-            "header-forward",
-            IconName::ArrowRight,
-            "header.forward",
-            can_forward,
-            true,
-            forward_entries,
-            cx,
-        );
+        let crumbs = Self::path_crumbs(&path, cx);
+        let modes = Self::mode_switch(current, pane, cx);
+        let more = Self::more_menu(pane, cx);
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
 
+        Some(
+            div()
+                .debug_selector(|| "pane-header".to_owned())
+                .h_flex()
+                .flex_none()
+                .w_full()
+                .h(app::zoomed(cx, HEADER_HEIGHT))
+                .px_2()
+                .gap_1()
+                .border_b_1()
+                .border_color(border)
+                .text_xs()
+                .text_color(muted)
+                .child(div().h_flex().gap_0p5().child(back).child(forward))
+                .child(div().h_flex().flex_1().min_w_0().gap_0p5().children(crumbs))
+                .child(div().h_flex().gap_0p5().children(modes))
+                .child(more)
+                .into_any_element(),
+        )
+    }
+
+    /// Botão de voltar ou avançar; o clique direito lista o histórico.
+    fn nav_button(
+        kind: Nav,
+        enabled: bool,
+        entries: Vec<(usize, VaultPath)>,
+        pane: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (id, icon, tip) = kind.parts();
+        let workspace = cx.weak_entity();
+        div()
+            .id(id)
+            .debug_selector(move || id.to_owned())
+            .context_menu(move |menu, _, _| {
+                entries.iter().fold(menu, |menu, (index, path)| {
+                    let (workspace, index) = (workspace.clone(), *index);
+                    menu.item(PopupMenuItem::new(path.stem().to_owned()).on_click(
+                        move |_, window, cx| {
+                            workspace
+                                .update(cx, |this, cx| {
+                                    this.focus_pane(pane, window, cx);
+                                    this.nav_jump(index, window, cx)
+                                })
+                                .ok();
+                        },
+                    ))
+                })
+            })
+            .child(
+                Button::new(id)
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(icon))
+                    .tooltip(t(tip))
+                    .disabled(!enabled)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.focus_pane(pane, window, cx);
+                        match kind {
+                            Nav::Back => this.nav_back(window, cx),
+                            Nav::Forward => this.nav_forward(window, cx),
+                        }
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// As pastas do caminho, cada uma revela-se na árvore, e o nome da nota.
+    fn path_crumbs(path: &VaultPath, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let foreground = cx.theme().foreground;
         let mut crumbs: Vec<AnyElement> = Vec::new();
         let mut folder = path.parent();
         let mut folders = Vec::new();
@@ -164,8 +183,12 @@ impl Workspace {
                 .child(stem)
                 .into_any_element(),
         );
+        crumbs
+    }
 
-        let modes = NoteMode::ALL.map(|mode| {
+    /// Um botão por modo da nota, com o atual selecionado.
+    fn mode_switch(current: NoteMode, pane: usize, cx: &mut Context<Self>) -> [Div; 3] {
+        NoteMode::ALL.map(|mode| {
             div()
                 .debug_selector(move || format!("header-mode-{}", mode_slug(mode)))
                 .child(
@@ -179,10 +202,13 @@ impl Workspace {
                             this.set_mode(mode, window, cx)
                         })),
                 )
-        });
+        })
+    }
 
+    /// O botão ⋯ com as ações da nota.
+    fn more_menu(pane: usize, cx: &mut Context<Self>) -> Div {
         let workspace = cx.weak_entity();
-        let more = div().debug_selector(|| "header-more".to_owned()).child(
+        div().debug_selector(|| "header-more".to_owned()).child(
             Button::new("header-more-button")
                 .ghost()
                 .xsmall()
@@ -201,26 +227,23 @@ impl Workspace {
                         }))
                     })
                 }),
-        );
-
-        Some(
-            div()
-                .debug_selector(|| "pane-header".to_owned())
-                .h_flex()
-                .flex_none()
-                .w_full()
-                .h(app::zoomed(cx, HEADER_HEIGHT))
-                .px_2()
-                .gap_1()
-                .border_b_1()
-                .border_color(border)
-                .text_xs()
-                .text_color(muted)
-                .child(div().h_flex().gap_0p5().child(back).child(forward))
-                .child(div().h_flex().flex_1().min_w_0().gap_0p5().children(crumbs))
-                .child(div().h_flex().gap_0p5().children(modes))
-                .child(more)
-                .into_any_element(),
         )
+    }
+}
+
+/// Os dois botões de navegação do histórico.
+#[derive(Clone, Copy)]
+enum Nav {
+    Back,
+    Forward,
+}
+
+impl Nav {
+    /// Id, ícone e chave da dica.
+    fn parts(self) -> (&'static str, IconName, &'static str) {
+        match self {
+            Nav::Back => ("header-back", IconName::ArrowLeft, "header.back"),
+            Nav::Forward => ("header-forward", IconName::ArrowRight, "header.forward"),
+        }
     }
 }
