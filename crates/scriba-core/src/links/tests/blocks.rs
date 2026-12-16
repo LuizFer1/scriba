@@ -21,3 +21,12 @@ fn embeds_leave_the_frontmatter_out() {
     assert_eq!(without_frontmatter("---\nsem fim"), "---\nsem fim");
     assert_eq!(without_frontmatter("texto"), "texto");
 }
+
+#[test]
+fn a_block_id_is_a_caret_word_at_the_end_of_the_line() {
+    assert_eq!(block_id("texto ^abc-1"), Some(6..12));
+    assert_eq!(block_id("^abc"), Some(0..4));
+    assert_eq!(block_id("x^abc"), None);
+    assert_eq!(block_id("^a_b"), None);
+    assert_eq!(block_id("^"), None);
+}

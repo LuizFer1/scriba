@@ -148,7 +148,8 @@ pub(crate) fn scan(body: &str) -> Scan {
         }
     }
     drop_inner_priorities(body, &mut spans);
-    let block_id = block_id(body).filter(|r| !spans.iter().any(|s| s.range.end > r.start));
+    let block_id =
+        crate::links::block_id(body).filter(|r| !spans.iter().any(|s| s.range.end > r.start));
     Scan { spans, block_id }
 }
 
@@ -347,15 +348,6 @@ fn drop_inner_priorities(body: &str, spans: &mut Vec<FieldSpan>) {
             spans.remove(i);
         }
     }
-}
-
-fn block_id(body: &str) -> Option<Range<usize>> {
-    let trimmed = body.trim_end();
-    let at = trimmed.rfind('^')?;
-    let name = &trimmed[at + 1..];
-    let spaced = trimmed[..at].is_empty() || trimmed[..at].ends_with([' ', '\t']);
-    let valid = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    (spaced && valid).then_some(at..trimmed.len())
 }
 
 pub(crate) fn parse_date(text: &str) -> Option<Date> {

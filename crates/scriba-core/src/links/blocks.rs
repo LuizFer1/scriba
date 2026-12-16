@@ -1,5 +1,16 @@
 //! Trechos de uma nota: títulos, seções, blocos e frontmatter.
 
+/// O `^id` no fim da linha, pela regra do Obsidian: `^` seguido só de A-Z, a-z,
+/// 0-9 e hífen, precedido de espaço, tab ou do começo.
+pub fn block_id(body: &str) -> Option<std::ops::Range<usize>> {
+    let trimmed = body.trim_end();
+    let at = trimmed.rfind('^')?;
+    let name = &trimmed[at + 1..];
+    let spaced = trimmed[..at].is_empty() || trimmed[..at].ends_with([' ', '\t']);
+    let valid = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    (spaced && valid).then_some(at..trimmed.len())
+}
+
 /// Texto de um título sem os `#`.
 pub fn heading(line: &str) -> Option<(usize, &str)> {
     let text = line.trim_start_matches(' ');

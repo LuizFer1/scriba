@@ -17,7 +17,7 @@ use std::ops::Range;
 use crate::links::extract;
 use crate::vault::VaultPath;
 
-pub use fuzzy::{FileMatch, match_files};
+pub use fuzzy::{FileMatch, TextMatch, match_files, match_text};
 
 use fold::{Folded, fold};
 use query::Query;

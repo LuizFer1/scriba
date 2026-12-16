@@ -23,7 +23,7 @@ use std::ops::Range;
 use crate::cache::parallel_map;
 use crate::vault::VaultPath;
 
-pub use blocks::{heading, section, without_frontmatter};
+pub use blocks::{block_id, heading, section, without_frontmatter};
 pub use extract::extract;
 pub use rename::{EditError, NoteEdits, TextEdit, apply_edits};
 pub use write::{LinkFormat, LinkStyle, write_link};

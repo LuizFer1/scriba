@@ -20,8 +20,32 @@ pub struct FileMatch {
     pub matches: Vec<Range<usize>>,
 }
 
+/// Pontuação e letras encontradas de uma busca em um texto.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextMatch {
+    pub score: i32,
+    /// Intervalos, em bytes do texto, das letras encontradas.
+    pub matches: Vec<Range<usize>>,
+}
+
+/// Casa `query` (sem maiúsculas, acentos nem espaços) com `text`; busca vazia
+/// casa com tudo, sem destaques.
+pub fn match_text(query: &str, text: &str) -> Option<TextMatch> {
+    align(&fold_query(query), text)
+}
+
+fn fold_query(query: &str) -> Vec<char> {
+    fold(query).chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 /// Melhor alinhamento de `query` como subsequência de `candidate`.
-fn align(query: &[char], candidate: &str) -> Option<(i32, Vec<Range<usize>>)> {
+fn align(query: &[char], candidate: &str) -> Option<TextMatch> {
+    if query.is_empty() {
+        return Some(TextMatch {
+            score: 0,
+            matches: Vec::new(),
+        });
+    }
     // Descarta cedo quem não contém a subsequência.
     let folded = Folded::new(candidate);
     let mut rest = folded.text.chars();
@@ -87,7 +111,10 @@ fn align(query: &[char], candidate: &str) -> Option<(i32, Vec<Range<usize>>)> {
         }
     }
     // Entre nomes igualmente bons, o mais curto.
-    Some((score - (text.len() / 4) as i32, matches))
+    Some(TextMatch {
+        score: score - (text.len() / 4) as i32,
+        matches,
+    })
 }
 
 fn match_path(query: &[char], path: &VaultPath) -> Option<FileMatch> {
@@ -96,8 +123,8 @@ fn match_path(query: &[char], path: &VaultPath) -> Option<FileMatch> {
     } else {
         path.name()
     };
-    let (score, matches) = match align(query, name) {
-        Some((score, mut matches)) => {
+    let TextMatch { score, matches } = match align(query, name) {
+        Some(TextMatch { score, mut matches }) => {
             // O nome é o fim do caminho.
             let offset = path.as_str().len() - path.name().len();
             for range in &mut matches {
@@ -105,7 +132,10 @@ fn match_path(query: &[char], path: &VaultPath) -> Option<FileMatch> {
             }
             let exact = fold(path.stem()).chars().eq(query.iter().copied());
             let bonus = NAME_BONUS + if exact { EXACT_BONUS } else { 0 };
-            (score + bonus, matches)
+            TextMatch {
+                score: score + bonus,
+                matches,
+            }
         }
         None => align(query, path.as_str())?,
     };
@@ -123,19 +153,10 @@ pub fn match_files<'a>(
     files: impl IntoIterator<Item = &'a VaultPath>,
     limit: usize,
 ) -> Vec<FileMatch> {
-    let query: Vec<char> = fold(query).chars().filter(|c| !c.is_whitespace()).collect();
+    let query = fold_query(query);
     let mut found: Vec<FileMatch> = files
         .into_iter()
-        .filter_map(|path| {
-            if query.is_empty() {
-                return Some(FileMatch {
-                    path: path.clone(),
-                    score: 0,
-                    matches: Vec::new(),
-                });
-            }
-            match_path(&query, path)
-        })
+        .filter_map(|path| match_path(&query, path))
         .collect();
     found.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.cmp(&b.path)));
     found.truncate(limit);
