@@ -60,10 +60,17 @@ pub(crate) fn install_resolvers(
             } else {
                 data.resolve_any(&location.borrow(), &file)?
             };
-            if !found.is_note() {
+            if !found.is_note() && !found.is_base() {
                 return None;
             }
             let content = data.embedded(&vault, &found)?;
+            if found.is_base() {
+                // A tabela sai do bloco `base`, sem interação (T12).
+                return Some(EmbedSource {
+                    text: format!("```base\n{}\n```", content.trim_end()),
+                    origin: Some(found),
+                });
+            }
             let shown = match fragment {
                 Some(fragment) => &content[section(&content, &fragment)?],
                 None => without_frontmatter(&content),

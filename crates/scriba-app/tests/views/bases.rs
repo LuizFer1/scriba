@@ -612,3 +612,64 @@ fn clicking_the_block_keeps_the_table_instead_of_revealing_the_yaml(cx: &mut Tes
     h.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     assert!(h.cx.debug_bounds("base-block").is_some());
 }
+
+impl Harness<'_> {
+    /// A tabela do embed `body` na aba aberta.
+    fn embed(&mut self, body: &str) -> Option<Entity<BaseView>> {
+        self.cx.read(|cx| {
+            let shell = self.shell.read(cx);
+            let tab = shell.active_tab_id()?;
+            shell.base_blocks().read(cx).view(tab, body)
+        })
+    }
+}
+
+fn open_embed<'a>(cx: &'a mut TestAppContext, base: &str) -> Harness<'a> {
+    let mut notes = with_base(base);
+    notes.push(("n.md", "Antes.\n\n![[x.base]]\n"));
+    let mut h = open(cx, &notes);
+    let file = h.vault.path().join("n.md");
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
+    });
+    settle(h.cx);
+    h
+}
+
+#[gpui_kit::test]
+fn embedding_a_base_shows_its_rows_without_interaction(cx: &mut TestAppContext) {
+    let mut h = open_embed(cx, DOC);
+    let view = h.embed(DOC).expect("tabela do embed");
+    h.cx.read(|cx| {
+        assert_eq!(
+            view.read(cx).rows(cx),
+            [
+                ["alfa", "ativo", "2026-03-20", "8"],
+                ["beta", "parado", "", "3"]
+            ]
+        );
+    });
+    h.edit_cell(&view, 1, 1, "feito");
+    h.keys("enter");
+    assert_eq!(h.read("Projetos/beta.md"), NOTES[1].1);
+}
+
+#[gpui_kit::test]
+fn changing_the_base_updates_the_embed(cx: &mut TestAppContext) {
+    let mut h = open_embed(cx, DOC);
+    let changed = DOC.replace("Projetos", "Nada");
+    std::fs::write(h.vault.path().join("x.base"), &changed).unwrap();
+    h.sync("x.base");
+    settle(h.cx);
+    let view = h.embed(&changed).expect("tabela nova");
+    h.cx.read(|cx| assert!(view.read(cx).rows(cx).is_empty()));
+}
+
+#[gpui_kit::test]
+fn a_malformed_base_shows_the_error_in_the_embed(cx: &mut TestAppContext) {
+    let bad = "views: [\n";
+    let mut h = open_embed(cx, bad);
+    let view = h.embed(bad).expect("tabela do embed");
+    h.cx.read(|cx| assert!(view.read(cx).error().is_some()));
+}
