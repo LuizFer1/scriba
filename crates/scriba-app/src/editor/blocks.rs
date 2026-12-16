@@ -343,9 +343,36 @@ fn reindent(text: &str, old: &str, new: &str) -> String {
     }
 }
 
-/// Quantas quebras de linha vêm antes de `offset`.
+/// Quantas quebras de linha vêm antes de `offset`; com `offset` no fim de um
+/// texto sem quebra final, conta também a última linha.
 fn line_index(text: &str, offset: usize) -> usize {
-    text[..offset].matches('\n').count()
+    let lines = text[..offset].matches('\n').count();
+    lines + usize::from(offset == text.len() && !text.ends_with('\n') && !text.is_empty())
+}
+
+/// O trecho a cortar do item; a última linha sem quebra leva a de antes.
+fn cut_range(text: &str, item: &Range<usize>, eol: &str) -> Option<Range<usize>> {
+    match text[item.end..].starts_with(eol) {
+        true => Some(item.start..item.end + eol.len()),
+        false => Some(item.start.checked_sub(eol.len())?..item.end),
+    }
+}
+
+/// Onde entra o item no texto sem ele, na linha `line`, e com que quebras.
+fn insert_point<'a>(text: &str, line: usize, eol: &'a str) -> (usize, &'a str, &'a str) {
+    let at = text.split_inclusive('\n').take(line).map(str::len).sum();
+    match text.ends_with('\n') || at < text.len() {
+        true => (at, "", eol),
+        false => (at, eol, ""),
+    }
+}
+
+/// A lista do item segue a contagem (`n` depois do irmão de cima, antes do de
+/// baixo)? Uma lista numerada de outro jeito não é renumerada.
+fn in_sequence(buffer: &Buffer, item: &Range<usize>, first: &Level, n: u64) -> bool {
+    let near = |up| sibling(buffer, item, first, up).and_then(|s| number(&line(buffer, s.start).1));
+    near(false).is_none_or(|next| next == n.saturating_add(1))
+        && near(true).is_none_or(|previous| previous.saturating_add(1) == n)
 }
 
 /// Leva o item `item` (linhas inteiras, com os filhos) para antes de `dest`,
@@ -358,6 +385,7 @@ fn relocate_in(work: &mut Buffer, item: Range<usize>, dest: usize, indent: &str)
     let (eol, old) = (work.eol(), indent_of(work, item.start));
     let first = level(work, work.line_at(item.start));
     let n = number(&line(work, item.start).1);
+    let sequence = n.is_some_and(|n| in_sequence(work, &item, &first, n));
     let text = work.text();
     let moved = text[item.clone()]
         .split('\n')
@@ -369,47 +397,52 @@ fn relocate_in(work: &mut Buffer, item: Range<usize>, dest: usize, indent: &str)
         moved.matches('\n').count() + 1,
     );
     let target = line_index(text, dest);
-    // A última linha sem quebra leva junto a quebra de antes.
-    let cut = match text[item.end..].starts_with(eol) {
-        true => item.start..item.end + eol.len(),
-        false => item.start.checked_sub(eol.len())?..item.end,
-    };
-    if let Some(n) = n {
+    let cut = cut_range(text, &item, eol)?;
+    if let (Some(n), true) = (n, sequence) {
         work.set_selection(item.start, item.start);
         renumber(work, first.indent, first.quote, n.saturating_add(1), false);
     }
     work.replace(cut, "", EditKind::Other);
-    let text = work.text();
     let line = target - if target > index { lines } else { 0 };
-    let at = text.split_inclusive('\n').take(line).map(str::len).sum();
-    let (head, tail) = match text.ends_with('\n') || at < text.len() {
-        true => ("", eol),
-        false => (eol, ""),
-    };
+    let (at, head, tail) = insert_point(work.text(), line, eol);
     work.replace(at..at, &format!("{head}{moved}{tail}"), EditKind::Other);
     let at = at + head.len();
-    if n.is_some() {
+    if sequence {
         renumber_moved(work, at);
     }
     Some(at)
 }
 
 /// O item numerado que acabou de entrar em `at` segue o irmão de cima, ou
-/// toma o número do de baixo; os de baixo são empurrados.
+/// toma o número do de baixo; os de baixo são empurrados. Só se a lista de
+/// destino segue a contagem; senão o item guarda o número que tinha.
 fn renumber_moved(work: &mut Buffer, at: usize) {
     let row = work.line_at(at);
     let me = level(work, row.clone());
     let block = block(work, row);
-    let above = sibling(work, &block, &me, true)
-        .and_then(|above| number(&line(work, above.start).1))
-        .map(|above| above.saturating_add(1));
-    let below = next_line(work, &work.line_at(block.end))
-        .filter(|next| {
-            let below = level(work, next.clone());
-            below.indent == me.indent && below.quote == me.quote
-        })
-        .and_then(|next| number(&line(work, next.start).1));
-    let Some(new) = above.or(below) else { return };
+    let num = |work: &Buffer, found: &Option<Range<usize>>| {
+        found.as_ref().and_then(|b| number(&line(work, b.start).1))
+    };
+    let (up, down) = (
+        sibling(work, &block, &me, true),
+        sibling(work, &block, &me, false),
+    );
+    let (above, below) = (num(work, &up), num(work, &down));
+    let beyond = |work: &Buffer, found: &Option<Range<usize>>, up| {
+        let far = found.as_ref().and_then(|b| sibling(work, b, &me, up));
+        num(work, &far)
+    };
+    let new = match (above, below) {
+        (Some(a), Some(b)) => (b == a.saturating_add(1)).then_some(a.saturating_add(1)),
+        (Some(a), None) => beyond(work, &up, true)
+            .is_none_or(|p| p.saturating_add(1) == a)
+            .then_some(a.saturating_add(1)),
+        (None, Some(b)) => beyond(work, &down, false)
+            .is_none_or(|n| n == b.saturating_add(1))
+            .then_some(b),
+        (None, None) => None,
+    };
+    let Some(new) = new else { return };
     let row = work.line_at(at);
     let fixed = with_number(&work.text()[row.clone()], new);
     work.replace(row, &fixed, EditKind::Other);
@@ -473,6 +506,7 @@ pub fn move_item(buffer: &mut Buffer, up: bool) -> bool {
 /// antes do item que começa em `target_line`, no nível dele. Não faz nada, e
 /// devolve `false`, se o destino está dentro do item ou fora de uma lista.
 pub fn move_item_to(buffer: &mut Buffer, item_line: usize, target_line: usize) -> bool {
+    let (item_line, target_line) = (buffer.clip(item_line), buffer.clip(target_line));
     let (first, target) = (buffer.line_at(item_line), buffer.line_at(target_line));
     let (item_level, target_level) = (level(buffer, first.clone()), level(buffer, target.clone()));
     if !item_level.listed || !target_level.listed || item_level.quote != target_level.quote {

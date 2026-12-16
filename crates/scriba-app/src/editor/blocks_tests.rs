@@ -373,3 +373,40 @@ fn move_item_to_takes_the_level_of_the_target() {
         "- b\n- c\n  - a\n  - d"
     );
 }
+
+#[test]
+fn move_item_works_at_the_end_of_a_text_without_newline() {
+    check(
+        |b| {
+            move_item(b, false);
+        },
+        &[
+            ("- a|\n- b", "- b\n- a|"),
+            ("- a|\n- b\n  - c", "- b\n  - c\n- a|"),
+        ],
+    );
+    assert_eq!(drag("- a\n- b\n- c", "- a", "- c").1, "- b\n- a\n- c");
+}
+
+#[test]
+fn move_item_keeps_numbers_of_lists_out_of_sequence() {
+    check(
+        |b| {
+            move_item(b, true);
+        },
+        &[
+            ("1. a\n1. b|\n1. c", "1. b|\n1. a\n1. c"),
+            ("1. a\n5. b|\n6. c", "5. b|\n1. a\n6. c"),
+        ],
+    );
+    check(
+        |b| {
+            move_item(b, false);
+        },
+        &[
+            ("1. a|\n1. b\n1. c", "1. b\n1. a|\n1. c"),
+            ("1. a|\n1. b", "1. b\n1. a|"),
+        ],
+    );
+    assert_eq!(drag("1. a\n1. b\n1. c", "1. c", "1. a").1, "1. c\n1. a\n1. b");
+}

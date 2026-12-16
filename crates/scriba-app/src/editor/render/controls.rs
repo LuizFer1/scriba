@@ -18,6 +18,7 @@ pub(super) const CODE_GROUP: &str = "code-block";
 /// O item que a alça está arrastando, pelo começo da linha dele.
 #[derive(Clone)]
 struct DraggedItem {
+    editor: EntityId,
     line: usize,
 }
 
@@ -50,7 +51,10 @@ impl MarkdownEditor {
             .drag_over::<DraggedItem>(move |style, _, _, _| style.bg(accent))
             .on_drop(cx.listener(move |this, dragged: &DraggedItem, _, cx| {
                 cx.stop_propagation();
-                this.move_item_to(dragged.line, target, cx);
+                // Uma alça de outro painel não vale aqui: os deslocamentos são de outro texto.
+                if dragged.editor == cx.entity_id() {
+                    this.move_item_to(dragged.line, target, cx);
+                }
             }))
     }
 
@@ -99,7 +103,7 @@ impl MarkdownEditor {
         if row.revealed || !row.keyed || unit.marker.is_none() || self.mode == EditorMode::Source {
             return None;
         }
-        let (ix, line_start) = (row.ix, unit.range.start);
+        let (ix, line_start, editor) = (row.ix, unit.range.start, cx.entity_id());
         let width = self.control_width();
         let room = self.gutter_room(unit.quote_depth);
         Some(
@@ -118,9 +122,9 @@ impl MarkdownEditor {
                 .group_hover(FOLD_GROUP, |this| this.opacity(1.))
                 .child(Icon::new(IconName::GripVertical).size(width * 0.6))
                 .when(self.mode != EditorMode::Reading, |this| {
-                    this.on_drag(DraggedItem { line: line_start }, |dragged, _, _, cx| {
-                        cx.new(|_| dragged.clone())
-                    })
+                    let dragged = DraggedItem { editor, line: line_start };
+                    this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
                 })
                 .into_any_element(),
         )
