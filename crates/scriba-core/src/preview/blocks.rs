@@ -456,12 +456,56 @@ pub fn analyze(source: &str) -> Vec<Block> {
 pub fn analyze_marked(source: &str, marks: &[InlineSpan]) -> Vec<Block> {
     let mut walker = Walker::new(source, false);
     walker.run(0..source.len());
-    if !marks.is_empty() {
-        for block in &mut walker.blocks {
+    for block in &mut walker.blocks {
+        if !marks.is_empty() {
             apply_marks(&mut block.segments, marks);
         }
+        hide_block_ids(source, &mut block.segments);
     }
     walker.blocks
+}
+
+/// O `^id` no fim da linha, com o espaço que o precede, vira marcador. Um
+/// segmento de código ou um `^` no meio do texto não contam.
+fn hide_block_ids(source: &str, segments: &mut Vec<Segment>) {
+    let mut out = Vec::with_capacity(segments.len());
+    for segment in segments.drain(..) {
+        let hidden = (segment.role == Role::Content && !segment.style.code)
+            .then(|| block_id_start(source, &segment.range))
+            .flatten();
+        match hidden {
+            Some(start) => {
+                push_segment(
+                    &mut out,
+                    segment.range.start..start,
+                    Role::Content,
+                    segment.style,
+                );
+                push_segment(
+                    &mut out,
+                    start..segment.range.end,
+                    Role::Marker,
+                    InlineStyle::default(),
+                );
+            }
+            None => out.push(segment),
+        }
+    }
+    *segments = out;
+}
+
+/// Onde começa, dentro de `range`, o espaço e o `^id` que fecham a linha.
+fn block_id_start(source: &str, range: &Range<usize>) -> Option<usize> {
+    let text = &source[range.clone()];
+    if !text.contains('^') || !source[range.end..].split('\n').next()?.trim().is_empty() {
+        return None;
+    }
+    let end = range.start + text.trim_end().len();
+    let line_start = source[..end].rfind('\n').map_or(0, |at| at + 1);
+    let line = &source[line_start..end];
+    let id = crate::links::block_id(line)?;
+    let spaces = line[..id.start].trim_end().len() + line_start;
+    (id.start + line_start >= range.start).then_some(spaces.max(range.start))
 }
 
 /// Divide os segmentos de conteúdo (fora de código) nos realces e comentários:

@@ -116,6 +116,8 @@ pub use table::{ColumnAlign, TableModel, table};
 pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, units};
 
 #[cfg(test)]
+mod block_id_tests;
+#[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
 mod tests;

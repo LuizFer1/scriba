@@ -279,3 +279,16 @@ fn a_task_comment_is_hidden_in_reading_next_to_a_chip(cx: &mut TestAppContext) {
         "{reading:?}"
     );
 }
+
+#[gpui_kit::test]
+fn a_block_id_hides_until_the_cursor_enters_its_line(cx: &mut TestAppContext) {
+    let source = "ini\n\nDecidimos lançar. ^decisao\n\nfim\n";
+    let (editor, cx) = open(cx, source);
+    let shown = |editor: &Editor, cx: &mut VisualTestContext| {
+        editor.read_with(cx, |editor, _| editor.displayed_texts().join("\n"))
+    };
+    set_cursor(&editor, cx, 0);
+    assert!(!shown(&editor, cx).contains("^decisao"));
+    set_cursor(&editor, cx, 8);
+    assert!(shown(&editor, cx).contains("^decisao"));
+}
