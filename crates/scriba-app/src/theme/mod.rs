@@ -81,7 +81,7 @@ impl Colors {
                 muted: s("#0a0a0a"),
                 muted_foreground: s("#a3a3a3"),
                 hover: s("#191a1d"),
-                border: s("#ffffff14"),
+                border: s("#141414"),
                 input: s("#ffffff1c"),
                 primary: s("#346bf1"),
                 link: String::new(),
@@ -403,7 +403,7 @@ mod tests {
             assert_eq!(theme.popover, rgb(0x111111).into());
             assert_eq!(theme.muted_foreground, rgb(0xa3a3a3).into());
             assert_eq!(theme.accent, rgb(0x191a1d).into());
-            assert_eq!(theme.border, rgba(0xffffff14).into());
+            assert_eq!(theme.border, rgb(0x141414).into());
             assert_eq!(theme.primary, rgb(0x346bf1).into());
             assert_eq!(theme.success, rgb(0x00bc7d).into());
             assert_eq!(theme.warning, rgb(0xfe9a00).into());

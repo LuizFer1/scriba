@@ -11,7 +11,7 @@
 //! `status_bar` e os 13 `callout_*` (`callout_note` … `callout_quote`).
 //! `code_background` ficou de fora: blocos de código usam `muted`; o código
 //! em linha usa a cor de hover do Kit, que não é um token.
-//! Um valor do arquivo vale como escrito, opaco (sem o alfa do padrão).
+//! Todo padrão é `#rrggbb` opaco, então o exemplo relido dá os padrões.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -114,9 +114,8 @@ pub fn example_json() -> String {
 }
 
 impl Colors {
-    /// Cada token com o valor `#rrggbb` atual (o alfa dos padrões fica de fora).
+    /// Cada token com o valor `#rrggbb` atual.
     pub(super) fn token_values(&self) -> Vec<(String, String)> {
-        let rgb = |hex: &str| hex.get(..7).unwrap_or(hex).to_owned();
         let fixed = [
             ("background", &self.background),
             ("foreground", &self.foreground),
@@ -138,7 +137,7 @@ impl Colors {
             .into_iter()
             .map(|(name, hex)| (name.to_owned(), hex))
             .chain(callouts)
-            .map(|(name, hex)| (name, rgb(hex)))
+            .map(|(name, hex)| (name, hex.clone()))
             .collect()
     }
 
@@ -148,7 +147,6 @@ impl Colors {
         if let Some(accent) = accent.filter(|value| parse_hex(value).is_some()) {
             colors.primary = accent.to_owned();
         }
-        // O valor do arquivo vale como escrito (`#rrggbb`, opaco), sem o alfa do padrão.
         let pick = |name: &str, fallback: &str| {
             file.get(name).map_or_else(|| fallback.to_owned(), Clone::clone)
         };
@@ -227,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_value_is_used_as_written_even_over_a_translucent_default() {
+    fn a_file_value_is_used_as_written() {
         let file = parse(r##"{ "dark": { "border": "#ff0000" } }"##);
         assert_eq!(Colors::resolved(true, file.mode(true), None).border, "#ff0000");
     }
@@ -288,6 +286,9 @@ mod tests {
             let defaults = Colors::defaults(dark);
             assert_eq!(reread.token_values(), defaults.token_values());
             assert_eq!(reread.callouts, defaults.callouts);
+            assert_eq!(reread.border, defaults.border);
+            assert_eq!(reread.primary, defaults.primary);
+            assert_eq!(reread.background, defaults.background);
             assert_eq!(reread.heading, defaults.foreground);
         }
     }
