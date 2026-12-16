@@ -62,6 +62,7 @@ pub use format::Format;
 pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
+pub use render::{CodeBlock, CodeRenderer};
 pub use resources::EmbedSource;
 use resources::Resources;
 

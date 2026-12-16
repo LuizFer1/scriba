@@ -6,7 +6,8 @@ use gpui_kit::*;
 use scriba_core::preview;
 
 use super::{
-    EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle, MarkdownEditor,
+    CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle,
+    MarkdownEditor,
 };
 
 impl MarkdownEditor {
@@ -72,6 +73,13 @@ impl MarkdownEditor {
         resolver: impl Fn(&str) -> Option<S> + 'static,
     ) {
         self.resources.set_embed_resolver(resolver);
+        self.list.remeasure();
+    }
+
+    /// Desenha os blocos de código de `language` com `renderer` quando não
+    /// estão revelados; o texto da nota não muda.
+    pub fn set_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
+        self.resources.set_code_renderer(language.into(), renderer);
         self.list.remeasure();
     }
 

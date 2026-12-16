@@ -13,6 +13,7 @@ use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
 mod callout;
+mod code_view;
 mod controls;
 mod gutter;
 mod media;
@@ -22,6 +23,7 @@ mod text;
 
 use super::properties::properties;
 use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
+pub use code_view::{CodeBlock, CodeRenderer};
 
 /// Uma folha de texto de uma unidade.
 pub(super) struct Part {
@@ -84,6 +86,9 @@ impl MarkdownEditor {
                             })
                             .collect();
                     }
+                }
+                UnitKind::Code { .. } if self.code_renderer(unit, revealed).is_some() => {
+                    return Vec::new();
                 }
                 _ if unit.is_media_only(source) => return Vec::new(),
                 _ => {}
@@ -436,6 +441,11 @@ impl MarkdownEditor {
                 UnitKind::Table => {
                     if let Some(table) = self.render_table(row, window, cx) {
                         return table;
+                    }
+                }
+                UnitKind::Code { .. } if self.code_renderer(unit, false).is_some() => {
+                    if let Some(renderer) = self.code_renderer(unit, false) {
+                        return self.render_code_view(row, &renderer, window, cx);
                     }
                 }
                 _ if unit.is_media_only(row.source) => {

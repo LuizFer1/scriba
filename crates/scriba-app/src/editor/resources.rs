@@ -10,6 +10,7 @@ use scriba_core::preview::{self, Unit};
 use scriba_core::vault::VaultPath;
 
 use super::MarkdownEditor;
+use super::render::CodeRenderer;
 
 type ImageResolver = Box<dyn Fn(&str) -> Option<PathBuf>>;
 type EmbedResolver = Box<dyn Fn(&str) -> Option<EmbedSource>>;
@@ -49,6 +50,7 @@ pub(super) struct Resources {
     images: RefCell<HashMap<String, Option<PathBuf>>>,
     embeds: RefCell<HashMap<String, Option<Rc<Embed>>>>,
     links: RefCell<HashMap<LinkKey, bool>>,
+    code_renderers: HashMap<String, CodeRenderer>,
 }
 
 impl Resources {
@@ -85,6 +87,14 @@ impl Resources {
         let found = resolver(target, wiki, origin);
         self.links.borrow_mut().insert(key, found);
         found
+    }
+
+    pub fn set_code_renderer(&mut self, language: String, renderer: CodeRenderer) {
+        self.code_renderers.insert(language, renderer);
+    }
+
+    pub fn code_renderer(&self, language: &str) -> Option<CodeRenderer> {
+        self.code_renderers.get(language).cloned()
     }
 
     pub fn image(&self, target: &str) -> Option<PathBuf> {
