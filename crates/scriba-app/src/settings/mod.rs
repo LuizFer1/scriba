@@ -12,8 +12,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 mod folds;
+mod session;
 
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
+pub use session::{HistoryEntry, PaneSession, VaultSession, WindowRect};
 
 pub const FILE_NAME: &str = "settings.json";
 /// Quantos vaults recentes são lembrados (D8).
@@ -162,51 +164,6 @@ impl Default for EditorAppearance {
             unknown: Map::new(),
         }
     }
-}
-
-/// Um painel de abas salvo; os caminhos são relativos ao vault, com `/`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PaneSession {
-    pub tabs: Vec<String>,
-    pub active: usize,
-    /// Caminhos das notas fixadas, na ordem das abas.
-    pub pinned: Vec<String>,
-    /// Pilha de notas visitadas, da mais antiga à mais nova.
-    pub history: Vec<HistoryEntry>,
-    /// Entrada atual de `history`.
-    pub history_at: usize,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct HistoryEntry {
-    pub path: String,
-    pub cursor: usize,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct VaultSession {
-    pub panes: Vec<PaneSession>,
-    pub active_pane: usize,
-    /// Pastas abertas na árvore.
-    pub expanded: Vec<String>,
-    /// Linhas dobradas por nota (Decisão 6).
-    #[serde(deserialize_with = "folds::lenient_folds")]
-    pub folds: FoldedNotes,
-    #[serde(flatten)]
-    pub unknown: Map<String, Value>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WindowRect {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-    pub maximized: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
