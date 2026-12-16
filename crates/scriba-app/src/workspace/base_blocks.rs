@@ -80,8 +80,11 @@ impl BaseBlocks {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = (tab, block.body.clone());
-        if block.origin.is_some() {
+        if block.origin.as_ref().is_some_and(VaultPath::is_base) {
             // O `.base` mudou: a tabela do corpo antigo não é mais desenhada.
+            // Só vale para `.base`, cujo corpo é o arquivo inteiro; uma nota
+            // embutida pode ter vários blocos, e os de corpo antigo ficam até
+            // a aba fechar (`keep_blocks` mantém os embutidos).
             self.views.retain(|(owner, body), entry| {
                 *owner != tab || *body == key.1 || entry.origin != block.origin
             });

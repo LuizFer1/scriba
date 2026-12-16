@@ -668,6 +668,41 @@ fn changing_the_base_updates_the_embed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_base_with_backticks_in_a_value_is_embedded_whole(cx: &mut TestAppContext) {
+    let tricky = DOC.replace("views:", "# ```` e ``` aqui\nviews:");
+    let mut h = open_embed(cx, &tricky);
+    let view = h.embed(&tricky).expect("tabela do embed inteiro");
+    h.cx.read(|cx| {
+        assert!(view.read(cx).error().is_none());
+        assert_eq!(view.read(cx).rows(cx).len(), 2);
+    });
+}
+
+#[gpui_kit::test]
+fn two_blocks_of_an_embedded_note_keep_their_tables(cx: &mut TestAppContext) {
+    let (a, b) = (DOC.to_owned(), DOC.replace("Projetos", "Nada"));
+    let fenced = |s: &str| format!("```base\n{s}```\n");
+    let other = format!("{}\n{}", fenced(&a), fenced(&b));
+    let mut notes = with_base(DOC);
+    notes.push(("o.md", &other));
+    notes.push(("n.md", "Antes.\n\n![[o]]\n"));
+    let mut h = open(cx, &notes);
+    let file = h.vault.path().join("n.md");
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&file, window, cx));
+    });
+    settle(h.cx);
+    let first = (h.embed(&a), h.embed(&b));
+    assert!(first.0.is_some() && first.1.is_some());
+    assert_eq!(h.block_count(), 2);
+    settle(h.cx);
+    assert_eq!(h.embed(&a), first.0);
+    assert_eq!(h.embed(&b), first.1);
+    assert_eq!(h.block_count(), 2);
+}
+
+#[gpui_kit::test]
 fn a_malformed_base_shows_the_error_in_the_embed(cx: &mut TestAppContext) {
     let bad = "views: [\n";
     let mut h = open_embed(cx, bad);
