@@ -227,3 +227,45 @@ fn a_late_result_of_an_old_revision_is_dropped(cx: &mut TestAppContext) {
     });
     h.cx.read(|cx| assert_eq!(view.read(cx).rows(cx).len(), 2));
 }
+
+fn sort_notes() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("Projetos/alfa.md", "---\nhoras: 3\n---\n"),
+        ("Projetos/beta.md", "---\nhoras: 8\n---\n"),
+        ("Projetos/gama.md", "---\nstatus: ativo\n---\n"),
+        ("x.base", DOC),
+    ]
+}
+
+fn names(h: &mut Harness, view: &Entity<BaseView>) -> Vec<String> {
+    h.cx.read(|cx| {
+        view.read(cx)
+            .rows(cx)
+            .into_iter()
+            .map(|r| r[0].clone())
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn sorting_by_hours_reverses_the_order_and_keeps_empties_last(cx: &mut TestAppContext) {
+    let mut h = open(cx, &sort_notes());
+    let view = h.base("x.base");
+    assert_eq!(names(&mut h, &view), ["alfa", "beta", "gama"]);
+    h.cx.update(|window, cx| view.update(cx, |view, cx| view.sort_descending(3, window, cx)));
+    settle(h.cx);
+    assert_eq!(names(&mut h, &view), ["beta", "alfa", "gama"]);
+}
+
+#[gpui_kit::test]
+fn reopening_the_tab_restores_the_file_order_and_the_file_is_untouched(cx: &mut TestAppContext) {
+    let mut h = open(cx, &sort_notes());
+    let view = h.base("x.base");
+    h.cx.update(|window, cx| view.update(cx, |view, cx| view.sort_descending(3, window, cx)));
+    settle(h.cx);
+    h.close_tab();
+    assert_eq!(h.read("x.base"), DOC);
+    let view = h.base("x.base");
+    assert_eq!(names(&mut h, &view), ["alfa", "beta", "gama"]);
+    assert_eq!(h.read("x.base"), DOC);
+}
