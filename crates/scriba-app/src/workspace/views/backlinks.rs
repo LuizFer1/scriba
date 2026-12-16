@@ -7,14 +7,16 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::vault::VaultPath;
+use scriba_core::search::unlinked_mentions;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{hint, row};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
-use crate::workspace::index::VaultIndex;
+use crate::workspace::index::{IndexData, VaultIndex};
 use crate::workspace::linking::{Unresolved, unresolved_targets};
 use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::store::VaultStore;
 
 /// Limite de linhas desenhadas: o painel não é virtualizado.
 const LIMIT: usize = 200;
@@ -28,11 +30,17 @@ pub(crate) struct Backlinks {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
+    store: Entity<VaultStore>,
     /// Por nota de origem.
     sources: Vec<(VaultPath, Vec<Mention>)>,
     unresolved: Vec<Unresolved>,
     show_unresolved: bool,
-    _subscriptions: [Subscription; 2],
+    /// Menções sem link, só calculadas com a seção aberta.
+    mentions: Vec<(VaultPath, Vec<Mention>)>,
+    show_mentions: bool,
+    mentions_limit: usize,
+    mentions_more: bool,
+    _subscriptions: [Subscription; 3],
 }
 
 impl Backlinks {
@@ -40,14 +48,20 @@ impl Backlinks {
         let subscriptions = [
             cx.observe(&context.vault, |this, _, cx| this.refresh(cx)),
             cx.observe(&context.index, |this, _, cx| this.refresh(cx)),
+            cx.observe(&context.store, |this, _, cx| this.refresh(cx)),
         ];
         let mut this = Self {
             workspace: context.workspace.clone(),
             vault: context.vault.clone(),
             index: context.index.clone(),
+            store: context.store.clone(),
             sources: Vec::new(),
             unresolved: Vec::new(),
             show_unresolved: false,
+            mentions: Vec::new(),
+            show_mentions: false,
+            mentions_limit: LIMIT,
+            mentions_more: false,
             _subscriptions: subscriptions,
         };
         this.refresh(cx);
@@ -58,20 +72,16 @@ impl Backlinks {
         let active = self.vault.read(cx).active.clone();
         let data = self.index.read(cx).data();
         self.sources.clear();
-        if let Some(active) = active {
-            for reference in data.links.backlinks(&active) {
+        if let Some(active) = &active {
+            for reference in data.links.backlinks(active) {
                 let mention = Mention {
                     range: reference.link.range.clone(),
                     context: reference.link.context.trim().to_owned().into(),
                 };
-                match self.sources.last_mut() {
-                    Some((source, mentions)) if source == reference.source => {
-                        mentions.push(mention)
-                    }
-                    _ => self.sources.push((reference.source.clone(), vec![mention])),
-                }
+                group(&mut self.sources, reference.source, mention);
             }
         }
+        self.refresh_mentions(&active, &data, cx);
         self.unresolved = if self.show_unresolved {
             unresolved_targets(&data)
         } else {
@@ -79,6 +89,37 @@ impl Backlinks {
         };
         drop(data);
         cx.notify();
+    }
+
+    fn refresh_mentions(&mut self, active: &Option<VaultPath>, data: &IndexData, cx: &App) {
+        self.mentions.clear();
+        self.mentions_more = false;
+        let Some(active) = active.as_ref().filter(|_| self.show_mentions) else {
+            return;
+        };
+        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
+        let found = unlinked_mentions(
+            &data.search,
+            &data.links,
+            active,
+            |path| !excluded.contains(path),
+            self.mentions_limit,
+        );
+        self.mentions_more = found.more;
+        for mention in found.found {
+            let context = mention.context.trim().to_owned().into();
+            let range = mention.range;
+            group(
+                &mut self.mentions,
+                &mention.path,
+                Mention { range, context },
+            );
+        }
+    }
+
+    /// Quantas menções sem link foram calculadas (0 com a seção fechada).
+    pub fn mention_count(&self) -> usize {
+        self.mentions.iter().map(|(_, found)| found.len()).sum()
     }
 
     fn open(
@@ -96,6 +137,14 @@ impl Backlinks {
     }
 }
 
+/// Junta `mention` às anteriores da mesma nota de origem.
+fn group(sources: &mut Vec<(VaultPath, Vec<Mention>)>, source: &VaultPath, mention: Mention) {
+    match sources.last_mut() {
+        Some((last, found)) if last == source => found.push(mention),
+        _ => sources.push((source.clone(), vec![mention])),
+    }
+}
+
 fn link_row(
     id: usize,
     label: SharedString,
@@ -110,6 +159,67 @@ fn link_row(
         .on_click(
             cx.listener(move |this, _, window, cx| this.open(&path, range.clone(), window, cx)),
         )
+}
+
+impl Backlinks {
+    /// Linhas das menções sem link e, se houver mais, a de "Mostrar mais".
+    fn mention_rows(&self, next: &mut usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        for (index, (source, found)) in self.mentions.iter().enumerate() {
+            *next += 1;
+            let (path, first) = (source.clone(), found[0].range.clone());
+            rows.push(
+                row(("source", *next), cx)
+                    .font_semibold()
+                    .debug_selector(move || format!("mention-source-{index}"))
+                    .child(SharedString::from(source.stem().to_owned()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open(&path, first.clone(), window, cx)
+                    }))
+                    .into_any_element(),
+            );
+            for mention in found {
+                *next += 1;
+                let (context, range) = (mention.context.clone(), mention.range.clone());
+                rows.push(link_row(*next, context, source.clone(), range, cx).into_any_element());
+            }
+        }
+        if self.mentions_more {
+            rows.push(
+                row("mentions-more", cx)
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(t("backlinks.mentions.more"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.mentions_limit += LIMIT;
+                        this.refresh(cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+        rows
+    }
+}
+
+/// Cabeçalho recolhível de uma seção.
+fn toggle_row(
+    id: &'static str,
+    title: &'static str,
+    open: bool,
+    cx: &mut Context<Backlinks>,
+) -> Stateful<Div> {
+    let chevron = if open {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    row(id, cx)
+        .h_flex()
+        .gap_1()
+        .debug_selector(move || format!("{id}-toggle"))
+        .child(Icon::new(chevron).small())
+        // `min_w_0` deixa o título quebrar a linha no painel estreito.
+        .child(div().min_w_0().child(t(title)))
 }
 
 impl Render for Backlinks {
@@ -170,21 +280,23 @@ impl Render for Backlinks {
             }
         }
 
-        let chevron = if self.show_unresolved {
-            IconName::ChevronDown
-        } else {
-            IconName::ChevronRight
-        };
-        let toggle = row("unresolved", cx)
-            .h_flex()
-            .gap_1()
-            .child(Icon::new(chevron).small())
-            // `min_w_0` deixa o título quebrar a linha no painel estreito.
-            .child(div().min_w_0().child(t("backlinks.unresolved")))
+        let toggle = toggle_row(
+            "unresolved",
+            "backlinks.unresolved",
+            self.show_unresolved,
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.show_unresolved = !this.show_unresolved;
+            this.refresh(cx);
+        }));
+        let mentions_toggle = toggle_row("mentions", "backlinks.mentions", self.show_mentions, cx)
             .on_click(cx.listener(|this, _, _, cx| {
-                this.show_unresolved = !this.show_unresolved;
+                this.show_mentions = !this.show_mentions;
+                this.mentions_limit = LIMIT;
                 this.refresh(cx);
             }));
+        let mention_rows = self.mention_rows(&mut next, cx);
         let count = tf("backlinks.count", &[("count", &total.to_string())]);
 
         div()
@@ -198,6 +310,11 @@ impl Render for Backlinks {
             .child(hint(count, cx).text_xs())
             .when(total == 0, |this| this.child(hint(t("backlinks.none"), cx)))
             .children(rows)
+            .child(div().pt_2().child(mentions_toggle))
+            .when(self.show_mentions && self.mentions.is_empty(), |this| {
+                this.child(hint(t("backlinks.mentions.none"), cx))
+            })
+            .children(mention_rows)
             .child(div().pt_2().child(toggle))
             .when(self.show_unresolved && unresolved.is_empty(), |this| {
                 this.child(hint(t("backlinks.unresolved.none"), cx))

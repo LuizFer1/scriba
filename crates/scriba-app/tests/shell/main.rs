@@ -23,6 +23,7 @@ mod commands;
 mod complete;
 mod exclusion;
 mod links;
+mod mentions;
 mod navigation;
 mod status;
 mod tabs;

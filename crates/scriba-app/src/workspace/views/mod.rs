@@ -1,7 +1,7 @@
 //! As vistas de conhecimento (v0.2): backlinks, outline, tags e busca. Entram
 //! pela mesma porta que qualquer outra vista ([`super::panels`]).
 
-mod backlinks;
+pub(crate) mod backlinks;
 mod outline;
 pub(crate) mod search;
 mod tags;

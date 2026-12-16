@@ -486,6 +486,14 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Menções sem link calculadas pelo painel de backlinks (para os testes).
+    pub fn unlinked_mention_count(&self, cx: &App) -> usize {
+        let view = self.views.get("backlinks");
+        let view =
+            view.and_then(|view| view.clone().downcast::<views::backlinks::Backlinks>().ok());
+        view.map_or(0, |view| view.read(cx).mention_count())
+    }
+
     /// Abre a busca no vault com o cursor no campo.
     pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_view("search", window, cx);
