@@ -24,7 +24,7 @@ use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
-    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_1, SPACE_2, SPACE_2P5,
+    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5,
     TextCaption as _, WINDOW_BUTTON_WIDTH,
 };
 
@@ -286,11 +286,18 @@ impl Workspace {
                 Button::new("switch-vault")
                     .ghost()
                     .small()
-                    .child(div().text_sm().font_semibold().text_color(text).child(name))
+                    .px(app::zoomed(cx, SPACE_2))
+                    // O espaço do canvas entre o nome e a seta; o do kit é em rem.
                     .child(
-                        Icon::new(IconName::ChevronDown)
-                            .size(app::zoomed(cx, 13.))
-                            .text_color(muted),
+                        div()
+                            .h_flex()
+                            .gap(app::zoomed(cx, SPACE_1P5))
+                            .child(div().text_sm().font_semibold().text_color(text).child(name))
+                            .child(
+                                Icon::new(IconName::ChevronDown)
+                                    .size(app::zoomed(cx, 13.))
+                                    .text_color(muted),
+                            ),
                     )
                     .tooltip(t("titlebar.switch_vault"))
                     .dropdown_menu(move |menu, _, _| {

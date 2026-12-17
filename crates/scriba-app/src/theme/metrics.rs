@@ -61,6 +61,8 @@ pub const HOUR_HEIGHT: f32 = 56.;
 /// O texto do editor no canvas. As medidas da nota abaixo valem para ele e
 /// acompanham o tamanho que o usuário escolher.
 pub const CANVAS_TEXT: f32 = 17.;
+/// A altura de linha da interface no canvas, onde nada a muda.
+pub const CANVAS_LINE_HEIGHT: f32 = 1.4;
 /// Título (H1 e título no alto da nota) e H2.
 pub const TITLE_TEXT: f32 = 30.;
 pub const H2_TEXT: f32 = 24.;

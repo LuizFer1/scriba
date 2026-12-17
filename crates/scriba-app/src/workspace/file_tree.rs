@@ -20,8 +20,9 @@ use crate::app;
 use crate::i18n::t;
 
 use crate::theme::metrics::{
-    ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3, TREE_CHEVRON, TREE_ICON,
-    TREE_ICON_GAP, TREE_INDENT, TREE_PADDING, TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
+    CANVAS_LINE_HEIGHT, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3,
+    TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
+    TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
 };
 
 /// Favoritos que cabem sem rolar.
@@ -442,6 +443,7 @@ impl FileTree {
             div()
                 .v_flex()
                 .flex_none()
+                .gap_px()
                 .child(section_label(t("sidebar.favorites"), cx))
                 .child(
                     div()
@@ -465,6 +467,7 @@ fn section_label(text: SharedString, cx: &App) -> Div {
         .pl(app::zoomed(cx, SPACE_3))
         .pr(app::zoomed(cx, SPACE_2P5))
         .text_caption()
+        .line_height(relative(CANVAS_LINE_HEIGHT))
         .text_color(cx.theme().muted_foreground)
         .child(text)
 }
@@ -591,6 +594,8 @@ impl Render for FileTree {
                     .flex_1()
                     .min_h_0()
                     .px(app::zoomed(cx, SPACE_1P5))
+                    // 1 px entre rótulos, favoritos e árvore, como no canvas.
+                    .gap_px()
                     .children(favorites)
                     .children(label)
                     .when(empty, |this| {
