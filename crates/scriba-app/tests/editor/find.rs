@@ -277,7 +277,9 @@ fn vault_search_marks_keep_the_text_color_over_a_link(cx: &mut TestAppContext) {
     set_cursor(&editor, cx, 0);
     // Com o cursor longe, a linha não se revela: o link aparece só como "Alvo".
     let at = editor.read_with(cx, |editor, _| editor.text().find("Alvo").unwrap());
-    editor.update(cx, |editor, cx| editor.mark_found(vec![at..at + 4], cx));
+    editor.update(cx, |editor, cx| {
+        editor.mark_found(std::iter::once(at..at + 4).collect(), cx)
+    });
     settle(cx);
     let foreground = cx.update(|_, cx| gpui_kit::component::ActiveTheme::theme(cx).foreground);
     let leaves = editor.read_with(cx, |editor, _| editor.leaf_styles());
