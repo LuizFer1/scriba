@@ -4,13 +4,6 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::*;
-use crate::vault::Vault;
-
-fn put(dir: &TempDir, path: &str, bytes: &[u8]) {
-    let full = dir.path().join(path);
-    fs::create_dir_all(full.parent().unwrap()).unwrap();
-    fs::write(full, bytes).unwrap();
-}
 
 fn dir_in(root: &TempDir, path: &str) -> PathBuf {
     let full = root.path().join(path);
@@ -19,8 +12,18 @@ fn dir_in(root: &TempDir, path: &str) -> PathBuf {
 }
 
 fn file_in(root: &TempDir, path: &str) -> PathBuf {
-    put(root, path, b"x");
-    root.path().join(path)
+    let full = root.path().join(path);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(&full, b"x").unwrap();
+    full
+}
+
+fn assert_same_dir(found: &Path, expected: &Path) {
+    assert_eq!(
+        fs::canonicalize(found).unwrap(),
+        fs::canonicalize(expected).unwrap()
+    );
+    assert!(!found.to_string_lossy().starts_with(r"\\?\"));
 }
 
 #[test]
@@ -61,9 +64,14 @@ fn known_vault_resolves_dot_dot() {
 fn known_vault_ignores_missing_recent_and_outsiders() {
     let root = TempDir::new().unwrap();
     let vault = dir_in(&root, "v");
-    let file = file_in(&root, "out/n.md");
     let gone = root.path().join("gone");
-    assert_eq!(known_vault(&file, &[gone, vault], false), None);
+    let inside = file_in(&root, "v/n.md");
+    assert_eq!(
+        known_vault(&inside, &[gone.clone(), vault.clone()], false),
+        Some(vault.clone())
+    );
+    let outside = file_in(&root, "out/n.md");
+    assert_eq!(known_vault(&outside, &[gone, vault], false), None);
 }
 
 #[test]
@@ -73,7 +81,7 @@ fn marked_root_finds_scriba_two_levels_up() {
     let file = file_in(&root, "v/a/b/n.md");
     let (found, marker) = marked_root(&file).unwrap();
     assert_eq!(marker, Marker::Scriba);
-    assert_eq!(found, Vault::open(root.path().join("v")).unwrap().root().to_path_buf());
+    assert_same_dir(&found, &root.path().join("v"));
 }
 
 #[test]
@@ -84,7 +92,7 @@ fn marked_root_prefers_the_closest_marker() {
     let file = file_in(&root, "v/a/b/n.md");
     let (found, marker) = marked_root(&file).unwrap();
     assert_eq!(marker, Marker::Obsidian);
-    assert_eq!(found, Vault::open(root.path().join("v/a")).unwrap().root().to_path_buf());
+    assert_same_dir(&found, &root.path().join("v/a"));
 }
 
 #[test]
@@ -105,5 +113,14 @@ fn marked_root_is_none_without_marks() {
 
 #[test]
 fn marked_root_is_none_for_a_missing_file() {
-    assert_eq!(marked_root(Path::new("n.md")), None);
+    let root = TempDir::new().unwrap();
+    assert_eq!(marked_root(&root.path().join("falta/n.md")), None);
+}
+
+#[test]
+fn without_verbatim_strips_only_drive_prefixes() {
+    assert_eq!(without_verbatim(Path::new(r"\\?\C:\v")), PathBuf::from(r"C:\v"));
+    let unc = Path::new(r"\\?\UNC\s\x");
+    assert_eq!(without_verbatim(unc), unc);
+    assert_eq!(without_verbatim(Path::new("/a/b")), PathBuf::from("/a/b"));
 }
