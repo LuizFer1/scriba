@@ -329,17 +329,17 @@ impl Workspace {
     }
 
     /// As notas fora das pastas excluídas, da modificada por último à mais
-    /// antiga; no empate, a ordem da árvore.
+    /// antiga, pelas datas que o índice guarda; no empate, a ordem da árvore.
     fn recent_notes(&self, cx: &App) -> Vec<VaultPath> {
         let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
-        let fs = self.fs(cx);
+        let data = self.index.read(cx).data();
         let mut notes: Vec<_> = self
             .vault
             .read(cx)
             .notes()
             .into_iter()
             .filter(|note| !excluded.contains(note))
-            .map(|note| (fs.as_ref().and_then(|fs| fs.modified(&note)), note))
+            .map(|note| (data.meta(&note).and_then(|meta| meta.modified()), note))
             .collect();
         notes.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
         notes.into_iter().map(|(_, note)| note).collect()

@@ -45,6 +45,11 @@ impl FileMeta {
         }
     }
 
+    /// Quando o arquivo mudou por último, se o disco disse.
+    pub fn modified(&self) -> Option<SystemTime> {
+        self.modified
+    }
+
     /// Do disco; sem ele, só o tamanho `fallback_len` é conhecido.
     pub fn read(root: &Path, path: &VaultPath, fallback_len: u64) -> Self {
         match std::fs::metadata(join(root, path)) {
