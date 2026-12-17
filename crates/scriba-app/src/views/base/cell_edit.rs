@@ -169,12 +169,12 @@ impl BaseView {
         let Some(edit) = self.edit.take() else {
             return;
         };
-        if let Some(message) = self.write_edit(&edit, window, cx) {
-            if let Some(workspace) = self.workspace.upgrade() {
-                workspace.update(cx, |workspace, cx| {
-                    workspace.toast_error(t(message), window, cx)
-                });
-            }
+        if let Some(message) = self.write_edit(&edit, window, cx)
+            && let Some(workspace) = self.workspace.upgrade()
+        {
+            workspace.update(cx, |workspace, cx| {
+                workspace.toast_error(t(message), window, cx)
+            });
         }
         if refocus {
             self.focus_table(window, cx);

@@ -627,7 +627,7 @@ impl Harness<'_> {
 fn open_embed<'a>(cx: &'a mut TestAppContext, base: &str) -> Harness<'a> {
     let mut notes = with_base(base);
     notes.push(("n.md", "Antes.\n\n![[x.base]]\n"));
-    let mut h = open(cx, &notes);
+    let h = open(cx, &notes);
     let file = h.vault.path().join("n.md");
     let shell = h.shell.clone();
     h.cx.update(|window, cx| {

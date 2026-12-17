@@ -11,6 +11,10 @@ A especificação completa, com as decisões tomadas, as fases previstas e os ri
 - Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
 - GPU compatível (DirectX no Windows, Vulkan no Linux).
 
+## Consultas e Bases
+
+Blocos de código `query` (busca) e `tasks` (tarefas) mostram o resultado na nota, no Live e na Leitura. Arquivos `.base` abrem como tabela, com filtros, edição de célula e resumos, e podem ser embutidos numa nota com `![[arquivo.base]]`. O comando *base.new* cria uma base nova. Sem fórmulas por enquanto; cards e lista aparecem como tabela. Detalhes em [Spec.md](Spec.md) (D36 e D50).
+
 ## Instalar
 
 Os pacotes ficam na página de [releases](https://github.com/LuizFer1/scriba/releases). Cada arquivo vem com a sua assinatura (`.sig`).

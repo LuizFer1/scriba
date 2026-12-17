@@ -6,10 +6,10 @@ const NOTE: &str = "antes\n\n```mermaid\ngraph TD\n```\n\ndepois\n\n```rust\nfn 
 
 type Seen = Rc<RefCell<Vec<String>>>;
 
-fn open_with_renderer<'a>(
-    cx: &'a mut TestAppContext,
+fn open_with_renderer(
+    cx: &mut TestAppContext,
     mode: EditorMode,
-) -> (Editor, Seen, &'a mut VisualTestContext) {
+) -> (Editor, Seen, &mut VisualTestContext) {
     let (editor, cx) = open(cx, NOTE);
     let seen = Seen::default();
     let log = seen.clone();
