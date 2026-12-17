@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::search::unlinked_mentions;
+use scriba_core::search::{fold_text, unlinked_mentions};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{PreviewAt, command_button, empty_state, highlighted, label, row, with_preview};
@@ -48,7 +48,6 @@ pub(crate) struct Backlinks {
     /// Por nota de origem.
     sources: Vec<(VaultPath, Vec<Mention>)>,
     unresolved: Vec<Unresolved>,
-    show_unresolved: bool,
     /// Menções sem link, só calculadas com a seção aberta.
     mentions: Vec<(VaultPath, Vec<Mention>)>,
     show_mentions: bool,
@@ -71,7 +70,6 @@ impl Backlinks {
             store: context.store.clone(),
             sources: Vec::new(),
             unresolved: Vec::new(),
-            show_unresolved: true,
             mentions: Vec::new(),
             show_mentions: false,
             mentions_limit: LIMIT,
@@ -99,12 +97,11 @@ impl Backlinks {
                 group(&mut self.sources, reference.source, mention);
             }
         }
+        // Pelo nome, sem caixa nem acento: "Índice" antes de "Lançamento".
+        self.sources
+            .sort_by_cached_key(|(path, _)| (fold_text(path.stem()), path.clone()));
         self.refresh_mentions(&active, &data, cx);
-        self.unresolved = if self.show_unresolved {
-            unresolved_targets(&data)
-        } else {
-            Vec::new()
-        };
+        self.unresolved = unresolved_targets(&data);
         drop(data);
         cx.notify();
     }
@@ -438,16 +435,6 @@ impl Render for Backlinks {
             }
         }
 
-        let toggle = toggle_row(
-            "unresolved",
-            "backlinks.unresolved",
-            self.show_unresolved,
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.show_unresolved = !this.show_unresolved;
-            this.refresh(cx);
-        }));
         let mentions_toggle = toggle_row("mentions", "backlinks.mentions", self.show_mentions, cx)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.show_mentions = !this.show_mentions;
@@ -501,8 +488,8 @@ impl Render for Backlinks {
             })
             .children(mention_rows)
             .child(divider())
-            .child(toggle)
-            .when(self.show_unresolved && unresolved.is_empty(), |this| {
+            .child(section(t("backlinks.unresolved"), cx))
+            .when(unresolved.is_empty(), |this| {
                 this.child(note(t("backlinks.unresolved.none"), cx))
             })
             .children(unresolved)
