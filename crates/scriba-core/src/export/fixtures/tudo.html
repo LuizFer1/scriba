@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <title>Tudo</title>
 <style>
-:root { --highlight: #fff1a1; --link: #0b57d0; --callout-success: #1a7f37; }
+:root { --highlight: #fff1a1; --link: #0b57d0; --callout_tip: #1a7f37; }
 @page { size: A4; margin: 20mm; @bottom-center { content: counter(page); } }
-body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.6; color: var(--foreground, #1f2328); background: var(--background, #ffffff); max-width: 48rem; margin: 0 auto; }
-h1, h2, h3, h4, h5, h6 { line-height: 1.25; }
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.6; color: var(--foreground, #1f2328); background: var(--background, #ffffff); max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; color: var(--heading, inherit); }
 a { color: var(--link, #0b57d0); }
 mark { background: var(--highlight, #fff1a1); color: inherit; }
 code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: 0.9em; }
@@ -19,17 +19,27 @@ table { border-collapse: collapse; margin: 1em 0; }
 th, td { border: 1px solid var(--border, #d0d7de); padding: 0.35em 0.7em; text-align: left; }
 th { background: var(--muted, #f3f4f6); }
 blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--border, #d0d7de); }
-.callout { --c: var(--callout-info, #0b57d0); margin: 1em 0; padding: 0.5em 1em; border-left: 4px solid var(--c); background: var(--muted, #f3f4f6); }
+.callout { --c: var(--callout_note, #0b57d0); margin: 1em 0; padding: 0.5em 1em; border-left: 4px solid var(--c); background: var(--muted, #f3f4f6); }
 .callout-title { font-weight: 600; color: var(--c); }
-.callout-tip, .callout-success { --c: var(--callout-success, #1a7f37); }
-.callout-warning, .callout-question { --c: var(--callout-warning, #9a6700); }
-.callout-danger, .callout-failure, .callout-bug { --c: var(--callout-danger, #cf222e); }
-.callout-quote, .callout-abstract, .callout-example { --c: var(--callout-muted, #6e7781); }
 .embed { margin: 1em 0; padding: 0 1em; border-left: 3px solid var(--border, #d0d7de); }
-.embed-limit { color: var(--muted-foreground, #6e7781); font-style: italic; }
+.embed-limit { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
 .properties { font-size: 0.9em; }
 .properties th { width: 1%; white-space: nowrap; }
-.unavailable { color: var(--muted-foreground, #6e7781); font-style: italic; }
+.unavailable { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
+.callout-note { --c: var(--callout_note, #0b57d0); }
+.callout-abstract { --c: var(--callout_abstract, #6e7781); }
+.callout-info { --c: var(--callout_info, #0b57d0); }
+.callout-todo { --c: var(--callout_todo, #0b57d0); }
+.callout-tip { --c: var(--callout_tip, #1a7f37); }
+.callout-success { --c: var(--callout_success, #1a7f37); }
+.callout-question { --c: var(--callout_question, #9a6700); }
+.callout-warning { --c: var(--callout_warning, #9a6700); }
+.callout-failure { --c: var(--callout_failure, #cf222e); }
+.callout-danger { --c: var(--callout_danger, #cf222e); }
+.callout-bug { --c: var(--callout_bug, #cf222e); }
+.callout-example { --c: var(--callout_example, #6e7781); }
+.callout-quote { --c: var(--callout_quote, #6e7781); }
+@media print { body { max-width: none; padding: 0; } }
 </style>
 </head>
 <body>

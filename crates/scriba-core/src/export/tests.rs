@@ -396,7 +396,7 @@ fn reference_options() -> ExportOptions {
         tokens: vec![
             token("highlight", "#fff1a1"),
             token("link", "#0b57d0"),
-            token("callout-success", "#1a7f37"),
+            token("callout_tip", "#1a7f37"),
         ],
         page: PageSetup {
             paper: Paper::A4,
@@ -461,4 +461,12 @@ fn the_page_rule_has_paper_margin_and_optional_numbers() {
     let letter = css(&[], page(Paper::Letter, true));
     assert!(letter.contains("size: Letter; margin: 15mm;"));
     assert!(letter.contains("@bottom-center { content: counter(page); }"));
+}
+
+#[test]
+fn underscore_token_names_survive_and_each_callout_kind_has_a_rule() {
+    let out = css(&[("callout_tip", "#1a7f37")], PageSetup::default());
+    assert!(out.starts_with(":root { --callout_tip: #1a7f37; }"));
+    assert!(out.contains(".callout-tip { --c: var(--callout_tip, "));
+    assert!(out.contains(".callout-quote { --c: var(--callout_quote, "));
 }
