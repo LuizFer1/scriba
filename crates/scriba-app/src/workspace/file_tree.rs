@@ -1,6 +1,7 @@
 //! A árvore de arquivos da barra lateral. É uma vista registrada como qualquer
 //! outra: sabe do vault pelo [`VaultModel`] e age pela janela.
 
+use crate::theme::metrics::TextCaption as _;
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
@@ -407,7 +408,7 @@ impl FileTree {
                     div()
                         .px_3()
                         .py_1()
-                        .text_xs()
+                        .text_caption()
                         .text_color(muted)
                         .child(t("sidebar.favorites")),
                 )

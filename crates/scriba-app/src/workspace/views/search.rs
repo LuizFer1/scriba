@@ -1,6 +1,7 @@
 //! Busca no texto de todas as notas. A sintaxe é a de [`scriba_core::search`]:
 //! palavras (E), `"frases"`, `tag:#x` e `path:pasta`.
 
+use crate::theme::metrics::TextCaption as _;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -178,14 +179,14 @@ impl Render for SearchView {
                         .children(folder.map(|folder| {
                             div()
                                 .flex_none()
-                                .text_xs()
+                                .text_caption()
                                 .text_color(muted)
                                 .child(SharedString::from(folder))
                         })),
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_caption()
                         .text_color(muted)
                         .line_clamp(3)
                         .child(highlighted(snippet, &matches, cx)),
@@ -210,9 +211,11 @@ impl Render for SearchView {
                     .overflow_y_scroll()
                     .px_1()
                     .pb_3()
-                    .when_some(count, |this, count| this.child(hint(count, cx).text_xs()))
+                    .when_some(count, |this, count| {
+                        this.child(hint(count, cx).text_caption())
+                    })
                     .when(self.searched.trim().is_empty(), |this| {
-                        this.child(hint(t("search.help"), cx).text_xs())
+                        this.child(hint(t("search.help"), cx).text_caption())
                     })
                     .children(rows),
             )

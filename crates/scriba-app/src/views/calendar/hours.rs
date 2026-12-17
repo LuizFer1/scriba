@@ -89,7 +89,7 @@ impl CalendarView {
                         } else {
                             color.opacity(0.5)
                         })
-                        .text_xs()
+                        .text_caption()
                         .child(div().truncate().child(item.title.clone()))
                         // Em bloco curto só cabe o título.
                         .when(height >= 34., |block| {
@@ -134,7 +134,7 @@ impl CalendarView {
                     .flex_shrink_0()
                     .px_1()
                     .py_1()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(t("calendar.all_day")),
             );
@@ -148,7 +148,7 @@ impl CalendarView {
                     .justify_center()
                     .gap_1()
                     .py_1()
-                    .text_xs()
+                    .text_caption()
                     .cursor_pointer()
                     .when(selected, |head| head.bg(cx.theme().accent))
                     .on_click(cx.listener(move |this, _, _, cx| this.select_day(date, cx)))
@@ -198,7 +198,7 @@ impl CalendarView {
                     .absolute()
                     .top(px(f32::from(hour as u8) * HOUR_HEIGHT - 8.))
                     .right_1()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(format_time(time_at(hour * 60), hour24))
             }));

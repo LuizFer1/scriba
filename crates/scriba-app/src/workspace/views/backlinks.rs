@@ -1,6 +1,7 @@
 //! Quem aponta para a nota em foco e, abaixo, os links do vault que não levam
 //! a lugar nenhum.
 
+use crate::theme::metrics::TextCaption as _;
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
@@ -179,7 +180,7 @@ fn link_row(
     let at = range.start;
     let row = row(("link", id), cx).debug_selector(move || format!("link-{id}"));
     with_preview(row, workspace, path.clone(), PreviewAt::Offset(at))
-        .text_xs()
+        .text_caption()
         .text_color(cx.theme().muted_foreground)
         .child(div().pl_3().line_clamp(3).child(label))
         .on_click(
@@ -244,7 +245,7 @@ impl Backlinks {
         if self.mentions_more {
             rows.push(
                 row("mentions-more", cx)
-                    .text_xs()
+                    .text_caption()
                     .text_color(cx.theme().muted_foreground)
                     .child(t("backlinks.mentions.more"))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -373,7 +374,7 @@ impl Render for Backlinks {
             .px_1()
             .pb_3()
             .gap_0p5()
-            .child(hint(count, cx).text_xs())
+            .child(hint(count, cx).text_caption())
             .when(total == 0, |this| this.child(hint(t("backlinks.none"), cx)))
             .children(rows)
             .child(div().pt_2().child(mentions_toggle))

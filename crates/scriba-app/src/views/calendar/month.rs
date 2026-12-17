@@ -18,7 +18,7 @@ impl CalendarView {
                         .flex_1()
                         .px_2()
                         .py_1()
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().muted_foreground)
                         .child(weekday_name(*date))
                 }),
@@ -74,7 +74,7 @@ impl CalendarView {
                                 div()
                                     .id(SharedString::from(format!("cal-more-{date}")))
                                     .px_1()
-                                    .text_xs()
+                                    .text_caption()
                                     .text_color(cx.theme().muted_foreground)
                                     .cursor_pointer()
                                     .on_mouse_down(

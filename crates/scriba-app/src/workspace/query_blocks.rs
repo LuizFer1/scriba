@@ -1,6 +1,7 @@
 //! Resultado dos blocos ```` ```query ````: a consulta roda no segundo plano
 //! sobre um instantâneo do índice de busca, e o desenho só lê o cache.
 
+use crate::theme::metrics::TextCaption as _;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -198,7 +199,7 @@ impl QueryBlocks {
                 let text = tf("query.warning", &[("operator", operator)]);
                 div()
                     .debug_selector(move || format!("query-warning-{index}"))
-                    .text_xs()
+                    .text_caption()
                     .text_color(color)
                     .child(text)
                     .into_any_element()
@@ -217,7 +218,7 @@ impl QueryBlocks {
                 let count = outcome.more.to_string();
                 let text = tf("query.more", &[("count", &count)]);
                 div()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(text)
                     .into_any_element()
@@ -270,7 +271,7 @@ impl QueryBlocks {
             .child(div().font_semibold().child(hit.path.stem().to_owned()))
             .child(
                 div()
-                    .text_xs()
+                    .text_caption()
                     .text_color(theme.muted_foreground)
                     .truncate()
                     .child(snippet),

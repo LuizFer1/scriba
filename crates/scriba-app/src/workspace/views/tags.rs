@@ -1,5 +1,6 @@
 //! As tags do vault em árvore; abrir uma mostra as notas que a têm.
 
+use crate::theme::metrics::TextCaption as _;
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
@@ -106,7 +107,7 @@ impl Render for Tags {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .text_caption()
                             .text_color(muted)
                             .child(SharedString::from(tag.count.to_string())),
                     )

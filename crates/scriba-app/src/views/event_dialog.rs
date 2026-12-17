@@ -1,6 +1,7 @@
 //! Diálogo de evento e as mudanças em notas de evento: criar, editar a série
 //! e abrir a nota.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
@@ -240,7 +241,7 @@ impl Render for EventForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let alarm = self.base.kind == EventKind::Alarm;
-        let label = |key: &str| div().text_xs().text_color(muted).child(t(key));
+        let label = |key: &str| div().text_caption().text_color(muted).child(t(key));
         let when = |key: &str,
                     selector: &'static str,
                     date: &Entity<DatePickerState>,
@@ -286,7 +287,7 @@ impl Render for EventForm {
                 form.child(
                     div()
                         .debug_selector(|| "event-series".to_owned())
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().warning)
                         .child(t("calendar.dialog.series")),
                 )
@@ -360,7 +361,7 @@ impl Render for EventForm {
                 form.child(
                     div()
                         .debug_selector(|| "event-error".to_owned())
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().danger)
                         .child(t(error)),
                 )

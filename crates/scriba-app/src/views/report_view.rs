@@ -1,6 +1,7 @@
 //! Relatórios de tempo (D37): totais por dia, semana ou mês, por tarefa, nota
 //! e tag, gráfico dos últimos períodos e exportação em CSV.
 
+use crate::theme::metrics::TextCaption as _;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -325,7 +326,7 @@ impl ReportView {
             .gap_1()
             .child(
                 div()
-                    .text_xs()
+                    .text_caption()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted)
                     .child(t(title)),
@@ -438,7 +439,7 @@ impl Render for ReportView {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .text_caption()
                             .pb_1()
                             .text_color(cx.theme().muted_foreground)
                             .child(t("report.total")),

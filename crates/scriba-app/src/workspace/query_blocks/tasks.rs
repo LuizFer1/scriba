@@ -1,6 +1,7 @@
 //! Blocos ```` ```tasks ````: a consulta roda no segundo plano sobre um
 //! instantâneo das tarefas do vault, refeito a cada revisão do scan.
 
+use crate::theme::metrics::TextCaption as _;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -206,7 +207,7 @@ impl QueryBlocks {
             let text = tf("query.tasks_warning", &[("line", &warning.text)]);
             div()
                 .debug_selector(move || format!("query-warning-{index}"))
-                .text_xs()
+                .text_caption()
                 .text_color(color)
                 .child(text)
                 .into_any_element()
@@ -237,7 +238,7 @@ impl QueryBlocks {
                 let count = outcome.more.to_string();
                 let text = tf("query.more", &[("count", &count)]);
                 div()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(text)
                     .into_any_element()

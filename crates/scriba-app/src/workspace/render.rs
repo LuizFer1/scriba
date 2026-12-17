@@ -1,6 +1,7 @@
 //! O desenho da janela: barra de título, trilho, barras laterais e painéis com
 //! abas.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
@@ -246,7 +247,7 @@ impl Workspace {
                 .children(shortcut(command, cx).map(|keys| {
                     div()
                         .pl_2()
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().muted_foreground)
                         .child(keys)
                 }))

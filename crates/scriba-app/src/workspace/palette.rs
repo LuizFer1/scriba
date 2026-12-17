@@ -1,5 +1,6 @@
 //! Paleta de comandos e abertura rápida de notas pelo nome.
 
+use crate::theme::metrics::TextCaption as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -325,7 +326,7 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
             .children(detail.clone().map(|detail| {
                 div()
                     .flex_none()
-                    .text_xs()
+                    .text_caption()
                     .text_color(cx.theme().muted_foreground)
                     .child(detail)
             }))

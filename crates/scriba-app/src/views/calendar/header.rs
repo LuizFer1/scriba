@@ -148,7 +148,7 @@ impl CalendarView {
             .px_3()
             .pb_2()
             .flex_wrap()
-            .text_xs()
+            .text_caption()
             .child(div().text_color(muted).child(t("calendar.week_start")))
             .child(choice(
                 "cal-monday",
@@ -229,7 +229,7 @@ impl CalendarView {
             } else {
                 transparent_black()
             })
-            .text_xs()
+            .text_caption()
             .cursor_pointer()
             .when(done, |chip| chip.text_color(theme.muted_foreground))
             .on_mouse_down(
@@ -286,7 +286,7 @@ impl CalendarView {
             .items_center()
             .justify_center()
             .rounded_full()
-            .text_xs()
+            .text_caption()
             .when(faded, |day| day.text_color(theme.muted_foreground))
             .when(date == today, |day| {
                 day.bg(theme.primary).text_color(theme.primary_foreground)

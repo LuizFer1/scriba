@@ -1,6 +1,7 @@
 //! Painel compacto de pomodoro, contagens, cronômetro e alarmes, e o diálogo
 //! de um alarme novo.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::calendar::Date as PickerDate;
@@ -204,7 +205,7 @@ impl TimersPanel {
             .border_color(cx.theme().border)
             .child(
                 div()
-                    .text_xs()
+                    .text_caption()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(cx.theme().muted_foreground)
                     .child(t(title)),
@@ -258,7 +259,7 @@ impl TimersPanel {
                 h_flex()
                     .gap_1()
                     .items_center()
-                    .child(div().flex_1().text_xs().child(t(label)))
+                    .child(div().flex_1().text_caption().child(t(label)))
                     .child(button(0, IconName::Minus, -1, cx))
                     .child(div().w(px(28.)).text_center().child(value.to_string()))
                     .child(button(1, IconName::Plus, 1, cx))
@@ -320,7 +321,7 @@ impl TimersPanel {
                     .child(
                         v_flex()
                             .items_end()
-                            .text_xs()
+                            .text_caption()
                             .text_color(muted)
                             .child(phase)
                             .child(tf("pomodoro.cycles", &[("count", &cycles.to_string())])),
@@ -363,7 +364,14 @@ impl TimersPanel {
                 Some(task) => h_flex()
                     .gap_1()
                     .items_center()
-                    .child(div().flex_1().min_w_0().truncate().text_xs().child(task))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_caption()
+                            .child(task),
+                    )
                     .child(
                         Button::new("pomodoro-unlink")
                             .xsmall()
@@ -375,14 +383,14 @@ impl TimersPanel {
                             })),
                     ),
                 None => h_flex()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(t("pomodoro.no_task")),
             })
             .when(!can_log, |section| {
                 section.child(
                     div()
-                        .text_xs()
+                        .text_caption()
                         .text_color(muted)
                         .child(t("pomodoro.no_vault")),
                 )
@@ -428,7 +436,7 @@ impl TimersPanel {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_xs()
+                            .text_caption()
                             .text_color(muted)
                             .child(label.unwrap_or_default()),
                     )
@@ -558,7 +566,7 @@ impl TimersPanel {
             .child(div().truncate().child(name_of(&firing.key)))
             .child(
                 div()
-                    .text_xs()
+                    .text_caption()
                     .text_color(if firing.missed {
                         cx.theme().warning
                     } else {
@@ -596,12 +604,17 @@ impl TimersPanel {
         Self::section("alarm.section", cx)
             .children(rows)
             .when(empty, |section| {
-                section.child(div().text_xs().text_color(muted).child(t("alarm.none")))
+                section.child(
+                    div()
+                        .text_caption()
+                        .text_color(muted)
+                        .child(t("alarm.none")),
+                )
             })
             .when_some(next, |section, next| {
                 section.child(
                     div()
-                        .text_xs()
+                        .text_caption()
                         .text_color(muted)
                         .child(tf("alarm.next", &[("when", &next)])),
                 )

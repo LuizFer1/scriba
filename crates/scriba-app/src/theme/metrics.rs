@@ -41,3 +41,24 @@ pub const RADIUS_MD: f32 = 6.;
 pub const RADIUS_LG: f32 = 8.;
 #[allow(dead_code)]
 pub const RADIUS_XL: f32 = 12.;
+
+/// Menor texto da interface: 12 px no rem padrão, acompanha o zoom.
+pub trait TextCaption: gpui_kit::Styled + Sized {
+    fn text_caption(self) -> Self {
+        self.text_size(gpui_kit::rems(0.8))
+    }
+}
+
+impl<T: gpui_kit::Styled> TextCaption for T {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::{div, rems};
+
+    #[test]
+    fn caption_is_12px_at_default_rem() {
+        assert_eq!(rems(0.8).to_pixels(gpui_kit::px(15.)), gpui_kit::px(12.));
+        let _ = div().text_caption();
+    }
+}

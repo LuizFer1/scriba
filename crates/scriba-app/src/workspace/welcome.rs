@@ -1,5 +1,6 @@
 //! A tela de primeira execução, sem cofre aberto.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
@@ -42,7 +43,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_xs()
+                                    .text_caption()
                                     .text_color(cx.theme().muted_foreground)
                                     .child(full),
                             ),
@@ -99,7 +100,7 @@ impl Workspace {
                     .child(
                         div()
                             .px_3()
-                            .text_xs()
+                            .text_caption()
                             .text_color(theme.muted_foreground)
                             .child(t("welcome.recent")),
                     )

@@ -1,6 +1,7 @@
 //! Painel de tarefas do vault (D36): filtros, busca, agrupamento, edição na
 //! linha e das datas, e o cronômetro de cada tarefa.
 
+use crate::theme::metrics::TextCaption as _;
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
@@ -554,7 +555,7 @@ impl Render for TaskPanel {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_xs()
+                            .text_caption()
                             .text_color(cx.theme().muted_foreground)
                             .child(t("tasks.group")),
                     )
@@ -642,7 +643,7 @@ impl Render for TaskPanel {
                 div()
                     .px_3()
                     .py_1()
-                    .text_xs()
+                    .text_caption()
                     .text_color(cx.theme().muted_foreground)
                     .border_t_1()
                     .border_color(cx.theme().border)

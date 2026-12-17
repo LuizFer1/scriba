@@ -1,6 +1,7 @@
 //! Calendário (v0.5): mês, semana e dia, com eventos, alarmes e tarefas com
 //! data. Arrastar cria, move e redimensiona; o teclado faz o mesmo.
 
+use crate::theme::metrics::TextCaption as _;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -532,7 +533,7 @@ impl Render for CalendarView {
                     .py_1()
                     .border_t_1()
                     .border_color(cx.theme().border)
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .truncate()
                     .child(t("calendar.hint")),

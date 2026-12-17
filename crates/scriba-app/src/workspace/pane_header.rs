@@ -1,5 +1,6 @@
 //! O cabeçalho do painel: voltar e avançar, o caminho da nota e o modo.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
@@ -89,7 +90,7 @@ impl Workspace {
                 .gap_1()
                 .border_b_1()
                 .border_color(border)
-                .text_xs()
+                .text_caption()
                 .text_color(muted)
                 .child(div().h_flex().gap_0p5().child(back).child(forward))
                 .child(div().h_flex().flex_1().min_w_0().gap_0p5().children(crumbs))

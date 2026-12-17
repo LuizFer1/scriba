@@ -101,7 +101,7 @@ impl TaskPanel {
         let field = |label: &str, state: &Entity<DatePickerState>| {
             v_flex()
                 .gap_1()
-                .child(div().text_xs().text_color(muted).child(t(label)))
+                .child(div().text_caption().text_color(muted).child(t(label)))
                 .child(DatePicker::new(state).small().cleanable(true))
         };
         let priorities = PRIORITIES
@@ -149,7 +149,12 @@ impl TaskPanel {
             .child(
                 v_flex()
                     .gap_1()
-                    .child(div().text_xs().text_color(muted).child(t("tasks.priority")))
+                    .child(
+                        div()
+                            .text_caption()
+                            .text_color(muted)
+                            .child(t("tasks.priority")),
+                    )
                     .child(h_flex().flex_wrap().gap_1().children(priorities)),
             )
             .child(
@@ -157,7 +162,7 @@ impl TaskPanel {
                     .gap_1()
                     .child(
                         div()
-                            .text_xs()
+                            .text_caption()
                             .text_color(muted)
                             .child(t("tasks.dates.repeat")),
                     )
@@ -170,7 +175,7 @@ impl TaskPanel {
                         field.child(
                             div()
                                 .debug_selector(|| "task-repeat-error".to_owned())
-                                .text_xs()
+                                .text_caption()
                                 .text_color(cx.theme().danger)
                                 .child(t("tasks.dates.repeat.invalid")),
                         )

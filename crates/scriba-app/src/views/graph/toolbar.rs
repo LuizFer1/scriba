@@ -1,6 +1,7 @@
 //! Barra de ferramentas, legenda e rodapé.
 
 use super::*;
+use crate::theme::metrics::TextCaption as _;
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -32,7 +33,7 @@ impl GraphView {
                         .cleanable(true),
                 )
         };
-        let caption = |key: &str| div().px_1().text_xs().text_color(muted).child(t(key));
+        let caption = |key: &str| div().px_1().text_caption().text_color(muted).child(t(key));
         let tab = |id: &'static str, label: SharedString| {
             Tab::new()
                 .debug_selector(move || id.to_owned())
@@ -203,7 +204,7 @@ impl GraphView {
             .border_1()
             .border_color(theme.border)
             .bg(theme.background.opacity(0.9))
-            .text_xs()
+            .text_caption()
             .text_color(theme.muted_foreground);
         let row = |mark: AnyElement, text: SharedString| {
             h_flex()
@@ -265,7 +266,7 @@ impl GraphView {
             .py_1()
             .border_t_1()
             .border_color(theme.border)
-            .text_xs()
+            .text_caption()
             .text_color(theme.muted_foreground)
             .child(div().flex_none().text_color(theme.foreground).child(counts))
             // Contagem de um lado, instruções do outro.

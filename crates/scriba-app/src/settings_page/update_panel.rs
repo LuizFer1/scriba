@@ -1,5 +1,6 @@
 //! O painel de atualização: versão instalada, estado e botões.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
@@ -45,7 +46,7 @@ pub(super) fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
                 .child(
                     div()
                         .debug_selector(|| "settings-update-status".to_owned())
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().muted_foreground)
                         .child(update::describe(&status)),
                 ),

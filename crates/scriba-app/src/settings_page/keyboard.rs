@@ -1,6 +1,7 @@
 //! Edição dos atalhos (D22): capturar a combinação, avisar conflitos e voltar
 //! ao padrão. As mudanças valem na hora, sem reiniciar.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
@@ -277,7 +278,7 @@ impl KeyboardEditor {
                 ..
             } if *recording == command => Some(
                 div()
-                    .text_xs()
+                    .text_caption()
                     .text_color(if *refused { warning } else { muted })
                     .child(t(if *refused {
                         "settings.keyboard.refused"
@@ -294,7 +295,7 @@ impl KeyboardEditor {
                 div()
                     .h_flex()
                     .gap_2()
-                    .text_xs()
+                    .text_caption()
                     .child(div().text_color(warning).child(tf(
                         "settings.keyboard.conflict",
                         &[("keys", &keys), ("command", &taken_by)],
@@ -333,7 +334,7 @@ impl KeyboardEditor {
                             .v_flex()
                             .min_w_0()
                             .child(name)
-                            .child(div().text_xs().text_color(muted).child(command)),
+                            .child(div().text_caption().text_color(muted).child(command)),
                     )
                     .child(actions),
             )
@@ -341,7 +342,7 @@ impl KeyboardEditor {
             .when(shared, |this| {
                 this.child(
                     div()
-                        .text_xs()
+                        .text_caption()
                         .text_color(muted)
                         .child(t("settings.keyboard.shared")),
                 )

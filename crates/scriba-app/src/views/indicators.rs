@@ -1,5 +1,6 @@
 //! Indicadores da barra de status: rastreio, pomodoro, contagem e alarmes.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
@@ -25,7 +26,7 @@ fn indicator(
         .id(id)
         .gap_1p5()
         .items_center()
-        .text_xs()
+        .text_caption()
         .text_color(cx.theme().muted_foreground)
         .cursor_pointer()
         .on_click(move |_, _, cx| cx.defer(move |cx| show_view(cx, view)))

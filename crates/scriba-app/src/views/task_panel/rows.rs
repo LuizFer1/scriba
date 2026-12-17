@@ -13,7 +13,7 @@ impl TaskPanel {
                 .gap_2()
                 .items_end()
                 .pb_1()
-                .text_xs()
+                .text_caption()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(cx.theme().muted_foreground)
                 .child(div().truncate().child(title.clone()))
@@ -146,7 +146,7 @@ impl TaskPanel {
                     h_flex()
                         .gap_1()
                         .items_center()
-                        .text_xs()
+                        .text_caption()
                         .text_color(cx.theme().warning)
                         .child(Icon::new(IconName::Lock).xsmall())
                         .child(t("tasks.blocked")),
@@ -160,7 +160,7 @@ impl TaskPanel {
                     h_flex()
                         .gap_1()
                         .items_center()
-                        .text_xs()
+                        .text_caption()
                         .text_color(due_color)
                         .child(Icon::new(IconName::Calendar).xsmall())
                         .child(date(due)),
@@ -168,14 +168,19 @@ impl TaskPanel {
             })
             .when(task.fields.due.is_none(), |row| {
                 row.when_some(task.fields.scheduled, |row, scheduled| {
-                    row.child(div().text_xs().text_color(muted).child(date(scheduled)))
+                    row.child(
+                        div()
+                            .text_caption()
+                            .text_color(muted)
+                            .child(date(scheduled)),
+                    )
                 })
             })
             .child(
                 div()
                     .max_w(px(140.))
                     .truncate()
-                    .text_xs()
+                    .text_caption()
                     .text_color(muted)
                     .child(note),
             )
@@ -184,7 +189,7 @@ impl TaskPanel {
                     .w(px(56.))
                     .flex_shrink_0()
                     .text_right()
-                    .text_xs()
+                    .text_caption()
                     .text_color(if tracking { cx.theme().primary } else { muted })
                     .when(tracking, |text| text.child(clock(spent)))
                     .when(!tracking && spent > 0, |text| {

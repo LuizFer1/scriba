@@ -11,6 +11,7 @@ mod summary;
 mod table;
 pub(crate) use table::cell_text;
 
+use crate::theme::metrics::TextCaption as _;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -504,7 +505,7 @@ impl Render for BaseView {
                 div()
                     .flex_none()
                     .px_2()
-                    .text_xs()
+                    .text_caption()
                     .text_color(color)
                     .child(text)
             }))

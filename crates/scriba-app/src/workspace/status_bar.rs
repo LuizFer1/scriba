@@ -244,7 +244,7 @@ impl Workspace {
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.status_bar)
-            .text_xs()
+            .text_sm()
             .text_color(theme.muted_foreground)
             .children(left)
             .when(

@@ -11,6 +11,7 @@ mod search;
 mod update_panel;
 mod vault;
 
+use crate::theme::metrics::TextCaption as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -155,7 +156,7 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
         .rounded(radius)
         .border_1()
         .border_color(if current.is_none() { ring } else { primary })
-        .text_xs()
+        .text_caption()
         .child(t("settings.accent.default"))
         .on_click(|_, _, cx| {
             app::update_settings(cx, |settings| settings.appearance.accent = None);
@@ -173,7 +174,7 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                 .when(theme::file_defines("accent", cx), |this| {
                     this.child(
                         div()
-                            .text_xs()
+                            .text_caption()
                             .text_color(cx.theme().muted_foreground)
                             .child(t("settings.theme_file.defined")),
                     )
@@ -196,7 +197,7 @@ fn theme_file_notes(cx: &mut App) -> impl IntoElement + use<> {
     div()
         .v_flex()
         .gap_1()
-        .text_xs()
+        .text_caption()
         .children(
             theme::file_warnings(cx)
                 .iter()
