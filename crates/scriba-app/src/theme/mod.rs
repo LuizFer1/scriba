@@ -411,5 +411,10 @@ pub fn swatch(hex: &str) -> Hsla {
     gpui_kit::rgb(u32::from_be_bytes([0, r, g, b])).into()
 }
 
+/// A cor legível sobre um preset, para marcas desenhadas em cima da amostra.
+pub fn readable_on(hex: &str) -> Hsla {
+    swatch(parse_hex(hex).map_or("#ffffff", readable_foreground))
+}
+
 #[cfg(test)]
 mod tests;

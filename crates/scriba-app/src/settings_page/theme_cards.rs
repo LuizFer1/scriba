@@ -165,12 +165,10 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                             .items_center()
                             .justify_center()
                             .when(selected, |this| {
-                                let ink = theme::parse_hex(value)
-                                    .map_or("#ffffff", theme::readable_foreground);
                                 this.child(
                                     Icon::new(IconName::Check)
                                         .size(px(12.))
-                                        .text_color(theme::swatch(ink)),
+                                        .text_color(theme::readable_on(value)),
                                 )
                             }),
                     ),
