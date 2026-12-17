@@ -99,66 +99,6 @@ fn pickable(mut notes: Vec<VaultPath>, pick: &Pick) -> Vec<VaultPath> {
     notes
 }
 
-/// O texto em que a busca de comandos e de pastas procura.
-fn title(entry: &Entry) -> Option<&str> {
-    match entry {
-        Entry::Command { title, .. } | Entry::Folder(_, title) => Some(title),
-        Entry::Workspace(name) => Some(name),
-        _ => None,
-    }
-}
-
-/// As entradas que casam com `query`, da melhor à pior; sem busca, a ordem dada.
-fn ranked(query: &str, all: &[Entry]) -> Vec<Entry> {
-    let mut found: Vec<(i32, &Entry)> = all
-        .iter()
-        .filter_map(|entry| Some((fuzzy_score(query, title(entry)?)?, entry)))
-        .collect();
-    // Estável: sem busca, fica a ordem original.
-    found.sort_by_key(|(score, _)| -score);
-    found.into_iter().map(|(_, entry)| entry.clone()).collect()
-}
-
-/// A nota que `query` criaria, se nenhuma tiver esse nome ou caminho.
-fn missing_note(query: &str, files: &[VaultPath]) -> Option<VaultPath> {
-    let query = query.trim();
-    let query = query.strip_suffix(".md").unwrap_or(query);
-    if query.is_empty() {
-        return None;
-    }
-    let path = VaultPath::new(&format!("{query}.md")).ok()?;
-    let wanted = path.as_str().to_lowercase();
-    let name = query.to_lowercase();
-    let exists = files
-        .iter()
-        .any(|file| file.as_str().to_lowercase() == wanted || file.stem().to_lowercase() == name);
-    (!exists).then_some(path)
-}
-
-/// Quão bem `query` casa com `text` como subsequência, ignorando maiúsculas e
-/// espaços da busca. Letras seguidas e começos de palavra valem mais.
-fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
-    let text: Vec<char> = text.chars().flat_map(char::to_lowercase).collect();
-    let mut from = 0;
-    let mut score = 0;
-    for wanted in query
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-    {
-        let at = from + text[from..].iter().position(|c| *c == wanted)?;
-        if at == 0 || !text[at - 1].is_alphanumeric() {
-            score += 8;
-        }
-        if at == from && from > 0 {
-            score += 5;
-        }
-        score -= (at - from).min(5) as i32;
-        from = at + 1;
-    }
-    Some(score)
-}
-
 struct Palette {
     state: Entity<CommandState>,
     workspace: WeakEntity<Workspace>,
@@ -516,87 +456,11 @@ impl Workspace {
     }
 }
 
+#[path = "palette_rank.rs"]
+mod rank;
+
+use rank::{missing_note, ranked};
+
 #[cfg(test)]
-mod tests {
-    use super::{Entry, Palette, Pick, fuzzy_score, pickable, ranked};
-    use crate::settings::PaletteMemory;
-    use scriba_core::vault::VaultPath;
-
-    fn folder(path: Option<&str>) -> Entry {
-        let path = path.map(|p| VaultPath::new(p).expect("caminho válido"));
-        let label = path.as_ref().map_or("Raiz", |p| p.as_str()).to_owned();
-        Entry::Folder(path, label.into())
-    }
-
-    #[test]
-    fn the_folder_list_has_the_root_and_filters_folders() {
-        let all = [
-            folder(None),
-            folder(Some("Projetos")),
-            folder(Some("Diário")),
-        ];
-        assert_eq!(ranked("", &all).len(), 3);
-        let found = ranked("proj", &all);
-        assert!(
-            matches!(found.as_slice(), [Entry::Folder(Some(p), _)] if p.as_str() == "Projetos")
-        );
-        assert!(matches!(
-            ranked("raiz", &all).as_slice(),
-            [Entry::Folder(None, _)]
-        ));
-    }
-
-    fn command(id: &'static str) -> Entry {
-        Entry::Command {
-            id,
-            title: id.into(),
-            keys: None,
-        }
-    }
-
-    #[test]
-    fn the_empty_palette_groups_pinned_recent_and_the_rest() {
-        let all = [command("a"), command("b"), command("c")];
-        let memory = PaletteMemory {
-            pinned: vec!["c".into()],
-            recent: vec!["b".into()],
-            ..Default::default()
-        };
-        let sections = Palette::grouped(&all, &memory);
-        let ids: Vec<Vec<&str>> = sections
-            .iter()
-            .map(|(_, entries)| {
-                entries
-                    .iter()
-                    .map(|e| e.command_id().unwrap_or(""))
-                    .collect()
-            })
-            .collect();
-        assert_eq!(ids, [vec!["c"], vec!["b"], vec!["a"]]);
-    }
-
-    #[test]
-    fn the_merge_pick_does_not_list_the_current_note() {
-        let note = |path| VaultPath::new(path).expect("caminho válido");
-        let notes = vec![note("A.md"), note("B.md")];
-        let merge = Pick::MergeFrom(note("A.md"));
-        assert_eq!(pickable(notes.clone(), &merge), [note("B.md")]);
-        assert_eq!(pickable(notes, &Pick::Open).len(), 2);
-    }
-
-    #[test]
-    fn the_command_search_is_a_subsequence() {
-        assert!(fuzzy_score("", "Nova nota").is_some());
-        assert!(fuzzy_score("nn", "Nova nota").is_some());
-        assert!(fuzzy_score("NOVA NOTA", "nova nota").is_some());
-        assert!(fuzzy_score("xyz", "Nova nota").is_none());
-        assert!(fuzzy_score("atonavon", "Nova nota").is_none());
-    }
-
-    #[test]
-    fn word_starts_and_runs_rank_first() {
-        let score = |text| fuzzy_score("not", text).unwrap();
-        assert!(score("Nota") > score("Anotação"));
-        assert!(score("Nota") > score("No outro lado, tudo"));
-    }
-}
+#[path = "palette_tests.rs"]
+mod tests;

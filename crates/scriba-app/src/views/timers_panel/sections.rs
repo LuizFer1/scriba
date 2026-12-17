@@ -1,218 +1,25 @@
-//! Painel compacto de pomodoro, contagens, cronômetro e alarmes, e o diálogo
-//! de um alarme novo.
+//! Seções do painel: pomodoro, contagens, cronômetro e alarmes.
 
 use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
-use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use jiff::civil::{Date, Time};
 use scriba_core::time::alarms::{Firing, Snooze};
-use scriba_core::time::pomodoro::{PomodoroConfig, Status};
+use scriba_core::time::pomodoro::Status;
 use scriba_core::time::timers::CountdownStatus;
 
-use super::alarms::{self, create_alarm, describe, name_of};
-use super::timers::{Alert, Timers, phase_name};
-use super::{Services, announce, countdown_clock, host, notice, task_title};
+use super::{Setting, TimersPanel, new_alarm_dialog};
 use crate::i18n::{t, tf};
-use crate::workspace::panels::PanelContext;
-
-/// Abre o diálogo de um alarme novo, já com título e dia se conhecidos.
-pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, cx: &mut App) {
-    let name = cx.new(|cx| InputState::new(window, cx).placeholder(t("alarm.new.name")));
-    name.update(cx, |input, cx| {
-        input.set_value(title, window, cx);
-        input.focus(window, cx);
-    });
-    let now = host::now(cx);
-    let day = cx.new(|cx| DatePickerState::new(window, cx).date_format("%Y-%m-%d"));
-    let date = date.unwrap_or_else(|| now.date());
-    day.update(cx, |day, cx| {
-        day.set_date(PickerDate::Single(Some(host::to_picker(date))), window, cx)
-    });
-    // A próxima hora cheia, para o padrão não ficar no passado.
-    let hour = format!("{:02}:00", (i32::from(now.hour()) + 1) % 24);
-    let time = cx.new(|cx| InputState::new(window, cx).placeholder("HH:MM"));
-    time.update(cx, |input, cx| input.set_value(hour, window, cx));
-
-    let submit = {
-        let (name, day, time) = (name.clone(), day.clone(), time.clone());
-        move |window: &mut Window, cx: &mut App| -> bool {
-            let date = match day.read(cx).date() {
-                PickerDate::Single(date) | PickerDate::Range(date, _) => {
-                    date.map(host::from_picker)
-                }
-            };
-            let at = Time::strptime("%H:%M", time.read(cx).value().trim()).ok();
-            let (Some(date), Some(at)) = (date, at) else {
-                notice(window, cx, "alarm.new.invalid");
-                return false;
-            };
-            let title = name.read(cx).value().to_string();
-            let Some(workspace) = host::workspace(cx) else {
-                return true;
-            };
-            let created = workspace.update(cx, |workspace, cx| {
-                create_alarm(workspace, &title, date.to_datetime(at), window, cx)
-            });
-            match created {
-                Ok(Ok(_)) => {
-                    notice(window, cx, "alarm.new.created");
-                    true
-                }
-                _ => {
-                    notice(window, cx, "alarm.new.failed");
-                    false
-                }
-            }
-        }
-    };
-
-    window.open_dialog(cx, move |dialog, _, _| {
-        let (name, day, time) = (name.clone(), day.clone(), time.clone());
-        let confirm = submit.clone();
-        let click = submit.clone();
-        dialog
-            .title(t("alarm.new.title"))
-            .w(px(360.))
-            .content(move |content, _, _| {
-                content.child(
-                    v_flex().gap_2().child(Input::new(&name)).child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().child(DatePicker::new(&day)))
-                            .child(div().w(px(90.)).child(Input::new(&time))),
-                    ),
-                )
-            })
-            .footer(
-                DialogFooter::new()
-                    .child(
-                        Button::new("alarm-cancel")
-                            .label(t("tasks.cancel"))
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("alarm-create")
-                            .primary()
-                            .label(t("alarm.new.create"))
-                            .on_click(move |_, window, cx| {
-                                if click(window, cx) {
-                                    window.close_dialog(cx);
-                                }
-                            }),
-                    ),
-            )
-            .on_ok(move |_, window, cx| confirm(window, cx))
-    });
-}
-
-#[derive(Clone, Copy)]
-enum Setting {
-    Focus,
-    ShortBreak,
-    LongBreak,
-    LongEvery,
-}
-
-pub struct TimersPanel {
-    services: Services,
-    minutes: Entity<InputState>,
-    label: Entity<InputState>,
-    settings_open: bool,
-    _subscriptions: Vec<Subscription>,
-}
+use crate::views::alarms::{self, describe, name_of};
+use crate::views::timers::{Timers, phase_name};
+use crate::views::{countdown_clock, host, task_title};
 
 impl TimersPanel {
-    pub fn new(_: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
-        let minutes =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.minutes")));
-        let label =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.label")));
-        let subscriptions = vec![
-            cx.observe(&services.timers, |_, _, cx| cx.notify()),
-            cx.observe(&services.alarms, |_, _, cx| cx.notify()),
-            cx.observe(&services.scan, |_, _, cx| cx.notify()),
-        ];
-        Self {
-            services,
-            minutes,
-            label,
-            settings_open: false,
-            _subscriptions: subscriptions,
-        }
-    }
-
-    fn drive(
-        &mut self,
-        act: impl FnOnce(&mut Timers, &mut Context<Timers>) -> Option<Alert>,
-        cx: &mut Context<Self>,
-    ) {
-        let alert = self.services.timers.update(cx, act);
-        announce(alert.into_iter().collect(), cx);
-    }
-
-    fn adjust(&mut self, setting: Setting, delta: i32, cx: &mut Context<Self>) {
-        let timers = self.services.timers.read(cx);
-        let mut config: PomodoroConfig = timers.pomodoro().config();
-        let sound = timers.sound();
-        let value = match setting {
-            Setting::Focus => &mut config.focus_minutes,
-            Setting::ShortBreak => &mut config.short_break_minutes,
-            Setting::LongBreak => &mut config.long_break_minutes,
-            Setting::LongEvery => &mut config.long_break_every,
-        };
-        *value = value.saturating_add_signed(delta);
-        self.services
-            .timers
-            .update(cx, |timers, cx| timers.configure(config, sound, cx));
-    }
-
-    fn add_countdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let minutes = self
-            .minutes
-            .read(cx)
-            .value()
-            .trim()
-            .parse::<u32>()
-            .ok()
-            .filter(|minutes| (1..=24 * 60).contains(minutes));
-        let Some(minutes) = minutes else {
-            return notice(window, cx, "pomodoro.countdown.invalid");
-        };
-        let label = self.label.read(cx).value().trim().to_owned();
-        let label = (!label.is_empty()).then_some(label);
-        self.services.timers.update(cx, |timers, cx| {
-            timers.add_countdown(minutes * 60, label, cx);
-        });
-        for input in [&self.minutes, &self.label] {
-            input.update(cx, |input, cx| input.set_value("", window, cx));
-        }
-    }
-
-    fn section(title: &str, cx: &App) -> Div {
-        v_flex()
-            .gap_2()
-            .p_3()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .text_caption()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t(title)),
-            )
-    }
-
-    fn render_pomodoro(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_pomodoro(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx);
         let muted = cx.theme().muted_foreground;
         let timers = self.services.timers.read(cx);
@@ -398,7 +205,7 @@ impl TimersPanel {
             .children(settings)
     }
 
-    fn render_countdowns(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_countdowns(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx).timestamp();
         let muted = cx.theme().muted_foreground;
         let countdowns: Vec<(CountdownStatus, i64, Option<String>)> = self
@@ -488,11 +295,11 @@ impl TimersPanel {
             )
     }
 
-    fn render_stopwatch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_stopwatch(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx).timestamp();
         let stopwatch = self.services.timers.read(cx).stopwatch();
         let running = stopwatch.is_running();
-        let elapsed = super::clock(stopwatch.elapsed_seconds(now));
+        let elapsed = crate::views::clock(stopwatch.elapsed_seconds(now));
         Self::section("pomodoro.stopwatch", cx).child(
             h_flex()
                 .gap_1()
@@ -533,7 +340,12 @@ impl TimersPanel {
         )
     }
 
-    fn render_firing(&self, index: usize, firing: Firing, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_firing(
+        &self,
+        index: usize,
+        firing: Firing,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let button =
             |slot: usize, label: SharedString, snooze: Option<Snooze>, cx: &mut Context<Self>| {
                 let key = firing.key.clone();
@@ -585,7 +397,7 @@ impl TimersPanel {
             )
     }
 
-    fn render_alarms(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_alarms(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx);
         let alarms: &alarms::Alarms = self.services.alarms.read(cx);
         let pending = alarms.pending(&now);
@@ -627,19 +439,5 @@ impl TimersPanel {
                     .label(t("alarm.new.title"))
                     .on_click(|_, window, cx| new_alarm_dialog(String::new(), None, window, cx)),
             )
-    }
-}
-
-impl Render for TimersPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .id("timers")
-            .size_full()
-            .overflow_y_scroll()
-            .text_sm()
-            .child(self.render_pomodoro(cx))
-            .child(self.render_countdowns(cx))
-            .child(self.render_stopwatch(cx))
-            .child(self.render_alarms(cx))
     }
 }
