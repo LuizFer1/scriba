@@ -342,6 +342,13 @@ impl Workspace {
         self.reveal_in_active(range, window, cx);
     }
 
+    /// Destaca na nota em foco as ocorrências dos termos de `query`.
+    pub fn mark_in_active(&mut self, query: &str, cx: &mut Context<Self>) {
+        if let Some(view) = self.active_note().map(|note| note.view.clone()) {
+            view.update(cx, |view, cx| view.mark_found(query, cx));
+        }
+    }
+
     /// Seleciona `range` na nota em foco, rola até ele e dá o foco a ela.
     pub fn reveal_in_active(
         &mut self,

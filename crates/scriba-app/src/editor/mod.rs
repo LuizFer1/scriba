@@ -251,6 +251,8 @@ pub struct MarkdownEditor {
     /// Onde o ponteiro está sobre o editor, para reavaliar quando o Ctrl muda.
     pointer: Option<Point<Pixels>>,
     find: Option<FindBar>,
+    /// Ocorrências de uma busca do vault aberta aqui; somem na próxima edição.
+    found: Vec<Range<usize>>,
     folds: Folds,
     flash: Option<flash::Flash>,
     drag_scroll: Option<Task<()>>,
@@ -341,6 +343,7 @@ impl MarkdownEditor {
             link_hover: None,
             pointer: None,
             find: None,
+            found: Vec::new(),
             folds,
             flash: None,
             drag_scroll: None,
@@ -496,6 +499,7 @@ impl MarkdownEditor {
         self.pending = None;
         self.goal_x = None;
         self.affinity = CaretAffinity::Downstream;
+        self.found.clear();
         self.refresh_matches(cx);
         cx.notify();
     }

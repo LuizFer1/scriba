@@ -112,6 +112,12 @@ pub const FIELD_HEIGHT: f32 = 34.;
 /// Linhas dos painéis: tag ou título de grupo, e nota dentro de uma tag.
 pub const PANEL_ROW: f32 = 30.;
 pub const PANEL_SUBROW: f32 = 28.;
+/// Etiqueta de um filtro reconhecido na busca.
+pub const CHIP_HEIGHT: f32 = 24.;
+/// Recuo dos trechos da busca sob o nome da nota.
+pub const SNIPPET_INDENT: f32 = 34.;
+/// Coluna do exemplo em "Como refinar".
+pub const SYNTAX_COLUMN: f32 = 108.;
 /// Recuo das notas sob uma tag.
 pub const TAG_NOTE_INDENT: f32 = 44.;
 

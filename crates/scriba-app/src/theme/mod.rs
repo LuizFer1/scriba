@@ -343,6 +343,11 @@ pub fn highlight(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.highlight)
 }
 
+/// O fundo das ocorrências de uma busca do vault: nos trechos do painel e na nota.
+pub fn found(cx: &App) -> Hsla {
+    cx.theme().ring.opacity(0.16)
+}
+
 /// A cor dos títulos do editor no modo ativo.
 pub fn heading(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.heading)

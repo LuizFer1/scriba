@@ -486,6 +486,14 @@ impl NoteView {
     }
 
     /// Seleciona `range` e rola até ele (outline, busca, backlinks).
+    /// Destaca as ocorrências dos termos de `query` (a sintaxe da busca do vault).
+    pub fn mark_found(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            let ranges = scriba_core::search::find_terms(editor.text(), query);
+            editor.mark_found(ranges, cx);
+        });
+    }
+
     pub fn reveal(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| {
             editor.scroll_to_offset(range.start, cx);

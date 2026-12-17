@@ -114,6 +114,15 @@ fn field(state: &Entity<InputState>, icon: IconName, cx: &App) -> Input {
         )
 }
 
+/// Rótulo de seção dentro de um painel ("Como refinar", "Menções: 2").
+fn label(text: SharedString, cx: &App) -> Div {
+    div()
+        .text_caption()
+        .line_height(relative(CANVAS_LINE_HEIGHT))
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
 /// Linha de texto apagado, para vistas sem nada a mostrar.
 fn hint(text: SharedString, cx: &App) -> Div {
     div()
