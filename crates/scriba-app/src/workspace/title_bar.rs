@@ -92,6 +92,13 @@ fn window_controls(window: &Window, cx: &App) -> Div {
         }))
 }
 
+/// Um controle da barra. No Windows a barra do kit é área de arrasto: o
+/// clique nela entra no laço de mover a janela, que engole o soltar, e o
+/// controle não recebe o clique. Bloquear o hit test o deixa como cliente.
+fn control() -> Div {
+    div().occlude()
+}
+
 /// O nome de uma pasta de vault, para mostrar.
 fn folder_name(path: &Path) -> String {
     path.file_name()
@@ -140,16 +147,18 @@ impl Workspace {
             .gap_1()
             .when(has_vault, |this| {
                 this.child(
-                    icon_button(
-                        "toggle-sidebar",
-                        IconName::PanelLeft,
-                        ICON_BUTTON,
-                        ICON,
-                        self.left_open,
-                        cx,
-                    )
-                    .tooltip(t("titlebar.toggle_sidebar"))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                    control().child(
+                        icon_button(
+                            "toggle-sidebar",
+                            IconName::PanelLeft,
+                            ICON_BUTTON,
+                            ICON,
+                            self.left_open,
+                            cx,
+                        )
+                        .tooltip(t("titlebar.toggle_sidebar"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                    ),
                 )
             })
             .child(match name {
@@ -164,15 +173,17 @@ impl Workspace {
             })
             .when_some(previous, |this, previous| {
                 this.child(
-                    div().debug_selector(|| "back-to-vault".to_owned()).child(
-                        Button::new("back-to-vault")
-                            .ghost()
-                            .xsmall()
-                            .label(tf("titlebar.back_to", &[("vault", &previous)]))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.back_to_vault(window, cx)),
-                            ),
-                    ),
+                    control()
+                        .debug_selector(|| "back-to-vault".to_owned())
+                        .child(
+                            Button::new("back-to-vault")
+                                .ghost()
+                                .xsmall()
+                                .label(tf("titlebar.back_to", &[("vault", &previous)]))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.back_to_vault(window, cx)
+                                })),
+                        ),
                 )
             })
             .when(has_vault, |this| {
@@ -187,16 +198,18 @@ impl Workspace {
             .justify_end()
             .when(has_vault, |this| {
                 this.child(
-                    icon_button(
-                        "toggle-right-sidebar",
-                        IconName::PanelRight,
-                        ICON_BUTTON,
-                        ICON,
-                        self.right_open,
-                        cx,
-                    )
-                    .tooltip(t("titlebar.toggle_right_sidebar"))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
+                    control().child(
+                        icon_button(
+                            "toggle-right-sidebar",
+                            IconName::PanelRight,
+                            ICON_BUTTON,
+                            ICON,
+                            self.right_open,
+                            cx,
+                        )
+                        .tooltip(t("titlebar.toggle_right_sidebar"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
+                    ),
                 )
             });
         let height = app::zoomed(cx, HEADER_HEIGHT);
@@ -257,7 +270,7 @@ impl Workspace {
             .collect();
         let workspace = cx.weak_entity();
         let (text, muted) = (cx.theme().foreground, cx.theme().muted_foreground);
-        div()
+        control()
             .debug_selector(|| "switch-vault".to_owned())
             .child(
                 Button::new("switch-vault")
@@ -320,6 +333,7 @@ impl Workspace {
         let off = cx.theme().input;
         div()
             .id(id)
+            .occlude()
             .debug_selector(move || id.to_owned())
             .context_menu(move |menu, _, _| {
                 entries.iter().fold(menu, |menu, (index, path)| {
@@ -357,7 +371,7 @@ impl Workspace {
         let keys = shortcut("palette.open", cx);
         let theme = cx.theme();
         let (surface, border, muted) = (theme.popover, theme.border, theme.muted_foreground);
-        div()
+        control()
             .debug_selector(|| "command-field".to_owned())
             .flex_none()
             .child(
