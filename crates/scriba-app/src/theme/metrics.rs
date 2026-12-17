@@ -34,10 +34,31 @@ pub const RIGHT_PANEL_MAX: f32 = 400.;
 pub const RIGHT_PANEL_AUTO_WIDTH: f32 = 1600.;
 
 pub const TREE_ROW_HEIGHT: f32 = 30.;
+/// Árvore de arquivos: recuo por nível, folga à esquerda, caixa da seta,
+/// espaço até o ícone e o ícone.
+pub const TREE_INDENT: f32 = 16.;
+pub const TREE_PADDING: f32 = 10.;
+pub const TREE_CHEVRON: f32 = 13.;
+pub const TREE_ICON_GAP: f32 = 7.;
+pub const TREE_ICON: f32 = 15.;
+/// Estrutura da nota: folga à esquerda e recuo por nível de título.
+pub const OUTLINE_PADDING: f32 = 12.;
+pub const OUTLINE_INDENT: f32 = 14.;
 /// Texto das linhas da árvore e das abas.
 pub const TREE_TEXT: f32 = 14.;
 pub const TASK_ROW_HEIGHT: f32 = 40.;
 pub const HOUR_HEIGHT: f32 = 56.;
+
+/// Propriedades da nota. As medidas valem para o texto de 17 px do editor e
+/// acompanham o tamanho dele: coluna da chave, altura da linha e da etiqueta,
+/// texto das etiquetas e do cabeçalho, texto das chaves e o ícone do tipo.
+pub const PROPERTY_BASE_TEXT: f32 = 17.;
+pub const PROPERTY_KEY_COLUMN: f32 = 156.;
+pub const PROPERTY_ROW: f32 = 34.;
+pub const PROPERTY_CHIP: f32 = 24.;
+pub const PROPERTY_SMALL_TEXT: f32 = 13.;
+pub const PROPERTY_KEY_TEXT: f32 = 15.;
+pub const PROPERTY_ICON: f32 = 15.;
 
 /// Coluna do bloco "nenhuma nota aberta".
 pub const EMPTY_COLUMN_WIDTH: f32 = 520.;

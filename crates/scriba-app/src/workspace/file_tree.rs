@@ -19,13 +19,11 @@ use super::store::VaultStore;
 use crate::app;
 use crate::i18n::t;
 
-use crate::theme::metrics::{ICON_BUTTON, TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT};
-/// Recuo por nível, a folga à esquerda, a caixa da seta e o espaço até o ícone.
-const INDENT: f32 = 16.;
-const ROW_PADDING: f32 = 10.;
-const CHEVRON: f32 = 13.;
-const ICON_GAP: f32 = 7.;
-const ICON: f32 = 15.;
+use crate::theme::metrics::{
+    ICON_BUTTON, TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
+    TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
+};
+
 /// Favoritos que cabem sem rolar.
 const FAVORITES_SHOWN: f32 = 8.;
 
@@ -313,30 +311,31 @@ impl FileTree {
                 div()
                     .h_flex()
                     .size_full()
-                    .gap(app::zoomed(cx, ICON_GAP))
-                    .pl(app::zoomed(cx, ROW_PADDING + INDENT * row.depth as f32))
-                    .pr(app::zoomed(cx, ROW_PADDING))
+                    .gap(app::zoomed(cx, TREE_ICON_GAP))
+                    .pl(app::zoomed(
+                        cx,
+                        TREE_PADDING + TREE_INDENT * row.depth as f32,
+                    ))
+                    .pr(app::zoomed(cx, TREE_PADDING))
                     .rounded(theme.radius)
                     .text_color(if row.is_dir { foreground } else { secondary })
                     .hover(|style| style.bg(hover))
                     .when(active, |this| {
                         this.bg(hover).text_color(foreground).font_semibold()
                     })
-                    .child(
-                        div()
-                            .w(app::zoomed(cx, CHEVRON))
-                            .flex_none()
-                            .when(row.is_dir, |this| {
-                                this.child(
-                                    Icon::new(chevron)
-                                        .size(app::zoomed(cx, CHEVRON))
-                                        .text_color(muted),
-                                )
-                            }),
-                    )
+                    .child(div().w(app::zoomed(cx, TREE_CHEVRON)).flex_none().when(
+                        row.is_dir,
+                        |this| {
+                            this.child(
+                                Icon::new(chevron)
+                                    .size(app::zoomed(cx, TREE_CHEVRON))
+                                    .text_color(muted),
+                            )
+                        },
+                    ))
                     .child(
                         Icon::new(icon)
-                            .size(app::zoomed(cx, ICON))
+                            .size(app::zoomed(cx, TREE_ICON))
                             .text_color(if active && !row.is_dir { link } else { muted }),
                     )
                     .child(
@@ -406,9 +405,9 @@ impl FileTree {
                 .w_full()
                 .h(app::zoomed(cx, ROW_HEIGHT))
                 .flex_none()
-                .gap(app::zoomed(cx, ICON_GAP))
-                .pl(app::zoomed(cx, ROW_PADDING + CHEVRON + ICON_GAP))
-                .pr(app::zoomed(cx, ROW_PADDING))
+                .gap(app::zoomed(cx, TREE_ICON_GAP))
+                .pl(app::zoomed(cx, TREE_PADDING + TREE_CHEVRON + TREE_ICON_GAP))
+                .pr(app::zoomed(cx, TREE_PADDING))
                 .rounded(radius)
                 .text_color(secondary)
                 .hover(|style| style.bg(hover))
@@ -417,7 +416,7 @@ impl FileTree {
                 })
                 .child(
                     Icon::new(IconName::Star)
-                        .size(app::zoomed(cx, ICON))
+                        .size(app::zoomed(cx, TREE_ICON))
                         .text_color(muted),
                 )
                 .child(

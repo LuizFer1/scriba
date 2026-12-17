@@ -10,8 +10,8 @@ use super::Workspace;
 use super::tabs::Tab;
 use crate::i18n::t;
 
-/// Tamanho do título em relação ao texto do editor.
-const SCALE: f32 = 1.8;
+/// Tamanho do título em relação ao texto do editor: 30 px sobre 17, como o H1.
+const SCALE: f32 = 30. / 17.;
 /// Altura da linha do título, em relação ao tamanho dele.
 const LINE: f32 = 1.3;
 /// Espaço até as propriedades, em relação ao texto do editor (14 px no de 17).

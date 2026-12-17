@@ -10,6 +10,7 @@ use gpui_kit::*;
 use scriba_core::frontmatter::{PropertyType, fixed_type};
 
 use crate::editor::{EditorMode, MarkdownEditor};
+use crate::theme::metrics::PROPERTY_SMALL_TEXT;
 
 const TYPES: [PropertyType; 6] = [
     PropertyType::Text,
@@ -178,7 +179,7 @@ impl MarkdownEditor {
                 .px_1()
                 .ml(-self.scaled(4.))
                 .gap_2()
-                .text_size(self.scaled(13.))
+                .text_size(self.scaled(PROPERTY_SMALL_TEXT))
                 .text_color(cx.theme().muted_foreground)
                 .child(Icon::new(IconName::Plus).size(self.scaled(14.)))
                 .child(self.labels.menu[3].clone())

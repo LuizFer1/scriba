@@ -56,7 +56,8 @@ impl Row<'_> {
 }
 
 pub(super) const EMBED_LEAF: u64 = 1 << 63;
-const HEADING_SCALE: [f32; 6] = [1.8, 1.5, 1.3, 1.15, 1.05, 1.0];
+/// Títulos em relação ao texto; H1 e H2 são os 30 e 24 px do canvas sobre 17.
+const HEADING_SCALE: [f32; 6] = [30. / 17., 24. / 17., 1.3, 1.15, 1.05, 1.0];
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
 /// marcador de título de nível 6 pendurado.

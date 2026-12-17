@@ -13,9 +13,16 @@ use crate::i18n::{t, tf};
 use crate::update;
 
 impl Workspace {
-    /// Mostra o aviso quando uma versão nova acaba de ficar pronta.
+    /// Mostra o aviso quando uma versão nova acaba de ficar pronta, e o tira
+    /// quando ela deixa de estar.
     pub(super) fn announce_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let update::Status::Ready(version) = update::status(cx) else {
+            // A versão saiu (atualizações desligadas, por exemplo): o aviso também.
+            if self.announced_update.take().is_some() {
+                cx.defer_in(window, |_, window, cx| {
+                    window.remove_notification::<Self>(cx)
+                });
+            }
             return;
         };
         if self.announced_update.as_ref() == Some(&version) {

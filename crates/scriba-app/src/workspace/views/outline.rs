@@ -8,7 +8,7 @@ use scriba_core::vault::VaultPath;
 use super::{empty_state, row};
 use crate::app::zoomed;
 use crate::i18n::t;
-use crate::theme::metrics::{TREE_ROW_HEIGHT, TREE_TEXT};
+use crate::theme::metrics::{OUTLINE_INDENT, OUTLINE_PADDING, TREE_ROW_HEIGHT, TREE_TEXT};
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
 use gpui_kit::assets::IconName;
@@ -143,7 +143,10 @@ impl Render for Outline {
                     .h(zoomed(cx, TREE_ROW_HEIGHT))
                     .flex()
                     .items_center()
-                    .pl(zoomed(cx, 12. + 14. * title.level.saturating_sub(1) as f32))
+                    .pl(zoomed(
+                        cx,
+                        OUTLINE_PADDING + OUTLINE_INDENT * title.level.saturating_sub(1) as f32,
+                    ))
                     .text_color(if current { on } else { off })
                     .when(current, |row| row.bg(current_bg))
                     .child(

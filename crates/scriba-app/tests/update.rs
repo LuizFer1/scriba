@@ -90,6 +90,7 @@ fn a_downloaded_version_is_announced_and_checked_every_six_hours(cx: &mut TestAp
 
     assert_eq!(checks.load(Ordering::SeqCst), 1);
     assert!(cx.debug_bounds("rail-settings-update").is_some());
+    assert!(cx.debug_bounds("update-notice").is_some());
     assert_eq!(
         cx.update(|_, cx| update::status(cx)),
         Status::Ready(Version::new(9, 0, 0))
@@ -109,10 +110,14 @@ fn turning_updates_off_stops_checking_and_drops_the_download(cx: &mut TestAppCon
     std::fs::write(staged.join("scriba-9.0.0-linux-x64.tar.gz"), b"x").unwrap();
     let (_, checks, cx) = open(cx, Settings::default(), vault.path(), state.path());
 
+    assert!(cx.debug_bounds("update-notice").is_some());
     cx.update(|_, cx| app::update_settings(cx, |s| s.auto_update = false));
+    // O aviso sai junto com a versão.
+    cx.executor().advance_clock(Duration::from_secs(1));
     settle(cx);
 
     assert!(cx.debug_bounds("rail-settings-update").is_none());
+    assert!(cx.debug_bounds("update-notice").is_none());
     assert_eq!(cx.update(|_, cx| update::status(cx)), Status::Idle);
     assert!(!staged.exists());
 

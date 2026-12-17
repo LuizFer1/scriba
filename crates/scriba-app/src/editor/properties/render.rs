@@ -9,17 +9,10 @@ use gpui_kit::*;
 use scriba_core::frontmatter::{Property, PropertyType, Value};
 
 use crate::editor::MarkdownEditor;
-
-/// As medidas do canvas valem para o texto de 17 px e acompanham o do editor.
-const BASE_TEXT: f32 = 17.;
-/// Coluna da chave (ícone e nome), altura da linha e da etiqueta.
-const KEY_COLUMN: f32 = 156.;
-const ROW_HEIGHT: f32 = 34.;
-const CHIP_HEIGHT: f32 = 24.;
-/// Texto das etiquetas e do cabeçalho, e o das chaves.
-const SMALL_TEXT: f32 = 13.;
-const KEY_TEXT: f32 = 15.;
-const ICON: f32 = 15.;
+use crate::theme::metrics::{
+    PROPERTY_BASE_TEXT, PROPERTY_CHIP, PROPERTY_ICON, PROPERTY_KEY_COLUMN, PROPERTY_KEY_TEXT,
+    PROPERTY_ROW, PROPERTY_SMALL_TEXT,
+};
 
 /// O ícone do tipo de uma propriedade; `tags` tem o seu.
 fn type_icon(key: &str, ty: PropertyType) -> IconName {
@@ -44,7 +37,7 @@ pub(super) fn shown_value(text: &str) -> &str {
 impl MarkdownEditor {
     /// Uma medida do canvas na escala do texto do editor.
     pub(super) fn scaled(&self, canvas: f32) -> Pixels {
-        self.appearance.font_size * (canvas / BASE_TEXT)
+        self.appearance.font_size * (canvas / PROPERTY_BASE_TEXT)
     }
 
     /// Uma etiqueta de valor, com borda, no fundo de superfície.
@@ -53,7 +46,7 @@ impl MarkdownEditor {
         div()
             .h_flex()
             .flex_none()
-            .h(self.scaled(CHIP_HEIGHT))
+            .h(self.scaled(PROPERTY_CHIP))
             .gap(px(5.))
             .px(self.scaled(8.))
             .rounded(px(4.))
@@ -61,7 +54,7 @@ impl MarkdownEditor {
             .border_color(theme.border)
             .bg(theme.popover)
             .text_color(theme.foreground)
-            .text_size(self.scaled(SMALL_TEXT))
+            .text_size(self.scaled(PROPERTY_SMALL_TEXT))
             .whitespace_nowrap()
             .child(text.into())
     }
@@ -76,14 +69,14 @@ impl MarkdownEditor {
         div()
             .h_flex()
             .flex_none()
-            .h(self.scaled(CHIP_HEIGHT))
+            .h(self.scaled(PROPERTY_CHIP))
             .px(self.scaled(8.))
             .rounded(px(4.))
             .border_1()
             .border_dashed()
             .border_color(theme.input)
             .text_color(theme.muted_foreground)
-            .text_size(self.scaled(SMALL_TEXT))
+            .text_size(self.scaled(PROPERTY_SMALL_TEXT))
             .whitespace_nowrap()
             .child(text)
     }
@@ -128,7 +121,7 @@ impl MarkdownEditor {
             .h(self.scaled(26.))
             .mb_1()
             .gap(px(6.))
-            .text_size(self.scaled(SMALL_TEXT))
+            .text_size(self.scaled(PROPERTY_SMALL_TEXT))
             .text_color(cx.theme().muted_foreground)
             .cursor_pointer()
             .child(
@@ -194,17 +187,17 @@ impl MarkdownEditor {
                     .group("property-row")
                     .flex()
                     .items_center()
-                    .min_h(self.scaled(ROW_HEIGHT))
+                    .min_h(self.scaled(PROPERTY_ROW))
                     .gap(px(12.))
                     .child(
                         div()
                             .h_flex()
-                            .w(self.scaled(KEY_COLUMN))
+                            .w(self.scaled(PROPERTY_KEY_COLUMN))
                             .flex_none()
                             .gap_2()
-                            .text_size(self.scaled(KEY_TEXT))
+                            .text_size(self.scaled(PROPERTY_KEY_TEXT))
                             .text_color(muted)
-                            .child(Icon::new(icon).size(self.scaled(ICON)))
+                            .child(Icon::new(icon).size(self.scaled(PROPERTY_ICON)))
                             .child(div().flex_1().min_w_0().truncate().child(key)),
                     )
                     .child(div().flex_1().min_w_0().child(value))
