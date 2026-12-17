@@ -80,6 +80,8 @@ impl Global for Services {}
 #[derive(Default)]
 struct Runtime {
     root: Option<PathBuf>,
+    /// Raiz com rastreio e alarmes: `None` no modo avulso. Mudar só o modo também recarrega.
+    persist_root: Option<PathBuf>,
     ticker: Option<Task<()>>,
     tray: bool,
     autostart: bool,
@@ -250,13 +252,14 @@ fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
     let persist_root = root.clone().filter(|_| !model.mode.is_standalone());
     let active = model.active.clone();
     let runtime = cx.global_mut::<Runtime>();
-    if runtime.root == root {
+    if runtime.root == root && runtime.persist_root == persist_root {
         if active.is_some() {
             runtime.last_note = active;
         }
         return;
     }
     runtime.root = root;
+    runtime.persist_root = persist_root.clone();
     runtime.last_note = active;
     let services = cx.global::<Services>().clone();
     let now = host::now(cx);

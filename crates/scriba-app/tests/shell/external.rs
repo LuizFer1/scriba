@@ -298,6 +298,11 @@ fn a_file_outside_a_vault_writes_nothing_but_the_note(cx: &mut TestAppContext) {
             tracker.start("tarefa".into(), None, &jiff::Zoned::now(), cx)
         });
         assert!(started.is_err());
+        let timers = cx.global::<Services>().timers.clone();
+        timers.update(cx, |timers, cx| {
+            timers.start(cx);
+            timers.stop(cx);
+        });
     });
     on_shell(&shell, cx, |shell, window, cx| {
         shell.close_vault(window, cx)
@@ -372,4 +377,41 @@ fn a_standalone_note_keeps_the_last_vault(cx: &mut TestAppContext) {
         cx.update(|_, cx| app::settings(cx).last_vault.clone()),
         None
     );
+}
+
+fn tracker_starts(cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| {
+        let tracker = cx.global::<Services>().tracker.clone();
+        tracker
+            .update(cx, |t, cx| {
+                t.start("tarefa".into(), None, &jiff::Zoned::now(), cx)
+            })
+            .is_ok()
+    })
+}
+
+fn switch_mode(shell: &Shell, cx: &mut VisualTestContext, dir: &Path, mode: VaultMode) {
+    let dir = dir.to_owned();
+    on_shell(shell, cx, move |shell, window, cx| {
+        shell.switch_vault(dir, mode, None, window, cx)
+    });
+    wait(cx, 5);
+}
+
+#[gpui_kit::test]
+fn switching_a_standalone_folder_to_a_normal_vault_enables_tracking(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = standalone(cx, &[("a.md", ""), ("sub/t.md", "- [ ] fazer\n")]);
+    assert!(!tracker_starts(cx));
+    switch_mode(&shell, cx, dir.path(), VaultMode::Normal);
+    assert!(tracker_starts(cx));
+    let tasks = cx.update(|_, cx| cx.global::<Services>().scan.read(cx).tasks().count());
+    assert_eq!(tasks, 1);
+}
+
+#[gpui_kit::test]
+fn switching_a_normal_vault_to_standalone_drops_tracking(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = standalone(cx, &[("a.md", "")]);
+    switch_mode(&shell, cx, dir.path(), VaultMode::Normal);
+    switch_mode(&shell, cx, dir.path(), VaultMode::Standalone);
+    assert!(!tracker_starts(cx));
 }
