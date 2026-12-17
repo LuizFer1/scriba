@@ -102,19 +102,25 @@ fn item(
         })
 }
 
+fn new_note_item(
+    menu: PopupMenu,
+    folder: Option<VaultPath>,
+    workspace: &WeakEntity<Workspace>,
+) -> PopupMenu {
+    menu.item(item(
+        "menu.new_note",
+        IconName::FilePlus,
+        workspace,
+        move |this, window, cx| this.prompt_new_note(Some(folder.clone()), window, cx),
+    ))
+}
+
 fn creation_items(
     menu: PopupMenu,
     folder: Option<VaultPath>,
     workspace: &WeakEntity<Workspace>,
 ) -> PopupMenu {
-    let in_folder = folder.clone();
-    menu.item(item(
-        "menu.new_note",
-        IconName::FilePlus,
-        workspace,
-        move |this, window, cx| this.prompt_new_note(Some(in_folder.clone()), window, cx),
-    ))
-    .item(item(
+    new_note_item(menu, folder.clone(), workspace).item(item(
         "menu.new_folder",
         IconName::FolderPlus,
         workspace,
@@ -253,6 +259,7 @@ impl FileTree {
         let (hover, current, muted) = (theme.accent, theme.list_active, theme.muted_foreground);
         let (foreground, primary) = (theme.foreground, theme.primary);
         let workspace = self.workspace.clone();
+        let standalone = self.vault.read(cx).mode.is_standalone();
         let favorite = self.store.read(cx).is_favorite(&row.path);
         let menu_row = row.clone();
         let clicked = row.clone();
@@ -341,7 +348,12 @@ impl FileTree {
                         }),
                     )
             })
-            .context_menu(move |menu, _, _| row_menu(menu, &menu_row, favorite, &workspace))
+            .context_menu(move |menu, _, _| {
+                if standalone {
+                    return new_note_item(menu, None, &workspace);
+                }
+                row_menu(menu, &menu_row, favorite, &workspace)
+            })
             .into_any_element()
     }
 }
@@ -442,6 +454,7 @@ impl Render for FileTree {
         let name = vault.name().unwrap_or_default();
         let rows = visible_rows(&vault.tree, &vault.expanded);
         let active = vault.active.clone();
+        let standalone = vault.mode.is_standalone();
         let muted = cx.theme().muted_foreground;
         let favorites = self.render_favorites(active.as_ref(), cx);
 
@@ -474,18 +487,20 @@ impl Render for FileTree {
                             .ok();
                     }),
             )
-            .child(
-                Button::new("tree-new-folder")
-                    .ghost()
-                    .xsmall()
-                    .icon(Icon::new(IconName::FolderPlus))
-                    .tooltip(t("menu.new_folder"))
-                    .on_click(move |_, window, cx| {
-                        new_folder
-                            .update(cx, |this, cx| this.prompt_new_folder(None, window, cx))
-                            .ok();
-                    }),
-            )
+            .when(!standalone, |this| {
+                this.child(
+                    Button::new("tree-new-folder")
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(IconName::FolderPlus))
+                        .tooltip(t("menu.new_folder"))
+                        .on_click(move |_, window, cx| {
+                            new_folder
+                                .update(cx, |this, cx| this.prompt_new_folder(None, window, cx))
+                                .ok();
+                        }),
+                )
+            })
             .child(
                 Button::new("tree-collapse")
                     .ghost()
@@ -515,6 +530,9 @@ impl Render for FileTree {
                                 .w_full()
                                 .h(app::zoomed(cx, ROW_HEIGHT))
                                 .context_menu(move |menu, _, _| {
+                                    if standalone {
+                                        return new_note_item(menu, None, &workspace);
+                                    }
                                     creation_items(menu, None, &workspace)
                                 })
                                 .into_any_element()

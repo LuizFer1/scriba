@@ -117,6 +117,8 @@ pub struct Workspace {
     /// O foco que cada vista tomou ao ser construída, devolvido quando a sua
     /// aba volta a ser a ativa.
     view_focus: HashMap<&'static str, FocusHandle>,
+    /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
+    previous_vault: Option<PathBuf>,
     watch: Option<watcher::Handle>,
     bounds_task: Option<Task<()>>,
     /// Vira a data dos prazos vencidos à meia-noite.
@@ -217,6 +219,7 @@ impl Workspace {
             right_view: None,
             views: HashMap::new(),
             view_focus: HashMap::new(),
+            previous_vault: None,
             watch: None,
             bounds_task: None,
             _midnight: cx.spawn(async move |this, cx| {
@@ -357,6 +360,7 @@ impl Workspace {
         self.index
             .update(cx, |index, cx| index.open(root.clone(), mode, cx));
 
+        self.previous_vault = self.vault_to_return_to(mode, cx);
         let session = self.session_for(&root, mode, cx);
         self.vault.update(cx, |vault, cx| {
             *vault = VaultModel {
@@ -379,6 +383,26 @@ impl Workspace {
         true
     }
 
+    /// O vault a que "Voltar para" leva: o normal que estava aberto ao entrar
+    /// no modo avulso (mantido de um avulso para outro), nenhum fora dele.
+    fn vault_to_return_to(&self, mode: VaultMode, cx: &App) -> Option<PathBuf> {
+        if !mode.is_standalone() {
+            return None;
+        }
+        let vault = self.vault.read(cx);
+        match (&vault.fs, vault.mode.is_standalone()) {
+            (Some(fs), false) => Some(fs.root().to_owned()),
+            _ => self.previous_vault.clone(),
+        }
+    }
+
+    /// Reabre o vault de antes do modo avulso, com a sessão que ele tinha.
+    pub fn back_to_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(root) = self.previous_vault.clone() {
+            self.switch_vault(root, VaultMode::Normal, None, window, cx);
+        }
+    }
+
     pub fn close_vault(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fs(cx).is_none() {
             return;
@@ -390,6 +414,7 @@ impl Workspace {
             cx,
             Box::new(|this, window, cx| {
                 this.watch = None;
+                this.previous_vault = None;
                 this.index.update(cx, |index, cx| index.close(cx));
                 // As abas são guardadas antes de fechar.
                 this.remember_session(cx);

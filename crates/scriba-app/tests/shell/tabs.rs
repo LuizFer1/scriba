@@ -241,7 +241,11 @@ fn launching_with_a_note_opens_its_folder(cx: &mut TestAppContext) {
     assert_eq!(mode, VaultMode::Standalone);
     let tree = cx.update(|_, cx| {
         let vault = shell.read(cx).vault().read(cx);
-        vault.tree.iter().map(|n| n.path.to_string()).collect::<Vec<_>>()
+        vault
+            .tree
+            .iter()
+            .map(|n| n.path.to_string())
+            .collect::<Vec<_>>()
     });
     assert!(tree.iter().all(|path| !path.contains("sub")), "{tree:?}");
 }

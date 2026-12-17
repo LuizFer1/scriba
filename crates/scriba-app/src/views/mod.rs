@@ -264,9 +264,9 @@ fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
     let services = cx.global::<Services>().clone();
     let now = host::now(cx);
     services.scan.update(cx, |scan, cx| scan.reset(fs, cx));
-    services
-        .alarms
-        .update(cx, |alarms, cx| alarms.set_root(persist_root.as_deref(), cx));
+    services.alarms.update(cx, |alarms, cx| {
+        alarms.set_root(persist_root.as_deref(), cx)
+    });
     services
         .timers
         .update(cx, |timers, cx| timers.set_root(persist_root.clone(), cx));

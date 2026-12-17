@@ -662,3 +662,40 @@ fn a4_with_a_dirty_tab_the_unsaved_dialog_stays_and_the_choice_is_recorded_after
         );
     }
 }
+
+fn open_two_tabs_then_standalone(
+    cx: &mut TestAppContext,
+) -> (TempDir, TempDir, Shell, &mut VisualTestContext) {
+    let here = vault(&[("a.md", "a"), ("b.md", "b")]);
+    let loose = vault(&[("solta.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), here.path());
+    open_note(&shell, cx, "a.md");
+    open_note(&shell, cx, "b.md");
+    open_external_path(&shell, cx, &loose.path().join("solta.md"));
+    (here, loose, shell, cx)
+}
+
+#[gpui_kit::test]
+fn back_to_the_vault_reopens_it_with_its_two_tabs(cx: &mut TestAppContext) {
+    let (here, _loose, shell, cx) = open_two_tabs_then_standalone(cx);
+    assert_eq!(tabs(&shell, cx), ["solta.md"]);
+    assert!(cx.debug_bounds("back-to-vault").is_some());
+    click(cx, "back-to-vault");
+    assert_eq!(root_of(&shell, cx), root_of_path(here.path()));
+    assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
+    assert!(cx.debug_bounds("back-to-vault").is_none());
+}
+
+#[gpui_kit::test]
+fn the_back_command_is_in_the_palette_and_returns(cx: &mut TestAppContext) {
+    let (here, _loose, shell, cx) = open_two_tabs_then_standalone(cx);
+    run_from_palette(cx, "cmd.vault_back");
+    assert_eq!(root_of(&shell, cx), root_of_path(here.path()));
+    assert_eq!(tabs(&shell, cx), ["a.md", "b.md"]);
+}
+
+#[gpui_kit::test]
+fn without_a_vault_before_there_is_no_back_button(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = standalone(cx, &[("a.md", "")]);
+    assert!(cx.debug_bounds("back-to-vault").is_none());
+}

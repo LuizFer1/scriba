@@ -12,6 +12,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use std::path::Path;
+
 use super::Workspace;
 use super::panels::Placement;
 use super::rail::views;
@@ -21,6 +23,7 @@ use crate::app;
 use crate::commands::display_keys;
 use crate::commands::shell::{Commands, KEY_CONTEXT};
 use crate::i18n::t;
+use crate::i18n::tf;
 
 use crate::theme::HEADER_HEIGHT as TAB_BAR_HEIGHT;
 use crate::theme::metrics::*;
@@ -61,6 +64,12 @@ impl Workspace {
     fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let name = self.vault.read(cx).name();
         let has_vault = name.is_some();
+        let standalone = self.vault.read(cx).mode.is_standalone();
+        let previous = self
+            .previous_vault
+            .as_deref()
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned());
         TitleBar::new()
             // No Linux o botão de fechar remove a janela sem passar por
             // `on_window_should_close`: perguntar aqui também.
@@ -84,6 +93,10 @@ impl Workspace {
                         )
                     })
                     .child(match name {
+                        Some(_) if standalone => div()
+                            .text_sm()
+                            .child(t("titlebar.standalone"))
+                            .into_any_element(),
                         Some(name) => Button::new("switch-vault")
                             .ghost()
                             .xsmall()
@@ -94,6 +107,19 @@ impl Workspace {
                             )
                             .into_any_element(),
                         None => div().text_sm().child("Scriba").into_any_element(),
+                    })
+                    .when_some(previous.filter(|_| standalone), |this, previous| {
+                        this.child(
+                            div().debug_selector(|| "back-to-vault".to_owned()).child(
+                                Button::new("back-to-vault")
+                                    .ghost()
+                                    .xsmall()
+                                    .label(tf("titlebar.back_to", &[("vault", &previous)]))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.back_to_vault(window, cx)
+                                    })),
+                            ),
+                        )
                     }),
             )
             .child(div().h_flex().pr_1().when(has_vault, |this| {

@@ -50,6 +50,9 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("vault.close", "cmd.vault_close", &[], |w, window, cx| {
             w.close_vault(window, cx)
         }),
+        command("vault.back", "cmd.vault_back", &[], |w, window, cx| {
+            w.back_to_vault(window, cx)
+        }),
         command(
             "workspace.save",
             "cmd.workspace_save",
