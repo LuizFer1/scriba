@@ -7,6 +7,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 
 use super::agents::agent_access_group;
+use super::md_files::md_files_item;
 use super::search::searchable;
 use crate::app;
 use crate::i18n::t;
@@ -67,4 +68,5 @@ fn background_group() -> SettingGroup {
             "settings.start_with_system",
             Some("settings.start_with_system.help"),
         ))
+        .item(md_files_item())
 }

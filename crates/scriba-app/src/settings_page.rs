@@ -7,6 +7,7 @@ mod editor;
 mod files;
 mod files_links;
 mod keyboard;
+mod md_files;
 mod search;
 mod theme_cards;
 mod update_panel;

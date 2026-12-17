@@ -6,6 +6,7 @@ use scriba_app::theme::ACCENT_PRESETS;
 
 const APPEARANCE: usize = 0;
 const EDITOR: usize = 1;
+const FILES: usize = 2;
 const VAULT: usize = 3;
 
 fn open_settings<'a>(
@@ -114,4 +115,13 @@ fn the_vault_page_says_which_vault_the_options_belong_to(cx: &mut TestAppContext
     let (state, cx) = open_settings(cx, &dir);
     assert!(shows(&state, cx, VAULT));
     assert!(cx.debug_bounds("settings-vault-scope").is_some());
+}
+
+#[gpui_kit::test]
+fn the_md_files_section_is_found_by_its_title(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    search(&state, cx, ".md");
+    assert!(shows(&state, cx, FILES));
+    assert!(!shows(&state, cx, APPEARANCE));
 }
