@@ -1,7 +1,6 @@
-use super::rank::{by_name_first, fuzzy_score};
+use super::rank::{command_index, fuzzy_score, matched_notes};
 use super::{Entry, Palette, Pick, pickable, ranked};
 use crate::settings::PaletteMemory;
-use scriba_core::search::match_files;
 use scriba_core::vault::VaultPath;
 
 fn folder(path: Option<&str>) -> Entry {
@@ -87,9 +86,35 @@ fn notes_matched_only_across_the_folder_drop_when_a_name_matches() {
         note("Diário/Relatorio 15-12-2026.md"),
         note("Projetos/Lançamento.md"),
     ];
-    let found = by_name_first(match_files("relat", &files, 10));
+    let found = matched_notes("relat", &files, 10);
     let paths: Vec<&str> = found.iter().map(|found| found.path.as_str()).collect();
     assert_eq!(paths, ["Diário/Relatorio 15-12-2026.md"]);
     // Sem nome que case, o caminho ainda serve.
-    assert_eq!(by_name_first(match_files("proj/lanc", &files, 10)).len(), 1);
+    assert_eq!(matched_notes("proj/lanc", &files, 10).len(), 1);
+}
+
+#[test]
+fn equal_scores_keep_the_given_order_before_the_cut() {
+    let note = |path: String| VaultPath::new(&path).expect("caminho válido");
+    // Da modificada por último à mais antiga, ao contrário da ordem do caminho.
+    let files: Vec<VaultPath> = (1..=60)
+        .rev()
+        .map(|day| note(format!("Relatorio {day:02}.md")))
+        .collect();
+    let found = matched_notes("relat", &files, 50);
+    assert_eq!(found.len(), 50);
+    assert_eq!(found[0].path.as_str(), "Relatorio 60.md");
+    assert_eq!(found[49].path.as_str(), "Relatorio 11.md");
+}
+
+#[test]
+fn a_pinned_command_is_found_in_its_new_section() {
+    let all = [command("a"), command("b"), command("c")];
+    let memory = PaletteMemory {
+        pinned: vec!["c".into(), "b".into()],
+        ..Default::default()
+    };
+    let shown = Palette::grouped(&all, &memory);
+    assert_eq!(command_index(&shown, "b"), Some(1));
+    assert_eq!(command_index(&shown, "a"), Some(2));
 }

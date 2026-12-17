@@ -131,16 +131,24 @@ pub const STATUS_BAR_HEIGHT: f32 = 28.;
 
 /// Largura da paleta; a janela estreita a limita por `max_w`.
 pub const PALETTE_WIDTH: f32 = 680.;
-/// Paleta: distância do topo da janela, campo (altura e texto), recuo do campo,
+/// Paleta: distância do topo da janela, campo (altura, texto, linha que dá o
+/// cursor de 22 px e recuo do texto de ajuda após o cursor), recuo do campo,
 /// dos títulos e do rodapé, altura máxima da lista, linha de comando, de nota e
 /// o rodapé.
 pub const PALETTE_TOP: f32 = 110.;
 pub const PALETTE_FIELD: f32 = 56.;
 pub const PALETTE_FIELD_TEXT: f32 = 17.;
+pub const PALETTE_FIELD_LINE: f32 = 26.;
+pub const PALETTE_PLACEHOLDER: f32 = 7.;
 pub const PALETTE_INSET: f32 = 18.;
 pub const PALETTE_LIST_MAX: f32 = 566.;
 pub const PALETTE_ROW: f32 = 38.;
 pub const PALETTE_NOTE_ROW: f32 = 40.;
+/// Altura de linha do nome em cada linha da lista e da área do comando: com
+/// elas o GPUI, que arredonda a posição da caixa centrada, põe o nome na linha
+/// de base da área e da pasta, como o desenho.
+pub const PALETTE_NAME_LINE: f32 = 20.;
+pub const PALETTE_AREA_LINE: f32 = 17.;
 pub const PALETTE_FOOTER: f32 = 40.;
 /// Folga mínima entre a paleta e a borda da janela.
 pub const PALETTE_MARGIN: f32 = 32.;

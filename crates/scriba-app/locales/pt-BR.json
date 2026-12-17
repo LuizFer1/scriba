@@ -152,6 +152,8 @@
   "palette.hint.select": "escolher",
   "palette.hint.close": "fechar",
   "palette.pinned": "Fixados",
+  "palette.pin": "Fixar",
+  "palette.unpin": "Desafixar",
   "palette.recent": "Usados por último",
   "palette.commands": "Todos os comandos",
   "titlebar.toggle_sidebar": "Alternar barra lateral",

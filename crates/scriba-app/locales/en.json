@@ -152,6 +152,8 @@
   "palette.hint.select": "choose",
   "palette.hint.close": "close",
   "palette.pinned": "Pinned",
+  "palette.pin": "Pin",
+  "palette.unpin": "Unpin",
   "palette.recent": "Recently used",
   "palette.commands": "All commands",
   "titlebar.toggle_sidebar": "Toggle sidebar",

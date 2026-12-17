@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -89,6 +90,16 @@ fn detail(text: SharedString, cx: &App) -> Div {
 impl Palette {
     fn render_field(&self, cx: &App) -> Div {
         let theme = cx.theme();
+        // O texto de ajuda fica um pouco depois do cursor, como no desenho; o
+        // campo próprio o poria colado nele.
+        let placeholder = self.query.read(cx).value().is_empty().then(|| {
+            div()
+                .absolute()
+                .left(zoomed(cx, PALETTE_PLACEHOLDER))
+                .text_size(zoomed(cx, PALETTE_FIELD_TEXT))
+                .text_color(theme.muted_foreground)
+                .child(self.placeholder.clone())
+        });
         div()
             .h_flex()
             .flex_none()
@@ -107,11 +118,20 @@ impl Palette {
                 .text_color(theme.muted_foreground),
             )
             .child(
-                Styled::h(Input::new(&self.query), zoomed(cx, PALETTE_FIELD))
-                    .appearance(false)
+                div()
+                    .relative()
+                    .h_flex()
                     .flex_1()
-                    .p_0()
-                    .text_size(zoomed(cx, PALETTE_FIELD_TEXT)),
+                    .child(
+                        Styled::h(Input::new(&self.query), zoomed(cx, PALETTE_FIELD))
+                            .appearance(false)
+                            .flex_1()
+                            .p_0()
+                            .text_size(zoomed(cx, PALETTE_FIELD_TEXT))
+                            // O cursor do campo tem 0,85 da linha: 22 px.
+                            .line_height(zoomed(cx, PALETTE_FIELD_LINE)),
+                    )
+                    .children(placeholder),
             )
             .child(keys(["Esc"], cx))
     }
@@ -119,6 +139,7 @@ impl Palette {
     fn render_entry(&self, index: usize, entry: &Entry, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = cx.theme();
         let (muted, secondary) = (theme.muted_foreground, theme.secondary_foreground);
+        let name_line = zoomed(cx, PALETTE_NAME_LINE);
         let icon = |name: IconName, size: f32| {
             Icon::new(name)
                 .size(zoomed(cx, size))
@@ -130,41 +151,53 @@ impl Palette {
             div()
                 .min_w_0()
                 .truncate()
+                .line_height(name_line)
                 .when(!marks.is_empty(), |this| this.text_color(secondary))
                 .child(marked(name, &marks, cx))
                 .into_any_element()
         };
-        let text = |text: SharedString| div().min_w_0().truncate().child(text).into_any_element();
-        let pinned = |id: &str| {
-            crate::app::settings(cx)
-                .palette
-                .pinned
-                .iter()
-                .any(|p| p == id)
+        let text = move |text: SharedString| {
+            div()
+                .min_w_0()
+                .truncate()
+                .line_height(name_line)
+                .child(text)
+                .into_any_element()
         };
         let (height, parts): (f32, Vec<AnyElement>) = match entry {
-            Entry::Command { id, title, keys } => (
-                PALETTE_ROW,
-                [
-                    pinned(id).then(|| icon(IconName::Pin, 14.)),
-                    Some(text(title.clone())),
-                    Some(
-                        detail(
-                            t(&format!(
-                                "settings.keyboard.area.{}",
-                                crate::commands::area_of(id)
-                            )),
-                            cx,
-                        )
-                        .into_any_element(),
-                    ),
-                    keys.as_ref()
-                        .map(|keys| keycaps(keys, cx).into_any_element()),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-            ),
+            Entry::Command { id, title, keys } => {
+                let pinned = crate::app::settings(cx)
+                    .palette
+                    .pinned
+                    .iter()
+                    .any(|p| p == id);
+                // Fixados não repetem a área.
+                let area = match pinned {
+                    true => SharedString::default(),
+                    false => t(&format!(
+                        "settings.keyboard.area.{}",
+                        crate::commands::area_of(id)
+                    )),
+                };
+                (
+                    PALETTE_ROW,
+                    [
+                        (pinned || self.hovered == Some(index))
+                            .then(|| self.render_pin(id, pinned, cx)),
+                        Some(text(title.clone())),
+                        Some(
+                            detail(area, cx)
+                                .line_height(zoomed(cx, PALETTE_AREA_LINE))
+                                .into_any_element(),
+                        ),
+                        keys.as_ref()
+                            .map(|keys| keycaps(keys, cx).into_any_element()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                )
+            }
             Entry::Note(path, matches) => (
                 PALETTE_NOTE_ROW,
                 vec![
@@ -221,10 +254,39 @@ impl Palette {
             .children(parts)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
+                    this.hovered = Some(index);
                     this.select(index, false, cx);
+                } else if this.hovered == Some(index) {
+                    this.hovered = None;
                 }
+                cx.notify();
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.confirm(index, window, cx)))
+    }
+
+    /// O alfinete da linha: fixo nos comandos fixados, e na linha sob o mouse
+    /// para fixar. O clique nele não executa o comando.
+    fn render_pin(&self, id: &'static str, pinned: bool, cx: &mut Context<Self>) -> AnyElement {
+        let tooltip = t(if pinned {
+            "palette.unpin"
+        } else {
+            "palette.pin"
+        });
+        div()
+            .id(id)
+            .flex_none()
+            .child(
+                Icon::new(IconName::Pin)
+                    .size(zoomed(cx, 14.))
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.toggle_pin(id, cx);
+            }))
+            .into_any_element()
     }
 
     fn render_heading(heading: SharedString, cx: &App) -> Div {

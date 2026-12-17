@@ -1,7 +1,9 @@
 //! Busca da paleta: pontuação, ordem e nota que falta.
 
-use super::Entry;
-use scriba_core::search::FileMatch;
+use std::collections::HashMap;
+
+use super::{Entry, Section};
+use scriba_core::search::{FileMatch, match_files};
 use scriba_core::vault::VaultPath;
 
 /// O texto em que a busca de comandos e de pastas procura.
@@ -26,7 +28,7 @@ pub(super) fn ranked(query: &str, all: &[Entry]) -> Vec<Entry> {
 
 /// Se alguma nota casa pelo nome, saem as que só casam pelo caminho: "relat"
 /// não traz `Projetos/Lançamento`, cujas letras estão espalhadas pela pasta.
-pub(super) fn by_name_first(mut found: Vec<FileMatch>) -> Vec<FileMatch> {
+fn by_name_first(mut found: Vec<FileMatch>) -> Vec<FileMatch> {
     let in_name = |found: &FileMatch| {
         let start = found.path.as_str().len() - found.path.name().len();
         found.matches.iter().all(|range| range.start >= start)
@@ -35,6 +37,24 @@ pub(super) fn by_name_first(mut found: Vec<FileMatch>) -> Vec<FileMatch> {
         found.retain(in_name);
     }
     found
+}
+
+/// As notas que casam com `query`, até `limit`: a melhor pontuação primeiro e,
+/// no empate, a ordem de `files`, que vem da modificada por último.
+pub(super) fn matched_notes(query: &str, files: &[VaultPath], limit: usize) -> Vec<FileMatch> {
+    let order: HashMap<&VaultPath, usize> = files.iter().zip(0..).collect();
+    let mut found = by_name_first(match_files(query, files, usize::MAX));
+    found.sort_by_key(|found| (-found.score, order[&found.path]));
+    found.truncate(limit);
+    found
+}
+
+/// Onde está o comando `id` entre as linhas das seções.
+pub(super) fn command_index(shown: &[Section], id: &str) -> Option<usize> {
+    shown
+        .iter()
+        .flat_map(|(_, entries)| entries)
+        .position(|entry| entry.command_id() == Some(id))
 }
 
 /// A nota que `query` criaria, se nenhuma tiver esse nome ou caminho.

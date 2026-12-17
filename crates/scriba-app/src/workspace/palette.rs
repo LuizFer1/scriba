@@ -117,6 +117,10 @@ struct Palette {
     scroll: ScrollHandle,
     /// A linha em destaque mudou pelo teclado e deve aparecer na lista.
     reveal: bool,
+    /// A linha sob o mouse, que mostra o alfinete para fixar.
+    hovered: Option<usize>,
+    /// O texto de ajuda do campo vazio, desenhado à parte do campo.
+    placeholder: SharedString,
     _query: Subscription,
 }
 
@@ -154,7 +158,7 @@ impl Palette {
             Source::Notes(files, pick) => vec![
                 (
                     Some(t("quickopen.notes")),
-                    by_name_first(match_files(query, files, NOTE_LIMIT))
+                    matched_notes(query, files, NOTE_LIMIT)
                         .into_iter()
                         .map(|found| Entry::Note(found.path, found.matches))
                         .collect(),
@@ -231,14 +235,22 @@ impl Palette {
         self.refilter(true, cx);
     }
 
-    /// Fixa ou desafixa um comando, sem fechar a paleta.
     fn pin_selected(&mut self, cx: &mut Context<Self>) {
         let id = self
             .entry_at(self.selected)
             .and_then(|entry| entry.command_id());
         if let Some(id) = id {
-            update_settings(cx, |settings| settings.palette.toggle_pin(id));
-            self.refilter(false, cx);
+            self.toggle_pin(id, cx);
+        }
+    }
+
+    /// Fixa ou desafixa um comando, sem fechar a paleta; o destaque segue o
+    /// comando para a seção nova.
+    fn toggle_pin(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        update_settings(cx, |settings| settings.palette.toggle_pin(id));
+        self.refilter(false, cx);
+        if let Some(index) = command_index(&self.shown, id) {
+            self.selected = index;
         }
     }
 
@@ -312,10 +324,30 @@ impl Workspace {
         if self.fs(cx).is_none() {
             return self.pick_vault(window, cx);
         }
-        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
-        let mut notes = self.vault.read(cx).notes();
-        notes.retain(|note| !excluded.contains(note));
+        let notes = self.recent_notes(cx);
         self.show_palette(Source::Notes(notes, Pick::Open), window, cx);
+    }
+
+    /// As notas fora das pastas excluídas, da modificada por último à mais
+    /// antiga; no empate, a ordem da árvore.
+    fn recent_notes(&self, cx: &App) -> Vec<VaultPath> {
+        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
+        let fs = self.fs(cx);
+        let modified = |note: &VaultPath| {
+            fs.as_ref()
+                .and_then(|fs| fs.absolute(note).ok())
+                .and_then(|full| full.metadata().ok()?.modified().ok())
+        };
+        let mut notes: Vec<_> = self
+            .vault
+            .read(cx)
+            .notes()
+            .into_iter()
+            .filter(|note| !excluded.contains(note))
+            .map(|note| (modified(&note), note))
+            .collect();
+        notes.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+        notes.into_iter().map(|(_, note)| note).collect()
     }
 
     /// Escolher a nota que recebe o texto da nota em foco.
@@ -323,10 +355,7 @@ impl Workspace {
         let Some(current) = self.active_path() else {
             return;
         };
-        let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
-        let mut notes = self.vault.read(cx).notes();
-        notes.retain(|note| !excluded.contains(note));
-        let notes = pickable(notes, &Pick::MergeFrom(current.clone()));
+        let notes = pickable(self.recent_notes(cx), &Pick::MergeFrom(current.clone()));
         self.show_palette(Source::Notes(notes, Pick::MergeFrom(current)), window, cx);
     }
 
@@ -377,7 +406,7 @@ impl Workspace {
             Source::Folders(_) => "move.placeholder",
             Source::Workspaces(..) => "workspace.placeholder",
         };
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t(placeholder)));
+        let query = cx.new(|cx| InputState::new(window, cx));
         let workspace = cx.weak_entity();
         let palette = cx.new(|cx| {
             let _query = cx.subscribe(&query, |this: &mut Palette, _, event, cx| {
@@ -393,6 +422,8 @@ impl Workspace {
                 selected: 0,
                 scroll: ScrollHandle::new(),
                 reveal: false,
+                hovered: None,
+                placeholder: t(placeholder),
                 _query,
             };
             palette.filter("", cx);
@@ -426,7 +457,7 @@ impl Workspace {
 #[path = "palette_rank.rs"]
 mod rank;
 
-use rank::{by_name_first, missing_note, ranked};
+use rank::{command_index, matched_notes, missing_note, ranked};
 
 #[path = "palette_view.rs"]
 mod view;
