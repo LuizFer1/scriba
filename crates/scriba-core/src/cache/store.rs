@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, ErrorCode, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, params};
 use sha2::{Digest, Sha256};
 
 use super::parallel_map;
@@ -90,6 +90,8 @@ fn connect(file: &Path) -> rusqlite::Result<Option<Connection>> {
 pub struct Cache {
     file: PathBuf,
     db: Connection,
+    /// Aberto só para ler: nunca grava, nem refaz um cache que falhou.
+    read_only: bool,
 }
 
 impl Cache {
@@ -105,13 +107,42 @@ impl Cache {
     pub fn open(file: PathBuf) -> Option<Self> {
         fs::create_dir_all(file.parent()?).ok()?;
         match connect(&file) {
-            Ok(Some(db)) => return Some(Self { file, db }),
+            Ok(Some(db)) => {
+                return Some(Self {
+                    file,
+                    db,
+                    read_only: false,
+                });
+            }
             // Está bom, só em uso: não apagar.
             Err(error) if busy(&error) => return None,
             Ok(None) | Err(_) => discard(&file),
         }
         let db = connect(&file).ok().flatten()?;
-        Some(Self { file, db })
+        Some(Self {
+            file,
+            db,
+            read_only: false,
+        })
+    }
+
+    /// Abre só para leitura, sem criar nem apagar nada. `None` quando o arquivo
+    /// não existe, não é um cache desta versão ou está em uso.
+    pub fn open_read_only(file: &Path) -> Option<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let db = Connection::open_with_flags(file, flags).ok()?;
+        db.busy_timeout(BUSY).ok()?;
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .ok()?;
+        (version == SCHEMA).then_some(())?;
+        db.prepare("SELECT path, modified, len, read_at, content, hash FROM files")
+            .ok()?;
+        Some(Self {
+            file: file.to_owned(),
+            db,
+            read_only: true,
+        })
     }
 
     /// Tudo o que está guardado. Um erro esvazia o cache e devolve nada.
@@ -119,7 +150,7 @@ impl Cache {
         match self.read() {
             Ok(rows) => rows,
             Err(error) => {
-                if !busy(&error) {
+                if !busy(&error) && !self.read_only {
                     self.reset();
                 }
                 Vec::new()
@@ -201,6 +232,10 @@ impl Cache {
             }
         }
         tx.commit()
+    }
+
+    pub(crate) fn is_read_only(&self) -> bool {
+        self.read_only
     }
 
     fn reset(&mut self) {

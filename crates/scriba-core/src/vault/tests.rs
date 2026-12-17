@@ -481,3 +481,25 @@ fn find_note_resolves_like_a_wikilink() {
     assert_eq!(found("config.json"), None);
     assert_eq!(found("script.js"), None);
 }
+
+#[test]
+fn a_stamp_round_trips_through_its_token() {
+    let stamp = stamp_of(b"conteudo");
+    assert_eq!(FileStamp::from_token(&stamp.to_token()), Some(stamp));
+    for bad in ["", "abc", "1-", "-1", "zz-01", "1-2-3x"] {
+        assert_eq!(FileStamp::from_token(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn the_vault_key_is_the_same_for_relative_and_absolute_paths() {
+    let (dir, vault) = vault();
+    let absolute = vault_key(dir.path()).unwrap();
+    let indirect = dir.path().join("sub").join("..");
+    fs::create_dir(dir.path().join("sub")).unwrap();
+    assert_eq!(vault_key(&indirect), Some(absolute.clone()));
+    assert_eq!(vault.real_root().to_str(), Some(absolute.as_str()));
+    let relative = std::path::absolute(".").unwrap();
+    assert_eq!(vault_key(Path::new(".")), vault_key(&relative));
+    assert_eq!(vault_key(&dir.path().join("falta")), None);
+}

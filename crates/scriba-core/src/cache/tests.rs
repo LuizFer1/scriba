@@ -260,3 +260,56 @@ fn each_vault_has_its_own_file() {
     assert_ne!(one, Cache::file_for(dir, std::path::Path::new("/outras")));
     assert_eq!(one.parent(), Some(dir));
 }
+
+#[test]
+fn read_only_open_creates_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(Cache::open_read_only(&dir.path().join("index/c.sqlite")).is_none());
+    assert!(Cache::open_read_only(&dir.path().join("c.sqlite")).is_none());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn read_only_open_leaves_an_invalid_file_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("c.sqlite");
+    fs::write(
+        &file,
+        b"isto nao e um banco de dados, mas tem bytes de sobra",
+    )
+    .unwrap();
+    let before = fs::read(&file).unwrap();
+    assert!(Cache::open_read_only(&file).is_none());
+    assert_eq!(fs::read(&file).unwrap(), before);
+}
+
+#[test]
+fn read_only_open_loads_a_valid_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("c.sqlite");
+    written(&file, &sample());
+    let mut cache = Cache::open_read_only(&file).unwrap();
+    assert_eq!(sorted(cache.load()), sorted(sample()));
+}
+
+#[test]
+fn a_reader_survives_a_writer_at_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("c.sqlite");
+    written(&file, &sample());
+    let writer = Cache::open(file.clone()).unwrap().into_writer();
+    for round in 0..20 {
+        writer.store(
+            vec![row(&format!("n{round}.md"), Some("x"))],
+            vec![],
+            SystemTime::now(),
+        );
+        let mut reader = Cache::open_read_only(&file);
+        if let Some(reader) = reader.as_mut() {
+            reader.load();
+        }
+    }
+    writer.finish();
+    assert!(file.exists());
+    assert_eq!(read(&file).len(), sample().len() + 20);
+}

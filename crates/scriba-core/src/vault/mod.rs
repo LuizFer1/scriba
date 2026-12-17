@@ -78,6 +78,26 @@ pub struct FileStamp {
     hash: u64,
 }
 
+impl FileStamp {
+    /// Texto opaco que identifica a marca, para guardar fora do processo.
+    pub fn to_token(&self) -> String {
+        format!("{:x}-{:016x}", self.len, self.hash)
+    }
+
+    pub fn from_token(token: &str) -> Option<Self> {
+        let (len, hash) = token.split_once('-')?;
+        Some(Self {
+            len: u64::from_str_radix(len, 16).ok()?,
+            hash: u64::from_str_radix(hash, 16).ok()?,
+        })
+    }
+}
+
+/// A chave do vault em `agent_access`: o caminho canônico, em texto.
+pub fn vault_key(root: &Path) -> Option<String> {
+    Some(fs::canonicalize(root).ok()?.to_str()?.to_owned())
+}
+
 fn stamp_of(bytes: &[u8]) -> FileStamp {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
@@ -204,6 +224,11 @@ impl Vault {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// A raiz canônica, sem links simbólicos.
+    pub fn real_root(&self) -> &Path {
+        &self.real_root
     }
 
     /// Caminho no sistema de arquivos, para a interface (lixeira, abrir com…).

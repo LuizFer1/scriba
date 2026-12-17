@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::vault::VaultPath;
 
-use super::{FileMeta, IndexData, Scope, first_read, scan};
+use super::{FileMeta, IndexData, Scope, first_read, first_read_readonly, scan};
 
 fn path(path: &str) -> VaultPath {
     VaultPath::new(path).unwrap()
@@ -284,4 +284,19 @@ fn the_creation_time_survives_a_warm_cache() {
     open(root, &cache);
     let warm = open(root, &cache);
     assert!(warm.files.values().all(|meta| meta.created.is_some()));
+}
+
+#[test]
+fn the_read_only_first_read_matches_the_normal_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let cached = tempfile::tempdir().unwrap();
+    let (root, cache) = (dir.path(), cached.path().join("c.sqlite"));
+    write(root, "a.md", b"# A [[b]] #x", long_ago());
+    write(root, "b.md", b"[[a]] texto", long_ago());
+    let expected = answers(&open(root, &cache));
+    let bytes = std::fs::read(&cache).unwrap();
+    let data = first_read_readonly(root, crate::cache::Cache::open_read_only(&cache));
+    assert_eq!(answers(&data), expected);
+    assert_eq!(std::fs::read(&cache).unwrap(), bytes);
+    assert_eq!(answers(&first_read_readonly(root, None)), expected);
 }
