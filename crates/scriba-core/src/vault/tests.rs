@@ -546,6 +546,10 @@ fn a_flat_vault_ignores_subfolders() {
         flat.create_note(&p("sub/d.md"), "d"),
         Err(VaultError::InvalidPath(_))
     ));
+    assert!(matches!(
+        flat.can_move(&p("a.md"), &p("sub/a.md")),
+        Err(VaultError::InvalidPath(_))
+    ));
     assert!(flat.create_note(&p("e.md"), "e").is_ok());
 
     let normal = Vault::open(dir.path()).unwrap();

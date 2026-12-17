@@ -224,7 +224,6 @@ impl Vault {
     }
 
     fn open_with(root: &Path, flat: bool) -> Result<Self, VaultError> {
-        let root = root.as_ref();
         let real_root = fs::canonicalize(root).map_err(io_error(root))?;
         if !real_root.is_dir() {
             return Err(io_error(root)(io::ErrorKind::NotADirectory.into()));
