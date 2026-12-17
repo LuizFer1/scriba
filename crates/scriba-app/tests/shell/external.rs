@@ -435,8 +435,19 @@ fn root_of(shell: &Shell, cx: &mut VisualTestContext) -> Option<PathBuf> {
             .read(cx)
             .fs
             .as_ref()
-            .map(|fs| fs.root().to_owned())
+            .map(|fs| canonical(fs.root()))
     })
+}
+
+/// A mesma pasta escrita de um jeito só: no Windows a pasta temporária pode vir
+/// curta (`RUNNER~1`) e o app guarda a forma longa.
+fn canonical(path: &Path) -> PathBuf {
+    let full = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let text = full.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) => PathBuf::from(rest),
+        None => full,
+    }
 }
 
 fn root_name(shell: &Shell, cx: &mut VisualTestContext) -> Option<String> {
@@ -476,7 +487,7 @@ fn a2_a_file_in_a_known_vault_switches_with_that_vault_session(cx: &mut TestAppC
 fn root_of_path(path: &Path) -> Option<PathBuf> {
     scriba_app::workspace::fs::VaultFs::open(path)
         .ok()
-        .map(|fs| fs.root().to_owned())
+        .map(|fs| canonical(fs.root()))
 }
 
 #[gpui_kit::test]
