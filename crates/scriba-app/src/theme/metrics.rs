@@ -32,6 +32,9 @@ pub const KEY_HINTS_GAP: f32 = 18.;
 pub const HINTS_BAR: f32 = 36.;
 pub const HINTS_BAR_INSET: f32 = 24.;
 pub const TASK_HINTS_INSET: f32 = 32.;
+/// Nessa faixa o desenho põe as teclas 2 px mais baixas que o centro dado
+/// pelo GPUI, com o texto onde está.
+pub const FOOTER_KEYS_DROP: f32 = 2.;
 /// Um segmento do controle segmentado (modo da nota, abas do painel direito).
 pub const SEGMENT_HEIGHT: f32 = 22.;
 pub const SEGMENT_TEXT: f32 = 13.;

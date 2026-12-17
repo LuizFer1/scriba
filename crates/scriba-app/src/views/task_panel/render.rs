@@ -1,7 +1,7 @@
 //! Desenho do painel de tarefas: filtros, busca, lista e atalhos.
 
 use super::*;
-use crate::keycaps::{hints_bar, key_hints};
+use crate::keycaps::{footer_hints, hints_bar};
 use crate::theme::metrics::{EMPTY_COLUMN_WIDTH, LIST_MAX_WIDTH, TASK_HINTS_INSET};
 
 /// Teclas do rodapé e o que cada uma faz.
@@ -211,6 +211,6 @@ impl TaskPanel {
 
     /// Atalhos do rodapé, desenhados como teclas.
     fn render_footer(&self, cx: &App) -> Div {
-        hints_bar(TASK_HINTS_INSET, cx).child(key_hints(&SHORTCUTS, cx))
+        hints_bar(TASK_HINTS_INSET, cx).child(footer_hints(&SHORTCUTS, cx))
     }
 }

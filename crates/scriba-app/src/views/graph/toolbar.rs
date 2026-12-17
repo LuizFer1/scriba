@@ -200,7 +200,7 @@ impl GraphView {
                 .gap(crate::app::zoomed(cx, SPACE_2))
                 .min_w_0()
                 .when(self.mode == Mode::Tasks, |this| {
-                    this.child(crate::keycaps::keys(["Shift"], cx))
+                    this.child(crate::keycaps::footer_keys(["Shift"], cx))
                 })
                 .child(div().truncate().child(t(hint)))
                 .into_any_element(),

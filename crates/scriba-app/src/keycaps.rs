@@ -7,8 +7,8 @@ use gpui_kit::*;
 use crate::app;
 use crate::i18n::t;
 use crate::theme::metrics::{
-    HINTS_BAR, KEY_HINT_GAP, KEY_HINTS_GAP, KEYCAP_GAP, KEYCAP_SIZE, RADIUS_SM, TEXT_SMALL,
-    TextCaption as _,
+    FOOTER_KEYS_DROP, HINTS_BAR, KEY_HINT_GAP, KEY_HINTS_GAP, KEYCAP_GAP, KEYCAP_SIZE, RADIUS_SM,
+    TEXT_SMALL, TextCaption as _,
 };
 
 /// Uma tecla desenhada.
@@ -61,18 +61,11 @@ pub fn keys<'a>(keys: impl IntoIterator<Item = &'a str>, cx: &App) -> Div {
     row().children(keys.into_iter().map(|key| cap(key, cx)))
 }
 
-/// Um item de rodapé de atalhos: as teclas e o que elas fazem.
-pub fn key_hint<'a>(
-    shown: impl IntoIterator<Item = &'a str>,
-    label: impl Into<SharedString>,
-    cx: &App,
-) -> Div {
-    div()
-        .h_flex()
-        .flex_none()
-        .gap(app::zoomed(cx, KEY_HINT_GAP))
-        .child(keys(shown, cx))
-        .child(label.into())
+/// As teclas de um rodapé de vista, que o desenho põe um pouco abaixo do
+/// texto ao lado.
+pub fn footer_keys<'a>(shown: impl IntoIterator<Item = &'a str>, cx: &App) -> Div {
+    // O dobro em cima, com o bloco centrado, desce as teclas `FOOTER_KEYS_DROP`.
+    keys(shown, cx).pt(app::zoomed(cx, 2. * FOOTER_KEYS_DROP))
 }
 
 /// A faixa ao pé de uma vista que leva os atalhos, recuada `inset` dos lados.
@@ -92,6 +85,16 @@ pub fn hints_bar(inset: f32, cx: &App) -> Div {
 /// Um rodapé de atalhos: cada item são as teclas e a chave de texto do que
 /// fazem. Uma tecla que muda com o idioma ("Espaço") é a chave `key.*`.
 pub fn key_hints(hints: &[(&[&'static str], &'static str)], cx: &App) -> Div {
+    hint_items(hints, 0., cx)
+}
+
+/// `key_hints` para a faixa ao pé das vistas, com as teclas de `footer_keys`.
+pub fn footer_hints(hints: &[(&[&'static str], &'static str)], cx: &App) -> Div {
+    hint_items(hints, FOOTER_KEYS_DROP, cx)
+}
+
+/// Os itens, com as teclas `drop` px abaixo do centro (ver `footer_keys`).
+fn hint_items(hints: &[(&[&'static str], &'static str)], drop: f32, cx: &App) -> Div {
     let items = hints.iter().map(|(caps, label)| {
         let caps: Vec<SharedString> = caps
             .iter()
@@ -100,7 +103,12 @@ pub fn key_hints(hints: &[(&[&'static str], &'static str)], cx: &App) -> Div {
                 false => SharedString::new_static(cap),
             })
             .collect();
-        key_hint(caps.iter().map(|cap| cap.as_ref()), t(label), cx)
+        div()
+            .h_flex()
+            .flex_none()
+            .gap(app::zoomed(cx, KEY_HINT_GAP))
+            .child(keys(caps.iter().map(|cap| cap.as_ref()), cx).pt(app::zoomed(cx, 2. * drop)))
+            .child(t(label))
     });
     div()
         .h_flex()

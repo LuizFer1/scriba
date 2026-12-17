@@ -1,7 +1,7 @@
 //! Cabeçalho do calendário: título, opções e chips; e o rodapé de atalhos.
 
 use super::*;
-use crate::keycaps::key_hints;
+use crate::keycaps::footer_hints;
 
 /// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
 const MONTH_HINTS: [(&[&str], &str); 6] = [
@@ -325,7 +325,7 @@ impl CalendarView {
 
     /// Atalhos do modo, desenhados como teclas.
     pub(super) fn render_hints(&self, cx: &App) -> Div {
-        key_hints(
+        footer_hints(
             match self.mode {
                 Mode::Month => &MONTH_HINTS,
                 Mode::Week | Mode::Day => &HOUR_HINTS,
