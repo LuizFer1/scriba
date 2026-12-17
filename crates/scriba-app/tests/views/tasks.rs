@@ -432,3 +432,26 @@ fn a_filter_with_no_tasks_shows_no_count(cx: &mut TestAppContext) {
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
     assert_eq!(badges, [Some(1), None, None, None, Some(1), None]);
 }
+
+#[gpui_kit::test]
+fn the_welcome_block_shows_only_in_a_vault_without_tasks(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "so texto\n")]);
+    h.panel();
+    settle(h.cx);
+    assert!(h.cx.debug_bounds("tasks-empty-daily").is_some());
+    assert!(h.cx.debug_bounds("tasks-empty-new").is_some());
+    // Uma busca sem resultado num cofre sem tarefas não mostra as boas-vindas.
+    h.click("task-field-search");
+    h.type_text("zzz");
+    settle(h.cx);
+    assert!(h.cx.debug_bounds("tasks-empty-daily").is_none());
+
+    let mut h = open(cx, &[("a.md", "- [ ] Só uma\n")]);
+    h.panel();
+    settle(h.cx);
+    assert!(h.cx.debug_bounds("tasks-empty-daily").is_none());
+    h.click("task-field-search");
+    h.type_text("zzz");
+    settle(h.cx);
+    assert!(h.cx.debug_bounds("tasks-empty-daily").is_none());
+}

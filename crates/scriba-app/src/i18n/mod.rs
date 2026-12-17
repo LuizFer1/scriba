@@ -95,7 +95,12 @@ pub fn t(key: &str) -> SharedString {
 
 /// Como [`t`], substituindo `{nome}` pelos valores dados.
 pub fn tf(key: &str, args: &[(&str, &str)]) -> SharedString {
-    fill(&t(key), args).into()
+    tf_in(language(), key, args)
+}
+
+/// Como [`tf`], no idioma pedido.
+pub fn tf_in(lang: Lang, key: &str, args: &[(&str, &str)]) -> SharedString {
+    fill(&t_in(lang, key), args).into()
 }
 
 fn fill(template: &str, args: &[(&str, &str)]) -> String {

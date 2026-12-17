@@ -4,7 +4,7 @@ use gpui_kit::*;
 use scriba_core::tasks::{DateBucket, GroupKey};
 
 use super::PRIORITIES;
-use crate::i18n::{t, tf};
+use crate::i18n::{Lang, t, t_in, tf_in};
 use jiff::civil::Date;
 
 pub(crate) fn group_title(key: &GroupKey) -> SharedString {
@@ -29,20 +29,24 @@ pub(crate) fn group_title(key: &GroupKey) -> SharedString {
     }
 }
 
-/// Título do grupo de hoje, com o dia por extenso no idioma da interface.
-pub(super) fn today_title(today: Date) -> SharedString {
-    tf(
+/// Título do grupo de hoje, com o dia por extenso no idioma dado.
+pub(super) fn today_title(lang: Lang, today: Date) -> SharedString {
+    tf_in(
+        lang,
         "tasks.group.today_dated",
         &[
-            ("title", &t("tasks.filter.today")),
+            ("title", &t_in(lang, "tasks.filter.today")),
             (
                 "weekday",
-                &t(&format!(
-                    "tasks.weekday.{}",
-                    today.weekday().to_monday_one_offset()
-                )),
+                &t_in(
+                    lang,
+                    &format!("tasks.weekday.{}", today.weekday().to_monday_one_offset()),
+                ),
             ),
-            ("month", &t(&format!("calendar.month.{}", today.month()))),
+            (
+                "month",
+                &t_in(lang, &format!("calendar.month.{}", today.month())),
+            ),
             ("day", &today.day().to_string()),
         ],
     )
@@ -51,15 +55,14 @@ pub(super) fn today_title(today: Date) -> SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::{Lang, set_language};
 
     #[core::prelude::v1::test]
     fn today_title_is_written_out_in_each_language() {
         let day = Date::constant(2026, 12, 17);
-        set_language(Lang::PtBr);
-        assert_eq!(today_title(day), "Hoje · quinta, 17 de dezembro");
-        set_language(Lang::En);
-        assert_eq!(today_title(day), "Today · Thursday, December 17");
-        set_language(Lang::PtBr);
+        assert_eq!(
+            today_title(Lang::PtBr, day),
+            "Hoje · quinta, 17 de dezembro"
+        );
+        assert_eq!(today_title(Lang::En, day), "Today · Thursday, December 17");
     }
 }

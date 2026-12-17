@@ -233,7 +233,9 @@ impl TaskPanel {
             .into_iter()
             .flat_map(|group| {
                 let title = match group.key {
-                    GroupKey::Date(DateBucket::Today) => labels::today_title(self.today),
+                    GroupKey::Date(DateBucket::Today) => {
+                        labels::today_title(crate::i18n::language(), self.today)
+                    }
                     _ => labels::group_title(&group.key),
                 };
                 let header = Row::Header(title, group.tasks.len());

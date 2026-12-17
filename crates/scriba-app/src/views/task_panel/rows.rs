@@ -3,8 +3,6 @@
 use super::*;
 use crate::workspace::{PreviewAt, command_button, empty_state, with_preview};
 
-/// Colunas fixas à direita: nota, prazo e cronômetro.
-
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         match &self.rows[index] {
@@ -263,6 +261,7 @@ impl TaskPanel {
         let title = self.empty_text(cx);
         let fresh = self.vault.read(cx).fs.is_some()
             && self.services.scan.read(cx).is_ready()
+            && !self.is_filtered(cx)
             && self.services.scan.read(cx).shown_tasks().next().is_none();
         let state = empty_state(
             IconName::ListChecks,
@@ -294,9 +293,21 @@ impl TaskPanel {
                 h_flex()
                     .gap_2()
                     .pt_1()
-                    .child(button("tasks-empty-daily", "note.daily", "cmd.daily"))
-                    .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
+                    .child(
+                        div()
+                            .debug_selector(|| "tasks-empty-daily".to_owned())
+                            .child(button("tasks-empty-daily", "note.daily", "cmd.daily")),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "tasks-empty-new".to_owned())
+                            .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
+                    ),
             )
+    }
+
+    fn is_filtered(&self, cx: &App) -> bool {
+        !self.text.read(cx).value().is_empty() || !self.tag.read(cx).value().is_empty()
     }
 
     pub(super) fn empty_text(&self, cx: &App) -> SharedString {
@@ -306,10 +317,8 @@ impl TaskPanel {
         if !self.services.scan.read(cx).is_ready() {
             return t("tasks.loading");
         }
-        let filtered =
-            !self.text.read(cx).value().is_empty() || !self.tag.read(cx).value().is_empty();
         t(match self.filter {
-            _ if filtered => "tasks.empty.search",
+            _ if self.is_filtered(cx) => "tasks.empty.search",
             Filter::All => "tasks.empty.all",
             Filter::Today => "tasks.empty.today",
             Filter::Upcoming => "tasks.empty.upcoming",
