@@ -153,6 +153,7 @@ impl Render for Outline {
                     IconName::ListTree,
                     t("outline.empty.title"),
                     t("outline.empty.text"),
+                    None,
                     cx,
                 ))
             })

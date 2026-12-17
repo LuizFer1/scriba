@@ -7,8 +7,10 @@ mod outline;
 pub(crate) mod search;
 mod tags;
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::*;
 
 use std::cell::Cell;
@@ -93,29 +95,72 @@ fn hint(text: SharedString, cx: &App) -> Div {
         .child(text)
 }
 
-/// O estado vazio dos painéis: ícone em caixa, título e uma frase.
-fn empty_state(icon: IconName, title: SharedString, text: SharedString, cx: &App) -> Div {
+/// Botão que roda um comando registrado, com o atalho lido do registro.
+fn command_button(
+    id: &'static str,
+    command: &'static str,
+    label: &'static str,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> Button {
+    let muted = cx.theme().muted_foreground;
+    let workspace = workspace.clone();
+    Button::new(id)
+        .outline()
+        .small()
+        .child(crate::i18n::t(label))
+        .children(
+            crate::workspace::render::shortcut(command, cx)
+                .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
+        )
+        .on_click(move |_, window, cx| {
+            workspace
+                .update(cx, |workspace, cx| {
+                    crate::commands::shell::run(workspace, command, window, cx)
+                })
+                .ok();
+        })
+}
+
+/// O estado vazio dos painéis: ícone em caixa, título, uma frase e, onde há
+/// comando que caiba, uma ação.
+fn empty_state(
+    icon: IconName,
+    title: SharedString,
+    text: SharedString,
+    action: Option<Button>,
+    cx: &App,
+) -> Div {
     let theme = cx.theme();
     div()
         .v_flex()
-        .items_center()
-        .text_center()
+        .items_start()
         .gap_2()
         .px_4()
-        .pt_8()
+        .py_7()
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_center()
-                .size_10()
+                .size(crate::app::zoomed(
+                    cx,
+                    crate::theme::metrics::EMPTY_ICON_BOX,
+                ))
                 .rounded(theme.radius)
                 .border_1()
                 .border_color(theme.border)
+                .bg(theme.muted)
                 .child(Icon::new(icon).text_color(theme.muted_foreground)),
         )
-        .child(div().text_size(px(15.)).font_semibold().child(title))
+        .child(
+            div()
+                .text_size(rems(crate::theme::metrics::EMPTY_TITLE_REM))
+                .font_semibold()
+                .child(title),
+        )
         .child(div().text_color(theme.muted_foreground).child(text))
+        .children(action.map(|button| div().pt_1().child(button)))
 }
 
 /// Uma linha clicável das listas.

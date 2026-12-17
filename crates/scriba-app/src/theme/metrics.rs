@@ -18,6 +18,13 @@ pub const TREE_ROW_HEIGHT: f32 = 30.;
 pub const TASK_ROW_HEIGHT: f32 = 40.;
 pub const HOUR_HEIGHT: f32 = 56.;
 
+/// Coluna do bloco "nenhuma nota aberta".
+pub const EMPTY_COLUMN_WIDTH: f32 = 520.;
+/// Caixa do ícone nos estados vazios dos painéis.
+pub const EMPTY_ICON_BOX: f32 = 36.;
+/// Título dos estados vazios: 15 px no rem padrão.
+pub const EMPTY_TITLE_REM: f32 = 0.9375;
+
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
 

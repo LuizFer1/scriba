@@ -50,7 +50,7 @@ impl Render for DraggedTab {
 }
 
 /// O atalho de um comando, para mostrar ao lado do texto.
-fn shortcut(command: &str, cx: &App) -> Option<String> {
+pub(crate) fn shortcut(command: &str, cx: &App) -> Option<String> {
     cx.global::<Commands>()
         .keymap
         .keys_for(command)
@@ -252,7 +252,7 @@ impl Workspace {
             ("empty-palette", "palette.open", "cmd.palette"),
         ]
         .map(|(id, command, label)| {
-            Button::new(id)
+            let button = Button::new(id)
                 .ghost()
                 .small()
                 .w_full()
@@ -264,14 +264,18 @@ impl Workspace {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     crate::commands::shell::run(this, command, window, cx)
-                }))
+                }));
+            div()
+                .w_full()
+                .debug_selector(move || id.to_owned())
+                .child(button)
         });
         div()
             .size_full()
             .child(
                 div()
                     .v_flex()
-                    .w(px(520.))
+                    .w(app::zoomed(cx, EMPTY_COLUMN_WIDTH))
                     .max_w_full()
                     .mx_auto()
                     .mt(relative(0.15))

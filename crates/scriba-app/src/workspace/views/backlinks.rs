@@ -12,7 +12,7 @@ use gpui_kit::*;
 use scriba_core::search::unlinked_mentions;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, empty_state, hint, row, with_preview};
+use super::{PreviewAt, command_button, empty_state, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -380,6 +380,13 @@ impl Render for Backlinks {
                     IconName::Link,
                     t("backlinks.empty.title"),
                     t("backlinks.empty.text"),
+                    Some(command_button(
+                        "backlinks-empty-open",
+                        "note.quick_open",
+                        "cmd.quick_open",
+                        &self.workspace,
+                        cx,
+                    )),
                     cx,
                 ))
             })

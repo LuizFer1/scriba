@@ -10,7 +10,7 @@ use gpui_kit::*;
 use scriba_core::links::TagCount;
 use scriba_core::vault::VaultPath;
 
-use super::{empty_state, header, row};
+use super::{command_button, empty_state, header, row};
 use crate::i18n::t;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
@@ -100,11 +100,11 @@ impl Render for Tags {
                     .child(Icon::new(chevron).small().text_color(muted))
                     .child(
                         div()
+                            .h_flex()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .child(div().text_color(muted).child("#"))
-                            .child(SharedString::from(last)),
+                            .child(div().flex_none().text_color(muted).child("#"))
+                            .child(div().min_w_0().truncate().child(SharedString::from(last))),
                     )
                     .child(
                         div()
@@ -159,6 +159,13 @@ impl Render for Tags {
                             IconName::Tag,
                             t("tags.empty.title"),
                             t("tags.empty.text"),
+                            Some(command_button(
+                                "tags-empty-new",
+                                "note.new",
+                                "cmd.note_new",
+                                &self.workspace,
+                                cx,
+                            )),
                             cx,
                         ))
                     })

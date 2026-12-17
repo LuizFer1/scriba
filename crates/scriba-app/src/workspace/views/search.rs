@@ -5,6 +5,7 @@ use crate::theme::metrics::TextCaption as _;
 use std::ops::Range;
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,7 +13,7 @@ use gpui_kit::*;
 use scriba_core::search::SearchHit;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, header, hint, row, with_preview};
+use super::{PreviewAt, command_button, empty_state, header, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -217,6 +218,27 @@ impl Render for SearchView {
                     .when(self.searched.trim().is_empty(), |this| {
                         this.child(hint(t("search.help"), cx).text_caption())
                     })
+                    .when(
+                        !self.searched.trim().is_empty() && self.hits.is_empty(),
+                        |this| {
+                            this.child(
+                                empty_state(
+                                    IconName::Search,
+                                    t("search.empty.title"),
+                                    t("search.empty.text"),
+                                    Some(command_button(
+                                        "search-empty-open",
+                                        "note.quick_open",
+                                        "cmd.quick_open",
+                                        &self.workspace,
+                                        cx,
+                                    )),
+                                    cx,
+                                )
+                                .debug_selector(|| "search-empty".to_owned()),
+                            )
+                        },
+                    )
                     .children(rows),
             )
     }

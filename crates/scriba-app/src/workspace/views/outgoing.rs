@@ -12,7 +12,7 @@ use scriba_core::links::LinkKind;
 use scriba_core::search::mentioned_notes;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, empty_state, header, hint, row, with_preview};
+use super::{PreviewAt, command_button, empty_state, header, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
@@ -235,8 +235,15 @@ impl Render for Outgoing {
             return body.child(
                 empty_state(
                     IconName::Link,
-                    t("outgoing.empty.title"),
+                    t("empty.title"),
                     t("outgoing.empty.text"),
+                    Some(command_button(
+                        "outgoing-empty-open",
+                        "note.quick_open",
+                        "cmd.quick_open",
+                        &self.workspace,
+                        cx,
+                    )),
                     cx,
                 )
                 .debug_selector(|| "outgoing-empty".to_owned()),
@@ -272,6 +279,7 @@ impl Render for Outgoing {
                     IconName::Link,
                     t("outgoing.none.title"),
                     t("outgoing.none.text"),
+                    None,
                     cx,
                 ))
             })

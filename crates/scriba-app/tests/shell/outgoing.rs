@@ -70,3 +70,12 @@ fn without_a_note_it_shows_the_empty_state(cx: &mut TestAppContext) {
     assert_eq!(counts(&shell, cx), (0, 0, 0));
     assert!(cx.debug_bounds("outgoing-empty").is_some());
 }
+
+#[gpui_kit::test]
+fn the_empty_workspace_daily_action_opens_the_daily_note(cx: &mut TestAppContext) {
+    let dir = vault(&NOTES);
+    let (shell, cx) = open_shell(cx, dir.path());
+    assert_eq!(active(&shell, cx), None);
+    click(cx, "empty-daily");
+    assert!(active(&shell, cx).is_some());
+}
