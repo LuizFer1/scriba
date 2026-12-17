@@ -224,6 +224,18 @@ impl Pomodoro {
         outcome
     }
 
+    /// A fase que vem depois da atual: pausa longa a cada N focos, contando o que está acabando.
+    pub fn next_phase(&self) -> Phase {
+        let every = self.config.long_break_every;
+        match self.phase {
+            Phase::Focus if every > 0 && self.completed.saturating_add(1).is_multiple_of(every) => {
+                Phase::LongBreak
+            }
+            Phase::Focus => Phase::ShortBreak,
+            Phase::ShortBreak | Phase::LongBreak => Phase::Focus,
+        }
+    }
+
     pub fn tick(&mut self, now: &Zoned) -> Outcome {
         let mut outcome = Outcome::default();
         let Some(deadline) = self.deadline() else {
@@ -235,17 +247,10 @@ impl Pomodoro {
         let finished = self.phase;
         let end = Stamp::at(deadline, now.time_zone());
         self.close_stretch(end, true, &mut outcome);
-        let next = if finished == Phase::Focus {
+        let next = self.next_phase();
+        if finished == Phase::Focus {
             self.completed = self.completed.saturating_add(1);
-            let every = self.config.long_break_every;
-            if every > 0 && self.completed.is_multiple_of(every) {
-                Phase::LongBreak
-            } else {
-                Phase::ShortBreak
-            }
-        } else {
-            Phase::Focus
-        };
+        }
         self.enter(next);
         outcome.finished = Some(finished);
         outcome

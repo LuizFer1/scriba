@@ -435,3 +435,19 @@ fn a_week_without_records_draws_no_chart_and_offers_the_commands(cx: &mut TestAp
     assert!(h.cx.debug_bounds("report-empty-tasks").is_some());
     assert!(h.cx.debug_bounds("report-empty-pomodoro").is_some());
 }
+
+#[test]
+fn when_label_names_today_tomorrow_yesterday_and_other_days() {
+    use scriba_app::views::alarms::when_label;
+    let now: jiff::Zoned = "2026-12-15T11:18:00[UTC]".parse().unwrap();
+    let label = |days: i64| {
+        let at = now.checked_add(jiff::Span::new().days(days)).unwrap();
+        when_label(at.datetime(), &now)
+    };
+    let all = [label(0), label(1), label(-1), label(5)];
+    assert!(all.iter().all(|text| text.contains("11:18")));
+    assert!(all[3].contains("20") && all[3].contains("12") && all[3].contains("2026"));
+    for (i, a) in all.iter().enumerate() {
+        assert!(all[i + 1..].iter().all(|b| a != b));
+    }
+}

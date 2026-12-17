@@ -225,3 +225,17 @@ fn start_after_a_missed_deadline_reports_the_finished_focus() {
     assert_eq!(outcome.finished, Some(Phase::Focus));
     assert_eq!((p.phase(), p.status()), (Phase::ShortBreak, Status::Idle));
 }
+
+#[test]
+fn next_phase_follows_the_rule_tick_uses() {
+    let mut p = pomodoro();
+    assert_eq!(p.next_phase(), Phase::ShortBreak);
+    p.completed = 3;
+    assert_eq!(p.next_phase(), Phase::LongBreak);
+    p.config.long_break_every = 0;
+    assert_eq!(p.next_phase(), Phase::ShortBreak);
+    p.phase = Phase::ShortBreak;
+    assert_eq!(p.next_phase(), Phase::Focus);
+    p.phase = Phase::LongBreak;
+    assert_eq!(p.next_phase(), Phase::Focus);
+}

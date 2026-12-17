@@ -117,7 +117,7 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
     });
 }
 
-/// Um campo com o rÃ³tulo acima.
+/// Um campo com o rótulo acima.
 fn field(label: &str, input: impl IntoElement) -> Div {
     v_flex()
         .gap_1()

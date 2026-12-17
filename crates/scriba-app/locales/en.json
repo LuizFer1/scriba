@@ -598,6 +598,7 @@
   "alarm.cmd.new": "New alarm or reminder",
   "alarm.remind": "Create a reminder for this task",
   "alarm.none": "No alarms. The next one shows up here.",
+  "alarm.quiet": "Nothing needs attention.",
   "alarm.next": "Next: {when}",
   "alarm.snooze5": "Snooze 5 min",
   "alarm.snooze10": "Snooze 10 min",

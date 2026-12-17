@@ -192,7 +192,7 @@ pub(super) fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement
             "status-alarms",
             IconName::Bell,
             count.to_string(),
-            true,
+            false,
             TIMERS_VIEW,
             cx,
         )

@@ -36,7 +36,7 @@ impl TimersPanel {
             .task()
             .map(|id| task_title(cx, id).unwrap_or_else(|| id.to_owned()));
         let running = status == Status::Running;
-        let next = phase_name(next_phase(pomodoro));
+        let next = phase_name(pomodoro.next_phase());
         let fraction = elapsed_fraction(pomodoro, &now);
         let main = match status {
             Status::Running => Button::new("pomodoro-pause")
@@ -132,7 +132,7 @@ impl TimersPanel {
                     .text_caption()
                     .text_color(muted)
                     .child(phase)
-                    .child("Â·")
+                    .child("·")
                     .child(tf("pomodoro.next", &[("phase", &next)]))
                     .child(div().flex_1())
                     .child(tf("pomodoro.cycles", &[("count", &cycles.to_string())])),
@@ -412,6 +412,7 @@ impl TimersPanel {
             .next(&now)
             .map(|at| when_label(at.to_zoned(now.time_zone().clone()).datetime(), &now));
         let empty = pending.is_empty();
+        let nothing_ahead = next.is_none();
         let rows = pending
             .into_iter()
             .enumerate()
@@ -421,12 +422,14 @@ impl TimersPanel {
         Self::section("alarm.section", cx)
             .children(rows)
             .when(empty, |section| {
-                section.child(
-                    div()
-                        .text_caption()
-                        .text_color(muted)
-                        .child(t("alarm.none")),
-                )
+                section.child(empty_hint(
+                    t(if nothing_ahead {
+                        "alarm.none"
+                    } else {
+                        "alarm.quiet"
+                    }),
+                    cx,
+                ))
             })
             .when_some(next, |section, next| {
                 section.child(
@@ -444,18 +447,6 @@ impl TimersPanel {
                     .label(t("alarm.new.title"))
                     .on_click(|_, window, cx| new_alarm_dialog(String::new(), None, window, cx)),
             )
-    }
-}
-
-/// A fase que vem depois da atual, como o núcleo decide ao fim dela.
-fn next_phase(pomodoro: &Pomodoro) -> Phase {
-    let every = pomodoro.config().long_break_every;
-    match pomodoro.phase() {
-        Phase::Focus if every > 0 && (pomodoro.completed_cycles() + 1).is_multiple_of(every) => {
-            Phase::LongBreak
-        }
-        Phase::Focus => Phase::ShortBreak,
-        Phase::ShortBreak | Phase::LongBreak => Phase::Focus,
     }
 }
 
