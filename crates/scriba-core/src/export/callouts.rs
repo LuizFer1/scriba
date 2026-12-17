@@ -13,6 +13,9 @@ use crate::preview::parse_header;
 pub(super) struct Callouts {
     open: Vec<bool>,
     in_header: bool,
+    /// O cabeçalho era um título setext que continuou em outra linha: o fim vira `</p>`.
+    demote: bool,
+    heading: bool,
 }
 
 impl Callouts {
@@ -45,13 +48,22 @@ impl Callouts {
                 }
                 _ => Some(event),
             },
+            Event::End(TagEnd::Heading(_)) if self.demote => {
+                self.demote = false;
+                Some(Event::End(TagEnd::Paragraph))
+            }
             _ if self.in_header => {
                 match event {
+                    Event::Start(Tag::Heading { .. }) => self.heading = true,
                     Event::SoftBreak | Event::HardBreak => {
                         out.push(Event::Start(Tag::Paragraph));
                         self.in_header = false;
+                        self.demote = self.heading;
                     }
-                    Event::End(TagEnd::Paragraph | TagEnd::Heading(_)) => self.in_header = false,
+                    Event::End(TagEnd::Paragraph | TagEnd::Heading(_)) => {
+                        self.in_header = false;
+                        self.heading = false;
+                    }
                     _ => {}
                 }
                 None

@@ -13,7 +13,8 @@ pub(super) fn table(source: &str) -> String {
         let value = match property.value {
             Some(Value::Scalar(text)) => text,
             Some(Value::List(items)) => items.join(", "),
-            _ => String::new(),
+            Some(Value::Unsupported) => property.raw,
+            None => String::new(),
         };
         out.push_str(&format!(
             "<tr><th>{}</th><td>{}</td></tr>\n",

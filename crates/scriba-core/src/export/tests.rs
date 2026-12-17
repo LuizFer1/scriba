@@ -127,7 +127,20 @@ fn setext_underline_in_callout_header_keeps_following_content() {
     let out = html("> [!tip] T\n> ---\n\ndepois\n");
     assert!(out.contains("<p>depois</p>"));
     let out = html("> [!note] T\n> ---\n> texto\n");
-    assert!(out.contains("texto"));
+    assert!(out.contains("<p>texto</p>"));
+    assert!(!out.contains("<h2") && !out.contains("[!note]"));
+    let out = html("> [!note] T\n> mais\n> ---\n");
+    assert!(out.contains("<p>mais</p>") && !out.contains("</h2>"));
+}
+
+#[test]
+fn unsupported_property_values_show_their_raw_text_escaped() {
+    let options = ExportOptions {
+        include_frontmatter: true,
+        ..Default::default()
+    };
+    let out = to_html("---\nmapa:\n  x: <1>\n---\n\ncorpo\n", &options, &NoHost);
+    assert!(out.contains("<th>mapa</th>") && out.contains("&lt;1&gt;"));
 }
 
 #[test]
