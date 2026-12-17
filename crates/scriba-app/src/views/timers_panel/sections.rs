@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::Zoned;
 use scriba_core::time::alarms::{Firing, Snooze};
-use scriba_core::time::pomodoro::{Phase, Pomodoro, Status};
+use scriba_core::time::pomodoro::{Pomodoro, Status};
 use scriba_core::time::timers::CountdownStatus;
 
 use super::{Setting, TimersPanel, new_alarm_dialog};

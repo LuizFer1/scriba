@@ -63,7 +63,7 @@ fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
 }
 
 /// Os atalhos do app valem em toda a janela: uma tecla sozinha tomaria o que se
-/// digita em qualquer campo.
+/// digita em qualquer campo. Escape só fecha o aviso de alarme, e só com ele aberto.
 #[gpui_kit::test]
 fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -84,6 +84,7 @@ fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
                     && first.key[1..].bytes().all(|b| b.is_ascii_digit());
                 let modifiers = first.modifiers;
                 !(modifiers.control || modifiers.alt || modifiers.platform || function)
+                    && *keys != "escape"
             })
             .map(|(id, keys)| format!("{id}: {keys}"))
             .collect();

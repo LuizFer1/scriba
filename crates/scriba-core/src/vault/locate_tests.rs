@@ -54,10 +54,10 @@ fn known_vault_resolves_dot_dot() {
     dir_in(&root, "other");
     file_in(&root, "other/n.md");
     let sneaky = root.path().join("other/../v/../other/n.md");
-    assert_eq!(known_vault(&sneaky, &[vault.clone()], false), None);
+    assert_eq!(known_vault(&sneaky, std::slice::from_ref(&vault), false), None);
     file_in(&root, "v/m.md");
     let via = root.path().join("other/../v/m.md");
-    assert_eq!(known_vault(&via, &[vault.clone()], false), Some(vault));
+    assert_eq!(known_vault(&via, std::slice::from_ref(&vault), false), Some(vault));
 }
 
 #[test]
