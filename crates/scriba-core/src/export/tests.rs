@@ -1,10 +1,14 @@
 use super::*;
 
+fn root() -> VaultPath {
+    VaultPath::new("raiz.md").unwrap()
+}
+
 struct NoHost;
 impl Host for NoHost {}
 
 fn html(source: &str) -> String {
-    to_html(source, &ExportOptions::default(), &NoHost)
+    to_html(source, &root(), &ExportOptions::default(), &NoHost)
 }
 
 #[test]
@@ -13,7 +17,7 @@ fn the_document_has_doctype_charset_and_escaped_title() {
         title: Some("A <b> & B".into()),
         include_frontmatter: false,
     };
-    let out = to_html("texto", &options, &NoHost);
+    let out = to_html("texto", &root(), &options, &NoHost);
     assert!(out.starts_with("<!DOCTYPE html>"));
     assert!(out.contains("<meta charset=\"utf-8\">"));
     assert!(out.contains("<title>A &lt;b&gt; &amp; B</title>"));
@@ -145,7 +149,12 @@ fn unsupported_property_values_show_their_raw_text_escaped() {
         include_frontmatter: true,
         ..Default::default()
     };
-    let out = to_html("---\nmapa:\n  x: <1>\n---\n\ncorpo\n", &options, &NoHost);
+    let out = to_html(
+        "---\nmapa:\n  x: <1>\n---\n\ncorpo\n",
+        &root(),
+        &options,
+        &NoHost,
+    );
     assert!(out.contains("<th>mapa</th>") && out.contains("&lt;1&gt;"));
 }
 
@@ -169,9 +178,114 @@ fn properties_only_with_the_option_and_escaped() {
         include_frontmatter: true,
         ..Default::default()
     };
-    let out = to_html(source, &options, &NoHost);
+    let out = to_html(source, &root(), &options, &NoHost);
     assert!(out.contains("<table class=\"properties\">"));
     assert!(out.contains("<th>autor</th><td>a &lt;b&gt;</td>"));
     assert!(out.contains("<td>x, y</td>"));
     assert!(out.find("properties").unwrap() < out.find("corpo").unwrap());
+}
+
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+];
+
+/// Notas e imagens em memória; o alvo `a#S` devolve o trecho já recortado.
+struct Fake;
+impl Host for Fake {
+    fn embed(&self, target: &str, _from: &VaultPath) -> Option<Embedded> {
+        let (text, origin) = match target {
+            "a" => ("de **A** ![[b]]", "a.md"),
+            "b" => ("de B ![[a]]", "b.md"),
+            "sec" => ("## Sec\ncorpo %%oculto%%", "sec.md"),
+            "bloco" => ("linha ^id", "bloco.md"),
+            "n1" => ("![[n2]]", "n1.md"),
+            "n2" => ("![[n3]]", "n2.md"),
+            "n3" => ("![[n4]]", "n3.md"),
+            "n4" => ("fundo", "n4.md"),
+            _ => return None,
+        };
+        Some(Embedded {
+            text: text.into(),
+            origin: VaultPath::new(origin).ok(),
+        })
+    }
+
+    fn image(&self, target: &str, _from: &VaultPath) -> Option<ImageData> {
+        (target == "x.png").then(|| ImageData {
+            mime: "image/png".into(),
+            bytes: PNG.to_vec(),
+        })
+    }
+}
+
+fn with_host(source: &str) -> String {
+    to_html(source, &root(), &ExportOptions::default(), &Fake)
+}
+
+#[test]
+fn embeds_of_note_section_and_block_are_expanded_without_comments() {
+    let out = with_host("![[sec]]\n\n![[bloco]]\n\ntexto\n");
+    assert!(out.contains("<div class=\"embed\"><h2>Sec</h2>"));
+    assert!(out.contains("corpo"));
+    assert!(!out.contains("oculto") && !out.contains("%%"));
+    assert!(out.contains("<div class=\"embed\"><p>linha ^id</p>"));
+    assert!(!out.contains("<p><div"));
+}
+
+#[test]
+fn a_cycle_stops_and_leaves_the_text_in_embed_limit() {
+    let out = with_host("![[a]]");
+    assert!(out.contains("<strong>A</strong>") && out.contains("de B"));
+    assert!(out.contains("<span class=\"embed-limit\">![[a]]</span>"));
+}
+
+#[test]
+fn the_fourth_level_does_not_expand() {
+    let out = with_host("![[n1]]");
+    assert!(out.contains("<span class=\"embed-limit\">![[n4]]</span>"));
+    assert!(!out.contains("fundo"));
+}
+
+#[test]
+fn a_missing_embed_target_is_text() {
+    let out = with_host("![[nada]]");
+    assert!(out.contains("![[nada]]") && !out.contains("embed"));
+}
+
+#[test]
+fn images_become_data_uris_with_width() {
+    let out = with_host("![logo](x.png) ![[x.png|300]]");
+    let uri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+    assert!(out.contains(&format!("<img src=\"{uri}\" alt=\"logo\">")));
+    assert!(out.contains(&format!("<img src=\"{uri}\" alt=\"x.png\" width=\"300\">")));
+}
+
+#[test]
+fn external_images_become_links_and_never_src() {
+    let out = with_host("![foto](http://x.com/a.png) ![[x.png]] ![b](https://y.com/b.png)");
+    assert!(out.contains("<a href=\"http://x.com/a.png\">foto</a>"));
+    assert!(!out.contains("src=\"http"));
+}
+
+#[test]
+fn base64_follows_the_rfc_4648_vectors() {
+    let cases = [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(data_uri::base64(input.as_bytes()), expected);
+    }
+}
+
+#[test]
+fn mime_comes_from_the_extension() {
+    assert_eq!(image_mime("a.JPG"), Some("image/jpeg"));
+    assert_eq!(image_mime("a.svg"), Some("image/svg+xml"));
+    assert_eq!(image_mime("a.md"), None);
 }

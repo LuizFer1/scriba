@@ -1,10 +1,16 @@
 //! Exportação de uma nota: o HTML básico, sem frontmatter nem comentários.
 
 mod callouts;
+mod data_uri;
+mod embed;
 mod html;
 mod properties;
 #[cfg(test)]
 mod tests;
+
+pub use data_uri::image_mime;
+
+use crate::vault::VaultPath;
 
 /// Escolhas de uma exportação.
 #[derive(Debug, Clone, Default)]
@@ -14,21 +20,35 @@ pub struct ExportOptions {
     pub include_frontmatter: bool,
 }
 
-/// O que só quem abriu o vault sabe. Sem resposta, o trecho sai como está.
+/// Trecho de uma nota para um embed, já recortado pela seção ou pelo bloco.
+#[derive(Debug, Clone)]
+pub struct Embedded {
+    pub text: String,
+    /// Nota de onde veio; serve para achar ciclos e resolver os links do trecho.
+    pub origin: Option<VaultPath>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ImageData {
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// O que só quem abriu o vault sabe. Sem resposta, o trecho sai como texto.
 pub trait Host {
-    /// HTML do conteúdo de um embed (`![[nota]]`).
-    fn embed_html(&self, _target: &str) -> Option<String> {
+    /// O que `![[target]]` mostra, visto de `from`.
+    fn embed(&self, _target: &str, _from: &VaultPath) -> Option<Embedded> {
         None
     }
 
-    /// Endereço embutido de uma imagem da nota.
-    fn image_src(&self, _src: &str) -> Option<String> {
+    /// Os bytes da imagem `target`, vista de `from`.
+    fn image(&self, _target: &str, _from: &VaultPath) -> Option<ImageData> {
         None
     }
 }
 
-/// Documento HTML inteiro da nota.
-pub fn to_html(source: &str, options: &ExportOptions, _host: &dyn Host) -> String {
+/// Documento HTML inteiro da nota `from`.
+pub fn to_html(source: &str, from: &VaultPath, options: &ExportOptions, host: &dyn Host) -> String {
     let title = options.title.as_deref().map(html::escape);
     let mut out = String::from("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str(&format!(
@@ -41,7 +61,7 @@ pub fn to_html(source: &str, options: &ExportOptions, _host: &dyn Host) -> Strin
     if options.include_frontmatter {
         out.push_str(&properties::table(source));
     }
-    out.push_str(&html::body(source));
+    out.push_str(&html::body(source, &embed::Scope::root(host, from)));
     out.push_str("</body>\n</html>\n");
     out
 }

@@ -5,6 +5,7 @@ use std::ops::Range;
 use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
 use super::callouts::Callouts;
+use super::embed::{Pending, Scope, is_embed, render};
 use crate::markup;
 use crate::preview::blocks::parser_options;
 
@@ -40,13 +41,14 @@ fn markers(source: &str) -> Vec<Marker> {
 }
 
 /// Corpo HTML da nota, sem frontmatter nem comentários.
-pub(super) fn body(source: &str) -> String {
+pub(super) fn body(source: &str, scope: &Scope) -> String {
     let source = without_comments(source);
     let markers = markers(&source);
     let mut events = Vec::new();
     let mut in_metadata = false;
     let mut in_internal = false;
     let mut callouts = Callouts::default();
+    let mut image: Option<Pending> = None;
     for (event, range) in Parser::new_ext(&source, parser_options()).into_offset_iter() {
         let Some(event) = callouts.take(event, &range, &source, &mut events) else {
             continue;
@@ -55,6 +57,29 @@ pub(super) fn body(source: &str) -> String {
             Event::Start(Tag::MetadataBlock(_)) => in_metadata = true,
             Event::End(TagEnd::MetadataBlock(_)) => in_metadata = false,
             _ if in_metadata => {}
+            Event::Start(Tag::Image {
+                link_type,
+                dest_url,
+                ..
+            }) => {
+                image = Some(Pending {
+                    link_type,
+                    dest: dest_url.into_string(),
+                    text: String::new(),
+                    range,
+                });
+            }
+            Event::End(TagEnd::Image) => {
+                if let Some(pending) = image.take() {
+                    events.push(render(scope, pending, &source));
+                }
+            }
+            Event::Text(text) | Event::Code(text) if image.is_some() => {
+                if let Some(pending) = image.as_mut() {
+                    pending.text.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Paragraph) => close_paragraph(&mut events),
             Event::Start(Tag::Link {
                 link_type,
                 ref dest_url,
@@ -71,6 +96,19 @@ pub(super) fn body(source: &str) -> String {
     let mut out = String::new();
     pulldown_cmark::html::push_html(&mut out, events.into_iter());
     out
+}
+
+/// Fecha o parágrafo, salvo quando só tem um embed: aí o `<p>` some.
+fn close_paragraph(events: &mut Vec<Event<'_>>) {
+    let n = events.len();
+    let lone = n >= 2
+        && matches!(events.get(n - 2), Some(Event::Start(Tag::Paragraph)))
+        && events.last().is_some_and(is_embed);
+    if lone {
+        events.remove(n - 2);
+    } else {
+        events.push(Event::End(TagEnd::Paragraph));
+    }
 }
 
 /// O link vira texto do rótulo, salvo e-mail e http, https ou mailto: internos
