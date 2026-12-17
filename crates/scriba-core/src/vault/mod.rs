@@ -6,6 +6,7 @@
 //! alteração feita por fora (D14).
 
 mod attachments;
+mod config;
 mod exclude;
 mod find;
 mod path;
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use attachments::{AttachmentLocation, attachment_path};
+pub use config::{CONFIG_FILE, SCRIBA_DIR, VaultConfig};
 pub use exclude::ExcludedFolders;
 pub use path::{VaultPath, is_forbidden_name_char};
 pub use tree::{Entry, EntryKind, TreeSort};

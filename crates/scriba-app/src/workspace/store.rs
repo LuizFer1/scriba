@@ -10,17 +10,18 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Task};
 use scriba_core::frontmatter::PropertyType;
-use scriba_core::links::{LinkFormat, LinkStyle};
-use scriba_core::vault::{AttachmentLocation, TreeSort, VaultPath};
-use serde::de::{DeserializeOwned, Deserializer};
+use scriba_core::vault::{TreeSort, VaultPath};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::workspaces::{WorkspacesFile, snapshot};
-use crate::settings::{VaultSession, lenient, lenient_map};
+use crate::settings::{VaultSession, lenient_map};
 
-pub const DIR: &str = ".scriba";
-const CONFIG: &str = "config.json";
+pub use scriba_core::vault::VaultConfig;
+use scriba_core::vault::{CONFIG_FILE as CONFIG, SCRIBA_DIR};
+
+pub const DIR: &str = SCRIBA_DIR;
 const FAVORITES: &str = "favorites.json";
 const SESSION: &str = "session.json";
 const TYPES: &str = "types.json";
@@ -28,109 +29,6 @@ const WORKSPACES: &str = "workspaces.json";
 
 /// Espera antes de gravar, para juntar mudanças seguidas.
 const DELAY: Duration = Duration::from_millis(400);
-
-/// Pasta das notas de evento criadas pelos alarmes. Fica entre as chaves livres
-/// de [`VaultConfig`], de onde as vistas a leem.
-const EVENTS_FOLDER: &str = "events_folder";
-const DEFAULT_EVENTS_FOLDER: &str = "Eventos";
-
-/// Configurações que dependem do vault.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct VaultConfig {
-    /// Pasta das notas diárias; vazio é a raiz.
-    #[serde(deserialize_with = "lenient")]
-    pub daily_folder: String,
-    /// Nome do arquivo (`YYYY`, `MM`, `DD`...); `/` cria subpastas.
-    #[serde(deserialize_with = "lenient_daily_format")]
-    pub daily_format: String,
-    /// Modelo da nota diária, relativo ao vault; vazio é uma nota em branco.
-    #[serde(deserialize_with = "lenient")]
-    pub daily_template: String,
-    #[serde(deserialize_with = "lenient_templates_folder")]
-    pub templates_folder: String,
-    /// Formato da data inserida pelos comandos (`YYYY`, `MM`, `DD`).
-    #[serde(deserialize_with = "lenient_date_format")]
-    pub date_format: String,
-    /// Formato da hora inserida pelos comandos (`HH`, `mm`, `ss`).
-    #[serde(deserialize_with = "lenient_time_format")]
-    pub time_format: String,
-    #[serde(deserialize_with = "lenient")]
-    pub link_format: LinkFormat,
-    #[serde(deserialize_with = "lenient")]
-    pub link_style: LinkStyle,
-    #[serde(deserialize_with = "lenient")]
-    pub attachment_location: AttachmentLocation,
-    /// Pasta dos anexos; só vale em `folder` e `note_subfolder`.
-    #[serde(deserialize_with = "lenient")]
-    pub attachment_folder: String,
-    /// Pastas fora da busca, do quick switcher, do grafo e das tarefas; seguem na
-    /// árvore e os links para elas funcionam (D3).
-    #[serde(deserialize_with = "lenient")]
-    pub excluded_folders: Vec<String>,
-    #[serde(deserialize_with = "lenient")]
-    pub tree_sort: TreeSort,
-    #[serde(flatten)]
-    pub unknown: Map<String, Value>,
-}
-
-/// Como `lenient`, mas um tipo errado volta ao padrão da chave, não a vazio.
-fn lenient_text<'de, D: Deserializer<'de>>(
-    deserializer: D,
-    default: &str,
-) -> Result<String, D::Error> {
-    Ok(Value::deserialize(deserializer)?
-        .as_str()
-        .unwrap_or(default)
-        .to_owned())
-}
-
-macro_rules! lenient_text_default {
-    ($name:ident, $default:expr) => {
-        fn $name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-            lenient_text(deserializer, $default)
-        }
-    };
-}
-lenient_text_default!(lenient_daily_format, "YYYY-MM-DD");
-lenient_text_default!(lenient_templates_folder, "Templates");
-lenient_text_default!(lenient_date_format, "YYYY-MM-DD");
-lenient_text_default!(lenient_time_format, "HH:mm");
-
-impl VaultConfig {
-    /// Vazio é a raiz.
-    pub fn events_folder(&self) -> &str {
-        self.unknown
-            .get(EVENTS_FOLDER)
-            .and_then(Value::as_str)
-            .unwrap_or(DEFAULT_EVENTS_FOLDER)
-    }
-
-    pub fn set_events_folder(&mut self, folder: String) {
-        self.unknown
-            .insert(EVENTS_FOLDER.to_owned(), Value::String(folder));
-    }
-}
-
-impl Default for VaultConfig {
-    fn default() -> Self {
-        Self {
-            daily_folder: String::new(),
-            daily_format: "YYYY-MM-DD".into(),
-            daily_template: String::new(),
-            templates_folder: "Templates".into(),
-            date_format: "YYYY-MM-DD".into(),
-            time_format: "HH:mm".into(),
-            link_format: LinkFormat::default(),
-            link_style: LinkStyle::default(),
-            attachment_location: AttachmentLocation::default(),
-            attachment_folder: String::new(),
-            excluded_folders: Vec::new(),
-            tree_sort: TreeSort::default(),
-            unknown: Map::new(),
-        }
-    }
-}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -399,58 +297,6 @@ impl VaultStore {
 mod tests {
     use super::*;
     use gpui_kit::AppContext as _;
-
-    fn load_config(json: &str) -> (tempfile::TempDir, VaultConfig) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(CONFIG), json).unwrap();
-        let config = load(dir.path(), CONFIG);
-        (dir, config)
-    }
-
-    #[test]
-    fn a_wrong_type_resets_only_that_key() {
-        let (dir, config) =
-            load_config(r#"{"date_format": 5, "daily_folder": "Diario", "time_format": "HH"}"#);
-        assert_eq!(config.date_format, "YYYY-MM-DD");
-        assert_eq!(config.daily_folder, "Diario");
-        assert_eq!(config.time_format, "HH");
-        assert!(!dir.path().join("config.json.bak").exists());
-    }
-
-    #[test]
-    fn unknown_vault_keys_survive_a_save() {
-        let (dir, config) = load_config(r#"{"future": {"a": 1}, "events_folder": "Ev"}"#);
-        save(dir.path(), CONFIG, &config);
-        let saved: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join(CONFIG)).unwrap()).unwrap();
-        assert_eq!(saved["future"]["a"], 1);
-        assert_eq!(saved["events_folder"], "Ev");
-        assert_eq!(saved["link_format"], "shortest");
-        assert_eq!(saved["tree_sort"], "name");
-    }
-
-    #[test]
-    fn the_files_and_links_keys_have_obsidian_defaults() {
-        let (_dir, config) = load_config("{}");
-        assert_eq!(config.link_format, LinkFormat::Shortest);
-        assert_eq!(config.link_style, LinkStyle::Wiki);
-        assert_eq!(config.attachment_location, AttachmentLocation::VaultRoot);
-        assert!(config.attachment_folder.is_empty());
-        assert!(config.excluded_folders.is_empty());
-        assert_eq!(config.tree_sort, TreeSort::Name);
-    }
-
-    #[test]
-    fn a_misspelled_enum_value_falls_back_to_its_default() {
-        let (dir, config) = load_config(
-            r#"{"link_format": "curto", "link_style": "markdown", "excluded_folders": ["A"], "daily_folder": "D"}"#,
-        );
-        assert_eq!(config.link_format, LinkFormat::Shortest);
-        assert_eq!(config.link_style, LinkStyle::Markdown);
-        assert_eq!(config.excluded_folders, ["A"]);
-        assert_eq!(config.daily_folder, "D");
-        assert!(!dir.path().join("config.json.bak").exists());
-    }
 
     fn types_file(json: &str) -> (tempfile::TempDir, PropertyTypes) {
         let dir = tempfile::tempdir().unwrap();
