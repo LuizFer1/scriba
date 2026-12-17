@@ -10,13 +10,13 @@ use scriba_core::frontmatter::{Property, PropertyType, Value};
 
 use crate::editor::MarkdownEditor;
 use crate::theme::metrics::{
-    CANVAS_TEXT, PROPERTY_CHIP, PROPERTY_ICON, PROPERTY_KEY_COLUMN, PROPERTY_KEY_TEXT,
-    PROPERTY_ROW, PROPERTY_SMALL_TEXT,
+    CANVAS_TEXT, PROPERTY_CHIP, PROPERTY_ICON, PROPERTY_ICON_GAP, PROPERTY_KEY_COLUMN,
+    PROPERTY_KEY_TEXT, PROPERTY_ROW, PROPERTY_SMALL_TEXT,
 };
 
 /// O ícone "list" do Lucide com os pontos como círculos: os traços de
 /// comprimento zero do original não aparecem no desenho do GPUI.
-const LIST_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="3.5" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M8 5h13M8 12h13M8 19h13"/></svg>"#;
+const LIST_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="3.5" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M8 5h13M8 12h13M8 19h13"/></svg>"#;
 
 /// O ícone do tipo de uma propriedade; `tags` tem o seu.
 fn type_icon(key: &str, ty: PropertyType) -> Icon {
@@ -199,7 +199,7 @@ impl MarkdownEditor {
                             .h_flex()
                             .w(self.scaled(PROPERTY_KEY_COLUMN))
                             .flex_none()
-                            .gap_2()
+                            .gap(self.scaled(PROPERTY_ICON_GAP))
                             .text_size(self.scaled(PROPERTY_KEY_TEXT))
                             .text_color(muted)
                             .child(icon.size(self.scaled(PROPERTY_ICON)))

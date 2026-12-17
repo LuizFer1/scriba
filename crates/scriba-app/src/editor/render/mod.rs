@@ -26,7 +26,7 @@ pub(super) use title::leading_title;
 
 use super::properties::properties;
 use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
-use crate::theme::metrics::{CANVAS_TEXT, H2_TEXT, TITLE_TEXT};
+use crate::theme::metrics::{CANVAS_TEXT, CARET_WIDTH, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
 
 /// Uma folha de texto de uma unidade.
@@ -237,7 +237,7 @@ impl MarkdownEditor {
             let height = geometry.caret_height();
             Bounds::new(
                 point(position.x, position.y + (line - height) / 2.),
-                size(px(1.5), height),
+                size(px(CARET_WIDTH), height),
             )
         });
 

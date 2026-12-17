@@ -67,6 +67,8 @@ pub const H2_TEXT: f32 = 24.;
 /// Espaço sob o título no alto da nota e sob um título no corpo.
 pub const TITLE_BOTTOM: f32 = 14.;
 pub const HEADING_BOTTOM: f32 = 6.;
+/// O cursor de texto, na cor de destaque.
+pub const CARET_WIDTH: f32 = 2.;
 /// Propriedades da nota: coluna da chave, altura da linha e da etiqueta,
 /// texto das etiquetas e do cabeçalho, texto das chaves e o ícone do tipo.
 pub const PROPERTY_KEY_COLUMN: f32 = 156.;
@@ -75,6 +77,7 @@ pub const PROPERTY_CHIP: f32 = 24.;
 pub const PROPERTY_SMALL_TEXT: f32 = 13.;
 pub const PROPERTY_KEY_TEXT: f32 = 15.;
 pub const PROPERTY_ICON: f32 = 15.;
+pub const PROPERTY_ICON_GAP: f32 = 8.;
 
 /// Coluna do bloco "nenhuma nota aberta".
 pub const EMPTY_COLUMN_WIDTH: f32 = 520.;

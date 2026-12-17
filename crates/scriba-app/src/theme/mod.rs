@@ -216,7 +216,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("primary.background", primary.as_str()),
         ("primary.foreground", on_primary),
         ("ring", palette.ring.as_str()),
-        ("caret", palette.foreground.as_str()),
+        ("caret", palette.ring.as_str()),
         ("link", palette.link.as_str()),
         ("selection.background", selection.as_str()),
         ("success.background", palette.success.as_str()),
