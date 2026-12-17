@@ -231,9 +231,10 @@ mod tests {
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut found,
         );
+        // Uma chave montada com `format!` (`area.{area}`) não é literal.
         let unknown: Vec<_> = found
             .iter()
-            .filter(|(key, _)| !table(Lang::En).contains_key(key))
+            .filter(|(key, _)| !key.contains('{') && !table(Lang::En).contains_key(key))
             .collect();
         assert!(unknown.is_empty(), "chaves inexistentes: {unknown:?}");
     }
