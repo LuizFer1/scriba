@@ -159,7 +159,7 @@ impl Workspace {
         let unsaved = tab.shows_unsaved(app::settings(cx).autosave);
         let pinned = self.panes.is_pinned(pane, index);
         let theme = cx.theme();
-        let (hover, current) = (theme.accent, theme.tab_active);
+        let (hover, current) = (theme.accent, theme.background);
         let drag = DraggedTab {
             pane,
             index,
@@ -168,6 +168,7 @@ impl Workspace {
         div()
             .id(("tab", id as usize))
             .debug_selector(move || format!("tab-{pane}-{index}"))
+            .relative()
             .h_flex()
             .flex_none()
             .h_full()
@@ -179,7 +180,17 @@ impl Workspace {
             .border_color(theme.border)
             .text_color(theme.muted_foreground)
             .hover(|style| style.bg(hover))
-            .when(active, |this| this.bg(current).text_color(theme.foreground))
+            .when(active, |this| {
+                this.bg(current).text_color(theme.foreground).child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(2.))
+                        .bg(theme.primary),
+                )
+            })
             .child(div().min_w_0().truncate().child(title))
             .when(unsaved, |this| {
                 this.child(

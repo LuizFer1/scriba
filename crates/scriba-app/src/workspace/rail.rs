@@ -3,6 +3,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
@@ -57,7 +58,10 @@ impl Workspace {
         let items = rail_items(cx);
         let button = |spec: ViewSpec, selected: bool, cx: &mut Context<Self>| {
             let name = format!("rail-{}", spec.id);
+            let panel_open = selected && spec.placement != Placement::Main;
+            let marker = cx.theme().primary;
             let marked = div()
+                .relative()
                 .debug_selector({
                     let name = name.clone();
                     move || name.clone()
@@ -65,6 +69,18 @@ impl Workspace {
                 .id(SharedString::from(format!("{name}-menu")))
                 .context_menu(bar_menu(Bar::Ribbon, items.clone(), Some(spec.id)));
             marked
+                .when(panel_open, |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(app::zoomed(cx, 7.))
+                            .w(px(3.))
+                            .h(app::zoomed(cx, 24.))
+                            .rounded_r(px(2.))
+                            .bg(marker),
+                    )
+                })
                 .child(
                     Button::new(SharedString::from(name))
                         .ghost()

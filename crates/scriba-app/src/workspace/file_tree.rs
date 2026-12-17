@@ -250,7 +250,8 @@ impl FileTree {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let (hover, muted) = (theme.accent, theme.muted_foreground);
+        let (hover, current, muted) = (theme.accent, theme.list_active, theme.muted_foreground);
+        let (foreground, primary) = (theme.foreground, theme.primary);
         let workspace = self.workspace.clone();
         let favorite = self.store.read(cx).is_favorite(&row.path);
         let menu_row = row.clone();
@@ -286,8 +287,11 @@ impl FileTree {
                     .pl(app::zoomed(cx, 6. + INDENT * row.depth as f32))
                     .pr_2()
                     .rounded(theme.radius)
+                    .text_sm()
                     .hover(|style| style.bg(hover))
-                    .when(active, |this| this.bg(hover))
+                    .when(active, |this| {
+                        this.bg(current).text_color(foreground).font_semibold()
+                    })
                     .child(
                         div()
                             .w(app::zoomed(cx, 14.))
@@ -300,7 +304,13 @@ impl FileTree {
                                 )
                             }),
                     )
-                    .child(Icon::new(icon).size(app::zoomed(cx, 15.)).text_color(muted))
+                    .child(Icon::new(icon).size(app::zoomed(cx, 15.)).text_color(
+                        if active && !row.is_dir {
+                            primary
+                        } else {
+                            muted
+                        },
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -344,8 +354,9 @@ impl FileTree {
             return None;
         }
         let theme = cx.theme();
-        let (hover, muted, border, radius) = (
+        let (hover, current, muted, border, radius) = (
             theme.accent,
+            theme.list_active,
             theme.muted_foreground,
             theme.border,
             theme.radius,
@@ -371,7 +382,8 @@ impl FileTree {
                         .pr_2()
                         .rounded(radius)
                         .hover(|style| style.bg(hover))
-                        .when(selected, |this| this.bg(hover))
+                        .text_sm()
+                        .when(selected, |this| this.bg(current).font_semibold())
                         .child(
                             Icon::new(IconName::Star)
                                 .size(app::zoomed(cx, 14.))
