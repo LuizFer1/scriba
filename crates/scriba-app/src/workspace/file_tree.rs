@@ -571,6 +571,8 @@ impl Render for FileTree {
                                 .into_any_element()
                         }
                     })
+                    // 1 px entre as linhas, como no canvas.
+                    .map(|row| div().pb_px().child(row).into_any_element())
                     .collect::<Vec<_>>()
             }),
         )

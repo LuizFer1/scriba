@@ -14,10 +14,12 @@ use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
-use crate::theme::metrics::{SMALL_ICON_BUTTON, TAB_MAX_WIDTH, TREE_TEXT};
+use crate::theme::metrics::{SMALL_ICON_BUTTON, SPACE_2, SPACE_3, TAB_MAX_WIDTH, TREE_TEXT};
 
-/// Ícone das abas e dos botões da barra.
+/// Ícone dos botões da barra.
 const ICON: f32 = 15.;
+/// Ícone das abas.
+const TAB_ICON: f32 = 16.;
 /// O X de fechar.
 const CLOSE_BUTTON: f32 = 22.;
 const CLOSE_ICON: f32 = 13.;
@@ -85,14 +87,23 @@ impl Workspace {
             .flex_none()
             .h_full()
             .max_w(app::zoomed(cx, TAB_MAX_WIDTH))
-            .gap_2()
-            .pl_3()
-            .pr_2()
+            .gap(px(SPACE_2))
+            .pl(px(SPACE_3))
+            .pr(px(SPACE_2))
             .border_r_1()
             .border_color(border)
             .text_size(app::zoomed(cx, TREE_TEXT))
             .text_color(text)
             .hover(|style| style.bg(hover))
+            // A ativa se abre para a nota: cobre a linha de baixo da barra. As
+            // outras guardam a linha mesmo com o fundo do hover.
+            .map(|this| {
+                if active {
+                    this.pb(px(1.))
+                } else {
+                    this.border_b_1()
+                }
+            })
             .when(active, |this| {
                 this.bg(current).child(
                     div()
@@ -106,7 +117,7 @@ impl Workspace {
             })
             .child(
                 Icon::new(icon)
-                    .size(app::zoomed(cx, ICON))
+                    .size(app::zoomed(cx, TAB_ICON))
                     .text_color(icon_color),
             )
             .child(div().min_w_0().truncate().child(title))
@@ -228,10 +239,19 @@ impl Workspace {
                 .h_flex()
                 .flex_none()
                 .w_full()
+                .relative()
                 .h(app::zoomed(cx, HEADER_HEIGHT))
-                .border_b_1()
-                .border_color(theme.border)
                 .bg(theme.tab_bar)
+                // A linha de baixo fica por baixo das abas, para a ativa cobri-la.
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(1.))
+                        .bg(theme.border),
+                )
                 .child(
                     div()
                         .id(("tab-strip", pane))

@@ -168,6 +168,7 @@ impl Render for Outline {
         div()
             .id("outline")
             .v_flex()
+            .gap_px()
             .size_full()
             .overflow_y_scroll()
             .p_1p5()
