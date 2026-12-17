@@ -133,3 +133,12 @@ fn jumping_two_entries_opens_the_right_note(cx: &mut TestAppContext) {
     on_shell(&shell, cx, |w, window, cx| w.nav_jump(0, window, cx));
     assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
 }
+
+#[gpui_kit::test]
+fn the_more_menu_has_the_export_item(_cx: &mut TestAppContext) {
+    let item = scriba_app::workspace::pane_header::ACTIONS
+        .iter()
+        .find(|(id, _)| *id == "note.export_html");
+    let (_, title) = item.expect("export item");
+    assert_eq!(*title, "cmd.note_export_html");
+}

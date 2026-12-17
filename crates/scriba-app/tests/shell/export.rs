@@ -55,3 +55,63 @@ fn export_writes_only_the_destination_with_the_blocks_as_they_are_now(cx: &mut T
     assert_eq!(files_in(dir.path()), before);
     assert_eq!(files_in(out.path()), ["nota.html"]);
 }
+
+fn export_ready(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualTestContext) {
+    let dir = vault(&[("nota.md", "# T\n\ncorpo\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "nota.md");
+    (dir, shell, cx)
+}
+
+fn click_export(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx.debug_bounds(selector).expect(selector);
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn the_palette_command_opens_the_dialog_and_escape_closes_it(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = export_ready(cx);
+    run_from_palette(cx, "cmd.note_export_html");
+    assert!(has_dialog(cx));
+    assert!(cx.debug_bounds("export-frontmatter").is_some());
+    keys(cx, "escape");
+    assert!(!has_dialog(cx));
+}
+
+#[gpui_kit::test]
+fn confirming_writes_the_chosen_file_and_remembers_the_choice(cx: &mut TestAppContext) {
+    let (dir, _shell, cx) = export_ready(cx);
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("saida.html");
+    run_from_palette(cx, "cmd.note_export_html");
+    click_export(cx, "export-frontmatter");
+    click_export(cx, "export-ok");
+    let chosen = dest.clone();
+    cx.simulate_new_path_selection(move |_| Some(chosen));
+    settle(cx);
+    assert!(std::fs::read_to_string(&dest).unwrap().contains("corpo"));
+    assert!(!has_dialog(cx));
+    assert!(cx.update(|_, cx| scriba_app::app::settings(cx).export.include_frontmatter));
+    run_from_palette(cx, "cmd.note_export_html");
+    assert!(has_dialog(cx));
+    assert!(
+        !files_in(dir.path())
+            .iter()
+            .any(|name| name.ends_with(".html"))
+    );
+}
+
+#[gpui_kit::test]
+fn cancelling_the_system_dialog_creates_no_file(cx: &mut TestAppContext) {
+    let (dir, _shell, cx) = export_ready(cx);
+    run_from_palette(cx, "cmd.note_export_html");
+    click_export(cx, "export-ok");
+    cx.simulate_new_path_selection(|_| None);
+    settle(cx);
+    assert!(
+        !files_in(dir.path())
+            .iter()
+            .any(|name| name.ends_with(".html"))
+    );
+}

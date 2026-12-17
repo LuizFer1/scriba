@@ -259,6 +259,12 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             &[],
             |w, window, cx| w.copy_active_path(window, cx),
         ),
+        command(
+            "note.export_html",
+            "cmd.note_export_html",
+            &[],
+            |w, window, cx| w.open_export_dialog(window, cx),
+        ),
         command("note.extract", "cmd.note_extract", &[], |w, window, cx| {
             w.extract_selection(window, cx)
         }),

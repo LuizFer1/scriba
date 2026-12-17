@@ -76,6 +76,7 @@
   "status.unsaved": "Unsaved",
   "status.saved": "Saved",
   "cmd.note_move": "Move current note to...",
+  "cmd.note_export_html": "Export to HTML",
   "cmd.note_copy_path": "Copy current note path",
   "note.title_placeholder": "Untitled",
   "cmd.note_extract": "Extract selection to new note",
@@ -731,5 +732,11 @@
   "query.more": "{count} more",
   "query.warning": "Unsupported and ignored: {operator}",
   "query.tasks_warning": "Unsupported and ignored: {line}. The result may be wider than in Obsidian.",
-  "export.unavailable": "Result unavailable: the index is not ready."
+  "export.unavailable": "Result unavailable: the index is not ready.",
+  "export.title": "Export to HTML",
+  "export.frontmatter": "Include properties",
+  "export.page_title": "Title at the top",
+  "export.confirm": "Export",
+  "export.done": "HTML exported.",
+  "export.failed": "The HTML could not be exported."
 }
