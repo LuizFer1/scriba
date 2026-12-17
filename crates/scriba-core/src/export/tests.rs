@@ -117,9 +117,17 @@ fn callout_with_and_without_title() {
 #[test]
 fn unknown_callout_is_note_and_fold_is_open() {
     let out = html("> [!xyz]- Fechado\n> dentro\n");
-    assert!(out.contains("callout-note") && out.contains("--callout-note"));
+    assert!(out.contains("callout-note"));
     assert!(out.contains(">Fechado</div>") && out.contains("dentro"));
     assert!(!out.contains("<details"));
+}
+
+#[test]
+fn setext_underline_in_callout_header_keeps_following_content() {
+    let out = html("> [!tip] T\n> ---\n\ndepois\n");
+    assert!(out.contains("<p>depois</p>"));
+    let out = html("> [!note] T\n> ---\n> texto\n");
+    assert!(out.contains("texto"));
 }
 
 #[test]

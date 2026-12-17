@@ -39,6 +39,7 @@ impl Callouts {
             },
             Event::End(TagEnd::BlockQuote(_)) => match self.open.pop() {
                 Some(true) => {
+                    self.in_header = false;
                     out.push(Event::Html("</div>\n".into()));
                     None
                 }
@@ -50,7 +51,7 @@ impl Callouts {
                         out.push(Event::Start(Tag::Paragraph));
                         self.in_header = false;
                     }
-                    Event::End(TagEnd::Paragraph) => self.in_header = false,
+                    Event::End(TagEnd::Paragraph | TagEnd::Heading(_)) => self.in_header = false,
                     _ => {}
                 }
                 None
@@ -65,13 +66,13 @@ fn opening(source: &str, start: usize) -> Option<String> {
     let line = source.get(start..)?.lines().next()?;
     let header = parse_header(line)?;
     // Um `>` a mais antes do marcador é uma citação aninhada: o cabeçalho é dela.
-    if line[..header.marker.start].matches('>').count() != 1 {
+    if line.get(..header.marker.start)?.matches('>').count() != 1 {
         return None;
     }
     let name = header.kind.name();
     let title = line.get(header.title).filter(|t| !t.is_empty());
     Some(format!(
-        "<div class=\"callout callout-{name}\" style=\"border-left:4px solid var(--callout-{name})\">\n<div class=\"callout-title\">{}</div>\n",
-        escape(title.unwrap_or(name)).trim_end()
+        "<div class=\"callout callout-{name}\">\n<div class=\"callout-title\">{}</div>\n",
+        escape(title.unwrap_or(name))
     ))
 }

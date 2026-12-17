@@ -13,12 +13,12 @@ pub(super) fn table(source: &str) -> String {
         let value = match property.value {
             Some(Value::Scalar(text)) => text,
             Some(Value::List(items)) => items.join(", "),
-            _ => property.raw,
+            _ => String::new(),
         };
         out.push_str(&format!(
             "<tr><th>{}</th><td>{}</td></tr>\n",
-            escape(&property.key).trim_end(),
-            escape(&value).trim_end()
+            escape(&property.key),
+            escape(&value)
         ));
     }
     out.push_str("</table>\n");
