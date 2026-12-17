@@ -51,47 +51,57 @@ pub(crate) fn install_resolvers(
             Some(full)
         });
         editor.set_embed_resolver(move |target| {
-            let Destination::Internal { file, fragment } = destination(target, true) else {
-                return None;
-            };
-            let data = data.borrow();
-            let found = if file.is_empty() {
-                location.borrow().clone()
-            } else {
-                data.resolve_any(&location.borrow(), &file)?
-            };
-            if found.is_base() {
-                // A tabela sai do bloco `base`, sem interação (T12). O fragmento
-                // (a vista, no Obsidian) é ignorado: o embed mostra a base inteira.
-                let content = data.embedded(&vault, &found)?;
-                let ticks = content
-                    .split(|c| c != '`')
-                    .map(str::len)
-                    .max()
-                    .unwrap_or(0)
-                    .max(2)
-                    + 1;
-                let fence = "`".repeat(ticks);
-                return Some(EmbedSource {
-                    text: format!("{fence}base\n{}\n{fence}", content.trim_end()),
-                    origin: Some(found),
-                });
-            }
-            if !found.is_note() {
-                return None;
-            }
-            let content = data.embedded(&vault, &found)?;
-            let shown = match fragment {
-                Some(fragment) => &content[section(&content, &fragment)?],
-                None => without_frontmatter(&content),
-            };
-            Some(EmbedSource {
-                text: shown.to_owned(),
-                origin: Some(found),
-            })
+            embed_source(&data.borrow(), &vault, &location.borrow(), target)
         });
         cx.notify();
     });
+}
+
+/// O que um embed de `target` mostra, visto de `location`: a nota, uma seção ou
+/// a base inteira.
+pub(crate) fn embed_source(
+    data: &IndexData,
+    vault: &Vault,
+    location: &VaultPath,
+    target: &str,
+) -> Option<EmbedSource> {
+    let Destination::Internal { file, fragment } = destination(target, true) else {
+        return None;
+    };
+    let found = if file.is_empty() {
+        location.clone()
+    } else {
+        data.resolve_any(location, &file)?
+    };
+    if found.is_base() {
+        // A tabela sai do bloco `base`, sem interação (T12). O fragmento
+        // (a vista, no Obsidian) é ignorado: o embed mostra a base inteira.
+        let content = data.embedded(vault, &found)?;
+        let ticks = content
+            .split(|c| c != '`')
+            .map(str::len)
+            .max()
+            .unwrap_or(0)
+            .max(2)
+            + 1;
+        let fence = "`".repeat(ticks);
+        return Some(EmbedSource {
+            text: format!("{fence}base\n{}\n{fence}", content.trim_end()),
+            origin: Some(found),
+        });
+    }
+    if !found.is_note() {
+        return None;
+    }
+    let content = data.embedded(vault, &found)?;
+    let shown = match fragment {
+        Some(fragment) => &content[section(&content, &fragment)?],
+        None => without_frontmatter(&content),
+    };
+    Some(EmbedSource {
+        text: shown.to_owned(),
+        origin: Some(found),
+    })
 }
 
 /// O texto de um link de `from` para `to`, no formato e no estilo do vault.

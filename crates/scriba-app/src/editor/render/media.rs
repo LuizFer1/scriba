@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::links::percent_decode;
+use scriba_core::links::{EMBED_DEPTH, percent_decode};
 use scriba_core::preview::{Image, UnitKind};
 
 use super::Row;
@@ -13,8 +13,6 @@ use crate::editor::MarkdownEditor;
 use crate::editor::resources::Embed;
 
 const EMBED_LIMIT: usize = 100;
-/// Até onde um embed pode conter outro.
-const EMBED_DEPTH: u8 = 3;
 /// Separa os identificadores dos elementos de cada embed.
 const EMBED_IDS: usize = 1_000_003;
 

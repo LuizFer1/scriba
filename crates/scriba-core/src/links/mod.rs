@@ -36,6 +36,9 @@ pub use extract::extract;
 pub use rename::{EditError, MergeEdits, NoteEdits, TextEdit, apply_edits};
 pub use write::{LinkFormat, LinkStyle, write_link, write_new_link};
 
+/// Até onde um embed pode conter outro.
+pub const EMBED_DEPTH: u8 = 3;
+
 use resolve::Names;
 use reverse::{Reverse, Sources};
 
