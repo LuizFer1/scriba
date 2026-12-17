@@ -151,7 +151,10 @@ fim";
 
 #[gpui_kit::test]
 fn revealing_headings_and_quotes_keeps_their_text_in_place(cx: &mut TestAppContext) {
-    let source = "# h1
+    // Um parágrafo antes: o `# Título` do começo sobe para o alto da nota.
+    let source = "abre
+
+# h1
 
 ## h2
 

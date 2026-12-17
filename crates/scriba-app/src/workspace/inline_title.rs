@@ -9,13 +9,10 @@ use scriba_core::vault::is_forbidden_name_char;
 use super::Workspace;
 use super::tabs::Tab;
 use crate::i18n::t;
+use crate::theme::metrics::{CANVAS_TEXT, TITLE_BOTTOM, TITLE_TEXT};
 
-/// Tamanho do título em relação ao texto do editor: 30 px sobre 17, como o H1.
-const SCALE: f32 = 30. / 17.;
 /// Altura da linha do título, em relação ao tamanho dele.
 const LINE: f32 = 1.3;
-/// Espaço até as propriedades, em relação ao texto do editor (14 px no de 17).
-const GAP: f32 = 14. / 17.;
 
 pub enum InlineTitleEvent {
     /// O nome digitado, diferente do atual.
@@ -104,11 +101,11 @@ impl InlineTitle {
 impl Render for InlineTitle {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let base = crate::app::zoomed(cx, crate::app::settings(cx).editor.font_size);
-        let size = base * SCALE;
+        let size = base * (TITLE_TEXT / CANVAS_TEXT);
         div()
             .debug_selector(|| "inline-title".to_owned())
             .w_full()
-            .mb(base * GAP)
+            .mb(base * (TITLE_BOTTOM / CANVAS_TEXT))
             .text_size(size)
             .font_weight(FontWeight::SEMIBOLD)
             // O clique é do campo; o editor tomaria o foco.

@@ -6,7 +6,7 @@ const PATH: &str = "Projetos/Roteiro v0.7.md";
 
 fn notes() -> TempDir {
     vault(&[
-        (PATH, "# R\n"),
+        (PATH, "texto\n"),
         ("Outra.md", "ver [[Roteiro v0.7]]\n"),
         ("Projetos/Irmã.md", "x"),
     ])
@@ -23,6 +23,18 @@ fn type_title(cx: &mut VisualTestContext, name: &str) {
 
 fn title_value(cx: &mut VisualTestContext, shell: &Shell) -> String {
     shell.read_with(cx, |shell, cx| shell.active_title(cx))
+}
+
+#[gpui_kit::test]
+fn a_leading_heading_is_the_title_until_the_cursor_enters_it(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "# Ata\n\ncorpo\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    assert!(cx.debug_bounds("inline-title").is_none());
+    let title = cx.debug_bounds("leading-title").expect("o título");
+    cx.simulate_click(title.center(), Modifiers::default());
+    settle(cx);
+    assert!(cx.debug_bounds("leading-title").is_none());
 }
 
 #[gpui_kit::test]
@@ -106,7 +118,7 @@ fn ask_with_dirty_text(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualT
     let dir = notes();
     let (shell, cx) = open(cx, manual_save(), dir.path());
     open_note(&shell, cx, PATH);
-    click_text(&shell, cx, "R", Modifiers::default());
+    click_text(&shell, cx, "texto", Modifiers::default());
     type_text(cx, "x");
     type_title(cx, "Outro nome");
     keys(cx, "enter");
@@ -133,7 +145,7 @@ fn cancelling_the_question_puts_the_title_back(cx: &mut TestAppContext) {
     assert_eq!(title_value(cx, &shell), "Roteiro v0.7");
     assert!(dir.path().join(PATH).exists());
     // Sair do campo não pergunta de novo.
-    click_text(&shell, cx, "R", Modifiers::default());
+    click_text(&shell, cx, "texto", Modifiers::default());
     assert!(!has_dialog(cx));
 }
 

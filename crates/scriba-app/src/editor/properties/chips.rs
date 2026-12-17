@@ -3,9 +3,9 @@
 //! no arquivo (em linha ou em bloco).
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::*;
 use scriba_core::frontmatter::{Property, Value};
 
@@ -101,14 +101,24 @@ impl MarkdownEditor {
         input: &Entity<InputState>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let surface = cx.theme().popover;
         let chips = items(property).into_iter().enumerate().map(|(at, item)| {
+            // O X cobre o fim da etiqueta só sob o mouse: parada, ela tem a largura do texto.
             self.chip(item, cx)
                 .debug_selector(move || format!("chip-{index}-{at}"))
                 .group("chip")
-                .pr(px(2.))
+                .relative()
                 .child(
                     div()
                         .debug_selector(move || format!("chip-remove-{index}-{at}"))
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(surface)
                         .opacity(0.)
                         .group_hover("chip", |style| style.opacity(1.))
                         .child(

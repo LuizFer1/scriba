@@ -20,9 +20,13 @@ mod media;
 mod row;
 mod table;
 mod text;
+mod title;
+
+pub(super) use title::leading_title;
 
 use super::properties::properties;
 use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
+use crate::theme::metrics::{CANVAS_TEXT, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
 
 /// Uma folha de texto de uma unidade.
@@ -57,7 +61,14 @@ impl Row<'_> {
 
 pub(super) const EMBED_LEAF: u64 = 1 << 63;
 /// Títulos em relação ao texto; H1 e H2 são os 30 e 24 px do canvas sobre 17.
-const HEADING_SCALE: [f32; 6] = [30. / 17., 24. / 17., 1.3, 1.15, 1.05, 1.0];
+const HEADING_SCALE: [f32; 6] = [
+    TITLE_TEXT / CANVAS_TEXT,
+    H2_TEXT / CANVAS_TEXT,
+    1.3,
+    1.15,
+    1.05,
+    1.0,
+];
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
 /// marcador de título de nível 6 pendurado.
@@ -365,14 +376,29 @@ impl MarkdownEditor {
             depth: 0,
             origin: None,
         };
-        // Comentário na Leitura ou unidade dobrada: sem conteúdo, mas com as margens do começo e do fim.
-        let content = if in_comment || self.is_hidden(ix) || self.properties_hidden(&row) {
+        // O `# Título` do começo sobe para o alto da nota enquanto o cursor não está nele.
+        let title = self.leading_title();
+        let title_up = title.filter(|&title| !self.is_revealed(title, window));
+        // Comentário na Leitura, unidade dobrada ou título que subiu: sem
+        // conteúdo, mas com as margens do começo e do fim.
+        let content = if in_comment
+            || self.is_hidden(ix)
+            || self.properties_hidden(&row)
+            || title_up == Some(ix)
+        {
             Empty.into_any_element()
+        } else if let Some(gap) = self.heading_gap(ix, row.revealed) {
+            gap
         } else {
             self.render_row(&row, window, cx)
         };
 
-        let header = self.header.clone().filter(|_| ix == 0);
+        // Uma nota com `# Título` não mostra o nome do arquivo como título.
+        let header = match (ix, title, title_up) {
+            (0, _, Some(title)) => Some(self.render_leading_title(title, cx)),
+            (0, None, _) => self.header.clone().map(AnyView::into_any_element),
+            _ => None,
+        };
 
         div()
             .w_full()

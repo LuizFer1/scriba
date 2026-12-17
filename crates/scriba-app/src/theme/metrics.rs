@@ -18,12 +18,21 @@ pub const SMALL_ICON_BUTTON: f32 = 26.;
 /// O campo "Abrir nota ou executar comando" da barra de título.
 pub const COMMAND_FIELD_WIDTH: f32 = 420.;
 pub const COMMAND_FIELD_HEIGHT: f32 = 26.;
+/// Os botões da janela (minimizar, maximizar, fechar), no Windows.
+pub const WINDOW_BUTTON_WIDTH: f32 = 46.;
 /// Uma tecla desenhada.
 pub const KEYCAP_SIZE: f32 = 22.;
+/// Um segmento do controle segmentado (modo da nota, abas do painel direito).
+pub const SEGMENT_HEIGHT: f32 = 22.;
+pub const SEGMENT_TEXT: f32 = 13.;
+pub const SEGMENT_PADDING: f32 = 12.;
+/// Canto da caixa; o do segmento é 2 px menor, por causa da folga.
+pub const SEGMENT_RADIUS: f32 = 7.;
 /// Largura máxima de uma aba.
 pub const TAB_MAX_WIDTH: f32 = 240.;
 
-pub const SIDEBAR_WIDTH: f32 = 280.;
+/// Sem o divisor de 1 px, que completa os 280 px do canvas.
+pub const SIDEBAR_WIDTH: f32 = 279.;
 pub const SIDEBAR_MIN: f32 = 220.;
 pub const SIDEBAR_MAX: f32 = 400.;
 
@@ -49,10 +58,17 @@ pub const TREE_TEXT: f32 = 14.;
 pub const TASK_ROW_HEIGHT: f32 = 40.;
 pub const HOUR_HEIGHT: f32 = 56.;
 
-/// Propriedades da nota. As medidas valem para o texto de 17 px do editor e
-/// acompanham o tamanho dele: coluna da chave, altura da linha e da etiqueta,
+/// O texto do editor no canvas. As medidas da nota abaixo valem para ele e
+/// acompanham o tamanho que o usuário escolher.
+pub const CANVAS_TEXT: f32 = 17.;
+/// Título (H1 e título no alto da nota) e H2.
+pub const TITLE_TEXT: f32 = 30.;
+pub const H2_TEXT: f32 = 24.;
+/// Espaço sob o título no alto da nota e sob um título no corpo.
+pub const TITLE_BOTTOM: f32 = 14.;
+pub const HEADING_BOTTOM: f32 = 6.;
+/// Propriedades da nota: coluna da chave, altura da linha e da etiqueta,
 /// texto das etiquetas e do cabeçalho, texto das chaves e o ícone do tipo.
-pub const PROPERTY_BASE_TEXT: f32 = 17.;
 pub const PROPERTY_KEY_COLUMN: f32 = 156.;
 pub const PROPERTY_ROW: f32 = 34.;
 pub const PROPERTY_CHIP: f32 = 24.;

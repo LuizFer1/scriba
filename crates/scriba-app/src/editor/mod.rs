@@ -297,12 +297,19 @@ impl MarkdownEditor {
         bind_keys(cx);
         let mut buffer = Buffer::new(text.into());
         let units = Rc::new(preview::units(buffer.text()));
-        // O cursor começa depois do frontmatter, para ele abrir como
-        // propriedades e não como texto cru.
-        if let [first, next, ..] = units.as_slice()
-            && first.kind == UnitKind::Frontmatter
-        {
-            buffer.set_selection(next.range.start, next.range.start);
+        // O cursor começa depois do frontmatter e do `# Título` do começo,
+        // para eles abrirem como propriedades e título, não como texto cru.
+        let first = usize::from(
+            units
+                .first()
+                .is_some_and(|unit| unit.kind == UnitKind::Frontmatter),
+        );
+        let start = render::leading_title(&units)
+            .map_or(first, |title| title + 1)
+            .min(units.len().saturating_sub(1));
+        if start > 0 {
+            let at = units[start].range.start;
+            buffer.set_selection(at, at);
         }
         let unit_hashes = hash_units(buffer.text(), &units);
         let source = SharedString::from(buffer.text().to_owned());
