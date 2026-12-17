@@ -386,7 +386,7 @@ impl Workspace {
         self.apply_session(&session, window, cx);
         if !mode.is_standalone() {
             app::update_settings(cx, |settings| {
-                settings.remember_vault(&root);
+                settings.remember_vault(&root, jiff::Timestamp::now().as_second());
                 settings.last_vault = Some(root.clone());
             });
         }

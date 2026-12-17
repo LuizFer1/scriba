@@ -187,14 +187,19 @@ fn out_of_range_numbers_are_clamped() {
 fn recent_vaults_keep_the_newest_first_without_repeats() {
     let mut settings = Settings::default();
     for index in 0..MAX_RECENT_VAULTS + 3 {
-        settings.remember_vault(Path::new(&format!("/v{index}")));
+        settings.remember_vault(Path::new(&format!("/v{index}")), index as i64);
     }
-    settings.remember_vault(Path::new("/v5"));
+    settings.remember_vault(Path::new("/v5"), 100);
     assert_eq!(settings.recent_vaults.len(), MAX_RECENT_VAULTS);
     assert_eq!(settings.recent_vaults[0], PathBuf::from("/v5"));
     assert_eq!(settings.last_vault, Some(PathBuf::from("/v5")));
+    // A hora acompanha só os recentes.
+    assert_eq!(settings.vault_opened(Path::new("/v5")), Some(100));
+    assert_eq!(settings.vault_opened(Path::new("/v0")), None);
+    assert_eq!(settings.vaults_opened.len(), MAX_RECENT_VAULTS);
     settings.forget_vault(Path::new("/v5"));
     assert!(!settings.recent_vaults.contains(&PathBuf::from("/v5")));
+    assert_eq!(settings.vault_opened(Path::new("/v5")), None);
     assert_eq!(settings.last_vault, None);
 }
 

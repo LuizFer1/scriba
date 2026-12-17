@@ -192,6 +192,9 @@ pub struct Settings {
     pub auto_update: bool,
     #[serde(deserialize_with = "lenient")]
     pub recent_vaults: Vec<PathBuf>,
+    /// Quando cada vault recente foi aberto (segundos desde 1970, UTC), pelo caminho.
+    #[serde(deserialize_with = "lenient_map")]
+    pub vaults_opened: BTreeMap<String, i64>,
     /// Pastas com `.obsidian/` que o usuário pediu para abrir só como nota.
     #[serde(deserialize_with = "lenient")]
     pub standalone_folders: Vec<PathBuf>,
@@ -235,6 +238,7 @@ impl Default for Settings {
             autosave: true,
             auto_update: true,
             recent_vaults: Vec::new(),
+            vaults_opened: BTreeMap::new(),
             standalone_folders: Vec::new(),
             last_vault: None,
             sessions: BTreeMap::new(),
@@ -357,16 +361,36 @@ impl Settings {
         }
     }
 
-    /// Coloca `vault` no topo dos recentes e o marca como o último aberto.
-    pub fn remember_vault(&mut self, vault: &Path) {
+    /// Coloca `vault`, aberto em `at`, no topo dos recentes e o marca como o
+    /// último aberto.
+    pub fn remember_vault(&mut self, vault: &Path, at: i64) {
         self.recent_vaults.retain(|path| path != vault);
         self.recent_vaults.insert(0, vault.to_owned());
         self.recent_vaults.truncate(MAX_RECENT_VAULTS);
+        self.vaults_opened.insert(vault.display().to_string(), at);
+        self.keep_opened_of_recent();
         self.last_vault = Some(vault.to_owned());
+    }
+
+    /// Quando `vault` foi aberto pela última vez, se ainda é recente.
+    pub fn vault_opened(&self, vault: &Path) -> Option<i64> {
+        self.vaults_opened
+            .get(&vault.display().to_string())
+            .copied()
+    }
+
+    fn keep_opened_of_recent(&mut self) {
+        let recent: Vec<String> = self
+            .recent_vaults
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        self.vaults_opened.retain(|path, _| recent.contains(path));
     }
 
     pub fn forget_vault(&mut self, vault: &Path) {
         self.recent_vaults.retain(|path| path != vault);
+        self.keep_opened_of_recent();
         if self.last_vault.as_deref() == Some(vault) {
             self.last_vault = None;
         }

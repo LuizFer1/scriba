@@ -40,8 +40,8 @@ const ACTIONS: [(&str, IconName, &str, &str); 4] = [
     ),
 ];
 
-/// Quando a nota foi aberta, perto de `now`: hoje, ontem, o dia da semana ou a data.
-fn when(opened: i64, now: &Zoned) -> SharedString {
+/// Quando a nota ou o vault foi aberto, perto de `now`: hoje, ontem, o dia da semana ou a data.
+pub(super) fn when(opened: i64, now: &Zoned) -> SharedString {
     let Ok(at) = jiff::Timestamp::from_second(opened) else {
         return SharedString::default();
     };

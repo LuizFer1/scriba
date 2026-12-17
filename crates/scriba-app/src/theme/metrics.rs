@@ -144,8 +144,17 @@ pub const PALETTE_NOTE_ROW: f32 = 40.;
 pub const PALETTE_FOOTER: f32 = 40.;
 /// Folga mínima entre a paleta e a borda da janela.
 pub const PALETTE_MARGIN: f32 = 32.;
-/// Largura máxima da tela de boas-vindas, com as duas colunas.
-pub const WELCOME_WIDTH: f32 = 840.;
+/// Boas-vindas: distância do topo, espaço entre as colunas, as duas colunas,
+/// o logo, o título, o botão principal, a linha de vault recente e o recuo dela.
+pub const WELCOME_TOP: f32 = 210.;
+pub const WELCOME_GAP: f32 = 96.;
+pub const WELCOME_INTRO_WIDTH: f32 = 400.;
+pub const WELCOME_RECENT_WIDTH: f32 = 480.;
+pub const WELCOME_LOGO: f32 = 56.;
+pub const WELCOME_TITLE: f32 = 36.;
+pub const WELCOME_BUTTON: f32 = 40.;
+pub const WELCOME_RECENT_ROW: f32 = 56.;
+pub const WELCOME_RECENT_INSET: f32 = 14.;
 
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
