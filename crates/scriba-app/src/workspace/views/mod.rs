@@ -44,6 +44,17 @@ pub(crate) fn register(cx: &mut App) {
             build: |context, _, cx| cx.new(|cx| tags::Tags::new(context, cx)).into(),
         },
         ViewSpec {
+            id: "outline",
+            title_key: "view.outline",
+            icon: IconName::ListTree,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, window, cx| {
+                cx.new(|cx| outline::Outline::new(context, window, cx))
+                    .into()
+            },
+        },
+        ViewSpec {
             id: "backlinks",
             title_key: "view.backlinks",
             icon: IconName::Link,
@@ -58,17 +69,6 @@ pub(crate) fn register(cx: &mut App) {
             placement: Placement::Right,
             rail: false,
             build: |context, _, cx| cx.new(|cx| outgoing::Outgoing::new(context, cx)).into(),
-        },
-        ViewSpec {
-            id: "outline",
-            title_key: "view.outline",
-            icon: IconName::ListTree,
-            placement: Placement::Right,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| outline::Outline::new(context, window, cx))
-                    .into()
-            },
         },
     ];
     for view in views {

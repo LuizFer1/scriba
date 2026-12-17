@@ -39,7 +39,8 @@ pub struct VaultSession {
     /// Barra lateral esquerda aberta; sessões antigas a abrem.
     #[serde(deserialize_with = "super::lenient_true")]
     pub left_open: bool,
-    pub right_open: bool,
+    /// Painel direito aberto; `None` até o usuário escolher: abre em janela larga.
+    pub right_open: Option<bool>,
     /// Id da vista da barra esquerda.
     pub left_view: String,
     /// Id da vista do painel direito.
@@ -57,7 +58,7 @@ impl Default for VaultSession {
             expanded: Vec::new(),
             folds: FoldedNotes::default(),
             left_open: true,
-            right_open: false,
+            right_open: None,
             left_view: "files".into(),
             right_view: None,
             unknown: Map::new(),

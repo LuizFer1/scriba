@@ -1,10 +1,11 @@
-//! A barra de estado: indicadores das vistas, cronômetro avulso e atualização.
+//! A barra de estado: indicadores das vistas, cronômetro avulso, salvo, posição,
+//! palavras e backlinks.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -17,8 +18,8 @@ use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
-use crate::settings::bars::{Bar, arrange};
-use crate::update;
+use crate::settings::bars::Bar;
+use crate::theme::metrics::STATUS_BAR_HEIGHT;
 use crate::views::{Services, TIMERS_VIEW, clock, host};
 
 /// Os itens da barra de estado: id e chave do nome.
@@ -149,17 +150,11 @@ impl Workspace {
             && indicators.is_empty()
             && workspace.is_none()
             && self.index.read(cx).is_ready()
-            && !matches!(update::status(cx), update::Status::Ready(_))
         {
             return None;
         }
-        let state = note.map(|note| {
-            if note.document.is_dirty() && (!autosave || note.failed || note.blocked) {
-                t("status.unsaved")
-            } else {
-                t("status.saved")
-            }
-        });
+        let state = note
+            .map(|note| !(note.document.is_dirty() && (!autosave || note.failed || note.blocked)));
         let stats = note.map(|note| note.view.read(cx).stats().clone());
         let words = stats.as_ref().map(words_item);
         let reading = stats.as_ref().filter(|stats| stats.words > 0).map(|stats| {
@@ -186,6 +181,9 @@ impl Workspace {
                 .on_click(
                     cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
                 )
+                .h_flex()
+                .gap_1p5()
+                .child(Icon::new(IconName::Link).size(app::zoomed(cx, 14.)))
                 .child(tf(backlinks_key(count), &[("count", &count.to_string())]))
         });
         let cursor = note
@@ -203,10 +201,19 @@ impl Workspace {
                 .gap_2()
                 .children(indicators)
         });
-        let saved = state.map(|text| {
+        let saved = state.map(|saved| {
             div()
                 .debug_selector(|| "status-saved".to_owned())
-                .child(text)
+                .h_flex()
+                .gap_1p5()
+                .when(saved, |this| {
+                    this.child(Icon::new(IconName::Check).size(app::zoomed(cx, 14.)))
+                })
+                .child(t(if saved {
+                    "status.saved"
+                } else {
+                    "status.unsaved"
+                }))
                 .into_any_element()
         });
         let cursor = cursor.map(|text| {
@@ -238,32 +245,15 @@ impl Workspace {
             .h_flex()
             .flex_none()
             .w_full()
-            .h(app::zoomed(cx, 28.))
+            .h(app::zoomed(cx, STATUS_BAR_HEIGHT))
             .px_3()
-            .gap_4()
+            .gap(app::zoomed(cx, 18.))
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.status_bar)
             .text_sm()
-            .text_color(theme.muted_foreground)
+            .text_color(theme.secondary_foreground)
             .children(left)
-            .when(
-                matches!(update::status(cx), update::Status::Ready(_)),
-                |this| {
-                    this.child(
-                        div().debug_selector(|| "status-update".to_owned()).child(
-                            Button::new("status-update")
-                                .ghost()
-                                .xsmall()
-                                .label(t("update.restart"))
-                                .tooltip(update::describe(&update::status(cx)))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.restart_to_update(window, cx)
-                                })),
-                        ),
-                    )
-                },
-            )
             .when(!self.index.read(cx).is_ready(), |this| {
                 this.child(
                     div()
@@ -283,7 +273,8 @@ fn arranged(
     mut items: Vec<(&'static str, Option<AnyElement>)>,
 ) -> Vec<AnyElement> {
     let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
-    arrange(configured, &ids)
+    Bar::Status
+        .arrange(configured, &ids)
         .into_iter()
         .filter_map(|id| {
             let element = items.iter_mut().find(|(known, _)| *known == id)?.1.take()?;

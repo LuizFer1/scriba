@@ -5,6 +5,23 @@ pub const RAIL_ICON_SIZE: f32 = 20.;
 pub const RAIL_BAR_WIDTH: f32 = 3.;
 pub const RAIL_BAR_HEIGHT: f32 = 24.;
 pub const RAIL_BAR_RADIUS: f32 = 2.;
+/// Caixa do botão do trilho.
+pub const RAIL_BUTTON: f32 = 36.;
+/// Ponto de "vista aberta em outra aba" e de "atualização pronta".
+pub const RAIL_DOT: f32 = 5.;
+pub const UPDATE_DOT: f32 = 8.;
+
+/// Botões de ícone da barra de título e dos cabeçalhos.
+pub const ICON_BUTTON: f32 = 28.;
+/// Botões menores, da barra de abas.
+pub const SMALL_ICON_BUTTON: f32 = 26.;
+/// O campo "Abrir nota ou executar comando" da barra de título.
+pub const COMMAND_FIELD_WIDTH: f32 = 420.;
+pub const COMMAND_FIELD_HEIGHT: f32 = 26.;
+/// Uma tecla desenhada.
+pub const KEYCAP_SIZE: f32 = 22.;
+/// Largura máxima de uma aba.
+pub const TAB_MAX_WIDTH: f32 = 240.;
 
 pub const SIDEBAR_WIDTH: f32 = 280.;
 pub const SIDEBAR_MIN: f32 = 220.;
@@ -13,8 +30,12 @@ pub const SIDEBAR_MAX: f32 = 400.;
 pub const RIGHT_PANEL_WIDTH: f32 = 300.;
 pub const RIGHT_PANEL_MIN: f32 = 240.;
 pub const RIGHT_PANEL_MAX: f32 = 400.;
+/// Janela a partir da qual o painel direito abre sozinho, até o usuário escolher.
+pub const RIGHT_PANEL_AUTO_WIDTH: f32 = 1600.;
 
 pub const TREE_ROW_HEIGHT: f32 = 30.;
+/// Texto das linhas da árvore e das abas.
+pub const TREE_TEXT: f32 = 14.;
 pub const TASK_ROW_HEIGHT: f32 = 40.;
 pub const HOUR_HEIGHT: f32 = 56.;
 
@@ -58,11 +79,9 @@ pub const SPACE_8: f32 = 32.;
 #[allow(dead_code)]
 pub const SPACE_12: f32 = 48.;
 
-#[allow(dead_code)]
 pub const RADIUS_SM: f32 = 4.;
 #[allow(dead_code)]
 pub const RADIUS_MD: f32 = 6.;
-#[allow(dead_code)]
 pub const RADIUS_LG: f32 = 8.;
 pub const RADIUS_XL: f32 = 12.;
 

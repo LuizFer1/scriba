@@ -932,5 +932,18 @@
   "settings.agent_access.help": "Applies to this vault only. The agent's client approves each call. Off by default; the choice is kept in settings.json.",
   "settings.agent_access.off": "Off",
   "settings.agent_access.read": "Read",
-  "settings.agent_access.write": "Read and write"
+  "settings.agent_access.write": "Read and write",
+  "titlebar.command_field": "Open a note or run a command",
+  "tab_bar.more": "More tab actions",
+  "sidebar.notes": "Notes",
+  "right_panel.tab.outline": "Outline",
+  "right_panel.tab.backlinks": "Backlinks",
+  "right_panel.tab.outgoing": "Outgoing",
+  "right_panel.tab.pomodoro": "Timers",
+  "property.title": "Properties",
+  "property.empty": "Empty. Click to fill in",
+  "update.notice.title": "Scriba {version} is ready",
+  "update.notice.text": "Restart to apply. Open tabs come back as they are.",
+  "update.notice.later": "Later",
+  "update.notice.restart": "Restart now"
 }

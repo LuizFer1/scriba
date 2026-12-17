@@ -932,5 +932,18 @@
   "settings.agent_access.help": "Vale só para este vault. Quem aprova cada chamada é o cliente do agente. Desligado por padrão; a escolha fica em settings.json.",
   "settings.agent_access.off": "Desligado",
   "settings.agent_access.read": "Leitura",
-  "settings.agent_access.write": "Leitura e escrita"
+  "settings.agent_access.write": "Leitura e escrita",
+  "titlebar.command_field": "Abrir nota ou executar comando",
+  "tab_bar.more": "Mais ações da aba",
+  "sidebar.notes": "Notas",
+  "right_panel.tab.outline": "Estrutura",
+  "right_panel.tab.backlinks": "Backlinks",
+  "right_panel.tab.outgoing": "Saída",
+  "right_panel.tab.pomodoro": "Timers",
+  "property.title": "Propriedades",
+  "property.empty": "Vazio. Clique para preencher",
+  "update.notice.title": "Scriba {version} está pronta",
+  "update.notice.text": "Reinicie para aplicar. As abas abertas voltam como estão.",
+  "update.notice.later": "Depois",
+  "update.notice.restart": "Reiniciar agora"
 }

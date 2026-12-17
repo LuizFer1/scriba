@@ -1,0 +1,302 @@
+//! A barra de título: barra lateral, troca de vault, voltar e avançar, o campo
+//! que abre a paleta e o painel direito.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TitleBar,
+};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use scriba_core::vault::VaultPath;
+
+use super::Workspace;
+use super::chrome::icon_button;
+use super::panels::VaultMode;
+use super::render::shortcut;
+use crate::app;
+use crate::commands::shell;
+use crate::i18n::{t, tf};
+use crate::keycaps::keycaps;
+use crate::theme::HEADER_HEIGHT;
+use crate::theme::metrics::{
+    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_2, TextCaption as _,
+};
+
+/// Ícone dos botões da barra.
+const ICON: f32 = 16.;
+
+/// O nome de uma pasta de vault, para mostrar.
+fn folder_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// Os dois botões de navegação do histórico.
+#[derive(Clone, Copy)]
+enum Nav {
+    Back,
+    Forward,
+}
+
+impl Nav {
+    /// Id, ícone e chave da dica.
+    fn parts(self) -> (&'static str, IconName, &'static str) {
+        match self {
+            Nav::Back => ("header-back", IconName::ArrowLeft, "header.back"),
+            Nav::Forward => ("header-forward", IconName::ArrowRight, "header.forward"),
+        }
+    }
+}
+
+impl Workspace {
+    pub(super) fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let name = self.vault.read(cx).name();
+        let has_vault = name.is_some();
+        let standalone = self.vault.read(cx).mode.is_standalone();
+        let previous = self
+            .previous_vault
+            .as_deref()
+            .filter(|_| standalone)
+            .map(folder_name);
+        let theme = cx.theme();
+        let (bar, border) = (theme.title_bar, theme.border);
+        let left = div()
+            .h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .when(has_vault, |this| {
+                this.child(
+                    icon_button(
+                        "toggle-sidebar",
+                        IconName::PanelLeft,
+                        ICON_BUTTON,
+                        ICON,
+                        self.left_open,
+                        cx,
+                    )
+                    .tooltip(t("titlebar.toggle_sidebar"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                )
+            })
+            .child(match name {
+                Some(_) if standalone => div()
+                    .px_2()
+                    .text_sm()
+                    .font_semibold()
+                    .child(t("titlebar.standalone"))
+                    .into_any_element(),
+                Some(name) => self.vault_switcher(name, cx),
+                None => div().px_2().text_sm().child("Scriba").into_any_element(),
+            })
+            .when_some(previous, |this, previous| {
+                this.child(
+                    div().debug_selector(|| "back-to-vault".to_owned()).child(
+                        Button::new("back-to-vault")
+                            .ghost()
+                            .xsmall()
+                            .label(tf("titlebar.back_to", &[("vault", &previous)]))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.back_to_vault(window, cx)),
+                            ),
+                    ),
+                )
+            })
+            .when(has_vault, |this| {
+                this.child(div().w(px(1.)).h(px(16.)).mx_1().bg(border))
+                    .child(self.nav_button(Nav::Back, cx))
+                    .child(self.nav_button(Nav::Forward, cx))
+            });
+        let right = div()
+            .h_flex()
+            .flex_1()
+            .justify_end()
+            .pr_1()
+            .when(has_vault, |this| {
+                this.child(
+                    icon_button(
+                        "toggle-right-sidebar",
+                        IconName::PanelRight,
+                        ICON_BUTTON,
+                        ICON,
+                        self.right_open,
+                        cx,
+                    )
+                    .tooltip(t("titlebar.toggle_right_sidebar"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
+                )
+            });
+        TitleBar::new()
+            .h(app::zoomed(cx, HEADER_HEIGHT))
+            .pl(px(SPACE_2))
+            .bg(bar)
+            // No Linux o botão de fechar remove a janela sem passar por
+            // `on_window_should_close`: perguntar aqui também.
+            .on_close_window(cx.listener(|this, _, window, cx| {
+                if this.request_window_close(window, cx) {
+                    window.remove_window();
+                }
+            }))
+            .child(left)
+            .when(has_vault, |this| this.child(self.command_field(cx)))
+            .child(right)
+    }
+
+    /// "Vault ▾": os vaults recentes, abrir outro e fechar este.
+    fn vault_switcher(&self, name: String, cx: &mut Context<Self>) -> AnyElement {
+        let current = self
+            .vault
+            .read(cx)
+            .fs
+            .as_ref()
+            .map(|fs| fs.root().to_owned());
+        let recent: Vec<PathBuf> = app::settings(cx)
+            .recent_vaults
+            .iter()
+            .filter(|path| Some(*path) != current.as_ref())
+            .cloned()
+            .collect();
+        let workspace = cx.weak_entity();
+        let muted = cx.theme().muted_foreground;
+        div()
+            .debug_selector(|| "switch-vault".to_owned())
+            .child(
+                Button::new("switch-vault")
+                    .ghost()
+                    .small()
+                    .child(div().text_sm().font_semibold().child(name))
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .size(app::zoomed(cx, 13.))
+                            .text_color(muted),
+                    )
+                    .tooltip(t("titlebar.switch_vault"))
+                    .dropdown_menu(move |menu, _, _| {
+                        let run = |label: SharedString, command: &'static str| {
+                            let workspace = workspace.clone();
+                            PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                workspace
+                                    .update(cx, |this, cx| shell::run(this, command, window, cx))
+                                    .ok();
+                            })
+                        };
+                        let menu = recent.iter().fold(menu, |menu, path| {
+                            let (workspace, root) = (workspace.clone(), path.clone());
+                            menu.item(PopupMenuItem::new(folder_name(path)).on_click(
+                                move |_, window, cx| {
+                                    let root = root.clone();
+                                    workspace
+                                        .update(cx, |this, cx| {
+                                            this.switch_vault(
+                                                root,
+                                                VaultMode::Normal,
+                                                None,
+                                                window,
+                                                cx,
+                                            )
+                                        })
+                                        .ok();
+                                },
+                            ))
+                        });
+                        menu.when(!recent.is_empty(), |menu| menu.separator())
+                            .item(run(t("cmd.vault_open"), "vault.open"))
+                            .item(run(t("cmd.vault_close"), "vault.close"))
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// Voltar ou avançar no painel ativo; o clique direito lista o histórico.
+    fn nav_button(&self, kind: Nav, cx: &mut Context<Self>) -> AnyElement {
+        let pane = self.panes.active_pane();
+        let history = self.panes.panes().get(pane).map(|state| &state.history);
+        let (enabled, entries) = match (kind, history) {
+            (Nav::Back, Some(history)) => (history.can_back(), history.back_entries()),
+            (Nav::Forward, Some(history)) => (history.can_forward(), history.forward_entries()),
+            (_, None) => (false, Vec::<(usize, VaultPath)>::new()),
+        };
+        let (id, icon, tip) = kind.parts();
+        let workspace = cx.weak_entity();
+        let off = cx.theme().input;
+        div()
+            .id(id)
+            .debug_selector(move || id.to_owned())
+            .context_menu(move |menu, _, _| {
+                entries.iter().fold(menu, |menu, (index, path)| {
+                    let (workspace, index) = (workspace.clone(), *index);
+                    menu.item(PopupMenuItem::new(path.stem().to_owned()).on_click(
+                        move |_, window, cx| {
+                            workspace
+                                .update(cx, |this, cx| {
+                                    this.focus_pane(pane, window, cx);
+                                    this.nav_jump(index, window, cx)
+                                })
+                                .ok();
+                        },
+                    ))
+                })
+            })
+            .child(
+                icon_button(id, icon, ICON_BUTTON, ICON, false, cx)
+                    .tooltip(t(tip))
+                    .disabled(!enabled)
+                    .when(!enabled, |this| this.text_color(off))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.focus_pane(pane, window, cx);
+                        match kind {
+                            Nav::Back => this.nav_back(window, cx),
+                            Nav::Forward => this.nav_forward(window, cx),
+                        }
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// O campo "Abrir nota ou executar comando": um botão que abre a paleta.
+    fn command_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let keys = shortcut("palette.open", cx);
+        let theme = cx.theme();
+        let (surface, border, muted) = (theme.popover, theme.border, theme.muted_foreground);
+        div()
+            .debug_selector(|| "command-field".to_owned())
+            .flex_none()
+            .child(
+                Button::new("command-field")
+                    .ghost()
+                    .w(app::zoomed(cx, COMMAND_FIELD_WIDTH))
+                    .h(app::zoomed(cx, COMMAND_FIELD_HEIGHT))
+                    .pl_2p5()
+                    .pr_2()
+                    .border_1()
+                    .border_color(border)
+                    .bg(surface)
+                    .text_color(muted)
+                    .child(
+                        div()
+                            .h_flex()
+                            .size_full()
+                            .gap_2()
+                            .child(Icon::new(IconName::Search).size(app::zoomed(cx, 14.)))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .child(t("titlebar.command_field")),
+                            )
+                            .children(keys.map(|keys| keycaps(&keys, cx).text_caption())),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        shell::run(this, "palette.open", window, cx)
+                    })),
+            )
+            .into_any_element()
+    }
+}

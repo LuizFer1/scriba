@@ -95,40 +95,6 @@ fn assign(command: &str, keys: Option<String>, cx: &mut App) {
     shell::rebind(cx);
 }
 
-/// `Ctrl+Shift+P, Alt+K` desenhado como teclas: um quadro por tecla.
-fn keycaps(shown: &str, cx: &App) -> Div {
-    let theme = cx.theme();
-    let (border, background) = (theme.border, theme.muted);
-    let cap = |key: &str| {
-        div()
-            .px_1()
-            .border_1()
-            .border_color(border)
-            .bg(background)
-            .rounded_sm()
-            .text_caption()
-            .child(key.to_owned())
-    };
-    let mut caps = div().h_flex().flex_wrap().gap_1();
-    for (index, combination) in shown.split(", ").enumerate() {
-        if index > 0 {
-            caps = caps.child(div().text_caption().child("/"));
-        }
-        // Um acorde (`Ctrl+K Ctrl+S`) são várias teclas em sequência.
-        for (stroke_index, stroke) in combination.split_whitespace().enumerate() {
-            let mut keys: Vec<&str> = stroke.split('+').collect();
-            if stroke.ends_with('+') {
-                keys.retain(|key| !key.is_empty());
-                keys.push("+");
-            }
-            caps = caps
-                .when(stroke_index > 0, |this| this.ml_1())
-                .children(keys.into_iter().map(cap));
-        }
-    }
-    caps
-}
-
 fn title(command: &str, cx: &App) -> SharedString {
     match cx.global::<Commands>().registry.get(command) {
         Some(command) => t(command.title_key),
@@ -311,7 +277,7 @@ impl KeyboardEditor {
             .child(if bound.is_empty() {
                 div().text_color(muted).child(t("settings.keyboard.none"))
             } else {
-                keycaps(&shown, cx)
+                crate::keycaps::keycaps(&shown, cx)
             })
             .child(buttons);
 

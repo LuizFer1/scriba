@@ -203,6 +203,23 @@ fn manual_save() -> Settings {
     }
 }
 
+/// A barra de estado com todos os itens, também o tempo de leitura, que vem desligado.
+fn with_reading_time() -> Settings {
+    let items = [
+        "saved",
+        "workspace",
+        "indicators",
+        "cursor",
+        "words",
+        "reading_time",
+        "backlinks",
+    ];
+    Settings {
+        status_bar: Some(items.map(String::from).to_vec()),
+        ..Settings::default()
+    }
+}
+
 fn vault_path(path: &str) -> scriba_core::vault::VaultPath {
     scriba_core::vault::VaultPath::new(path).unwrap()
 }

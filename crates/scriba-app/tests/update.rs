@@ -89,7 +89,7 @@ fn a_downloaded_version_is_announced_and_checked_every_six_hours(cx: &mut TestAp
     let (_, checks, cx) = open(cx, Settings::default(), vault.path(), state.path());
 
     assert_eq!(checks.load(Ordering::SeqCst), 1);
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
     assert_eq!(
         cx.update(|_, cx| update::status(cx)),
         Status::Ready(Version::new(9, 0, 0))
@@ -112,7 +112,7 @@ fn turning_updates_off_stops_checking_and_drops_the_download(cx: &mut TestAppCon
     cx.update(|_, cx| app::update_settings(cx, |s| s.auto_update = false));
     settle(cx);
 
-    assert!(cx.debug_bounds("status-update").is_none());
+    assert!(cx.debug_bounds("rail-settings-update").is_none());
     assert_eq!(cx.update(|_, cx| update::status(cx)), Status::Idle);
     assert!(!staged.exists());
 
@@ -140,7 +140,7 @@ fn with_updates_off_only_check_now_looks(cx: &mut TestAppContext) {
     settle(cx);
 
     assert_eq!(checks.load(Ordering::SeqCst), 1);
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
 }
 
 #[gpui_kit::test]
@@ -161,7 +161,10 @@ fn restarting_to_update_asks_about_unsaved_text_first(cx: &mut TestAppContext) {
     cx.simulate_input("dois ");
     settle(cx);
 
-    let button = cx.debug_bounds("status-update").unwrap().center();
+    // O aviso termina de entrar antes do clique.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    settle(cx);
+    let button = cx.debug_bounds("update-notice-restart").unwrap().center();
     cx.simulate_click(button, Modifiers::default());
     settle(cx);
 
@@ -205,8 +208,8 @@ fn a_rate_limit_is_announced_calmly_and_tried_again_when_it_ends(cx: &mut TestAp
     let message = update::describe(&status);
     assert!(message.contains(&update::clock(until)), "{message}");
     assert!(!message.contains("{time}"));
-    // Nada de botão de reiniciar nem de aviso de falha na barra.
-    assert!(cx.debug_bounds("status-update").is_none());
+    // Nada de ponto de atualização na engrenagem.
+    assert!(cx.debug_bounds("rail-settings-update").is_none());
 
     cx.executor().advance_clock(19 * MINUTE);
     settle(cx);
@@ -288,7 +291,7 @@ fn a_failed_check_does_not_hide_the_version_already_downloaded(cx: &mut TestAppC
         cx.update(|_, cx| update::status(cx)),
         Status::Ready(Version::new(9, 0, 0))
     );
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
     // E a nova tentativa continua marcada pelo prazo do servidor.
     cx.executor().advance_clock(21 * MINUTE);
     settle(cx);

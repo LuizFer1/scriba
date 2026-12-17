@@ -182,20 +182,6 @@ pub(super) fn register_view_specs(cx: &mut App) {
     register_view(
         cx,
         ViewSpec {
-            id: GRAPH_VIEW,
-            title_key: "graph.title",
-            icon: IconName::Network,
-            placement: Placement::Main,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| graph::GraphView::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
             id: CALENDAR_VIEW,
             title_key: "calendar.title",
             icon: IconName::CalendarDays,
@@ -203,6 +189,20 @@ pub(super) fn register_view_specs(cx: &mut App) {
             rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| calendar::CalendarView::new(context, window, cx))
+                    .into()
+            },
+        },
+    );
+    register_view(
+        cx,
+        ViewSpec {
+            id: GRAPH_VIEW,
+            title_key: "graph.title",
+            icon: IconName::Network,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| {
+                cx.new(|cx| graph::GraphView::new(context, window, cx))
                     .into()
             },
         },

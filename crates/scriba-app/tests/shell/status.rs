@@ -225,12 +225,14 @@ fn the_word_count_skips_comments(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
     assert!(cx.debug_bounds("status-words-2").is_some());
+    // O tempo de leitura vem desligado.
+    assert!(cx.debug_bounds("status-reading").is_none());
 }
 
 #[gpui_kit::test]
 fn the_status_bar_counts_the_selection_and_the_reading_time(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "um dois tres quatro\n")]);
-    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let (shell, cx) = open(cx, with_reading_time(), dir.path());
     open_note(&shell, cx, "a.md");
     assert!(cx.debug_bounds("status-words-4").is_some());
     assert!(cx.debug_bounds("status-reading").is_some());
@@ -273,7 +275,7 @@ fn the_backlinks_count_opens_the_panel(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_empty_note_shows_no_reading_time(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "\n")]);
-    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let (shell, cx) = open(cx, with_reading_time(), dir.path());
     open_note(&shell, cx, "a.md");
     assert!(cx.debug_bounds("status-reading").is_none());
 }

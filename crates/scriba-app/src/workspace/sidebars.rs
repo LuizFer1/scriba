@@ -2,6 +2,7 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use crate::settings::VaultSession;
+use crate::theme::metrics::RIGHT_PANEL_AUTO_WIDTH;
 
 use super::panels::{PanelContext, Placement, ViewRegistry};
 use super::{Workspace, views};
@@ -36,7 +37,8 @@ impl Workspace {
             .filter(|spec| spec.placement == Placement::Right);
         self.left_open = session.left_open;
         self.left_view = left.map_or("files", |spec| spec.id);
-        self.right_open = session.right_open && right.is_some();
+        self.right_auto = session.right_open.is_none();
+        self.right_open = session.right_open.unwrap_or(false) && right.is_some();
         self.right_view = right.map(|spec| spec.id);
     }
 
@@ -86,6 +88,7 @@ impl Workspace {
             Placement::Right => {
                 self.right_view = Some(spec.id);
                 self.right_open = true;
+                self.right_auto = false;
             }
             Placement::Main => self.open_view_tab(spec.id, window, cx),
         }
@@ -99,6 +102,13 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Sem escolha do usuário, o painel direito abre só em janela larga.
+    pub(super) fn follow_window_width(&mut self, window: &Window) {
+        if self.right_auto {
+            self.right_open = window.viewport_size().width >= px(RIGHT_PANEL_AUTO_WIDTH);
+        }
+    }
+
     /// A vista do painel direito, se ele está aberto.
     pub fn open_right_view(&self) -> Option<&'static str> {
         self.right_view.filter(|_| self.right_open)
@@ -106,6 +116,7 @@ impl Workspace {
 
     pub fn toggle_right_sidebar(&mut self, cx: &mut Context<Self>) {
         self.right_open = !self.right_open;
+        self.right_auto = false;
         self.remember_session(cx);
         cx.notify();
     }

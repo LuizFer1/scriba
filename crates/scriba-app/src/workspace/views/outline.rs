@@ -1,12 +1,14 @@
 //! Os títulos da nota em foco; clicar leva até lá.
 
-use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use super::{empty_state, row};
+use crate::app::zoomed;
 use crate::i18n::t;
+use crate::theme::metrics::{TREE_ROW_HEIGHT, TREE_TEXT};
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
 use gpui_kit::assets::IconName;
@@ -18,6 +20,8 @@ struct Title {
     text: String,
     /// Onde a linha começa.
     at: usize,
+    /// A linha, contada a partir de 1.
+    line: u32,
 }
 
 /// O texto de um título sem a marcação mais comum.
@@ -67,6 +71,7 @@ fn titles(content: &str) -> Vec<Title> {
                         level,
                         text: plain(title),
                         at: start,
+                        line: number as u32 + 1,
                     });
                 }
             }
@@ -80,6 +85,8 @@ pub(crate) struct Outline {
     workspace: WeakEntity<Workspace>,
     note: Option<VaultPath>,
     titles: Vec<Title>,
+    /// O título em que o cursor está.
+    current: Option<usize>,
     _subscription: Option<Subscription>,
 }
 
@@ -96,6 +103,7 @@ impl Outline {
             workspace: context.workspace.clone(),
             note: None,
             titles: Vec::new(),
+            current: None,
             _subscription: subscription,
         }
     }
@@ -104,12 +112,17 @@ impl Outline {
         let Some(workspace) = self.workspace.upgrade() else {
             return;
         };
-        let (note, found) = workspace.read_with(cx, |workspace, _| {
+        let (note, found, line) = workspace.read_with(cx, |workspace, cx| {
             let found = workspace.active_text().map(titles).unwrap_or_default();
-            (workspace.active_path(), found)
+            let line = workspace
+                .active_note()
+                .and_then(|note| note.view.read(cx).cursor())
+                .map(|(line, _)| line);
+            (workspace.active_path(), found, line)
         });
-        if (&note, &found) != (&self.note, &self.titles) {
-            (self.note, self.titles) = (note, found);
+        let current = line.and_then(|line| found.iter().rposition(|title| title.line <= line));
+        if (&note, &found, current) != (&self.note, &self.titles, self.current) {
+            (self.note, self.titles, self.current) = (note, found, current);
             cx.notify();
         }
     }
@@ -117,16 +130,24 @@ impl Outline {
 
 impl Render for Outline {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (on, off, current_bg) = (theme.foreground, theme.secondary_foreground, theme.accent);
         let rows: Vec<AnyElement> = self
             .titles
             .iter()
             .enumerate()
             .map(|(index, title)| {
                 let at = title.at;
+                let current = self.current == Some(index);
                 row(("title", index), cx)
+                    .h(zoomed(cx, TREE_ROW_HEIGHT))
+                    .flex()
+                    .items_center()
+                    .pl(zoomed(cx, 12. + 14. * title.level.saturating_sub(1) as f32))
+                    .text_color(if current { on } else { off })
+                    .when(current, |row| row.bg(current_bg))
                     .child(
                         div()
-                            .pl(px(12. * title.level.saturating_sub(1) as f32))
                             .truncate()
                             .child(SharedString::from(title.text.clone())),
                     )
@@ -146,8 +167,8 @@ impl Render for Outline {
             .v_flex()
             .size_full()
             .overflow_y_scroll()
-            .px_1()
-            .py_1()
+            .p_1p5()
+            .text_size(zoomed(cx, TREE_TEXT))
             .when(empty, |this| {
                 this.child(empty_state(
                     IconName::ListTree,

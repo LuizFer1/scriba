@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
@@ -74,6 +75,18 @@ impl Tab {
                 .global::<ViewRegistry>()
                 .get(id)
                 .map_or_else(SharedString::default, |spec| t(spec.title_key)),
+        }
+    }
+
+    /// O ícone da aba: o da vista, ou o de nota (ou de base).
+    pub fn icon(&self, cx: &App) -> IconName {
+        match &self.content {
+            Content::Note(note) if note.path.is_base() => IconName::Table,
+            Content::Note(_) => IconName::FileText,
+            Content::View(id) => cx
+                .global::<ViewRegistry>()
+                .get(id)
+                .map_or(IconName::FileText, |spec| spec.icon),
         }
     }
 

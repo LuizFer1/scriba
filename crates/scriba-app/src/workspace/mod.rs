@@ -5,6 +5,7 @@ mod attachments;
 mod bar_menu;
 pub mod base_blocks;
 mod block_complete;
+mod chrome;
 pub mod daily;
 mod dialogs;
 pub mod document;
@@ -43,9 +44,12 @@ mod status_bar;
 pub(crate) use rail::rail_items;
 pub(crate) use status_bar::STATUS_ITEMS;
 pub mod store;
+mod tab_bar;
 mod tab_events;
 mod tab_menu;
 pub(crate) mod tabs;
+mod title_bar;
+mod update_notice;
 mod views;
 pub(crate) use hover_preview::PreviewAt;
 pub(crate) use views::{command_button, empty_state, with_preview};
@@ -110,6 +114,10 @@ pub struct Workspace {
     /// Modo das próximas notas abertas.
     left_open: bool,
     right_open: bool,
+    /// O usuário ainda não abriu nem fechou o painel direito: ele segue a largura da janela.
+    right_auto: bool,
+    /// A versão pronta já avisada nesta janela.
+    announced_update: Option<scriba_core::update::Version>,
     left_view: &'static str,
     right_view: Option<&'static str>,
     /// Vistas registradas já construídas nesta janela.
@@ -215,6 +223,8 @@ impl Workspace {
             next_tab: 0,
             left_open: true,
             right_open: false,
+            right_auto: true,
+            announced_update: None,
             left_view: "files",
             right_view: None,
             views: HashMap::new(),
