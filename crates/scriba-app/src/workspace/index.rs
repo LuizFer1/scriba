@@ -16,9 +16,10 @@ use std::cell::{Ref, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
-use gpui_kit::{Context, SharedString, Task};
+use gpui_kit::{Context, Task};
 use scriba_core::cache::{Cache, Row, Writer, extract_all, parallel_map};
 use scriba_core::links::{LinkIndex, LinkKind, blocks};
 use scriba_core::search::SearchIndex;
@@ -29,7 +30,7 @@ use crate::app;
 /// O que basta para saber se um arquivo mudou. A criação só informa
 /// `file.ctime`: o cache não a guarda e ela não conta na comparação.
 #[derive(Clone, Copy, Debug)]
-struct FileMeta {
+pub struct FileMeta {
     modified: Option<SystemTime>,
     created: Option<SystemTime>,
     len: u64,
@@ -62,7 +63,7 @@ pub struct IndexData {
     /// Notas e anexos conhecidos.
     files: BTreeMap<VaultPath, FileMeta>,
     /// Texto das notas incorporadas (`![[…]]`), pedido a cada quadro.
-    embeds: RefCell<BTreeMap<VaultPath, SharedString>>,
+    embeds: RefCell<BTreeMap<VaultPath, Arc<str>>>,
     /// Muda quando um link ou embed pode passar a levar a outra coisa.
     epoch: u64,
     /// Muda a cada alteração do que está indexado; chave de cache de consultas.
@@ -86,11 +87,11 @@ impl IndexData {
     }
 
     /// Texto de uma nota para incorporar, lido uma vez e guardado.
-    pub fn embedded(&self, vault: &Vault, path: &VaultPath) -> Option<SharedString> {
+    pub fn embedded(&self, vault: &Vault, path: &VaultPath) -> Option<Arc<str>> {
         if let Some(text) = self.embeds.borrow().get(path) {
             return Some(text.clone());
         }
-        let text = SharedString::from(vault.read(path).ok()?.content);
+        let text = Arc::<str>::from(vault.read(path).ok()?.content);
         self.embeds.borrow_mut().insert(path.clone(), text.clone());
         Some(text)
     }
@@ -102,7 +103,71 @@ impl IndexData {
             .or_else(|| self.links.resolve(from, target, LinkKind::Wiki))
     }
 
-    fn put(&mut self, path: &VaultPath, content: Option<&str>, meta: FileMeta) {
+    /// Índices vazios que seguem a contagem de `revision`.
+    pub fn with_revision(revision: u64) -> Self {
+        Self {
+            revision,
+            ..Self::default()
+        }
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn files_len(&self) -> usize {
+        self.files.len()
+    }
+
+    pub fn meta(&self, path: &VaultPath) -> Option<FileMeta> {
+        self.files.get(path).copied()
+    }
+
+    /// O que se conhece dentro de `scope`.
+    pub fn known_in(&self, scope: &Scope) -> BTreeMap<VaultPath, FileMeta> {
+        match scope {
+            Scope::All => self.files.clone(),
+            Scope::Paths(paths) => paths
+                .iter()
+                .flat_map(|path| self.files_under(path))
+                .filter_map(|file| self.meta(&file).map(|meta| (file, meta)))
+                .collect(),
+        }
+    }
+
+    /// Soma as contagens de `older` (mais `epoch_bump`), para que chaves de
+    /// cache antigas não voltem a valer.
+    pub fn take_counters_from(&mut self, older: &IndexData, epoch_bump: u64) {
+        self.epoch += older.epoch + epoch_bump;
+        self.revision += older.revision + 1;
+    }
+
+    /// Passa `old` (arquivo ou pasta) para `new`; devolve os pares movidos.
+    pub fn rename_paths(
+        &mut self,
+        old: &VaultPath,
+        new: &VaultPath,
+    ) -> Vec<(VaultPath, VaultPath)> {
+        self.epoch += 1;
+        self.revision += 1;
+        let moves = moves_for(&self.files_under(old), old, new);
+        for (from, to) in &moves {
+            if let Some(meta) = self.files.remove(from) {
+                self.files.insert(to.clone(), meta);
+            }
+            self.search.rename(from, to);
+            self.embeds.borrow_mut().remove(from);
+        }
+        self.links
+            .rename_all(moves.iter().map(|(from, to)| (from, to)));
+        moves
+    }
+
+    pub fn put(&mut self, path: &VaultPath, content: Option<&str>, meta: FileMeta) {
         let delta = Delta {
             changed: vec![(path.clone(), content.map(str::to_owned), meta)],
             removed: Vec::new(),
@@ -113,7 +178,7 @@ impl IndexData {
 
     /// Aplica o que mudou, menos o que está em `skip`. Extrai as notas em
     /// paralelo e resolve os links uma vez só.
-    fn apply(&mut self, delta: Delta, skip: &HashSet<VaultPath>) -> bool {
+    pub fn apply(&mut self, delta: Delta, skip: &HashSet<VaultPath>) -> bool {
         let mut removed = delta.removed;
         removed.retain(|path| !skip.contains(path));
         let mut notes = Vec::new();
@@ -185,6 +250,22 @@ impl IndexData {
     }
 }
 
+/// Os pares antigo → novo ao mover `old` (arquivo ou pasta) para `new`.
+pub fn moves_for(
+    files: &[VaultPath],
+    old: &VaultPath,
+    new: &VaultPath,
+) -> Vec<(VaultPath, VaultPath)> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let rest = file.as_str().get(old.as_str().len()..)?;
+            let to = VaultPath::new(&format!("{new}{rest}")).ok()?;
+            Some((file.clone(), to))
+        })
+        .collect()
+}
+
 /// O que gravar no cache de um conjunto de mudanças.
 fn rows(delta: &Delta) -> Vec<Row> {
     delta
@@ -201,7 +282,7 @@ fn rows(delta: &Delta) -> Vec<Row> {
 
 /// A primeira leitura do vault: o que o cache em `file` lembra, conferido contra
 /// o disco. O resultado é o mesmo com ou sem cache.
-fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>) {
+pub fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>) {
     let mut cache = file.and_then(Cache::open);
     let remembered = cache.as_mut().map(Cache::load).unwrap_or_default();
     let known = remembered
@@ -246,7 +327,7 @@ fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>)
 
 /// O que mudou no disco em relação ao conhecido.
 #[derive(Default)]
-struct Delta {
+pub struct Delta {
     changed: Vec<(VaultPath, Option<String>, FileMeta)>,
     /// Metadados lidos do disco de quem não mudou: só a criação é aproveitada.
     unchanged: Vec<(VaultPath, FileMeta)>,
@@ -306,7 +387,7 @@ fn walk(dir: &Path, folder: Option<&VaultPath>, out: &mut Vec<(VaultPath, FileMe
 
 /// Compara o disco com `known`, que traz tudo o que se conhece dentro de
 /// `scope`. Roda em qualquer thread.
-fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Delta {
+pub fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Delta {
     let mut found = Vec::new();
     match scope {
         Scope::All => walk(root, None, &mut found),
@@ -392,12 +473,12 @@ impl VaultIndex {
 
     /// Muda quando os links e embeds precisam ser resolvidos de novo.
     pub fn epoch(&self) -> u64 {
-        self.data.borrow().epoch
+        self.data.borrow().epoch()
     }
 
     /// Muda a cada alteração do conteúdo indexado.
     pub fn revision(&self) -> u64 {
-        self.data.borrow().revision
+        self.data.borrow().revision()
     }
 
     /// Para quem vai reescrever arquivos e não pode esperar: se o vault ainda
@@ -409,8 +490,7 @@ impl VaultIndex {
         let Some(root) = &self.root else { return };
         // Sem cache: a leitura em andamento ainda o está usando.
         let (mut data, _) = first_read(root, None);
-        data.epoch += self.data.borrow().epoch;
-        data.revision += self.data.borrow().revision + 1;
+        data.take_counters_from(&self.data.borrow(), 0);
         *self.data.borrow_mut() = data;
         // A varredura em andamento ficou velha.
         self.generation += 1;
@@ -430,11 +510,8 @@ impl VaultIndex {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.generation += 1;
         // A contagem segue subindo: um cache por revisão não pode confundir vaults.
-        let revision = self.data.borrow().revision + 1;
-        self.data = Rc::new(RefCell::new(IndexData {
-            revision,
-            ..IndexData::default()
-        }));
+        let revision = self.data.borrow().revision() + 1;
+        self.data = Rc::new(RefCell::new(IndexData::with_revision(revision)));
         self.root = None;
         self.ready = false;
         self.running = None;
@@ -465,27 +542,11 @@ impl VaultIndex {
         if !self.ready {
             self.pending = Some(Scope::All);
         }
-        let mut data = self.data.borrow_mut();
-        data.epoch += 1;
-        data.revision += 1;
-        let mut moves = Vec::new();
-        for from in data.files_under(old) {
-            let rest = &from.as_str()[old.as_str().len()..];
-            let Ok(to) = VaultPath::new(&format!("{new}{rest}")) else {
-                continue;
-            };
-            if let Some(meta) = data.files.remove(&from) {
-                data.files.insert(to.clone(), meta);
-            }
-            data.search.rename(&from, &to);
-            data.embeds.borrow_mut().remove(&from);
-            self.touched.insert(from.clone());
-            self.touched.insert(to.clone());
-            moves.push((from, to));
+        let moves = self.data.borrow_mut().rename_paths(old, new);
+        for (from, to) in moves {
+            self.touched.insert(from);
+            self.touched.insert(to);
         }
-        data.links
-            .rename_all(moves.iter().map(|(from, to)| (from, to)));
-        drop(data);
         cx.notify();
     }
 
@@ -506,24 +567,14 @@ impl VaultIndex {
         // A primeira leitura monta os índices inteiros fora da interface.
         let first = !self.ready;
         let cache = app::index_cache_dir(cx).map(|dir| Cache::file_for(&dir, &root));
-        let known = {
-            let data = self.data.borrow();
-            match &scope {
-                Scope::All => data.files.clone(),
-                Scope::Paths(paths) => paths
-                    .iter()
-                    .flat_map(|path| data.files_under(path))
-                    .filter_map(|file| data.files.get(&file).map(|meta| (file, *meta)))
-                    .collect(),
-            }
-        };
+        let known = self.data.borrow().known_in(&scope);
         let work = cx.background_executor().spawn(async move {
             if first {
                 let started = Instant::now();
                 let (data, writer) = first_read(&root, cache);
                 // Para medir a abertura do aplicativo de verdade.
                 if std::env::var_os("SCRIBA_TIMINGS").is_some() {
-                    let files = data.files.len();
+                    let files = data.files_len();
                     let elapsed = started.elapsed().as_millis();
                     eprintln!("scriba: índice pronto: {files} arquivos em {elapsed} ms");
                 }
@@ -562,16 +613,15 @@ impl VaultIndex {
                 // O que o aplicativo gravou enquanto isso é mais novo.
                 let newer = self.data.borrow();
                 for path in &self.touched {
-                    if let Some(meta) = newer.files.get(path)
+                    if let Some(meta) = newer.meta(path)
                         && let Some(root) = &self.root
                         && let Ok(content) = std::fs::read_to_string(join(root, path))
                     {
                         let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
-                        built.put(path, Some(content), *meta);
+                        built.put(path, Some(content), meta);
                     }
                 }
-                built.epoch += newer.epoch + 1;
-                built.revision += newer.revision + 1;
+                built.take_counters_from(&newer, 1);
                 drop(newer);
                 // No lugar: os resolvedores já seguram esta referência.
                 *self.data.borrow_mut() = built;

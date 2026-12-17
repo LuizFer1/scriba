@@ -9,21 +9,9 @@ use scriba_core::links::{NoteEdits, TextEdit, apply_edits};
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
-use super::index::Scope;
+use super::index::{Scope, moves_for};
 use super::tabs::is_under;
 use crate::i18n::tf;
-
-/// Os pares antigo → novo ao mover `old` (arquivo ou pasta) para `new`.
-fn moves(files: &[VaultPath], old: &VaultPath, new: &VaultPath) -> Vec<(VaultPath, VaultPath)> {
-    files
-        .iter()
-        .filter_map(|file| {
-            let rest = file.as_str().get(old.as_str().len()..)?;
-            let to = VaultPath::new(&format!("{new}{rest}")).ok()?;
-            Some((file.clone(), to))
-        })
-        .collect()
-}
 
 impl Workspace {
     /// Arrasta `path` para dentro de `folder` (`None` é a raiz).
@@ -109,7 +97,7 @@ impl Workspace {
         let edits: Vec<NoteEdits> = {
             let data = self.index.read(cx).data();
             let files = data.files_under(path);
-            data.links.rename_edits(&moves(&files, path, target))
+            data.links.rename_edits(&moves_for(&files, path, target))
         };
         let moved = match fs.move_to(path, target) {
             Ok(moved) => moved,
