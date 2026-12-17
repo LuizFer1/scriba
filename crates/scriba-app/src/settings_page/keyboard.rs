@@ -95,6 +95,35 @@ fn assign(command: &str, keys: Option<String>, cx: &mut App) {
     shell::rebind(cx);
 }
 
+/// `Ctrl+Shift+P, Alt+K` desenhado como teclas: um quadro por tecla.
+fn keycaps(shown: &str, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (border, background) = (theme.border, theme.muted);
+    let cap = |key: &str| {
+        div()
+            .px_1()
+            .border_1()
+            .border_color(border)
+            .bg(background)
+            .rounded_sm()
+            .text_caption()
+            .child(key.to_owned())
+    };
+    let mut caps = div().h_flex().flex_wrap().gap_1();
+    for (index, combination) in shown.split(", ").enumerate() {
+        if index > 0 {
+            caps = caps.child(div().text_caption().child("/"));
+        }
+        let mut keys: Vec<&str> = combination.split('+').collect();
+        if combination.ends_with('+') {
+            keys.retain(|key| !key.is_empty());
+            keys.push("+");
+        }
+        caps = caps.children(keys.into_iter().map(cap));
+    }
+    caps
+}
+
 fn title(command: &str, cx: &App) -> SharedString {
     match cx.global::<Commands>().registry.get(command) {
         Some(command) => t(command.title_key),
@@ -223,16 +252,15 @@ impl KeyboardEditor {
             .map(|keys| display_keys(keys))
             .collect::<Vec<_>>()
             .join(", ");
+        let group = SharedString::from(format!("keyboard-row-{index}"));
+        let editing = matches!(&self.state,
+            State::Recording { command: c, .. } | State::Conflict { command: c, .. } if *c == command);
 
-        let actions = div()
+        let buttons = div()
             .h_flex()
-            .flex_none()
             .gap_1()
-            .child(if bound.is_empty() {
-                div().text_color(muted).child(t("settings.keyboard.none"))
-            } else {
-                div().child(SharedString::from(shown))
-            })
+            .group_hover(group.clone(), |style| style.opacity(1.))
+            .when(!editing, |this| this.opacity(0.))
             .child(
                 div()
                     .debug_selector(|| format!("keyboard-change-{command}"))
@@ -270,6 +298,16 @@ impl KeyboardEditor {
                         })),
                 )
             });
+        let actions = div()
+            .h_flex()
+            .flex_none()
+            .gap_2()
+            .child(if bound.is_empty() {
+                div().text_color(muted).child(t("settings.keyboard.none"))
+            } else {
+                keycaps(&shown, cx)
+            })
+            .child(buttons);
 
         let note = match &self.state {
             State::Recording {
@@ -318,6 +356,7 @@ impl KeyboardEditor {
         };
 
         div()
+            .group(group)
             .v_flex()
             .w_full()
             .py_1()
@@ -359,15 +398,43 @@ impl Render for KeyboardEditor {
             .map(|command| command.id)
             .collect();
         let changed = !app::settings(cx).keybindings.is_empty();
-        let rows: Vec<Div> = ids
-            .into_iter()
-            .enumerate()
-            .map(|(index, command)| self.row(index, command, cx))
-            .collect();
+        let mut areas: Vec<(&str, Vec<Div>)> = Vec::new();
+        for (index, command) in ids.into_iter().enumerate() {
+            let area = command.split('.').next().unwrap_or(command);
+            let row = self.row(index, command, cx);
+            match areas.iter_mut().find(|(name, _)| *name == area) {
+                Some((_, rows)) => rows.push(row),
+                None => areas.push((area, vec![row])),
+            }
+        }
+        let muted = cx.theme().muted_foreground;
+        let sections = areas.into_iter().map(|(area, rows)| {
+            div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_caption()
+                        .text_color(muted)
+                        .child(t(&format!("settings.keyboard.area.{area}"))),
+                )
+                .children(rows)
+        });
+        let (left, right): (Vec<_>, Vec<_>) =
+            sections.enumerate().partition(|(index, _)| index % 2 == 0);
+        let column = |sections: Vec<(usize, Div)>| {
+            div()
+                .v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_4()
+                .children(sections.into_iter().map(|(_, section)| section))
+        };
         div()
             .track_focus(&self.focus)
             .v_flex()
             .w_full()
+            .gap_2()
             .when(changed, |this| {
                 this.child(
                     div().h_flex().justify_end().child(
@@ -379,7 +446,14 @@ impl Render for KeyboardEditor {
                     ),
                 )
             })
-            .children(rows)
+            .child(
+                div()
+                    .h_flex()
+                    .items_start()
+                    .gap_6()
+                    .child(column(left))
+                    .child(column(right)),
+            )
     }
 }
 

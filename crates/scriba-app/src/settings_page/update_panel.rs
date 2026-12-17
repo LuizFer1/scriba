@@ -2,7 +2,7 @@
 
 use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -17,9 +17,14 @@ use crate::update;
 /// A versão instalada, o que a última verificação achou e os botões.
 pub(super) fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
     let status = update::status(cx);
-    let button = |id: &'static str, label: &str, command: &'static str| {
-        Button::new(id)
-            .outline()
+    let button = |id: &'static str, label: &str, command: &'static str, primary: bool| {
+        let button = Button::new(id);
+        let button = if primary {
+            button.primary()
+        } else {
+            button.outline()
+        };
+        button
             .small()
             .label(t(label))
             .on_click(move |_, window, cx| {
@@ -31,35 +36,62 @@ pub(super) fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
                 window.dispatch_action(Box::new(action), cx);
             })
     };
+    let theme = cx.theme();
+    let (border, background) = (theme.border, theme.muted);
+    let configured = status != update::Status::NotConfigured;
     div()
-        .h_flex()
+        .v_flex()
         .w_full()
-        .justify_between()
-        .gap_4()
+        .border_1()
+        .border_color(border)
+        .rounded_md()
         .child(
             div()
-                .v_flex()
-                .child(tf(
-                    "update.version",
-                    &[("version", &update::version().to_string())],
-                ))
+                .h_flex()
+                .w_full()
+                .justify_between()
+                .gap_4()
+                .p_3()
                 .child(
                     div()
-                        .debug_selector(|| "settings-update-status".to_owned())
-                        .text_caption()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(update::describe(&status)),
-                ),
+                        .v_flex()
+                        .child(tf(
+                            "update.version",
+                            &[("version", &update::version().to_string())],
+                        ))
+                        .child(
+                            div()
+                                .debug_selector(|| "settings-update-status".to_owned())
+                                .text_caption()
+                                .text_color(theme.muted_foreground)
+                                .child(update::describe(&status)),
+                        ),
+                )
+                .when(matches!(status, update::Status::Ready(_)), |this| {
+                    this.child(button(
+                        "update-restart",
+                        "update.restart",
+                        "update.restart",
+                        true,
+                    ))
+                }),
         )
-        .when(status != update::Status::NotConfigured, |this| {
+        .when(configured, |this| {
             this.child(
                 div()
                     .h_flex()
-                    .gap_2()
-                    .child(button("update-check", "update.check_now", "update.check"))
-                    .when(matches!(status, update::Status::Ready(_)), |this| {
-                        this.child(button("update-restart", "update.restart", "update.restart"))
-                    }),
+                    .w_full()
+                    .justify_end()
+                    .p_2()
+                    .border_t_1()
+                    .border_color(border)
+                    .bg(background)
+                    .child(button(
+                        "update-check",
+                        "update.check_now",
+                        "update.check",
+                        false,
+                    )),
             )
         })
 }
