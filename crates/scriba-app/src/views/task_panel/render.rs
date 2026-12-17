@@ -172,7 +172,10 @@ impl Render for TaskPanel {
                     )
                     .children(dates),
             )
-            .child(self.render_footer(cx))
+            // Os atalhos só valem havendo linha para agir.
+            .when(!self.rows.is_empty(), |this| {
+                this.child(self.render_footer(cx))
+            })
     }
 }
 
