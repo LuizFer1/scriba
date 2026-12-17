@@ -18,7 +18,7 @@ use tokens::TokenFile;
 
 /// Cores de destaque oferecidas nas configurações; a primeira é o padrão do tema.
 pub const ACCENT_PRESETS: [&str; 6] = [
-    "#2563eb", "#7c3aed", "#0d9488", "#16a34a", "#ea580c", "#db2777",
+    "#ea580c", "#2563eb", "#7c3aed", "#0d9488", "#16a34a", "#db2777",
 ];
 
 /// Tamanho base (rem) da interface; o texto compacto (`text_sm`) fica em ~13 px.
@@ -38,7 +38,13 @@ struct Colors {
     hover: String,
     border: String,
     input: String,
+    /// Fundo do item ativo de listas e abas.
+    selected: String,
+    /// Texto de botões secundários.
+    secondary_foreground: String,
     primary: String,
+    /// Anel de foco (padrão: o laranja do destaque, mais claro que `primary`).
+    ring: String,
     /// Cor dos links (padrão: o destaque).
     link: String,
     /// Cor dos títulos do editor (padrão: o texto).
@@ -71,60 +77,63 @@ impl Colors {
     /// Os padrões de um modo; os callouts usam os tokens de estado (P21).
     fn defaults(dark: bool) -> Self {
         let s = String::from;
-        let (success, warning, danger, info) =
-            (s("#00bc7d"), s("#fe9a00"), s("#fb2c36"), s("#2b7fff"));
         let mut colors = if dark {
             Self {
-                background: s("#000000"),
-                foreground: s("#f1f3f7"),
-                surface: s("#111111"),
-                sidebar: s("#000000"),
+                background: s("#0b0b0c"),
+                foreground: s("#ececef"),
+                surface: s("#19191c"),
+                sidebar: s("#111113"),
                 muted: s("#0a0a0a"),
-                muted_foreground: s("#a3a3a3"),
-                hover: s("#191a1d"),
-                border: s("#242424"),
-                input: s("#ffffff1c"),
-                primary: s("#346bf1"),
-                link: String::new(),
+                muted_foreground: s("#8e8e96"),
+                hover: s("#222226"),
+                border: s("#26262a"),
+                input: s("#3a3a40"),
+                selected: s("#2c2c31"),
+                secondary_foreground: s("#b6b6bd"),
+                primary: s("#c2410c"),
+                ring: s("#ea580c"),
+                link: s("#f97316"),
                 heading: String::new(),
                 selection: String::new(),
                 status_bar: String::new(),
                 overlay: s("#000000a6"),
                 scrollbar_thumb: s("#ffffff29"),
                 highlight: s("#5a4800"),
-                success,
-                warning,
-                danger,
-                info,
+                success: s("#00bc7d"),
+                warning: s("#fe9a00"),
+                danger: s("#ff5c63"),
+                info: s("#5b9dff"),
                 callouts: Default::default(),
             }
         } else {
             Self {
-                background: s("#fcfcfc"),
-                foreground: s("#18181b"),
+                background: s("#ffffff"),
+                foreground: s("#1a1a1c"),
                 surface: s("#ffffff"),
-                sidebar: s("#fafafa"),
+                sidebar: s("#f6f6f4"),
                 muted: s("#fafafa"),
-                muted_foreground: s("#71717b"),
-                hover: s("#f4f4f5"),
-                border: s("#e4e4e7"),
-                input: s("#d4d4d8"),
-                primary: s("#1b4ed8"),
-                link: String::new(),
+                muted_foreground: s("#6a6a72"),
+                hover: s("#ececea"),
+                border: s("#e3e3df"),
+                input: s("#c9c9c4"),
+                selected: s("#e1e1de"),
+                secondary_foreground: s("#4d4d54"),
+                primary: s("#c2410c"),
+                ring: s("#ea580c"),
+                link: s("#c2410c"),
                 heading: String::new(),
                 selection: String::new(),
                 status_bar: String::new(),
                 overlay: s("#00000033"),
                 scrollbar_thumb: s("#a1a1aa99"),
                 highlight: s("#fff1a1"),
-                success,
-                warning,
-                danger,
-                info,
+                success: s("#00bc7d"),
+                warning: s("#fe9a00"),
+                danger: s("#fb2c36"),
+                info: s("#2b7fff"),
                 callouts: Default::default(),
             }
         };
-        colors.link = colors.primary.clone();
         colors.selection = colors.primary.clone();
         colors.heading = colors.foreground.clone();
         colors.status_bar = colors.sidebar.clone();
@@ -163,8 +172,8 @@ pub fn readable_foreground(background: [u8; 3]) -> &'static str {
     };
     let [r, g, b] = background.map(linear);
     let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    // Branco enquanto tiver o contraste mínimo de componentes (3:1).
-    if 1.05 / (luminance + 0.05) >= 3.0 {
+    // Branco enquanto tiver o contraste mínimo de texto (4,5:1).
+    if 1.05 / (luminance + 0.05) >= 4.5 {
         "#ffffff"
     } else {
         "#000000"
@@ -196,13 +205,16 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("accent.background", palette.hover.as_str()),
         ("accent.foreground", palette.foreground.as_str()),
         ("secondary.background", palette.hover.as_str()),
-        ("secondary.foreground", palette.foreground.as_str()),
+        (
+            "secondary.foreground",
+            palette.secondary_foreground.as_str(),
+        ),
         ("popover.background", palette.surface.as_str()),
         ("popover.foreground", palette.foreground.as_str()),
         ("group_box.background", palette.surface.as_str()),
         ("primary.background", primary.as_str()),
         ("primary.foreground", on_primary),
-        ("ring", primary.as_str()),
+        ("ring", palette.ring.as_str()),
         ("caret", palette.foreground.as_str()),
         ("link", palette.link.as_str()),
         ("selection.background", selection.as_str()),
@@ -225,11 +237,11 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("status_bar.border", palette.border.as_str()),
         ("tab.background", transparent),
         ("tab.foreground", palette.muted_foreground.as_str()),
-        ("tab.active.background", palette.hover.as_str()),
+        ("tab.active.background", palette.selected.as_str()),
         ("tab.active.foreground", palette.foreground.as_str()),
         ("tab_bar.background", palette.sidebar.as_str()),
         ("list.hover.background", palette.hover.as_str()),
-        ("list.active.background", palette.hover.as_str()),
+        ("list.active.background", palette.selected.as_str()),
         ("list.active.border", transparent),
         ("scrollbar.background", transparent),
         (

@@ -8,7 +8,8 @@
 //! Tokens (snake_case): `background`, `foreground`, `muted` (blocos de código e
 //! áreas discretas), `border`, `accent` (primary, anel de foco e texto legível
 //! sobre ele), `link`, `heading`, `highlight`, `selection`, `sidebar`,
-//! `status_bar` e os 13 `callout_*` (`callout_note` … `callout_quote`).
+//! `status_bar`, `selected` (item ativo de listas e abas),
+//! `secondary_foreground` (texto de botões secundários) e os 13 `callout_*` (`callout_note` … `callout_quote`).
 //! `code_background` ficou de fora: blocos de código usam `muted`; o código
 //! em linha usa a cor de hover do Kit, que não é um token.
 //! Todo padrão é `#rrggbb` opaco, então o exemplo relido dá os padrões.
@@ -148,6 +149,8 @@ impl Colors {
             ("selection", &self.selection),
             ("sidebar", &self.sidebar),
             ("status_bar", &self.status_bar),
+            ("selected", &self.selected),
+            ("secondary_foreground", &self.secondary_foreground),
         ];
         let callouts = CalloutKind::ALL
             .into_iter()
@@ -163,14 +166,19 @@ impl Colors {
     /// Os padrões do modo, o destaque das configurações e depois o arquivo.
     pub(super) fn resolved(dark: bool, file: &Tokens, accent: Option<&str>) -> Self {
         let mut colors = Self::defaults(dark);
-        if let Some(accent) = accent.filter(|value| parse_hex(value).is_some()) {
-            colors.primary = accent.to_owned();
+        let chosen = file
+            .get("accent")
+            .map(String::as_str)
+            .or_else(|| accent.filter(|value| parse_hex(value).is_some()));
+        if let Some(chosen) = chosen {
+            for color in [&mut colors.primary, &mut colors.ring, &mut colors.link] {
+                *color = chosen.to_owned();
+            }
         }
         let pick = |name: &str, fallback: &str| {
             file.get(name)
                 .map_or_else(|| fallback.to_owned(), Clone::clone)
         };
-        colors.primary = pick("accent", &colors.primary);
         colors.background = pick("background", &colors.background);
         colors.foreground = pick("foreground", &colors.foreground);
         colors.muted = pick("muted", &colors.muted);
@@ -178,7 +186,9 @@ impl Colors {
         colors.highlight = pick("highlight", &colors.highlight);
         colors.sidebar = pick("sidebar", &colors.sidebar);
         colors.heading = pick("heading", &colors.foreground);
-        colors.link = pick("link", &colors.primary);
+        colors.link = pick("link", &colors.link);
+        colors.selected = pick("selected", &colors.selected);
+        colors.secondary_foreground = pick("secondary_foreground", &colors.secondary_foreground);
         colors.selection = pick("selection", &colors.primary);
         colors.status_bar = pick("status_bar", &colors.sidebar);
         for (kind, color) in CalloutKind::ALL.into_iter().zip(&mut colors.callouts) {
@@ -245,8 +255,8 @@ mod tests {
     fn a_complete_file_is_read_for_both_modes() {
         let file = parse(&example_json());
         assert!(file.warnings.is_empty(), "{:?}", file.warnings);
-        assert_eq!(file.light.len(), 24);
-        assert_eq!(file.dark.len(), 24);
+        assert_eq!(file.light.len(), 26);
+        assert_eq!(file.dark.len(), 26);
     }
 
     #[test]
@@ -333,10 +343,10 @@ mod tests {
             Colors::resolved(false, &none, Some("#16a34a")).primary,
             "#16a34a"
         );
-        assert_eq!(Colors::resolved(false, &none, None).primary, "#1b4ed8");
+        assert_eq!(Colors::resolved(false, &none, None).primary, "#c2410c");
         assert_eq!(
             Colors::resolved(false, &none, Some("lixo")).primary,
-            "#1b4ed8"
+            "#c2410c"
         );
     }
 
