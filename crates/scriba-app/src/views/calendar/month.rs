@@ -37,6 +37,8 @@ impl CalendarView {
                     .map(|(index, item)| self.render_chip(date, index, item, cx))
                     .collect();
                 let theme = cx.theme();
+                let weekend = matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday);
+                let other_month = date.month() != self.cursor.month();
                 let name = format!("cal-day-{date}");
                 row = row.child(
                     v_flex()
@@ -51,6 +53,9 @@ impl CalendarView {
                         .border_r_1()
                         .border_b_1()
                         .border_color(border)
+                        .when(weekend || other_month, |cell| {
+                            cell.bg(theme.muted.opacity(0.4))
+                        })
                         .when(selected, |cell| cell.bg(theme.accent))
                         .when(self.creating(date), |cell| {
                             cell.bg(theme.primary.opacity(0.15))

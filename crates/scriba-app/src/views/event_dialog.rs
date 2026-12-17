@@ -311,25 +311,30 @@ impl Render for EventForm {
                     ),
                 )
             })
-            .child(when(
-                "calendar.dialog.start",
-                "event-start-time",
-                &self.start_date,
-                (!self.all_day || alarm).then_some(&self.start_time),
-            ))
-            .when(!alarm, |form| {
-                form.child(when(
-                    "calendar.dialog.end",
-                    "event-end-time",
-                    &self.end_date,
-                    (!self.all_day).then_some(&self.end_time),
-                ))
-            })
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_start()
+                    .child(div().flex_1().child(when(
+                        "calendar.dialog.start",
+                        "event-start-time",
+                        &self.start_date,
+                        (!self.all_day || alarm).then_some(&self.start_time),
+                    )))
+                    .when(!alarm, |row| {
+                        row.child(div().flex_1().child(when(
+                            "calendar.dialog.end",
+                            "event-end-time",
+                            &self.end_date,
+                            (!self.all_day).then_some(&self.end_time),
+                        )))
+                    }),
+            )
             .child(
                 v_flex()
                     .gap_1()
                     .child(label("calendar.dialog.repeat"))
-                    .child(h_flex().flex_wrap().gap_1().children(frequencies)),
+                    .child(h_flex().gap_0().children(frequencies)),
             )
             .when(self.frequency.is_some(), |form| {
                 form.child(
@@ -460,7 +465,7 @@ pub fn open_event_dialog(
             );
         dialog
             .title(t(title))
-            .w(px(420.))
+            .w(px(520.))
             .content(move |content, _, _| content.child(form.clone()))
             .footer(footer)
             .on_ok(move |_, window, cx| submit(window, cx))

@@ -197,6 +197,8 @@ impl CalendarView {
         let theme = cx.theme();
         let selected = date == self.cursor && self.entry == Some(index);
         let done = item.kind == (EntryKind::Task { done: true });
+        let overdue =
+            matches!(item.kind, EntryKind::Task { done: false }) && date < host::today(cx);
         let (background, icon) = match item.kind {
             EntryKind::Event => (theme.primary.opacity(0.18), None),
             EntryKind::Alarm => (theme.warning.opacity(0.2), Some(IconName::Bell)),
@@ -232,6 +234,7 @@ impl CalendarView {
             .text_caption()
             .cursor_pointer()
             .when(done, |chip| chip.text_color(theme.muted_foreground))
+            .when(overdue, |chip| chip.text_color(theme.danger))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {

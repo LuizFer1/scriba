@@ -257,6 +257,7 @@ impl CalendarView {
                     .h_full()
                     .border_l_1()
                     .border_color(theme_border)
+                    .when(date == today, |column| column.bg(theme.accent.opacity(0.5)))
                     .children((1..24u8).map(|hour| {
                         div()
                             .absolute()
@@ -287,7 +288,7 @@ impl CalendarView {
                                 .right_0()
                                 .top(px(minute as f32 / 60. * HOUR_HEIGHT))
                                 .h(px(1.))
-                                .bg(theme.danger),
+                                .bg(theme.primary),
                         )
                     })
                     .on_mouse_down(

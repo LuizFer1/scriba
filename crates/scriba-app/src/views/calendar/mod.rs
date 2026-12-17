@@ -13,7 +13,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _,
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::ToSpan as _;
-use jiff::civil::{Date, Time};
+use jiff::civil::{Date, Time, Weekday};
 use scriba_core::tasks::Status;
 use scriba_core::time::calendar::{
     DatedTask, EntryKind, WeekStart, day_entries, month_grid, week_days,
