@@ -16,11 +16,12 @@ use super::chrome::icon_button;
 use super::fs::Node;
 use super::panels::{PanelContext, VaultModel};
 use super::store::VaultStore;
+use super::{empty_state, primary_command};
 use crate::app;
 use crate::i18n::t;
 
 use crate::theme::metrics::{
-    CANVAS_LINE_HEIGHT, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3,
+    CANVAS_LINE_HEIGHT, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
     TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
     TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
 };
@@ -478,7 +479,6 @@ impl Render for FileTree {
         let rows = visible_rows(&vault.tree, &vault.expanded);
         let active = vault.active.clone();
         let standalone = vault.mode.is_standalone();
-        let muted = cx.theme().muted_foreground;
         let favorites = self.render_favorites(active.as_ref(), cx);
 
         let new_note = self.workspace.clone();
@@ -600,11 +600,23 @@ impl Render for FileTree {
                     .children(label)
                     .when(empty, |this| {
                         this.child(
-                            div()
-                                .px_3()
-                                .py_1()
-                                .text_color(muted)
-                                .child(t("sidebar.empty")),
+                            empty_state(
+                                IconName::FileText,
+                                t("sidebar.empty.title"),
+                                t("sidebar.empty.text"),
+                                None,
+                                cx,
+                            )
+                            .child(
+                                div().mt(app::zoomed(cx, SPACE_2)).child(primary_command(
+                                    "tree-empty-new",
+                                    IconName::Plus,
+                                    "note.new",
+                                    "cmd.note_new",
+                                    &self.workspace,
+                                    cx,
+                                )),
+                            ),
                         )
                     })
                     .child(

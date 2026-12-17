@@ -15,7 +15,8 @@ use crate::i18n::{t, tf};
 use crate::theme::metrics::*;
 use crate::workspace::chrome::icon_button;
 use crate::workspace::views::{
-    PreviewAt, action_button, command_button, empty_state, field, header, label, with_preview,
+    PreviewAt, action_button, command_button, empty_state, field, header, highlighted, label,
+    with_preview,
 };
 
 /// "Como refinar": o exemplo, a explicação e o que um clique acrescenta ao campo.
@@ -25,21 +26,6 @@ const SYNTAX: [(&str, &str, &str); 4] = [
     ("search.syntax.tag", "search.syntax.tag.text", "tag:"),
     ("search.syntax.path", "search.syntax.path.text", "path:"),
 ];
-
-/// O trecho com os achados no tom da busca.
-fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
-    let style = HighlightStyle {
-        background_color: Some(crate::theme::found(cx)),
-        color: Some(cx.theme().foreground),
-        ..HighlightStyle::default()
-    };
-    let highlights: Vec<(Range<usize>, HighlightStyle)> = matches
-        .iter()
-        .filter(|range| text.get((*range).clone()).is_some())
-        .map(|range| (range.clone(), style))
-        .collect();
-    StyledText::new(text).with_highlights(highlights)
-}
 
 /// Com reticências onde o trecho foi cortado; os destaques andam junto.
 fn clipped(

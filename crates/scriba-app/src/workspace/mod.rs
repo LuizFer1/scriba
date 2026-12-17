@@ -53,7 +53,7 @@ mod title_bar;
 mod update_notice;
 mod views;
 pub(crate) use hover_preview::PreviewAt;
-pub(crate) use views::{command_button, empty_state, with_preview};
+pub(crate) use views::{command_button, empty_state, primary_command, with_preview};
 pub mod watcher;
 mod welcome;
 mod workspaces;

@@ -10,12 +10,13 @@ mod tags;
 use crate::app::zoomed;
 use crate::theme::metrics::*;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
 use std::cell::Cell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use scriba_core::vault::VaultPath;
@@ -123,6 +124,21 @@ fn label(text: SharedString, cx: &App) -> Div {
         .child(text)
 }
 
+/// O texto com os trechos `matches` no tom da busca.
+fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
+    let style = HighlightStyle {
+        background_color: Some(crate::theme::found(cx)),
+        color: Some(cx.theme().foreground),
+        ..HighlightStyle::default()
+    };
+    let highlights: Vec<(Range<usize>, HighlightStyle)> = matches
+        .iter()
+        .filter(|range| text.get((*range).clone()).is_some())
+        .map(|range| (range.clone(), style))
+        .collect();
+    StyledText::new(text).with_highlights(highlights)
+}
+
 /// Linha de texto apagado, para vistas sem nada a mostrar.
 fn hint(text: SharedString, cx: &App) -> Div {
     div()
@@ -167,6 +183,43 @@ pub(crate) fn command_button(
                 })
                 .ok();
         })
+}
+
+/// A ação principal de um estado vazio: botão cheio com o ícone e, ao lado,
+/// o atalho do comando como teclas.
+pub(crate) fn primary_command(
+    id: &'static str,
+    icon: IconName,
+    command: &'static str,
+    label: &'static str,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> Div {
+    let workspace = workspace.clone();
+    let button = Button::new(id)
+        .primary()
+        .h(zoomed(cx, BUTTON_HEIGHT))
+        .px(zoomed(cx, 14.))
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .font_semibold()
+        .child(Icon::new(icon).size(zoomed(cx, 15.)))
+        .child(crate::i18n::t(label))
+        .on_click(move |_, window, cx| {
+            workspace
+                .update(cx, |workspace, cx| {
+                    crate::commands::shell::run(workspace, command, window, cx)
+                })
+                .ok();
+        });
+    div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
+        .child(button)
+        .children(
+            crate::workspace::render::shortcut(command, cx)
+                .map(|keys| crate::keycaps::keycaps(&keys, cx)),
+        )
 }
 
 /// O estado vazio dos painéis: ícone em caixa, título, uma frase e, onde há
