@@ -74,45 +74,58 @@ impl Workspace {
             .overflow_y_scroll()
             .child(
                 div()
-                    .v_flex()
-                    .w(px(440.))
+                    .h_flex()
+                    .items_start()
+                    .w(px(840.))
                     .mx_auto()
                     .pt(px(96.))
                     .pb_8()
-                    .gap_2()
-                    .child(div().text_2xl().font_semibold().child(t("welcome.title")))
+                    .gap_8()
                     .child(
                         div()
-                            .text_color(theme.muted_foreground)
-                            .child(t("welcome.subtitle")),
-                    )
-                    .child(
-                        div().py_3().child(
-                            Button::new("open-folder")
-                                .primary()
-                                .icon(Icon::new(IconName::FolderOpen))
-                                .label(t("welcome.open_folder"))
-                                .on_click(
-                                    cx.listener(|this, _, window, cx| this.pick_vault(window, cx)),
+                            .v_flex()
+                            .flex_1()
+                            .gap_2()
+                            .child(div().text_2xl().font_semibold().child(t("welcome.title")))
+                            .child(
+                                div()
+                                    .text_color(theme.muted_foreground)
+                                    .child(t("welcome.subtitle")),
+                            )
+                            .child(
+                                div().py_3().child(
+                                    Button::new("open-folder")
+                                        .primary()
+                                        .icon(Icon::new(IconName::FolderOpen))
+                                        .label(t("welcome.open_folder"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.pick_vault(window, cx)
+                                        })),
                                 ),
-                        ),
+                            ),
                     )
                     .child(
                         div()
-                            .px_3()
-                            .text_caption()
-                            .text_color(theme.muted_foreground)
-                            .child(t("welcome.recent")),
-                    )
-                    .when(no_recent, |this| {
-                        this.child(
-                            div()
-                                .px_3()
-                                .text_color(theme.muted_foreground)
-                                .child(t("welcome.no_recent")),
-                        )
-                    })
-                    .children(rows),
+                            .v_flex()
+                            .flex_1()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .px_3()
+                                    .text_caption()
+                                    .text_color(theme.muted_foreground)
+                                    .child(t("welcome.recent")),
+                            )
+                            .when(no_recent, |this| {
+                                this.child(
+                                    div()
+                                        .px_3()
+                                        .text_color(theme.muted_foreground)
+                                        .child(t("welcome.no_recent")),
+                                )
+                            })
+                            .children(rows),
+                    ),
             )
             .into_any_element()
     }

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::theme::metrics::RADIUS_XL;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
@@ -69,6 +70,7 @@ impl Workspace {
             dialog
                 .title(title.clone())
                 .w(px(420.))
+                .rounded(px(RADIUS_XL))
                 .content(move |content, _, _| {
                     let content = content.child(Input::new(&field));
                     match &extra {
@@ -411,6 +413,7 @@ impl Workspace {
             dialog
                 .title(title.clone())
                 .w(px(440.))
+                .rounded(px(RADIUS_XL))
                 .content(|content, _, cx| {
                     content.child(
                         div()
@@ -422,6 +425,7 @@ impl Workspace {
                     DialogFooter::new()
                         .child(
                             Button::new("cancel")
+                                .ghost()
                                 .label(t("dialog.cancel"))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )

@@ -1,6 +1,6 @@
 //! Paleta de comandos e abertura rápida de notas pelo nome.
 
-use crate::theme::metrics::TextCaption as _;
+use crate::theme::metrics::{RADIUS_SM, RADIUS_XL, TextCaption as _};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -11,6 +11,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::search::match_files;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
@@ -255,10 +256,14 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
             (label.clone(), label, None)
         }
     };
+    let create = matches!(entry, Entry::Create(_));
     CommandItem::new().label(label).child(move |_, cx| {
         let palette = palette.clone();
         div()
             .h_flex()
+            .when(create, |row| {
+                row.border_t_1().border_color(cx.theme().border).pt_2()
+            })
             .w_full()
             .justify_between()
             .gap_3()
@@ -338,10 +343,38 @@ impl Render for Palette {
                 None => command.items(items),
             };
         }
+        let theme = cx.theme();
+        let key = |keys: &'static str, label: &'static str| {
+            div()
+                .h_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .px_1()
+                        .rounded(px(RADIUS_SM))
+                        .bg(theme.muted)
+                        .child(keys),
+                )
+                .child(t(label))
+        };
         div()
             .key_context(CONTEXT)
             .on_action(cx.listener(|this, _: &TogglePin, _, cx| this.pin_selected(cx)))
             .child(command)
+            .child(
+                div()
+                    .h_flex()
+                    .gap_4()
+                    .px_4()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .text_caption()
+                    .text_color(theme.muted_foreground)
+                    .child(key("↑↓", "palette.hint.navigate"))
+                    .child(key("↵", "palette.hint.open"))
+                    .child(key("Esc", "palette.hint.close")),
+            )
     }
 }
 
@@ -448,7 +481,8 @@ impl Workspace {
             let palette = palette.clone();
             dialog
                 .close_button(false)
-                .w(px(560.))
+                .w(px(680.))
+                .rounded(px(RADIUS_XL))
                 .p_0()
                 .pb_1()
                 .content(move |content, _, _| content.child(palette.clone()))
