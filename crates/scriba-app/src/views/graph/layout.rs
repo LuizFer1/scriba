@@ -6,7 +6,7 @@ impl GraphView {
     pub(super) fn cache_file(&self, cx: &App) -> Option<PathBuf> {
         let vault = self.vault.read(cx);
         // Um arquivo avulso não ganha pasta `.scriba`.
-        if vault.adhoc {
+        if vault.mode.is_standalone() {
             return None;
         }
         let root = vault.fs.as_ref()?.root();

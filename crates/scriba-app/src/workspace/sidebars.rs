@@ -141,7 +141,7 @@ impl Workspace {
 
     /// Põe ou tira a nota dos favoritos do vault.
     pub fn toggle_favorite(&mut self, path: &VaultPath, cx: &mut Context<Self>) {
-        if self.fs(cx).is_some() {
+        if self.fs(cx).is_some() && !self.vault.read(cx).mode.is_standalone() {
             self.store
                 .update(cx, |store, cx| store.toggle_favorite(path, cx));
         }

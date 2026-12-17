@@ -32,7 +32,7 @@ fn a_standalone_vault_has_no_row(cx: &mut TestAppContext) {
     let root = other.path().to_owned();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.switch_vault(root, true, None, window, cx)
+            shell.switch_vault(root, VaultMode::Standalone, None, window, cx)
         });
     });
     settle(cx);

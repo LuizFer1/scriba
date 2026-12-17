@@ -79,7 +79,13 @@ fn an_adhoc_vault_writes_no_folds_to_disk(cx: &mut TestAppContext) {
     });
     let _ = std::fs::remove_dir_all(dir.path().join(".scriba"));
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.switch_vault(dir.path().to_owned(), true, None, window, cx);
+        shell.switch_vault(
+            dir.path().to_owned(),
+            VaultMode::Standalone,
+            None,
+            window,
+            cx,
+        );
     });
     settle(cx);
     open_note(&shell, cx, "a.md");

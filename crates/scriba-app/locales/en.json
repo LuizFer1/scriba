@@ -320,6 +320,7 @@
   "menu.favorite.add": "Add to favorites",
   "menu.favorite.remove": "Remove from favorites",
   "sidebar.favorites": "Favorites",
+  "daily.standalone": "Daily notes are not available for a single file opened outside a vault.",
   "daily.bad_format": "The format “{format}” does not produce a valid file name.",
   "daily.missing_template": "Template not found: {name}. The note was created empty.",
   "template.reading": "Leave Reading mode to insert a template.",

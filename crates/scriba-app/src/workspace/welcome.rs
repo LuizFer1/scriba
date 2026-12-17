@@ -9,6 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
+use super::panels::VaultMode;
 use crate::app;
 use crate::commands::display_keys;
 use crate::commands::shell::Commands;
@@ -63,7 +64,7 @@ impl Workspace {
                             })),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.switch_vault(open.clone(), false, None, window, cx)
+                        this.switch_vault(open.clone(), VaultMode::Normal, None, window, cx)
                     }))
                     .into_any_element()
             })

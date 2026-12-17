@@ -12,6 +12,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::index::Scope;
+use super::panels::VaultMode;
 
 /// O que mudou desde o último aviso lido.
 #[derive(Debug, Default)]
@@ -52,8 +53,13 @@ pub struct Handle {
 
 impl Handle {
     /// Sem vigia o aplicativo funciona, só não percebe mudanças externas.
-    pub fn start(root: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Option<Self> {
-        let (watcher, signals, changes) = match watch(root) {
+    pub fn start(
+        root: &Path,
+        mode: VaultMode,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Option<Self> {
+        let (watcher, signals, changes) = match watch(root, mode) {
             Ok(started) => started,
             Err(error) => {
                 eprintln!("scriba: sem vigia de arquivos: {error}");
@@ -104,7 +110,7 @@ type Watch = (
 
 /// Avisa no canal sempre que algo visível muda em `root` e junta o quê em
 /// [`Changes`]. O vigia para quando é descartado.
-pub fn watch(root: &Path) -> notify::Result<Watch> {
+pub fn watch(root: &Path, mode: VaultMode) -> notify::Result<Watch> {
     // Um só aviso pendente basta: o detalhe fica acumulado à parte.
     let (sender, signals) = async_channel::bounded(1);
     let changes: Arc<Mutex<Changes>> = Arc::default();
@@ -141,7 +147,11 @@ pub fn watch(root: &Path) -> notify::Result<Watch> {
             let _ = sender.try_send(());
         }
     })?;
-    watcher.watch(root, RecursiveMode::Recursive)?;
+    let recursion = match mode {
+        VaultMode::Normal => RecursiveMode::Recursive,
+        VaultMode::Standalone => RecursiveMode::NonRecursive,
+    };
+    watcher.watch(root, recursion)?;
     Ok((watcher, signals, changes))
 }
 
@@ -161,7 +171,7 @@ mod tests {
     #[test]
     fn an_external_write_is_reported() {
         let dir = tempfile::tempdir().unwrap();
-        let (_watcher, signals, changes) = watch(dir.path()).unwrap();
+        let (_watcher, signals, changes) = watch(dir.path(), VaultMode::Normal).unwrap();
         std::fs::write(dir.path().join("a.md"), "x").unwrap();
         for _ in 0..100 {
             if signals.try_recv().is_ok() {

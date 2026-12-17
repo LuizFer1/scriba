@@ -8,7 +8,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_core::links::LinkStyle;
 use scriba_core::time::format_date;
-use scriba_core::vault::{VaultPath, attachment_path};
+use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
 use super::Workspace;
 use super::daily::now;
@@ -172,7 +172,11 @@ impl Workspace {
             .note_mut(id)
             .map(|open| (open.view.clone(), open.path.clone()))
             .ok_or(FsError::NotFound)?;
-        let config = self.store.read(cx).config().clone();
+        let mut config = self.store.read(cx).config().clone();
+        if self.vault.read(cx).mode.is_standalone() {
+            // Só há a pasta da nota.
+            config.attachment_location = AttachmentLocation::VaultRoot;
+        }
         let place = |name: &str| {
             let file = format!("{name}.{extension}");
             attachment_path(

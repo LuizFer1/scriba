@@ -121,7 +121,13 @@ fn an_adhoc_vault_keeps_no_history_on_disk(cx: &mut TestAppContext) {
     // `open` abre como vault normal; só o avulso a seguir é o que se mede.
     let _ = std::fs::remove_dir_all(dir.path().join(".scriba"));
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.switch_vault(dir.path().to_owned(), true, None, window, cx);
+        shell.switch_vault(
+            dir.path().to_owned(),
+            VaultMode::Standalone,
+            None,
+            window,
+            cx,
+        );
     });
     settle(cx);
     open_note(&shell, cx, "a.md");

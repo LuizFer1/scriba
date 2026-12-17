@@ -277,3 +277,87 @@ fn launching_with_a_run_request_opens_the_note_at_startup(cx: &mut TestAppContex
     let (shell, cx) = launch_request(cx, request);
     assert_eq!(tabs(&shell, cx), ["b.md"]);
 }
+
+fn standalone<'a>(
+    cx: &'a mut TestAppContext,
+    notes: &[(&str, &str)],
+) -> (TempDir, Shell, &'a mut VisualTestContext) {
+    let dir = vault(notes);
+    let (shell, cx) = launch(cx, dir.path().join("a.md"));
+    (dir, shell, cx)
+}
+
+#[gpui_kit::test]
+fn a_file_outside_a_vault_writes_nothing_but_the_note(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = standalone(cx, &[("a.md", "")]);
+    type_text(cx, "texto");
+    keys(cx, "ctrl-s");
+    cx.update(|_, cx| {
+        let tracker = cx.global::<Services>().tracker.clone();
+        let started = tracker.update(cx, |tracker, cx| {
+            tracker.start("tarefa".into(), None, &jiff::Zoned::now(), cx)
+        });
+        assert!(started.is_err());
+    });
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_vault(window, cx)
+    });
+    assert!(content(&dir, "a.md").contains("texto"));
+    assert!(!dir.path().join(".scriba").exists());
+}
+
+#[gpui_kit::test]
+fn a_standalone_note_sees_only_its_folder(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = standalone(cx, &[("a.md", ""), ("b.md", ""), ("sub/c.md", "")]);
+    let (tree, indexed) = cx.update(|_, cx| {
+        let shell = shell.read(cx);
+        let tree: Vec<_> = shell
+            .vault()
+            .read(cx)
+            .tree
+            .iter()
+            .map(|n| n.path.to_string())
+            .collect();
+        let indexed: Vec<_> = shell
+            .index()
+            .read(cx)
+            .data()
+            .files()
+            .map(|p| p.to_string())
+            .collect();
+        (tree, indexed)
+    });
+    assert_eq!(tree, ["a.md", "b.md"]);
+    assert!(
+        indexed.iter().all(|path| !path.contains("sub")),
+        "{indexed:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn renaming_a_neighbour_updates_links_in_a_standalone_note(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = standalone(cx, &[("a.md", "[[b]]"), ("b.md", "")]);
+    rename(&shell, cx, "b.md", "c", false);
+    assert!(dir.path().join("c.md").exists());
+    assert_eq!(content(&dir, "a.md"), "[[c]]");
+}
+
+#[gpui_kit::test]
+fn a_standalone_note_refuses_the_daily_note(cx: &mut TestAppContext) {
+    let (dir, shell, cx) = standalone(cx, &[("a.md", "")]);
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_daily_note(window, cx)
+    });
+    assert_eq!(tabs(&shell, cx), ["a.md"]);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert!(cx.update(|window, cx| window.notifications(cx).len()) > 0);
+}
+
+#[gpui_kit::test]
+fn a_standalone_note_keeps_the_last_vault(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = standalone(cx, &[("a.md", "")]);
+    assert_eq!(
+        cx.update(|_, cx| app::settings(cx).last_vault.clone()),
+        None
+    );
+}

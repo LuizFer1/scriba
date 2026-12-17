@@ -67,7 +67,7 @@ use crate::single_instance::Request;
 use crate::update;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
-use panels::{Placement, VaultModel, ViewSpec, register_view};
+use panels::{Placement, VaultMode, VaultModel, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;
 use tabs::Tab;
@@ -246,7 +246,7 @@ impl Workspace {
                 && let Some(last) = app::settings(cx).last_vault.clone()
                 && last.is_dir()
             {
-                this.open_vault(&last, false, window, cx);
+                this.open_vault(&last, VaultMode::Normal, window, cx);
             }
         });
         this
@@ -293,7 +293,7 @@ impl Workspace {
     pub fn switch_vault(
         &mut self,
         root: PathBuf,
-        adhoc: bool,
+        mode: VaultMode,
         then_open: Option<VaultPath>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -301,14 +301,14 @@ impl Workspace {
         let then = then_open.map(|note| -> tabs::Then {
             Box::new(move |this, window, cx| this.open_note(&note, false, window, cx))
         });
-        self.switch_vault_then(root, adhoc, then, window, cx);
+        self.switch_vault_then(root, mode, then, window, cx);
     }
 
     /// Como `switch_vault`, com uma continuação que só roda se o vault abriu.
     pub(crate) fn switch_vault_then(
         &mut self,
         root: PathBuf,
-        adhoc: bool,
+        mode: VaultMode,
         then: Option<tabs::Then>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -319,7 +319,7 @@ impl Workspace {
             window,
             cx,
             Box::new(move |this, window, cx| {
-                if this.open_vault(&root, adhoc, window, cx)
+                if this.open_vault(&root, mode, window, cx)
                     && let Some(then) = then
                 {
                     then(this, window, cx);
@@ -332,13 +332,13 @@ impl Workspace {
     fn open_vault(
         &mut self,
         root: &Path,
-        adhoc: bool,
+        mode: VaultMode,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         // A ordem da árvore vem da configuração do vault; o store só abre depois da listagem.
         let sort = store::saved_tree_sort(root);
-        let Some((fs, tree)) = VaultFs::open(root)
+        let Some((fs, tree)) = VaultFs::open_as(root, mode)
             .and_then(|fs| fs.tree(sort).map(|tree| (fs, tree)))
             .ok()
         else {
@@ -346,27 +346,28 @@ impl Workspace {
             self.toast_error(message, window, cx);
             return false;
         };
-        self.store
-            .update(cx, |store, cx| store.open(fs.root(), !adhoc, cx));
+        self.store.update(cx, |store, cx| {
+            store.open(fs.root(), !mode.is_standalone(), cx)
+        });
         self.tree_sort = sort;
         let root = fs.root().to_owned();
-        self.watch = watcher::Handle::start(&root, window, cx);
+        self.watch = watcher::Handle::start(&root, mode, window, cx);
         self.index
-            .update(cx, |index, cx| index.open(root.clone(), cx));
+            .update(cx, |index, cx| index.open(root.clone(), mode, cx));
 
-        let session = self.session_for(&root, adhoc, cx);
+        let session = self.session_for(&root, mode, cx);
         self.vault.update(cx, |vault, cx| {
             *vault = VaultModel {
                 fs: Some(fs),
                 tree,
                 active: None,
                 expanded: Default::default(),
-                adhoc,
+                mode,
             };
             cx.notify();
         });
         self.apply_session(&session, window, cx);
-        if !adhoc {
+        if !mode.is_standalone() {
             app::update_settings(cx, |settings| {
                 settings.remember_vault(&root);
                 settings.last_vault = Some(root.clone());
@@ -414,7 +415,7 @@ impl Workspace {
                 && let Some(root) = paths.into_iter().next()
             {
                 this.update_in(cx, |this, window, cx| {
-                    this.switch_vault(root, false, None, window, cx)
+                    this.switch_vault(root, VaultMode::Normal, None, window, cx)
                 })
                 .ok();
             }

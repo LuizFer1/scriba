@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::panels::VaultMode;
 use scriba_core::vault::{EntryKind, FileStamp, Note, TreeSort, Vault, VaultError, VaultPath};
 
 /// Uma pasta ou nota do vault.
@@ -91,6 +92,15 @@ impl VaultFs {
         Ok(Self {
             vault: Vault::open(root)?,
         })
+    }
+
+    /// Abre como `mode` pede: o modo avulso só vê a pasta, sem subpastas.
+    pub fn open_as(root: &Path, mode: VaultMode) -> Result<Self, FsError> {
+        let vault = match mode {
+            VaultMode::Normal => Vault::open(root)?,
+            VaultMode::Standalone => Vault::open_flat(root)?,
+        };
+        Ok(Self { vault })
     }
 
     pub fn root(&self) -> &Path {

@@ -39,7 +39,7 @@ impl Workspace {
     /// Workspaces só existem em vaults de verdade, não em arquivos avulsos.
     pub(super) fn has_workspaces(&self, cx: &App) -> bool {
         let vault = self.vault.read(cx);
-        vault.fs.is_some() && !vault.adhoc
+        vault.fs.is_some() && !vault.mode.is_standalone()
     }
 
     /// Pede o nome e guarda a arrumação de agora; um nome repetido substitui.

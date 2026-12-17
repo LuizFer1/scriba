@@ -9,6 +9,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::history::History;
 use super::note_view::NoteView;
+use super::panels::VaultMode;
 use super::tabs::{Tab, default_note_mode};
 use crate::app;
 use crate::settings::{PaneSession, VaultSession, WindowRect};
@@ -23,10 +24,10 @@ impl Workspace {
     pub(super) fn session_for(
         &mut self,
         root: &Path,
-        adhoc: bool,
+        mode: VaultMode,
         cx: &mut Context<Self>,
     ) -> VaultSession {
-        if adhoc {
+        if mode.is_standalone() {
             return VaultSession::default();
         }
         let key = session_key(root);

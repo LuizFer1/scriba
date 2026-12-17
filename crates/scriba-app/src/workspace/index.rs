@@ -25,6 +25,7 @@ pub use scriba_core::index::{
 };
 use scriba_core::vault::VaultPath;
 
+use super::panels::VaultMode;
 use crate::app;
 
 /// Os índices do vault aberto. As vistas observam: muda quando algo é
@@ -43,6 +44,8 @@ pub struct VaultIndex {
     touched: HashSet<VaultPath>,
     /// Grava no cache o que as varreduras lerem.
     cache: Option<Writer>,
+    /// Modo avulso: só os arquivos da própria pasta.
+    flat: bool,
 }
 
 impl VaultIndex {
@@ -79,7 +82,7 @@ impl VaultIndex {
         }
         let Some(root) = &self.root else { return };
         // Sem cache: a leitura em andamento ainda o está usando.
-        let (mut data, _) = first_read(root, None, false);
+        let (mut data, _) = first_read(root, None, self.flat);
         data.take_counters_from(&self.data.borrow(), 0);
         *self.data.borrow_mut() = data;
         // A varredura em andamento ficou velha.
@@ -91,8 +94,9 @@ impl VaultIndex {
     }
 
     /// Começa a indexar o vault em `root`.
-    pub fn open(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+    pub fn open(&mut self, root: PathBuf, mode: VaultMode, cx: &mut Context<Self>) {
         self.close(cx);
+        self.flat = mode.is_standalone();
         self.root = Some(root);
         self.sync(Scope::All, cx);
     }
@@ -150,12 +154,13 @@ impl VaultIndex {
         let generation = self.generation;
         // A primeira leitura monta os índices inteiros fora da interface.
         let first = !self.ready;
+        let flat = self.flat;
         let cache = app::index_cache_dir(cx).map(|dir| Cache::file_for(&dir, &root));
         let known = self.data.borrow().known_in(&scope);
         let work = cx.background_executor().spawn(async move {
             if first {
                 let started = Instant::now();
-                let (data, writer) = first_read(&root, cache, false);
+                let (data, writer) = first_read(&root, cache, flat);
                 // Para medir a abertura do aplicativo de verdade.
                 if std::env::var_os("SCRIBA_TIMINGS").is_some() {
                     let files = data.files_len();
@@ -165,7 +170,7 @@ impl VaultIndex {
                 (Some((data, writer)), Delta::default(), SystemTime::now())
             } else {
                 let read_at = SystemTime::now();
-                (None, scan(&root, &scope, known, false), read_at)
+                (None, scan(&root, &scope, known, flat), read_at)
             }
         });
         self.running = Some(cx.spawn(async move |this, cx| {

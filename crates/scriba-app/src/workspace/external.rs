@@ -12,6 +12,7 @@ use super::Workspace;
 use super::external_dialog::Confirm;
 use super::fs::{FsError, VaultFs};
 use super::index::Scope;
+use super::panels::VaultMode;
 use crate::i18n::{t, tf};
 use crate::single_instance::{Action, External};
 
@@ -23,7 +24,7 @@ impl Workspace {
             return;
         };
         if path.is_dir() {
-            self.switch_vault(path, false, None, window, cx);
+            self.switch_vault(path, VaultMode::Normal, None, window, cx);
             return;
         }
         if !path.is_file() {
@@ -45,7 +46,7 @@ impl Workspace {
         let note = VaultPath::new(&name.to_string_lossy())
             .ok()
             .filter(VaultPath::is_note);
-        self.switch_vault(parent.to_owned(), true, note, window, cx);
+        self.switch_vault(parent.to_owned(), VaultMode::Standalone, note, window, cx);
     }
 
     /// O servidor MCP gravou estes arquivos: segue o caminho do vigia, então uma
@@ -85,7 +86,7 @@ impl Workspace {
         }
         let then: super::tabs::Then =
             Box::new(move |this, window, cx| this.perform(action, from_link, window, cx));
-        self.switch_vault_then(vault, false, Some(then), window, cx);
+        self.switch_vault_then(vault, VaultMode::Normal, Some(then), window, cx);
     }
 
     fn perform(

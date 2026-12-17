@@ -41,6 +41,10 @@ impl Workspace {
             self.pick_vault(window, cx);
             return None;
         };
+        if self.vault.read(cx).mode.is_standalone() {
+            self.toast_error(t("daily.standalone"), window, cx);
+            return None;
+        }
         let config = self.store.read(cx).config().clone();
         let read = |path: &VaultPath| fs.read(path).ok().map(|note| note.content);
         let plan = match daily_note(&config, now(), read) {

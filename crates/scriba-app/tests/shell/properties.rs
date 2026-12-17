@@ -126,7 +126,13 @@ fn an_adhoc_vault_changes_the_type_without_writing(cx: &mut TestAppContext) {
     });
     let _ = std::fs::remove_dir_all(dir.path().join(".scriba"));
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.switch_vault(dir.path().to_owned(), true, None, window, cx);
+        shell.switch_vault(
+            dir.path().to_owned(),
+            VaultMode::Standalone,
+            None,
+            window,
+            cx,
+        );
     });
     open_note(&shell, cx, "a.md");
     click_text(&shell, cx, "corpo", Modifiers::none());

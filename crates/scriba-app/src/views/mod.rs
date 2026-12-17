@@ -243,7 +243,9 @@ fn last_note(cx: &App) -> Option<VaultPath> {
 }
 
 fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
-    let fs = vault.read(cx).fs.clone();
+    // Um arquivo avulso não ganha rastreio, alarmes nem timers: nada grava na pasta.
+    let fs = Some(vault.read(cx)).filter(|vault| !vault.mode.is_standalone());
+    let fs = fs.and_then(|vault| vault.fs.clone());
     let root = fs.as_ref().map(|fs| fs.root().to_owned());
     let active = vault.read(cx).active.clone();
     let runtime = cx.global_mut::<Runtime>();

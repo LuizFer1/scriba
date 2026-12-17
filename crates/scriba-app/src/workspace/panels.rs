@@ -54,8 +54,23 @@ pub struct VaultModel {
     pub active: Option<VaultPath>,
     /// Pastas abertas na árvore.
     pub expanded: BTreeSet<VaultPath>,
-    /// Aberto só para ver um arquivo: não entra nos recentes nem guarda abas.
-    pub adhoc: bool,
+    pub mode: VaultMode,
+}
+
+/// Como a pasta foi aberta.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VaultMode {
+    #[default]
+    Normal,
+    /// Aberta só para ver um arquivo (A5): vê só a pasta, sem subpastas, e não
+    /// grava nada nela além da própria nota; não entra nos recentes.
+    Standalone,
+}
+
+impl VaultMode {
+    pub fn is_standalone(self) -> bool {
+        self == Self::Standalone
+    }
 }
 
 impl VaultModel {

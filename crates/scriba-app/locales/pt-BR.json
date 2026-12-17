@@ -320,6 +320,7 @@
   "menu.favorite.add": "Adicionar aos favoritos",
   "menu.favorite.remove": "Remover dos favoritos",
   "sidebar.favorites": "Favoritos",
+  "daily.standalone": "Notas diárias não existem para um arquivo aberto fora de um vault.",
   "daily.bad_format": "O formato “{format}” não gera um nome de arquivo válido.",
   "daily.missing_template": "Modelo não encontrado: {name}. A nota foi criada em branco.",
   "template.reading": "Saia do modo Leitura para inserir um modelo.",

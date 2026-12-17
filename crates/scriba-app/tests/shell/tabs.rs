@@ -234,9 +234,11 @@ fn a_configured_shortcut_replaces_the_default(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn launching_with_a_note_opens_its_folder(cx: &mut TestAppContext) {
-    let dir = vault(&[("a.md", ""), ("b.md", "")]);
+    let dir = vault(&[("a.md", ""), ("b.md", ""), ("sub/c.md", "")]);
     let (shell, cx) = launch(cx, dir.path().join("b.md"));
     assert_eq!(tabs(&shell, cx), ["b.md"]);
+    let mode = cx.update(|_, cx| shell.read(cx).vault().read(cx).mode);
+    assert_eq!(mode, VaultMode::Standalone);
 }
 
 #[gpui_kit::test]
