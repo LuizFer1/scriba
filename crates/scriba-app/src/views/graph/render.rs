@@ -86,7 +86,8 @@ impl Render for GraphView {
                         this.zoom(factor, Some(at), cx);
                     }))
                     .child(self.canvas(cx))
-                    .children(self.legend(cx))
+                    .children(self.display_panel(cx))
+                    .child(self.zoom_corner(cx))
                     .children(empty.map(|message| {
                         v_flex()
                             .absolute()

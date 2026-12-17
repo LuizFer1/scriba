@@ -78,6 +78,7 @@ impl GraphView {
             text,
             tag,
             folder,
+            panel: false,
             ghosts: true,
             tags: false,
             properties: true,

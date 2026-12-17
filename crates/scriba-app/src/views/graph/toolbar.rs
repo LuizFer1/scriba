@@ -33,7 +33,6 @@ impl GraphView {
                         .cleanable(true),
                 )
         };
-        let caption = |key: &str| div().px_1().text_caption().text_color(muted).child(t(key));
         let tab = |id: &'static str, label: SharedString| {
             Tab::new()
                 .debug_selector(move || id.to_owned())
@@ -54,7 +53,7 @@ impl GraphView {
                     view.update(cx, |this, cx| this.set_mode(mode, cx)).ok();
                 }
             });
-        let mut bar = h_flex()
+        let bar = h_flex()
             .flex_wrap()
             .gap_1()
             .px_3()
@@ -76,88 +75,15 @@ impl GraphView {
                 120.,
                 IconName::Folder,
             ));
-        bar = match self.mode {
-            Mode::Notes => {
-                const COLORS: [ColorBy; 3] = [ColorBy::None, ColorBy::Folder, ColorBy::Tag];
-                let colors = TabBar::new("graph-color")
-                    .segmented()
-                    .xsmall()
-                    .selected_index(
-                        COLORS
-                            .iter()
-                            .position(|&by| by == self.color_by)
-                            .unwrap_or(0),
-                    )
-                    .child(tab("graph-color-none", t("graph.color.none")))
-                    .child(tab("graph-color-folder", t("graph.color.folder")))
-                    .child(tab("graph-color-tag", t("graph.color.tag")))
-                    .on_click({
-                        let view = view.clone();
-                        move |index, _, cx| {
-                            let by = COLORS[(*index).min(2)];
-                            view.update(cx, |this, cx| this.set_color_by(by, cx)).ok();
-                        }
-                    });
-                let depth = self.local.then(|| {
-                    let hops = TabBar::new("graph-hops")
-                        .segmented()
-                        .xsmall()
-                        .selected_index(self.hops.clamp(1, 3) - 1)
-                        .child(tab("graph-hops-1", "1".into()))
-                        .child(tab("graph-hops-2", "2".into()))
-                        .child(tab("graph-hops-3", "3".into()))
-                        .on_click({
-                            let view = view.clone();
-                            move |index, _, cx| {
-                                let hops = *index + 1;
-                                view.update(cx, |this, cx| this.set_local(true, hops, cx))
-                                    .ok();
-                            }
-                        });
-                    h_flex()
-                        .flex_none()
-                        .child(caption("graph.depth"))
-                        .child(hops)
-                });
-                bar.child(
-                    toggle("graph-ghosts", "graph.ghosts", self.ghosts).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.ghosts = !this.ghosts;
-                            this.invalidate(cx);
-                        },
-                    )),
-                )
-                .child(
-                    toggle("graph-tags", "graph.tags", self.tags)
-                        .on_click(cx.listener(|this, _, _, cx| this.set_tags(!this.tags, cx))),
-                )
-                .child(
-                    toggle("graph-properties", "graph.properties", self.properties).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.properties = !this.properties;
-                            this.invalidate(cx);
-                        }),
-                    ),
-                )
-                .child(toggle("graph-local", "graph.local", self.local).on_click(
-                    cx.listener(|this, _, _, cx| this.set_local(!this.local, this.hops, cx)),
-                ))
-                .children(depth)
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .child(caption("graph.color"))
-                        .child(colors),
-                )
-            }
-            Mode::Tasks => bar.child(toggle("graph-done", "graph.done", self.done).on_click(
-                cx.listener(|this, _, _, cx| {
-                    this.done = !this.done;
-                    this.invalidate(cx);
-                }),
-            )),
-        };
         bar.child(div().flex_1())
+            .child(
+                toggle("graph-display", "graph.display", self.panel).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.panel = !this.panel;
+                        cx.notify();
+                    },
+                )),
+            )
             .children(self.pinned.contains(&true).then(|| {
                 Button::new("graph-release")
                     .debug_selector(|| "graph-release".into())
@@ -185,7 +111,7 @@ impl GraphView {
             )
     }
 
-    /// A legenda no canto: os grupos das notas, ou os desenhos das tarefas.
+    /// A legenda do painel: os grupos das notas, ou os desenhos das tarefas.
     pub(super) fn legend(&self, cx: &App) -> Option<AnyElement> {
         if self.data.nodes.is_empty() {
             return None;
@@ -193,17 +119,10 @@ impl GraphView {
         let theme = cx.theme();
         let panel = v_flex()
             .debug_selector(|| "graph-legend".into())
-            .absolute()
-            .left_2()
-            .bottom_2()
-            .max_w(px(300.))
             .gap_0p5()
-            .px_2()
-            .py_1()
-            .rounded(theme.radius)
-            .border_1()
+            .pt_2()
+            .border_t_1()
             .border_color(theme.border)
-            .bg(theme.background.opacity(0.9))
             .text_caption()
             .text_color(theme.muted_foreground);
         let row = |mark: AnyElement, text: SharedString| {
@@ -249,13 +168,6 @@ impl GraphView {
 
     pub(super) fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let counts = tf(
-            "graph.counts",
-            &[
-                ("nodes", &self.data.nodes.len().to_string()),
-                ("edges", &self.data.edges.len().to_string()),
-            ],
-        );
         let hint = match self.mode {
             Mode::Notes => "graph.hint.notes",
             Mode::Tasks => "graph.hint.tasks",
@@ -268,9 +180,6 @@ impl GraphView {
             .border_color(theme.border)
             .text_caption()
             .text_color(theme.muted_foreground)
-            .child(div().flex_none().text_color(theme.foreground).child(counts))
-            // Contagem de um lado, instruções do outro.
-            .child(div().flex_1())
             .child(match &self.notice {
                 Some(Notice::Error(text)) => div()
                     .debug_selector(|| "graph-notice".into())

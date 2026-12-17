@@ -30,6 +30,7 @@ mod draw;
 mod input;
 mod layout;
 mod overlay;
+mod panel;
 mod render;
 mod toolbar;
 
@@ -201,6 +202,8 @@ pub struct GraphView {
     text: Entity<InputState>,
     tag: Entity<InputState>,
     folder: Entity<InputState>,
+    /// O painel de exibição está aberto.
+    panel: bool,
     ghosts: bool,
     tags: bool,
     properties: bool,

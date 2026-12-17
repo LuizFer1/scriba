@@ -665,6 +665,7 @@
   "graph.search": "Search",
   "graph.tag": "Tag",
   "graph.folder": "Folder",
+  "graph.display": "Display",
   "graph.ghosts": "Unresolved",
   "graph.local": "Local",
   "graph.done": "Done",

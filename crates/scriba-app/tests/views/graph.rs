@@ -22,6 +22,7 @@ fn the_notes_graph_filters_goes_local_and_opens_a_note(cx: &mut TestAppContext) 
     assert!(h.cx.read(|cx| graph.read(cx).is_idle()));
     assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 3);
 
+    h.click("graph-display");
     h.click("graph-ghosts");
     assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta"]);
 
@@ -149,6 +150,7 @@ fn the_graph_shortcuts_work_while_the_graph_has_focus(cx: &mut TestAppContext) {
     assert!(!local(&mut h));
 
     // Um clique num botão ou numa parte vazia da barra ou do rodapé.
+    h.click("graph-display");
     h.click("graph-ghosts");
     h.keys("l");
     assert!(local(&mut h), "depois de um botão");
@@ -303,6 +305,7 @@ fn the_tags_and_properties_toggles_change_what_connects_the_notes(cx: &mut TestA
     h.graph();
     // Propriedades ligadas e tags desligadas por padrão.
     assert_eq!((h.nodes().len(), edges(&mut h)), (2, 1));
+    h.click("graph-display");
     h.click("graph-tags");
     assert_eq!((h.nodes().len(), edges(&mut h)), (3, 2));
     h.click("graph-properties");
