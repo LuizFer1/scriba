@@ -44,10 +44,12 @@ impl RpcError {
 pub fn serve(input: impl BufRead, mut output: impl Write, server: &mut Server) -> io::Result<()> {
     for line in input.lines() {
         let line = line?;
+        // Alguns clientes (o PowerShell do Windows) põem um BOM UTF-8 no começo.
+        let line = line.trim_start_matches('\u{feff}');
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = handle_line(&line, server) {
+        if let Some(reply) = handle_line(line, server) {
             writeln!(output, "{reply}")?;
             output.flush()?;
         }

@@ -75,6 +75,13 @@ fn supported_version_is_echoed_and_unknown_gets_ours() {
 }
 
 #[test]
+fn a_utf8_bom_before_the_first_message_is_ignored() {
+    let first = format!("\u{feff}{}", init("2025-06-18"));
+    let replies = run(&[&first]);
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
+}
+
+#[test]
 fn unknown_method_keeps_the_id() {
     let replies = run(&[r#"{"jsonrpc":"2.0","id":"abc","method":"nope"}"#]);
     assert_eq!(replies[0]["error"]["code"], -32601);

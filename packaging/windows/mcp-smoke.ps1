@@ -26,8 +26,11 @@ $info.EnvironmentVariables['SCRIBA_CONFIG_DIR'] = $config
 $initialize = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}'
 $process = [Diagnostics.Process]::Start($info)
 try {
-    $process.StandardInput.WriteLine($initialize)
-    $process.StandardInput.Flush()
+    # Bytes UTF-8 direto no stream: o StreamWriter do Windows PowerShell pode
+    # escrever um BOM ou usar a página de código do console.
+    $bytes = [Text.Encoding]::UTF8.GetBytes($initialize + "`n")
+    $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    $process.StandardInput.BaseStream.Flush()
     $read = $process.StandardOutput.ReadLineAsync()
     if (-not $read.Wait(10000)) { throw 'sem resposta ao initialize em 10 s' }
     if ($read.Result -notmatch 'protocolVersion') { throw "resposta sem protocolVersion: $($read.Result)" }
