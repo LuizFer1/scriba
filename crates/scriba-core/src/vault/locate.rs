@@ -18,37 +18,55 @@ pub enum Marker {
 /// O vault recente mais fundo que contém o arquivo. Recentes que não existem
 /// mais são ignorados.
 pub fn known_vault(file: &Path, recent: &[PathBuf], case_insensitive: bool) -> Option<PathBuf> {
-    let file = normalize(&fs::canonicalize(file).ok()?, case_insensitive);
+    let file = fs::canonicalize(file).ok()?;
     recent
         .iter()
-        .filter_map(|vault| {
-            let canonical = fs::canonicalize(vault).ok()?;
-            Some((vault, normalize(&canonical, case_insensitive)))
-        })
-        .filter(|(_, canonical)| file.starts_with(canonical))
+        .filter_map(|vault| Some((vault, fs::canonicalize(vault).ok()?)))
+        .filter(|(_, canonical)| holds(canonical, &file, case_insensitive))
         .max_by_key(|(_, canonical)| canonical.components().count())
         .map(|(vault, _)| vault.clone())
 }
 
 /// A primeira pasta, subindo do arquivo, com `.scriba/` ou `.obsidian/`.
-/// Se a mesma pasta tiver as duas, vale a do Scriba.
+/// Se a mesma pasta tiver as duas, vale a do Scriba. Arquivo que não existe
+/// dá `None`.
 pub fn marked_root(file: &Path) -> Option<(PathBuf, Marker)> {
-    let file = fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = fs::canonicalize(file).ok()?;
     file.ancestors().skip(1).find_map(|dir| {
-        if dir.join(SCRIBA_DIR).is_dir() {
-            Some((dir.to_path_buf(), Marker::Scriba))
+        let marker = if dir.join(SCRIBA_DIR).is_dir() {
+            Marker::Scriba
         } else if dir.join(OBSIDIAN_DIR).is_dir() {
-            Some((dir.to_path_buf(), Marker::Obsidian))
+            Marker::Obsidian
         } else {
-            None
-        }
+            return None;
+        };
+        Some((without_verbatim(dir), marker))
     })
 }
 
-fn normalize(path: &Path, case_insensitive: bool) -> PathBuf {
+/// Se o arquivo está dentro do vault; os dois caminhos já canônicos.
+fn holds(vault: &Path, file: &Path, case_insensitive: bool) -> bool {
     if case_insensitive {
-        PathBuf::from(path.to_string_lossy().to_lowercase())
+        lowercase(file).starts_with(lowercase(vault))
     } else {
-        path.to_path_buf()
+        file.starts_with(vault)
     }
 }
+
+fn lowercase(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+/// Tira o prefixo `\\?\` que o Windows põe em caminhos canônicos, para a pasta
+/// aparecer como o usuário a conhece.
+fn without_verbatim(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
+#[cfg(test)]
+#[path = "locate_tests.rs"]
+mod tests;

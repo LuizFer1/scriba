@@ -1,0 +1,109 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+
+use super::*;
+use crate::vault::Vault;
+
+fn put(dir: &TempDir, path: &str, bytes: &[u8]) {
+    let full = dir.path().join(path);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(full, bytes).unwrap();
+}
+
+fn dir_in(root: &TempDir, path: &str) -> PathBuf {
+    let full = root.path().join(path);
+    fs::create_dir_all(&full).unwrap();
+    full
+}
+
+fn file_in(root: &TempDir, path: &str) -> PathBuf {
+    put(root, path, b"x");
+    root.path().join(path)
+}
+
+#[test]
+fn known_vault_picks_the_longest_nested() {
+    let root = TempDir::new().unwrap();
+    let outer = dir_in(&root, "a");
+    let inner = dir_in(&root, "a/b");
+    let file = file_in(&root, "a/b/n.md");
+    assert_eq!(
+        known_vault(&file, &[outer, inner.clone()], false),
+        Some(inner)
+    );
+}
+
+#[test]
+fn holds_compares_case_only_when_asked() {
+    let vault = Path::new("C:/Vault");
+    let file = Path::new("c:/vault/n.md");
+    assert!(holds(vault, file, true));
+    assert!(!holds(vault, file, false));
+    assert!(holds(vault, Path::new("C:/Vault/n.md"), false));
+}
+
+#[test]
+fn known_vault_resolves_dot_dot() {
+    let root = TempDir::new().unwrap();
+    let vault = dir_in(&root, "v");
+    dir_in(&root, "other");
+    file_in(&root, "other/n.md");
+    let sneaky = root.path().join("other/../v/../other/n.md");
+    assert_eq!(known_vault(&sneaky, &[vault.clone()], false), None);
+    file_in(&root, "v/m.md");
+    let via = root.path().join("other/../v/m.md");
+    assert_eq!(known_vault(&via, &[vault.clone()], false), Some(vault));
+}
+
+#[test]
+fn known_vault_ignores_missing_recent_and_outsiders() {
+    let root = TempDir::new().unwrap();
+    let vault = dir_in(&root, "v");
+    let file = file_in(&root, "out/n.md");
+    let gone = root.path().join("gone");
+    assert_eq!(known_vault(&file, &[gone, vault], false), None);
+}
+
+#[test]
+fn marked_root_finds_scriba_two_levels_up() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    let file = file_in(&root, "v/a/b/n.md");
+    let (found, marker) = marked_root(&file).unwrap();
+    assert_eq!(marker, Marker::Scriba);
+    assert_eq!(found, Vault::open(root.path().join("v")).unwrap().root().to_path_buf());
+}
+
+#[test]
+fn marked_root_prefers_the_closest_marker() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    dir_in(&root, "v/a/.obsidian");
+    let file = file_in(&root, "v/a/b/n.md");
+    let (found, marker) = marked_root(&file).unwrap();
+    assert_eq!(marker, Marker::Obsidian);
+    assert_eq!(found, Vault::open(root.path().join("v/a")).unwrap().root().to_path_buf());
+}
+
+#[test]
+fn marked_root_prefers_scriba_in_the_same_folder() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    dir_in(&root, "v/.obsidian");
+    let file = file_in(&root, "v/n.md");
+    assert_eq!(marked_root(&file).unwrap().1, Marker::Scriba);
+}
+
+#[test]
+fn marked_root_is_none_without_marks() {
+    let root = TempDir::new().unwrap();
+    let file = file_in(&root, "a/n.md");
+    assert_eq!(marked_root(&file), None);
+}
+
+#[test]
+fn marked_root_is_none_for_a_missing_file() {
+    assert_eq!(marked_root(Path::new("n.md")), None);
+}
