@@ -60,9 +60,14 @@ pub(super) fn due_label(lang: Lang, date: Date, today: Date) -> SharedString {
         Ok(1) => Some("tasks.due.tomorrow"),
         _ => None,
     };
-    if let Some(key) = near {
-        return t_in(lang, key);
+    match near {
+        Some(key) => t_in(lang, key),
+        None => short_date(lang, date),
     }
+}
+
+/// A data curta: "sáb., 12 dez", "Sat, Dec 12".
+pub(super) fn short_date(lang: Lang, date: Date) -> SharedString {
     let month = t_in(lang, &format!("calendar.month.{}", date.month()));
     tf_in(
         lang,

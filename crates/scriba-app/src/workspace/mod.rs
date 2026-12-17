@@ -55,7 +55,7 @@ mod views;
 pub(crate) use hover_preview::PreviewAt;
 pub(crate) use render::shortcut;
 pub(crate) use views::{
-    command_action, command_button, empty_state, field, primary_command, with_preview,
+    command_button, empty_state, field, primary_command, run_command, with_preview,
 };
 pub mod watcher;
 mod welcome;

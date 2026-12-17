@@ -163,7 +163,7 @@ fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> But
 }
 
 /// O clique que roda um comando registrado na área de trabalho.
-fn run_command(
+pub(crate) fn run_command(
     command: &'static str,
     workspace: &WeakEntity<Workspace>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
@@ -178,7 +178,7 @@ fn run_command(
 }
 
 /// Botão secundário que roda um comando registrado.
-pub(crate) fn command_action(
+fn command_action(
     id: &'static str,
     command: &'static str,
     label: &'static str,

@@ -1,14 +1,17 @@
 //! O cabeçalho das vistas de tarefas, relatório e calendário: título de 20 px,
 //! um resumo em cinza, controles na mesma linha e as abas de filtro.
 
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    CANVAS_LINE_HEIGHT, PILL_HEIGHT, PILL_MIN_WIDTH, RADIUS_MD, SPACE_2, SPACE_3, SPACE_4, SPACE_6,
-    SPACE_8, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL, VIEW_TAB_HEIGHT, VIEW_TITLE, VIEW_TITLE_ROW,
+    BUTTON_HEIGHT, CANVAS_LINE_HEIGHT, PILL_HEIGHT, PILL_MIN_WIDTH, RADIUS_MD, SPACE_2, SPACE_3,
+    SPACE_4, SPACE_6, SPACE_8, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL, VIEW_TAB_HEIGHT, VIEW_TITLE,
+    VIEW_TITLE_ROW,
 };
 
 /// A faixa do cabeçalho, com `bottom` px de folga embaixo; as linhas são os filhos.
@@ -51,6 +54,39 @@ pub(crate) fn caption(text: SharedString, cx: &App) -> Div {
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(cx.theme().muted_foreground)
         .child(text)
+}
+
+/// Botão de 32 px com ícone, cheio no destaque ("Abrir a nota de hoje").
+pub(crate) fn primary_button(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: SharedString,
+    cx: &App,
+) -> Button {
+    sized(Button::new(id).primary(), icon, label, cx).font_semibold()
+}
+
+/// Botão de 32 px com contorno e ícone ("Exportar CSV", "Nova nota").
+pub(crate) fn outline_button(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: SharedString,
+    cx: &App,
+) -> Button {
+    let theme = cx.theme();
+    sized(Button::new(id).outline(), icon, label, cx)
+        .bg(theme.popover)
+        .border_color(theme.input)
+}
+
+fn sized(button: Button, icon: IconName, label: SharedString, cx: &App) -> Button {
+    button
+        .h(zoomed(cx, BUTTON_HEIGHT))
+        .px(zoomed(cx, 14.))
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .child(Icon::new(icon).size(zoomed(cx, 15.)))
+        .child(label)
 }
 
 /// A contagem de uma aba, em pílula; `alert` a pinta na cor de perigo.

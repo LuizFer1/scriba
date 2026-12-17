@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::app::zoomed;
-use crate::keycaps::keycaps;
 use crate::theme::metrics::{
     CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
     TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
@@ -12,7 +11,7 @@ use gpui_kit::component::StyledExt as _;
 
 /// O grupo de hover de uma linha, que mostra as ações dela.
 const ROW_GROUP: &str = "task-row";
-use crate::workspace::{PreviewAt, command_action, empty_state, shortcut, with_preview};
+use crate::workspace::{PreviewAt, with_preview};
 
 /// A tag da linha vai à parte, em cinza; a descrição fica sem ela.
 fn split_tags(task: &Task) -> (String, Vec<&str>) {
@@ -329,82 +328,5 @@ impl TaskPanel {
         };
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
-    }
-
-    /// Estado vazio no início da coluna; sem tarefas de verdade, mostra a
-    /// sintaxe e os comandos que levam a escrevê-las.
-    pub(super) fn render_empty(&self, cx: &App) -> Div {
-        let title = self.empty_text(cx);
-        let fresh = self.vault.read(cx).fs.is_some()
-            && self.services.scan.read(cx).is_ready()
-            && !self.is_filtered(cx)
-            && self.services.scan.read(cx).shown_tasks().next().is_none();
-        let state = empty_state(
-            IconName::ListChecks,
-            title,
-            if fresh {
-                t("tasks.empty.syntax")
-            } else {
-                "".into()
-            },
-            None,
-            cx,
-        );
-        if !fresh {
-            return state;
-        }
-        let example = tf("tasks.empty.example", &[("date", &self.today.to_string())]);
-        let button = |id, command, label| command_action(id, command, label, &self.workspace, cx);
-        state
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .rounded(cx.theme().radius)
-                    .bg(cx.theme().muted)
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .child(example),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap_2()
-                    .pt_1()
-                    .child(
-                        div()
-                            .debug_selector(|| "tasks-empty-daily".to_owned())
-                            .child(button("tasks-empty-daily", "note.daily", "cmd.daily")),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "tasks-empty-new".to_owned())
-                            .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
-                    )
-                    // Um atalho só, o da nota nova, no fim da linha.
-                    .child(div().flex_1())
-                    .children(shortcut("note.new", cx).map(|keys| keycaps(&keys, cx))),
-            )
-    }
-
-    fn is_filtered(&self, cx: &App) -> bool {
-        !self.text.read(cx).value().is_empty() || !self.tag.read(cx).value().is_empty()
-    }
-
-    pub(super) fn empty_text(&self, cx: &App) -> SharedString {
-        if self.vault.read(cx).fs.is_none() {
-            return t("tasks.empty.no_vault");
-        }
-        if !self.services.scan.read(cx).is_ready() {
-            return t("tasks.loading");
-        }
-        t(match self.filter {
-            _ if self.is_filtered(cx) => "tasks.empty.search",
-            Filter::All => "tasks.empty.all",
-            Filter::Today => "tasks.empty.today",
-            Filter::Upcoming => "tasks.empty.upcoming",
-            Filter::Overdue => "tasks.empty.overdue",
-            Filter::NoDate => "tasks.empty.no_date",
-            Filter::Done => "tasks.empty.done",
-        })
     }
 }

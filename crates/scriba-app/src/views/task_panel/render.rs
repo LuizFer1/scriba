@@ -4,8 +4,8 @@ use super::*;
 use crate::app::zoomed;
 use crate::keycaps::{footer_hints, hints_bar};
 use crate::theme::metrics::{
-    EMPTY_COLUMN_WIDTH, LIST_MAX_WIDTH, SPACE_1, SPACE_3, SPACE_8, TASK_HINTS_INSET,
-    TASK_SEARCH_WIDTH, TASK_TAG_WIDTH, VIEW_HEADER_BOTTOM, VIEW_TAB_HEIGHT,
+    LIST_MAX_WIDTH, SPACE_1, SPACE_3, SPACE_8, TASK_HINTS_INSET, TASK_SEARCH_WIDTH, TASK_TAG_WIDTH,
+    VIEW_HEADER_BOTTOM, VIEW_TAB_HEIGHT,
 };
 use crate::workspace::chrome::segmented;
 use crate::workspace::field;
@@ -27,9 +27,7 @@ impl Render for TaskPanel {
         }
         let editing = self.renaming.is_some();
         let list = if self.rows.is_empty() {
-            self.render_empty(cx)
-                .w(crate::app::zoomed(cx, EMPTY_COLUMN_WIDTH))
-                .into_any_element()
+            self.render_empty(cx).into_any_element()
         } else {
             list(
                 self.list.clone(),

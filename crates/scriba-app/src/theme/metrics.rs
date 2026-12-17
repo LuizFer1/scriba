@@ -129,6 +129,10 @@ pub const VIEW_TAB_HEIGHT: f32 = 32.;
 pub const PILL_HEIGHT: f32 = 18.;
 pub const PILL_MIN_WIDTH: f32 = 20.;
 pub const TEXT_CAPTION: f32 = 12.;
+/// O estado vazio da lista de tarefas: coluna, distância do topo e a caixa do ícone.
+pub const TASK_EMPTY_WIDTH: f32 = 600.;
+pub const TASK_EMPTY_TOP: f32 = 52.;
+pub const TASK_EMPTY_ICON_BOX: f32 = 40.;
 /// Estado vazio dos painéis: folga em volta, caixa do ícone e o ícone.
 pub const EMPTY_PADDING_Y: f32 = 28.;
 pub const EMPTY_ICON_BOX: f32 = 36.;
