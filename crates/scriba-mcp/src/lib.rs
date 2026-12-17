@@ -3,13 +3,18 @@
 
 mod access;
 mod protocol;
+mod session;
 mod tools;
 
 #[cfg(test)]
+mod read_tests;
+#[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use scriba_core::index::IndexData;
 use scriba_core::vault::VaultPath;
 
 pub use access::{Access, MESSAGE_KEYS};
@@ -31,10 +36,15 @@ pub trait Host {
 pub struct Server {
     host: Box<dyn Host>,
     fixed_vault: Option<String>,
+    indexes: HashMap<PathBuf, IndexData>,
 }
 
 impl Server {
     pub fn new(host: Box<dyn Host>, fixed_vault: Option<String>) -> Self {
-        Self { host, fixed_vault }
+        Self {
+            host,
+            fixed_vault,
+            indexes: HashMap::new(),
+        }
     }
 }
