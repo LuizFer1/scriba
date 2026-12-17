@@ -4,7 +4,11 @@
 set -eu
 
 set_default=0
-[ "${1:-}" = "--set-default" ] && set_default=1
+case "${1:-}" in
+    '') ;;
+    --set-default) set_default=1 ;;
+    *) echo "uso: install.sh [--set-default]" >&2; exit 2 ;;
+esac
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 prefix=${PREFIX:-"$HOME/.local"}
@@ -34,7 +38,6 @@ if command -v xdg-mime >/dev/null 2>&1; then
     xdg-mime default scriba.desktop x-scheme-handler/scriba || true
 fi
 # Padrão para .md: só com --set-default; antes, guarda o atual para o uninstall.sh.
-md_command="xdg-mime default scriba.desktop text/markdown text/x-markdown"
 if [ "$set_default" = 1 ]; then
     if command -v xdg-mime >/dev/null 2>&1; then
         previous=$(xdg-mime query default text/markdown || true)
@@ -45,6 +48,6 @@ if [ "$set_default" = 1 ]; then
         echo "xdg-mime não encontrado: o padrão dos .md não foi trocado." >&2
     fi
 else
-    echo "Para abrir os .md no Scriba: $md_command"
+    echo "Para abrir os .md no Scriba, rode: sh install.sh --set-default"
 fi
 echo "Scriba instalado em $prefix. Para remover: $prefix/share/scriba/uninstall.sh"

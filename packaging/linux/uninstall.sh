@@ -23,10 +23,10 @@ fi
 # Some do mimeapps.list o que cita o Scriba (links scriba:// e .md).
 mimeapps=${XDG_CONFIG_HOME:-"$HOME/.config"}/mimeapps.list
 if [ -f "$mimeapps" ]; then
-    sed -i '/scriba\.desktop/d' "$mimeapps"
+    sed -i -e 's/\([=;]\)scriba\.desktop;\{0,1\}/\1/g' -e '/^[^=]*=$/d' "$mimeapps"
 fi
 if [ "$current" = scriba.desktop ] && [ -n "$previous" ]; then
-    xdg-mime default "$previous" text/markdown || true
+    xdg-mime default "$previous" text/markdown text/x-markdown || true
 fi
 rm -f "$prefix/bin/scriba" "$prefix/bin/scriba.new" "$prefix/bin/scriba.old" \
     "$prefix/bin/scriba.failed" "$prefix/share/applications/scriba.desktop"
