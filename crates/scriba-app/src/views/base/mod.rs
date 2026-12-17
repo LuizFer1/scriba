@@ -9,6 +9,7 @@ mod cell_edit;
 mod rows;
 mod summary;
 mod table;
+pub(crate) use table::cell_text;
 
 use std::time::Duration;
 
@@ -81,7 +82,7 @@ pub struct BaseView {
     _note: Option<Subscription>,
 }
 
-fn describe(error: &BaseError) -> String {
+pub(crate) fn describe(error: &BaseError) -> String {
     let message = match &error.kind {
         BaseErrorKind::Unsupported(text) => tf("base.error.unsupported", &[("text", text)]),
         BaseErrorKind::Syntax(text) => tf("base.error.syntax", &[("text", text)]),

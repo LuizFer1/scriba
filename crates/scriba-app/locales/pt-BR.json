@@ -730,5 +730,6 @@
   "query.empty": "Nenhum resultado",
   "query.more": "mais {count}",
   "query.warning": "Não suportado e ignorado: {operator}",
-  "query.tasks_warning": "Instrução não suportada e ignorada: {line}. O resultado pode ser mais largo que no Obsidian."
+  "query.tasks_warning": "Instrução não suportada e ignorada: {line}. O resultado pode ser mais largo que no Obsidian.",
+  "export.unavailable": "Resultado indisponível: o índice ainda não está pronto."
 }

@@ -8,6 +8,7 @@ mod block_complete;
 pub mod daily;
 mod dialogs;
 pub mod document;
+mod export;
 mod external;
 mod file_tree;
 pub mod fs;

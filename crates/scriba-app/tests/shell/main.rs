@@ -24,6 +24,7 @@ mod bases;
 mod commands;
 mod complete;
 mod exclusion;
+mod export;
 mod folds;
 mod links;
 mod mentions;

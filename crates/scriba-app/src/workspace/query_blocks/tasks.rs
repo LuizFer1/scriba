@@ -20,16 +20,16 @@ use crate::views::task_panel::labels::group_title;
 use crate::views::vault_scan::VaultScan;
 use crate::views::{Services, notice};
 
-struct Group {
+pub(in crate::workspace) struct Group {
     /// `None` quando o bloco não agrupa.
-    key: Option<GroupKey>,
-    tasks: Vec<Task>,
+    pub(in crate::workspace) key: Option<GroupKey>,
+    pub(in crate::workspace) tasks: Vec<Task>,
 }
 
-struct TaskOutcome {
+pub(in crate::workspace) struct TaskOutcome {
     warnings: Vec<BlockWarning>,
     /// No máximo [`SHOWN`] tarefas, somando os grupos.
-    groups: Vec<Group>,
+    pub(in crate::workspace) groups: Vec<Group>,
     more: usize,
 }
 
@@ -42,11 +42,11 @@ pub(super) struct TaskResults {
     day: Option<Date>,
 }
 
-fn today() -> Date {
+pub(in crate::workspace) fn today() -> Date {
     jiff::Zoned::now().date()
 }
 
-fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
+pub(in crate::workspace) fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
     let block = parse_block(body, today);
     let mut found = select_block(snapshot, &block);
     let more = found.len().saturating_sub(SHOWN);

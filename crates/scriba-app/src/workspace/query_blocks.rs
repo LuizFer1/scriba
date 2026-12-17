@@ -17,16 +17,16 @@ use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
 
 mod focus;
-mod tasks;
+pub(super) mod tasks;
 
 const SHOWN: usize = 50;
 /// Corpos guardados; passando disso o cache recomeça.
 const CACHED: usize = 100;
 
-struct Outcome {
+pub(super) struct Outcome {
     warnings: Vec<String>,
     /// Até [`SHOWN`] notas.
-    hits: Vec<SearchHit>,
+    pub(super) hits: Vec<SearchHit>,
     more: usize,
 }
 
@@ -59,8 +59,8 @@ pub struct QueryBlocks {
     _subscriptions: Vec<Subscription>,
 }
 
-fn run(
-    search: scriba_core::search::SearchIndex,
+pub(super) fn run(
+    search: &scriba_core::search::SearchIndex,
     body: &str,
     excluded: &ExcludedFolders,
 ) -> Outcome {
@@ -147,7 +147,7 @@ impl QueryBlocks {
         let task = cx.spawn(async move |this, cx| {
             let outcome = cx
                 .background_executor()
-                .spawn(async move { run(search, &owned, &excluded) })
+                .spawn(async move { run(&search, &owned, &excluded) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(entry) = this.cache.get_mut(&key) {

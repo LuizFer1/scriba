@@ -730,5 +730,6 @@
   "query.empty": "No results",
   "query.more": "{count} more",
   "query.warning": "Unsupported and ignored: {operator}",
-  "query.tasks_warning": "Unsupported and ignored: {line}. The result may be wider than in Obsidian."
+  "query.tasks_warning": "Unsupported and ignored: {line}. The result may be wider than in Obsidian.",
+  "export.unavailable": "Result unavailable: the index is not ready."
 }

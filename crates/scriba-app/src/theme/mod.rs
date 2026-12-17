@@ -315,6 +315,12 @@ fn pick_color(cx: &App, pick: impl FnOnce(&Colors) -> &str) -> Hsla {
     }
 }
 
+/// As cores do tema claro, o padrão com o `light` do `theme.json`, para a exportação.
+pub fn light_tokens(cx: &App) -> Vec<(String, String)> {
+    let light = cx.try_global::<TokenFile>().map(|file| &file.light);
+    Colors::resolved(false, light.unwrap_or(&Default::default()), None).token_values()
+}
+
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.
 pub fn highlight(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.highlight)
