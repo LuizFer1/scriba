@@ -20,14 +20,13 @@ use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::chrome::icon_button;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::panels::PanelContext;
 
 /// Notas mostradas por vez sob uma tag aberta.
 const STEP: usize = 5;
 
 pub(crate) struct Tags {
     workspace: WeakEntity<Workspace>,
-    vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
     filter: Entity<InputState>,
     /// Em ordem de árvore: cada tag logo antes das suas subtags.
@@ -35,6 +34,8 @@ pub(crate) struct Tags {
     /// Abertas, em minúsculas, com as notas (as editadas por último primeiro)
     /// e quantas delas aparecem.
     open: BTreeMap<String, (Vec<VaultPath>, usize)>,
+    /// Já abriu as tags do começo: a primeira e as que têm subtags.
+    seeded: bool,
     _subscriptions: [Subscription; 2],
 }
 
@@ -90,11 +91,11 @@ impl Tags {
         ];
         let mut this = Self {
             workspace: context.workspace.clone(),
-            vault: context.vault.clone(),
             index: context.index.clone(),
             filter,
             tags: Vec::new(),
             open: BTreeMap::new(),
+            seeded: false,
             _subscriptions: subscriptions,
         };
         this.refresh(cx);
@@ -109,6 +110,17 @@ impl Tags {
             .collect();
         tags.sort_by_cached_key(|tag| order(&tag.name, &counts));
         self.tags = tags;
+        if !self.seeded && !self.tags.is_empty() {
+            self.seeded = true;
+            let first = self.tags[0].name.to_lowercase();
+            let parents = self.tags.iter().filter_map(|tag| {
+                let name = tag.name.to_lowercase();
+                name.rsplit_once('/').map(|(parent, _)| parent.to_owned())
+            });
+            for key in std::iter::once(first).chain(parents) {
+                self.open.insert(key, (Vec::new(), STEP));
+            }
+        }
         let open: Vec<String> = self.open.keys().cloned().collect();
         for key in open {
             let notes = self.notes(&key, cx);
@@ -120,7 +132,7 @@ impl Tags {
     }
 
     /// As notas com a tag `key` que não estão em nenhuma subtag, as editadas
-    /// por último primeiro.
+    /// por último primeiro, pelas datas que o índice guarda.
     fn notes(&self, key: &str, cx: &App) -> Vec<VaultPath> {
         let data = self.index.read(cx).data();
         let children: Vec<VaultPath> = self
@@ -132,19 +144,12 @@ impl Tags {
             })
             .flat_map(|tag| data.links.notes_with_tag(&tag.name))
             .collect();
-        let fs = self.vault.read(cx).fs.clone();
-        let mut notes: Vec<(SystemTime, VaultPath)> = data
+        let mut notes: Vec<(Option<SystemTime>, VaultPath)> = data
             .links
             .notes_with_tag(key)
             .into_iter()
             .filter(|path| !children.contains(path))
-            .map(|path| {
-                let modified = fs
-                    .as_ref()
-                    .and_then(|fs| fs.modified(&path))
-                    .unwrap_or(SystemTime::UNIX_EPOCH);
-                (modified, path)
-            })
+            .map(|path| (data.meta(&path).and_then(|meta| meta.modified()), path))
             .collect();
         notes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         notes.into_iter().map(|(_, path)| path).collect()
