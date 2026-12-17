@@ -2,7 +2,7 @@
 
 Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
 
-**Estado:** em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
+**Estado:** versão 0.2.0 em preparação (redesenho, servidor MCP, associação de `.md`); em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
 
 A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
 
@@ -25,6 +25,7 @@ O comando *note.export_html* (ou *Exportar* no menu ⋯ do cabeçalho) grava a n
 scriba open <nome ou caminho> [--create] [--vault V]
 scriba new <nome> [--content TEXTO] [--vault V]
 scriba task add <texto> [--note N] [--due AAAA-MM-DD] [--vault V]
+scriba mcp [--vault V]
 scriba --help | --version
 ```
 
@@ -39,13 +40,44 @@ Links `scriba://open`, `new` e `task` exigem `vault=` com o nome de um vault con
 
 **Aviso:** o esquema `scriba://` é registrado pelo instalador do Windows e pelo `install.sh` no Linux. Quem atualizou pelo atualizador automático não tem o esquema registrado e precisa reinstalar pelo instalador ou rodar o `install.sh`. O zip portátil não registra o esquema.
 
+## Usar com agentes de IA
+
+`scriba mcp` é um servidor MCP (stdio) que deixa um agente buscar, ler e escrever nas suas notas, sem abrir a janela. Com o Scriba aberto, a nota gravada recarrega na hora; se você tinha alterações não salvas nela, o seu texto vai para uma cópia de conflito.
+
+Claude Code, no Windows (instalador):
+
+```
+claude mcp add scriba -- "%LocalAppData%\Programs\Scriba\scriba.exe" mcp
+```
+
+No Linux:
+
+```
+claude mcp add scriba -- ~/.local/bin/scriba mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "scriba": {
+      "command": "C:\\Users\\voce\\AppData\\Local\\Programs\\Scriba\\scriba.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Ligar o acesso por vault.** Por padrão nenhum vault fica acessível: toda chamada devolve "Acesso de agentes desligado". Em *Configurações*, na seção do vault, escolha *Acesso de agentes*: `read` (buscar e ler) ou `write` (criar, editar, mover e apagar para a lixeira, até 1 MiB por chamada). A escolha fica no `settings.json` global, fora do vault, e o agente não consegue mudá-la. `scriba mcp --vault <nome ou caminho>` fixa um vault. Detalhes em [Spec.md](Spec.md) (D53).
+
 ## Instalar
 
 Os pacotes ficam na página de [releases](https://github.com/LuizFer1/scriba/releases). Cada arquivo vem com a sua assinatura (`.sig`).
 
 ### Windows
 
-- **Instalador** (`scriba-<versão>-windows-x64-setup.exe`): instala só para o seu usuário, em `%LocalAppData%\Programs\Scriba`, sem pedir administrador, com atalho no menu Iniciar e desinstalador.
+- **Instalador** (`scriba-<versão>-windows-x64-setup.exe`): instala só para o seu usuário, em `%LocalAppData%\Programs\Scriba`, sem pedir administrador, com atalho no menu Iniciar e desinstalador. A tarefa *Associar arquivos .md* (marcada por padrão) registra o Scriba para `.md` e o item *Abrir no Scriba* no menu de contexto, sem tomar o app padrão à força: escolha-o em *Aplicativos padrão*. No Windows 11 o item aparece em *Mostrar mais opções*.
 - **Portátil** (`scriba-<versão>-windows-x64.zip`): extraia onde quiser e abra `scriba.exe`. Para a atualização automática funcionar, a pasta precisa ser gravável por você.
 
 #### O executável não tem certificado de código
@@ -62,7 +94,9 @@ tar -xzf scriba-<versão>-linux-x64.tar.gz
 ./scriba-<versão>-linux-x64/install.sh
 ```
 
-Instala em `~/.local` (o executável, o arquivo `.desktop` e o ícone). Para remover: `~/.local/share/scriba/uninstall.sh`.
+Instala em `~/.local` (o executável, o arquivo `.desktop` e o ícone). Para remover: `~/.local/share/scriba/uninstall.sh`. O `.desktop` já declara `.md`; para torná-lo o aplicativo padrão, rode `install.sh --set-default` (o `uninstall.sh` restaura o anterior).
+
+**Atualizou sozinho?** O atualizador automático troca só o executável: a associação de `.md` e o `scriba://` não são registrados. Reinstale com o instalador da 0.2.0 (Windows) ou rode o `install.sh` (Linux).
 
 Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scriba` ou `~/.config/scriba`) nem as suas notas.
 
