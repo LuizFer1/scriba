@@ -107,3 +107,11 @@ fn accent_swatches_write_the_preset_and_orange_writes_none(cx: &mut TestAppConte
     click(cx, "accent-0");
     assert_eq!(appearance(cx).1, None);
 }
+
+#[gpui_kit::test]
+fn the_vault_page_says_which_vault_the_options_belong_to(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    assert!(shows(&state, cx, VAULT));
+    assert!(cx.debug_bounds("settings-vault-scope").is_some());
+}

@@ -325,3 +325,18 @@ fn alt_up_in_a_palette_field_leaves_the_note_alone(cx: &mut TestAppContext) {
     keys(cx, "alt-up");
     assert_eq!(editor.read_with(cx, |e, _| e.text().to_owned()), NOTE);
 }
+
+#[gpui_kit::test]
+fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        app::init(cx, Settings::default(), None);
+        for command in cx.global::<Commands>().registry.iter() {
+            let area = command.id.split('.').next().unwrap();
+            let key = format!("settings.keyboard.area.{area}");
+            for lang in [Lang::PtBr, Lang::En] {
+                assert_ne!(t_in(lang, &key).as_ref(), key, "{key}");
+            }
+        }
+    });
+}

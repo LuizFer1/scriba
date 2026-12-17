@@ -114,12 +114,17 @@ fn keycaps(shown: &str, cx: &App) -> Div {
         if index > 0 {
             caps = caps.child(div().text_caption().child("/"));
         }
-        let mut keys: Vec<&str> = combination.split('+').collect();
-        if combination.ends_with('+') {
-            keys.retain(|key| !key.is_empty());
-            keys.push("+");
+        // Um acorde (`Ctrl+K Ctrl+S`) são várias teclas em sequência.
+        for (stroke_index, stroke) in combination.split_whitespace().enumerate() {
+            let mut keys: Vec<&str> = stroke.split('+').collect();
+            if stroke.ends_with('+') {
+                keys.retain(|key| !key.is_empty());
+                keys.push("+");
+            }
+            caps = caps
+                .when(stroke_index > 0, |this| this.ml_1())
+                .children(keys.into_iter().map(cap));
         }
-        caps = caps.children(keys.into_iter().map(cap));
     }
     caps
 }
@@ -260,7 +265,8 @@ impl KeyboardEditor {
             .h_flex()
             .gap_1()
             .group_hover(group.clone(), |style| style.opacity(1.))
-            .when(!editing, |this| this.opacity(0.))
+            // Discretos, não ocultos: quem navega por Tab os vê ao chegar.
+            .when(!editing, |this| this.opacity(0.4))
             .child(
                 div()
                     .debug_selector(|| format!("keyboard-change-{command}"))
