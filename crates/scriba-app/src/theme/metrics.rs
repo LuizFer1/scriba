@@ -27,6 +27,11 @@ pub const KEYCAP_SIZE: f32 = 22.;
 pub const KEYCAP_GAP: f32 = 3.;
 pub const KEY_HINT_GAP: f32 = 6.;
 pub const KEY_HINTS_GAP: f32 = 18.;
+/// A faixa de atalhos ao pé das vistas: altura e recuo (32 px nas tarefas,
+/// 24 px no calendário e no grafo).
+pub const HINTS_BAR: f32 = 36.;
+pub const HINTS_BAR_INSET: f32 = 24.;
+pub const TASK_HINTS_INSET: f32 = 32.;
 /// Um segmento do controle segmentado (modo da nota, abas do painel direito).
 pub const SEGMENT_HEIGHT: f32 = 22.;
 pub const SEGMENT_TEXT: f32 = 13.;

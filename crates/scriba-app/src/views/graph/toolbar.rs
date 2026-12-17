@@ -1,7 +1,8 @@
 //! Barra de ferramentas, legenda e rodapé.
 
 use super::*;
-use crate::theme::metrics::{SPACE_2, TextCaption as _};
+use crate::keycaps::hints_bar;
+use crate::theme::metrics::{HINTS_BAR_INSET, SPACE_2, TextCaption as _};
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -172,48 +173,38 @@ impl GraphView {
             Mode::Notes => "graph.hint.notes",
             Mode::Tasks => "graph.hint.tasks",
         };
-        h_flex()
-            .gap_3()
-            .px_3()
-            .py_1()
-            .border_t_1()
-            .border_color(theme.border)
-            .text_caption()
-            .text_color(theme.muted_foreground)
-            .child(match &self.notice {
-                Some(Notice::Error(text)) => div()
-                    .debug_selector(|| "graph-notice".into())
-                    .truncate()
-                    .text_color(theme.danger)
-                    .child(text.clone())
-                    .into_any_element(),
-                Some(Notice::Linked { text, .. }) => h_flex()
-                    .debug_selector(|| "graph-notice".into())
-                    .gap_2()
-                    .min_w_0()
-                    .text_color(theme.foreground)
-                    .child(div().truncate().child(text.clone()))
-                    .child(
-                        Button::new("graph-undo")
-                            .debug_selector(|| "graph-undo".into())
-                            .ghost()
-                            .xsmall()
-                            .label(t("graph.undo"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.undo_link(window, cx)),
-                            ),
-                    )
-                    .into_any_element(),
-                // Nas tarefas, a frase começa pela tecla que liga as duas.
-                None => h_flex()
-                    .gap(crate::app::zoomed(cx, SPACE_2))
-                    .min_w_0()
-                    .when(self.mode == Mode::Tasks, |this| {
-                        this.child(crate::keycaps::keys(["Shift"], cx))
-                    })
-                    .child(div().truncate().child(t(hint)))
-                    .into_any_element(),
-            })
+        hints_bar(HINTS_BAR_INSET, cx).child(match &self.notice {
+            Some(Notice::Error(text)) => div()
+                .debug_selector(|| "graph-notice".into())
+                .truncate()
+                .text_color(theme.danger)
+                .child(text.clone())
+                .into_any_element(),
+            Some(Notice::Linked { text, .. }) => h_flex()
+                .debug_selector(|| "graph-notice".into())
+                .gap_2()
+                .min_w_0()
+                .text_color(theme.foreground)
+                .child(div().truncate().child(text.clone()))
+                .child(
+                    Button::new("graph-undo")
+                        .debug_selector(|| "graph-undo".into())
+                        .ghost()
+                        .xsmall()
+                        .label(t("graph.undo"))
+                        .on_click(cx.listener(|this, _, window, cx| this.undo_link(window, cx))),
+                )
+                .into_any_element(),
+            // Nas tarefas, a frase começa pela tecla que liga as duas.
+            None => h_flex()
+                .gap(crate::app::zoomed(cx, SPACE_2))
+                .min_w_0()
+                .when(self.mode == Mode::Tasks, |this| {
+                    this.child(crate::keycaps::keys(["Shift"], cx))
+                })
+                .child(div().truncate().child(t(hint)))
+                .into_any_element(),
+        })
     }
 
     pub(super) fn has_filter(&self, cx: &App) -> bool {

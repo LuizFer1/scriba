@@ -1,7 +1,7 @@
 //! Calendário (v0.5): mês, semana e dia, com eventos, alarmes e tarefas com
 //! data. Arrastar cria, move e redimensiona; o teclado faz o mesmo.
 
-use crate::theme::metrics::TextCaption as _;
+use crate::theme::metrics::{HINTS_BAR_INSET, TextCaption as _};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -439,7 +439,6 @@ impl CalendarView {
 
 impl Render for CalendarView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
         v_flex()
             .size_full()
             .key_context(CONTEXT)
@@ -533,15 +532,6 @@ impl Render for CalendarView {
                 Mode::Month => view.child(self.render_month(cx)),
                 Mode::Week | Mode::Day => view.child(self.render_hours(cx)),
             })
-            .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .text_caption()
-                    .text_color(muted)
-                    .child(self.render_hints(cx)),
-            )
+            .child(crate::keycaps::hints_bar(HINTS_BAR_INSET, cx).child(self.render_hints(cx)))
     }
 }

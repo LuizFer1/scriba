@@ -1,7 +1,8 @@
 //! Linhas da lista de tarefas.
 
 use super::*;
-use crate::workspace::{PreviewAt, command_button, empty_state, with_preview};
+use crate::keycaps::keycaps;
+use crate::workspace::{PreviewAt, command_action, empty_state, shortcut, with_preview};
 
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -285,7 +286,7 @@ impl TaskPanel {
             return state;
         }
         let example = tf("tasks.empty.example", &[("date", &self.today.to_string())]);
-        let button = |id, command, label| command_button(id, command, label, &self.workspace, cx);
+        let button = |id, command, label| command_action(id, command, label, &self.workspace, cx);
         state
             .child(
                 div()
@@ -298,6 +299,7 @@ impl TaskPanel {
             )
             .child(
                 h_flex()
+                    .w_full()
                     .gap_2()
                     .pt_1()
                     .child(
@@ -309,7 +311,10 @@ impl TaskPanel {
                         div()
                             .debug_selector(|| "tasks-empty-new".to_owned())
                             .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
-                    ),
+                    )
+                    // Um atalho só, o da nota nova, no fim da linha.
+                    .child(div().flex_1())
+                    .children(shortcut("note.new", cx).map(|keys| keycaps(&keys, cx))),
             )
     }
 

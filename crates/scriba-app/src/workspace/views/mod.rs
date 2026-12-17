@@ -176,6 +176,17 @@ fn run_command(
     }
 }
 
+/// Botão secundário que roda um comando registrado.
+pub(crate) fn command_action(
+    id: &'static str,
+    command: &'static str,
+    label: &'static str,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> Button {
+    action_button(id, crate::i18n::t(label), cx).on_click(run_command(command, workspace))
+}
+
 /// Botão que roda um comando registrado e, ao lado, o atalho lido do
 /// registro, como teclas.
 pub(crate) fn command_button(
@@ -188,9 +199,7 @@ pub(crate) fn command_button(
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_2))
-        .child(
-            action_button(id, crate::i18n::t(label), cx).on_click(run_command(command, workspace)),
-        )
+        .child(command_action(id, command, label, workspace, cx))
         .children(
             crate::workspace::render::shortcut(command, cx)
                 .map(|keys| crate::keycaps::keycaps(&keys, cx)),

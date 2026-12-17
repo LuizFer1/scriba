@@ -7,7 +7,8 @@ use gpui_kit::*;
 use crate::app;
 use crate::i18n::t;
 use crate::theme::metrics::{
-    KEY_HINT_GAP, KEY_HINTS_GAP, KEYCAP_GAP, KEYCAP_SIZE, RADIUS_SM, TextCaption as _,
+    HINTS_BAR, KEY_HINT_GAP, KEY_HINTS_GAP, KEYCAP_GAP, KEYCAP_SIZE, RADIUS_SM, TEXT_SMALL,
+    TextCaption as _,
 };
 
 /// Uma tecla desenhada.
@@ -72,6 +73,20 @@ pub fn key_hint<'a>(
         .gap(app::zoomed(cx, KEY_HINT_GAP))
         .child(keys(shown, cx))
         .child(label.into())
+}
+
+/// A faixa ao pé de uma vista que leva os atalhos, recuada `inset` dos lados.
+pub fn hints_bar(inset: f32, cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .h_flex()
+        .flex_none()
+        .h(app::zoomed(cx, HINTS_BAR))
+        .px(app::zoomed(cx, inset))
+        .border_t_1()
+        .border_color(theme.border)
+        .text_size(app::zoomed(cx, TEXT_SMALL))
+        .text_color(theme.muted_foreground)
 }
 
 /// Um rodapé de atalhos: cada item são as teclas e a chave de texto do que
