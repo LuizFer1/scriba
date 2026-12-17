@@ -1,6 +1,8 @@
 //! Registro e despacho das ferramentas. Cada grupo ganha seu arquivo.
 
+mod app;
 mod read;
+mod tasks;
 mod vaults;
 mod write;
 
@@ -14,6 +16,8 @@ pub fn list() -> Vec<Value> {
     let mut tools = vec![vaults::definition()];
     tools.extend(read::definitions());
     tools.extend(write::definitions());
+    tools.extend(tasks::definitions());
+    tools.push(app::definition());
     tools
 }
 
@@ -34,7 +38,11 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Result<Value, RpcE
     if let Some(result) = write::call(server, name, args) {
         return Ok(result);
     }
+    if let Some(result) = tasks::call(server, name, args) {
+        return Ok(result);
+    }
     match name {
+        "open_in_app" => Ok(app::call(server, args)),
         "list_vaults" => Ok(vaults::call(server, args)),
         _ => Err(RpcError::params(format!("Unknown tool: {name}"))),
     }

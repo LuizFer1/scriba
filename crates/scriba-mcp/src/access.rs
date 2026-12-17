@@ -34,6 +34,8 @@ pub const MESSAGE_KEYS: &[&str] = &[
     "mcp.error.stale",
     "mcp.error.match_none",
     "mcp.error.match_many",
+    "mcp.error.invalid_value",
+    "mcp.error.task_changed",
 ];
 
 pub fn vault_name(root: &Path) -> String {

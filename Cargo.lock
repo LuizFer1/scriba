@@ -6761,6 +6761,7 @@ dependencies = [
 name = "scriba-mcp"
 version = "0.1.10"
 dependencies = [
+ "jiff 0.2.46",
  "scriba-core",
  "serde_json",
  "tempfile",

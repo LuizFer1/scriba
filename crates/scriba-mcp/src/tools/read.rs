@@ -94,7 +94,7 @@ pub(super) fn text_arg<'a>(args: &'a Value, key: &str) -> &'a str {
     args.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn excluded(root: &std::path::Path) -> ExcludedFolders {
+pub(super) fn excluded(root: &std::path::Path) -> ExcludedFolders {
     ExcludedFolders::new(&VaultConfig::read(root).excluded_folders)
 }
 

@@ -88,7 +88,7 @@ fn target(
     Ok((root, path))
 }
 
-fn failure(server: &Server, error: &VaultError, path: &VaultPath) -> String {
+pub(super) fn failure(server: &Server, error: &VaultError, path: &VaultPath) -> String {
     let key = match error {
         VaultError::AlreadyExists(_) => "mcp.error.exists",
         VaultError::NotFound(_) => "mcp.error.not_found",
@@ -99,7 +99,7 @@ fn failure(server: &Server, error: &VaultError, path: &VaultPath) -> String {
 }
 
 /// Atualiza o índice da sessão, avisa o host e monta a resposta.
-fn finish(
+pub(super) fn finish(
     server: &mut Server,
     root: &std::path::Path,
     path: &VaultPath,
@@ -123,7 +123,7 @@ fn create_note(server: &mut Server, args: &Value) -> Result<Value, String> {
 
 /// Lê a nota, deixa `edit` produzir o texto novo e grava com o carimbo
 /// pedido (ou o lido, quando a ferramenta não recebe carimbo).
-fn modify(
+pub(super) fn modify(
     server: &mut Server,
     args: &Value,
     needs_stamp: bool,

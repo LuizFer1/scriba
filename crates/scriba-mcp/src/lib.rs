@@ -9,6 +9,8 @@ mod tools;
 #[cfg(test)]
 mod read_tests;
 #[cfg(test)]
+mod tasks_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod write_tests;
