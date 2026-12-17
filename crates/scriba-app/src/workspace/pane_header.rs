@@ -25,13 +25,14 @@ fn mode_slug(mode: NoteMode) -> &'static str {
 }
 
 /// Os itens do menu ⋯: comando e chave do título.
-pub const ACTIONS: [(&str, &str); 6] = [
+pub const ACTIONS: [(&str, &str); 7] = [
     ("note.rename", "cmd.note_rename"),
     ("note.move", "cmd.note_move"),
     ("note.favorite", "cmd.favorite"),
     ("note.reveal", "cmd.note_reveal"),
     ("note.copy_path", "cmd.note_copy_path"),
     ("note.export_html", "cmd.note_export_html"),
+    ("note.export_pdf", "cmd.note_export_pdf"),
 ];
 
 impl Workspace {

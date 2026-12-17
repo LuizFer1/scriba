@@ -77,6 +77,7 @@
   "status.saved": "Saved",
   "cmd.note_move": "Move current note to...",
   "cmd.note_export_html": "Export to HTML",
+  "cmd.note_export_pdf": "Export to PDF",
   "cmd.note_copy_path": "Copy current note path",
   "note.title_placeholder": "Untitled",
   "cmd.note_extract": "Extract selection to new note",
@@ -738,5 +739,13 @@
   "export.page_title": "Title at the top",
   "export.confirm": "Export",
   "export.done": "HTML exported.",
-  "export.failed": "The HTML could not be exported."
+  "export.failed": "The HTML could not be exported.",
+  "export.title_pdf": "Export to PDF",
+  "export.paper": "Paper",
+  "export.margin": "Margin (mm)",
+  "export.page_numbers": "Page numbers",
+  "export.pdf_done": "PDF exported.",
+  "export.pdf_failed": "The PDF could not be created: {error}",
+  "export.pdf_timeout": "The browser took too long to create the PDF.",
+  "export.pdf_no_browser": "Exporting to PDF needs an installed browser. Install Microsoft Edge or Chromium/Chrome and try again."
 }

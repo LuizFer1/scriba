@@ -77,6 +77,7 @@
   "status.saved": "Salvo",
   "cmd.note_move": "Mover nota atual para...",
   "cmd.note_export_html": "Exportar para HTML",
+  "cmd.note_export_pdf": "Exportar para PDF",
   "cmd.note_copy_path": "Copiar caminho da nota atual",
   "note.title_placeholder": "Sem título",
   "cmd.note_extract": "Extrair trecho para nova nota",
@@ -738,5 +739,13 @@
   "export.page_title": "Título no topo",
   "export.confirm": "Exportar",
   "export.done": "HTML exportado.",
-  "export.failed": "Não foi possível exportar o HTML."
+  "export.failed": "Não foi possível exportar o HTML.",
+  "export.title_pdf": "Exportar para PDF",
+  "export.paper": "Papel",
+  "export.margin": "Margem (mm)",
+  "export.page_numbers": "Números de página",
+  "export.pdf_done": "PDF exportado.",
+  "export.pdf_failed": "Não foi possível gerar o PDF: {error}",
+  "export.pdf_timeout": "O navegador demorou demais para gerar o PDF.",
+  "export.pdf_no_browser": "Para exportar para PDF é preciso um navegador instalado. Instale o Microsoft Edge ou o Chromium/Chrome e tente de novo."
 }

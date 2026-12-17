@@ -115,3 +115,41 @@ fn cancelling_the_system_dialog_creates_no_file(cx: &mut TestAppContext) {
             .any(|name| name.ends_with(".html"))
     );
 }
+
+fn no_browser(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| cx.set_global(scriba_app::workspace::PdfBrowser(None)));
+}
+
+#[gpui_kit::test]
+fn pdf_without_a_browser_warns_before_asking_for_a_destination(cx: &mut TestAppContext) {
+    let (dir, _shell, cx) = export_ready(cx);
+    no_browser(cx);
+    let note = content(&dir, "nota.md");
+    let before = files_in(dir.path());
+    run_from_palette(cx, "cmd.note_export_pdf");
+    click_export(cx, "export-ok");
+    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
+    assert!(!cx.did_prompt_for_new_path());
+    assert_eq!(files_in(dir.path()), before);
+    assert_eq!(content(&dir, "nota.md"), note);
+}
+
+#[gpui_kit::test]
+fn pdf_fields_show_only_in_the_pdf_dialog_and_are_remembered(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = export_ready(cx);
+    no_browser(cx);
+    run_from_palette(cx, "cmd.note_export_html");
+    assert!(cx.debug_bounds("export-letter").is_none());
+    keys(cx, "escape");
+    run_from_palette(cx, "cmd.note_export_pdf");
+    for id in ["export-letter", "export-margin", "export-page-numbers"] {
+        assert!(cx.debug_bounds(id).is_some(), "{id}");
+    }
+    click_export(cx, "export-letter");
+    click_export(cx, "export-page-numbers");
+    click_export(cx, "export-ok");
+    let export = cx.update(|_, cx| scriba_app::app::settings(cx).export.clone());
+    assert_eq!(export.paper, scriba_app::settings::PaperChoice::Letter);
+    assert!(!export.page_numbers);
+    assert_eq!(export.margin_mm, 20);
+}

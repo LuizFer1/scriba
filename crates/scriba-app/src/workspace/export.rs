@@ -2,11 +2,15 @@
 //! do HTML. Nenhuma lógica de HTML mora aqui.
 
 use std::cell::{OnceCell, Ref};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use gpui_kit::App;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::notification::Notification;
+use gpui_kit::{App, AsyncWindowContext, Global, WeakEntity, Window};
 use scriba_core::bases::{Row, parse, run as run_base};
 use scriba_core::export::{BlockResult, Embedded, Host, ImageData, TaskLine, image_mime, to_html};
+use scriba_core::export::{PdfError, find_browser, print_to_pdf};
 use scriba_core::tasks::{Status, Task};
 use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
 
@@ -17,11 +21,11 @@ use super::linking::embed_source;
 use super::query_blocks;
 use super::query_blocks::tasks::{self as task_blocks, TaskOutcome};
 use crate::app;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::theme;
-use crate::views::Services;
 use crate::views::base::{cell_text, describe};
 use crate::views::task_panel::labels::group_title;
+use crate::views::{Services, notice};
 
 /// Responde ao core com o vault de agora; cada bloco sai como o editor o mostraria.
 struct NoteExportHost<'a> {
@@ -148,4 +152,69 @@ impl Workspace {
             FsError::Io
         })
     }
+}
+
+/// O navegador que imprime o PDF, injetável: sem ele no `App`, vale o do sistema.
+pub struct PdfBrowser(pub Option<PathBuf>);
+
+impl Global for PdfBrowser {}
+
+pub(super) fn pdf_browser(cx: &App) -> Option<PathBuf> {
+    match cx.try_global::<PdfBrowser>() {
+        Some(browser) => browser.0.clone(),
+        None => find_browser(|name| std::env::var_os(name), |path| path.is_file()),
+    }
+}
+
+const PDF_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn pdf_error_key(error: &PdfError) -> &'static str {
+    match error {
+        PdfError::NoBrowser => "export.pdf_no_browser",
+        PdfError::Timeout => "export.pdf_timeout",
+        PdfError::Failed(_) | PdfError::Io(_) => "export.pdf_failed",
+    }
+}
+
+/// Um aviso de erro dentro da janela.
+pub(super) fn notice_error(window: &mut Window, cx: &mut App, message: &str) {
+    window.push_notification(
+        Notification::error(message.to_owned()).title(t("error.title")),
+        cx,
+    );
+}
+
+/// Grava o HTML numa pasta temporária fora do vault, imprime em `dest` e apaga a pasta.
+pub(super) async fn export_pdf(
+    this: WeakEntity<Workspace>,
+    note: &VaultPath,
+    dest: &Path,
+    browser: PathBuf,
+    cx: &mut AsyncWindowContext,
+) {
+    let folder = std::env::temp_dir().join(format!("scriba-export-{}", std::process::id()));
+    let html = folder.join("nota.html");
+    let written = std::fs::create_dir_all(&folder).is_ok()
+        && cx
+            .update(|_, cx| this.read_with(cx, |this, cx| this.export_html_to(note, &html, cx)))
+            .is_ok_and(|result| matches!(result, Ok(Ok(()))));
+    let result = if written {
+        let (html, pdf) = (html.clone(), dest.to_owned());
+        let print = cx
+            .background_executor()
+            .spawn(async move { print_to_pdf(&browser, &html, &pdf, PDF_TIMEOUT) });
+        print.await
+    } else {
+        Err(PdfError::Io(std::io::ErrorKind::Other.into()))
+    };
+    let _ = std::fs::remove_dir_all(&folder);
+    cx.update(|window, cx| match result {
+        Ok(()) => notice(window, cx, "export.pdf_done"),
+        Err(error) => {
+            eprintln!("scriba: {error:?}");
+            let message = tf(pdf_error_key(&error), &[("error", &format!("{error:?}"))]);
+            notice_error(window, cx, &message);
+        }
+    })
+    .ok();
 }
