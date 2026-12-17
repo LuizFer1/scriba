@@ -51,6 +51,13 @@ Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\Scriba"; Filename: "{app}\scriba.exe"; AppUserModelID: "app.scriba.Scriba"
 
+[Registry]
+; Esquema scriba:// (D9), só para este usuário. O desinstalador remove a chave.
+Root: HKCU; Subkey: "Software\Classes\scriba"; ValueType: string; ValueData: "URL:Scriba"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\scriba"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\scriba\DefaultIcon"; ValueType: string; ValueData: "{app}\scriba.exe,0"
+Root: HKCU; Subkey: "Software\Classes\scriba\shell\open\command"; ValueType: string; ValueData: """{app}\scriba.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\scriba.exe"; Description: "{cm:LaunchProgram,Scriba}"; Flags: nowait postinstall skipifsilent
 

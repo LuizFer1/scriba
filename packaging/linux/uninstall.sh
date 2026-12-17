@@ -9,6 +9,11 @@ autostart=${XDG_CONFIG_HOME:-"$HOME/.config"}/autostart/Scriba.desktop
 if [ -f "$autostart" ] && grep -qF "$prefix/bin/scriba" "$autostart"; then
     rm -f "$autostart"
 fi
+# O padrão dos links scriba://, só se ainda for o nosso.
+mimeapps=${XDG_CONFIG_HOME:-"$HOME/.config"}/mimeapps.list
+if [ -f "$mimeapps" ]; then
+    sed -i '/^x-scheme-handler\/scriba=scriba\.desktop;\{0,1\}$/d' "$mimeapps"
+fi
 rm -f "$prefix/bin/scriba" "$prefix/bin/scriba.new" "$prefix/bin/scriba.old" \
     "$prefix/bin/scriba.failed" "$prefix/share/applications/scriba.desktop"
 rm -f "$prefix"/share/icons/hicolor/*/apps/scriba.png \

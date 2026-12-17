@@ -26,4 +26,8 @@ install -m 755 "$here/uninstall.sh" "$prefix/share/scriba/uninstall.sh"
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$prefix/share/applications" || true
 fi
+# Os links scriba:// abrem o Scriba (D9).
+if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default scriba.desktop x-scheme-handler/scriba || true
+fi
 echo "Scriba instalado em $prefix. Para remover: $prefix/share/scriba/uninstall.sh"
