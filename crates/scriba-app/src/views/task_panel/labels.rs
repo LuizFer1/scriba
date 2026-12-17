@@ -47,3 +47,19 @@ pub(super) fn today_title(today: Date) -> SharedString {
         ],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{Lang, set_language};
+
+    #[core::prelude::v1::test]
+    fn today_title_is_written_out_in_each_language() {
+        let day = Date::constant(2026, 12, 17);
+        set_language(Lang::PtBr);
+        assert_eq!(today_title(day), "Hoje · quinta, 17 de dezembro");
+        set_language(Lang::En);
+        assert_eq!(today_title(day), "Today · Thursday, December 17");
+        set_language(Lang::PtBr);
+    }
+}

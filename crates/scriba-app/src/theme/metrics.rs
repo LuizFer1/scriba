@@ -20,6 +20,11 @@ pub const HOUR_HEIGHT: f32 = 56.;
 
 /// Coluna do bloco "nenhuma nota aberta".
 pub const EMPTY_COLUMN_WIDTH: f32 = 520.;
+/// Largura máxima da lista de tarefas, centrada no painel.
+pub const LIST_MAX_WIDTH: f32 = 1120.;
+/// Colunas fixas da linha de tarefa: nota e prazo.
+pub const NOTE_COLUMN: f32 = 140.;
+pub const DUE_COLUMN: f32 = 100.;
 /// Caixa do ícone nos estados vazios dos painéis.
 pub const EMPTY_ICON_BOX: f32 = 36.;
 /// Título dos estados vazios: 15 px no rem padrão.

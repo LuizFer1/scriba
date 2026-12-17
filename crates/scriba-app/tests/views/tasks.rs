@@ -22,7 +22,7 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
     // todas, hoje, próximas, vencidas, sem data, feitas
     assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [7, 1, 1, 1, 3, 1]);
 
-    // Filtro sem tarefas não mostra contador.
+    // Com tarefas em todos os filtros, todo contador aparece.
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
     assert_eq!(badges.map(|b| b.is_some()), [true; 6]);
 

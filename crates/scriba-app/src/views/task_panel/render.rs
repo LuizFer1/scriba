@@ -1,20 +1,23 @@
 //! Desenho do painel de tarefas: filtros, busca, lista e atalhos.
 
 use super::*;
-use crate::theme::metrics::EMPTY_COLUMN_WIDTH;
-
-/// Largura máxima da lista, centrada no painel.
-const LIST_MAX_WIDTH: f32 = 1120.;
+use crate::theme::metrics::{EMPTY_COLUMN_WIDTH, LIST_MAX_WIDTH};
 
 /// Teclas do rodapé e o que cada uma faz; a tecla que é chave de texto vem do idioma.
-const SHORTCUTS: [(&str, &str); 6] = [
-    ("↑↓", "tasks.key.select"),
-    ("tasks.key.space", "tasks.key.done"),
-    ("Enter", "tasks.key.open"),
-    ("E", "tasks.key.edit"),
-    ("D", "tasks.key.dates"),
-    ("S", "tasks.key.timer"),
+const SHORTCUTS: [(Cap, &str); 6] = [
+    (Cap::Literal("↑↓"), "tasks.key.select"),
+    (Cap::Key("tasks.key.space"), "tasks.key.done"),
+    (Cap::Literal("Enter"), "tasks.key.open"),
+    (Cap::Literal("E"), "tasks.key.edit"),
+    (Cap::Literal("D"), "tasks.key.dates"),
+    (Cap::Literal("S"), "tasks.key.timer"),
 ];
+
+/// Texto de uma tecla: igual em todo idioma, ou chave de texto do idioma.
+enum Cap {
+    Literal(&'static str),
+    Key(&'static str),
+}
 
 impl Render for TaskPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -62,7 +65,7 @@ impl Render for TaskPanel {
         };
         let list = div()
             .size_full()
-            .max_w(px(LIST_MAX_WIDTH))
+            .max_w(crate::app::zoomed(cx, LIST_MAX_WIDTH))
             .mx_auto()
             .child(list);
         let dates = self.dates.take().map(|editor| {
@@ -179,7 +182,8 @@ impl Render for TaskPanel {
 }
 
 impl TaskPanel {
-    /// Filtro como aba; a contagem vira pílula e some quando é zero.
+    /// Filtro como aba (botão do kit, alcançável pelo teclado); a contagem vira
+    /// pílula e some quando é zero.
     fn render_tab(
         &self,
         index: usize,
@@ -187,59 +191,41 @@ impl TaskPanel {
         key: &str,
         badge: Option<usize>,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = cx.theme().clone();
-        let color = match (filter, self.filter == filter) {
-            (Filter::Overdue, _) => theme.danger,
-            (_, true) => theme.foreground,
-            _ => theme.muted_foreground,
-        };
-        h_flex()
-            .id(("filter", index))
-            .gap_1p5()
-            .px_2()
-            .py_1()
-            .items_center()
-            .rounded(theme.radius)
-            .cursor_pointer()
-            .text_color(color)
-            .when(self.filter == filter, |tab| {
-                tab.bg(theme.accent).font_weight(FontWeight::SEMIBOLD)
-            })
-            .hover(|style| style.bg(theme.accent.opacity(0.5)))
-            .child(t(key))
+    ) -> Button {
+        let (danger, muted) = (cx.theme().danger, cx.theme().muted);
+        let button = Button::new(("filter", index))
+            .xsmall()
+            .ghost()
+            .label(t(key))
+            .selected(self.filter == filter)
             .children(badge.map(|count| {
                 div()
                     .px_1p5()
                     .rounded_full()
-                    .bg(theme.muted)
+                    .bg(muted)
                     .text_caption()
                     .child(count.to_string())
             }))
-            .on_click(cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)));
+        if filter == Filter::Overdue {
+            button.text_color(danger)
+        } else {
+            button
+        }
     }
 
     /// Atalhos do rodapé, desenhados como teclas.
     fn render_footer(&self, cx: &App) -> Div {
         let theme = cx.theme();
         let items = SHORTCUTS.iter().map(|(cap, label)| {
-            let cap: SharedString = if cap.starts_with("tasks.") {
-                t(cap)
-            } else {
-                (*cap).to_owned().into()
+            let cap: SharedString = match cap {
+                Cap::Literal(text) => (*text).into(),
+                Cap::Key(key) => t(key),
             };
             h_flex()
                 .gap_1()
                 .items_center()
-                .child(
-                    div()
-                        .px_1p5()
-                        .rounded(theme.radius)
-                        .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.muted)
-                        .child(cap),
-                )
+                .child(Kbd::label(cap))
                 .child(t(label))
         });
         h_flex()

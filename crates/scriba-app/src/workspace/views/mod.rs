@@ -159,7 +159,7 @@ pub(crate) fn empty_state(
                 .font_semibold()
                 .child(title),
         )
-        .child(div().text_color(theme.muted_foreground).child(text))
+        .children((!text.is_empty()).then(|| div().text_color(theme.muted_foreground).child(text)))
         .children(action.map(|button| div().pt_1().child(button)))
 }
 

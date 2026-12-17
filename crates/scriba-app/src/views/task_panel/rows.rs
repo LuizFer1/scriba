@@ -4,8 +4,6 @@ use super::*;
 use crate::workspace::{PreviewAt, command_button, empty_state, with_preview};
 
 /// Colunas fixas à direita: nota, prazo e cronômetro.
-const NOTE_COLUMN: f32 = 140.;
-const DUE_COLUMN: f32 = 100.;
 
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -172,7 +170,7 @@ impl TaskPanel {
             })
             .child(
                 div()
-                    .w(px(NOTE_COLUMN))
+                    .w(crate::app::zoomed(cx, NOTE_COLUMN))
                     .flex_shrink_0()
                     .truncate()
                     .text_caption()
@@ -181,7 +179,7 @@ impl TaskPanel {
             )
             .child(
                 h_flex()
-                    .w(px(DUE_COLUMN))
+                    .w(crate::app::zoomed(cx, DUE_COLUMN))
                     .flex_shrink_0()
                     .gap_1()
                     .items_center()
@@ -265,7 +263,7 @@ impl TaskPanel {
         let title = self.empty_text(cx);
         let fresh = self.vault.read(cx).fs.is_some()
             && self.services.scan.read(cx).is_ready()
-            && self.counts[0] == 0;
+            && self.services.scan.read(cx).shown_tasks().next().is_none();
         let state = empty_state(
             IconName::ListChecks,
             title,
