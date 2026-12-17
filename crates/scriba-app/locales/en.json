@@ -242,7 +242,7 @@
   "settings.font_size": "Font size (px)",
   "settings.line_height": "Line height (×)",
   "settings.line_width": "Maximum line width (px)",
-  "settings.line_width.help": "In pixels.",
+  "settings.line_width.help": "The text column never grows wider than this.",
   "settings.hover_preview": "Hover preview",
   "settings.hover_preview.help": "Show a preview of a linked note when the pointer rests on a link.",
   "settings.line_numbers": "Line numbers",

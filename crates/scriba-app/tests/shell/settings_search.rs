@@ -1,6 +1,8 @@
 use super::*;
 use gpui_kit::component::setting::{SelectIndex, SettingsState};
+use scriba_app::settings::ThemeChoice;
 use scriba_app::settings_page::SettingsView;
+use scriba_app::theme::ACCENT_PRESETS;
 
 const APPEARANCE: usize = 0;
 const EDITOR: usize = 1;
@@ -71,4 +73,37 @@ fn english_only_words_find_the_page(cx: &mut TestAppContext) {
     search(&state, cx, "line height");
     assert!(shows(&state, cx, EDITOR));
     assert!(!shows(&state, cx, VAULT));
+}
+
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx.debug_bounds(selector).expect(selector);
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+}
+
+fn appearance(cx: &mut VisualTestContext) -> (ThemeChoice, Option<String>) {
+    cx.update(|_, cx| {
+        let a = &app::settings(cx).appearance;
+        (a.theme, a.accent.clone())
+    })
+}
+
+#[gpui_kit::test]
+fn theme_cards_set_the_theme(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_settings(cx, &dir);
+    click(cx, "settings.theme.dark");
+    assert_eq!(appearance(cx).0, ThemeChoice::Dark);
+    click(cx, "settings.theme.system");
+    assert_eq!(appearance(cx).0, ThemeChoice::System);
+}
+
+#[gpui_kit::test]
+fn accent_swatches_write_the_preset_and_orange_writes_none(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_settings(cx, &dir);
+    click(cx, "accent-1");
+    assert_eq!(appearance(cx).1.as_deref(), Some(ACCENT_PRESETS[1]));
+    click(cx, "accent-0");
+    assert_eq!(appearance(cx).1, None);
 }

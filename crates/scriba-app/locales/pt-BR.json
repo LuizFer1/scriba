@@ -242,7 +242,7 @@
   "settings.font_size": "Tamanho da fonte (px)",
   "settings.line_height": "Altura da linha (×)",
   "settings.line_width": "Largura máxima da linha (px)",
-  "settings.line_width.help": "Em pixels.",
+  "settings.line_width.help": "A coluna de texto nunca passa dessa largura.",
   "settings.hover_preview": "Prévia ao passar o mouse",
   "settings.hover_preview.help": "Mostra uma prévia da nota ao deixar o mouse sobre um link.",
   "settings.line_numbers": "Números de linha",

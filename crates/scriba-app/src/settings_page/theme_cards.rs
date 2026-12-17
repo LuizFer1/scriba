@@ -3,7 +3,9 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::setting::SettingItem;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -20,7 +22,7 @@ const THEMES: [(ThemeChoice, &str); 3] = [
 ];
 
 /// Nome e cor de cada amostra, na ordem de `theme::ACCENT_PRESETS`.
-const ACCENT_NAMES: [&str; 6] = [
+const ACCENT_NAMES: [&str; theme::ACCENT_PRESETS.len()] = [
     "settings.accent.orange",
     "settings.accent.blue",
     "settings.accent.violet",
@@ -35,7 +37,13 @@ pub(super) fn theme_item() -> SettingItem {
 }
 
 pub(super) fn accent_item() -> SettingItem {
-    SettingItem::render(|_, _, cx| accent_swatches(cx)).keywords(keywords("settings.accent", None))
+    let names = ACCENT_NAMES.iter().flat_map(|key| keywords(key, None));
+    SettingItem::render(|_, _, cx| accent_swatches(cx)).keywords(
+        keywords("settings.accent", None)
+            .into_iter()
+            .chain(names)
+            .collect::<Vec<_>>(),
+    )
 }
 
 pub(super) fn usage_item() -> SettingItem {
@@ -98,6 +106,7 @@ fn theme_cards(cx: &mut App) -> impl IntoElement + use<> {
     let cards = THEMES.into_iter().map(|(choice, key)| {
         div()
             .id(key)
+            .debug_selector(|| key.to_owned())
             .v_flex()
             .flex_1()
             .gap_2()
@@ -113,6 +122,12 @@ fn theme_cards(cx: &mut App) -> impl IntoElement + use<> {
     });
     column()
         .child(div().child(t("settings.theme")))
+        .child(
+            div()
+                .text_caption()
+                .text_color(cx.theme().muted_foreground)
+                .child(t("settings.theme.help")),
+        )
         .child(div().h_flex().gap_3().children(cards))
 }
 
@@ -122,7 +137,7 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
     let ring = cx.theme().foreground;
     let defined = theme::file_defines("accent", cx);
     let muted = cx.theme().muted_foreground;
-    let swatch = |id: usize, value: &'static str| {
+    let swatch = |id: usize, value: &'static str, name: &'static str| {
         let default = id == 0;
         let selected = match current.as_deref() {
             None => default,
@@ -130,6 +145,7 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
         };
         div()
             .id(("accent", id))
+            .debug_selector(move || format!("accent-{id}"))
             .v_flex()
             .items_center()
             .gap_1()
@@ -140,10 +156,26 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
                     .border_2()
                     .border_color(if selected { ring } else { transparent_black() })
                     .p(px(2.))
-                    .child(div().size_full().rounded_full().bg(theme::swatch(value)))
-                    .when(selected, |this| this.child("✓")),
+                    .child(
+                        div()
+                            .size_full()
+                            .rounded_full()
+                            .bg(theme::swatch(value))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(selected, |this| {
+                                let ink = theme::parse_hex(value)
+                                    .map_or("#ffffff", theme::readable_foreground);
+                                this.child(
+                                    Icon::new(IconName::Check)
+                                        .size(px(12.))
+                                        .text_color(theme::swatch(ink)),
+                                )
+                            }),
+                    ),
             )
-            .child(div().text_caption().child(t(ACCENT_NAMES[id])))
+            .child(div().text_caption().child(t(name)))
             .on_click(move |_, _, cx| {
                 app::update_settings(cx, |settings| {
                     settings.appearance.accent = (!default).then(|| value.to_owned());
@@ -169,8 +201,9 @@ fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
             div().h_flex().gap_3().children(
                 theme::ACCENT_PRESETS
                     .iter()
+                    .zip(ACCENT_NAMES)
                     .enumerate()
-                    .map(|(id, value)| swatch(id, value)),
+                    .map(|(id, (value, name))| swatch(id, value, name)),
             ),
         )
 }
@@ -200,27 +233,24 @@ fn accent_usage(cx: &mut App) -> impl IntoElement + use<> {
                     Button::new("usage-button")
                         .primary()
                         .xsmall()
-                        .label(t("settings.usage.button"))
+                        .disabled(true)
+                        .label("Aa")
                         .into_any_element(),
                 ))
                 .child(part(
                     "settings.usage.link",
-                    div()
-                        .text_color(link)
-                        .child(t("settings.usage.link"))
-                        .into_any_element(),
+                    div().text_color(link).child("Aa").into_any_element(),
                 ))
                 .child(part(
                     "settings.usage.switch",
-                    Switch::new("usage-switch").checked(true).into_any_element(),
+                    Switch::new("usage-switch")
+                        .checked(true)
+                        .disabled(true)
+                        .into_any_element(),
                 ))
                 .child(part(
                     "settings.usage.selection",
-                    div()
-                        .px_1()
-                        .bg(selection)
-                        .child(t("settings.usage.selection"))
-                        .into_any_element(),
+                    div().px_1().bg(selection).child("Aa").into_any_element(),
                 ))
                 .child(part(
                     "settings.usage.focus",
@@ -229,7 +259,7 @@ fn accent_usage(cx: &mut App) -> impl IntoElement + use<> {
                         .border_2()
                         .border_color(ring)
                         .rounded(px(4.))
-                        .child(t("settings.usage.focus"))
+                        .child("Aa")
                         .into_any_element(),
                 )),
         )

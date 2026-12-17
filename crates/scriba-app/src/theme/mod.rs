@@ -321,10 +321,14 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
 
 /// Aplica `pick` às cores do modo ativo; sem `apply`, usa os padrões do modo.
 fn pick_color(cx: &App, pick: impl FnOnce(&Colors) -> &str) -> Hsla {
-    let dark = cx.theme().is_dark();
+    with_mode(cx.theme().is_dark(), cx, |colors| swatch(pick(colors)))
+}
+
+/// Lê as cores de um modo: as resolvidas, ou as padrão se ainda não há tema aplicado.
+fn with_mode<R>(dark: bool, cx: &App, read: impl FnOnce(&Colors) -> R) -> R {
     match cx.try_global::<ThemeColors>() {
-        Some(colors) => swatch(pick(if dark { &colors.dark } else { &colors.light })),
-        None => swatch(pick(&Colors::defaults(dark))),
+        Some(colors) => read(if dark { &colors.dark } else { &colors.light }),
+        None => read(&Colors::defaults(dark)),
     }
 }
 
@@ -392,19 +396,13 @@ pub struct Preview {
 
 /// As cores do modo pedido (claro ou escuro), com o `theme.json` aplicado.
 pub fn preview(dark: bool, cx: &App) -> Preview {
-    let fallback = Colors::defaults(dark);
-    let colors = match cx.try_global::<ThemeColors>() {
-        Some(colors) if dark => &colors.dark,
-        Some(colors) => &colors.light,
-        None => &fallback,
-    };
-    Preview {
+    with_mode(dark, cx, |colors| Preview {
         background: swatch(&colors.background),
         sidebar: swatch(&colors.sidebar),
         border: swatch(&colors.border),
         text: swatch(&colors.foreground),
         muted: swatch(&colors.muted_foreground),
-    }
+    })
 }
 
 /// A cor de um preset, para desenhar as amostras nas configurações.
