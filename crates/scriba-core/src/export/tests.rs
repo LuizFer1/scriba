@@ -90,3 +90,14 @@ fn the_same_input_gives_the_same_output() {
     let source = "# T\n\n==a== [[b]] %%c%%\n";
     assert_eq!(html(source), html(source));
 }
+
+#[test]
+fn dangerous_schemes_become_text_and_email_is_kept() {
+    let out = html("[x](javascript:alert(1)) [y](data:text/html,<b>) [z](JAVASCRIPT:1)\n");
+    assert!(!out.contains("<a "));
+    assert!(!out.to_lowercase().contains("javascript:"));
+    assert!(!out.contains("data:"));
+    let out = html("<nome@exemplo.com> [m](mailto:a@b.c) <https://x.org>\n");
+    assert_eq!(out.matches("<a href").count(), 3);
+    assert!(out.contains("mailto:nome@exemplo.com"));
+}

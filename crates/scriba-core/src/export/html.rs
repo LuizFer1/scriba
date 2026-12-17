@@ -4,7 +4,6 @@ use std::ops::Range;
 
 use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
-use crate::links::has_scheme;
 use crate::markup;
 use crate::preview::blocks::parser_options;
 
@@ -55,7 +54,7 @@ pub(super) fn body(source: &str) -> String {
                 link_type,
                 ref dest_url,
                 ..
-            }) if is_internal(link_type, dest_url) => {
+            }) if drops_link(link_type, dest_url) => {
                 in_internal = true;
             }
             Event::End(TagEnd::Link) if in_internal => in_internal = false,
@@ -69,8 +68,15 @@ pub(super) fn body(source: &str) -> String {
     out
 }
 
-fn is_internal(link_type: LinkType, dest: &str) -> bool {
-    matches!(link_type, LinkType::WikiLink { .. }) || !has_scheme(dest)
+/// O link vira texto do rótulo, salvo e-mail e http, https ou mailto: internos
+/// e esquemas perigosos (javascript:, data:, file:) não saem como `<a href>`.
+fn drops_link(link_type: LinkType, dest: &str) -> bool {
+    if link_type == LinkType::Email {
+        return false;
+    }
+    let dest = dest.trim_start().to_ascii_lowercase();
+    let allowed = ["http://", "https://", "mailto:"];
+    matches!(link_type, LinkType::WikiLink { .. }) || !allowed.iter().any(|s| dest.starts_with(s))
 }
 
 /// A nota sem os comentários `%%`.
