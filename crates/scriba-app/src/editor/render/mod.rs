@@ -126,13 +126,18 @@ impl MarkdownEditor {
     }
 
     /// O texto de uma unidade como é mostrado e os trechos que viraram
-    /// etiqueta, cada um dizendo se é um prazo vencido.
+    /// etiqueta, cada um dizendo se é um prazo vencido. Revelada, a linha de
+    /// lista cujo marcador fica desenhado começa depois dele.
     fn unit_display(
         &self,
         source: &str,
         unit: &Unit,
         revealed: bool,
     ) -> (DisplayText, Vec<(Range<usize>, bool)>) {
+        if let Some(from) = revealed.then(|| self.kept_marker(unit, source)).flatten() {
+            let display = DisplayText::for_unit_revealed_from(source, unit, from);
+            return (display, Vec::new());
+        }
         let fields = if revealed || self.mode == EditorMode::Source {
             Vec::new()
         } else {
@@ -496,13 +501,7 @@ impl MarkdownEditor {
             }
         }
 
-        let (display, chips) = match self.marker_start(row) {
-            Some(from) => (
-                DisplayText::for_unit_revealed_from(row.source, unit, from),
-                Vec::new(),
-            ),
-            None => self.unit_display(row.source, unit, row.revealed),
-        };
+        let (display, chips) = self.unit_display(row.source, unit, row.revealed);
         let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
         let text = self.render_text(
             row,
