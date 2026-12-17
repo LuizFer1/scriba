@@ -43,11 +43,23 @@ impl PartialEq for FileMeta {
 }
 
 impl FileMeta {
-    fn of(metadata: &std::fs::Metadata) -> Self {
+    pub fn of(metadata: &std::fs::Metadata) -> Self {
         Self {
             modified: metadata.modified().ok(),
             created: metadata.created().ok(),
             len: metadata.len(),
+        }
+    }
+
+    /// Do disco; sem ele, só o tamanho `fallback_len` é conhecido.
+    pub fn read(root: &Path, path: &VaultPath, fallback_len: u64) -> Self {
+        match std::fs::metadata(join(root, path)) {
+            Ok(metadata) => Self::of(&metadata),
+            Err(_) => Self {
+                modified: None,
+                created: None,
+                len: fallback_len,
+            },
         }
     }
 }
@@ -266,19 +278,6 @@ pub fn moves_for(
         .collect()
 }
 
-/// O que gravar no cache de um conjunto de mudanças.
-fn rows(delta: &Delta) -> Vec<Row> {
-    delta
-        .changed
-        .iter()
-        .map(|(path, content, meta)| Row {
-            path: path.clone(),
-            modified: meta.modified,
-            len: meta.len,
-            content: content.clone(),
-        })
-        .collect()
-}
 
 /// A primeira leitura do vault: o que o cache em `file` lembra, conferido contra
 /// o disco. O resultado é o mesmo com ou sem cache.
@@ -300,7 +299,7 @@ pub fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writ
     let mut delta = scan(root, &Scope::All, known);
     let writer = cache.map(Cache::into_writer);
     if let Some(writer) = &writer {
-        writer.store(rows(&delta), delta.removed.clone(), read_at);
+        delta.store_in(writer, read_at);
     }
     // Do cache o que não mudou; do disco o resto, já em `delta`.
     let stale: HashSet<VaultPath> = delta
@@ -334,6 +333,19 @@ pub struct Delta {
     removed: Vec<VaultPath>,
 }
 
+impl Delta {
+    /// Grava no cache o que mudou e o que sumiu.
+    pub fn store_in(&self, writer: &Writer, read_at: SystemTime) {
+        let rows = self.changed.iter().map(|(path, content, meta)| Row {
+            path: path.clone(),
+            modified: meta.modified,
+            len: meta.len,
+            content: content.clone(),
+        });
+        writer.store(rows.collect(), self.removed.clone(), read_at);
+    }
+}
+
 /// Onde procurar mudanças.
 #[derive(Clone, Debug)]
 pub enum Scope {
@@ -343,7 +355,7 @@ pub enum Scope {
 }
 
 impl Scope {
-    fn merge(&mut self, other: Scope) {
+    pub fn merge(&mut self, other: Scope) {
         match (self, other) {
             (Scope::All, _) => {}
             (this, Scope::All) => *this = Scope::All,
@@ -352,7 +364,7 @@ impl Scope {
     }
 }
 
-fn join(root: &Path, path: &VaultPath) -> PathBuf {
+pub fn join(root: &Path, path: &VaultPath) -> PathBuf {
     let mut full = root.to_owned();
     full.extend(path.as_str().split('/'));
     full
@@ -524,13 +536,7 @@ impl VaultIndex {
     /// Uma gravação do próprio aplicativo: vale na hora.
     pub fn note_saved(&mut self, path: &VaultPath, content: &str, cx: &mut Context<Self>) {
         let Some(root) = &self.root else { return };
-        let meta = std::fs::metadata(join(root, path))
-            .map(|metadata| FileMeta::of(&metadata))
-            .unwrap_or(FileMeta {
-                modified: None,
-                created: None,
-                len: content.len() as u64,
-            });
+        let meta = FileMeta::read(root, path, content.len() as u64);
         self.data.borrow_mut().put(path, Some(content), meta);
         self.touched.insert(path.clone());
         cx.notify();
@@ -591,7 +597,7 @@ impl VaultIndex {
                     return;
                 }
                 if let Some(writer) = &this.cache {
-                    writer.store(rows(&delta), delta.removed.clone(), read_at);
+                    delta.store_in(writer, read_at);
                 }
                 this.finish(built, delta, cx);
             })

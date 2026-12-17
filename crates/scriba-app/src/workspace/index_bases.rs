@@ -25,10 +25,10 @@ impl FileMeta {
 impl IndexData {
     /// Cada nota com o que uma linha de base precisa.
     pub fn base_sources(&self) -> impl Iterator<Item = (&str, &NoteData, BaseMeta)> {
-        let notes = self.files.iter().filter(|(path, _)| path.is_note());
-        notes.filter_map(|(path, meta)| {
+        let notes = self.files().filter(|path| path.is_note());
+        notes.filter_map(|path| {
             let note = self.links.note(path)?;
-            Some((path.as_str(), note, meta.for_base()))
+            Some((path.as_str(), note, self.meta(path)?.for_base()))
         })
     }
 }
