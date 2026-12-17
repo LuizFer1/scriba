@@ -12,10 +12,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 pub mod bars;
+mod export;
 mod folds;
 mod palette;
 mod session;
 
+pub use export::{ExportSettings, MARGIN_MM_RANGE, PaperChoice};
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
 pub use palette::{MAX_RECENT_COMMANDS, PaletteMemory};
 pub use session::{HistoryEntry, PaneSession, VaultSession, WindowRect};
@@ -176,6 +178,8 @@ pub struct Settings {
     pub appearance: Appearance,
     #[serde(deserialize_with = "lenient")]
     pub editor: EditorAppearance,
+    #[serde(deserialize_with = "lenient")]
+    pub export: ExportSettings,
     /// D14: ligado por padrão.
     #[serde(deserialize_with = "lenient_true")]
     pub autosave: bool,
@@ -217,6 +221,7 @@ impl Default for Settings {
         Self {
             appearance: Appearance::default(),
             editor: EditorAppearance::default(),
+            export: ExportSettings::default(),
             autosave: true,
             auto_update: true,
             recent_vaults: Vec::new(),
@@ -328,6 +333,7 @@ impl Settings {
 
     /// Traz números fora de faixa para valores utilizáveis.
     pub fn sanitize(&mut self) {
+        self.export.sanitize();
         let defaults = EditorAppearance::default();
         let editor = &mut self.editor;
         let appearance = &mut self.appearance;

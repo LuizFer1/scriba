@@ -375,3 +375,46 @@ fn sidebars_round_trip_with_unknown_keys() {
     assert!(saved.contains(r#""future":1"#));
     assert_eq!(session(&saved), loaded);
 }
+
+#[test]
+fn export_defaults_and_round_trip() {
+    let defaults = ExportSettings::default();
+    assert_eq!(defaults.paper, PaperChoice::A4);
+    assert_eq!(defaults.margin_mm, 20);
+    assert!(defaults.title && defaults.page_numbers && !defaults.include_frontmatter);
+    let mut settings = Settings::default();
+    settings.export.paper = PaperChoice::Letter;
+    settings.export.margin_mm = 12;
+    settings.export.include_frontmatter = true;
+    let json = serde_json::to_string(&settings).unwrap();
+    assert!(json.contains("\"page_numbers\""));
+    assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), settings);
+}
+
+#[test]
+fn export_bad_field_falls_back_alone() {
+    let json = r#"{"autosave":false,"export":{"paper":"letter","margin_mm":"x","title":3,"page_numbers":false,"extra":1}}"#;
+    let settings: Settings = serde_json::from_str(json).unwrap();
+    assert!(!settings.autosave);
+    assert_eq!(settings.export.paper, PaperChoice::A4);
+    assert_eq!(settings.export.margin_mm, 20);
+    assert!(settings.export.title);
+    assert!(!settings.export.page_numbers);
+    assert_eq!(settings.export.unknown["extra"], 1);
+    let wrong: Settings = serde_json::from_str(r#"{"export":5,"autosave":false}"#).unwrap();
+    assert_eq!(wrong.export, ExportSettings::default());
+    assert!(!wrong.autosave);
+}
+
+#[test]
+fn export_margin_is_clamped_and_converts() {
+    let mut settings: Settings = serde_json::from_str(r#"{"export":{"margin_mm":900}}"#).unwrap();
+    settings.sanitize();
+    assert_eq!(settings.export.margin_mm, 50);
+    settings.export.margin_mm = 1;
+    settings.sanitize();
+    assert_eq!(settings.export.margin_mm, 5);
+    let options = settings.export.options("Nota");
+    assert_eq!(options.title.as_deref(), Some("Nota"));
+    assert_eq!(options.page.margin_mm, 5);
+}
