@@ -18,10 +18,10 @@ impl Server {
                 .index_cache(root)
                 .and_then(|file| Cache::open_read_only(&file));
             self.indexes
-                .insert(root.to_path_buf(), first_read_readonly(root, cache));
+                .insert(root.to_path_buf(), first_read_readonly(root, cache, false));
         }
         let data = self.indexes.entry(root.to_path_buf()).or_default();
-        let delta = scan(root, &Scope::All, data.known_in(&Scope::All));
+        let delta = scan(root, &Scope::All, data.known_in(&Scope::All), false);
         data.apply(delta, &HashSet::new());
         data
     }

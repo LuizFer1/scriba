@@ -208,11 +208,22 @@ fn find_sibling(dir: &Path, name: &str) -> Option<String> {
 pub struct Vault {
     root: PathBuf,
     real_root: PathBuf,
+    /// Só a pasta da raiz, sem subpastas (arquivo avulso).
+    flat: bool,
 }
 
 impl Vault {
     /// Abre uma pasta existente como vault.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, VaultError> {
+        Self::open_with(root.as_ref(), false)
+    }
+
+    /// Abre só a pasta, sem descer em subpastas nem criar nada dentro delas.
+    pub fn open_flat(root: impl AsRef<Path>) -> Result<Self, VaultError> {
+        Self::open_with(root.as_ref(), true)
+    }
+
+    fn open_with(root: &Path, flat: bool) -> Result<Self, VaultError> {
         let root = root.as_ref();
         let real_root = fs::canonicalize(root).map_err(io_error(root))?;
         if !real_root.is_dir() {
@@ -221,6 +232,7 @@ impl Vault {
         Ok(Self {
             root: std::path::absolute(root).map_err(io_error(root))?,
             real_root,
+            flat,
         })
     }
 
@@ -256,7 +268,7 @@ impl Vault {
 
     /// Como [`Vault::tree`], na ordem pedida.
     pub fn tree_sorted(&self, order: TreeSort) -> Result<Vec<Entry>, VaultError> {
-        tree::read_folder(&self.root, None, order).map_err(io_error(&self.root))
+        tree::read_folder(&self.root, None, order, self.flat).map_err(io_error(&self.root))
     }
 
     /// Todos os arquivos (notas e anexos), na ordem da árvore.
@@ -355,6 +367,9 @@ impl Vault {
 
     /// Ajusta as pastas de `path` à grafia que já existe no disco.
     fn existing_case(&self, path: &VaultPath) -> Result<VaultPath, VaultError> {
+        if self.flat && path.parent().is_some() {
+            return Err(VaultError::InvalidPath(path.as_str().to_owned()));
+        }
         let mut dir = self.root.clone();
         let mut parts = Vec::new();
         let mut folders: Vec<&str> = path.as_str().split('/').collect();

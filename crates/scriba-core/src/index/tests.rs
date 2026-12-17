@@ -28,14 +28,17 @@ fn a_scan_reports_only_what_changed() {
     std::fs::write(root.join(".obsidian/c.md"), "oculto").unwrap();
 
     let mut data = IndexData::default();
-    data.apply(scan(root, &Scope::All, BTreeMap::new()), &HashSet::new());
+    data.apply(
+        scan(root, &Scope::All, BTreeMap::new(), false),
+        &HashSet::new(),
+    );
     assert_eq!(names(data.files()), ["a.md", "p/b.md", "p/foto.png"]);
     assert_eq!(data.search.len(), 2);
     assert_eq!(data.links.backlinks(&path("p/b.md")).len(), 1);
     // Posições no texto sem BOM, com os fins de linha do arquivo.
     assert_eq!(data.links.note(&path("a.md")).unwrap().links[0].range, 4..9);
 
-    let again = scan(root, &Scope::All, data.files.clone());
+    let again = scan(root, &Scope::All, data.files.clone(), false);
     assert!(again.changed.is_empty() && again.removed.is_empty());
 
     std::fs::remove_dir_all(root.join("p")).unwrap();
@@ -46,7 +49,7 @@ fn a_scan_reports_only_what_changed() {
         .into_iter()
         .filter_map(|file| data.files.get(&file).map(|meta| (file, *meta)))
         .collect();
-    data.apply(scan(root, &scope, known), &HashSet::new());
+    data.apply(scan(root, &scope, known, false), &HashSet::new());
     assert_eq!(names(data.files()), ["a.md", "novo.md"]);
     assert_eq!(data.links.unresolved().len(), 1);
 }
@@ -84,13 +87,13 @@ fn write(root: &Path, file: &str, content: &[u8], modified: SystemTime) {
 
 /// Lê o vault com o cache em `cache` e espera ele ser gravado.
 fn open(root: &Path, cache: &Path) -> IndexData {
-    let (data, writer) = first_read(root, Some(cache.to_owned()));
+    let (data, writer) = first_read(root, Some(cache.to_owned()), false);
     writer.expect("um cache").finish();
     data
 }
 
 fn fresh(root: &Path) -> IndexData {
-    first_read(root, None).0
+    first_read(root, None, false).0
 }
 
 fn long_ago() -> SystemTime {
@@ -183,7 +186,7 @@ fn opens_ten_thousand_notes_within_budget() {
     );
     let mut data = None;
     let warm = timed("abertura com cache", &mut || {
-        data = Some(first_read(&root, Some(cache.clone())).0);
+        data = Some(first_read(&root, Some(cache.clone()), false).0);
     });
     let mut data = data.unwrap();
 
@@ -245,7 +248,7 @@ fn changing_aliases_bumps_the_epoch() {
     std::fs::write(root.join("a.md"), "---\naliases: [um]\n---\ncorpo").unwrap();
     let mut data = fresh(root);
     let rescan = |data: &mut IndexData| {
-        let delta = scan(root, &Scope::All, data.files.clone());
+        let delta = scan(root, &Scope::All, data.files.clone(), false);
         data.apply(delta, &HashSet::new());
     };
 
@@ -295,10 +298,10 @@ fn the_read_only_first_read_matches_the_normal_one() {
     write(root, "b.md", b"[[a]] texto", long_ago());
     let expected = answers(&open(root, &cache));
     let bytes = std::fs::read(&cache).unwrap();
-    let data = first_read_readonly(root, crate::cache::Cache::open_read_only(&cache));
+    let data = first_read_readonly(root, crate::cache::Cache::open_read_only(&cache), false);
     assert_eq!(answers(&data), expected);
     assert_eq!(std::fs::read(&cache).unwrap(), bytes);
-    assert_eq!(answers(&first_read_readonly(root, None)), expected);
+    assert_eq!(answers(&first_read_readonly(root, None, false)), expected);
 }
 
 mod refactor {
@@ -315,7 +318,7 @@ mod refactor {
             std::fs::write(full, text).unwrap();
         }
         let mut data = IndexData::default();
-        let delta = scan(dir.path(), &Scope::All, BTreeMap::new());
+        let delta = scan(dir.path(), &Scope::All, BTreeMap::new(), false);
         data.apply(delta, &HashSet::new());
         let vault = Vault::open(dir.path()).unwrap();
         (dir, vault, data)
@@ -378,4 +381,27 @@ mod refactor {
         assert_eq!((report.links, report.notes), (1, 1));
         assert_eq!(read(&dir, "d.md"), "[[c]]");
     }
+}
+
+#[test]
+fn a_flat_index_skips_subfolders() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("a.md"), "[[b]]").unwrap();
+    std::fs::write(root.join("b.md"), "b").unwrap();
+    std::fs::write(root.join("sub/c.md"), "c").unwrap();
+
+    let (data, _) = first_read(root, None, true);
+    assert_eq!(names(data.files()), ["a.md", "b.md"]);
+    assert_eq!(data.links.backlinks(&path("b.md")).len(), 1);
+
+    let scope = Scope::Paths(HashSet::from([path("sub/c.md"), path("sub")]));
+    let delta = scan(root, &scope, BTreeMap::new(), true);
+    let mut flat = IndexData::default();
+    flat.apply(delta, &HashSet::new());
+    assert_eq!(flat.files().count(), 0);
+
+    let normal = first_read(root, None, false).0;
+    assert_eq!(names(normal.files()), ["a.md", "b.md", "sub/c.md"]);
 }

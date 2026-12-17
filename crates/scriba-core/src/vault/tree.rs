@@ -58,6 +58,7 @@ pub(super) fn read_folder(
     dir: &Path,
     parent: Option<&VaultPath>,
     order: TreeSort,
+    flat: bool,
 ) -> io::Result<Vec<Entry>> {
     let mut entries: Vec<(Entry, Option<SystemTime>)> = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -77,8 +78,11 @@ pub(super) fn read_folder(
         let Ok(path) = VaultPath::child(parent, &name) else {
             continue;
         };
+        if flat && file_type.is_dir() {
+            continue;
+        }
         let (kind, children) = if file_type.is_dir() {
-            let children = read_folder(&entry.path(), Some(&path), order).unwrap_or_default();
+            let children = read_folder(&entry.path(), Some(&path), order, flat).unwrap_or_default();
             (EntryKind::Folder, children)
         } else if path.is_note() {
             (EntryKind::Note, Vec::new())

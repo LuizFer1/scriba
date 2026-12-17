@@ -192,7 +192,7 @@ fn the_server_reads_the_cache_without_touching_it() {
     let dir = sample_vault();
     let cache_dir = TempDir::new().unwrap();
     let cache = cache_dir.path().join("index.db");
-    let (_, writer) = first_read(dir.path(), Some(cache.clone()));
+    let (_, writer) = first_read(dir.path(), Some(cache.clone()), false);
     writer.unwrap().finish();
     let stat = || {
         let meta = fs::metadata(&cache).unwrap();
@@ -230,7 +230,7 @@ fn five_thousand_notes_answer_the_first_search_fast() {
         );
     }
     let cache = dir.path().join("../scriba-g8-cache.db");
-    let (_, writer) = first_read(dir.path(), Some(cache.clone()));
+    let (_, writer) = first_read(dir.path(), Some(cache.clone()), false);
     writer.unwrap().finish();
     let started = Instant::now();
     let mut s = server(dir.path(), Some(cache.clone()));

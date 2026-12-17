@@ -274,16 +274,16 @@ pub fn moves_for(
 
 /// A primeira leitura do vault: o que o cache em `file` lembra, conferido contra
 /// o disco. O resultado é o mesmo com ou sem cache.
-pub fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>) {
-    read_with(root, file.and_then(Cache::open))
+pub fn first_read(root: &Path, file: Option<PathBuf>, flat: bool) -> (IndexData, Option<Writer>) {
+    read_with(root, file.and_then(Cache::open), flat)
 }
 
 /// Como `first_read`, mas sem nunca gravar no cache (o servidor MCP).
-pub fn first_read_readonly(root: &Path, cache: Option<Cache>) -> IndexData {
-    read_with(root, cache).0
+pub fn first_read_readonly(root: &Path, cache: Option<Cache>, flat: bool) -> IndexData {
+    read_with(root, cache, flat).0
 }
 
-fn read_with(root: &Path, mut cache: Option<Cache>) -> (IndexData, Option<Writer>) {
+fn read_with(root: &Path, mut cache: Option<Cache>, flat: bool) -> (IndexData, Option<Writer>) {
     let remembered = cache.as_mut().map(Cache::load).unwrap_or_default();
     let known = remembered
         .iter()
@@ -297,7 +297,7 @@ fn read_with(root: &Path, mut cache: Option<Cache>) -> (IndexData, Option<Writer
         })
         .collect();
     let read_at = SystemTime::now();
-    let mut delta = scan(root, &Scope::All, known);
+    let mut delta = scan(root, &Scope::All, known, flat);
     let writer = cache.filter(|c| !c.is_read_only()).map(Cache::into_writer);
     if let Some(writer) = &writer {
         delta.store_in(writer, read_at);

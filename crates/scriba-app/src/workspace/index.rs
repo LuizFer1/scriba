@@ -79,7 +79,7 @@ impl VaultIndex {
         }
         let Some(root) = &self.root else { return };
         // Sem cache: a leitura em andamento ainda o está usando.
-        let (mut data, _) = first_read(root, None);
+        let (mut data, _) = first_read(root, None, false);
         data.take_counters_from(&self.data.borrow(), 0);
         *self.data.borrow_mut() = data;
         // A varredura em andamento ficou velha.
@@ -155,7 +155,7 @@ impl VaultIndex {
         let work = cx.background_executor().spawn(async move {
             if first {
                 let started = Instant::now();
-                let (data, writer) = first_read(&root, cache);
+                let (data, writer) = first_read(&root, cache, false);
                 // Para medir a abertura do aplicativo de verdade.
                 if std::env::var_os("SCRIBA_TIMINGS").is_some() {
                     let files = data.files_len();
@@ -165,7 +165,7 @@ impl VaultIndex {
                 (Some((data, writer)), Delta::default(), SystemTime::now())
             } else {
                 let read_at = SystemTime::now();
-                (None, scan(&root, &scope, known), read_at)
+                (None, scan(&root, &scope, known, false), read_at)
             }
         });
         self.running = Some(cx.spawn(async move |this, cx| {

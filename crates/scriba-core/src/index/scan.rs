@@ -8,8 +8,8 @@ use crate::cache::parallel_map;
 use crate::vault::{Vault, VaultPath};
 
 /// Arquivos visíveis dentro de `folder` (`None` é a raiz), como a árvore os vê:
-/// sem ocultos nem links simbólicos.
-fn walk(dir: &Path, folder: Option<&VaultPath>, out: &mut Vec<(VaultPath, FileMeta)>) {
+/// sem ocultos nem links simbólicos. Com `flat`, as subpastas ficam de fora.
+fn walk(dir: &Path, folder: Option<&VaultPath>, flat: bool, out: &mut Vec<(VaultPath, FileMeta)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -27,7 +27,9 @@ fn walk(dir: &Path, folder: Option<&VaultPath>, out: &mut Vec<(VaultPath, FileMe
             continue;
         }
         if kind.is_dir() {
-            walk(&entry.path(), Some(&path), out);
+            if !flat {
+                walk(&entry.path(), Some(&path), flat, out);
+            }
         } else if let Ok(metadata) = entry.metadata() {
             out.push((path, FileMeta::of(&metadata)));
         }
@@ -36,12 +38,12 @@ fn walk(dir: &Path, folder: Option<&VaultPath>, out: &mut Vec<(VaultPath, FileMe
 
 /// Compara o disco com `known`, que traz tudo o que se conhece dentro de
 /// `scope`. Roda em qualquer thread.
-pub fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) -> Delta {
+pub fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>, flat: bool) -> Delta {
     let mut found = Vec::new();
     match scope {
-        Scope::All => walk(root, None, &mut found),
+        Scope::All => walk(root, None, flat, &mut found),
         Scope::Paths(paths) => {
-            for path in paths {
+            for path in paths.iter().filter(|p| !flat || p.parent().is_none()) {
                 let full = join(root, path);
                 // No Windows o nome antigo de uma troca de maiúsculas ainda
                 // abre o arquivo.
@@ -52,7 +54,7 @@ pub fn scan(root: &Path, scope: &Scope, known: BTreeMap<VaultPath, FileMeta>) ->
                     continue;
                 }
                 match std::fs::symlink_metadata(&full) {
-                    Ok(meta) if meta.is_dir() => walk(&full, Some(path), &mut found),
+                    Ok(meta) if meta.is_dir() && !flat => walk(&full, Some(path), flat, &mut found),
                     Ok(meta) if meta.is_file() => found.push((path.clone(), FileMeta::of(&meta))),
                     _ => {}
                 }

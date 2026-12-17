@@ -524,3 +524,30 @@ fn can_move_checks_names_case_and_nesting() {
         Err(VaultError::InvalidName(_))
     ));
 }
+
+#[test]
+fn a_flat_vault_ignores_subfolders() {
+    let dir = TempDir::new().unwrap();
+    put(&dir, "a.md", b"a");
+    put(&dir, "b.md", b"b");
+    put(&dir, "sub/c.md", b"c");
+    let flat = Vault::open_flat(dir.path()).unwrap();
+    let files: Vec<_> = flat
+        .files()
+        .unwrap()
+        .iter()
+        .map(|f| f.to_string())
+        .collect();
+    assert_eq!(files, ["a.md", "b.md"]);
+    assert_eq!(flat.tree().unwrap().len(), 2);
+    assert_eq!(flat.find_note("c").unwrap(), None);
+    assert_eq!(flat.find_note("b").unwrap(), Some(p("b.md")));
+    assert!(matches!(
+        flat.create_note(&p("sub/d.md"), "d"),
+        Err(VaultError::InvalidPath(_))
+    ));
+    assert!(flat.create_note(&p("e.md"), "e").is_ok());
+
+    let normal = Vault::open(dir.path()).unwrap();
+    assert_eq!(normal.find_note("c").unwrap(), Some(p("sub/c.md")));
+}
