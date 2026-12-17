@@ -190,6 +190,9 @@ pub struct Settings {
     pub auto_update: bool,
     #[serde(deserialize_with = "lenient")]
     pub recent_vaults: Vec<PathBuf>,
+    /// Pastas com `.obsidian/` que o usuário pediu para abrir só como nota.
+    #[serde(deserialize_with = "lenient")]
+    pub standalone_folders: Vec<PathBuf>,
     #[serde(deserialize_with = "lenient")]
     pub last_vault: Option<PathBuf>,
     #[serde(deserialize_with = "lenient")]
@@ -230,6 +233,7 @@ impl Default for Settings {
             autosave: true,
             auto_update: true,
             recent_vaults: Vec::new(),
+            standalone_folders: Vec::new(),
             last_vault: None,
             sessions: BTreeMap::new(),
             window: None,

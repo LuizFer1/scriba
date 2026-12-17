@@ -10,6 +10,7 @@ fn sample() -> Settings {
     settings.autosave = false;
     settings.recent_vaults = vec![PathBuf::from("/notas/ção")];
     settings.last_vault = Some(PathBuf::from("/notas/ção"));
+    settings.standalone_folders = vec![PathBuf::from("/obsidian/ção")];
     settings.sessions.insert(
         "/notas/ção".into(),
         VaultSession {
@@ -443,4 +444,10 @@ fn set_access_round_trips() {
     let mut settings = Settings::default();
     settings.set_access(vault.path(), AgentAccess::Read);
     assert_eq!(settings.access_for(vault.path()), AgentAccess::Read);
+}
+
+#[test]
+fn a_bad_standalone_folders_value_falls_back_to_empty() {
+    let settings: Settings = serde_json::from_str(r#"{"standalone_folders": 3}"#).unwrap();
+    assert!(settings.standalone_folders.is_empty());
 }

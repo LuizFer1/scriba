@@ -553,3 +553,85 @@ fn request(shell: &Shell, cx: &mut VisualTestContext, path: PathBuf) {
         shell.open_external(&path, window, cx)
     });
 }
+
+fn obsidian_folder() -> TempDir {
+    vault(&[("n/deep.md", ""), (".obsidian/app.json", "{\"a\":1}")])
+}
+
+fn standalone_folders(cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    cx.update(|_, cx| app::settings(cx).standalone_folders.clone())
+}
+
+fn is_standalone(shell: &Shell, cx: &mut VisualTestContext) -> bool {
+    shell.read_with(cx, |shell, cx| shell.vault().read(cx).mode.is_standalone())
+}
+
+fn assert_obsidian_intact(dir: &TempDir) {
+    assert_eq!(content(dir, ".obsidian/app.json"), "{\"a\":1}");
+    assert_eq!(
+        std::fs::read_dir(dir.path().join(".obsidian"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[gpui_kit::test]
+fn a4_the_first_opening_asks_and_escape_records_nothing(cx: &mut TestAppContext) {
+    let obsidian = obsidian_folder();
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), other.path());
+    open_external_path(&shell, cx, &obsidian.path().join("n/deep.md"));
+    assert!(has_dialog(cx));
+    keys(cx, "escape");
+    assert!(!has_dialog(cx));
+    assert!(standalone_folders(cx).is_empty());
+    assert!(
+        recent(cx)
+            .iter()
+            .all(|r| root_of_path(r) != root_of_path(obsidian.path()))
+    );
+    assert_eq!(root_of(&shell, cx), root_of_path(other.path()));
+    assert_obsidian_intact(&obsidian);
+}
+
+#[gpui_kit::test]
+fn a4_only_this_note_opens_restricted_and_is_not_asked_again(cx: &mut TestAppContext) {
+    let obsidian = obsidian_folder();
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), other.path());
+    let file = obsidian.path().join("n/deep.md");
+    open_external_path(&shell, cx, &file);
+    click(cx, "obsidian-note");
+    assert!(is_standalone(&shell, cx));
+    assert_eq!(standalone_folders(cx).len(), 1);
+    open_external_path(&shell, cx, other.path());
+    open_external_path(&shell, cx, &file);
+    assert!(!has_dialog(cx));
+    assert!(is_standalone(&shell, cx));
+    assert_eq!(standalone_folders(cx).len(), 1);
+    assert_obsidian_intact(&obsidian);
+}
+
+#[gpui_kit::test]
+fn a4_the_whole_vault_enters_the_recents_and_the_next_opening_is_a2(cx: &mut TestAppContext) {
+    let obsidian = obsidian_folder();
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), other.path());
+    let file = obsidian.path().join("n/deep.md");
+    open_external_path(&shell, cx, &file);
+    click(cx, "obsidian-vault");
+    assert!(!is_standalone(&shell, cx));
+    assert_eq!(tabs(&shell, cx), ["n/deep.md"]);
+    assert!(
+        recent(cx)
+            .iter()
+            .any(|r| root_of_path(r) == root_of_path(obsidian.path()))
+    );
+    assert!(standalone_folders(cx).is_empty());
+    open_external_path(&shell, cx, other.path());
+    open_external_path(&shell, cx, &file);
+    assert!(!has_dialog(cx));
+    assert_eq!(root_of(&shell, cx), root_of_path(obsidian.path()));
+    assert_obsidian_intact(&obsidian);
+}

@@ -8,6 +8,7 @@ use scriba_core::vault::{Marker, VaultPath, known_vault, marked_root};
 
 use super::Workspace;
 use super::fs::VaultFs;
+use super::obsidian_prompt::standalone_remembered;
 use super::panels::VaultMode;
 use super::tabs::Then;
 use crate::app;
@@ -31,7 +32,12 @@ impl Workspace {
     }
 
     /// A1: o arquivo está no vault aberto; abre a aba ou foca a que já existe.
-    fn open_inside(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn open_inside(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let standalone = self.vault.read(cx).mode.is_standalone();
         let note = self
             .fs(cx)
@@ -52,14 +58,17 @@ impl Workspace {
         let Some(fs) = self.fs(cx) else {
             return false;
         };
-        match (std::fs::canonicalize(fs.root()), std::fs::canonicalize(vault)) {
+        match (
+            std::fs::canonicalize(fs.root()),
+            std::fs::canonicalize(vault),
+        ) {
             (Ok(open), Ok(vault)) => open == vault,
             _ => false,
         }
     }
 
     /// Arquivo fora do vault aberto: vault conhecido (A2), pasta com `.scriba/`
-    /// (A3) ou, sem vault, só o arquivo (A5). `.obsidian/` cai em A5 até a A4.
+    /// (A3), pasta com `.obsidian/` (A4, pergunta) ou, sem vault, só o arquivo (A5).
     fn open_file_elsewhere(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let recent = app::settings(cx).recent_vaults.clone();
         let vault = known_vault(&path, &recent, cfg!(windows)).or_else(|| {
@@ -76,6 +85,21 @@ impl Workspace {
             });
             return self.switch_vault_then(vault, VaultMode::Normal, Some(then), window, cx);
         }
+        match marked_root(&path) {
+            Some((root, Marker::Obsidian)) if !standalone_remembered(&root, cx) => {
+                self.ask_obsidian(path, root, window, cx)
+            }
+            _ => self.open_standalone(path, window, cx),
+        }
+    }
+
+    /// A5: só o arquivo, no modo restrito da pasta onde ele está.
+    pub(super) fn open_standalone(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return;
         };
