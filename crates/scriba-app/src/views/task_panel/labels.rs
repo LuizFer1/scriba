@@ -5,6 +5,7 @@ use scriba_core::tasks::{DateBucket, GroupKey, Task};
 
 use super::PRIORITIES;
 use crate::i18n::{Lang, t, t_in, tf_in};
+use jiff::ToSpan as _;
 use jiff::civil::Date;
 
 pub(crate) fn group_title(key: &GroupKey) -> SharedString {
@@ -52,62 +53,47 @@ pub(super) fn today_title(lang: Lang, today: Date) -> SharedString {
     )
 }
 
-/// As próximas em partes: amanhã (com o dia), até domingo e depois. Uma
-/// tarefa sem data própria (subtarefa) fica na parte da anterior.
+/// As próximas em partes, na ordem recebida: amanhã (com o dia), até
+/// domingo e depois. A data é o prazo, ou o agendamento, ou o início.
 pub(super) fn upcoming_parts(
     lang: Lang,
     today: Date,
     tasks: Vec<&Task>,
 ) -> Vec<(SharedString, Vec<&Task>)> {
     let tomorrow = today.tomorrow().unwrap_or(today);
-    let sunday = today
-        .checked_add(jiff::Span::new().days(7 - today.weekday().to_monday_one_offset() as i64))
-        .unwrap_or(today);
-    let mut parts: Vec<(u8, Vec<&Task>)> = Vec::new();
+    let to_sunday = 7 - i64::from(today.weekday().to_monday_one_offset());
+    let sunday = today.checked_add(to_sunday.days()).unwrap_or(today);
+    let mut parts: [Vec<&Task>; 3] = Default::default();
     for task in tasks {
         let fields = &task.fields;
-        let date = [fields.due, fields.scheduled, fields.start]
-            .into_iter()
-            .flatten()
-            .min();
-        let part = match date {
+        let part = match fields.due.or(fields.scheduled).or(fields.start) {
             Some(date) if date <= tomorrow => 0,
             Some(date) if date <= sunday => 1,
-            Some(_) => 2,
-            None => parts.last().map_or(2, |(part, _)| *part),
+            _ => 2,
         };
-        match parts.last_mut() {
-            Some((last, list)) if *last == part => list.push(task),
-            _ => parts.push((part, vec![task])),
-        }
+        parts[part].push(task);
     }
-    parts
+    let weekday = format!(
+        "tasks.weekday.{}",
+        tomorrow.weekday().to_monday_one_offset()
+    );
+    let titles = [
+        tf_in(
+            lang,
+            "tasks.group.tomorrow_dated",
+            &[
+                ("title", &t_in(lang, "tasks.due.tomorrow_title")),
+                ("weekday", &t_in(lang, &weekday)),
+                ("day", &tomorrow.day().to_string()),
+            ],
+        ),
+        t_in(lang, "tasks.group.this_week"),
+        t_in(lang, "tasks.group.later"),
+    ];
+    titles
         .into_iter()
-        .map(|(part, list)| {
-            let title = match part {
-                0 => tf_in(
-                    lang,
-                    "tasks.group.tomorrow_dated",
-                    &[
-                        ("title", &t_in(lang, "tasks.due.tomorrow_title")),
-                        (
-                            "weekday",
-                            &t_in(
-                                lang,
-                                &format!(
-                                    "tasks.weekday.{}",
-                                    tomorrow.weekday().to_monday_one_offset()
-                                ),
-                            ),
-                        ),
-                        ("day", &tomorrow.day().to_string()),
-                    ],
-                ),
-                1 => t_in(lang, "tasks.group.this_week"),
-                _ => t_in(lang, "tasks.group.later"),
-            };
-            (title, list)
-        })
+        .zip(parts)
+        .filter(|(_, part)| !part.is_empty())
         .collect()
 }
 
@@ -145,6 +131,38 @@ pub(super) fn short_date(lang: Lang, date: Date) -> SharedString {
     )
 }
 
+/// Põe cada subtarefa logo abaixo da mãe, com a profundidade dela, quando a mãe
+/// está na mesma lista; as demais ficam na ordem recebida.
+pub(super) fn nest<'a>(tasks: &[&'a Task]) -> Vec<(&'a Task, usize)> {
+    fn push<'a>(
+        task: &'a Task,
+        depth: usize,
+        tasks: &[&'a Task],
+        out: &mut Vec<(&'a Task, usize)>,
+    ) {
+        out.push((task, depth));
+        for child in tasks
+            .iter()
+            .filter(|child| child.path == task.path && child.parent_line == Some(task.line))
+        {
+            push(child, depth + 1, tasks, out);
+        }
+    }
+    let listed = |line: usize, task: &Task| {
+        tasks
+            .iter()
+            .any(|other| other.path == task.path && other.line == line)
+    };
+    let mut out = Vec::with_capacity(tasks.len());
+    for task in tasks
+        .iter()
+        .filter(|task| !task.parent_line.is_some_and(|line| listed(line, task)))
+    {
+        push(task, 0, tasks, &mut out);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,7 +180,8 @@ mod tests {
     #[core::prelude::v1::test]
     fn upcoming_tasks_split_into_tomorrow_this_week_and_later() {
         let today = Date::constant(2026, 12, 15);
-        let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] b\n- [ ] c [due:: 2026-12-18]\n- [ ] d [due:: 2026-12-25]\n";
+        // A agendada sem prazo vem depois na ordem do núcleo e não repete o grupo.
+        let note = "- [ ] a [due:: 2026-12-16]\n- [ ] c [due:: 2026-12-18]\n- [ ] d [due:: 2026-12-25]\n- [ ] b [scheduled:: 2026-12-16]\n";
         let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
         let parts = upcoming_parts(Lang::PtBr, today, tasks.iter().collect());
         let shape: Vec<(String, usize)> = parts
@@ -177,6 +196,21 @@ mod tests {
                 ("Mais adiante".to_owned(), 1)
             ]
         );
+    }
+
+    #[core::prelude::v1::test]
+    fn subtasks_follow_their_parent_one_level_in() {
+        let note = "- [ ] a\n  - [ ] a1\n- [ ] b\n";
+        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        // A ordem do núcleo pode separar a filha da mãe.
+        let sorted = vec![&tasks[0], &tasks[2], &tasks[1]];
+        let shape: Vec<(&str, usize)> = nest(&sorted)
+            .into_iter()
+            .map(|(task, depth)| (task.description.as_str(), depth))
+            .collect();
+        assert_eq!(shape, [("a", 0), ("a1", 1), ("b", 0)]);
+        // Sem a mãe na lista, a filha fica no nível de cima.
+        assert_eq!(nest(&[&tasks[1]])[0].1, 0);
     }
 
     #[core::prelude::v1::test]

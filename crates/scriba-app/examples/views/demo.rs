@@ -44,6 +44,17 @@ pub fn demo_vault(root: &Path) -> std::io::Result<()> {
             day(4),
         ),
     )?;
+    std::fs::create_dir_all(root.join("Projetos"))?;
+    std::fs::write(
+        root.join("Projetos").join("Lançamento.md"),
+        format!(
+            "# Lançamento\n\n- [ ] Site [due:: {}]\n  - [ ] Página inicial\n  - [ ] Página de preços\n\
+             - [ ] Publicar o anúncio [start:: {}] [due:: {}]\n",
+            day(1),
+            day(-3),
+            day(9),
+        ),
+    )?;
     let now = Zoned::now();
     for (back, hours, task, note) in [
         (1, 2.5, "vendas", "Trabalho/Relatório trimestral.md"),

@@ -99,9 +99,11 @@ pub(super) fn bind_keys(cx: &mut App) {
 enum Row {
     /// Título, contagem e se é o grupo das atrasadas, em vermelho.
     Header(SharedString, usize, bool),
+    /// `depth`: quantas tarefas mães dela estão no mesmo grupo, logo acima.
     Task {
         task: Box<Task>,
         blocked: bool,
+        depth: usize,
     },
 }
 
@@ -251,10 +253,15 @@ impl TaskPanel {
                 };
                 parts.into_iter().flat_map(move |(title, tasks)| {
                     let header = Row::Header(title, tasks.len(), overdue);
-                    let rows = tasks.into_iter().map(|task| Row::Task {
-                        blocked: blocked.contains(&(task.path.clone(), task.line)),
-                        task: Box::new(task.clone()),
-                    });
+                    // A subtarefa recua sob a mãe só quando a mãe está no grupo.
+                    let rows: Vec<Row> = labels::nest(&tasks)
+                        .into_iter()
+                        .map(|(task, depth)| Row::Task {
+                            blocked: blocked.contains(&(task.path.clone(), task.line)),
+                            task: Box::new(task.clone()),
+                            depth,
+                        })
+                        .collect();
                     std::iter::once(header).chain(rows).collect::<Vec<_>>()
                 })
             })

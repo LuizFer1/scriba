@@ -59,7 +59,11 @@ impl TaskPanel {
                     )
                     .into_any_element()
             }
-            Row::Task { task, blocked } => self.render_task(index, task, *blocked, cx),
+            Row::Task {
+                task,
+                blocked,
+                depth,
+            } => self.render_task(index, task, *blocked, *depth, cx),
         }
     }
 
@@ -68,6 +72,7 @@ impl TaskPanel {
         index: usize,
         task: &Task,
         blocked: bool,
+        depth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
@@ -203,7 +208,7 @@ impl TaskPanel {
                     )
                 }
             });
-        let indent = task.indent.min(3) as f32 * TASK_INDENT;
+        let indent = depth.min(3) as f32 * TASK_INDENT;
         let row = h_flex()
             .id(("task", index))
             .group(ROW_GROUP)
