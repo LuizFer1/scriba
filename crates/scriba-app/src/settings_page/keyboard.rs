@@ -1,11 +1,14 @@
 //! Edição dos atalhos (D22): capturar a combinação, avisar conflitos e voltar
 //! ao padrão. As mudanças valem na hora, sem reiniciar.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::search::keywords;
 use crate::app::{self, AppState};
 use crate::commands::shell::{self, Commands};
 use crate::commands::{display_keys, same_keys};
@@ -466,4 +469,38 @@ mod tests {
         cx.update(|_, cx| editor.update(cx, |editor, cx| editor.restore_all(cx)));
         assert_eq!(chosen(cx, "note.new"), None);
     }
+}
+
+pub(super) fn keyboard_page(editor: &Entity<KeyboardEditor>) -> SettingPage {
+    SettingPage::new(t("settings.keyboard"))
+        .icon(Icon::new(IconName::Keyboard))
+        .description(t("settings.keyboard.help"))
+        .resettable(false)
+        .group(keyboard_group(editor))
+}
+
+fn keyboard_group(editor: &Entity<KeyboardEditor>) -> SettingGroup {
+    SettingGroup::new()
+        .item(
+            SettingItem::render(|_, _, _| {
+                div()
+                    .id("open-settings-file")
+                    .cursor_pointer()
+                    .text_sm()
+                    .underline()
+                    .child(t("settings.keyboard.open_file"))
+                    .on_click(|_, _, cx| app::open_config_folder(cx))
+            })
+            .keywords(keywords("settings.keyboard.open_file", None)),
+        )
+        .item(
+            SettingItem::render({
+                let keyboard = editor.clone();
+                move |_, _, _| keyboard.clone()
+            })
+            .keywords(keywords(
+                "settings.keyboard",
+                Some("settings.keyboard.help"),
+            )),
+        )
 }

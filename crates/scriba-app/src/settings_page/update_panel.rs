@@ -1,10 +1,14 @@
 //! O painel de atualização: versão instalada, estado e botões.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::search::{keywords, searchable};
+use crate::app;
 use crate::commands::shell::{Commands, RunCommand};
 use crate::i18n::{t, tf};
 use crate::update;
@@ -57,4 +61,31 @@ pub(super) fn update_panel(cx: &mut App) -> impl IntoElement + use<> {
                     }),
             )
         })
+}
+
+pub(super) fn updates_page() -> SettingPage {
+    SettingPage::new(t("settings.updates"))
+        .icon(Icon::new(IconName::Download))
+        .resettable(false)
+        .group(updates_group())
+}
+
+fn updates_group() -> SettingGroup {
+    SettingGroup::new()
+        .item(searchable(
+            SettingItem::new(
+                t("settings.auto_update"),
+                SettingField::switch(
+                    |cx| app::settings(cx).auto_update,
+                    |value, cx| app::update_settings(cx, |s| s.auto_update = value),
+                ),
+            )
+            .description(t("settings.auto_update.help")),
+            "settings.auto_update",
+            Some("settings.auto_update.help"),
+        ))
+        .item(
+            SettingItem::render(|_, _, cx| update_panel(cx))
+                .keywords(keywords("settings.updates", None)),
+        )
 }
