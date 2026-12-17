@@ -15,7 +15,7 @@ const MAX_LIMIT: usize = 200;
 
 type Tool = fn(&mut Server, &Value) -> Result<Value, String>;
 
-fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value {
+pub(super) fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value {
     let mut properties = json!({ "vault": { "type": "string", "description": "Vault name or path (optional when the server is bound to one vault)." } });
     if let (Some(all), Some(extra)) = (properties.as_object_mut(), props.as_object()) {
         all.extend(extra.clone());
@@ -90,7 +90,7 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Option<Value> {
     })
 }
 
-fn text_arg<'a>(args: &'a Value, key: &str) -> &'a str {
+pub(super) fn text_arg<'a>(args: &'a Value, key: &str) -> &'a str {
     args.get(key).and_then(Value::as_str).unwrap_or("")
 }
 

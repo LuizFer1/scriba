@@ -2,6 +2,7 @@
 
 mod read;
 mod vaults;
+mod write;
 
 use serde_json::{Value, json};
 
@@ -12,6 +13,7 @@ use crate::protocol::RpcError;
 pub fn list() -> Vec<Value> {
     let mut tools = vec![vaults::definition()];
     tools.extend(read::definitions());
+    tools.extend(write::definitions());
     tools
 }
 
@@ -27,6 +29,9 @@ pub fn ok_result(text: &str) -> Value {
 
 pub fn call(server: &mut Server, name: &str, args: &Value) -> Result<Value, RpcError> {
     if let Some(result) = read::call(server, name, args) {
+        return Ok(result);
+    }
+    if let Some(result) = write::call(server, name, args) {
         return Ok(result);
     }
     match name {

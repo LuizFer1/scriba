@@ -29,6 +29,11 @@ pub const MESSAGE_KEYS: &[&str] = &[
     "mcp.error.path_invalid",
     "mcp.error.not_note",
     "mcp.error.too_large",
+    "mcp.error.exists",
+    "mcp.error.not_found",
+    "mcp.error.stale",
+    "mcp.error.match_none",
+    "mcp.error.match_many",
 ];
 
 pub fn vault_name(root: &Path) -> String {
@@ -78,7 +83,6 @@ impl Server {
     }
 
     /// Caminho relativo seguro: sem `..`, absoluto, unidade nem segmento oculto.
-    #[allow(dead_code)] // usado pelas ferramentas de nota das próximas tarefas
     pub fn vault_path(&self, raw: &str) -> Result<VaultPath, String> {
         let invalid = || self.fail("mcp.error.path_invalid", &[("path", raw)]);
         let path = VaultPath::new(raw).map_err(|_| invalid())?;
@@ -89,7 +93,6 @@ impl Server {
     }
 
     /// Como `vault_path`, mas exige uma nota.
-    #[allow(dead_code)]
     pub fn note_path(&self, raw: &str) -> Result<VaultPath, String> {
         let path = self.vault_path(raw)?;
         if path.is_note() {
@@ -99,7 +102,6 @@ impl Server {
         }
     }
 
-    #[allow(dead_code)]
     pub fn check_write_size(&self, text: &str) -> Result<(), String> {
         if text.len() > MAX_WRITE {
             return Err(self.fail("mcp.error.too_large", &[("limit", "1 MiB")]));

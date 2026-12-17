@@ -10,6 +10,8 @@ mod tools;
 mod read_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
