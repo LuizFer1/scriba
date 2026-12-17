@@ -7,6 +7,7 @@ use gpui_kit::*;
 use scriba_core::vault::{Marker, VaultPath, known_vault, marked_root};
 
 use super::Workspace;
+use super::fs::VaultFs;
 use super::panels::VaultMode;
 use super::tabs::Then;
 use crate::app;
@@ -31,16 +32,29 @@ impl Workspace {
 
     /// A1: o arquivo está no vault aberto; abre a aba ou foca a que já existe.
     fn open_inside(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let standalone = self.vault.read(cx).mode.is_standalone();
         let note = self
             .fs(cx)
-            .and_then(|fs| fs.relative(path))
-            .filter(|note| note.is_note() || note.is_base());
+            .and_then(|fs| relative_canonical(&fs, path))
+            .filter(|note| note.is_note() || note.is_base())
+            .filter(|note| !standalone || note.parent().is_none());
         match note {
             Some(note) => {
                 self.open_note(&note, false, window, cx);
                 true
             }
             None => false,
+        }
+    }
+
+    /// Se `vault` é a pasta já aberta (comparação canônica).
+    fn is_current_root(&self, vault: &Path, cx: &App) -> bool {
+        let Some(fs) = self.fs(cx) else {
+            return false;
+        };
+        match (std::fs::canonicalize(fs.root()), std::fs::canonicalize(vault)) {
+            (Ok(open), Ok(vault)) => open == vault,
+            _ => false,
         }
     }
 
@@ -54,6 +68,9 @@ impl Workspace {
                 .map(|(root, _)| root)
         });
         if let Some(vault) = vault {
+            if self.is_current_root(&vault, cx) {
+                return;
+            }
             let then: Then = Box::new(move |this, window, cx| {
                 this.open_inside(&path, window, cx);
             });
@@ -67,4 +84,14 @@ impl Workspace {
             .filter(VaultPath::is_note);
         self.switch_vault(parent.to_owned(), VaultMode::Standalone, note, window, cx);
     }
+}
+
+/// O caminho da nota no vault; se a grafia difere (atalho, nome curto, caixa),
+/// compara as formas canônicas.
+fn relative_canonical(fs: &VaultFs, path: &Path) -> Option<VaultPath> {
+    fs.relative(path).or_else(|| {
+        let file = std::fs::canonicalize(path).ok()?;
+        let root = std::fs::canonicalize(fs.root()).ok()?;
+        fs.relative(&fs.root().join(file.strip_prefix(root).ok()?))
+    })
 }
