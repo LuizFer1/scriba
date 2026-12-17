@@ -13,5 +13,6 @@ pub mod search;
 pub mod tasks;
 pub mod text_stats;
 pub mod time;
+pub mod update;
 pub mod uri;
 pub mod vault;

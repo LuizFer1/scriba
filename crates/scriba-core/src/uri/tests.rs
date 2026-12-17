@@ -84,7 +84,32 @@ fn rejects_invalid_encoding() {
             "{bad}"
         );
     }
-    assert!(parse("scriba://open?vault=V&file=a%00b").is_err());
+    for link in [
+        "scriba://open?vault=V&file=a%00b",
+        "scriba://task?vault=V&text=a%00b",
+        "scriba://task?vault=V%00&text=a",
+    ] {
+        assert!(
+            matches!(parse(link), Err(UriError::BadEncoding(_))),
+            "{link}"
+        );
+    }
+}
+
+#[test]
+fn rejects_dot_vault_and_empty_note() {
+    for vault in ["..", ".", " . "] {
+        let link = format!("scriba://open?vault={vault}&file=a");
+        assert_eq!(
+            parse(&link),
+            Err(UriError::InvalidValue("vault")),
+            "{vault}"
+        );
+    }
+    assert_eq!(
+        parse("scriba://task?vault=V&text=a&note="),
+        Err(UriError::InvalidValue("note"))
+    );
 }
 
 #[test]

@@ -115,9 +115,10 @@ pub fn parse(link: &str) -> Result<LinkRequest, UriError> {
     if !head.eq_ignore_ascii_case(SCHEME) {
         return Err(UriError::BadScheme);
     }
-    let rest = &link[SCHEME.len()..];
+    let rest = link.get(SCHEME.len()..).ok_or(UriError::BadScheme)?;
     let (action, query) = rest.split_once('?').unwrap_or((rest, ""));
     let params = Params::parse(query)?;
+    reject_nul(&params)?;
     let action = match action.to_ascii_lowercase().as_str() {
         "open" => {
             params.only(&["vault", "file"])?;
@@ -143,10 +144,9 @@ pub fn parse(link: &str) -> Result<LinkRequest, UriError> {
         _ => return Err(UriError::UnknownAction(action.to_owned())),
     };
     let vault = params.required("vault")?;
-    if vault.contains(['/', '\\', ':']) {
+    if vault.contains(['/', '\\', ':']) || vault.trim_matches(['.', ' ']).is_empty() {
         return Err(UriError::InvalidValue("vault"));
     }
-    reject_nul(&params)?;
     Ok(LinkRequest {
         vault: vault.to_owned(),
         action,
@@ -172,6 +172,7 @@ fn path(params: &Params, key: &'static str) -> Result<VaultPath, UriError> {
 fn optional_path(params: &Params, key: &'static str) -> Result<Option<VaultPath>, UriError> {
     match params.get(key) {
         None => Ok(None),
+        Some("") => Err(UriError::InvalidValue(key)),
         Some(_) => path(params, key).map(Some),
     }
 }
