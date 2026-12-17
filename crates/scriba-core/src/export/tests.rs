@@ -470,3 +470,87 @@ fn underscore_token_names_survive_and_each_callout_kind_has_a_rule() {
     assert!(out.contains(".callout-tip { --c: var(--callout_tip, "));
     assert!(out.contains(".callout-quote { --c: var(--callout_quote, "));
 }
+
+fn fake_env(name: &str) -> Option<std::ffi::OsString> {
+    match name {
+        "PATH" => Some(std::env::join_paths(["/a", "/b"]).unwrap()),
+        other => Some(format!("/root/{other}").into()),
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn edge_comes_before_chrome_and_the_first_existing_wins() {
+    let edge = |p: &std::path::Path| p.ends_with("msedge.exe");
+    let found = find_browser(fake_env, edge).unwrap();
+    assert!(found.starts_with("/root/ProgramFiles(x86)"));
+    let chrome = |p: &std::path::Path| p.ends_with("chrome.exe");
+    assert!(
+        find_browser(fake_env, chrome)
+            .unwrap()
+            .ends_with("chrome.exe")
+    );
+    let only_local = |p: &std::path::Path| p.starts_with("/root/LocalAppData") && edge(p);
+    assert!(
+        find_browser(fake_env, only_local)
+            .unwrap()
+            .starts_with("/root/LocalAppData")
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn path_candidates_are_searched_in_order() {
+    let found = find_browser(fake_env, |p| p.ends_with("google-chrome")).unwrap();
+    assert_eq!(found, std::path::PathBuf::from("/a/google-chrome"));
+    let both = |p: &std::path::Path| p.ends_with("chromium") || p.ends_with("microsoft-edge");
+    assert_eq!(
+        find_browser(fake_env, both).unwrap(),
+        std::path::PathBuf::from("/a/chromium")
+    );
+}
+
+#[test]
+fn no_existing_candidate_gives_none() {
+    assert!(find_browser(fake_env, |_| false).is_none());
+}
+
+#[test]
+fn print_args_carry_the_flags_and_an_encoded_file_url() {
+    let args = print_args(
+        std::path::Path::new("/tmp/my note.html"),
+        std::path::Path::new("/tmp/out.pdf"),
+        std::path::Path::new("/tmp/profile"),
+    );
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    for flag in ["--headless", "--disable-gpu", "--no-pdf-header-footer"] {
+        assert!(args.contains(&flag.to_string()), "{flag}");
+    }
+    assert!(args.contains(&"--user-data-dir=/tmp/profile".to_string()));
+    assert!(args.contains(&"--print-to-pdf=/tmp/out.pdf".to_string()));
+    assert_eq!(args.last().unwrap(), "file:///tmp/my%20note.html");
+}
+
+#[test]
+fn a_missing_browser_is_an_io_error() {
+    let missing = std::path::Path::new("/definitely/not/a/browser");
+    let result = print_to_pdf(missing, missing, missing, std::time::Duration::from_secs(1));
+    assert!(matches!(result, Err(PdfError::Io(_))));
+}
+
+/// Manual: `cargo test -p scriba-core export -- --ignored` on Windows with Edge.
+#[test]
+#[ignore]
+fn prints_the_reference_note_with_the_real_browser() {
+    let dir = std::env::temp_dir().join("scriba-pdf-manual");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (html, pdf) = (dir.join("tudo.html"), dir.join("tudo.pdf"));
+    std::fs::write(&html, reference()).unwrap();
+    let browser = find_browser(|n| std::env::var_os(n), |p| p.exists()).expect("no browser");
+    print_to_pdf(&browser, &html, &pdf, std::time::Duration::from_secs(60)).unwrap();
+    println!("{}", pdf.display());
+    assert!(std::fs::metadata(&pdf).unwrap().len() > 0);
+}

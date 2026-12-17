@@ -5,6 +5,7 @@ mod css;
 mod data_uri;
 mod embed;
 mod html;
+mod pdf;
 mod properties;
 mod results;
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod tests;
 
 pub use css::{PageSetup, Paper};
 pub use data_uri::image_mime;
+pub use pdf::{PdfError, find_browser, print_args, print_to_pdf};
 pub use results::{BlockResult, TaskLine};
 
 use crate::vault::VaultPath;

@@ -67,7 +67,10 @@ fn callout_rules() -> String {
             CalloutKind::Danger | CalloutKind::Failure | CalloutKind::Bug => "#cf222e",
             CalloutKind::Abstract | CalloutKind::Example | CalloutKind::Quote => "#6e7781",
         };
-        let _ = writeln!(out, ".callout-{name} {{ --c: var(--callout_{name}, {fallback}); }}");
+        let _ = writeln!(
+            out,
+            ".callout-{name} {{ --c: var(--callout_{name}, {fallback}); }}"
+        );
     }
     out
 }
@@ -91,7 +94,10 @@ pub(super) fn stylesheet(tokens: &[(String, String)], page: &PageSetup) -> Strin
 }
 
 fn valid_name(name: &str) -> bool {
-    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn valid_color(value: &str) -> bool {
