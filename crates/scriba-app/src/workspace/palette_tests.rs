@@ -1,6 +1,7 @@
-use super::rank::fuzzy_score;
+use super::rank::{by_name_first, fuzzy_score};
 use super::{Entry, Palette, Pick, pickable, ranked};
 use crate::settings::PaletteMemory;
+use scriba_core::search::match_files;
 use scriba_core::vault::VaultPath;
 
 fn folder(path: Option<&str>) -> Entry {
@@ -77,4 +78,18 @@ fn word_starts_and_runs_rank_first() {
     let score = |text| fuzzy_score("not", text).unwrap();
     assert!(score("Nota") > score("Anotação"));
     assert!(score("Nota") > score("No outro lado, tudo"));
+}
+
+#[test]
+fn notes_matched_only_across_the_folder_drop_when_a_name_matches() {
+    let note = |path| VaultPath::new(path).expect("caminho válido");
+    let files = [
+        note("Diário/Relatorio 15-12-2026.md"),
+        note("Projetos/Lançamento.md"),
+    ];
+    let found = by_name_first(match_files("relat", &files, 10));
+    let paths: Vec<&str> = found.iter().map(|found| found.path.as_str()).collect();
+    assert_eq!(paths, ["Diário/Relatorio 15-12-2026.md"]);
+    // Sem nome que case, o caminho ainda serve.
+    assert_eq!(by_name_first(match_files("proj/lanc", &files, 10)).len(), 1);
 }

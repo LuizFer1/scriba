@@ -348,6 +348,24 @@ pub fn found(cx: &App) -> Hsla {
     cx.theme().ring.opacity(0.16)
 }
 
+/// A sombra larga dos cartões sobre a janela (paleta): mais forte no escuro,
+/// onde o fundo quase preto a engoliria.
+pub fn popup_shadow(cx: &App) -> Vec<gpui_kit::BoxShadow> {
+    let alpha = if cx.theme().is_dark() { 0.55 } else { 0.18 };
+    vec![gpui_kit::BoxShadow {
+        color: gpui_kit::hsla(0., 0., 0., alpha),
+        offset: gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(16.)),
+        blur_radius: gpui_kit::px(48.),
+        spread_radius: gpui_kit::px(0.),
+        inset: false,
+    }]
+}
+
+/// O fundo opaco do item ativo de uma lista (o do Kit vem com transparência).
+pub fn selected(cx: &App) -> Hsla {
+    pick_color(cx, |colors| &colors.selected)
+}
+
 /// A cor dos títulos do editor no modo ativo.
 pub fn heading(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.heading)

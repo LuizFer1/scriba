@@ -131,6 +131,17 @@ pub const STATUS_BAR_HEIGHT: f32 = 28.;
 
 /// Largura da paleta; a janela estreita a limita por `max_w`.
 pub const PALETTE_WIDTH: f32 = 680.;
+/// Paleta: distância do topo da janela, campo (altura e texto), recuo do campo,
+/// dos títulos e do rodapé, altura máxima da lista, linha de comando, de nota e
+/// o rodapé.
+pub const PALETTE_TOP: f32 = 110.;
+pub const PALETTE_FIELD: f32 = 56.;
+pub const PALETTE_FIELD_TEXT: f32 = 17.;
+pub const PALETTE_INSET: f32 = 18.;
+pub const PALETTE_LIST_MAX: f32 = 566.;
+pub const PALETTE_ROW: f32 = 38.;
+pub const PALETTE_NOTE_ROW: f32 = 40.;
+pub const PALETTE_FOOTER: f32 = 40.;
 /// Folga mínima entre a paleta e a borda da janela.
 pub const PALETTE_MARGIN: f32 = 32.;
 /// Largura máxima da tela de boas-vindas, com as duas colunas.

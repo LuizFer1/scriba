@@ -1,6 +1,7 @@
 //! Busca da paleta: pontuação, ordem e nota que falta.
 
 use super::Entry;
+use scriba_core::search::FileMatch;
 use scriba_core::vault::VaultPath;
 
 /// O texto em que a busca de comandos e de pastas procura.
@@ -21,6 +22,19 @@ pub(super) fn ranked(query: &str, all: &[Entry]) -> Vec<Entry> {
     // Estável: sem busca, fica a ordem original.
     found.sort_by_key(|(score, _)| -score);
     found.into_iter().map(|(_, entry)| entry.clone()).collect()
+}
+
+/// Se alguma nota casa pelo nome, saem as que só casam pelo caminho: "relat"
+/// não traz `Projetos/Lançamento`, cujas letras estão espalhadas pela pasta.
+pub(super) fn by_name_first(mut found: Vec<FileMatch>) -> Vec<FileMatch> {
+    let in_name = |found: &FileMatch| {
+        let start = found.path.as_str().len() - found.path.name().len();
+        found.matches.iter().all(|range| range.start >= start)
+    };
+    if found.iter().any(in_name) {
+        found.retain(in_name);
+    }
+    found
 }
 
 /// A nota que `query` criaria, se nenhuma tiver esse nome ou caminho.
