@@ -12,7 +12,7 @@ use super::host;
 use super::timers::phase_name;
 use super::tray::{show_view, toggle_pomodoro};
 use super::*;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 
 /// Um indicador da barra de status: ícone, texto e um botão.
 fn indicator(
@@ -191,11 +191,20 @@ pub(super) fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement
         indicator(
             "status-alarms",
             IconName::Bell,
-            count.to_string(),
+            tf(
+                if count == 1 {
+                    "alarm.indicator.one"
+                } else {
+                    "alarm.indicator.other"
+                },
+                &[("count", &count.to_string())],
+            )
+            .to_string(),
             false,
             TIMERS_VIEW,
             cx,
         )
+        .text_color(cx.theme().warning)
         .into_any_element(),
     )
 }

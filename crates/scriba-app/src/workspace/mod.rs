@@ -460,6 +460,11 @@ impl Workspace {
             cx.propagate();
             return;
         }
+        // Esc só fecha o aviso de alarme se há um; senão segue para o foco.
+        if action.id == "alarm.close_notice" && !crate::views::alarm_notice::is_open(window, cx) {
+            cx.propagate();
+            return;
+        }
         shell::run(self, &action.id, window, cx);
     }
 

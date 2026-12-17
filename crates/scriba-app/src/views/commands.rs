@@ -4,12 +4,14 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_core::tasks::parse_note;
 
+use super::alarm_notice::{self, Act};
 use super::edit::TaskKey;
 use super::*;
 use crate::commands::Command;
 use crate::commands::shell::{self, Commands};
 use crate::workspace::Workspace;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
+use scriba_core::time::alarms::Snooze;
 
 /// Liga ou desliga o cronômetro na tarefa da linha do cursor.
 fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -115,6 +117,34 @@ pub(super) fn register_commands(cx: &mut App) {
         title_key: "alarm.cmd.new",
         default_keys: &[],
         run: |_, window, cx| timers_panel::new_alarm_dialog(String::new(), None, window, cx),
+    });
+    let notice: [(&str, shell::Handler); 4] = [
+        ("alarm.snooze5", |_, window, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Five), window, cx)
+        }),
+        ("alarm.snooze10", |_, window, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Ten), window, cx)
+        }),
+        ("alarm.snooze15", |_, window, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Fifteen), window, cx)
+        }),
+        ("alarm.dismiss", |_, window, cx| {
+            alarm_notice::act_on_first(Act::Dismiss, window, cx)
+        }),
+    ];
+    for (id, run) in notice {
+        registry.register(Command {
+            id,
+            title_key: id,
+            default_keys: &[],
+            run,
+        });
+    }
+    registry.register(Command {
+        id: "alarm.close_notice",
+        title_key: "alarm.cmd.close_notice",
+        default_keys: &["escape"],
+        run: |_, window, cx| alarm_notice::close_all(window, cx),
     });
     shell::rebind(cx);
 }

@@ -4,6 +4,7 @@
 //! Os serviços valem para o aplicativo inteiro e se ligam à janela principal
 //! quando ela é criada, sem o shell precisar chamá-los.
 
+pub mod alarm_notice;
 pub mod alarms;
 pub mod base;
 pub mod calendar;
@@ -170,6 +171,10 @@ pub fn announce(alerts: Vec<Alert>, cx: &mut App) {
         return;
     }
     for alert in alerts {
+        if alert.tag == "pomodoro" {
+            let (title, body) = (alert.title.clone(), alert.body.clone());
+            cx.defer(move |cx| alarm_notice::show_phase(title, body, cx));
+        }
         cx.show_system_notification(SystemNotification {
             tag: alert.tag.into(),
             title: alert.title.into(),

@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Cenas: `tasks`, `report`, `timers`, `calendar`, `week`, `event`,
-//! `alarm-dialog`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
+//! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
@@ -323,7 +323,7 @@ fn main() {
         .and_then(|()| std::fs::create_dir_all(&config))
         .and_then(|()| match scene.as_str() {
             _ if plain => Ok(()),
-            "timers" => due_alarm(&vault),
+            "timers" | "alarm-notice" => due_alarm(&vault),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
             "query-blocks" | "base" | "base-embed" => demo_queries(&vault),

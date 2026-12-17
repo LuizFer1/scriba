@@ -216,11 +216,15 @@ impl Alarms {
                 self.keys.push(firing.key.clone());
                 self.keys.len() - 1
             });
+        let (title, body) = (name_of(&firing.key), describe(firing, &host::now(cx)));
         cx.show_system_notification(notification(
             format!("alarm:{index}"),
-            name_of(&firing.key),
-            describe(firing, &host::now(cx)),
+            title.clone(),
+            body.clone(),
         ));
+        // Adiado: o aviso mexe na janela, que pode estar em atualização.
+        let (tag, key) = (format!("alarm:{index}"), firing.key.clone());
+        cx.defer(move |cx| super::alarm_notice::show_alarm(tag, key, title, body.into(), cx));
     }
 
     /// A chave de uma etiqueta `alarm:N`.
@@ -229,10 +233,15 @@ impl Alarms {
         self.keys.get(index).cloned()
     }
 
+    /// A etiqueta do aviso de um alarme.
+    pub fn tag_of(&self, key: &Key) -> Option<String> {
+        let index = self.keys.iter().position(|known| known == key)?;
+        Some(format!("alarm:{index}"))
+    }
+
     fn close_notice(&self, key: &Key, cx: &mut Context<Self>) {
-        if let Some(index) = self.keys.iter().position(|known| known == key) {
-            cx.dismiss_system_notification(&format!("alarm:{index}"))
-                .detach();
+        if let Some(tag) = self.tag_of(key) {
+            cx.dismiss_system_notification(&tag).detach();
         }
     }
 

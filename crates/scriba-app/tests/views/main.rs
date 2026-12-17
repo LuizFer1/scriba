@@ -322,6 +322,7 @@ impl Harness<'_> {
             .collect()
     }
 }
+mod alarms;
 mod bases;
 mod calendar;
 mod graph;
