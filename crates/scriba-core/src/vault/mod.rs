@@ -416,22 +416,22 @@ impl Vault {
         Ok(path)
     }
 
-    /// Renomeia ou move uma nota, anexo ou pasta, sem sobrescrever nada. Os
-    /// links das outras notas são assunto de [`crate::links`].
-    pub fn move_to(&self, from: &VaultPath, to: &VaultPath) -> Result<VaultPath, VaultError> {
-        let source = self.absolute_path(from)?;
-        let metadata =
-            fs::symlink_metadata(&source).map_err(|_| VaultError::NotFound(from.clone()))?;
-        if from == to {
-            return Ok(to.clone());
-        }
+    /// O que [`Vault::move_to`] recusaria, sem mover: nome inválido, mover para
+    /// dentro de si mesma ou um destino que já existe (sem diferenciar
+    /// maiúsculas).
+    pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<(), VaultError> {
+        self.checked_target(from, to).map(drop)
+    }
+
+    /// `to` na grafia das pastas existentes, se o movimento é permitido.
+    fn checked_target(&self, from: &VaultPath, to: &VaultPath) -> Result<VaultPath, VaultError> {
         let to = self.existing_case(to)?;
         // Um nome que já existe pode mudar de pasta mesmo fora do padrão.
         if to.name() != from.name() {
             path::check_new_name(to.name())?;
         }
         let inside = format!("{}/", from.as_str().to_lowercase());
-        if metadata.is_dir() && to.as_str().to_lowercase().starts_with(&inside) {
+        if to.as_str().to_lowercase().starts_with(&inside) {
             return Err(VaultError::MoveIntoItself(from.clone()));
         }
         let target = self.absolute_path(&to)?;
@@ -443,6 +443,20 @@ impl Vault {
                 return Err(VaultError::AlreadyExists(to));
             }
         }
+        Ok(to)
+    }
+
+    /// Renomeia ou move uma nota, anexo ou pasta, sem sobrescrever nada. Os
+    /// links das outras notas são assunto de [`crate::links`].
+    pub fn move_to(&self, from: &VaultPath, to: &VaultPath) -> Result<VaultPath, VaultError> {
+        let source = self.absolute_path(from)?;
+        fs::symlink_metadata(&source).map_err(|_| VaultError::NotFound(from.clone()))?;
+        if from == to {
+            return Ok(to.clone());
+        }
+        let to = self.checked_target(from, to)?;
+        let target = self.absolute_path(&to)?;
+        let parent = target.parent().unwrap_or(&self.root);
         fs::create_dir_all(parent).map_err(io_error(parent))?;
         fs::rename(&source, &target).map_err(io_error(&source))?;
         Ok(to)

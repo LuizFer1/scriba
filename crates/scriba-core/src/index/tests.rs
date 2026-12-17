@@ -300,3 +300,78 @@ fn the_read_only_first_read_matches_the_normal_one() {
     assert_eq!(std::fs::read(&cache).unwrap(), bytes);
     assert_eq!(answers(&first_read_readonly(root, None)), expected);
 }
+
+mod refactor {
+    use std::collections::{BTreeMap, HashSet};
+
+    use crate::index::{IndexData, Scope, move_with_links, scan};
+    use crate::vault::{Vault, VaultError, VaultPath};
+
+    fn setup(files: &[(&str, &str)]) -> (tempfile::TempDir, Vault, IndexData) {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, text) in files {
+            let full = dir.path().join(name);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, text).unwrap();
+        }
+        let mut data = IndexData::default();
+        let delta = scan(dir.path(), &Scope::All, BTreeMap::new());
+        data.apply(delta, &HashSet::new());
+        let vault = Vault::open(dir.path()).unwrap();
+        (dir, vault, data)
+    }
+
+    fn read(dir: &tempfile::TempDir, name: &str) -> String {
+        std::fs::read_to_string(dir.path().join(name)).unwrap()
+    }
+
+    fn p(path: &str) -> VaultPath {
+        VaultPath::new(path).unwrap()
+    }
+
+    #[test]
+    fn renaming_a_note_rewrites_links_in_the_others() {
+        let (dir, vault, mut data) = setup(&[
+            ("a.md", "[[b]] e [[b|apelido]] e [x](b.md)"),
+            ("b.md", "texto"),
+        ]);
+        let report = move_with_links(&vault, &mut data, &p("b.md"), &p("c.md")).unwrap();
+        assert_eq!(report.moved, p("c.md"));
+        assert_eq!((report.links, report.notes), (3, 1));
+        assert!(report.failed.is_empty());
+        assert_eq!(read(&dir, "a.md"), "[[c]] e [[c|apelido]] e [x](c.md)");
+        assert_eq!(data.links.backlinks(&p("c.md")).len(), 3);
+    }
+
+    #[test]
+    fn moving_a_folder_takes_files_and_links() {
+        let (dir, vault, mut data) = setup(&[("a.md", "[[b]]"), ("pasta/b.md", "x")]);
+        let report = move_with_links(&vault, &mut data, &p("pasta"), &p("outra")).unwrap();
+        assert_eq!(report.moved, p("outra"));
+        assert_eq!(read(&dir, "outra/b.md"), "x");
+        assert!(!dir.path().join("pasta").exists());
+        assert!(data.files().any(|f| f.as_str() == "outra/b.md"));
+        assert_eq!(report.failed.len(), 0);
+    }
+
+    #[test]
+    fn an_existing_destination_is_refused_and_nothing_changes() {
+        let (dir, vault, mut data) = setup(&[("a.md", "[[b]]"), ("b.md", "1"), ("c.md", "2")]);
+        for target in ["c.md", "C.md"] {
+            let result = move_with_links(&vault, &mut data, &p("b.md"), &p(target));
+            assert!(matches!(result, Err(VaultError::AlreadyExists(_))));
+        }
+        assert_eq!(read(&dir, "a.md"), "[[b]]");
+        assert_eq!(read(&dir, "b.md"), "1");
+    }
+
+    #[test]
+    fn a_note_changed_on_disk_goes_to_failed() {
+        let (dir, vault, mut data) = setup(&[("a.md", "[[b]]"), ("d.md", "[[b]]"), ("b.md", "x")]);
+        std::fs::write(dir.path().join("a.md"), "mudou muito [[b]] aqui").unwrap();
+        let report = move_with_links(&vault, &mut data, &p("b.md"), &p("c.md")).unwrap();
+        assert_eq!(report.failed, [p("a.md")]);
+        assert_eq!((report.links, report.notes), (1, 1));
+        assert_eq!(read(&dir, "d.md"), "[[c]]");
+    }
+}

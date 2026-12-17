@@ -263,22 +263,10 @@ impl VaultFs {
     /// O que [`VaultFs::move_to`] recusaria, sem mover: usado antes de calcular
     /// o que muda nas outras notas.
     pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<(), FsError> {
-        let from_name = from.name().to_lowercase();
-        let case_only = from.as_str().to_lowercase() == to.as_str().to_lowercase();
-        if to.name() != from.name() && to.name().chars().any(|c| "<>:\"|?*#^[]".contains(c)) {
-            return Err(FsError::NameInvalid);
-        }
-        let inside = format!("{}/", from.as_str().to_lowercase());
-        if to.as_str().to_lowercase().starts_with(&inside) {
-            return Err(FsError::NameInvalid);
-        }
-        let folder = to.parent();
-        let same_folder = folder == from.parent();
-        let itself = case_only || (same_folder && to.name().to_lowercase() == from_name);
-        if !itself && self.exists(folder.as_ref(), to.name()) {
-            return Err(FsError::Exists);
-        }
-        Ok(())
+        self.vault.can_move(from, to).map_err(|error| match error {
+            VaultError::MoveIntoItself(_) => FsError::NameInvalid,
+            error => error.into(),
+        })
     }
 
     /// Renomeia ou move, sem sobrescrever nada.

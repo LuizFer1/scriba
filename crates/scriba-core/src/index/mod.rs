@@ -13,10 +13,12 @@ use crate::search::SearchIndex;
 use crate::vault::{Vault, VaultPath};
 
 mod bases;
+mod refactor;
 mod scan;
 #[cfg(test)]
 mod tests;
 
+pub use refactor::{MoveReport, move_with_links};
 pub use scan::scan;
 
 /// O que basta para saber se um arquivo mudou. A criação só informa
