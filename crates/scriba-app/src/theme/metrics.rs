@@ -154,6 +154,9 @@ pub const PALETTE_NOTE_ROW: f32 = 40.;
 /// de base da área e da pasta, como o desenho.
 pub const PALETTE_NAME_LINE: f32 = 20.;
 pub const PALETTE_AREA_LINE: f32 = 17.;
+/// O ícone da nota: o traço do kit, mais grosso que o do desenho, pede um
+/// ponto a menos para a mesma tinta.
+pub const PALETTE_NOTE_ICON: f32 = 14.;
 pub const PALETTE_FOOTER: f32 = 40.;
 /// Folga mínima entre a paleta e a borda da janela.
 pub const PALETTE_MARGIN: f32 = 32.;

@@ -333,18 +333,13 @@ impl Workspace {
     fn recent_notes(&self, cx: &App) -> Vec<VaultPath> {
         let excluded = ExcludedFolders::new(&self.store.read(cx).config().excluded_folders);
         let fs = self.fs(cx);
-        let modified = |note: &VaultPath| {
-            fs.as_ref()
-                .and_then(|fs| fs.absolute(note).ok())
-                .and_then(|full| full.metadata().ok()?.modified().ok())
-        };
         let mut notes: Vec<_> = self
             .vault
             .read(cx)
             .notes()
             .into_iter()
             .filter(|note| !excluded.contains(note))
-            .map(|note| (modified(&note), note))
+            .map(|note| (fs.as_ref().and_then(|fs| fs.modified(&note)), note))
             .collect();
         notes.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
         notes.into_iter().map(|(_, note)| note).collect()

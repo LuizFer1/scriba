@@ -152,6 +152,8 @@ impl Palette {
                 .min_w_0()
                 .truncate()
                 .line_height(name_line)
+                // 2 px embaixo sobem o nome 1 px, para a linha de base da pasta.
+                .pb(px(2.))
                 .when(!marks.is_empty(), |this| this.text_color(secondary))
                 .child(marked(name, &marks, cx))
                 .into_any_element()
@@ -201,7 +203,7 @@ impl Palette {
             Entry::Note(path, matches) => (
                 PALETTE_NOTE_ROW,
                 vec![
-                    icon(IconName::FileText, 15.),
+                    icon(IconName::FileText, PALETTE_NOTE_ICON),
                     named(path, matches),
                     detail(folder_of(path).unwrap_or_default(), cx)
                         .text_right()
@@ -211,7 +213,7 @@ impl Palette {
             Entry::Template(path) => (
                 PALETTE_NOTE_ROW,
                 vec![
-                    icon(IconName::FileText, 15.),
+                    icon(IconName::FileText, PALETTE_NOTE_ICON),
                     named(path, &[]),
                     detail(folder_of(path).unwrap_or_default(), cx)
                         .text_right()
@@ -255,12 +257,14 @@ impl Palette {
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.hovered = Some(index);
-                    this.select(index, false, cx);
                 } else if this.hovered == Some(index) {
                     this.hovered = None;
                 }
                 cx.notify();
             }))
+            // Só o mouse que anda muda o destaque: a lista que muda sob ele
+            // parado (depois de fixar) deixa o destaque no comando.
+            .on_mouse_move(cx.listener(move |this, _, _, cx| this.select(index, false, cx)))
             .on_click(cx.listener(move |this, _, window, cx| this.confirm(index, window, cx)))
     }
 

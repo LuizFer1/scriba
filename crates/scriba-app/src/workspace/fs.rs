@@ -145,6 +145,11 @@ impl VaultFs {
         Ok(self.vault.absolute_path(path)?)
     }
 
+    /// Quando a nota mudou por último no disco, se der para ler.
+    pub fn modified(&self, path: &VaultPath) -> Option<std::time::SystemTime> {
+        self.absolute(path).ok()?.metadata().ok()?.modified().ok()
+    }
+
     pub fn read(&self, path: &VaultPath) -> Result<Note, FsError> {
         Ok(self.vault.read(path)?)
     }

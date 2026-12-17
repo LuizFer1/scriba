@@ -141,8 +141,7 @@ impl Tags {
             .map(|path| {
                 let modified = fs
                     .as_ref()
-                    .and_then(|fs| fs.absolute(&path).ok())
-                    .and_then(|full| full.metadata().ok()?.modified().ok())
+                    .and_then(|fs| fs.modified(&path))
                     .unwrap_or(SystemTime::UNIX_EPOCH);
                 (modified, path)
             })
