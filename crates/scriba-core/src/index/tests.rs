@@ -4,7 +4,7 @@ use std::fs::File;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use scriba_core::vault::VaultPath;
+use crate::vault::VaultPath;
 
 use super::{FileMeta, IndexData, Scope, first_read, scan};
 
@@ -137,7 +137,7 @@ fn the_cache_does_not_change_what_is_indexed() {
 }
 
 /// Metas de D40 no caminho de abertura do aplicativo.
-/// `cargo test -p scriba-app --release --lib -- --ignored --nocapture ten_thousand`
+/// `cargo test -p scriba-core --release --lib -- --ignored --nocapture ten_thousand`
 /// Com `SCRIBA_BENCH_VAULT`, o vault gerado fica nessa pasta.
 #[test]
 #[ignore = "gera 10 mil arquivos; rode em release"]

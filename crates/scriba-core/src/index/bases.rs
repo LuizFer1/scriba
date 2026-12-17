@@ -2,8 +2,8 @@
 
 use std::time::SystemTime;
 
-use scriba_core::bases::FileMeta as BaseMeta;
-use scriba_core::links::NoteData;
+use crate::bases::FileMeta as BaseMeta;
+use crate::links::NoteData;
 
 use super::{FileMeta, IndexData};
 
