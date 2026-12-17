@@ -134,7 +134,8 @@ impl ReportView {
                     )
                 })
                 .when(hovered && !bar.selected, |column| {
-                    column.child(self.tooltip(bar, seconds, length, cx))
+                    // Adiado: pinta por cima das colunas vizinhas.
+                    column.child(deferred(self.tooltip(bar, seconds, length, cx)))
                 })
                 .child(
                     div()
