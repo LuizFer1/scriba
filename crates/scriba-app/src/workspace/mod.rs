@@ -26,6 +26,7 @@ pub mod linking;
 mod moving;
 mod navigation;
 pub mod note_view;
+mod opening;
 pub(crate) mod palette;
 pub mod pane_header;
 pub mod panels;

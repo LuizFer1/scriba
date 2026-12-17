@@ -1,0 +1,70 @@
+//! Abrir um arquivo ou pasta de fora (A1 a A5, A10): o vault a que o arquivo
+//! pertence vem antes de tratá-lo como avulso.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::*;
+use scriba_core::vault::{Marker, VaultPath, known_vault, marked_root};
+
+use super::Workspace;
+use super::panels::VaultMode;
+use super::tabs::Then;
+use crate::app;
+use crate::i18n::tf;
+
+impl Workspace {
+    /// Abre um arquivo ou pasta vindo de fora (linha de comando ou outra
+    /// instância).
+    pub fn open_external(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(path) = std::path::absolute(path) else {
+            return;
+        };
+        if path.is_dir() {
+            self.switch_vault(path, VaultMode::Normal, None, window, cx);
+        } else if !path.is_file() {
+            let message = tf("error.path", &[("path", &path.display().to_string())]);
+            self.toast_error(message, window, cx);
+        } else if !self.open_inside(&path, window, cx) {
+            self.open_file_elsewhere(path, window, cx);
+        }
+    }
+
+    /// A1: o arquivo está no vault aberto; abre a aba ou foca a que já existe.
+    fn open_inside(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let note = self
+            .fs(cx)
+            .and_then(|fs| fs.relative(path))
+            .filter(|note| note.is_note() || note.is_base());
+        match note {
+            Some(note) => {
+                self.open_note(&note, false, window, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Arquivo fora do vault aberto: vault conhecido (A2), pasta com `.scriba/`
+    /// (A3) ou, sem vault, só o arquivo (A5). `.obsidian/` cai em A5 até a A4.
+    fn open_file_elsewhere(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let recent = app::settings(cx).recent_vaults.clone();
+        let vault = known_vault(&path, &recent, cfg!(windows)).or_else(|| {
+            marked_root(&path)
+                .filter(|(_, marker)| *marker == Marker::Scriba)
+                .map(|(root, _)| root)
+        });
+        if let Some(vault) = vault {
+            let then: Then = Box::new(move |this, window, cx| {
+                this.open_inside(&path, window, cx);
+            });
+            return self.switch_vault_then(vault, VaultMode::Normal, Some(then), window, cx);
+        }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return;
+        };
+        let note = VaultPath::new(&name.to_string_lossy())
+            .ok()
+            .filter(VaultPath::is_note);
+        self.switch_vault(parent.to_owned(), VaultMode::Standalone, note, window, cx);
+    }
+}

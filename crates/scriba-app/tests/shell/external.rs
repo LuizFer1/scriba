@@ -415,3 +415,141 @@ fn switching_a_normal_vault_to_standalone_drops_tracking(cx: &mut TestAppContext
     switch_mode(&shell, cx, dir.path(), VaultMode::Standalone);
     assert!(!tracker_starts(cx));
 }
+
+fn open_external_path(shell: &Shell, cx: &mut VisualTestContext, path: &Path) {
+    let path = path.to_owned();
+    on_shell(shell, cx, move |shell, window, cx| {
+        shell.open_external(&path, window, cx)
+    });
+    wait(cx, 5);
+}
+
+fn notifications(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, cx| window.notifications(cx).len())
+}
+
+fn root_of(shell: &Shell, cx: &mut VisualTestContext) -> Option<PathBuf> {
+    shell.read_with(cx, |shell, cx| {
+        shell
+            .vault()
+            .read(cx)
+            .fs
+            .as_ref()
+            .map(|fs| fs.root().to_owned())
+    })
+}
+
+fn root_name(shell: &Shell, cx: &mut VisualTestContext) -> Option<String> {
+    root_of(shell, cx).and_then(|root| Some(root.file_name()?.to_string_lossy().into_owned()))
+}
+
+fn recent(cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    cx.update(|_, cx| app::settings(cx).recent_vaults.clone())
+}
+
+#[gpui_kit::test]
+fn a1_a_file_in_the_open_vault_opens_one_tab_even_when_asked_twice(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("sub/b.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_external_path(&shell, cx, &dir.path().join("sub/b.md"));
+    open_external_path(&shell, cx, &dir.path().join("a.md"));
+    open_external_path(&shell, cx, &dir.path().join("sub/b.md"));
+    assert_eq!(tabs(&shell, cx), ["sub/b.md", "a.md"]);
+    assert_eq!(active(&shell, cx).as_deref(), Some("sub/b.md"));
+}
+
+#[gpui_kit::test]
+fn a2_a_file_in_a_known_vault_switches_with_that_vault_session(cx: &mut TestAppContext) {
+    let known = vault(&[("x.md", ""), ("y.md", ""), ("z.md", "")]);
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), known.path());
+    open_note(&shell, cx, "x.md");
+    open_note(&shell, cx, "y.md");
+    open_external_path(&shell, cx, other.path());
+    assert_eq!(tabs(&shell, cx), Vec::<String>::new());
+    open_external_path(&shell, cx, &known.path().join("z.md"));
+    assert_eq!(root_of(&shell, cx), root_of_path(known.path()));
+    assert_eq!(tabs(&shell, cx), ["x.md", "y.md", "z.md"]);
+    assert_eq!(active(&shell, cx).as_deref(), Some("z.md"));
+}
+
+fn root_of_path(path: &Path) -> Option<PathBuf> {
+    scriba_app::workspace::fs::VaultFs::open(path)
+        .ok()
+        .map(|fs| fs.root().to_owned())
+}
+
+#[gpui_kit::test]
+fn a3_a_file_under_a_scriba_folder_opens_it_as_a_vault_and_remembers_it(cx: &mut TestAppContext) {
+    let marked = vault(&[("n/deep.md", ""), (".scriba/config.json", "{}")]);
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), other.path());
+    let marked_root = root_of_path(marked.path());
+    assert!(!recent(cx).iter().any(|r| root_of_path(r) == marked_root));
+    open_external_path(&shell, cx, &marked.path().join("n/deep.md"));
+    assert_eq!(root_of(&shell, cx), marked_root);
+    assert_eq!(tabs(&shell, cx), ["n/deep.md"]);
+    assert!(recent(cx).iter().any(|r| root_of_path(r) == marked_root));
+}
+
+#[gpui_kit::test]
+fn a5_a_file_outside_any_vault_opens_standalone(cx: &mut TestAppContext) {
+    let loose = vault(&[("solta.md", ""), ("sub/fundo.md", "")]);
+    let other = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), other.path());
+    open_external_path(&shell, cx, &loose.path().join("solta.md"));
+    assert_eq!(root_of(&shell, cx), root_of_path(loose.path()));
+    assert_eq!(tabs(&shell, cx), ["solta.md"]);
+    let standalone = shell.read_with(cx, |shell, cx| shell.vault().read(cx).mode.is_standalone());
+    assert!(standalone);
+    assert!(!loose.path().join(".scriba").exists());
+    assert!(
+        !recent(cx)
+            .iter()
+            .any(|r| root_of_path(r) == root_of_path(loose.path()))
+    );
+}
+
+#[gpui_kit::test]
+fn a8_cancelling_the_unsaved_dialog_keeps_everything_and_drops_the_request(
+    cx: &mut TestAppContext,
+) {
+    let here = vault(&[("a.md", "a")]);
+    let there = vault(&[("b.md", "b")]);
+    let (shell, cx) = open(cx, manual_save(), here.path());
+    open_note(&shell, cx, "a.md");
+    type_text(cx, "mais");
+    open_external_path(&shell, cx, &there.path().join("b.md"));
+    assert!(has_dialog(cx));
+    click(cx, "cancel");
+    assert!(!has_dialog(cx));
+    assert_eq!(root_of(&shell, cx), root_of_path(here.path()));
+    assert_eq!(tabs(&shell, cx), ["a.md"]);
+    assert_eq!(content(&here, "a.md"), "a");
+    wait(cx, 5);
+    assert_eq!(tabs(&shell, cx), ["a.md"]);
+    assert_eq!(root_name(&shell, cx), root_name_of(here.path()));
+}
+
+fn root_name_of(path: &Path) -> Option<String> {
+    root_of_path(path).and_then(|root| Some(root.file_name()?.to_string_lossy().into_owned()))
+}
+
+#[gpui_kit::test]
+fn a10_a_missing_path_and_a_non_utf8_file_only_warn(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    std::fs::write(dir.path().join("ruim.md"), [0xff, 0xfe, 0xfd]).unwrap();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    request(&shell, cx, dir.path().join("nao-existe.md"));
+    assert_eq!(notifications(cx), 1);
+    request(&shell, cx, dir.path().join("ruim.md"));
+    assert_eq!(notifications(cx), 2);
+    assert!(tabs(&shell, cx).is_empty());
+    assert_eq!(root_of(&shell, cx), root_of_path(dir.path()));
+}
+
+fn request(shell: &Shell, cx: &mut VisualTestContext, path: PathBuf) {
+    on_shell(shell, cx, move |shell, window, cx| {
+        shell.open_external(&path, window, cx)
+    });
+}
