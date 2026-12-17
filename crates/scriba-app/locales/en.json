@@ -747,5 +747,17 @@
   "export.pdf_done": "PDF exported.",
   "export.pdf_failed": "The PDF could not be created: {error}",
   "export.pdf_timeout": "The browser took too long to create the PDF.",
-  "export.pdf_no_browser": "Exporting to PDF needs an installed browser. Install Microsoft Edge or Chromium/Chrome and try again."
+  "export.pdf_no_browser": "Exporting to PDF needs an installed browser. Install Microsoft Edge or Chromium/Chrome and try again.",
+  "cli.help": "Usage:\n  scriba [path/to/note.md]\n  scriba open <name or path> [--vault V] [--create]\n  scriba new <name> [--content TEXT] [--vault V]\n  scriba task add <text> [--note N] [--due YYYY-MM-DD] [--vault V]\n  scriba --help | --version\n\n--vault takes the folder name of a recent vault or a path; without it the last opened vault is used.",
+  "cli.error.missing": "Missing argument: {arg}",
+  "cli.error.missing_value": "Option {arg} needs a value",
+  "cli.error.unknown_option": "Unknown option: {arg}",
+  "cli.error.unexpected": "Unexpected argument: {arg}",
+  "cli.error.task_add": "Use: scriba task add <text>",
+  "cli.error.invalid_due": "Invalid date: {due} (use YYYY-MM-DD)",
+  "cli.error.unknown_vault": "Unknown vault: {name}. Known vaults: {known}",
+  "cli.error.no_vault": "No vault given and none opened before. Use --vault. Known vaults: {known}",
+  "cli.error.vault_missing": "The vault does not exist: {path}",
+  "cli.error.note_not_found": "Note not found: {note} (use --create to create it)",
+  "cli.error.lookup": "Could not look up the note: {error}"
 }

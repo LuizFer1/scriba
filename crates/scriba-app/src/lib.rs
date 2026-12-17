@@ -1,6 +1,7 @@
 //! Interface do Scriba.
 
 pub mod app;
+pub mod cli;
 pub mod commands;
 pub mod editor;
 pub mod i18n;

@@ -747,5 +747,17 @@
   "export.pdf_done": "PDF exportado.",
   "export.pdf_failed": "Não foi possível gerar o PDF: {error}",
   "export.pdf_timeout": "O navegador demorou demais para gerar o PDF.",
-  "export.pdf_no_browser": "Para exportar para PDF é preciso um navegador instalado. Instale o Microsoft Edge ou o Chromium/Chrome e tente de novo."
+  "export.pdf_no_browser": "Para exportar para PDF é preciso um navegador instalado. Instale o Microsoft Edge ou o Chromium/Chrome e tente de novo.",
+  "cli.help": "Uso:\n  scriba [caminho/da/nota.md]\n  scriba open <nome ou caminho> [--vault V] [--create]\n  scriba new <nome> [--content TEXTO] [--vault V]\n  scriba task add <texto> [--note N] [--due AAAA-MM-DD] [--vault V]\n  scriba --help | --version\n\n--vault aceita o nome da pasta de um vault recente ou um caminho; sem ele vale o último vault aberto.",
+  "cli.error.missing": "Falta o argumento: {arg}",
+  "cli.error.missing_value": "A opção {arg} precisa de um valor",
+  "cli.error.unknown_option": "Opção desconhecida: {arg}",
+  "cli.error.unexpected": "Argumento a mais: {arg}",
+  "cli.error.task_add": "Use: scriba task add <texto>",
+  "cli.error.invalid_due": "Data inválida: {due} (use AAAA-MM-DD)",
+  "cli.error.unknown_vault": "Vault desconhecido: {name}. Vaults conhecidos: {known}",
+  "cli.error.no_vault": "Nenhum vault indicado e nenhum aberto antes. Use --vault. Vaults conhecidos: {known}",
+  "cli.error.vault_missing": "O vault não existe: {path}",
+  "cli.error.note_not_found": "Nota não encontrada: {note} (use --create para criá-la)",
+  "cli.error.lookup": "Não foi possível procurar a nota: {error}"
 }

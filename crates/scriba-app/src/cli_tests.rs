@@ -1,0 +1,253 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+fn known() -> KnownVaults {
+    KnownVaults {
+        recent: vec!["/v/Notas".into(), "/v/Trabalho".into()],
+        last: Some("/v/Trabalho".into()),
+    }
+}
+
+fn run(args: &[&str]) -> Result<Invocation, CliError> {
+    parse(args.iter().map(OsString::from), Path::new("/cwd"), &known())
+}
+
+fn external(args: &[&str]) -> External {
+    match run(args) {
+        Ok(Invocation::Launch(Some(Request::Run(external)))) => external,
+        other => panic!("esperava um pedido, veio {other:?}"),
+    }
+}
+
+fn usage(args: &[&str]) -> Usage {
+    match run(args) {
+        Err(CliError::Usage(usage)) => usage,
+        other => panic!("esperava erro de uso, veio {other:?}"),
+    }
+}
+
+fn text(value: &str) -> String {
+    value.to_owned()
+}
+
+#[test]
+fn open_with_all_options() {
+    let got = external(&["open", "Atlas", "--vault", "Notas", "--create"]);
+    assert_eq!(got.vault, PathBuf::from("/v/Notas"));
+    assert!(!got.from_link);
+    let action = Action::Open {
+        target: text("Atlas"),
+        create: true,
+    };
+    assert_eq!(got.action, action);
+}
+
+#[test]
+fn new_with_all_options() {
+    let got = external(&["new", "Ideia", "--content", "# oi", "--vault", "Notas"]);
+    let action = Action::New {
+        name: text("Ideia"),
+        content: text("# oi"),
+    };
+    assert_eq!((got.vault, got.action), (PathBuf::from("/v/Notas"), action));
+}
+
+#[test]
+fn task_add_with_all_options() {
+    let args = [
+        "task",
+        "add",
+        "pagar",
+        "--note",
+        "Diária",
+        "--due",
+        "2026-12-20",
+        "--vault",
+        "Notas",
+    ];
+    let got = external(&args);
+    let action = Action::Task {
+        text: text("pagar"),
+        note: Some(text("Diária")),
+        due: Some(text("2026-12-20")),
+    };
+    assert_eq!((got.vault, got.action), (PathBuf::from("/v/Notas"), action));
+}
+
+#[test]
+fn missing_arguments_are_usage_errors() {
+    assert_eq!(usage(&["open"]), Usage::Missing("name"));
+    assert_eq!(usage(&["new", "--vault", "Notas"]), Usage::Missing("name"));
+    assert_eq!(usage(&["task", "add"]), Usage::Missing("text"));
+    assert_eq!(
+        usage(&["open", "a", "--vault"]),
+        Usage::MissingValue(text("--vault"))
+    );
+    assert_eq!(usage(&["open", "a", "b"]), Usage::Unexpected(text("b")));
+}
+
+#[test]
+fn task_needs_add() {
+    assert_eq!(usage(&["task"]), Usage::TaskNeedsAdd);
+    assert_eq!(usage(&["task", "pagar"]), Usage::TaskNeedsAdd);
+}
+
+#[test]
+fn files_named_like_subcommands_open_as_paths() {
+    let open = Invocation::Launch(Some(Request::Open(Path::new("/cwd").join("./open"))));
+    assert_eq!(run(&["./open"]), Ok(open));
+    let bare = Invocation::Launch(Some(Request::Open(Path::new("/cwd").join("open"))));
+    assert_eq!(run(&["--", "open"]), Ok(bare));
+}
+
+#[test]
+fn double_dash_ends_the_options() {
+    let got = external(&["new", "--", "--nota"]);
+    assert_eq!(
+        got.action,
+        Action::New {
+            name: text("--nota"),
+            content: text("")
+        }
+    );
+    assert_eq!(
+        usage(&["new", "--", "a", "--content"]),
+        Usage::Unexpected(text("--content"))
+    );
+}
+
+#[test]
+fn unknown_options() {
+    assert_eq!(
+        usage(&["open", "a", "--x"]),
+        Usage::UnknownOption(text("--x"))
+    );
+    assert_eq!(
+        usage(&["new", "a", "--create"]),
+        Usage::UnknownOption(text("--create"))
+    );
+    let path = Invocation::Launch(Some(Request::Open(Path::new("/cwd").join("a.md"))));
+    assert_eq!(run(&["--x", "a.md"]), Ok(path));
+    assert_eq!(run(&[]), Ok(Invocation::Launch(None)));
+}
+
+#[test]
+fn invalid_due_is_refused() {
+    for due in ["amanhã", "2026-13-01", "2026-1-1", "20261201"] {
+        let got = run(&["task", "add", "x", "--due", due]);
+        assert_eq!(got, Err(CliError::InvalidDue(text(due))), "{due}");
+    }
+    assert_eq!(CliError::InvalidDue(text("x")).exit_code(), EXIT_USAGE);
+}
+
+#[test]
+fn help_and_version() {
+    assert_eq!(run(&["--help"]), Ok(Invocation::Help));
+    assert_eq!(run(&["open", "--version"]), Ok(Invocation::Version));
+    assert!(version().starts_with("scriba "));
+    assert!(help().contains("scriba open"));
+}
+
+#[test]
+fn vault_by_name_path_and_last() {
+    assert_eq!(
+        external(&["open", "a", "--vault", "Notas"]).vault,
+        PathBuf::from("/v/Notas")
+    );
+    assert_eq!(external(&["open", "a"]).vault, PathBuf::from("/v/Trabalho"));
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("pasta")).unwrap();
+    let args = ["open", "a", "--vault", "pasta"];
+    let got = parse(args.iter().map(OsString::from), dir.path(), &known());
+    let Ok(Invocation::Launch(Some(Request::Run(got)))) = got else {
+        panic!("sem pedido");
+    };
+    assert_eq!(got.vault, dir.path().join("pasta"));
+}
+
+#[test]
+fn unknown_vault_lists_the_known_ones() {
+    let error = run(&["open", "a", "--vault", "Outro"]).unwrap_err();
+    let known = vec![text("Notas"), text("Trabalho")];
+    assert_eq!(
+        error,
+        CliError::UnknownVault {
+            name: Some(text("Outro")),
+            known
+        }
+    );
+    assert!(error.message().contains("Notas, Trabalho"));
+    assert_eq!(error.exit_code(), EXIT_ERROR);
+    let none = parse(
+        ["open", "a"].map(OsString::from),
+        Path::new("/cwd"),
+        &KnownVaults::default(),
+    );
+    assert!(matches!(
+        none,
+        Err(CliError::UnknownVault { name: None, .. })
+    ));
+}
+
+#[test]
+fn valid_link_runs_by_vault_name() {
+    let got = external(&["scriba://open?vault=Notas&file=Projeto%20Atlas"]);
+    assert!(got.from_link);
+    assert_eq!(got.vault, PathBuf::from("/v/Notas"));
+    assert_eq!(
+        got.action,
+        Action::Open {
+            target: text("Projeto Atlas"),
+            create: false
+        }
+    );
+}
+
+#[test]
+fn bad_links_only_activate() {
+    let activate = Ok(Invocation::Launch(Some(Request::Activate)));
+    assert_eq!(run(&["scriba://open?vault=/v/Notas&file=a"]), activate);
+    assert_eq!(run(&["scriba://open?vault=Outro&file=a"]), activate);
+    assert_eq!(run(&["scriba://open?vault=Notas&file=../a"]), activate);
+    assert_eq!(
+        run(&["scriba://task?vault=Notas&text=x&due=hoje"]),
+        activate
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn file_uri_becomes_a_path() {
+    let got = run(&["file:///home/ana/Minhas%20notas/a.md"]);
+    let path = PathBuf::from("/home/ana/Minhas notas/a.md");
+    assert_eq!(got, Ok(Invocation::Launch(Some(Request::Open(path)))));
+}
+
+fn open_request(vault: &Path, target: &str, create: bool) -> Request {
+    Request::Run(External {
+        vault: vault.to_owned(),
+        action: Action::Open {
+            target: text(target),
+            create,
+        },
+        from_link: false,
+    })
+}
+
+#[test]
+fn precheck_confirms_vault_and_note() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("Atlas.md"), "x").unwrap();
+    assert_eq!(precheck(&open_request(dir.path(), "atlas", false)), Ok(()));
+    let absent = precheck(&open_request(dir.path(), "Nada", false));
+    assert_eq!(absent, Err(CliError::NoteNotFound(text("Nada"))));
+    assert_eq!(precheck(&open_request(dir.path(), "Nada", true)), Ok(()));
+    let gone = dir.path().join("sumiu");
+    assert_eq!(
+        precheck(&open_request(&gone, "a", true)),
+        Err(CliError::VaultMissing(gone))
+    );
+    assert_eq!(precheck(&Request::Activate), Ok(()));
+}
