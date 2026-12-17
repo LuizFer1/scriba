@@ -242,6 +242,7 @@ impl Alarms {
     fn close_notice(&self, key: &Key, cx: &mut Context<Self>) {
         if let Some(tag) = self.tag_of(key) {
             cx.dismiss_system_notification(&tag).detach();
+            cx.defer(move |cx| super::alarm_notice::close(tag, cx));
         }
     }
 

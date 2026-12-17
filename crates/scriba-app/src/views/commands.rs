@@ -119,17 +119,17 @@ pub(super) fn register_commands(cx: &mut App) {
         run: |_, window, cx| timers_panel::new_alarm_dialog(String::new(), None, window, cx),
     });
     let notice: [(&str, shell::Handler); 4] = [
-        ("alarm.snooze5", |_, window, cx| {
-            alarm_notice::act_on_first(Act::Snooze(Snooze::Five), window, cx)
+        ("alarm.snooze5", |_, _, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Five), cx)
         }),
-        ("alarm.snooze10", |_, window, cx| {
-            alarm_notice::act_on_first(Act::Snooze(Snooze::Ten), window, cx)
+        ("alarm.snooze10", |_, _, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Ten), cx)
         }),
-        ("alarm.snooze15", |_, window, cx| {
-            alarm_notice::act_on_first(Act::Snooze(Snooze::Fifteen), window, cx)
+        ("alarm.snooze15", |_, _, cx| {
+            alarm_notice::act_on_first(Act::Snooze(Snooze::Fifteen), cx)
         }),
-        ("alarm.dismiss", |_, window, cx| {
-            alarm_notice::act_on_first(Act::Dismiss, window, cx)
+        ("alarm.dismiss", |_, _, cx| {
+            alarm_notice::act_on_first(Act::Dismiss, cx)
         }),
     ];
     for (id, run) in notice {

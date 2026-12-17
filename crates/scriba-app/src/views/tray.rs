@@ -1,9 +1,9 @@
 //! Bandeja do sistema e respostas às notificações.
 
 use gpui_kit::*;
-use scriba_core::time::alarms::Snooze;
 use scriba_core::time::pomodoro::Status;
 
+use super::alarm_notice;
 use super::host::{self, TrayCommand, TrayItem, TrayModel};
 use super::timers::phase_name;
 use super::*;
@@ -119,18 +119,9 @@ pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App
         show_view(cx, TIMERS_VIEW);
         return;
     };
-    let snooze = match response.action_id.as_deref() {
-        Some("snooze5") => Some(Snooze::Five),
-        Some("snooze10") => Some(Snooze::Ten),
-        Some("snooze15") => Some(Snooze::Fifteen),
-        Some("dismiss") => None,
-        _ => {
-            show_view(cx, TIMERS_VIEW);
-            return;
-        }
+    let Some(action) = response.action_id.as_deref().and_then(alarm_notice::act_of) else {
+        show_view(cx, TIMERS_VIEW);
+        return;
     };
-    alarms.update(cx, |alarms, cx| match snooze {
-        Some(snooze) => alarms.snooze(&key, snooze, cx),
-        None => alarms.dismiss(&key, cx),
-    });
+    alarm_notice::act(action, &key, cx);
 }

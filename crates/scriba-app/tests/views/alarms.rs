@@ -77,6 +77,35 @@ fn a_finished_pomodoro_phase_shows_the_notice_without_snooze(cx: &mut TestAppCon
     });
     settle(h.cx);
     h.wait(61);
-    assert!(h.notifications().iter().any(|(tag, _)| tag == "pomodoro"));
+    assert!(has(&mut h, "alarm-notice-pomodoro"));
     assert!(!has(&mut h, "alarm-notice-snooze10"));
+}
+
+#[gpui_kit::test]
+fn handling_the_alarm_elsewhere_closes_the_notice(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[NOTE]);
+    h.wait(65);
+    assert!(has(&mut h, "alarm-notice"));
+    let services = h.services();
+    let now = h.now.borrow().clone();
+    h.cx.update(|_, cx| {
+        let key = services.alarms.read(cx).pending(&now)[0].key.clone();
+        services
+            .alarms
+            .update(cx, |alarms, cx| alarms.dismiss(&key, cx));
+    });
+    h.wait(1);
+    assert!(!has(&mut h, "alarm-notice"));
+}
+
+#[gpui_kit::test]
+fn a_plain_toast_does_not_count_as_an_alarm_notice(cx: &mut TestAppContext) {
+    let h = open(cx, &[NOTE]);
+    h.cx.update(|window, cx| {
+        window.push_notification(
+            gpui_kit::component::notification::Notification::info("x"),
+            cx,
+        );
+        assert!(!scriba_app::views::alarm_notice::is_open(cx));
+    });
 }
