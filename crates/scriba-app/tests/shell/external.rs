@@ -307,6 +307,18 @@ fn a_file_outside_a_vault_writes_nothing_but_the_note(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_standalone_note_still_feeds_the_task_scan(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = standalone(cx, &[("a.md", "- [ ] fazer\n")]);
+    wait(cx, 5);
+    let (ready, tasks) = cx.update(|_, cx| {
+        let scan = cx.global::<Services>().scan.read(cx);
+        (scan.is_ready(), scan.tasks().count())
+    });
+    assert!(ready);
+    assert_eq!(tasks, 1);
+}
+
+#[gpui_kit::test]
 fn a_standalone_note_sees_only_its_folder(cx: &mut TestAppContext) {
     let (_dir, shell, cx) = standalone(cx, &[("a.md", ""), ("b.md", ""), ("sub/c.md", "")]);
     let (tree, indexed) = cx.update(|_, cx| {

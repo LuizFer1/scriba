@@ -243,11 +243,12 @@ fn last_note(cx: &App) -> Option<VaultPath> {
 }
 
 fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
-    // Um arquivo avulso não ganha rastreio, alarmes nem timers: nada grava na pasta.
-    let fs = Some(vault.read(cx)).filter(|vault| !vault.mode.is_standalone());
-    let fs = fs.and_then(|vault| vault.fs.clone());
+    let model = vault.read(cx);
+    let fs = model.fs.clone();
     let root = fs.as_ref().map(|fs| fs.root().to_owned());
-    let active = vault.read(cx).active.clone();
+    // Um arquivo avulso lê tarefas e eventos, mas não ganha rastreio, alarmes nem timers: nada grava na pasta.
+    let persist_root = root.clone().filter(|_| !model.mode.is_standalone());
+    let active = model.active.clone();
     let runtime = cx.global_mut::<Runtime>();
     if runtime.root == root {
         if active.is_some() {
@@ -255,20 +256,20 @@ fn switch_vault(vault: &Entity<VaultModel>, cx: &mut App) {
         }
         return;
     }
-    runtime.root = root.clone();
+    runtime.root = root;
     runtime.last_note = active;
     let services = cx.global::<Services>().clone();
     let now = host::now(cx);
     services.scan.update(cx, |scan, cx| scan.reset(fs, cx));
     services
         .alarms
-        .update(cx, |alarms, cx| alarms.set_root(root.as_deref(), cx));
+        .update(cx, |alarms, cx| alarms.set_root(persist_root.as_deref(), cx));
     services
         .timers
-        .update(cx, |timers, cx| timers.set_root(root.clone(), cx));
+        .update(cx, |timers, cx| timers.set_root(persist_root.clone(), cx));
     services
         .tracker
-        .update(cx, |tracker, cx| tracker.set_root(root, &now, cx));
+        .update(cx, |tracker, cx| tracker.set_root(persist_root, &now, cx));
     if services.tracker.read(cx).unfinished().is_some() {
         cx.defer(ask_unfinished);
     }
