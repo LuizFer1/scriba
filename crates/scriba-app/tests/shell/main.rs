@@ -75,7 +75,10 @@ fn type_text(cx: &mut VisualTestContext, text: &str) {
 fn run_from_palette(cx: &mut VisualTestContext, title_key: &str) {
     keys(cx, "ctrl-p");
     type_text(cx, &scriba_app::i18n::t(title_key));
+    // A lista filtrada precisa estar pronta antes do Enter.
+    settle(cx);
     keys(cx, "enter");
+    settle(cx);
 }
 
 fn wait(cx: &mut VisualTestContext, seconds: u64) {
