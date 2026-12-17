@@ -15,6 +15,10 @@ export const meta = {
 
 const version = args && args.version
 if (!version) throw new Error('Passe args: { version: "0.1.3" }')
+// A 0.2.0 é a seção "## 8" do plano (com as subseções 8.1 a 8.10); as 0.1.x são "### <versão>".
+const section = version === '0.2.0'
+  ? '## 8 (Versão 0.2.0, subseções 8.1 a 8.10; o que §8.9 reserva ao usuário fica fora, anotado como pendente)'
+  : `### ${version}`
 
 const CODER = { model: 'sonnet', effort: 'low' }
 const REVIEWER = { model: 'opus', effort: 'high' }
@@ -117,7 +121,7 @@ const baseRev = String(base).trim().split(/\s+/).pop()
 
 const plan = await agent(
   `Você vai preparar a implementação da versão ${version} do Scriba (repositório D:\\Projetos Pessoais\\Textus, branch atual).
-Leia a seção "### ${version}" de docs/plano-v0.2.md, as seções §4 (convenções), §5 (portões de qualidade) e §6 (decisões do usuário), e os itens dessa versão em docs/obsidian-recomendacoes.md. Leia o código que a versão toca.
+Leia a seção "${section}" de docs/plano-v0.2.md, as seções §4 (convenções), §5 (portões de qualidade) e §6 (decisões do usuário), e os itens dessa versão em docs/obsidian-recomendacoes.md. Leia o código que a versão toca.
 Quebre a versão em tarefas pequenas e SEQUENCIAIS (cada uma vira um commit; a ordem importa). Regras:
 - Divisão de arquivo ou refatoração sem mudança de comportamento é tarefa própria, antes do recurso (R3).
 - Cada tarefa cabe num commit revisável (de preferência < 400 linhas de diff).
@@ -141,7 +145,7 @@ Pronto quando: ${t.done}
 Mudança de comportamento: ${t.behaviorChange ? 'sim' : 'não (refatoração pura: o comportamento e os testes existentes não mudam)'}`
 
   let work = await agent(
-    `Implemente esta tarefa no repositório D:\\Projetos Pessoais\\Textus (branch atual). Contexto: docs/plano-v0.2.md, seção "### ${version}" e §5.
+    `Implemente esta tarefa no repositório D:\\Projetos Pessoais\\Textus (branch atual). Contexto: docs/plano-v0.2.md, seção "${section}" e §5.
 ${brief}
 ${RULES}
 ${BUILD_RULES}
@@ -216,7 +220,7 @@ if (!gate || !gate.passed) {
 // 4. Revisão final da versão inteira
 phase('Revisão final')
 const finalPrompt = `Revisão final da versão ${version} do Scriba no repositório D:\\Projetos Pessoais\\Textus: \`git log ${baseRev}..\` e \`git diff ${baseRev}..\`.
-Compare com a seção "### ${version}" de docs/plano-v0.2.md (itens, critérios de pronto, decisões de §6) e com os itens em docs/obsidian-recomendacoes.md ("Como vai funcionar").
+Compare com a seção "${section}" de docs/plano-v0.2.md (itens, critérios de pronto, decisões de §6) e com os itens em docs/obsidian-recomendacoes.md ("Como vai funcionar").
 Verifique: tudo da versão foi entregue; nada fora de escopo; corretude entre as tarefas (integração, regressões); ${RULES}
 Design (§5.3, quando houver interface): comportamento igual ao "Como vai funcionar" e ao protótipo do item; strings nos dois locales; comandos no registro (paleta e atalhos); cores do tema; estados vazio, erro e indexando.
 Não edite nem compile. Aprove só sem blocker ou major.`
