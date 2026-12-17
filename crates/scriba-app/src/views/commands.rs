@@ -101,6 +101,21 @@ pub(super) fn register_commands(cx: &mut App) {
         run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
     });
     registry.register(Command {
+        id: "report.session_add",
+        title_key: "report.cmd.session_add",
+        default_keys: &[],
+        run: |workspace, window, cx| {
+            workspace.open_view(REPORT_VIEW, window, cx);
+            window.defer(cx, report_sessions::add_in_current);
+        },
+    });
+    registry.register(Command {
+        id: "report.session_close",
+        title_key: "report.cmd.session_close",
+        default_keys: &[],
+        run: |_, _, cx| report_sessions::close_in_current(cx),
+    });
+    registry.register(Command {
         id: "pomodoro.open",
         title_key: "pomodoro.cmd.open",
         default_keys: &[],
@@ -201,8 +216,9 @@ pub(super) fn register_view_specs(cx: &mut App) {
             placement: Placement::Main,
             rail: false,
             build: |context, window, cx| {
-                cx.new(|cx| report_view::ReportView::new(context, window, cx))
-                    .into()
+                let view = cx.new(|cx| report_view::ReportView::new(context, window, cx));
+                report_sessions::remember(&view, cx);
+                view.into()
             },
         },
     );

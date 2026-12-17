@@ -17,6 +17,7 @@ pub mod graph_model;
 pub mod graph_raster;
 pub mod host;
 mod indicators;
+pub mod report_sessions;
 pub mod report_view;
 mod system;
 pub mod task_panel;
@@ -368,6 +369,7 @@ pub fn register(cx: &mut App) {
     register_view_specs(cx);
     task_panel::bind_keys(cx);
     calendar::bind_keys(cx);
+    report_sessions::bind_keys(cx);
     crate::workspace::palette::bind_keys(cx);
     graph::bind_keys(cx);
     for (id, render) in [

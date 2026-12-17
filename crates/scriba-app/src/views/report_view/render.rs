@@ -13,6 +13,7 @@ use super::{Bar, Entry, PERIODS, ReportView, has_data, last_day};
 use crate::app::zoomed;
 use crate::i18n::{Lang, language, t, t_in, tf_in};
 use crate::theme::metrics::TextCaption as _;
+use crate::views::report_sessions::{CONTEXT, CloseSessions};
 use crate::views::{host, short_duration};
 use crate::workspace::{command_button, empty_state};
 
@@ -203,6 +204,14 @@ impl Render for ReportView {
         let charted = has_data(&bars);
         v_flex()
             .id("report")
+            .key_context(CONTEXT)
+            .on_action(cx.listener(|this, _: &CloseSessions, _, cx| {
+                if this.editor.is_some() {
+                    this.close_editor(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .size_full()
             .overflow_y_scroll()
             .text_sm()
@@ -288,6 +297,9 @@ impl Render for ReportView {
             .when(seconds == 0 && !self.failed, |view| {
                 view.child(self.empty(cx))
             })
+            .when(self.period == Period::Day, |view| {
+                view.child(self.sessions_section(&tz, cx))
+            })
             .when(seconds != 0, |view| {
                 view.child(
                     h_flex()
@@ -299,7 +311,6 @@ impl Render for ReportView {
                         .child(self.table("report.by_tag", &by_tag, seconds, cx)),
                 )
             })
-        // A lista de sessões do dia entra aqui (T39).
     }
 }
 

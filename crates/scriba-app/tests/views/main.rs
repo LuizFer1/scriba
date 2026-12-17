@@ -326,5 +326,6 @@ mod alarms;
 mod bases;
 mod calendar;
 mod graph;
+mod report_sessions;
 mod tasks;
 mod time;

@@ -6,7 +6,7 @@
 //!     CENA [--light] [--seconds N] [--plain]
 //! ```
 //!
-//! Cenas: `tasks`, `report`, `timers`, `calendar`, `week`, `event`,
+//! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`. As duas pastas são
@@ -132,6 +132,13 @@ async fn play(
             press(window, "d", cx);
         }
         "report" => open(views::REPORT_VIEW, cx),
+        "report-sessions" => {
+            open(views::REPORT_VIEW, cx);
+            pause(cx, 400).await;
+            let _ = window.update(cx, |_, window, cx| {
+                views::report_sessions::add_in_current(window, cx)
+            });
+        }
         "calendar" => open(views::CALENDAR_VIEW, cx),
         "week" => {
             open(views::CALENDAR_VIEW, cx);

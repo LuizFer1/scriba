@@ -17,6 +17,7 @@ use scriba_core::time::reports::{
 };
 use scriba_core::time::timelog::{Session, read_range};
 
+use super::report_sessions::SessionEditor;
 use super::{Services, host, notice};
 use crate::i18n::t;
 use crate::workspace::Workspace;
@@ -51,7 +52,7 @@ pub(super) fn last_day(period: Period, start: Date) -> Date {
 }
 
 /// As sessões recortadas ao intervalo de dias `[first, last]`.
-fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
+pub(super) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
     let midnight = |date: Date| -> Option<Timestamp> {
         date.to_zoned(tz.clone())
             .ok()
@@ -101,17 +102,19 @@ pub(super) struct Bar {
 }
 
 pub struct ReportView {
-    services: Services,
-    workspace: WeakEntity<Workspace>,
-    period: Period,
+    pub(super) services: Services,
+    pub(super) workspace: WeakEntity<Workspace>,
+    pub(super) period: Period,
     /// Primeiro dia do período escolhido.
-    start: Date,
+    pub(super) start: Date,
     /// Sessões dos períodos mostrados no gráfico.
-    sessions: Vec<Session>,
-    metadata: Tasks,
+    pub(super) sessions: Vec<Session>,
+    pub(super) metadata: Tasks,
     /// A revisão do registro que está sendo mostrada.
     revision: u64,
     job: Option<Task<()>>,
+    /// O painel de correção ou inclusão de sessão (T39).
+    pub(super) editor: Option<SessionEditor>,
     failed: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -140,6 +143,7 @@ impl ReportView {
             sessions: Vec::new(),
             metadata: Tasks::new(),
             job: None,
+            editor: None,
             failed: false,
             _subscriptions: subscriptions,
         };
@@ -168,7 +172,7 @@ impl ReportView {
         cx.notify();
     }
 
-    fn root(&self, cx: &App) -> Option<PathBuf> {
+    pub(super) fn root(&self, cx: &App) -> Option<PathBuf> {
         self.services
             .tracker
             .read(cx)
