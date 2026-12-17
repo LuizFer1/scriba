@@ -5,10 +5,12 @@ mod data_uri;
 mod embed;
 mod html;
 mod properties;
+mod results;
 #[cfg(test)]
 mod tests;
 
 pub use data_uri::image_mime;
+pub use results::{BlockResult, TaskLine};
 
 use crate::vault::VaultPath;
 
@@ -44,6 +46,11 @@ pub trait Host {
 
     /// Os bytes da imagem `target` (já decodificado de `%20`), vista de `from`.
     fn image(&self, _target: &str, _from: &VaultPath) -> Option<ImageData> {
+        None
+    }
+
+    /// O resultado do bloco de código `language`; sem resposta, sai como código.
+    fn block(&self, _language: &str, _body: &str) -> Option<BlockResult> {
         None
     }
 }

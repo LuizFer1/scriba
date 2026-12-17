@@ -2,10 +2,11 @@
 
 use std::ops::Range;
 
-use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
 use super::callouts::Callouts;
 use super::embed::{Pending, Scope, is_embed, render};
+use super::results;
 use crate::markup;
 use crate::preview::blocks::parser_options;
 
@@ -54,6 +55,7 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
     let mut in_internal = false;
     let mut callouts = Callouts::default();
     let mut image: Option<Pending> = None;
+    let mut code: Option<(CowStr<'_>, String)> = None;
     for (event, range) in Parser::new_ext(&source, parser_options()).into_offset_iter() {
         let Some(event) = callouts.take(event, &range, &source, &mut events) else {
             continue;
@@ -62,6 +64,19 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
             Event::Start(Tag::MetadataBlock(_)) => in_metadata = true,
             Event::End(TagEnd::MetadataBlock(_)) => in_metadata = false,
             _ if in_metadata => {}
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if !info.is_empty() => {
+                code = Some((info, String::new()));
+            }
+            Event::Text(text) if code.is_some() => {
+                if let Some((_, body)) = code.as_mut() {
+                    body.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) if code.is_some() => {
+                if let Some((info, body)) = code.take() {
+                    code_block(scope, info, body, &mut events);
+                }
+            }
             Event::Start(Tag::Image {
                 link_type,
                 dest_url,
@@ -107,6 +122,19 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
     let mut out = String::new();
     pulldown_cmark::html::push_html(&mut out, events.into_iter());
     out
+}
+
+/// Um bloco com linguagem: o resultado do Host ou o código escapado.
+fn code_block<'a>(scope: &Scope, info: CowStr<'a>, body: String, out: &mut Vec<Event<'a>>) {
+    let language = info.split_whitespace().next().unwrap_or_default();
+    match scope.host.block(language, &body) {
+        Some(result) => out.push(Event::Html(results::render(&result).into())),
+        None => {
+            out.push(Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))));
+            out.push(Event::Text(body.into()));
+            out.push(Event::End(TagEnd::CodeBlock));
+        }
+    }
 }
 
 /// Fecha o parágrafo, salvo quando só tem um embed: aí o `<p>` some.

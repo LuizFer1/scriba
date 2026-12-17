@@ -55,9 +55,7 @@ pub(super) fn render(scope: &Scope, pending: Pending, source: &str) -> Event<'st
         return Event::Html(format!("<a href=\"{href}\">{}</a>", html::attr(alt)).into());
     }
     match scope.host.image(file, scope.from) {
-        Some(data) => {
-            Event::Html(img_tag(&data.mime, &data.bytes, &html::attr(alt), size).into())
-        }
+        Some(data) => Event::Html(img_tag(&data.mime, &data.bytes, &html::attr(alt), size).into()),
         None => text(raw),
     }
 }

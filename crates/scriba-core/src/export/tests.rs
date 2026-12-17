@@ -314,3 +314,68 @@ fn mime_comes_from_the_extension() {
     assert_eq!(image_mime("a.svg"), Some("image/svg+xml"));
     assert_eq!(image_mime("a.md"), None);
 }
+
+/// Responde `query`, `tasks` e `base` conforme o corpo do bloco.
+struct Blocks;
+impl Host for Blocks {
+    fn block(&self, language: &str, body: &str) -> Option<BlockResult> {
+        let task = |done, text: &str| TaskLine {
+            done,
+            text: text.into(),
+        };
+        match (language, body.trim()) {
+            ("query", "vazia") => Some(BlockResult::Notes(vec![])),
+            ("query", _) => Some(BlockResult::Notes(vec!["A <b>".into(), "B".into()])),
+            ("tasks", "grupos") => Some(BlockResult::Tasks(vec![
+                (Some("Casa & rua".into()), vec![task(true, "x")]),
+                (None, vec![task(false, "<y>")]),
+            ])),
+            ("base", "erro") => Some(BlockResult::Unavailable("Índice <pendente>".into())),
+            ("base", _) => Some(BlockResult::Table {
+                columns: vec!["Nome".into(), "a<b".into()],
+                rows: vec![vec!["n1".into(), "<i>".into()]],
+            }),
+            _ => None,
+        }
+    }
+}
+
+fn blocks(source: &str) -> String {
+    to_html(source, &root(), &ExportOptions::default(), &Blocks)
+}
+
+#[test]
+fn query_block_lists_notes_and_empty_query_has_empty_list() {
+    let out = blocks("```query\ntag:x\n```\n\n```query\nvazia\n```\n");
+    assert!(out.contains("<ul class=\"query\">\n<li>A &lt;b&gt;</li>\n<li>B</li>\n</ul>"));
+    assert!(out.contains("<ul class=\"query\">\n</ul>"));
+    assert!(!out.contains("tag:x"));
+}
+
+#[test]
+fn tasks_block_has_disabled_boxes_and_group_titles() {
+    let out = blocks("```tasks\ngrupos\n```\n");
+    assert!(out.contains("<h4 class=\"task-group\">Casa &amp; rua</h4>"));
+    assert!(out.contains("<li><input type=\"checkbox\" disabled checked> x</li>"));
+    assert!(out.contains("<li><input type=\"checkbox\" disabled> &lt;y&gt;</li>"));
+    assert_eq!(out.matches("<h4").count(), 1);
+}
+
+#[test]
+fn base_block_is_an_escaped_table_and_unavailable_a_paragraph() {
+    let out = blocks("```base\nx\n```\n\n```base\nerro\n```\n");
+    assert!(out.contains("<table class=\"base\">"));
+    assert!(out.contains("<th>a&lt;b</th>") && out.contains("<td>&lt;i&gt;</td>"));
+    assert!(out.contains("<p class=\"unavailable\">Índice &lt;pendente&gt;</p>"));
+    assert!(!out.contains("<code"));
+}
+
+#[test]
+fn other_languages_and_missing_answers_stay_as_code() {
+    let out = blocks("```math\na<b\n```\n\n```mermaid\ngraph TD\n```\n\n```\nsem\n```\n");
+    assert!(out.contains("<pre><code class=\"language-math\">a&lt;b"));
+    assert!(out.contains("<pre><code class=\"language-mermaid\">graph TD"));
+    assert!(out.contains("<pre><code>sem"));
+    let out = html("```query\ntag:x\n```\n");
+    assert!(out.contains("<pre><code class=\"language-query\">tag:x"));
+}
