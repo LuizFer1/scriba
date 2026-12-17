@@ -418,3 +418,29 @@ fn export_margin_is_clamped_and_converts() {
     assert_eq!(options.title.as_deref(), Some("Nota"));
     assert_eq!(options.page.margin_mm, 5);
 }
+
+#[test]
+fn agent_access_loses_only_the_invalid_entry_and_defaults_to_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let key = scriba_core::vault::vault_key(vault.path()).unwrap();
+    let json = serde_json::json!({
+        "agent_access": { key.clone(): "write", "/outro": "tudo" },
+        "futuro": 1,
+    });
+    std::fs::write(dir.path().join(FILE_NAME), json.to_string()).unwrap();
+    let settings = Settings::read(dir.path());
+    assert_eq!(settings.agent_access.len(), 1);
+    assert_eq!(settings.access_for(vault.path()), AgentAccess::Write);
+    assert_eq!(settings.access_for(dir.path()), AgentAccess::Off);
+    assert!(settings.unknown.contains_key("futuro"));
+    assert!(!dir.path().join("settings.json.bak").exists());
+}
+
+#[test]
+fn set_access_round_trips() {
+    let vault = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    settings.set_access(vault.path(), AgentAccess::Read);
+    assert_eq!(settings.access_for(vault.path()), AgentAccess::Read);
+}

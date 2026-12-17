@@ -6727,6 +6727,7 @@ dependencies = [
  "notify",
  "raw-window-handle",
  "scriba-core",
+ "scriba-mcp",
  "serde",
  "serde_json",
  "sys-locale",

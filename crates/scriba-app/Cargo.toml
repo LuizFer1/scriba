@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 scriba-core.workspace = true
+scriba-mcp.workspace = true
 gpui-kit.workspace = true
 unicode-segmentation.workspace = true
 sys-locale.workspace = true

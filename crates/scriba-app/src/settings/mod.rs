@@ -11,12 +11,14 @@ use serde_json::{Map, Value};
 
 pub(crate) use scriba_core::lenient::{lenient, lenient_map, lenient_true};
 
+mod agents;
 pub mod bars;
 mod export;
 mod folds;
 mod palette;
 mod session;
 
+pub use agents::AgentAccess;
 pub use export::{ExportSettings, MARGIN_MM_RANGE, PaperChoice};
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
 pub use palette::{MAX_RECENT_COMMANDS, PaletteMemory};
@@ -211,6 +213,9 @@ pub struct Settings {
     /// Itens da barra de estado, em ordem; sem a chave, todos.
     #[serde(deserialize_with = "lenient")]
     pub status_bar: Option<Vec<String>>,
+    /// Acesso do servidor MCP por vault (chave: `vault_key`); sem entrada, desligado.
+    #[serde(deserialize_with = "lenient_map")]
+    pub agent_access: BTreeMap<String, AgentAccess>,
     /// Chaves que esta versão não conhece são preservadas.
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
@@ -234,6 +239,7 @@ impl Default for Settings {
             palette: PaletteMemory::default(),
             ribbon: None,
             status_bar: None,
+            agent_access: BTreeMap::new(),
             unknown: Map::new(),
         }
     }
@@ -270,24 +276,30 @@ impl Settings {
         let Ok(bytes) = std::fs::read(&path) else {
             return Settings::default();
         };
-        match serde_json::from_slice::<Settings>(&bytes) {
-            Ok(mut settings) => {
-                settings.sanitize();
-                settings
+        Self::parse(&bytes).unwrap_or_else(|error| {
+            let backup = dir.join(format!("{FILE_NAME}.bak"));
+            eprintln!(
+                "scriba: {} ilegível ({error}); cópia em {}",
+                path.display(),
+                backup.display()
+            );
+            if let Err(error) = std::fs::write(&backup, &bytes) {
+                eprintln!("scriba: não foi possível guardar a cópia: {error}");
             }
-            Err(error) => {
-                let backup = dir.join(format!("{FILE_NAME}.bak"));
-                eprintln!(
-                    "scriba: {} ilegível ({error}); cópia em {}",
-                    path.display(),
-                    backup.display()
-                );
-                if let Err(error) = std::fs::write(&backup, &bytes) {
-                    eprintln!("scriba: não foi possível guardar a cópia: {error}");
-                }
-                Settings::default()
-            }
-        }
+            Settings::default()
+        })
+    }
+
+    /// Como `load`, sem efeito colateral: serve ao servidor MCP, que relê a cada chamada.
+    pub fn read(dir: &Path) -> Settings {
+        let bytes = std::fs::read(dir.join(FILE_NAME)).unwrap_or_default();
+        Self::parse(&bytes).unwrap_or_default()
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Settings, serde_json::Error> {
+        let mut settings: Settings = serde_json::from_slice(bytes)?;
+        settings.sanitize();
+        Ok(settings)
     }
 
     /// Grava de forma atômica (arquivo temporário + renomear).

@@ -4,13 +4,16 @@ use std::process::ExitCode;
 
 use scriba_app::app::{self, Launch, set_language};
 use scriba_app::cli::{self, CliError, Invocation, KnownVaults};
+use scriba_app::mcp_host::AppHost;
 use scriba_app::settings::{Settings, config_dir};
 use scriba_app::single_instance::Request;
+use scriba_mcp::Server;
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(windows)]
-    if !args.is_empty() {
+    // O servidor MCP usa a entrada e a saída do processo que o lançou (M1).
+    if !args.is_empty() && args[0] != "mcp" {
         console::attach();
     }
     let settings = Settings::load(&config_dir());
@@ -24,9 +27,26 @@ fn main() -> ExitCode {
         Ok(Invocation::Help) => print(cli::help()),
         Ok(Invocation::Version) => print(cli::version()),
         Ok(Invocation::Launch(request)) => start(request),
+        Ok(Invocation::Mcp { vault }) => mcp(vault),
         Err(error) => fail(&error),
     };
     ExitCode::from(code)
+}
+
+/// Serve o MCP por stdio até o fim da entrada: sem janela, instância única nem atualizador.
+fn mcp(vault: Option<String>) -> u8 {
+    let mut server = Server::new(Box::new(AppHost), vault);
+    match scriba_mcp::serve(
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+        &mut server,
+    ) {
+        Ok(()) => cli::EXIT_OK as u8,
+        Err(error) => {
+            eprintln!("scriba: {error}");
+            cli::EXIT_ERROR as u8
+        }
+    }
 }
 
 fn print(text: String) -> u8 {

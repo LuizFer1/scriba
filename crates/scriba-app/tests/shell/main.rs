@@ -30,6 +30,7 @@ mod export;
 mod external;
 mod folds;
 mod links;
+mod mcp_process;
 mod mentions;
 mod navigation;
 mod outgoing;

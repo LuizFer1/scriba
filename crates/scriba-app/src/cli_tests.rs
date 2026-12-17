@@ -260,3 +260,22 @@ fn too_large_is_an_error_with_a_real_message() {
     assert_eq!(CliError::TooLarge.exit_code(), EXIT_ERROR);
     assert!(!CliError::TooLarge.message().starts_with("cli."));
 }
+
+#[test]
+fn mcp_subcommand_with_and_without_vault() {
+    assert_eq!(run(&["mcp"]), Ok(Invocation::Mcp { vault: None }));
+    let fixed = Some("X".to_owned());
+    assert_eq!(
+        run(&["mcp", "--vault", "X"]),
+        Ok(Invocation::Mcp { vault: fixed })
+    );
+}
+
+#[test]
+fn mcp_rejects_unknown_options_and_dot_slash_mcp_is_a_file() {
+    assert_eq!(usage(&["mcp", "--x"]), Usage::UnknownOption(text("--x")));
+    assert!(matches!(
+        run(&["./mcp"]),
+        Ok(Invocation::Launch(Some(Request::Open(_))))
+    ));
+}

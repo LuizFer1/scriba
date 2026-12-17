@@ -24,6 +24,10 @@ const LINK_SCHEME: &str = "scriba://";
 pub enum Invocation {
     Help,
     Version,
+    /// Servidor MCP por stdio, sem janela; `vault` é o `--vault` fixo.
+    Mcp {
+        vault: Option<String>,
+    },
     /// Abrir a janela, com o pedido que ela deve cumprir (se houver).
     Launch(Option<Request>),
 }
@@ -151,6 +155,15 @@ pub fn parse(
     }
     if let Some(link) = args.iter().find(|arg| is_link(arg)) {
         return Ok(Invocation::Launch(Some(link_request(link, known))));
+    }
+    if args.first().map(String::as_str) == Some("mcp") {
+        let scan = Scan::new(&args[1..], &[VAULT])?;
+        if let Some(extra) = scan.positional.first() {
+            return Err(CliError::Usage(Usage::Unexpected(extra.clone())));
+        }
+        return Ok(Invocation::Mcp {
+            vault: scan.option("--vault"),
+        });
     }
     let request = match args.first().map(String::as_str) {
         Some(name @ ("open" | "new" | "task")) => Some(subcommand(name, &args[1..], cwd, known)?),
