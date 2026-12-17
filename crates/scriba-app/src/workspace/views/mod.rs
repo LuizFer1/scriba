@@ -11,6 +11,7 @@ use crate::app::zoomed;
 use crate::theme::metrics::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
@@ -42,7 +43,7 @@ pub(crate) fn register(cx: &mut App) {
             icon: IconName::Tag,
             placement: Placement::Left,
             rail: false,
-            build: |context, _, cx| cx.new(|cx| tags::Tags::new(context, cx)).into(),
+            build: |context, window, cx| cx.new(|cx| tags::Tags::new(context, window, cx)).into(),
         },
         ViewSpec {
             id: "outline",
@@ -94,6 +95,22 @@ pub(crate) fn header(title: SharedString, cx: &App) -> Div {
                 .text_sm()
                 .font_semibold()
                 .child(title),
+        )
+}
+
+/// O campo de busca ou de filtro no alto de um painel.
+fn field(state: &Entity<InputState>, icon: IconName, cx: &App) -> Input {
+    let theme = cx.theme();
+    // `Input::h` só vale para várias linhas; a altura da caixa é a do estilo.
+    Styled::h(Input::new(state), zoomed(cx, FIELD_HEIGHT))
+        .px(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .bg(theme.popover)
+        .prefix(
+            Icon::new(icon)
+                .size(zoomed(cx, 15.))
+                .text_color(theme.muted_foreground),
         )
 }
 

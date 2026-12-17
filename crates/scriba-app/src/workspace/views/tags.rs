@@ -1,37 +1,64 @@
-//! As tags do vault em árvore; abrir uma mostra as notas que a têm.
+//! As tags do vault em árvore, com um campo para filtrar pelo nome; abrir uma
+//! mostra as subtags e as notas que a têm, cinco por vez.
 
-use crate::theme::metrics::TextCaption as _;
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::SystemTime;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::TagCount;
 use scriba_core::vault::VaultPath;
 
-use super::{command_button, empty_state, header, row};
-use crate::i18n::t;
+use super::{command_button, empty_state, field, header};
+use crate::app::zoomed;
+use crate::i18n::{t, tf};
+use crate::theme::metrics::*;
 use crate::workspace::Workspace;
+use crate::workspace::chrome::icon_button;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, VaultModel};
 
-const INDENT: f32 = 14.;
-/// Limite de notas listadas por tag.
-const LIMIT: usize = 200;
+/// Notas mostradas por vez sob uma tag aberta.
+const STEP: usize = 5;
 
 pub(crate) struct Tags {
     workspace: WeakEntity<Workspace>,
+    vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
+    filter: Entity<InputState>,
     /// Em ordem de árvore: cada tag logo antes das suas subtags.
     tags: Vec<TagCount>,
-    /// Abertas, em minúsculas.
-    open: BTreeSet<String>,
-    _subscription: Subscription,
+    /// Abertas, em minúsculas, com as notas (as editadas por último primeiro)
+    /// e quantas delas aparecem.
+    open: BTreeMap<String, (Vec<VaultPath>, usize)>,
+    _subscriptions: [Subscription; 2],
 }
 
-fn segments(name: &str) -> Vec<String> {
-    name.split('/').map(str::to_lowercase).collect()
+/// A ordem de árvore: em cada nível, as tags com mais notas primeiro, depois
+/// pelo nome; cada subtag logo abaixo da sua.
+fn order(name: &str, counts: &HashMap<String, usize>) -> Vec<(Reverse<usize>, String)> {
+    let name = name.to_lowercase();
+    let ends = name.match_indices('/').map(|(end, _)| end);
+    ends.chain([name.len()])
+        .map(|end| {
+            let prefix = &name[..end];
+            let segment = prefix.rsplit('/').next().unwrap_or(prefix);
+            let count = counts.get(prefix).copied().unwrap_or(0);
+            (Reverse(count), segment.to_owned())
+        })
+        .collect()
+}
+
+/// `name` é `parent` ou fica dentro dela.
+fn within(name: &str, parent: &str) -> bool {
+    name == parent
+        || name
+            .strip_prefix(parent)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Uma tag aparece quando todas as que a contêm estão abertas.
@@ -41,15 +68,34 @@ fn visible(name: &str, open: &BTreeSet<String>) -> bool {
         .all(|(end, _)| open.contains(&name[..end]))
 }
 
+/// Com filtro, aparecem as tags cujo nome o contém e as que as contêm.
+fn kept(name: &str, filter: &str, tags: &[TagCount]) -> bool {
+    let name = name.to_lowercase();
+    tags.iter().any(|tag| {
+        let other = tag.name.to_lowercase();
+        within(&other, &name) && other.contains(filter)
+    })
+}
+
 impl Tags {
-    pub fn new(context: &PanelContext, cx: &mut Context<Self>) -> Self {
-        let subscription = cx.observe(&context.index, |this, _, cx| this.refresh(cx));
+    pub fn new(context: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("tags.filter")));
+        let subscriptions = [
+            cx.observe(&context.index, |this, _, cx| this.refresh(cx)),
+            cx.subscribe(&filter, |_, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+        ];
         let mut this = Self {
             workspace: context.workspace.clone(),
+            vault: context.vault.clone(),
             index: context.index.clone(),
+            filter,
             tags: Vec::new(),
-            open: BTreeSet::new(),
-            _subscription: subscription,
+            open: BTreeMap::new(),
+            _subscriptions: subscriptions,
         };
         this.refresh(cx);
         this
@@ -57,94 +103,241 @@ impl Tags {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let mut tags = self.index.read(cx).data().links.tags();
-        tags.sort_by_cached_key(|tag| segments(&tag.name));
-        if tags != self.tags {
-            self.tags = tags;
+        let counts = tags
+            .iter()
+            .map(|tag| (tag.name.to_lowercase(), tag.count))
+            .collect();
+        tags.sort_by_cached_key(|tag| order(&tag.name, &counts));
+        self.tags = tags;
+        let open: Vec<String> = self.open.keys().cloned().collect();
+        for key in open {
+            let notes = self.notes(&key, cx);
+            if let Some((shown, _)) = self.open.get_mut(&key) {
+                *shown = notes;
+            }
         }
         cx.notify();
     }
 
+    /// As notas com a tag `key` que não estão em nenhuma subtag, as editadas
+    /// por último primeiro.
+    fn notes(&self, key: &str, cx: &App) -> Vec<VaultPath> {
+        let data = self.index.read(cx).data();
+        let children: Vec<VaultPath> = self
+            .tags
+            .iter()
+            .filter(|tag| {
+                let name = tag.name.to_lowercase();
+                name != key && within(&name, key)
+            })
+            .flat_map(|tag| data.links.notes_with_tag(&tag.name))
+            .collect();
+        let fs = self.vault.read(cx).fs.clone();
+        let mut notes: Vec<(SystemTime, VaultPath)> = data
+            .links
+            .notes_with_tag(key)
+            .into_iter()
+            .filter(|path| !children.contains(path))
+            .map(|path| {
+                let modified = fs
+                    .as_ref()
+                    .and_then(|fs| fs.absolute(&path).ok())
+                    .and_then(|full| full.metadata().ok()?.modified().ok())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+                (modified, path)
+            })
+            .collect();
+        notes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        notes.into_iter().map(|(_, path)| path).collect()
+    }
+
     fn toggle(&mut self, name: &str, cx: &mut Context<Self>) {
         let key = name.to_lowercase();
-        if !self.open.remove(&key) {
-            self.open.insert(key);
+        if self.open.remove(&key).is_none() {
+            let notes = self.notes(&key, cx);
+            self.open.insert(key, (notes, STEP));
         }
         cx.notify();
+    }
+
+    fn show_more(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some((_, shown)) = self.open.get_mut(key) {
+            *shown += STEP;
+        }
+        cx.notify();
+    }
+
+    fn render_tag(&self, index: usize, tag: &TagCount, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let (hover, muted) = (theme.accent, theme.muted_foreground);
+        let key = tag.name.to_lowercase();
+        let open = self.open.contains_key(&key);
+        // Realçada é a tag aberta que lista notas; a que só abre subtags, não.
+        let listing = self
+            .open
+            .get(&key)
+            .is_some_and(|(notes, _)| !notes.is_empty());
+        let parent = self
+            .tags
+            .iter()
+            .any(|other| other.name.to_lowercase().starts_with(&format!("{key}/")));
+        let depth = tag.name.matches('/').count() as f32;
+        let last = tag.name.rsplit('/').next().unwrap_or(&tag.name).to_owned();
+        let name = tag.name.clone();
+        let chevron = if open {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        };
+        div()
+            .id(("tag", index))
+            .debug_selector(move || format!("tag-{index}"))
+            .h_flex()
+            .w_full()
+            .h(zoomed(cx, PANEL_ROW))
+            .flex_none()
+            .gap(zoomed(cx, SPACE_1P5))
+            .pl(zoomed(cx, SPACE_2 + TREE_INDENT * depth))
+            .pr(zoomed(cx, SPACE_2P5))
+            .rounded(theme.radius)
+            .hover(move |style| style.bg(hover))
+            .when(listing, |this| this.bg(hover).font_semibold())
+            .child(
+                div()
+                    .w(zoomed(cx, TREE_CHEVRON))
+                    .flex_none()
+                    .when(open || parent, |this| {
+                        this.child(
+                            Icon::new(chevron)
+                                .size(zoomed(cx, TREE_CHEVRON))
+                                .text_color(muted),
+                        )
+                    }),
+            )
+            .child(div().flex_none().text_color(muted).child("#"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(SharedString::from(last)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_caption()
+                    .font_normal()
+                    .text_color(muted)
+                    .child(SharedString::from(tag.count.to_string())),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle(&name, cx)))
+            .into_any_element()
+    }
+
+    /// As notas da tag aberta `key` e, se faltam, a linha de "Mostrar mais".
+    fn render_notes(&self, key: &str, depth: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some((notes, shown)) = self.open.get(key) else {
+            return Vec::new();
+        };
+        let theme = cx.theme();
+        let (hover, muted) = (theme.accent, theme.muted_foreground);
+        let indent = zoomed(cx, TAG_NOTE_INDENT + TREE_INDENT * depth as f32);
+        let line = |id: ElementId| {
+            div()
+                .id(id)
+                .h_flex()
+                .w_full()
+                .h(zoomed(cx, PANEL_SUBROW))
+                .flex_none()
+                .gap(zoomed(cx, TREE_ICON_GAP))
+                .pl(indent)
+                .pr(zoomed(cx, SPACE_2P5))
+                .rounded(theme.radius)
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .hover(move |style| style.bg(hover))
+        };
+        let mut rows: Vec<AnyElement> = notes
+            .iter()
+            .take(*shown)
+            .map(|path| {
+                let open = path.clone();
+                line(ElementId::Name(format!("tagged-{key}-{path}").into()))
+                    .text_color(theme.secondary_foreground)
+                    .child(
+                        Icon::new(IconName::FileText)
+                            .size(zoomed(cx, 14.))
+                            .text_color(muted),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(SharedString::from(path.stem().to_owned())),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.workspace
+                            .update(cx, |workspace, cx| {
+                                workspace.go_to_note(&open, false, window, cx)
+                            })
+                            .ok();
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        let rest = notes.len().saturating_sub(*shown);
+        if rest > 0 {
+            let more = key.to_owned();
+            rows.push(
+                line(ElementId::Name(format!("tag-more-{key}").into()))
+                    .text_color(muted)
+                    .child(tf("tags.more", &[("count", &rest.to_string())]))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_more(&more, cx)))
+                    .into_any_element(),
+            );
+        }
+        rows
     }
 }
 
 impl Render for Tags {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
+        let filter = self.filter.read(cx).value().trim().to_lowercase();
+        let open: BTreeSet<String> = self.open.keys().cloned().collect();
+        let shown: Vec<TagCount> = self
+            .tags
+            .iter()
+            .filter(|tag| match filter.is_empty() {
+                true => visible(&tag.name, &open),
+                false => kept(&tag.name, &filter, &self.tags),
+            })
+            .cloned()
+            .collect();
         let mut rows: Vec<AnyElement> = Vec::new();
-        let mut next = 0usize;
-        for tag in &self.tags {
-            if !visible(&tag.name, &self.open) {
-                continue;
-            }
+        for (index, tag) in shown.iter().enumerate() {
+            rows.push(self.render_tag(index, tag, cx));
             let depth = tag.name.matches('/').count();
-            let open = self.open.contains(&tag.name.to_lowercase());
-            let chevron = if open {
-                IconName::ChevronDown
-            } else {
-                IconName::ChevronRight
-            };
-            let last = tag.name.rsplit('/').next().unwrap_or(&tag.name).to_owned();
-            let name = tag.name.clone();
-            next += 1;
-            rows.push(
-                row(("tag", next), cx)
-                    .h_flex()
-                    .gap_1()
-                    .pl(px(6. + INDENT * depth as f32))
-                    .child(Icon::new(chevron).small().text_color(muted))
-                    .child(
-                        div()
-                            .h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().flex_none().text_color(muted).child("#"))
-                            .child(div().min_w_0().truncate().child(SharedString::from(last))),
-                    )
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(SharedString::from(tag.count.to_string())),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.toggle(&name, cx)))
-                    .into_any_element(),
-            );
-            if !open {
-                continue;
-            }
-            let notes: Vec<VaultPath> = self.index.read(cx).data().links.notes_with_tag(&tag.name);
-            for path in notes.into_iter().take(LIMIT) {
-                next += 1;
-                let label = SharedString::from(path.stem().to_owned());
-                rows.push(
-                    row(("tagged", next), cx)
-                        .h_flex()
-                        .gap_1p5()
-                        .pl(px(28. + INDENT * depth as f32))
-                        .child(Icon::new(IconName::FileText).small().text_color(muted))
-                        .child(div().min_w_0().truncate().child(label))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.workspace
-                                .update(cx, |workspace, cx| {
-                                    workspace.open_note(&path, false, window, cx)
-                                })
-                                .ok();
-                        }))
-                        .into_any_element(),
-                );
-            }
+            rows.extend(self.render_notes(&tag.name.to_lowercase(), depth, cx));
         }
         let empty = self.tags.is_empty();
+        let collapse = icon_button(
+            "tags-collapse",
+            IconName::ChevronsDownUp,
+            ICON_BUTTON,
+            16.,
+            false,
+            cx,
+        )
+        .tooltip(t("tags.collapse"))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.open.clear();
+            cx.notify();
+        }));
         div()
             .v_flex()
             .size_full()
-            .child(header(t("view.tags"), cx))
+            .text_size(zoomed(cx, TREE_TEXT))
+            .line_height(relative(CANVAS_LINE_HEIGHT))
+            .child(header(t("view.tags"), cx).child(collapse))
             .child(
                 div()
                     .id("tags")
@@ -152,8 +345,12 @@ impl Render for Tags {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px_1()
-                    .pb_3()
+                    .px(zoomed(cx, SPACE_2))
+                    .pb(zoomed(cx, SPACE_3))
+                    .gap(zoomed(cx, SPACE_2))
+                    .when(!empty, |this| {
+                        this.child(field(&self.filter, IconName::ListFilter, cx))
+                    })
                     .when(empty, |this| {
                         this.child(empty_state(
                             IconName::Tag,
@@ -169,7 +366,7 @@ impl Render for Tags {
                             cx,
                         ))
                     })
-                    .children(rows),
+                    .child(div().v_flex().gap_px().children(rows)),
             )
     }
 }
@@ -177,17 +374,37 @@ impl Render for Tags {
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeSet, HashMap};
 
-    use super::{segments, visible};
+    use scriba_core::links::TagCount;
+
+    use super::{kept, order, visible};
 
     #[test]
-    fn subtags_follow_their_parent() {
-        let mut names = ["a-b", "a/z", "A", "b"];
-        names.sort_by_cached_key(|name| segments(name));
-        assert_eq!(names, ["A", "a/z", "a-b", "b"]);
+    fn subtags_follow_their_parent_and_bigger_tags_come_first() {
+        let counts: HashMap<String, usize> =
+            [("a", 2), ("a/z", 1), ("a/y", 1), ("b", 5), ("a-b", 2)]
+                .map(|(name, count)| (name.to_owned(), count))
+                .into();
+        let mut names = ["a-b", "a/z", "A", "b", "a/y"];
+        names.sort_by_cached_key(|name| order(name, &counts));
+        assert_eq!(names, ["b", "A", "a/y", "a/z", "a-b"]);
         assert!(visible("a", &BTreeSet::new()));
         assert!(!visible("A/z", &BTreeSet::new()));
         assert!(visible("A/z", &BTreeSet::from(["a".to_owned()])));
+    }
+
+    #[test]
+    fn the_filter_keeps_matches_and_the_tags_above_them() {
+        let tags: Vec<TagCount> = ["projeto", "projeto/lancamento", "vendas"]
+            .map(|name| TagCount {
+                name: name.into(),
+                count: 1,
+            })
+            .into();
+        assert!(kept("projeto", "lanc", &tags));
+        assert!(kept("projeto/lancamento", "lanc", &tags));
+        assert!(!kept("vendas", "lanc", &tags));
+        assert!(!kept("projeto/lancamento", "proj-x", &tags));
     }
 }

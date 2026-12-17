@@ -107,6 +107,13 @@ pub const SNIPPET_LINE_HEIGHT: f32 = 1.5;
 
 /// Botão de ação dos estados vazios.
 pub const BUTTON_HEIGHT: f32 = 32.;
+/// Campo de busca e de filtro dos painéis.
+pub const FIELD_HEIGHT: f32 = 34.;
+/// Linhas dos painéis: tag ou título de grupo, e nota dentro de uma tag.
+pub const PANEL_ROW: f32 = 30.;
+pub const PANEL_SUBROW: f32 = 28.;
+/// Recuo das notas sob uma tag.
+pub const TAG_NOTE_INDENT: f32 = 44.;
 
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
