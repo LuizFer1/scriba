@@ -13,7 +13,7 @@ use crate::app;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, arrange};
 
-const RAIL_WIDTH: f32 = 44.;
+use crate::theme::metrics::{RAIL_ICON_SIZE, RAIL_WIDTH};
 
 pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
     cx.global::<ViewRegistry>().placed(placement).collect()
@@ -69,7 +69,7 @@ impl Workspace {
                     Button::new(SharedString::from(name))
                         .ghost()
                         .selected(selected)
-                        .icon(Icon::new(spec.icon))
+                        .icon(Icon::new(spec.icon).size(app::zoomed(cx, RAIL_ICON_SIZE)))
                         .tooltip(t(spec.title_key))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if spec.placement == Placement::Left

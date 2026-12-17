@@ -67,7 +67,7 @@ actions!(
 );
 
 const CONTEXT: &str = "Calendar";
-const HOUR_HEIGHT: f32 = 44.;
+pub(crate) use crate::theme::metrics::HOUR_HEIGHT;
 const GUTTER: f32 = 56.;
 /// Itens mostrados numa célula do mês antes do "+n".
 const MONTH_ITEMS: usize = 3;

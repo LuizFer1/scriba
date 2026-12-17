@@ -46,7 +46,7 @@ actions!(
 const LIST: &str = "TaskList";
 const EDITING: &str = "TaskEditing";
 const EDITOR: &str = "TaskDates";
-const ROW_HEIGHT: f32 = 32.;
+use crate::theme::metrics::TASK_ROW_HEIGHT as ROW_HEIGHT;
 
 const FILTERS: [(Filter, &str); 6] = [
     (Filter::All, "tasks.filter.all"),

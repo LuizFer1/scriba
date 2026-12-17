@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::settings::{Appearance, ThemeChoice};
 
+pub mod metrics;
 pub mod tokens;
 pub mod watch;
 

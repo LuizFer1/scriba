@@ -21,7 +21,8 @@ use crate::commands::display_keys;
 use crate::commands::shell::{Commands, KEY_CONTEXT};
 use crate::i18n::t;
 
-const TAB_BAR_HEIGHT: f32 = 34.;
+use crate::theme::HEADER_HEIGHT as TAB_BAR_HEIGHT;
+use crate::theme::metrics::*;
 
 /// Uma aba sendo arrastada.
 #[derive(Clone)]
@@ -386,16 +387,21 @@ impl Workspace {
                     h_resizable("body")
                         .child(
                             resizable_panel()
-                                .size(app::zoomed(cx, 240.))
-                                .size_range(app::zoomed(cx, 170.)..app::zoomed(cx, 480.))
+                                .size(app::zoomed(cx, SIDEBAR_WIDTH))
+                                .size_range(
+                                    app::zoomed(cx, SIDEBAR_MIN)..app::zoomed(cx, SIDEBAR_MAX),
+                                )
                                 .visible(self.left_open)
                                 .child(div().size_full().bg(sidebar).children(left)),
                         )
                         .child(resizable_panel().child(main))
                         .child(
                             resizable_panel()
-                                .size(app::zoomed(cx, 260.))
-                                .size_range(app::zoomed(cx, 180.)..app::zoomed(cx, 480.))
+                                .size(app::zoomed(cx, RIGHT_PANEL_WIDTH))
+                                .size_range(
+                                    app::zoomed(cx, RIGHT_PANEL_MIN)
+                                        ..app::zoomed(cx, RIGHT_PANEL_MAX),
+                                )
                                 .visible(self.right_open)
                                 .child(div().size_full().children(right)),
                         ),

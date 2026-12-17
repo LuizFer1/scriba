@@ -121,7 +121,7 @@ fn dragging_in_the_week_moves_and_resizes_keeping_the_note(cx: &mut TestAppConte
     );
 
     let bottom = h.bounds("cal-resize-end-2026-03-13-0").center();
-    h.drag(bottom, point(bottom.x, bottom.y + px(44.)));
+    h.drag(bottom, point(bottom.x, bottom.y + px(56.)));
     assert!(
         h.read("Eventos/Reunião.md")
             .contains("end: 2026-03-13T12:15")

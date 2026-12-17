@@ -18,7 +18,7 @@ use super::store::VaultStore;
 use crate::app;
 use crate::i18n::t;
 
-const ROW_HEIGHT: f32 = 26.;
+use crate::theme::metrics::TREE_ROW_HEIGHT as ROW_HEIGHT;
 const INDENT: f32 = 14.;
 /// Favoritos que cabem sem rolar.
 const FAVORITES_SHOWN: f32 = 8.;

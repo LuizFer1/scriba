@@ -260,7 +260,7 @@ impl Harness<'_> {
     /// O ponto da hora `hour` na coluna do dia, na grade da semana.
     fn at(&mut self, day: i8, hour: f32) -> Point<Pixels> {
         let column = self.bounds(&format!("cal-column-2026-03-{day:02}"));
-        point(column.center().x, column.top() + px(hour * 44.))
+        point(column.center().x, column.top() + px(hour * 56.))
     }
 
     fn type_text(&mut self, text: &str) {
