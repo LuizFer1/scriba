@@ -395,7 +395,7 @@ impl Render for SearchView {
                     .px(zoomed(cx, SPACE_2))
                     .pb(zoomed(cx, SPACE_3))
                     .gap(zoomed(cx, if found { SPACE_2 } else { SPACE_1P5 }))
-                    .child(field(&self.input, IconName::Search, cx).cleanable(true))
+                    .child(field(&self.input, IconName::Search, FIELD_HEIGHT, cx).cleanable(true))
                     .when(!typed, |this| this.children(self.render_help(cx)))
                     .when(typed && found, |this| this.child(self.render_count(cx)))
                     .when(typed && !found, |this| this.child(self.render_none(cx)))

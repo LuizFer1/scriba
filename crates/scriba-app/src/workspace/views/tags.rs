@@ -353,7 +353,7 @@ impl Render for Tags {
                     .pb(zoomed(cx, SPACE_3))
                     .gap(zoomed(cx, SPACE_2))
                     .when(!empty, |this| {
-                        this.child(field(&self.filter, IconName::ListFilter, cx))
+                        this.child(field(&self.filter, IconName::ListFilter, FIELD_HEIGHT, cx))
                     })
                     .when(empty, |this| {
                         this.child(empty_state(

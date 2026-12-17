@@ -5,7 +5,7 @@ mod attachments;
 mod bar_menu;
 pub mod base_blocks;
 mod block_complete;
-mod chrome;
+pub(crate) mod chrome;
 pub mod daily;
 mod dialogs;
 pub mod document;
@@ -55,7 +55,7 @@ mod views;
 pub(crate) use hover_preview::PreviewAt;
 pub(crate) use render::shortcut;
 pub(crate) use views::{
-    command_action, command_button, empty_state, primary_command, with_preview,
+    command_action, command_button, empty_state, field, primary_command, with_preview,
 };
 pub mod watcher;
 mod welcome;

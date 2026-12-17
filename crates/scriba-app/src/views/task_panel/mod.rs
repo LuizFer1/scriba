@@ -2,7 +2,6 @@
 //! linha e das datas, e o cronômetro de cada tarefa.
 
 use crate::theme::metrics::TextCaption as _;
-use std::ops::Range;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -50,6 +49,7 @@ const LIST: &str = "TaskList";
 const EDITING: &str = "TaskEditing";
 const EDITOR: &str = "TaskDates";
 use crate::theme::metrics::{DUE_COLUMN, NOTE_COLUMN, TASK_ROW_HEIGHT as ROW_HEIGHT};
+use crate::views::header::{caption, filter_tab, header, pill, title_row};
 
 const FILTERS: [(Filter, &str); 6] = [
     (Filter::All, "tasks.filter.all"),
@@ -96,8 +96,12 @@ pub(super) fn bind_keys(cx: &mut App) {
 
 #[derive(Clone)]
 enum Row {
-    Header(SharedString, usize),
-    Task { task: Box<Task>, blocked: bool },
+    /// Título, contagem e se é o grupo das atrasadas, em vermelho.
+    Header(SharedString, usize, bool),
+    Task {
+        task: Box<Task>,
+        blocked: bool,
+    },
 }
 
 struct DateEditor {
@@ -135,7 +139,8 @@ pub struct TaskPanel {
     dates: Option<DateEditor>,
     /// O dia usado nas linhas atuais.
     today: Date,
-    scroll: UniformListScrollHandle,
+    /// As linhas têm alturas diferentes: títulos de grupo e tarefas.
+    list: ListState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -189,7 +194,7 @@ impl TaskPanel {
             renaming: None,
             dates: None,
             today: host::today(cx),
-            scroll: UniformListScrollHandle::new(),
+            list: ListState::new(0, ListAlignment::Top, px(400.)),
             _subscriptions: subscriptions,
         };
         panel.rebuild(cx);
@@ -237,7 +242,8 @@ impl TaskPanel {
                     }
                     _ => labels::group_title(&group.key),
                 };
-                let header = Row::Header(title, group.tasks.len());
+                let overdue = group.key == GroupKey::Date(DateBucket::Overdue);
+                let header = Row::Header(title, group.tasks.len(), overdue);
                 let tasks = group.tasks.into_iter().map(|task| Row::Task {
                     blocked: blocked.contains(&(task.path.clone(), task.line)),
                     task: Box::new(task.clone()),
@@ -245,6 +251,11 @@ impl TaskPanel {
                 std::iter::once(header).chain(tasks).collect::<Vec<_>>()
             })
             .collect();
+        if self.list.item_count() == self.rows.len() {
+            self.list.remeasure();
+        } else {
+            self.list.reset(self.rows.len());
+        }
         // A seleção acompanha a linha, mesmo que o texto dela tenha mudado.
         self.selected = self.selected.take().and_then(|key| {
             self.rows.iter().find_map(|row| match row {
@@ -338,7 +349,7 @@ impl TaskPanel {
         let (row, task) = tasks[next];
         let key = TaskKey::of(task);
         self.selected = key;
-        self.scroll.scroll_to_item(row, ScrollStrategy::Top);
+        self.list.scroll_to_reveal_item(row);
         cx.notify();
     }
 }

@@ -99,11 +99,12 @@ pub(crate) fn header(title: SharedString, cx: &App) -> Div {
         )
 }
 
-/// O campo de busca ou de filtro no alto de um painel.
-fn field(state: &Entity<InputState>, icon: IconName, cx: &App) -> Input {
+/// Um campo de busca ou de filtro com ícone, de `height` px (o dos painéis é
+/// `FIELD_HEIGHT`).
+pub(crate) fn field(state: &Entity<InputState>, icon: IconName, height: f32, cx: &App) -> Input {
     let theme = cx.theme();
     // `Input::h` só vale para várias linhas; a altura da caixa é a do estilo.
-    Styled::h(Input::new(state), zoomed(cx, FIELD_HEIGHT))
+    Styled::h(Input::new(state), zoomed(cx, height))
         .px(zoomed(cx, SPACE_2P5))
         .gap(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_BODY))

@@ -104,9 +104,31 @@ pub const PROPERTY_ICON_GAP: f32 = 8.;
 pub const EMPTY_COLUMN_WIDTH: f32 = 520.;
 /// Largura máxima da lista de tarefas, centrada no painel.
 pub const LIST_MAX_WIDTH: f32 = 1120.;
-/// Colunas fixas da linha de tarefa: nota e prazo.
-pub const NOTE_COLUMN: f32 = 140.;
-pub const DUE_COLUMN: f32 = 100.;
+/// Colunas fixas da linha de tarefa: nota, prazo e cronômetro.
+pub const NOTE_COLUMN: f32 = 230.;
+pub const DUE_COLUMN: f32 = 92.;
+pub const TIMER_COLUMN: f32 = 112.;
+/// Título de grupo da lista de tarefas, com a folga de cima.
+pub const TASK_GROUP_HEIGHT: f32 = 34.;
+pub const TASK_GROUP_TOP: f32 = 10.;
+/// Caixa de marcar das linhas de tarefa e o recuo de uma subtarefa.
+pub const TASK_CHECKBOX: f32 = 17.;
+pub const TASK_INDENT: f32 = 28.;
+/// Botão pequeno das linhas (cronômetro, datas).
+pub const ROW_BUTTON: f32 = 24.;
+/// Campos de busca e de tag do cabeçalho de tarefas.
+pub const TASK_SEARCH_WIDTH: f32 = 260.;
+pub const TASK_TAG_WIDTH: f32 = 180.;
+/// Cabeçalho das vistas (tarefas, relatório, calendário): título, folga de
+/// baixo e a aba de filtro com a contagem em pílula.
+pub const VIEW_TITLE: f32 = 20.;
+/// A linha do título tem a altura do segmentado do canvas.
+pub const VIEW_TITLE_ROW: f32 = 30.;
+pub const VIEW_HEADER_BOTTOM: f32 = 14.;
+pub const VIEW_TAB_HEIGHT: f32 = 32.;
+pub const PILL_HEIGHT: f32 = 18.;
+pub const PILL_MIN_WIDTH: f32 = 20.;
+pub const TEXT_CAPTION: f32 = 12.;
 /// Estado vazio dos painéis: folga em volta, caixa do ícone e o ícone.
 pub const EMPTY_PADDING_Y: f32 = 28.;
 pub const EMPTY_ICON_BOX: f32 = 36.;

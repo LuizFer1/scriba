@@ -52,6 +52,35 @@ pub(super) fn today_title(lang: Lang, today: Date) -> SharedString {
     )
 }
 
+/// O prazo em linguagem natural: "hoje", "ontem", "amanhã" ou "sáb., 12 dez".
+pub(super) fn due_label(lang: Lang, date: Date, today: Date) -> SharedString {
+    let near = match today.until(date).map(|span| span.get_days()) {
+        Ok(-1) => Some("tasks.due.yesterday"),
+        Ok(0) => Some("tasks.due.today"),
+        Ok(1) => Some("tasks.due.tomorrow"),
+        _ => None,
+    };
+    if let Some(key) = near {
+        return t_in(lang, key);
+    }
+    let month = t_in(lang, &format!("calendar.month.{}", date.month()));
+    tf_in(
+        lang,
+        "tasks.due.date",
+        &[
+            (
+                "weekday",
+                &t_in(
+                    lang,
+                    &format!("calendar.weekday.{}", date.weekday().to_monday_one_offset()),
+                ),
+            ),
+            ("day", &date.day().to_string()),
+            ("month", &month.chars().take(3).collect::<String>()),
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +93,18 @@ mod tests {
             "Hoje · quinta, 17 de dezembro"
         );
         assert_eq!(today_title(Lang::En, day), "Today · Thursday, December 17");
+    }
+
+    #[core::prelude::v1::test]
+    fn due_dates_are_written_in_natural_language() {
+        let today = Date::constant(2026, 12, 15);
+        let due = |date| due_label(Lang::PtBr, date, today).to_string();
+        assert_eq!(due(Date::constant(2026, 12, 14)), "ontem");
+        assert_eq!(due(today), "hoje");
+        assert_eq!(due(Date::constant(2026, 12, 12)), "sáb., 12 dez");
+        assert_eq!(
+            due_label(Lang::En, Date::constant(2026, 12, 17), today),
+            "Thu, Dec 17"
+        );
     }
 }

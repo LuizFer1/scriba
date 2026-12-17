@@ -15,6 +15,7 @@ pub mod event_dialog;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
+pub(crate) mod header;
 pub mod host;
 mod indicators;
 pub mod report_sessions;
