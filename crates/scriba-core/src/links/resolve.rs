@@ -12,7 +12,7 @@ use super::LinkKind;
 type Table = HashMap<String, Vec<(String, VaultPath)>>;
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct Names {
+pub(crate) struct Names {
     /// Todos os arquivos, pelo nome com extensão.
     files: Table,
     aliases: Table,

@@ -460,3 +460,20 @@ fn forbidden_name_chars_are_refused() {
         assert!(!is_forbidden_name_char(c), "{c:?}");
     }
 }
+
+#[test]
+fn find_note_resolves_like_a_wikilink() {
+    let (dir, vault) = vault();
+    for path in ["Ideia.md", "pasta/Plano.md", "a/b/Dup.md", "Dup.md"] {
+        put(&dir, path, b"x");
+    }
+    let found = |name: &str| vault.find_note(name).unwrap();
+    assert_eq!(found("Ideia"), Some(p("Ideia.md")));
+    assert_eq!(found("Plano"), Some(p("pasta/Plano.md")));
+    assert_eq!(found("pasta/Plano"), Some(p("pasta/Plano.md")));
+    assert_eq!(found("pasta/plano.md"), Some(p("pasta/Plano.md")));
+    assert_eq!(found("IDEIA"), Some(p("Ideia.md")));
+    assert_eq!(found("Dup"), Some(p("Dup.md")));
+    assert_eq!(found("ausente"), None);
+    assert_eq!(found(""), None);
+}

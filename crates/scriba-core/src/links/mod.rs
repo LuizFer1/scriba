@@ -39,7 +39,7 @@ pub use write::{LinkFormat, LinkStyle, write_link, write_new_link};
 /// Até onde um embed pode conter outro.
 pub const EMBED_DEPTH: u8 = 3;
 
-use resolve::Names;
+pub(crate) use resolve::Names;
 use reverse::{Reverse, Sources};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

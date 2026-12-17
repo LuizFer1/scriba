@@ -4,6 +4,7 @@
 //! Nada aqui faz E/S. As edições são devolvidas como texto ([`LineEdit`]) e
 //! quem chama grava o arquivo. Linhas que o usuário não mexeu nunca mudam.
 
+mod append;
 mod block_query;
 mod graph;
 mod model;
@@ -13,6 +14,7 @@ mod recurrence;
 mod syntax;
 mod write;
 
+pub use append::append_task;
 pub use block_query::{BlockWarning, Condition, DueCmp, TaskBlock, parse_block, select_block};
 pub use graph::{
     Dangling, DuplicateId, Edge, EdgeKind, Graph, add_dependency, build_graph, remove_dependency,

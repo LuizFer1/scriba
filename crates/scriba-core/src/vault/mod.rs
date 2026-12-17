@@ -7,6 +7,7 @@
 
 mod attachments;
 mod exclude;
+mod find;
 mod path;
 mod tree;
 
