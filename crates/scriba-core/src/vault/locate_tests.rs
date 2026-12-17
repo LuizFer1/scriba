@@ -107,6 +107,11 @@ fn marked_root_prefers_scriba_in_the_same_folder() {
 #[test]
 fn marked_root_is_none_without_marks() {
     let root = TempDir::new().unwrap();
+    // Uma marca acima da pasta temporária do sistema (um vault na pasta do
+    // usuário) tornaria o teste sem sentido: nesse caso ele não confere nada.
+    if marked_root(root.path()).is_some() {
+        return;
+    }
     let file = file_in(&root, "a/n.md");
     assert_eq!(marked_root(&file), None);
 }
@@ -119,7 +124,10 @@ fn marked_root_is_none_for_a_missing_file() {
 
 #[test]
 fn without_verbatim_strips_only_drive_prefixes() {
-    assert_eq!(without_verbatim(Path::new(r"\\?\C:\v")), PathBuf::from(r"C:\v"));
+    assert_eq!(
+        without_verbatim(Path::new(r"\\?\C:\v")),
+        PathBuf::from(r"C:\v")
+    );
     let unc = Path::new(r"\\?\UNC\s\x");
     assert_eq!(without_verbatim(unc), unc);
     assert_eq!(without_verbatim(Path::new("/a/b")), PathBuf::from("/a/b"));
