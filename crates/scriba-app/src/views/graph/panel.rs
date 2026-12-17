@@ -15,15 +15,13 @@ impl GraphView {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let view = cx.entity().downgrade();
-        h_flex().child(
-            div().debug_selector(move || id.to_owned()).child(
-                Switch::new(id)
-                    .checked(on)
-                    .label(t(key))
-                    .on_click(move |_, _, cx| {
-                        view.update(cx, |this, cx| change(this, cx)).ok();
-                    }),
-            ),
+        div().debug_selector(move || id.to_owned()).child(
+            Switch::new(id)
+                .checked(on)
+                .label(t(key))
+                .on_click(move |_, _, cx| {
+                    view.update(cx, |this, cx| change(this, cx)).ok();
+                }),
         )
     }
 
@@ -73,7 +71,11 @@ impl GraphView {
             .border_color(cx.theme().border)
             .bg(cx.theme().popover)
             // O painel não é do grafo: cliques nele não chegam aos nós.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .max_h_full()
+            .overflow_hidden();
         panel = match self.mode {
             Mode::Notes => {
                 const COLORS: [ColorBy; 3] = [ColorBy::None, ColorBy::Folder, ColorBy::Tag];
@@ -154,7 +156,33 @@ impl GraphView {
                 cx,
             )),
         };
-        Some(panel.children(self.legend(cx)).into_any_element())
+        // Nas tarefas a legenda é fixa, fora do painel.
+        let legend = (self.mode == Mode::Notes)
+            .then(|| self.legend(cx))
+            .flatten();
+        Some(panel.children(legend).into_any_element())
+    }
+
+    /// A legenda das tarefas, sempre à vista no canto de baixo à esquerda.
+    pub(super) fn fixed_legend(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.mode != Mode::Tasks {
+            return None;
+        }
+        let legend = self.legend(cx)?;
+        let theme = cx.theme();
+        Some(
+            div()
+                .absolute()
+                .left_2()
+                .bottom_2()
+                .p_2()
+                .rounded(theme.radius)
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.background.opacity(0.9))
+                .child(legend)
+                .into_any_element(),
+        )
     }
 
     /// Zoom e a contagem "nós · ligações", no canto de baixo.
@@ -179,6 +207,9 @@ impl GraphView {
             .absolute()
             .right_2()
             .bottom_2()
+            // O canto não é do grafo: cliques nele não chegam aos nós.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .gap_1()
             .items_center()
             .px_2()

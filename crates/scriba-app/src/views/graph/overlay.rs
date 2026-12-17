@@ -131,6 +131,54 @@ impl Overlay {
                 self.primary,
             );
         }
+        // A forma diz o tipo: a tarefa é um cartão (vermelho num ciclo) e a
+        // etiqueta, um losango. Notas e fantasmas seguem círculos.
+        for (node, info) in self.data.nodes.iter().enumerate() {
+            let Some(center) = on(node) else { continue };
+            if center[0] < -20.
+                || center[1] < -20.
+                || center[0] > size[0] + 20.
+                || center[1] > size[1] + 20.
+            {
+                continue;
+            }
+            let reach = radius(node) + 3.;
+            match info.kind {
+                NodeKind::Task { cycle, done, .. } => {
+                    let ink = if cycle {
+                        self.danger
+                    } else if done {
+                        self.muted.opacity(0.4)
+                    } else {
+                        self.muted
+                    };
+                    window.paint_quad(quad(
+                        Bounds::new(
+                            place([center[0] - reach, center[1] - reach]),
+                            gpui_kit::size(px(2. * reach), px(2. * reach)),
+                        ),
+                        Corners::all(px(4.)),
+                        transparent_black(),
+                        Edges::all(px(if cycle { 1.5 } else { 1. })),
+                        ink,
+                        BorderStyle::default(),
+                    ));
+                }
+                NodeKind::Tag => {
+                    let mut path = PathBuilder::stroke(px(1.));
+                    let r = reach + 1.;
+                    path.move_to(place([center[0], center[1] - r]));
+                    path.line_to(place([center[0] + r, center[1]]));
+                    path.line_to(place([center[0], center[1] + r]));
+                    path.line_to(place([center[0] - r, center[1]]));
+                    path.close();
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, self.muted);
+                    }
+                }
+                _ => {}
+            }
+        }
         // Os presos levam um ponto no alto, à direita.
         for node in (0..self.pinned.len()).filter(|&node| self.pinned[node]) {
             if let Some(center) = on(node) {

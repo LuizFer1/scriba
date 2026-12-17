@@ -87,6 +87,7 @@ impl Render for GraphView {
                     }))
                     .child(self.canvas(cx))
                     .children(self.display_panel(cx))
+                    .children(self.fixed_legend(cx))
                     .child(self.zoom_corner(cx))
                     .children(empty.map(|message| {
                         v_flex()

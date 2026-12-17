@@ -600,3 +600,36 @@ fn leaving_the_area_from_a_node_cancels_the_pending_preview(cx: &mut TestAppCont
     wait_preview(&mut h);
     assert!(!previewing(&mut h));
 }
+
+#[gpui_kit::test]
+fn the_display_panel_is_closed_and_the_zoom_corner_does_not_open_nodes(cx: &mut TestAppContext) {
+    let mut h = open(cx, LINKED);
+    let graph = h.graph();
+    assert!(h.cx.debug_bounds("graph-ghosts").is_none());
+    h.click("graph-display");
+    assert!(h.cx.debug_bounds("graph-ghosts").is_some());
+
+    // Um nó sob o canto: o clique no zoom não o abre nem sai do grafo.
+    let corner = h.cx.debug_bounds("graph-zoom-in").expect("zoom").center();
+    let from = h.node("Solta");
+    h.drag(from, corner);
+    settle(h.cx);
+    let before = h.cx.read(|cx| graph.read(cx).camera().zoom);
+    let open = h.cx.read(|cx| h.shell.read(cx).active_path());
+    h.click("graph-zoom-in");
+    assert!(h.cx.read(|cx| graph.read(cx).camera().zoom) > before);
+    h.click("graph-zoom-out");
+    assert_eq!(h.cx.read(|cx| h.shell.read(cx).active_path()), open);
+}
+
+#[gpui_kit::test]
+fn the_tasks_graph_keeps_its_legend_without_opening_the_panel(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[("a.md", "# A\n\n- [ ] pintar\n"), ("b.md", "- [ ] lixar\n")],
+    );
+    let _graph = h.graph();
+    h.click("graph-tasks");
+    assert!(h.cx.debug_bounds("graph-legend").is_some());
+    assert!(h.cx.debug_bounds("graph-panel").is_none());
+}
