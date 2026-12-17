@@ -70,7 +70,7 @@ impl Workspace {
                             .h_flex()
                             .flex_none()
                             .h(app::zoomed(cx, crate::theme::HEADER_HEIGHT))
-                            .px_2()
+                            .px(app::zoomed(cx, SPACE_2))
                             .child(tabs),
                     )
                     .child(div().flex_1().min_h_0().child(view)),

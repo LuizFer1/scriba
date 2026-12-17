@@ -13,7 +13,7 @@ use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
-use crate::theme::metrics::ICON_BUTTON;
+use crate::theme::metrics::{ICON_BUTTON, SPACE_2, SPACE_3, SPACE_5};
 use scriba_core::vault::VaultPath;
 
 fn mode_slug(mode: NoteMode) -> &'static str {
@@ -73,14 +73,21 @@ impl Workspace {
                 .flex_none()
                 .w_full()
                 .h(app::zoomed(cx, HEADER_HEIGHT))
-                .pl_5()
-                .pr_3()
-                .gap_2()
+                .pl(app::zoomed(cx, SPACE_5))
+                .pr(app::zoomed(cx, SPACE_3))
+                .gap(app::zoomed(cx, SPACE_2))
                 .border_b_1()
                 .border_color(border)
                 .text_sm()
                 .text_color(muted)
-                .child(div().h_flex().flex_1().min_w_0().gap_2().children(crumbs))
+                .child(
+                    div()
+                        .h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(app::zoomed(cx, SPACE_2))
+                        .children(crumbs),
+                )
                 .child(modes)
                 .child(star)
                 .child(more)

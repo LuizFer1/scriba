@@ -20,8 +20,8 @@ use crate::app;
 use crate::i18n::t;
 
 use crate::theme::metrics::{
-    ICON_BUTTON, TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
-    TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
+    ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3, TREE_CHEVRON, TREE_ICON,
+    TREE_ICON_GAP, TREE_INDENT, TREE_PADDING, TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
 };
 
 /// Favoritos que cabem sem rolar.
@@ -460,10 +460,10 @@ impl FileTree {
 fn section_label(text: SharedString, cx: &App) -> Div {
     div()
         .flex_none()
-        .pt_2p5()
-        .pb_1()
-        .pl_3()
-        .pr_2p5()
+        .pt(app::zoomed(cx, SPACE_2P5))
+        .pb(app::zoomed(cx, SPACE_1))
+        .pl(app::zoomed(cx, SPACE_3))
+        .pr(app::zoomed(cx, SPACE_2P5))
         .text_caption()
         .text_color(cx.theme().muted_foreground)
         .child(text)
@@ -484,9 +484,9 @@ impl Render for FileTree {
             .h_flex()
             .h(app::zoomed(cx, crate::theme::HEADER_HEIGHT))
             .flex_none()
-            .gap_0p5()
+            .gap(app::zoomed(cx, SPACE_0P5))
             .pl(app::zoomed(cx, 14.))
-            .pr_1p5()
+            .pr(app::zoomed(cx, SPACE_1P5))
             .child(
                 div()
                     .flex_1()
@@ -590,7 +590,7 @@ impl Render for FileTree {
                     .v_flex()
                     .flex_1()
                     .min_h_0()
-                    .px_1p5()
+                    .px(app::zoomed(cx, SPACE_1P5))
                     .children(favorites)
                     .children(label)
                     .when(empty, |this| {

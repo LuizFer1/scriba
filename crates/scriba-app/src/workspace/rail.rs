@@ -18,7 +18,7 @@ use crate::update;
 
 use crate::theme::metrics::{
     RADIUS_LG, RAIL_BAR_HEIGHT, RAIL_BAR_RADIUS, RAIL_BAR_WIDTH, RAIL_BUTTON, RAIL_DOT,
-    RAIL_ICON_SIZE, RAIL_WIDTH, UPDATE_DOT,
+    RAIL_ICON_SIZE, RAIL_WIDTH, SPACE_0P5, SPACE_1P5, UPDATE_DOT,
 };
 
 pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
@@ -192,7 +192,7 @@ impl Workspace {
                     div()
                         .w(px(24.))
                         .h(px(1.))
-                        .my_1p5()
+                        .my(app::zoomed(cx, SPACE_1P5))
                         .flex_none()
                         .bg(border)
                         .into_any_element(),
@@ -213,8 +213,8 @@ impl Workspace {
             .w(app::zoomed(cx, RAIL_WIDTH))
             .h_full()
             .items_center()
-            .py_1p5()
-            .gap_0p5()
+            .py(app::zoomed(cx, SPACE_1P5))
+            .gap(app::zoomed(cx, SPACE_0P5))
             .border_r_1()
             .border_color(theme.border)
             .bg(theme.sidebar)

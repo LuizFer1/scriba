@@ -104,14 +104,20 @@ pub const WELCOME_WIDTH: f32 = 840.;
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
 
+/// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
+pub const SPACE_0P5: f32 = 2.;
 #[allow(dead_code)]
 pub const SPACE_1: f32 = 4.;
+pub const SPACE_1P5: f32 = 6.;
 #[allow(dead_code)]
 pub const SPACE_2: f32 = 8.;
+#[allow(dead_code)]
+pub const SPACE_2P5: f32 = 10.;
 #[allow(dead_code)]
 pub const SPACE_3: f32 = 12.;
 #[allow(dead_code)]
 pub const SPACE_4: f32 = 16.;
+pub const SPACE_5: f32 = 20.;
 #[allow(dead_code)]
 pub const SPACE_6: f32 = 24.;
 #[allow(dead_code)]

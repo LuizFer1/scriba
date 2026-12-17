@@ -24,8 +24,8 @@ use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
-    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_2, TextCaption as _,
-    WINDOW_BUTTON_WIDTH,
+    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_1, SPACE_2, SPACE_2P5,
+    TextCaption as _, WINDOW_BUTTON_WIDTH,
 };
 
 /// Ícone dos botões da barra.
@@ -69,7 +69,7 @@ fn window_controls(window: &Window, cx: &App) -> Div {
         .h_flex()
         .flex_none()
         .h_full()
-        .gap(px(BAR_GAP))
+        .gap(app::zoomed(cx, BAR_GAP))
         .children(buttons.map(|(id, icon, area)| {
             let close = area == WindowControlArea::Close;
             div()
@@ -143,8 +143,8 @@ impl Workspace {
             .h_flex()
             .flex_1()
             .min_w_0()
-            .pl(px(SPACE_2))
-            .gap_1()
+            .pl(app::zoomed(cx, SPACE_2))
+            .gap(app::zoomed(cx, SPACE_1))
             .when(has_vault, |this| {
                 this.child(
                     control().child(
@@ -163,13 +163,17 @@ impl Workspace {
             })
             .child(match name {
                 Some(_) if standalone => div()
-                    .px_2()
+                    .px(app::zoomed(cx, SPACE_2))
                     .text_sm()
                     .font_semibold()
                     .child(t("titlebar.standalone"))
                     .into_any_element(),
                 Some(name) => self.vault_switcher(name, cx),
-                None => div().px_2().text_sm().child("Scriba").into_any_element(),
+                None => div()
+                    .px(app::zoomed(cx, SPACE_2))
+                    .text_sm()
+                    .child("Scriba")
+                    .into_any_element(),
             })
             .when_some(previous, |this, previous| {
                 this.child(
@@ -187,9 +191,15 @@ impl Workspace {
                 )
             })
             .when(has_vault, |this| {
-                this.child(div().w(px(1.)).h(px(16.)).mx_1().bg(border))
-                    .child(self.nav_button(Nav::Back, cx))
-                    .child(self.nav_button(Nav::Forward, cx))
+                this.child(
+                    div()
+                        .w(px(1.))
+                        .h(px(16.))
+                        .mx(app::zoomed(cx, SPACE_1))
+                        .bg(border),
+                )
+                .child(self.nav_button(Nav::Back, cx))
+                .child(self.nav_button(Nav::Forward, cx))
             });
         let right = div()
             .h_flex()
@@ -217,7 +227,7 @@ impl Workspace {
             .window_controls(!OWN_CONTROLS)
             .h(height)
             .pl_0()
-            .pr(px(BAR_GAP))
+            .pr(app::zoomed(cx, BAR_GAP))
             .border_b_0()
             .bg(bar)
             // No Linux o botão de fechar remove a janela sem passar por
@@ -379,8 +389,8 @@ impl Workspace {
                     .ghost()
                     .w(app::zoomed(cx, COMMAND_FIELD_WIDTH))
                     .h(app::zoomed(cx, COMMAND_FIELD_HEIGHT))
-                    .pl_2p5()
-                    .pr_2()
+                    .pl(app::zoomed(cx, SPACE_2P5))
+                    .pr(app::zoomed(cx, SPACE_2))
                     .border_1()
                     .border_color(border)
                     .bg(surface)
@@ -389,7 +399,7 @@ impl Workspace {
                         div()
                             .h_flex()
                             .size_full()
-                            .gap_2()
+                            .gap(app::zoomed(cx, SPACE_2))
                             .child(Icon::new(IconName::Search).size(app::zoomed(cx, 14.)))
                             .child(
                                 div()

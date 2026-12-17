@@ -19,7 +19,7 @@ use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::settings::bars::Bar;
-use crate::theme::metrics::STATUS_BAR_HEIGHT;
+use crate::theme::metrics::{SPACE_1, SPACE_1P5, SPACE_2, SPACE_3, STATUS_BAR_HEIGHT};
 use crate::views::{Services, TIMERS_VIEW, clock, host};
 
 /// Os itens da barra de estado: id e chave do nome.
@@ -54,7 +54,7 @@ impl Workspace {
         Some(
             div()
                 .h_flex()
-                .gap_1()
+                .gap(app::zoomed(cx, SPACE_1))
                 .items_center()
                 .debug_selector(|| "status-stopwatch".to_owned())
                 .child(
@@ -170,7 +170,7 @@ impl Workspace {
                     cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
                 )
                 .h_flex()
-                .gap_1p5()
+                .gap(app::zoomed(cx, SPACE_1P5))
                 .child(Icon::new(IconName::Link).size(app::zoomed(cx, 14.)))
                 .child(tf(backlinks_key(count), &[("count", &count.to_string())]))
         });
@@ -186,14 +186,14 @@ impl Workspace {
             div()
                 .debug_selector(|| "status-indicators".to_owned())
                 .h_flex()
-                .gap_2()
+                .gap(app::zoomed(cx, SPACE_2))
                 .children(indicators)
         });
         let saved = state.map(|saved| {
             div()
                 .debug_selector(|| "status-saved".to_owned())
                 .h_flex()
-                .gap_1p5()
+                .gap(app::zoomed(cx, SPACE_1P5))
                 .when(saved, |this| {
                     this.child(Icon::new(IconName::Check).size(app::zoomed(cx, 14.)))
                 })
@@ -252,7 +252,7 @@ impl Workspace {
             .flex_none()
             .w_full()
             .h(app::zoomed(cx, STATUS_BAR_HEIGHT))
-            .px_3()
+            .px(app::zoomed(cx, SPACE_3))
             .gap(app::zoomed(cx, 18.))
             .border_t_1()
             .border_color(theme.border)

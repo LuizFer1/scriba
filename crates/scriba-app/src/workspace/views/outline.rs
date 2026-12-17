@@ -8,7 +8,9 @@ use scriba_core::vault::VaultPath;
 use super::{empty_state, row};
 use crate::app::zoomed;
 use crate::i18n::t;
-use crate::theme::metrics::{OUTLINE_INDENT, OUTLINE_PADDING, TREE_ROW_HEIGHT, TREE_TEXT};
+use crate::theme::metrics::{
+    OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
+};
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
 use gpui_kit::assets::IconName;
@@ -171,7 +173,7 @@ impl Render for Outline {
             .gap_px()
             .size_full()
             .overflow_y_scroll()
-            .p_1p5()
+            .p(zoomed(cx, SPACE_1P5))
             .text_size(zoomed(cx, TREE_TEXT))
             .when(empty, |this| {
                 this.child(empty_state(

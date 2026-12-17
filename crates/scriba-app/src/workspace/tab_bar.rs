@@ -14,7 +14,9 @@ use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
-use crate::theme::metrics::{SMALL_ICON_BUTTON, SPACE_2, SPACE_3, TAB_MAX_WIDTH, TREE_TEXT};
+use crate::theme::metrics::{
+    SMALL_ICON_BUTTON, SPACE_1P5, SPACE_2, SPACE_3, TAB_MAX_WIDTH, TREE_TEXT,
+};
 
 /// Ícone dos botões da barra.
 const ICON: f32 = 15.;
@@ -87,9 +89,9 @@ impl Workspace {
             .flex_none()
             .h_full()
             .max_w(app::zoomed(cx, TAB_MAX_WIDTH))
-            .gap(px(SPACE_2))
-            .pl(px(SPACE_3))
-            .pr(px(SPACE_2))
+            .gap(app::zoomed(cx, SPACE_2))
+            .pl(app::zoomed(cx, SPACE_3))
+            .pr(app::zoomed(cx, SPACE_2))
             .border_r_1()
             .border_color(border)
             .text_size(app::zoomed(cx, TREE_TEXT))
@@ -261,7 +263,7 @@ impl Workspace {
                         .overflow_x_scroll()
                         .children(tabs),
                 )
-                .child(div().w(px(6.)).flex_none())
+                .child(div().w(app::zoomed(cx, SPACE_1P5)).flex_none())
                 .child(new_note)
                 .child(
                     // Soltar no espaço vazio põe a aba no fim.
@@ -278,7 +280,7 @@ impl Workspace {
                 )
                 .child(split)
                 .child(more)
-                .child(div().w(px(6.)).flex_none())
+                .child(div().w(app::zoomed(cx, SPACE_1P5)).flex_none())
                 .into_any_element(),
         )
     }
