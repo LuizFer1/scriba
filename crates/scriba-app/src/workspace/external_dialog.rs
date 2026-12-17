@@ -67,7 +67,6 @@ impl Workspace {
                     .update(cx, |this, cx| accept(this, window, cx))
                     .ok();
             };
-            let on_ok = accept.clone();
             dialog
                 .title(t(confirm.title))
                 .w(px(520.))
@@ -110,10 +109,8 @@ impl Workspace {
                             ),
                         ),
                 )
-                .on_ok(move |_, window, cx| {
-                    on_ok(window, cx);
-                    true
-                })
+            // Sem aceite pelo Enter: um Enter digitado na nota não pode
+            // criar nada pedido por um link; só o botão aceita.
         });
     }
 

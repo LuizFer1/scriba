@@ -192,7 +192,7 @@ impl Workspace {
         let target = match note.as_deref() {
             None => None,
             Some(name) => match fs.vault().find_note(name) {
-                Ok(Some(found)) => Some(found),
+                Ok(Some(found)) if found.is_note() => Some(found),
                 _ => return self.warn_not_found(name, window, cx),
             },
         };

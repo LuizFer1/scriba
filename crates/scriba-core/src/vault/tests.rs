@@ -476,4 +476,8 @@ fn find_note_resolves_like_a_wikilink() {
     assert_eq!(found("Dup"), Some(p("Dup.md")));
     assert_eq!(found("ausente"), None);
     assert_eq!(found(""), None);
+    put(&dir, "config.json", b"{}");
+    put(&dir, "script.js", b"x");
+    assert_eq!(found("config.json"), None);
+    assert_eq!(found("script.js"), None);
 }
