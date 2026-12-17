@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
+
+pub(crate) use scriba_core::lenient::{lenient, lenient_map, lenient_true};
 
 pub mod bars;
 mod export;
@@ -239,31 +239,6 @@ impl Default for Settings {
     }
 }
 
-/// Um valor do tipo errado volta ao padrão sem descartar o resto do arquivo.
-pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
-    deserializer: D,
-) -> Result<T, D::Error> {
-    let value = Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).unwrap_or_default())
-}
-
-/// Como `lenient`, para um mapa: um valor ruim perde só a sua entrada.
-pub(crate) fn lenient_map<'de, D: Deserializer<'de>, T: DeserializeOwned>(
-    deserializer: D,
-) -> Result<BTreeMap<String, T>, D::Error> {
-    let Value::Object(entries) = Value::deserialize(deserializer)? else {
-        return Ok(BTreeMap::new());
-    };
-    Ok(entries
-        .into_iter()
-        .filter_map(|(key, value)| Some((key, serde_json::from_value(value).ok()?)))
-        .collect())
-}
-
-pub(super) fn lenient_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(Value::deserialize(deserializer)?.as_bool().unwrap_or(true))
-}
-
 fn lenient_indent_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let value = Value::deserialize(deserializer)?;
     let size = value
@@ -319,16 +294,7 @@ impl Settings {
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
         let json = serde_json::to_vec_pretty(self)?;
-        let temporary = dir.join(format!("{FILE_NAME}.{}.tmp", std::process::id()));
-        let written = std::fs::File::create(&temporary).and_then(|mut file| {
-            file.write_all(&json)?;
-            file.sync_all()
-        });
-        let result = written.and_then(|()| std::fs::rename(&temporary, dir.join(FILE_NAME)));
-        if result.is_err() {
-            let _ = std::fs::remove_file(&temporary);
-        }
-        result
+        scriba_core::atomic::write_atomic(&dir.join(FILE_NAME), &json)
     }
 
     /// Traz números fora de faixa para valores utilizáveis.

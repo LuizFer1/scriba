@@ -1,10 +1,12 @@
 //! Lógica do Scriba sem dependência de interface.
 
+pub mod atomic;
 pub mod bases;
 pub mod cache;
 pub mod export;
 pub mod frontmatter;
 pub mod graph;
+pub mod lenient;
 pub mod links;
 pub mod markup;
 pub mod paste;

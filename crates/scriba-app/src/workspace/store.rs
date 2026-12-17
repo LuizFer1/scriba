@@ -5,7 +5,6 @@
 //! só enquanto o app está aberto.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -152,16 +151,6 @@ struct PropertyTypes {
     unknown: Map<String, Value>,
 }
 
-/// Grava por um arquivo temporário e renomeia por cima.
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let temp = path.with_extension("tmp");
-    let mut file = std::fs::File::create(&temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&temp, path)
-}
-
 /// Um arquivo ilegível é guardado ao lado antes de se voltar ao padrão.
 fn load<T: DeserializeOwned + Default>(dir: &Path, name: &str) -> T {
     let path = dir.join(name);
@@ -180,7 +169,7 @@ fn save<T: Serialize>(dir: &Path, name: &str, value: &T) {
         .map_err(std::io::Error::from)
         .and_then(|bytes| {
             std::fs::create_dir_all(dir)?;
-            write_atomic(&dir.join(name), &bytes)
+            scriba_core::atomic::write_atomic(&dir.join(name), &bytes)
         });
     if let Err(error) = result {
         eprintln!("scriba: não foi possível gravar {name}: {error}");
