@@ -8,7 +8,8 @@
 //!
 //! Cenas: `tasks`, `report`, `timers`, `calendar`, `week`, `event`,
 //! `alarm-dialog`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
-//! `graph-tasks`, `background`, `autostart`. As duas pastas são
+//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
+//! `autostart`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -236,6 +237,20 @@ async fn play(
                 }
             });
         }
+        "query-blocks" | "base" | "base-embed" => {
+            let file = match scene.as_str() {
+                "query-blocks" => "Painel.md",
+                "base" => "Projetos.base",
+                _ => "Resumo.md",
+            };
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new(file) {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
         "alarm-dialog" => {
             let _ = window.update(cx, |_, window, cx| {
                 new_alarm_dialog("Regar as plantas".into(), None, window, cx);
@@ -311,6 +326,7 @@ fn main() {
             "timers" => due_alarm(&vault),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
+            "query-blocks" | "base" | "base-embed" => demo_queries(&vault),
             "properties" => std::fs::write(
                 vault.join("Ata.md"),
                 concat!(

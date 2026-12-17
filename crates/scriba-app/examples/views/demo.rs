@@ -268,3 +268,58 @@ pub fn due_alarm(root: &Path) -> std::io::Result<()> {
         format!("---\ntype: alarm\nstart: {at}\n---\n"),
     )
 }
+
+/// Projetos com status, prazo e horas, notas com blocos `query` e `tasks` e
+/// uma base com a visão Ativos, para as cenas de consulta e de bases.
+pub fn demo_queries(root: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(root.join("Projetos"))?;
+    for (name, status, due, hours, task) in [
+        (
+            "Casa nova",
+            "ativo",
+            "2027-02-10",
+            40,
+            "Contratar o pedreiro",
+        ),
+        (
+            "Site do ateliê",
+            "ativo",
+            "2027-01-15",
+            25,
+            "Escolher a paleta",
+        ),
+        ("Horta", "pausado", "2027-03-01", 8, "Comprar as sementes"),
+        (
+            "Curso de violão",
+            "concluído",
+            "2026-11-30",
+            60,
+            "Gravar a peça final",
+        ),
+    ] {
+        std::fs::write(
+            root.join("Projetos").join(format!("{name}.md")),
+            format!(
+                "---\nstatus: {status}\ndue: {due}\nhours: {hours}\n---\n\n# {name}\n\n\
+                 Projeto de exemplo #projeto\n\n- [ ] {task}\n",
+            ),
+        )?;
+    }
+    std::fs::write(
+        root.join("Projetos.base"),
+        "filters:\n  and:\n    - 'file.inFolder(\"Projetos\")'\n\
+         views:\n  - type: table\n    name: Ativos\n    filters:\n      and:\n        \
+         - 'status == \"ativo\"'\n    order:\n      - file.name\n      - status\n      \
+         - due\n      - hours\n    sort:\n      - property: due\n        direction: ASC\n    \
+         summaries:\n      hours: Sum\n      due: Min\n",
+    )?;
+    std::fs::write(
+        root.join("Painel.md"),
+        "# Painel\n\n## Projetos\n\n```query\ntag:#projeto\n```\n\n## Pendências\n\n\
+         ```tasks\nnot done\n```\n",
+    )?;
+    std::fs::write(
+        root.join("Resumo.md"),
+        "# Resumo\n\nOs projetos em andamento:\n\n![[Projetos.base]]\n",
+    )
+}
