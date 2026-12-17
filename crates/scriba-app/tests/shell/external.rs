@@ -140,3 +140,127 @@ fn an_open_request_in_another_vault_switches_to_it(cx: &mut TestAppContext) {
             .map(|fs| fs.root().to_owned())
     );
 }
+
+fn task_action(text: &str, note: Option<&str>, due: Option<&str>) -> Action {
+    Action::Task {
+        text: text.into(),
+        note: note.map(Into::into),
+        due: due.map(Into::into),
+    }
+}
+
+fn open_tasks(shell: &Shell, cx: &mut VisualTestContext) -> Vec<String> {
+    shell.read_with(cx, |shell, cx| {
+        shell
+            .query_blocks()
+            .read(cx)
+            .shown_tasks("not done\n")
+            .unwrap_or_default()
+    })
+}
+
+#[gpui_kit::test]
+fn task_add_appends_to_the_note_and_the_panel_shows_it(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("a.md", "texto\n"),
+        ("painel.md", "# Painel\n\n```tasks\nnot done\n```\n\nfim\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("comprar pão", Some("a"), None),
+        false,
+    );
+    assert_eq!(content(&dir, "a.md"), "texto\n- [ ] comprar pão\n");
+    assert_eq!(open_tasks(&shell, cx), ["comprar pão"]);
+}
+
+#[gpui_kit::test]
+fn task_add_with_a_due_date_writes_the_due_field(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("x", Some("a"), Some("2026-12-31")),
+        false,
+    );
+    assert_eq!(content(&dir, "a.md"), "- [ ] x [due:: 2026-12-31]\n");
+}
+
+#[gpui_kit::test]
+fn task_add_without_a_note_goes_to_the_daily_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("diária", None, None),
+        false,
+    );
+    let daily: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name() != "a.md")
+        .collect();
+    assert_eq!(daily.len(), 1);
+    let text = std::fs::read_to_string(daily[0].path()).unwrap();
+    assert!(text.contains("- [ ] diária\n"), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_task_from_a_link_asks_first_and_declining_writes_nothing(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    run(&shell, cx, dir.path(), task_action("x", None, None), true);
+    assert!(has_dialog(cx));
+    click(cx, "external-cancel");
+    assert_eq!(content(&dir, "a.md"), "");
+    let md: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().collect();
+    assert_eq!(md.len(), 1, "a diária não foi criada");
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("x", Some("a"), None),
+        true,
+    );
+    click(cx, "external-ok");
+    assert_eq!(content(&dir, "a.md"), "- [ ] x\n");
+}
+
+#[gpui_kit::test]
+fn a_multiline_task_text_becomes_one_line(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("um\ndois", Some("a"), None),
+        false,
+    );
+    assert_eq!(content(&dir, "a.md"), "- [ ] um dois\n");
+}
+
+#[gpui_kit::test]
+fn task_add_on_an_open_note_shows_in_the_editor_and_is_saved(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "texto\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    run(
+        &shell,
+        cx,
+        dir.path(),
+        task_action("aberta", Some("a"), None),
+        false,
+    );
+    let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
+    assert!(editor.read_with(cx, |e, _| e.text().ends_with("- [ ] aberta\n")));
+    assert_eq!(content(&dir, "a.md"), "texto\n- [ ] aberta\n");
+}

@@ -766,5 +766,13 @@
   "external.new_warning": "A link asks to create this note. Check the content before accepting.",
   "external.new_vault": "Vault",
   "external.new_path": "Note",
-  "external.new_confirm": "Create"
+  "external.new_confirm": "Create",
+  "external.task_title": "Add a task requested by a link",
+  "external.task_warning": "A link asks to add this task. Check it before accepting.",
+  "external.task_due": "Due",
+  "external.task_no_due": "none",
+  "external.task_daily": "today’s daily note",
+  "external.task_confirm": "Add",
+  "external.task_invalid": "The task text or due date is not valid; nothing was changed",
+  "external.task_blocked": "The note {note} is waiting for a decision (conflict or failed save); the task was not added"
 }

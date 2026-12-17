@@ -11,9 +11,17 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use crate::i18n::t;
 
+/// O que a confirmação de um pedido de link mostra, só para leitura.
+pub(super) struct Confirm {
+    pub title: &'static str,
+    pub warning: &'static str,
+    pub rows: Vec<(&'static str, String)>,
+    pub body: String,
+    pub ok: &'static str,
+}
+
 impl Workspace {
-    /// Mostra o vault, o caminho e o conteúdo inteiro, só para leitura. Não há
-    /// "não perguntar de novo": cada link pergunta.
+    /// Confirma a criação de uma nota: vault, caminho e conteúdo inteiro.
     pub(super) fn confirm_new_note(
         &mut self,
         vault: &Path,
@@ -22,40 +30,64 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let vault = vault.display().to_string();
+        let confirm = Confirm {
+            title: "external.new_title",
+            warning: "external.new_warning",
+            rows: vec![
+                ("external.new_vault", vault.display().to_string()),
+                ("external.new_path", note.as_str().to_owned()),
+            ],
+            body: content.clone(),
+            ok: "external.new_confirm",
+        };
+        self.confirm_external(
+            confirm,
+            move |this, window, cx| this.create_confirmed(&note, &content, window, cx),
+            window,
+            cx,
+        );
+    }
+
+    /// Mostra o pedido e só cumpre `accept` se o usuário aceitar. Não há
+    /// "não perguntar de novo": cada link pergunta.
+    pub(super) fn confirm_external(
+        &mut self,
+        confirm: Confirm,
+        accept: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let workspace = cx.weak_entity();
         window.open_dialog(cx, move |dialog, _, _| {
-            let (vault, path, text) = (vault.clone(), note.as_str().to_owned(), content.clone());
-            let (workspace, note, content) = (workspace.clone(), note.clone(), content.clone());
+            let (rows, text) = (confirm.rows.clone(), confirm.body.clone());
+            let (workspace, accept) = (workspace.clone(), accept.clone());
             let accept = move |window: &mut Window, cx: &mut App| {
-                let (note, content) = (note.clone(), content.clone());
+                let accept = accept.clone();
                 workspace
-                    .update(cx, |this, cx| {
-                        this.create_confirmed(&note, &content, window, cx)
-                    })
+                    .update(cx, |this, cx| accept(this, window, cx))
                     .ok();
             };
             let on_ok = accept.clone();
             dialog
-                .title(t("external.new_title"))
+                .title(t(confirm.title))
                 .w(px(520.))
                 .content(move |content, _, _| {
-                    content
-                        .child(t("external.new_warning"))
-                        .child(row("external.new_vault", &vault))
-                        .child(row("external.new_path", &path))
-                        .child(
-                            div()
-                                .id("external-content")
-                                .debug_selector(|| "external-content".to_owned())
-                                .max_h(px(240.))
-                                .overflow_y_scroll()
-                                .p_2()
-                                .border_1()
-                                .rounded_md()
-                                .font_family("monospace")
-                                .child(text.clone()),
-                        )
+                    let content = content.child(t(confirm.warning));
+                    let content = rows.iter().fold(content, |content, (label, value)| {
+                        content.child(row(label, value))
+                    });
+                    content.child(
+                        div()
+                            .id("external-content")
+                            .debug_selector(|| "external-content".to_owned())
+                            .max_h(px(240.))
+                            .overflow_y_scroll()
+                            .p_2()
+                            .border_1()
+                            .rounded_md()
+                            .font_family("monospace")
+                            .child(text.clone()),
+                    )
                 })
                 .footer(
                     DialogFooter::new()
@@ -70,7 +102,7 @@ impl Workspace {
                             div().debug_selector(|| "external-ok".to_owned()).child(
                                 Button::new("external-ok")
                                     .primary()
-                                    .label(t("external.new_confirm"))
+                                    .label(t(confirm.ok))
                                     .on_click(move |_, window, cx| {
                                         accept(window, cx);
                                         window.close_dialog(cx);

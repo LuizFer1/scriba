@@ -5,11 +5,13 @@ use std::path::Path;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
+use scriba_core::tasks::append_task;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
-use super::fs::VaultFs;
-use crate::i18n::tf;
+use super::external_dialog::Confirm;
+use super::fs::{FsError, VaultFs};
+use crate::i18n::{t, tf};
 use crate::single_instance::{Action, External};
 
 impl Workspace {
@@ -87,8 +89,9 @@ impl Workspace {
             Action::New { name, content } => {
                 self.new_requested(&fs, &name, content, from_link, window, cx)
             }
-            // A tarefa é executada por outro módulo.
-            Action::Task { .. } => {}
+            Action::Task { text, note, due } => {
+                self.task_requested(&fs, text, note, due, from_link, window, cx)
+            }
         }
     }
 
@@ -163,6 +166,90 @@ impl Workspace {
             .and_then(|note| fs.create_note_at(&note, content));
         match created {
             Ok(note) => self.open_note(&note, false, window, cx),
+            Err(error) => self.report(error, window, cx),
+        }
+    }
+
+    /// `task add`: a linha vai para a nota pedida, ou para a diária. Vindo de
+    /// link, só o aceite grava (e só ele cria a nota diária).
+    #[allow(clippy::too_many_arguments)]
+    fn task_requested(
+        &mut self,
+        fs: &VaultFs,
+        text: String,
+        note: Option<String>,
+        due: Option<String>,
+        from_link: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let due_date = due.as_deref().and_then(|due| due.parse().ok());
+        // Só confere o texto e o prazo; a linha de verdade sai de `edit_note`.
+        let Ok(line) = append_task("", &text, due_date) else {
+            let message = t("external.task_invalid");
+            return window.push_notification(Notification::warning(message), cx);
+        };
+        let target = match note.as_deref() {
+            None => None,
+            Some(name) => match fs.vault().find_note(name) {
+                Ok(Some(found)) => Some(found),
+                _ => return self.warn_not_found(name, window, cx),
+            },
+        };
+        if !from_link {
+            return self.add_task(target, &text, due_date, window, cx);
+        }
+        let confirm = Confirm {
+            title: "external.task_title",
+            warning: "external.task_warning",
+            rows: vec![
+                ("external.new_vault", fs.root().display().to_string()),
+                (
+                    "external.new_path",
+                    target.as_ref().map_or_else(
+                        || t("external.task_daily").to_string(),
+                        |note| note.as_str().to_owned(),
+                    ),
+                ),
+                (
+                    "external.task_due",
+                    due.clone()
+                        .unwrap_or_else(|| t("external.task_no_due").to_string()),
+                ),
+            ],
+            body: line.trim_end().to_owned(),
+            ok: "external.task_confirm",
+        };
+        let accept = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.add_task(target.clone(), &text, due_date, window, cx)
+        };
+        self.confirm_external(confirm, accept, window, cx);
+    }
+
+    /// Acrescenta a tarefa ao fim da nota (a diária, sem nota) por `edit_note`.
+    fn add_task(
+        &mut self,
+        note: Option<VaultPath>,
+        text: &str,
+        due: Option<jiff::civil::Date>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = match note {
+            Some(path) => path,
+            None => match self.ensure_daily_note(window, cx) {
+                Some((path, _)) => path,
+                None => return,
+            },
+        };
+        let change =
+            |current: &str| append_task(current, text, due).unwrap_or_else(|_| current.to_owned());
+        match self.edit_note(&path, change, window, cx) {
+            Ok(()) => {}
+            Err(FsError::Conflict) => {
+                let message = tf("external.task_blocked", &[("note", path.as_str())]);
+                window.push_notification(Notification::warning(message), cx);
+            }
             Err(error) => self.report(error, window, cx),
         }
     }

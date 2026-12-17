@@ -766,5 +766,13 @@
   "external.new_warning": "Um link pede para criar esta nota. Confira o conteúdo antes de aceitar.",
   "external.new_vault": "Vault",
   "external.new_path": "Nota",
-  "external.new_confirm": "Criar"
+  "external.new_confirm": "Criar",
+  "external.task_title": "Adicionar uma tarefa pedida por um link",
+  "external.task_warning": "Um link pede para adicionar esta tarefa. Confira antes de aceitar.",
+  "external.task_due": "Prazo",
+  "external.task_no_due": "nenhum",
+  "external.task_daily": "nota diária de hoje",
+  "external.task_confirm": "Adicionar",
+  "external.task_invalid": "O texto ou o prazo da tarefa não é válido; nada foi alterado",
+  "external.task_blocked": "A nota {note} espera uma decisão (conflito ou gravação que falhou); a tarefa não foi adicionada"
 }
