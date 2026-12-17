@@ -205,13 +205,12 @@ fn fixed_vault_by_name_and_by_path() {
 #[test]
 fn path_guard_refuses_escapes_hidden_and_non_notes() {
     let s = server(&[], None);
-    for bad in [
-        "../x.md",
-        "/x.md",
-        "C:\\x.md",
-        ".scriba/x.md",
-        "a/.obsidian/b.md",
-    ] {
+    let mut bad_paths = vec!["../x.md", "/x.md", ".scriba/x.md", "a/.obsidian/b.md"];
+    if cfg!(windows) {
+        // Letra de unidade e `\` só são recusados no Windows.
+        bad_paths.push("C:\\x.md");
+    }
+    for bad in bad_paths {
         assert_eq!(
             s.note_path(bad).err(),
             Some("mcp.error.path_invalid".into()),
