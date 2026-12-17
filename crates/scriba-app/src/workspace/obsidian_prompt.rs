@@ -14,6 +14,7 @@ use super::panels::VaultMode;
 use super::tabs::Then;
 use crate::app;
 use crate::i18n::{t, tf};
+use scriba_core::vault::VaultPath;
 
 /// Se o usuário já escolheu abrir esta pasta só como nota.
 pub(super) fn standalone_remembered(root: &Path, cx: &App) -> bool {
@@ -26,7 +27,7 @@ pub(super) fn standalone_remembered(root: &Path, cx: &App) -> bool {
 
 impl Workspace {
     /// Pergunta se abre o vault inteiro ou só a nota; Esc não grava nada.
-    pub(super) fn ask_obsidian(
+    pub fn ask_obsidian(
         &mut self,
         path: PathBuf,
         root: PathBuf,
@@ -75,8 +76,8 @@ impl Workspace {
                                 Button::new("obsidian-note")
                                     .label(t("obsidian.note"))
                                     .on_click(move |_, window, cx| {
-                                        only_note(window, cx);
                                         window.close_dialog(cx);
+                                        only_note(window, cx);
                                     }),
                             ),
                         )
@@ -86,8 +87,8 @@ impl Workspace {
                                     .primary()
                                     .label(t("obsidian.vault"))
                                     .on_click(move |_, window, cx| {
-                                        whole_vault(window, cx);
                                         window.close_dialog(cx);
+                                        whole_vault(window, cx);
                                     }),
                             ),
                         ),
@@ -103,8 +104,27 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        app::update_settings(cx, |settings| settings.standalone_folders.push(root));
-        self.open_standalone(path, window, cx);
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return;
+        };
+        let note = VaultPath::new(&name.to_string_lossy())
+            .ok()
+            .filter(VaultPath::is_note);
+        let then: Then = Box::new(move |this, window, cx| {
+            if !standalone_remembered(&root, cx) {
+                app::update_settings(cx, |settings| settings.standalone_folders.push(root));
+            }
+            if let Some(note) = note {
+                this.open_note(&note, false, window, cx);
+            }
+        });
+        self.switch_vault_then(
+            parent.to_owned(),
+            VaultMode::Standalone,
+            Some(then),
+            window,
+            cx,
+        );
     }
 
     /// "Abrir o vault inteiro": a pasta vira vault (e entra nos recentes) e a

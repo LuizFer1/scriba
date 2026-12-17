@@ -583,6 +583,8 @@ fn a4_the_first_opening_asks_and_escape_records_nothing(cx: &mut TestAppContext)
     let (shell, cx) = open(cx, Settings::default(), other.path());
     open_external_path(&shell, cx, &obsidian.path().join("n/deep.md"));
     assert!(has_dialog(cx));
+    assert!(cx.debug_bounds("obsidian-note").is_some());
+    assert!(cx.debug_bounds("obsidian-vault").is_some());
     keys(cx, "escape");
     assert!(!has_dialog(cx));
     assert!(standalone_folders(cx).is_empty());
@@ -634,4 +636,29 @@ fn a4_the_whole_vault_enters_the_recents_and_the_next_opening_is_a2(cx: &mut Tes
     assert!(!has_dialog(cx));
     assert_eq!(root_of(&shell, cx), root_of_path(obsidian.path()));
     assert_obsidian_intact(&obsidian);
+}
+
+#[gpui_kit::test]
+fn a4_with_a_dirty_tab_the_unsaved_dialog_stays_and_the_choice_is_recorded_after(
+    cx: &mut TestAppContext,
+) {
+    for button in ["obsidian-note", "obsidian-vault"] {
+        let obsidian = obsidian_folder();
+        let here = vault(&[("a.md", "a")]);
+        let (shell, cx) = open(cx, manual_save(), here.path());
+        open_note(&shell, cx, "a.md");
+        type_text(cx, "mais");
+        open_external_path(&shell, cx, &obsidian.path().join("n/deep.md"));
+        click(cx, button);
+        assert!(has_dialog(cx));
+        assert!(cx.debug_bounds("discard").is_some());
+        assert!(standalone_folders(cx).is_empty());
+        click(cx, "discard");
+        assert!(!has_dialog(cx));
+        assert_ne!(root_of(&shell, cx), root_of_path(here.path()));
+        assert_eq!(
+            standalone_folders(cx).len(),
+            usize::from(button == "obsidian-note")
+        );
+    }
 }

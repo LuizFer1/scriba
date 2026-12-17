@@ -9,7 +9,7 @@
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
-//! `autostart`. As duas pastas são
+//! `autostart`, `obsidian-prompt`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -256,6 +256,15 @@ async fn play(
                         workspace.open_note(&path, false, window, cx);
                     });
                 }
+            });
+        }
+        "obsidian-prompt" => {
+            let _ = window.update(cx, |_, window, cx| {
+                let folder = std::env::temp_dir().join("Cofre Obsidian");
+                let note = folder.join("Ideias.md");
+                workspace.update(cx, |workspace, cx| {
+                    workspace.ask_obsidian(note, folder, window, cx);
+                });
             });
         }
         "alarm-dialog" => {
