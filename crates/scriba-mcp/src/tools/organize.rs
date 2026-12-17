@@ -56,6 +56,8 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Option<Value> {
 }
 
 fn rename_note(server: &mut Server, args: &Value) -> Result<Value, String> {
+    // O acesso vem antes de qualquer outra validação (M6).
+    server.resolve(args, true)?;
     let from = server.vault_path(text_arg(args, "path"))?;
     let name = text_arg(args, "new_name");
     let to = server
@@ -72,6 +74,7 @@ fn rename_note(server: &mut Server, args: &Value) -> Result<Value, String> {
 }
 
 fn move_note(server: &mut Server, args: &Value) -> Result<Value, String> {
+    server.resolve(args, true)?;
     let from = server.vault_path(text_arg(args, "path"))?;
     let to = server.vault_path(text_arg(args, "to"))?;
     relocate(server, args, from, to)
@@ -120,9 +123,9 @@ fn relocate(
 }
 
 fn delete_note(server: &mut Server, args: &Value) -> Result<Value, String> {
+    let root = server.resolve(args, true)?;
     let raw = text_arg(args, "path");
     let path = server.vault_path(raw)?;
-    let root = server.resolve(args, true)?;
     let vault = Vault::open(&root).map_err(|e| failure(server, &e, &path))?;
     let absolute = vault
         .absolute_path(&path)

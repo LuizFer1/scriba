@@ -16,7 +16,12 @@ fn main() -> ExitCode {
     if !args.is_empty() && args[0] != "mcp" {
         console::attach();
     }
-    let settings = Settings::load(&config_dir());
+    // `scriba mcp` não grava nada na pasta de configuração (M1), nem o `.bak`.
+    let settings = if args.first().is_some_and(|a| a == "mcp") {
+        Settings::read(&config_dir())
+    } else {
+        Settings::load(&config_dir())
+    };
     set_language(settings.appearance.language);
     let known = KnownVaults {
         recent: settings.recent_vaults,

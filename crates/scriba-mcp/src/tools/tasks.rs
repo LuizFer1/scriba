@@ -235,6 +235,7 @@ fn add_task(server: &mut Server, args: &Value) -> Result<Value, String> {
 }
 
 fn set_task_status(server: &mut Server, args: &Value) -> Result<Value, String> {
+    server.resolve(args, true)?;
     let status = parse_status(text_arg(args, "status"))
         .ok_or_else(|| invalid(server, text_arg(args, "status")))?;
     let line = args.get("line").and_then(Value::as_u64).unwrap_or(0);

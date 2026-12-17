@@ -182,6 +182,31 @@ fn read_access_refuses_organizing() {
 }
 
 #[test]
+fn access_off_is_reported_before_an_invalid_path_or_status() {
+    let (dir, mut s, _) = setup(Access::Off);
+    let root = dir.path();
+    let calls = [
+        (
+            "rename_note",
+            json!({"path": "../x.md", "new_name": "b.md"}),
+        ),
+        ("move_note", json!({"path": ".a/x.md", "to": "b.md"})),
+        ("delete_note", json!({"path": "../x.md"})),
+        (
+            "set_task_status",
+            json!({"note": "a.md", "line": 1, "status": "?"}),
+        ),
+    ];
+    for (tool, args) in calls {
+        let (err, text) = call(&mut s, root, tool, args);
+        assert!(
+            (err, text.as_str()) == (true, "mcp.error.access_off"),
+            "{tool}: {text}"
+        );
+    }
+}
+
+#[test]
 fn hidden_destinations_are_refused() {
     let (dir, mut s, _) = setup(Access::Write);
     let root = dir.path();

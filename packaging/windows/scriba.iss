@@ -88,6 +88,8 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\Scriba"; 
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\Scriba"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\scriba.exe"",0"; Tasks: assoc
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\Scriba\command"; ValueType: string; ValueData: """{app}\scriba.exe"" ""%1"""; Tasks: assoc
 ; Aplicativos padrão do Windows: Capabilities e RegisteredApplications.
+; A chave-mãe some na desinstalação quando fica vazia.
+Root: HKCU; Subkey: "Software\Scriba"; Tasks: assoc; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Scriba\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Scriba"; Tasks: assoc; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Scriba\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDescription}"; Tasks: assoc
 Root: HKCU; Subkey: "Software\Scriba\Capabilities\FileAssociations"; ValueType: string; ValueName: ".md"; ValueData: "Scriba.Markdown"; Tasks: assoc
