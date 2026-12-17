@@ -311,3 +311,51 @@ fn stamp_with_sub_minute_offset_round_trips() {
     let s = Stamp::from_zoned(&early);
     assert_eq!(Stamp::parse(&s.to_string()), Some(s), "{s}");
 }
+
+const OTHER: &str = "- 2026-12-10T09:00:00-03:00 → 2026-12-10T10:00:00-03:00 | kind:: stopwatch";
+
+fn replace_fixture() -> (LogFile, String) {
+    let text = format!("# Dezembro\r\n{LINE}\r\nnota solta\r\n{OTHER}");
+    (LogFile::parse(&text), text)
+}
+
+#[test]
+fn replace_session_keeps_other_lines_byte_for_byte() {
+    let (mut log, text) = replace_fixture();
+    let old = Session::parse_line(LINE).unwrap();
+    let new = session("2026-12-09T14:00:00-03:00", "2026-12-09T15:00:00-03:00");
+    log.replace_session(&old, new.clone()).unwrap();
+    let expected = text.replace(LINE, &new.format_line().unwrap());
+    assert_eq!(log.to_text(), expected);
+}
+
+#[test]
+fn replace_session_refuses_missing_bad_end_and_month_change() {
+    let (mut log, text) = replace_fixture();
+    let old = Session::parse_line(LINE).unwrap();
+    let missing = session("2026-12-01T00:00:00-03:00", "2026-12-01T01:00:00-03:00");
+    let good = session("2026-12-09T14:00:00-03:00", "2026-12-09T15:00:00-03:00");
+    assert!(log.replace_session(&missing, good.clone()).is_err());
+    for end in ["2026-12-09T13:00:00-03:00", "2026-12-09T14:00:00-03:00"] {
+        assert!(
+            log.replace_session(&old, session("2026-12-09T14:00:00-03:00", end))
+                .is_err()
+        );
+    }
+    let moved = session("2027-01-09T14:00:00-03:00", "2027-01-09T15:00:00-03:00");
+    assert!(log.replace_session(&old, moved).is_err());
+    assert_eq!(log.to_text(), text);
+}
+
+#[test]
+fn add_session_is_manual_and_listed_in_read_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session("2026-12-09T14:00:00-03:00", "2026-12-09T15:00:00-03:00");
+    s.kind = Kind::Pomodoro;
+    add_session(dir.path(), &s).unwrap();
+    let read = read_range(dir.path(), date(2026, 12, 9), date(2026, 12, 9)).unwrap();
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].kind, Kind::Manual);
+    s.end = s.start;
+    assert!(add_session(dir.path(), &s).is_err());
+}

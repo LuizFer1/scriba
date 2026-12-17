@@ -27,6 +27,14 @@
 //! Sessões que cruzam a meia-noite ou o mês continuam numa linha só; a divisão
 //! por dia ([`split_by_day`]) é feita apenas para relatórios.
 //!
+//! # Correção e inclusão manual
+//!
+//! [`LogFile::replace_session`] troca a linha exata de uma sessão e mantém o
+//! resto do arquivo byte a byte. Uma correção que mudaria o mês de início é
+//! recusada (`InvalidValue("month")`): mover a linha exigiria gravar dois
+//! arquivos sem garantia de atomicidade; a interface apaga e inclui de novo.
+//! [`add_session`] inclui uma sessão `manual` no arquivo do mês dela.
+//!
 //! # Sessão em andamento
 //!
 //! Fica em `.scriba/time/running` ([`RunningSession`]), com `…` no lugar do fim
@@ -268,6 +276,24 @@ impl LogFile {
             .collect()
     }
 
+    /// Troca a linha da sessão `old` por `new`, mantendo as demais linhas.
+    /// Recusa sessão inexistente, fim não posterior ao início e mudança de mês.
+    pub fn replace_session(&mut self, old: &Session, new: Session) -> Result<(), TimeError> {
+        check_ends_after_start(&new)?;
+        if plan_append(old)?.path != plan_append(&new)?.path {
+            return Err(TimeError::InvalidValue("month"));
+        }
+        let text = new.format_line()?;
+        let line = self
+            .lines
+            .iter_mut()
+            .find(|line| line.session.as_ref() == Some(old))
+            .ok_or(TimeError::InvalidValue("session"))?;
+        line.text = text;
+        line.session = Some(new);
+        Ok(())
+    }
+
     pub fn sessions(&self) -> impl Iterator<Item = &Session> {
         self.lines.iter().filter_map(|line| line.session.as_ref())
     }
@@ -324,6 +350,23 @@ pub fn append_session(vault_root: &Path, session: &Session) -> Result<PathBuf, T
         .open(&path)?;
     file.write_all(format!("{lead}{}{eol}", append.line).as_bytes())?;
     Ok(path)
+}
+
+fn check_ends_after_start(session: &Session) -> Result<(), TimeError> {
+    if session.end.seconds_since(session.start) <= 0 {
+        return Err(TimeError::InvalidValue("end"));
+    }
+    Ok(())
+}
+
+/// Inclui uma sessão manual (fim depois do início) no arquivo do mês.
+pub fn add_session(vault_root: &Path, session: &Session) -> Result<PathBuf, TimeError> {
+    check_ends_after_start(session)?;
+    let manual = Session {
+        kind: Kind::Manual,
+        ..session.clone()
+    };
+    append_session(vault_root, &manual)
 }
 
 fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, TimeError> {
