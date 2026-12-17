@@ -48,6 +48,9 @@ pub struct EditorLabels {
     /// O aviso de valor que não serve ao tipo: texto, número, caixa de
     /// marcação, data e data com hora (lista aceita qualquer valor lido).
     pub invalid: [SharedString; 5],
+    /// O cabeçalho do bloco de propriedades e o convite do valor vazio.
+    pub properties: SharedString,
+    pub empty_value: SharedString,
 }
 
 impl EditorLabels {

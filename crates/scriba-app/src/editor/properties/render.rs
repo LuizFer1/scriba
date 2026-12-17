@@ -1,99 +1,233 @@
-//! O frontmatter desenhado como propriedades.
+//! O frontmatter desenhado como propriedades: um cabeçalho que recolhe, uma
+//! linha por chave com o ícone do tipo, valores como etiquetas e a linha que
+//! separa do texto.
 
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::frontmatter::{Property, Value};
+use scriba_core::frontmatter::{Property, PropertyType, Value};
 
 use crate::editor::MarkdownEditor;
-use crate::theme::metrics::SPACE_2;
+
+/// As medidas do canvas valem para o texto de 17 px e acompanham o do editor.
+const BASE_TEXT: f32 = 17.;
+/// Coluna da chave (ícone e nome), altura da linha e da etiqueta.
+const KEY_COLUMN: f32 = 156.;
+const ROW_HEIGHT: f32 = 34.;
+const CHIP_HEIGHT: f32 = 24.;
+/// Texto das etiquetas e do cabeçalho, e o das chaves.
+const SMALL_TEXT: f32 = 13.;
+const KEY_TEXT: f32 = 15.;
+const ICON: f32 = 15.;
+
+/// O ícone do tipo de uma propriedade; `tags` tem o seu.
+fn type_icon(key: &str, ty: PropertyType) -> IconName {
+    match ty {
+        _ if matches!(key, "tags" | "tag") => IconName::Tag,
+        PropertyType::Text => IconName::TextAlignStart,
+        PropertyType::List => IconName::List,
+        PropertyType::Number => IconName::Hash,
+        PropertyType::Checkbox => IconName::SquareCheck,
+        PropertyType::Date => IconName::Calendar,
+        PropertyType::Datetime => IconName::CalendarClock,
+    }
+}
+
+/// O texto de um valor como etiqueta: `[[Nota]]` mostra só `Nota`.
+pub(super) fn shown_value(text: &str) -> &str {
+    text.strip_prefix("[[")
+        .and_then(|inner| inner.strip_suffix("]]"))
+        .map_or(text, |inner| inner.rsplit('|').next().unwrap_or(inner))
+}
 
 impl MarkdownEditor {
+    /// Uma medida do canvas na escala do texto do editor.
+    pub(super) fn scaled(&self, canvas: f32) -> Pixels {
+        self.appearance.font_size * (canvas / BASE_TEXT)
+    }
+
+    /// Uma etiqueta de valor, com borda, no fundo de superfície.
+    pub(super) fn chip(&self, text: impl Into<SharedString>, cx: &App) -> Div {
+        let theme = cx.theme();
+        div()
+            .h_flex()
+            .flex_none()
+            .h(self.scaled(CHIP_HEIGHT))
+            .gap(px(5.))
+            .px(self.scaled(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover)
+            .text_color(theme.foreground)
+            .text_size(self.scaled(SMALL_TEXT))
+            .whitespace_nowrap()
+            .child(text.into())
+    }
+
+    /// O valor vazio: tracejado, convida a preencher.
+    pub(super) fn empty_chip(&self, cx: &App) -> Div {
+        let theme = cx.theme();
+        let text = match &self.labels.empty_value {
+            label if !label.is_empty() => label.clone(),
+            _ => "—".into(),
+        };
+        div()
+            .h_flex()
+            .flex_none()
+            .h(self.scaled(CHIP_HEIGHT))
+            .px(self.scaled(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_dashed()
+            .border_color(theme.input)
+            .text_color(theme.muted_foreground)
+            .text_size(self.scaled(SMALL_TEXT))
+            .whitespace_nowrap()
+            .child(text)
+    }
+
+    /// As etiquetas de uma lista, ou de um texto separado por vírgula.
+    fn read_only_chips(&self, items: Vec<String>, cx: &App) -> Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.))
+            .children(items.into_iter().map(|item| self.chip(item, cx)))
+    }
+
+    /// O valor só de leitura (Fonte e Leitura, ou chave repetida).
+    fn read_only_value(&self, property: Property, cx: &App) -> AnyElement {
+        let tags = matches!(property.key.as_str(), "tags" | "tag" | "aliases");
+        match property.value {
+            Some(Value::List(items)) => self.read_only_chips(items, cx).into_any_element(),
+            Some(Value::Scalar(text)) if tags => self
+                .read_only_chips(
+                    text.split(',')
+                        .map(|item| item.trim().to_owned())
+                        .filter(|item| !item.is_empty())
+                        .collect(),
+                    cx,
+                )
+                .into_any_element(),
+            Some(Value::Scalar(text)) if !text.is_empty() => self
+                .chip(shown_value(&text).to_owned(), cx)
+                .into_any_element(),
+            Some(Value::Unsupported) | Some(Value::Scalar(_)) | None => div().into_any_element(),
+        }
+    }
+
+    /// "⌄ Propriedades · 4": o clique recolhe ou mostra as linhas.
+    fn properties_header(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
+        let collapsed = self.property_fields.collapsed;
+        div()
+            .id("properties-toggle")
+            .debug_selector(|| "properties-toggle".to_owned())
+            .h_flex()
+            .h(self.scaled(26.))
+            .mb_1()
+            .gap(px(6.))
+            .text_size(self.scaled(SMALL_TEXT))
+            .text_color(cx.theme().muted_foreground)
+            .cursor_pointer()
+            .child(
+                Icon::new(if collapsed {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronDown
+                })
+                .size(self.scaled(13.)),
+            )
+            .child(self.labels.properties.clone())
+            .child(format!("· {count}"))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.property_fields.collapsed = !this.property_fields.collapsed;
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+
     /// O frontmatter como linhas de chave e valor; as listas viram etiquetas.
     pub(in crate::editor) fn render_properties(
         &self,
         found: Vec<Property>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let header = self.properties_header(found.len(), cx);
+        let collapsed = self.property_fields.collapsed;
         let editors: Vec<_> = found
             .iter()
             .enumerate()
             .map(|(index, property)| {
-                self.property_editor(index, property, cx)
+                self.property_editor(index, property, window, cx)
                     .or_else(|| self.unreadable_value(index, property, cx))
             })
             .collect();
-        let (muted_bg, muted, border) = {
+        let (muted, border) = {
             let theme = cx.theme();
-            (theme.popover, theme.muted_foreground, theme.border)
-        };
-        let base = self.appearance.font_size;
-        let chips = |items: Vec<String>| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(4.))
-                .children(items.into_iter().map(|item| {
-                    div()
-                        .px(px(SPACE_2))
-                        .rounded(px(4.))
-                        .border_1()
-                        .border_color(border)
-                        .bg(muted_bg)
-                        .child(SharedString::from(item))
-                }))
+            (theme.muted_foreground, theme.border)
         };
         let walk = cx.listener(|_, event: &KeyDownEvent, window, cx| {
             if Self::walk_properties(event, window, cx) {
                 cx.stop_propagation();
             }
         });
-        let rows = found
+        let rows: Vec<AnyElement> = found
             .into_iter()
             .zip(editors)
             .enumerate()
             .map(|(index, (property, editor))| {
-                let tags = matches!(property.key.as_str(), "tags" | "tag" | "aliases");
-                let value = editor.unwrap_or_else(|| match property.value {
-                    Some(Value::List(items)) => chips(items).into_any_element(),
-                    Some(Value::Scalar(text)) if tags => chips(
-                        text.split(',')
-                            .map(|item| item.trim().to_owned())
-                            .filter(|item| !item.is_empty())
-                            .collect(),
-                    )
-                    .into_any_element(),
-                    Some(Value::Scalar(text)) => {
-                        div().child(SharedString::from(text)).into_any_element()
-                    }
-                    Some(Value::Unsupported) | None => div().into_any_element(),
-                });
+                let value = property
+                    .value
+                    .clone()
+                    .unwrap_or(Value::Scalar(String::new()));
+                let icon = type_icon(&property.key, self.resolved_type(&property.key, &value, cx));
+                let key = self
+                    .rename_input(index, cx)
+                    .unwrap_or_else(|| SharedString::from(property.key.clone()).into_any_element());
+                let menu = self.property_menu(index, &property.key, cx);
+                let value = editor.unwrap_or_else(|| self.read_only_value(property, cx));
                 div()
+                    .group("property-row")
                     .flex()
-                    .items_start()
+                    .items_center()
+                    .min_h(self.scaled(ROW_HEIGHT))
                     .gap(px(12.))
                     .child(
                         div()
-                            .w(base * 8.)
+                            .h_flex()
+                            .w(self.scaled(KEY_COLUMN))
                             .flex_none()
-                            .truncate()
+                            .gap_2()
+                            .text_size(self.scaled(KEY_TEXT))
                             .text_color(muted)
-                            .child(self.rename_input(index, cx).unwrap_or_else(|| {
-                                SharedString::from(property.key.clone()).into_any_element()
-                            })),
+                            .child(Icon::new(icon).size(self.scaled(ICON)))
+                            .child(div().flex_1().min_w_0().truncate().child(key)),
                     )
                     .child(div().flex_1().min_w_0().child(value))
-                    .children(self.property_menu(index, &property.key, cx))
-            });
+                    .children(menu.map(|menu| {
+                        div()
+                            .opacity(0.)
+                            .group_hover("property-row", |style| style.opacity(1.))
+                            .child(menu)
+                    }))
+                    .into_any_element()
+            })
+            .collect();
         div()
             .debug_selector(|| "properties".to_owned())
             .capture_key_down(walk)
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(4.))
-            .text_size(base * 0.9)
-            .child(div().flex().flex_col().gap(px(4.)).children(rows))
-            .children(self.add_property_button(cx))
+            .child(header)
+            .when(!collapsed, |this| {
+                this.children(rows).children(self.add_property_button(cx))
+            })
+            .child(div().h(px(1.)).mt(px(14.)).bg(border))
             .into_any_element()
     }
 }

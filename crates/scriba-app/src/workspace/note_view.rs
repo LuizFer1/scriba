@@ -263,6 +263,8 @@ fn editor_labels() -> EditorLabels {
             t("property.invalid.date"),
             t("property.invalid.datetime"),
         ],
+        properties: t("property.title"),
+        empty_value: t("property.empty"),
     }
 }
 

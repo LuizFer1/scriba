@@ -157,8 +157,8 @@ impl Default for EditorAppearance {
         Self {
             text_font: None,
             code_font: None,
-            font_size: 15.0,
-            line_height: 1.6,
+            font_size: 17.0,
+            line_height: 1.65,
             max_line_width: 760.0,
             hover_preview: true,
             line_numbers: false,

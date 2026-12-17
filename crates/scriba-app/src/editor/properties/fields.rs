@@ -23,6 +23,8 @@ pub(in crate::editor) struct PropertyFields {
     shown: Vec<Property>,
     fields: Vec<Option<Field>>,
     pub(super) renaming: Option<super::menu::Rename>,
+    /// O bloco foi recolhido pelo cabeçalho.
+    pub(super) collapsed: bool,
 }
 
 fn scalar(property: &Property) -> &str {
@@ -121,11 +123,14 @@ impl MarkdownEditor {
             &field.state,
             window,
             move |this, _, event, window, cx| match event {
-                InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                    this.confirm_field(index, window, cx)
+                InputEvent::PressEnter { .. } => this.confirm_field(index, window, cx),
+                InputEvent::Blur => {
+                    this.confirm_field(index, window, cx);
+                    // Fora do campo, volta a etiqueta.
+                    cx.notify();
                 }
                 InputEvent::Change => this.split_chips(index, window, cx),
-                _ => {}
+                InputEvent::Focus => cx.notify(),
             },
         )];
         subscriptions.extend(field.picker.iter().map(|picker| {
@@ -238,6 +243,7 @@ impl MarkdownEditor {
     ) -> bool {
         let drawn = self.mode == EditorMode::LivePreview
             && self.options.properties == PropertiesDisplay::Visible
+            && !self.property_fields.collapsed
             && self
                 .units
                 .first()
@@ -273,11 +279,44 @@ impl MarkdownEditor {
         event.keystroke.key == "down" && last == Some(index)
     }
 
+    /// O campo em edição; fora dele, a etiqueta do valor (ou o convite, se
+    /// vazio), cuja célula guarda o lugar do campo na ordem do Tab e o foca no clique.
+    fn scalar_editor(
+        &self,
+        field: &Field,
+        property: &Property,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let focus = field.state.read(cx).focus_handle(cx);
+        if focus.is_focused(window) {
+            return Input::new(&field.state).small().into_any_element();
+        }
+        let text = super::render::shown_value(scalar(property));
+        let chip = if text.is_empty() {
+            self.empty_chip(cx)
+        } else {
+            self.chip(text.to_owned(), cx)
+        };
+        // A célula toda responde ao clique, não só a etiqueta.
+        div()
+            .flex()
+            .w_full()
+            .track_focus(&focus)
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                window.focus(&focus, cx)
+            })
+            .child(chip)
+            .into_any_element()
+    }
+
     /// O campo (ou a caixa) da propriedade, se ela tem um.
     pub(super) fn property_editor(
         &self,
         index: usize,
         property: &Property,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let ty = self.field_type(property, cx)?;
@@ -298,7 +337,7 @@ impl MarkdownEditor {
             let control = match ty {
                 PropertyType::List => self.chips_editor(index, property, &field.state, cx),
                 PropertyType::Date | PropertyType::Datetime => field.date_editor(index),
-                _ => Input::new(&field.state).small().into_any_element(),
+                _ => self.scalar_editor(field, property, window, cx),
             };
             div()
                 .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {

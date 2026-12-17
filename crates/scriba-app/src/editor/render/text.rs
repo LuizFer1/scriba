@@ -135,7 +135,6 @@ impl MarkdownEditor {
                 strikethrough: style.strikethrough || struck,
                 // A etiqueta usa a pastilha do código.
                 code: chip.is_some() || (style.code && !code_unit && !source_mode),
-                underline: style.link && run.role == Role::Content,
                 highlight,
                 ..TextMark::default()
             };

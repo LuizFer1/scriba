@@ -248,8 +248,11 @@ Primeira linha
     assert_eq!(cursor(&editor, cx), body);
     let shown = cx.debug_bounds("properties").expect("propriedades");
 
-    // Um clique no bloco revela o YAML.
-    click(cx, shown.origin + point(px(20.), px(14.)));
+    // Um clique no bloco, fora dos controles, revela o YAML.
+    click(
+        cx,
+        shown.origin + point(px(20.), shown.size.height - px(6.)),
+    );
     assert!(cursor(&editor, cx) < body);
     assert!(cx.debug_bounds("properties").is_none());
 

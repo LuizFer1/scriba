@@ -378,7 +378,7 @@ impl MarkdownEditor {
             .flex()
             .justify_center()
             .px(self.appearance.font_size * GUTTER)
-            .when(ix == 0, |this| this.pt(px(24.)))
+            .when(ix == 0, |this| this.pt(px(36.)))
             .when(ix + 1 == units.len(), |this| this.pb(px(96.)))
             .child(
                 div()
@@ -435,7 +435,7 @@ impl MarkdownEditor {
                 UnitKind::Frontmatter => {
                     if let Some(found) = properties(row.source, unit) {
                         self.sync_property_fields(&found, window, cx);
-                        return self.render_properties(found, cx);
+                        return self.render_properties(found, window, cx);
                     }
                 }
                 UnitKind::Table => {
