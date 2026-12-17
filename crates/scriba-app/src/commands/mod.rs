@@ -132,6 +132,11 @@ pub fn is_valid_keys(keys: &str) -> bool {
 }
 
 /// Como mostrar um atalho: `ctrl-shift-p` -> `Ctrl+Shift+P`.
+/// A área de um comando: o prefixo do id, como em `note` de `note.move`.
+pub fn area_of(id: &str) -> &str {
+    id.split('.').next().unwrap_or(id)
+}
+
 pub fn display_keys(keys: &str) -> String {
     const MODIFIERS: [(&str, &str); 7] = [
         ("ctrl-", "Ctrl"),

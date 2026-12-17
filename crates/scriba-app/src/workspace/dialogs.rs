@@ -266,6 +266,7 @@ impl Workspace {
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let (workspace, path) = (workspace.clone(), path.clone());
             dialog
+                .rounded(px(RADIUS_XL))
                 .title(tf("dialog.delete.title", &[("name", &name)]))
                 .description(body.clone())
                 .button_props(
@@ -273,6 +274,7 @@ impl Workspace {
                         .ok_text(t("dialog.delete.confirm"))
                         .ok_variant(ButtonVariant::Danger)
                         .cancel_text(t("dialog.cancel"))
+                        .cancel_variant(ButtonVariant::Ghost)
                         .show_cancel(true),
                 )
                 .on_ok(move |_, window, cx| {

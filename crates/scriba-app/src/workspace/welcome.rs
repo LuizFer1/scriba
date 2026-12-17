@@ -1,9 +1,9 @@
 //! A tela de primeira execução, sem cofre aberto.
 
 use crate::theme::metrics::{TextCaption as _, WELCOME_WIDTH};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -72,7 +72,7 @@ impl Workspace {
             .global::<Commands>()
             .keymap
             .keys_for("vault.open")
-            .map(|keys| display_keys(keys));
+            .map(display_keys);
         let theme = cx.theme();
         let no_recent = rows.is_empty();
         div()
@@ -103,16 +103,20 @@ impl Workspace {
                                     .child(t("welcome.subtitle")),
                             )
                             .child(
-                                div().h_flex().gap_3().py_3().child(
-                                    Button::new("open-folder")
-                                        .primary()
-                                        .icon(Icon::new(IconName::FolderOpen))
-                                        .label(t("welcome.open_folder"))
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.pick_vault(window, cx)
-                                        })),
-                                )
-                                .children(open_keys.map(Kbd::label)),
+                                div()
+                                    .h_flex()
+                                    .gap_3()
+                                    .py_3()
+                                    .child(
+                                        Button::new("open-folder")
+                                            .primary()
+                                            .icon(Icon::new(IconName::FolderOpen))
+                                            .label(t("welcome.open_folder"))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.pick_vault(window, cx)
+                                            })),
+                                    )
+                                    .children(open_keys.map(Kbd::label)),
                             ),
                     )
                     .child(

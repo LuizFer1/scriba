@@ -12,7 +12,7 @@ use gpui_kit::*;
 use super::search::keywords;
 use crate::app::{self, AppState};
 use crate::commands::shell::{self, Commands};
-use crate::commands::{display_keys, same_keys};
+use crate::commands::{area_of, display_keys, same_keys};
 use crate::i18n::{t, tf};
 
 enum State {
@@ -406,7 +406,7 @@ impl Render for KeyboardEditor {
         let changed = !app::settings(cx).keybindings.is_empty();
         let mut areas: Vec<(&str, Vec<Div>)> = Vec::new();
         for (index, command) in ids.into_iter().enumerate() {
-            let area = command.split('.').next().unwrap_or(command);
+            let area = area_of(command);
             let row = self.row(index, command, cx);
             match areas.iter_mut().find(|(name, _)| *name == area) {
                 Some((_, rows)) => rows.push(row),

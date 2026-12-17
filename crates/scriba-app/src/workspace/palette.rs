@@ -1,16 +1,16 @@
 //! Paleta de comandos e abertura rápida de notas pelo nome.
 
-use crate::theme::metrics::{PALETTE_INPUT_SIZE, PALETTE_MARGIN, PALETTE_WIDTH, RADIUS_XL, TextCaption as _};
+use crate::theme::metrics::{PALETTE_MARGIN, PALETTE_WIDTH, RADIUS_XL, TextCaption as _};
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IndexPath, Selectable as _, Size, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IndexPath, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
 };
 use gpui_kit::*;
@@ -19,8 +19,8 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::Workspace;
 use crate::app::{self, update_settings};
-use crate::commands::display_keys;
 use crate::commands::shell::{self, Commands};
+use crate::commands::{area_of, display_keys};
 use crate::i18n::{t, tf};
 use crate::settings::PaletteMemory;
 
@@ -246,7 +246,8 @@ fn stem_marks(path: &VaultPath, matches: &[Range<usize>]) -> (SharedString, Vec<
 }
 
 fn folder_of(path: &VaultPath) -> Option<SharedString> {
-    path.parent().map(|folder| folder.as_str().to_owned().into())
+    path.parent()
+        .map(|folder| folder.as_str().to_owned().into())
 }
 
 /// O texto com os trechos casados em destaque, na cor do Kit para buscas.
@@ -279,7 +280,12 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
             Entry::Workspace(name) => (name.clone().into(), name.clone().into(), None, Vec::new()),
             Entry::Note(path, matches) => {
                 let (name, marks) = stem_marks(path, matches);
-                (path.as_str().to_owned().into(), name, folder_of(path), marks)
+                (
+                    path.as_str().to_owned().into(),
+                    name,
+                    folder_of(path),
+                    marks,
+                )
             }
             Entry::Template(path) => (
                 path.as_str().to_owned().into(),
@@ -293,6 +299,10 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
                 (label.clone(), label, None, Vec::new())
             }
         };
+    let area = match entry {
+        Entry::Command { id, .. } => Some(t(&format!("settings.keyboard.area.{}", area_of(id)))),
+        _ => None,
+    };
     let keys = match entry {
         Entry::Command { keys, .. } => keys.clone(),
         _ => None,
@@ -303,9 +313,15 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
         div()
             .h_flex()
             .w_full()
-            .justify_between()
             .gap_3()
-            .child(div().min_w_0().truncate().child(text))
+            .child(div().flex_1().min_w_0().truncate().child(text))
+            .children(area.clone().map(|area| {
+                div()
+                    .flex_none()
+                    .text_caption()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(area)
+            }))
             .children(keys.clone().map(Kbd::label))
             .children(detail.clone().map(|detail| {
                 div()
@@ -352,7 +368,7 @@ impl Render for Palette {
             .bordered(false)
             .filterable(false)
             .max_h(px(360.))
-            .with_size(Size::Size(px(PALETTE_INPUT_SIZE)))
+            .large()
             .placeholder(placeholder)
             .empty(move |_, _, cx| {
                 div()
@@ -397,7 +413,11 @@ impl Render for Palette {
             _ => "palette.hint.select",
         };
         let key = |keys: &'static str, label: &'static str| {
-            div().h_flex().gap_1().child(Kbd::label(keys)).child(t(label))
+            div()
+                .h_flex()
+                .gap_1()
+                .child(Kbd::label(keys))
+                .child(t(label))
         };
         div()
             .key_context(CONTEXT)

@@ -37,8 +37,6 @@ pub const STATUS_BAR_HEIGHT: f32 = 28.;
 pub const PALETTE_WIDTH: f32 = 680.;
 /// Folga mínima entre a paleta e a borda da janela.
 pub const PALETTE_MARGIN: f32 = 32.;
-/// Texto do campo da paleta: 17 px. O Kit aplica 0,875 do tamanho ao texto.
-pub const PALETTE_INPUT_SIZE: f32 = 17. / 0.875;
 /// Largura máxima da tela de boas-vindas, com as duas colunas.
 pub const WELCOME_WIDTH: f32 = 840.;
 

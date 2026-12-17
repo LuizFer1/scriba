@@ -140,7 +140,9 @@ fn cancelling_the_question_puts_the_title_back(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_unsaved_dialog_orders_cancel_discard_save(cx: &mut TestAppContext) {
     let (_dir, _shell, cx) = ask_with_dirty_text(cx);
-    let x = |cx: &mut VisualTestContext, name: &'static str| cx.debug_bounds(name).expect(name).origin.x;
+    let x = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.debug_bounds(name).expect(name).origin.x
+    };
     let (cancel, discard, save) = (x(cx, "cancel"), x(cx, "discard"), x(cx, "save"));
     assert!(cancel < discard && discard < save);
 }
