@@ -18,6 +18,7 @@ fn open_action(target: &str, create: bool) -> Action {
     Action::Open {
         target: target.into(),
         create,
+        line: None,
     }
 }
 

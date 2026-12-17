@@ -239,6 +239,7 @@ impl Workspace {
             match launch.request {
                 Some(Request::Open(path)) => this.open_external(&path, window, cx),
                 Some(Request::Run(external)) => this.run_external(external, window, cx),
+                Some(Request::Changed(paths)) => this.external_changed(paths, window, cx),
                 Some(Request::Activate) | None => {}
             }
             if this.fs(cx).is_none()

@@ -256,12 +256,17 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
                     return;
                 };
                 while let Ok(request) = requests.recv().await {
-                    // Pode estar escondida na bandeja.
-                    cx.update(crate::views::host::show_main_window);
+                    // Pode estar escondida na bandeja; o MCP gravar não a traz.
+                    if !matches!(request, Request::Changed(_)) {
+                        cx.update(crate::views::host::show_main_window);
+                    }
                     let delivered = window.update(cx, |_, window, cx| {
                         workspace.update(cx, |workspace, cx| match request {
                             Request::Open(path) => workspace.open_external(&path, window, cx),
                             Request::Run(external) => workspace.run_external(external, window, cx),
+                            Request::Changed(paths) => {
+                                workspace.external_changed(paths, window, cx)
+                            }
                             Request::Activate => {}
                         });
                     });

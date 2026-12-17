@@ -20,6 +20,7 @@ use scriba_app::workspace::panels::{Placement, ViewRegistry};
 use scriba_core::vault::TreeSort;
 use tempfile::TempDir;
 
+mod agent_changes;
 mod bars;
 mod bases;
 mod commands;

@@ -40,6 +40,7 @@ fn open_with_all_options() {
     let action = Action::Open {
         target: text("Atlas"),
         create: true,
+        line: None,
     };
     assert_eq!(got.action, action);
 }
@@ -200,7 +201,8 @@ fn valid_link_runs_by_vault_name() {
         got.action,
         Action::Open {
             target: text("Projeto Atlas"),
-            create: false
+            create: false,
+            line: None
         }
     );
 }
@@ -231,6 +233,7 @@ fn open_request(vault: &Path, target: &str, create: bool) -> Request {
         action: Action::Open {
             target: text(target),
             create,
+            line: None,
         },
         from_link: false,
     })

@@ -169,6 +169,7 @@ pub fn precheck(request: &Request) -> Result<(), CliError> {
         Action::Open {
             target,
             create: false,
+            ..
         } => match opened.find_note(target) {
             Ok(Some(_)) => Ok(()),
             Ok(None) => Err(CliError::NoteNotFound(target.clone())),
@@ -228,6 +229,7 @@ fn from_link(link: &str, known: &KnownVaults) -> Result<External, String> {
         LinkAction::Open { file } => Action::Open {
             target: file.as_str().to_owned(),
             create: false,
+            line: None,
         },
         LinkAction::New { name, content } => Action::New {
             name: name.as_str().to_owned(),
@@ -315,6 +317,7 @@ fn subcommand(
             let action = Action::Open {
                 target: scan.single("name")?,
                 create: scan.options.contains_key("--create"),
+                line: None,
             };
             (action, scan.option("--vault"))
         }

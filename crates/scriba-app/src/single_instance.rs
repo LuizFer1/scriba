@@ -24,6 +24,8 @@ pub enum Request {
     /// Só trazer a janela para a frente.
     Activate,
     Open(PathBuf),
+    /// O servidor MCP gravou estas notas no disco: relê-las, sem trazer a janela.
+    Changed(Vec<PathBuf>),
     /// Pedido de fora (link `scriba://` ou linha de comando) a executar na principal.
     Run(External),
 }
@@ -40,6 +42,9 @@ pub enum Action {
     Open {
         target: String,
         create: bool,
+        /// Linha (a partir de 1) a mostrar; ausente nos pedidos da 0.1.10.
+        #[serde(default)]
+        line: Option<u32>,
     },
     New {
         name: String,
@@ -131,33 +136,61 @@ fn receive(stream: &TcpStream, token: &str) -> io::Result<Request> {
     Ok(serde_json::from_str(&line()?).unwrap_or(Request::Activate))
 }
 
+/// Uma tentativa de entrega: conecta (500 ms) e espera o "ok" (2 s).
+fn send_once(dir: &Path, message: &str) -> io::Result<()> {
+    let info = std::fs::read_to_string(dir.join(PORT_FILE))?;
+    let mut lines = info.lines();
+    let port: u16 = lines
+        .next()
+        .and_then(|line| line.parse().ok())
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let token = lines.next().ok_or(io::ErrorKind::InvalidData)?;
+    let address = (Ipv4Addr::LOCALHOST, port).into();
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.write_all(format!("{token}\n{message}\n").as_bytes())?;
+    let mut reply = String::new();
+    BufReader::new(&stream).read_line(&mut reply)?;
+    match reply.trim() {
+        "ok" => Ok(()),
+        // Fechou sem responder: uma principal antiga que não lê o pedido.
+        "" => Err(io::ErrorKind::UnexpectedEof.into()),
+        _ => Err(io::ErrorKind::ConnectionRefused.into()),
+    }
+}
+
+/// Entrega `request` à principal, se houver, numa única tentativa. Nunca vira
+/// principal nem cria arquivo: serve ao servidor MCP. `false` = app fechado.
+pub fn send_if_running(dir: &Path, request: &Request) -> io::Result<bool> {
+    let guard = match OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.join(LOCK_FILE))
+    {
+        Ok(guard) => guard,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    match guard.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => {
+            let message = serde_json::to_string(request)?;
+            if message.len() > MAX_MESSAGE {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            send_once(dir, &message).map(|()| true)
+        }
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
 fn forward(dir: &Path, request: &Request) -> io::Result<()> {
     let message = serde_json::to_string(request)?;
     if message.len() > MAX_MESSAGE {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let is_run = matches!(request, Request::Run(_));
-    let attempt = || -> io::Result<()> {
-        let info = std::fs::read_to_string(dir.join(PORT_FILE))?;
-        let mut lines = info.lines();
-        let port: u16 = lines
-            .next()
-            .and_then(|line| line.parse().ok())
-            .ok_or(io::ErrorKind::InvalidData)?;
-        let token = lines.next().ok_or(io::ErrorKind::InvalidData)?;
-        let address = (Ipv4Addr::LOCALHOST, port).into();
-        let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        stream.write_all(format!("{token}\n{message}\n").as_bytes())?;
-        let mut reply = String::new();
-        BufReader::new(&stream).read_line(&mut reply)?;
-        match reply.trim() {
-            "ok" => Ok(()),
-            // Fechou sem responder: uma principal antiga que não lê o pedido.
-            "" => Err(io::ErrorKind::UnexpectedEof.into()),
-            _ => Err(io::ErrorKind::ConnectionRefused.into()),
-        }
-    };
+    let attempt = || send_once(dir, &message);
     // A principal pode ainda estar subindo: insistir por dois segundos. O prazo
     // é por tempo porque cada tentativa contra uma porta morta já demora.
     let start = Instant::now();
@@ -242,6 +275,7 @@ mod tests {
             Action::Open {
                 target: "Ideia ç".into(),
                 create: true,
+                line: Some(7),
             },
             Action::New {
                 name: "Nova".into(),
@@ -344,10 +378,67 @@ mod tests {
             &external(Action::Open {
                 target: "a".into(),
                 create: false,
+                line: None,
             }),
         )
         .unwrap();
         assert!(start.elapsed() < Duration::from_secs(1));
         assert_eq!(old.join().unwrap(), ["erro", "Activate"]);
+    }
+
+    #[test]
+    fn changed_survives_a_round_trip_and_open_without_line_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let Claim::Primary {
+            guard: _guard,
+            requests,
+        } = claim(dir.path(), &Request::Activate).unwrap()
+        else {
+            panic!("deveria ser a principal");
+        };
+        let changed = Request::Changed(vec!["/cofre/a.md".into(), "/cofre/ç.md".into()]);
+        claim(dir.path(), &changed).unwrap();
+        assert_eq!(requests.recv_blocking().unwrap(), changed);
+        let old = r#"{"Run":{"vault":"/v","action":{"Open":{"target":"a","create":false}},"from_link":false}}"#;
+        let Request::Run(read) = serde_json::from_str(old).unwrap() else {
+            panic!("deveria ser Run");
+        };
+        assert_eq!(
+            read.action,
+            Action::Open {
+                target: "a".into(),
+                create: false,
+                line: None
+            }
+        );
+    }
+
+    #[test]
+    fn send_if_running_without_a_primary_returns_false_and_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let request = Request::Changed(vec!["/a.md".into()]);
+        assert!(!send_if_running(dir.path(), &request).unwrap());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        let missing = dir.path().join("nao-existe");
+        assert!(!send_if_running(&missing, &request).unwrap());
+        assert!(!missing.exists());
+        // Com a trava solta (principal que fechou), também não vira principal.
+        drop(claim(dir.path(), &Request::Activate).unwrap());
+        assert!(!send_if_running(dir.path(), &request).unwrap());
+    }
+
+    #[test]
+    fn send_if_running_delivers_to_the_primary() {
+        let dir = tempfile::tempdir().unwrap();
+        let Claim::Primary {
+            guard: _guard,
+            requests,
+        } = claim(dir.path(), &Request::Activate).unwrap()
+        else {
+            panic!("deveria ser a principal");
+        };
+        let request = Request::Changed(vec!["/a.md".into()]);
+        assert!(send_if_running(dir.path(), &request).unwrap());
+        assert_eq!(requests.recv_blocking().unwrap(), request);
     }
 }

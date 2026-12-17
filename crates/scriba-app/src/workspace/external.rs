@@ -1,6 +1,6 @@
 //! Pedidos de fora: o que a linha de comando e outra instância pedem para abrir.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
@@ -11,6 +11,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::external_dialog::Confirm;
 use super::fs::{FsError, VaultFs};
+use super::index::Scope;
 use crate::i18n::{t, tf};
 use crate::single_instance::{Action, External};
 
@@ -45,6 +46,21 @@ impl Workspace {
             .ok()
             .filter(VaultPath::is_note);
         self.switch_vault(parent.to_owned(), true, note, window, cx);
+    }
+
+    /// O servidor MCP gravou estes arquivos: segue o caminho do vigia, então uma
+    /// aba sem alterações recarrega e uma com alterações cai no fluxo de conflito.
+    pub fn external_changed(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(fs) = self.fs(cx) else {
+            return;
+        };
+        let changed = paths.iter().filter_map(|path| fs.relative(path)).collect();
+        self.disk_changed(Scope::Paths(changed), window, cx);
     }
 
     /// Cumpre um pedido de fora (link ou linha de comando) no vault pedido,
@@ -83,9 +99,11 @@ impl Workspace {
             return;
         };
         match action {
-            Action::Open { target, create } => {
-                self.open_requested(&fs, &target, create, window, cx)
-            }
+            Action::Open {
+                target,
+                create,
+                line,
+            } => self.open_requested(&fs, &target, create, line, window, cx),
             Action::New { name, content } => {
                 self.new_requested(&fs, &name, content, from_link, window, cx)
             }
@@ -101,6 +119,7 @@ impl Workspace {
         fs: &VaultFs,
         target: &str,
         create: bool,
+        line: Option<u32>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -108,7 +127,10 @@ impl Workspace {
             return self.warn_not_found(target, window, cx);
         }
         match fs.vault().find_note(target) {
-            Ok(Some(note)) => self.open_note(&note, false, window, cx),
+            Ok(Some(note)) => match line {
+                Some(line) => self.open_line(&note, line as usize, None, window, cx),
+                None => self.open_note(&note, false, window, cx),
+            },
             Ok(None) if create => self.create_and_open(fs, target, "", window, cx),
             Ok(None) => self.warn_not_found(target, window, cx),
             Err(_) => {
