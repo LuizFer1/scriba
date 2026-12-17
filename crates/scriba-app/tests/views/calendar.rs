@@ -226,7 +226,7 @@ fn the_event_dialog_refuses_bad_times(cx: &mut TestAppContext) {
     h.keys("ctrl-a");
     h.type_text("08:00");
     h.keys("enter");
-    assert!(h.cx.debug_bounds("event-error").is_some());
+    assert!(h.cx.debug_bounds("event-error-end").is_some());
     assert_eq!(h.read("Eventos/Reunião.md"), MEETING);
 }
 

@@ -7,11 +7,15 @@ use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::{Date, Time};
+use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::i18n::t;
 use crate::views::alarms::create_alarm;
+use crate::views::event_dialog::{field_error, invalid_border};
 use crate::views::{host, notice};
 
 /// Abre o diálogo de um alarme novo, já com título e dia se conhecidos.
@@ -34,8 +38,10 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
     let time = cx.new(|cx| InputState::new(window, cx).placeholder("HH:MM"));
     time.update(cx, |input, cx| input.set_value(hour, window, cx));
 
+    // Qual campo está inválido: (data, hora).
+    let invalid = Rc::new(Cell::new((false, false)));
     let submit = {
-        let (name, day, time) = (name.clone(), day.clone(), time.clone());
+        let (name, day, time, invalid) = (name.clone(), day.clone(), time.clone(), invalid.clone());
         move |window: &mut Window, cx: &mut App| -> bool {
             let date = match day.read(cx).date() {
                 PickerDate::Single(date) | PickerDate::Range(date, _) => {
@@ -44,7 +50,8 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
             };
             let at = Time::strptime("%H:%M", time.read(cx).value().trim()).ok();
             let (Some(date), Some(at)) = (date, at) else {
-                notice(window, cx, "alarm.new.invalid");
+                invalid.set((date.is_none(), at.is_none()));
+                window.refresh();
                 return false;
             };
             let title = name.read(cx).value().to_string();
@@ -68,30 +75,44 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
     };
 
     window.open_dialog(cx, move |dialog, _, _| {
-        let (name, day, time) = (name.clone(), day.clone(), time.clone());
+        let (name, day, time, invalid) = (name.clone(), day.clone(), time.clone(), invalid.clone());
         let confirm = submit.clone();
         let click = submit.clone();
         dialog
             .title(t("alarm.new.title"))
             .w(px(360.))
-            .content(move |content, _, _| {
+            .content(move |content, _, cx| {
+                let (bad_date, bad_time) = invalid.get();
                 content.child(
                     v_flex()
                         .gap_3()
-                        .child(field("alarm.new.name", Input::new(&name)))
+                        .child(field("alarm.new.name", Input::new(&name), None, cx))
                         .child(
                             h_flex()
                                 .gap_2()
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .child(field("alarm.new.date", DatePicker::new(&day))),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(90.))
-                                        .child(field("alarm.new.time", Input::new(&time))),
-                                ),
+                                .items_start()
+                                .child(div().flex_1().child(
+                                    field(
+                                        "alarm.new.date",
+                                        DatePicker::new(&day),
+                                        bad_date.then_some((
+                                            "alarm.new.error.date",
+                                            "alarm-error-date",
+                                        )),
+                                        cx,
+                                    ),
+                                ))
+                                .child(div().w(px(90.)).child(
+                                    field(
+                                        "alarm.new.time",
+                                        Input::new(&time),
+                                        bad_time.then_some((
+                                            "alarm.new.error.time",
+                                            "alarm-error-time",
+                                        )),
+                                        cx,
+                                    ),
+                                )),
                         ),
                 )
             })
@@ -117,10 +138,18 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
     });
 }
 
-/// Um campo com o rótulo acima.
-fn field(label: &str, input: impl IntoElement) -> Div {
+/// Um campo com o rótulo acima e, se inválido, o erro embaixo.
+fn field(
+    label: &str,
+    input: impl IntoElement,
+    error: Option<(&str, &'static str)>,
+    cx: &App,
+) -> Div {
     v_flex()
         .gap_1()
         .child(div().text_caption().child(t(label)))
-        .child(input)
+        .child(invalid_border(div().child(input), error.is_some(), cx))
+        .when_some(error, |field, (key, selector)| {
+            field.child(field_error(key, selector, cx))
+        })
 }

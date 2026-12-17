@@ -2,6 +2,7 @@
 //! e abrir a nota.
 
 use crate::theme::metrics::TextCaption as _;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
@@ -9,7 +10,7 @@ use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
@@ -17,7 +18,7 @@ use scriba_core::time::events::{Event, EventKind, Frequency};
 use scriba_core::vault::VaultPath;
 
 use super::alarms::{create_event_note, file_name};
-use super::calendar_model::{FormValues, hour24};
+use super::calendar_model::{FormError, FormValues, hour24};
 use super::{Services, host, notice};
 use crate::i18n::t;
 use crate::workspace::Workspace;
@@ -95,7 +96,60 @@ pub struct EventForm {
     interval: Entity<InputState>,
     until: Entity<DatePickerState>,
     reminders: Entity<InputState>,
-    error: Option<&'static str>,
+    error: Option<(Field, &'static str)>,
+}
+
+/// Onde o erro aparece: embaixo do campo errado, ou no fim do formulário.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Field {
+    Start,
+    End,
+    Repeat,
+    Reminders,
+    Form,
+}
+
+impl Field {
+    fn of(error: FormError) -> Self {
+        match error {
+            FormError::StartDate | FormError::StartTime => Self::Start,
+            FormError::EndTime | FormError::EndBeforeStart => Self::End,
+            FormError::Interval | FormError::Until => Self::Repeat,
+            FormError::Reminder => Self::Reminders,
+        }
+    }
+
+    fn selector(self) -> &'static str {
+        match self {
+            Self::Start => "event-error-start",
+            Self::End => "event-error-end",
+            Self::Repeat => "event-error-repeat",
+            Self::Reminders => "event-error-reminders",
+            Self::Form => "event-error",
+        }
+    }
+}
+
+/// A mensagem de erro de um campo: ícone e texto em danger.
+pub fn field_error(key: &str, selector: &'static str, cx: &App) -> Div {
+    let danger = cx.theme().danger;
+    h_flex()
+        .debug_selector(move || selector.to_owned())
+        .gap_1()
+        .items_center()
+        .text_color(danger)
+        .child(Icon::new(IconName::TriangleAlert).small())
+        .child(div().text_caption().child(t(key)))
+}
+
+/// A borda danger de um campo com erro.
+pub fn invalid_border(field: Div, invalid: bool, cx: &App) -> Div {
+    field.when(invalid, |field| {
+        field
+            .border_1()
+            .border_color(cx.theme().danger)
+            .rounded_md()
+    })
 }
 
 fn picked(state: &Entity<DatePickerState>, cx: &App) -> Option<Date> {
@@ -176,11 +230,18 @@ impl EventForm {
     }
 
     pub fn error(&self) -> Option<&'static str> {
-        self.error
+        self.error.map(|(_, key)| key)
     }
 
-    fn fail(&mut self, key: &'static str, cx: &mut Context<Self>) -> bool {
-        self.error = Some(key);
+    /// Apaga a data de início, como o seletor faz ao limpar.
+    pub fn clear_start_date(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let none = PickerDate::Single(None);
+        self.start_date
+            .update(cx, |state, cx| state.set_date(none, window, cx));
+    }
+
+    fn fail(&mut self, field: Field, key: &'static str, cx: &mut Context<Self>) -> bool {
+        self.error = Some((field, key));
         cx.notify();
         false
     }
@@ -190,7 +251,7 @@ impl EventForm {
         let values = self.values(cx);
         let event = match values.build(&self.base, self.initial.as_ref()) {
             Ok(event) => event,
-            Err(error) => return self.fail(error.key(), cx),
+            Err(error) => return self.fail(Field::of(error), error.key(), cx),
         };
         let Some(workspace) = host::workspace(cx).and_then(|workspace| workspace.upgrade()) else {
             return true;
@@ -231,7 +292,7 @@ impl EventForm {
         };
         match outcome {
             Ok(()) => true,
-            Err(key) => self.fail(key, cx),
+            Err(key) => self.fail(Field::Form, key, cx),
         }
     }
 }
@@ -241,23 +302,33 @@ impl Render for EventForm {
         let muted = cx.theme().muted_foreground;
         let alarm = self.base.kind == EventKind::Alarm;
         let label = |key: &str| div().text_caption().text_color(muted).child(t(key));
+        // O campo com a borda e a mensagem do erro dele embaixo.
+        let under = |field: Field, content: Div| {
+            let failure = self.error.filter(|(at, _)| *at == field);
+            v_flex()
+                .gap_1()
+                .child(invalid_border(content, failure.is_some(), cx))
+                .when_some(failure, |column, (at, key)| {
+                    column.child(field_error(key, at.selector(), cx))
+                })
+        };
         let when = |key: &str,
+                    field: Field,
                     selector: &'static str,
                     date: &Entity<DatePickerState>,
                     time: Option<&Entity<InputState>>| {
-            v_flex().gap_1().child(label(key)).child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(DatePicker::new(date).small()))
-                    .when_some(time, |row, time| {
-                        row.child(
-                            div()
-                                .debug_selector(move || selector.to_owned())
-                                .w(px(80.))
-                                .child(Input::new(time).small()),
-                        )
-                    }),
-            )
+            let row = h_flex()
+                .gap_2()
+                .child(div().flex_1().child(DatePicker::new(date).small()))
+                .when_some(time, |row, time| {
+                    row.child(
+                        div()
+                            .debug_selector(move || selector.to_owned())
+                            .w(px(80.))
+                            .child(Input::new(time).small()),
+                    )
+                });
+            v_flex().gap_1().child(label(key)).child(under(field, row))
         };
         let frequencies = FREQUENCIES.iter().enumerate().fold(
             TabBar::new("event-repeat")
@@ -289,10 +360,21 @@ impl Render for EventForm {
             .when(series, |form| {
                 form.child(
                     div()
-                        .debug_selector(|| "event-series".to_owned())
+                        .debug_selector(move || {
+                            if alarm {
+                                "event-series-alarm"
+                            } else {
+                                "event-series"
+                            }
+                            .to_owned()
+                        })
                         .text_caption()
                         .text_color(cx.theme().warning)
-                        .child(t("calendar.dialog.series")),
+                        .child(t(if alarm {
+                            "calendar.dialog.series.alarm"
+                        } else {
+                            "calendar.dialog.series"
+                        })),
                 )
             })
             .child(
@@ -320,6 +402,7 @@ impl Render for EventForm {
                     .items_start()
                     .child(div().flex_1().child(when(
                         "calendar.dialog.start",
+                        Field::Start,
                         "event-start-time",
                         &self.start_date,
                         (!self.all_day || alarm).then_some(&self.start_time),
@@ -327,6 +410,7 @@ impl Render for EventForm {
                     .when(!alarm, |row| {
                         row.child(div().flex_1().child(when(
                             "calendar.dialog.end",
+                            Field::End,
                             "event-end-time",
                             &self.end_date,
                             (!self.all_day).then_some(&self.end_time),
@@ -340,7 +424,8 @@ impl Render for EventForm {
                     .child(frequencies),
             )
             .when(self.frequency.is_some(), |form| {
-                form.child(
+                form.child(under(
+                    Field::Repeat,
                     h_flex()
                         .gap_2()
                         .child(
@@ -357,23 +442,21 @@ impl Render for EventForm {
                                 .child(label("calendar.dialog.until"))
                                 .child(DatePicker::new(&self.until).small().cleanable(true)),
                         ),
-                )
+                ))
             })
             .child(
                 v_flex()
                     .gap_1()
                     .child(label("calendar.dialog.reminder"))
-                    .child(Input::new(&self.reminders).small()),
+                    .child(under(
+                        Field::Reminders,
+                        div().child(Input::new(&self.reminders).small()),
+                    )),
             )
-            .when_some(self.error, |form, error| {
-                form.child(
-                    div()
-                        .debug_selector(|| "event-error".to_owned())
-                        .text_caption()
-                        .text_color(cx.theme().danger)
-                        .child(t(error)),
-                )
-            })
+            .when_some(
+                self.error.filter(|(field, _)| *field == Field::Form),
+                |form, (field, key)| form.child(field_error(key, field.selector(), cx)),
+            )
     }
 }
 

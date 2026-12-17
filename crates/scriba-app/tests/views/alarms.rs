@@ -1,4 +1,5 @@
 use super::*;
+use scriba_app::views::event_dialog::{EventForm, Target, open_event_dialog};
 
 const NOTE: (&str, &str) = (
     "Eventos/Remédio.md",
@@ -108,4 +109,76 @@ fn a_plain_toast_does_not_count_as_an_alarm_notice(cx: &mut TestAppContext) {
         );
         assert!(!scriba_app::views::alarm_notice::is_open(cx));
     });
+}
+
+fn open_new_alarm(h: &mut Harness) {
+    h.cx.update(|window, cx| {
+        scriba_app::views::timers_panel::new_alarm_dialog(
+            String::new(),
+            Some(date(2026, 3, 20)),
+            window,
+            cx,
+        );
+    });
+    settle(h.cx);
+}
+
+#[gpui_kit::test]
+fn a_bad_time_is_shown_under_the_time_field_and_creates_nothing(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    open_new_alarm(&mut h);
+    h.type_text("Ligar");
+    // Foca a hora e troca por um valor impossível.
+    h.keys("tab tab");
+    h.keys("ctrl-a");
+    h.type_text("25:00");
+    h.keys("enter");
+    assert!(has(&mut h, "alarm-error-time"));
+    assert!(!has(&mut h, "alarm-error-date"));
+    assert!(!h.vault.path().join("Eventos").exists());
+    // Corrigir e criar.
+    h.keys("ctrl-a");
+    h.type_text("09:30");
+    h.keys("enter");
+    assert!(!has(&mut h, "alarm-error-time"));
+    let text = h.read("Eventos/Ligar.md");
+    assert!(text.contains("start: 2026-03-20T09:30"), "{text}");
+}
+
+fn open_edit(h: &mut Harness) -> Entity<EventForm> {
+    let path = VaultPath::new("Eventos/Remédio.md").unwrap();
+    let form =
+        h.cx.update(|window, cx| open_event_dialog(Target::Existing(path), window, cx).unwrap());
+    settle(h.cx);
+    form
+}
+
+#[gpui_kit::test]
+fn editing_an_alarm_marks_the_invalid_date_field(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[NOTE]);
+    let form = open_edit(&mut h);
+    h.cx.update(|window, cx| {
+        form.update(cx, |form, cx| form.clear_start_date(window, cx));
+    });
+    h.keys("enter");
+    assert!(has(&mut h, "event-error-start"));
+    assert!(!has(&mut h, "event-error"));
+    assert_eq!(
+        h.cx.read(|cx| form.read(cx).error()),
+        Some("calendar.form.error.start_date")
+    );
+}
+
+#[gpui_kit::test]
+fn a_recurring_alarm_warns_with_the_alarm_series_key(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "Eventos/Remédio.md",
+            "---\ntype: alarm\nstart: 2026-03-12T10:01\nrepeat: daily\n---\n",
+        )],
+    );
+    open_edit(&mut h);
+    assert!(has(&mut h, "event-series-alarm"));
+    assert!(!has(&mut h, "event-series"));
 }
