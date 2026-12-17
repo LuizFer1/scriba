@@ -49,3 +49,11 @@ fn percent_decode_keeps_invalid_sequences() {
     assert_eq!(percent_decode("a%2"), "a%2");
     assert_eq!(percent_decode("%ff"), "%ff");
 }
+
+#[test]
+fn percent_decode_strict_refuses_invalid_input() {
+    assert_eq!(percent_decode_strict("a%20b+c").as_deref(), Some("a b+c"));
+    assert_eq!(percent_decode_strict("a%zz"), None);
+    assert_eq!(percent_decode_strict("a%"), None);
+    assert_eq!(percent_decode_strict("%ff"), None);
+}

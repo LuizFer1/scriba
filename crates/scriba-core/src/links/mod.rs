@@ -178,6 +178,19 @@ pub fn has_scheme(text: &str) -> bool {
 
 /// Desfaz o `%XX` (dois dígitos hexadecimais); o que não decodifica fica como está.
 pub fn percent_decode(text: &str) -> String {
+    decode(text, false)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .unwrap_or_else(|| text.to_owned())
+}
+
+/// Como [`percent_decode`], mas `None` para `%` inválido ou UTF-8 inválido.
+/// O `+` continua `+`.
+pub fn percent_decode_strict(text: &str) -> Option<String> {
+    String::from_utf8(decode(text, true)?).ok()
+}
+
+/// O laço único: em modo estrito um `%` sem dois dígitos recusa o texto.
+fn decode(text: &str, strict: bool) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     let hex = |i: usize| bytes.get(i).and_then(|&b| char::from(b).to_digit(16));
     let mut decoded = Vec::with_capacity(bytes.len());
@@ -189,13 +202,14 @@ pub fn percent_decode(text: &str) -> String {
                 decoded.push((high * 16 + low) as u8);
                 i += 3;
             }
+            (b'%', ..) if strict => return None,
             (byte, ..) => {
                 decoded.push(byte);
                 i += 1;
             }
         }
     }
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
+    Some(decoded)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
