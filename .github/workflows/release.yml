@@ -85,6 +85,14 @@ jobs:
         if: runner.os == 'Windows'
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/package.ps1 -RequireInstaller
 
+      # M10: `windows_subsystem = "windows"` só vale sem debug_assertions, então o
+      # teste de processo do CI não cobre o exe de release. Se este passo falhar,
+      # a tag não publica e entra o plano B de M10 (scriba-mcp.exe de console).
+      # No Linux, o teste de processo do CI já cobre.
+      - name: Stdio do MCP no exe de release (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/mcp-smoke.ps1 -Exe target/release/scriba.exe
+
       - name: Empacotar (Linux)
         if: runner.os == 'Linux'
         run: sh packaging/linux/package.sh
