@@ -1,4 +1,4 @@
-use scriba_app::single_instance::{Action, External};
+use scriba_app::single_instance::{Action, External, Request};
 
 use super::*;
 
@@ -263,4 +263,16 @@ fn task_add_on_an_open_note_shows_in_the_editor_and_is_saved(cx: &mut TestAppCon
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     assert!(editor.read_with(cx, |e, _| e.text().ends_with("- [ ] aberta\n")));
     assert_eq!(content(&dir, "a.md"), "texto\n- [ ] aberta\n");
+}
+
+#[gpui_kit::test]
+fn launching_with_a_run_request_opens_the_note_at_startup(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", ""), ("b.md", "")]);
+    let request = Request::Run(External {
+        vault: dir.path().to_owned(),
+        action: open_action("b", false),
+        from_link: false,
+    });
+    let (shell, cx) = launch_request(cx, request);
+    assert_eq!(tabs(&shell, cx), ["b.md"]);
 }

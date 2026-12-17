@@ -68,6 +68,8 @@ pub enum CliError {
     VaultMissing(PathBuf),
     NoteNotFound(String),
     Lookup(String),
+    /// O pedido passa do limite do canal entre instâncias.
+    TooLarge,
 }
 
 impl CliError {
@@ -99,6 +101,7 @@ impl CliError {
             Self::NoteNotFound(note) => {
                 tf("cli.error.note_not_found", &[("note", note)]).to_string()
             }
+            Self::TooLarge => t("cli.error.too_large").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
     }

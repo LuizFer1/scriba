@@ -63,6 +63,7 @@ use scriba_core::vault::{TreeSort, VaultPath};
 use crate::app::{self, AppState, Launch};
 use crate::commands::shell::{self, RunCommand};
 use crate::i18n::{t, tf};
+use crate::single_instance::Request;
 use crate::update;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
@@ -235,8 +236,10 @@ impl Workspace {
         let this = Self::new(window, cx);
         // Depois que a janela existir: um erro precisa dela para ser mostrado.
         cx.defer_in(window, move |this, window, cx| {
-            if let Some(path) = launch.path {
-                this.open_external(&path, window, cx);
+            match launch.request {
+                Some(Request::Open(path)) => this.open_external(&path, window, cx),
+                Some(Request::Run(external)) => this.run_external(external, window, cx),
+                Some(Request::Activate) | None => {}
             }
             if this.fs(cx).is_none()
                 && let Some(last) = app::settings(cx).last_vault.clone()

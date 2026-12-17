@@ -33,7 +33,8 @@ ureq.workspace = true
 image.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+# R6: só ativa o recurso Win32_System_Console (AttachConsole) de um crate já usado.
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_System_Console", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 embed-resource.workspace = true

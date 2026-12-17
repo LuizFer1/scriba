@@ -12,6 +12,7 @@ use scriba_app::commands::shell::{Commands, rebind};
 use scriba_app::editor::EditorMode;
 use scriba_app::i18n::{Lang, t_in};
 use scriba_app::settings::{LanguageChoice, PaneSession, Settings, VaultSession};
+use scriba_app::single_instance::Request;
 use scriba_app::views::{CALENDAR_VIEW, Services, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
@@ -126,6 +127,10 @@ fn pt_br_settings() -> Settings {
 }
 
 fn launch(cx: &mut TestAppContext, path: PathBuf) -> (Shell, &mut VisualTestContext) {
+    launch_request(cx, Request::Open(path))
+}
+
+fn launch_request(cx: &mut TestAppContext, request: Request) -> (Shell, &mut VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -134,7 +139,9 @@ fn launch(cx: &mut TestAppContext, path: PathBuf) -> (Shell, &mut VisualTestCont
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let launch = Launch { path: Some(path) };
+        let launch = Launch {
+            request: Some(request),
+        };
         let workspace = cx.new(|cx| Workspace::launch(launch, window, cx));
         *out.borrow_mut() = Some(workspace.clone());
         gpui_kit::base::Root::new(workspace, window, cx)

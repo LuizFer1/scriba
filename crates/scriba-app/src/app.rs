@@ -2,12 +2,14 @@
 
 use std::cell::RefCell;
 use std::fs::File;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
+use crate::cli::CliError;
 use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir, local_dir};
 use crate::single_instance::{self, Claim, Request};
 use crate::workspace::Workspace;
@@ -93,7 +95,11 @@ pub fn apply_appearance(window: Option<&mut Window>, cx: &mut App) {
 }
 
 fn apply_language(cx: &App) {
-    i18n::set_language(match settings(cx).appearance.language {
+    set_language(settings(cx).appearance.language);
+}
+
+pub fn set_language(choice: LanguageChoice) {
+    i18n::set_language(match choice {
         LanguageChoice::System => i18n::Lang::system(),
         LanguageChoice::PtBr => i18n::Lang::PtBr,
         LanguageChoice::En => i18n::Lang::En,
@@ -117,21 +123,12 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
 /// O que abrir, conforme a linha de comando.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launch {
-    pub path: Option<PathBuf>,
+    pub request: Option<Request>,
 }
 
 impl Launch {
-    /// O primeiro argumento que não é opção, como caminho absoluto.
-    pub fn from_args(args: impl IntoIterator<Item = std::ffi::OsString>, cwd: &Path) -> Self {
-        let path = args
-            .into_iter()
-            .find(|arg| !arg.to_string_lossy().starts_with("--"))
-            .map(|arg| cwd.join(arg));
-        Self { path }
-    }
-
     fn request(&self) -> Request {
-        self.path.clone().map_or(Request::Activate, Request::Open)
+        self.request.clone().unwrap_or(Request::Activate)
     }
 }
 
@@ -179,27 +176,29 @@ fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
 /// A trava de instância única e o canal dos próximos lançamentos.
 type Instance = (Option<File>, Option<async_channel::Receiver<Request>>);
 
-/// `None`: o pedido foi entregue a quem já estava aberto.
-fn claim(dir: &Path, launch: &Launch) -> Option<Instance> {
+/// `Ok(None)`: o pedido foi entregue a quem já estava aberto.
+fn claim(dir: &Path, launch: &Launch) -> Result<Option<Instance>, CliError> {
     // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
     match single_instance::claim(dir, &launch.request()) {
-        Ok(Claim::Forwarded) => None,
-        Ok(Claim::Primary { guard, requests }) => Some((Some(guard), Some(requests))),
+        Ok(Claim::Forwarded) => Ok(None),
+        Ok(Claim::Primary { guard, requests }) => Ok(Some((Some(guard), Some(requests)))),
+        // O pedido acima do limite não é entregue nem cumprido.
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Err(CliError::TooLarge),
         Err(error) => {
             eprintln!("scriba: instância única indisponível: {error}");
-            Some((None, None))
+            Ok(Some((None, None)))
         }
     }
 }
 
 /// Executa o aplicativo até a última janela fechar.
-pub fn run(launch: Launch) {
+pub fn run(launch: Launch) -> Result<(), CliError> {
     let dir = config_dir();
     let settings = Settings::load(&dir);
-    let Some((mut guard, mut requests)) = claim(&dir, &launch) else {
+    let Some((mut guard, mut requests)) = claim(&dir, &launch)? else {
         // Uma versão recém-trocada que só entregou o pedido também subiu.
         update::report_started();
-        return;
+        return Ok(());
     };
     // A troca de versão, só por quem tem a trava e antes de qualquer janela. A
     // trava é solta para o executável novo poder pegá-la.
@@ -208,10 +207,10 @@ pub fn run(launch: Launch) {
     {
         drop((guard.take(), requests.take()));
         if update::hand_over(&applied) {
-            return;
+            return Ok(());
         }
-        let Some(again) = claim(&dir, &launch) else {
-            return;
+        let Some(again) = claim(&dir, &launch)? else {
+            return Ok(());
         };
         (guard, requests) = again;
     }
@@ -274,19 +273,5 @@ pub fn run(launch: Launch) {
         });
     guard.borrow_mut().take();
     update::relaunch_if_asked();
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::Launch;
-
-    #[test]
-    fn the_first_argument_that_is_not_an_option_is_the_path() {
-        let cwd = Path::new("/home/eu");
-        let launch = Launch::from_args(["--x".into(), "notas/a.md".into()], cwd);
-        assert_eq!(launch.path, Some(cwd.join("notas/a.md")));
-        assert_eq!(Launch::from_args([], cwd), Launch::default());
-    }
+    Ok(())
 }
