@@ -84,6 +84,9 @@ pub const TITLE_BOTTOM: f32 = 14.;
 pub const HEADING_BOTTOM: f32 = 6.;
 /// O cursor de texto, na cor de destaque.
 pub const CARET_WIDTH: f32 = 2.;
+/// As ocorrências de uma busca do vault na nota: contorno e raio dele.
+pub const FOUND_RING: f32 = 1.;
+pub const FOUND_RADIUS: f32 = 3.;
 /// Bordas tracejadas, como as do navegador para 1 px: traço e vão.
 pub const DASH: f32 = 3.;
 pub const DASH_GAP: f32 = 2.;

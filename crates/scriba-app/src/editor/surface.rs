@@ -72,6 +72,9 @@ impl Element for Surface {
         window: &mut Window,
         cx: &mut App,
     ) {
+        // As marcas da busca ficam sob o texto.
+        self.editor
+            .update(cx, |editor, cx| editor.paint_found(window, cx));
         self.child.paint(window, cx);
         self.editor.update(cx, |editor, cx| {
             editor.paint_line_numbers(bounds, window, cx)

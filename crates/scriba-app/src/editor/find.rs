@@ -239,24 +239,18 @@ impl MarkdownEditor {
         self.edit(cx, |buffer| buffer.apply_edits(&edits));
     }
 
-    /// Destaca `ranges`, as ocorrências de uma busca do vault, até a próxima edição.
-    pub fn mark_found(&mut self, ranges: Vec<Range<usize>>, cx: &mut Context<Self>) {
-        self.found = ranges;
-        cx.notify();
-    }
-
-    /// Acrescenta o destaque das ocorrências perto do que está na tela: as da
-    /// barra de busca ou, sem ela, as da busca do vault.
+    /// Acrescenta o destaque das ocorrências da barra de busca perto do que
+    /// está na tela; as da busca do vault são pintadas à parte (`found`).
     pub(super) fn highlight_matches(
         &self,
         decorations: &mut HashMap<u64, Vec<(Range<usize>, Hsla)>>,
         window: &Window,
         cx: &App,
     ) {
-        let (matches, color) = match self.find.as_ref() {
-            Some(find) => (&find.matches, match_color(cx)),
-            None => (&self.found, crate::theme::found(cx)),
+        let Some(find) = self.find.as_ref() else {
+            return;
         };
+        let (matches, color) = (&find.matches, match_color(cx));
         if matches.is_empty() {
             return;
         }

@@ -51,10 +51,12 @@ fn arranged(specs: Vec<ViewSpec>, configured: Option<&[String]>) -> Vec<ViewSpec
 const SETTINGS: &str = "settings";
 
 impl Workspace {
+    /// Marcado fica o painel da barra lateral ou a vista da aba ativa; uma
+    /// vista aberta à direita já aparece marcada nas abas de lá.
     fn rail_selected(&self, spec: ViewSpec) -> bool {
         match spec.placement {
             Placement::Left => self.left_open && self.left_view == spec.id,
-            Placement::Right => self.right_open && self.right_view == Some(spec.id),
+            Placement::Right => false,
             _ => self
                 .panes
                 .active()

@@ -25,6 +25,7 @@ mod find;
 mod flash;
 mod fold;
 mod format;
+mod found;
 mod indent;
 mod input;
 mod keys;
