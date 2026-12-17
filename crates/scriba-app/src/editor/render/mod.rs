@@ -176,6 +176,19 @@ impl MarkdownEditor {
             .unwrap_or_else(|| cx.theme().font_family.clone())
     }
 
+    /// Numa linha sem texto (o item vazio), o caret tem a altura da fonte do
+    /// corpo, como numa linha com texto; a geometria vazia só sabe a da linha.
+    fn empty_caret_height(&self, unit: usize, window: &Window, cx: &App) -> Option<Pixels> {
+        let (_, display) = self.leaf(unit, window)?;
+        if !display.text.is_empty() {
+            return None;
+        }
+        let text = window.text_system();
+        let id = text.resolve_font(&font(self.text_family(cx)));
+        let size = self.appearance.font_size;
+        Some(text.ascent(id, size) + text.descent(id, size).abs())
+    }
+
     pub(super) fn mono_family(&self, cx: &App) -> SharedString {
         self.appearance
             .mono_font_family
@@ -232,9 +245,10 @@ impl MarkdownEditor {
         let mut redraw = self.resolve_pending(window);
 
         let unit = preview::unit_at(&self.units, self.cursor());
+        let empty_line = self.empty_caret_height(unit, window, cx);
         let caret = self.caret_point(window).map(|(position, geometry)| {
             let line = geometry.line_height();
-            let height = geometry.caret_height();
+            let height = empty_line.unwrap_or_else(|| geometry.caret_height());
             Bounds::new(
                 point(position.x, position.y + (line - height) / 2.),
                 size(px(CARET_WIDTH), height),
@@ -482,7 +496,13 @@ impl MarkdownEditor {
             }
         }
 
-        let (display, chips) = self.unit_display(row.source, unit, row.revealed);
+        let (display, chips) = match self.marker_start(row) {
+            Some(from) => (
+                DisplayText::for_unit_revealed_from(row.source, unit, from),
+                Vec::new(),
+            ),
+            None => self.unit_display(row.source, unit, row.revealed),
+        };
         let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
         let text = self.render_text(
             row,

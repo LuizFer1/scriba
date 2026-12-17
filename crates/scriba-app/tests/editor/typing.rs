@@ -84,13 +84,26 @@ fn backspace_and_delete_cross_markers_and_blocks(cx: &mut TestAppContext) {
     assert_eq!(text(&editor, cx), "a **b c");
 }
 
+/// Se `at` cai no recuo ou no `- ` de um item fora de citação.
+fn in_drawn_bullet(source: &str, at: usize) -> bool {
+    let start = source[..at].rfind('\n').map_or(0, |ix| ix + 1);
+    let line = &source[start..];
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    let item = &line[indent..];
+    item.starts_with("- ") && !item.starts_with("- [") && at < start + indent + 2
+}
+
 #[gpui_kit::test]
 fn arrows_visit_every_position_of_the_document(cx: &mut TestAppContext) {
     let source = FIXTURE.replace('\n', "\r\n");
     let (editor, cx) = open(cx, &source);
     // O editor abre depois do frontmatter; o percurso é do documento todo.
     set_cursor(&editor, cx, 0);
-    let expected = boundaries(&source);
+    // No Live, o cursor salta o `- ` de um item, que fica desenhado.
+    let expected: Vec<usize> = boundaries(&source)
+        .into_iter()
+        .filter(|&at| !in_drawn_bullet(&source, at))
+        .collect();
     let mut visited = vec![cursor(&editor, cx)];
     for _ in 1..expected.len() {
         cx.simulate_keystrokes("right");

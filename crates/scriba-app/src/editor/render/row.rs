@@ -3,7 +3,7 @@
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::preview::{self, ListMarker, UnitKind};
+use scriba_core::preview::{self, ListMarker, Unit, UnitKind};
 
 use super::{GUTTER, Row, heading_scale};
 use crate::editor::{EditorMode, MarkdownEditor};
@@ -15,6 +15,22 @@ pub(super) const QUOTE_BAR: Pixels = px(15.);
 pub(super) const FOLD_GROUP: &str = "fold-row";
 
 impl MarkdownEditor {
+    /// No Live, o marcador de um item com `-`, `*` ou `+` continua desenhado
+    /// mesmo com o cursor na linha, como no Obsidian. Devolve onde o texto
+    /// começa, depois do recuo e do marcador. Na Fonte e na citação, não.
+    pub(in crate::editor) fn kept_marker(&self, unit: &Unit, source: &str) -> Option<usize> {
+        let bullet = matches!(unit.marker, Some(ListMarker::Bullet)) && unit.quote_depth == 0;
+        (bullet && self.mode == EditorMode::LivePreview)
+            .then(|| unit.range.start + unit.prefix_len(source))
+    }
+
+    /// O começo do texto revelado de uma linha cujo marcador fica desenhado.
+    pub(super) fn marker_start(&self, row: &Row) -> Option<usize> {
+        row.revealed
+            .then(|| self.kept_marker(row.unit, row.source))
+            .flatten()
+    }
+
     /// Recuo, barras de citação e marcador de lista em volta do texto.
     pub(super) fn render_row(
         &mut self,
@@ -38,7 +54,10 @@ impl MarkdownEditor {
 
         // Revelados, os marcadores crus ficam pendurados à esquerda, para o
         // texto não sair do lugar quando o cursor entra na linha.
-        let hang = live_reveal.then(|| self.hang(row, window, cx)).flatten();
+        let kept = self.marker_start(row).is_some();
+        let hang = (live_reveal && !kept)
+            .then(|| self.hang(row, window, cx))
+            .flatten();
         let mut element = div()
             .w_full()
             .relative()
@@ -63,8 +82,9 @@ impl MarkdownEditor {
                 );
             }
         }
-        // Revelada, a linha mostra o próprio recuo e marcador como texto.
-        if !row.revealed && unit.list_depth > 0 {
+        // Revelada, a linha mostra o próprio recuo e marcador como texto,
+        // salvo o marcador que fica desenhado.
+        if (!row.revealed || kept) && unit.list_depth > 0 {
             let marker = unit.marker.as_ref();
             let columns = unit.list_depth - u8::from(marker.is_some());
             if columns > 0 {

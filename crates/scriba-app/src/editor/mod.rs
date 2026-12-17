@@ -544,6 +544,7 @@ impl MarkdownEditor {
 
     fn move_to(&mut self, head: usize, select: bool, cx: &mut Context<Self>) {
         let head = self.skip_hidden(head, head > self.cursor());
+        let head = self.skip_marker(head);
         let anchor = if select {
             self.buffer.selection().anchor
         } else {
@@ -551,6 +552,29 @@ impl MarkdownEditor {
         };
         self.buffer.set_selection(anchor, head);
         self.after_move(cx);
+    }
+
+    /// O cursor não para dentro de um marcador desenhado: vai para o começo do
+    /// texto; um passo para trás a partir dali vai ao fim da linha de cima.
+    fn skip_marker(&self, head: usize) -> usize {
+        let text = self.buffer.text();
+        let ix = preview::unit_at(&self.units, head);
+        let Some(start) = self
+            .units
+            .get(ix)
+            .and_then(|unit| self.kept_marker(unit, text))
+        else {
+            return head;
+        };
+        if head >= start {
+            return head;
+        }
+        match ix.checked_sub(1) {
+            Some(above) if self.cursor() == start && head + 1 == start => {
+                self.units[above].body(text).end
+            }
+            _ => start,
+        }
     }
 
     /// Unidade revelada, no live preview. Sem foco, nenhuma.
