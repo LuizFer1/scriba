@@ -106,8 +106,25 @@ pub(crate) fn now() -> DateTime {
 impl Workspace {
     /// Abre a nota de hoje, criando-a do modelo se ainda não existe.
     pub fn open_daily_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((path, cursor)) = self.ensure_daily_note(window, cx) else {
+            return;
+        };
+        self.open_note(&path, false, window, cx);
+        if let Some(at) = cursor {
+            self.reveal_in_active(at..at, window, cx);
+        }
+    }
+
+    /// Garante a nota de hoje, criando-a do modelo se falta. Devolve o caminho e
+    /// o cursor do modelo (só quando criou), ou `None` se não deu.
+    pub(crate) fn ensure_daily_note(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(VaultPath, Option<usize>)> {
         let Some(fs) = self.fs(cx) else {
-            return self.pick_vault(window, cx);
+            self.pick_vault(window, cx);
+            return None;
         };
         let config = self.store.read(cx).config().clone();
         let when = now();
@@ -115,11 +132,10 @@ impl Workspace {
         let Some(path) = daily_path(&config.daily_folder, &config.daily_format, when) else {
             let message = tf("daily.bad_format", &[("format", &config.daily_format)]);
             self.toast_error(message, window, cx);
-            return;
+            return None;
         };
         if fs.read(&path).is_ok() {
-            self.open_note(&path, false, window, cx);
-            return;
+            return Some((path, None));
         }
         let template = config.daily_template.trim();
         let (content, cursor) = if template.is_empty() {
@@ -139,12 +155,8 @@ impl Workspace {
                 }
             }
         };
-        if self.create_with(&path, &content, window, cx) {
-            self.open_note(&path, false, window, cx);
-            if let Some(at) = cursor {
-                self.reveal_in_active(at..at, window, cx);
-            }
-        }
+        let created = self.create_with(&path, &content, window, cx);
+        created.then_some((path, cursor))
     }
 
     /// Os modelos disponíveis: as notas da pasta configurada.
