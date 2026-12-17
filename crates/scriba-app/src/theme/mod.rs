@@ -343,9 +343,11 @@ pub fn highlight(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.highlight)
 }
 
-/// O fundo das ocorrências de uma busca do vault: nos trechos do painel e na nota.
+/// O fundo das ocorrências de uma busca do vault: nos trechos do painel e na
+/// nota. O canvas usa 16% no escuro e 12% no claro, onde 16% pesa.
 pub fn found(cx: &App) -> Hsla {
-    cx.theme().ring.opacity(0.16)
+    let alpha = if cx.theme().is_dark() { 0.16 } else { 0.12 };
+    cx.theme().ring.opacity(alpha)
 }
 
 /// A sombra larga dos cartões sobre a janela (paleta): mais forte no escuro,
