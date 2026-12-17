@@ -25,6 +25,9 @@ impl Host for VaultHost {
         self.cache.clone()
     }
     fn changed(&self, _: &Path, _: &[PathBuf]) {}
+    fn trash(&self, _: &Path) -> Result<(), String> {
+        Err("no trash".into())
+    }
     fn open(&self, _: &Path, _: &VaultPath, _: Option<u32>) -> Result<(), String> {
         Ok(())
     }

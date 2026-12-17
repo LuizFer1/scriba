@@ -7,6 +7,8 @@ mod session;
 mod tools;
 
 #[cfg(test)]
+mod organize_tests;
+#[cfg(test)]
 mod read_tests;
 #[cfg(test)]
 mod tasks_tests;
@@ -32,6 +34,8 @@ pub trait Host {
     fn index_cache(&self, vault: &Path) -> Option<PathBuf>;
     /// Avisa o app de que o servidor alterou estas notas.
     fn changed(&self, vault: &Path, paths: &[PathBuf]);
+    /// Manda para a lixeira do sistema (D38); nunca apaga de vez.
+    fn trash(&self, path: &Path) -> Result<(), String>;
     fn open(&self, vault: &Path, note: &VaultPath, line: Option<u32>) -> Result<(), String>;
     /// Mensagem traduzida pelo i18n do app (V4).
     fn message(&self, key: &str, args: &[(&str, &str)]) -> String;

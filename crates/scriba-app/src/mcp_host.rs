@@ -58,6 +58,10 @@ impl Host for AppHost {
         let _ = Self::send(&Request::Changed(paths.to_vec()));
     }
 
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        trash::delete(path).map_err(|error| error.to_string())
+    }
+
     fn open(&self, vault: &Path, note: &VaultPath, line: Option<u32>) -> Result<(), String> {
         let action = Action::Open {
             target: note.as_str().to_owned(),

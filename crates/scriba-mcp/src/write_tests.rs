@@ -30,6 +30,9 @@ impl Host for FakeHost {
     fn changed(&self, _: &Path, paths: &[PathBuf]) {
         self.changes.borrow_mut().extend(paths.iter().cloned());
     }
+    fn trash(&self, _: &Path) -> Result<(), String> {
+        Err("no trash".into())
+    }
     fn open(&self, _: &Path, _: &VaultPath, _: Option<u32>) -> Result<(), String> {
         Ok(())
     }

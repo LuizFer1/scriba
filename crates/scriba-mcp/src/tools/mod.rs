@@ -1,6 +1,7 @@
 //! Registro e despacho das ferramentas. Cada grupo ganha seu arquivo.
 
 mod app;
+mod organize;
 mod read;
 mod tasks;
 mod vaults;
@@ -16,6 +17,7 @@ pub fn list() -> Vec<Value> {
     let mut tools = vec![vaults::definition()];
     tools.extend(read::definitions());
     tools.extend(write::definitions());
+    tools.extend(organize::definitions());
     tools.extend(tasks::definitions());
     tools.push(app::definition());
     tools
@@ -36,6 +38,9 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Result<Value, RpcE
         return Ok(result);
     }
     if let Some(result) = write::call(server, name, args) {
+        return Ok(result);
+    }
+    if let Some(result) = organize::call(server, name, args) {
         return Ok(result);
     }
     if let Some(result) = tasks::call(server, name, args) {

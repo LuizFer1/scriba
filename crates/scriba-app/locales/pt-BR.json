@@ -791,5 +791,6 @@
   "mcp.error.match_many": "O texto a substituir aparece mais de uma vez em {path}.",
   "mcp.error.invalid_value": "Valor inválido: {value}",
   "mcp.error.task_changed": "A tarefa em {path} mudou; leia a nota de novo.",
+  "mcp.error.folder_not_empty": "Esta pasta não está vazia; esvazie-a primeiro.",
   "mcp.error.open_failed": "Não foi possível abrir a nota: {error}"
 }

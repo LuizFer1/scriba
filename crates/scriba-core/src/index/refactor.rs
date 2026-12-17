@@ -13,6 +13,8 @@ pub struct MoveReport {
     pub links: usize,
     /// Notas gravadas com links reescritos.
     pub notes: usize,
+    /// As notas gravadas, para quem precisa avisar da mudança.
+    pub rewritten: Vec<VaultPath>,
     /// Notas que mudaram no disco ou não puderam ser gravadas; seus links
     /// ficam como estavam.
     pub failed: Vec<VaultPath>,
@@ -35,6 +37,7 @@ pub fn move_with_links(
         moved,
         links: 0,
         notes: 0,
+        rewritten: Vec::new(),
         failed: Vec::new(),
     };
     for note in edits {
@@ -42,6 +45,7 @@ pub fn move_with_links(
             Ok(()) => {
                 report.links += note.edits.len();
                 report.notes += 1;
+                report.rewritten.push(note.path);
             }
             Err(_) => {
                 // O índice volta a refletir o que está no disco.

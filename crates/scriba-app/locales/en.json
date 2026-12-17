@@ -791,5 +791,6 @@
   "mcp.error.match_many": "The text to replace appears more than once in {path}.",
   "mcp.error.invalid_value": "Invalid value: {value}",
   "mcp.error.task_changed": "The task in {path} changed; read the note again.",
+  "mcp.error.folder_not_empty": "This folder is not empty; empty it first.",
   "mcp.error.open_failed": "Could not open the note: {error}"
 }

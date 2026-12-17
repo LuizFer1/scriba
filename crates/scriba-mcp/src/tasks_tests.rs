@@ -29,6 +29,9 @@ impl Host for FakeHost {
         None
     }
     fn changed(&self, _: &Path, _: &[PathBuf]) {}
+    fn trash(&self, _: &Path) -> Result<(), String> {
+        Err("no trash".into())
+    }
     fn open(&self, _: &Path, note: &VaultPath, line: Option<u32>) -> Result<(), String> {
         self.opened.borrow_mut().push((note.to_string(), line));
         Ok(())
