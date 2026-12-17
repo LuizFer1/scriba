@@ -30,38 +30,46 @@ use crate::theme::metrics::{
 
 /// Ícone dos botões da barra.
 const ICON: f32 = 16.;
+/// Entre os itens da barra, como no canvas: o painel direito e os botões da janela.
+const BAR_GAP: f32 = 4.;
+
+/// Ícone dos botões da janela.
+const WINDOW_ICON: f32 = 15.;
 
 /// No Windows os botões da janela são nossos, na largura do canvas: os do kit
 /// têm a largura fixa da barra dele.
 const OWN_CONTROLS: bool = cfg!(target_os = "windows");
 
 /// Minimizar, maximizar ou restaurar e fechar. Quem age é o sistema, pela área
-/// de cada botão; fechar passa por `on_window_should_close`.
+/// de cada botão; fechar passa por `on_window_should_close`. Ficam fora da
+/// barra do kit, cuja área inteira é de arrastar e venceria a deles.
 fn window_controls(window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
     let (hover, danger, on_danger) = (theme.accent, theme.danger, theme.danger_foreground);
     let icon_color = theme.secondary_foreground;
     let maximize = if window.is_maximized() {
-        ComponentIcon::WindowRestore
+        Icon::new(ComponentIcon::WindowRestore)
     } else {
-        ComponentIcon::WindowMaximize
+        Icon::new(IconName::Square)
     };
     let buttons = [
         (
             "window-minimize",
-            ComponentIcon::WindowMinimize,
+            Icon::new(IconName::Minus),
             WindowControlArea::Min,
         ),
         ("window-maximize", maximize, WindowControlArea::Max),
         (
             "window-close",
-            ComponentIcon::WindowClose,
+            Icon::new(IconName::X),
             WindowControlArea::Close,
         ),
     ];
     div()
         .h_flex()
+        .flex_none()
         .h_full()
+        .gap(px(BAR_GAP))
         .children(buttons.map(|(id, icon, area)| {
             let close = area == WindowControlArea::Close;
             div()
@@ -80,7 +88,7 @@ fn window_controls(window: &Window, cx: &App) -> Div {
                         style.bg(hover)
                     }
                 })
-                .child(Icon::new(icon).size(app::zoomed(cx, ICON)))
+                .child(icon.size(app::zoomed(cx, WINDOW_ICON)))
         }))
 }
 
@@ -190,13 +198,14 @@ impl Workspace {
                     .tooltip(t("titlebar.toggle_right_sidebar"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
                 )
-            })
-            .when(OWN_CONTROLS, |this| this.child(window_controls(window, cx)));
-        // Os dois lados com a mesma largura: o campo fica no centro da janela.
-        TitleBar::new()
+            });
+        let height = app::zoomed(cx, HEADER_HEIGHT);
+        let title_bar = TitleBar::new()
             .window_controls(!OWN_CONTROLS)
-            .h(app::zoomed(cx, HEADER_HEIGHT))
+            .h(height)
             .pl_0()
+            .pr(px(BAR_GAP))
+            .border_b_0()
             .bg(bar)
             // No Linux o botão de fechar remove a janela sem passar por
             // `on_window_should_close`: perguntar aqui também.
@@ -206,8 +215,30 @@ impl Workspace {
                 }
             }))
             .child(left)
-            .when(has_vault, |this| this.child(self.command_field(cx)))
-            .child(right)
+            .child(right);
+        // O campo fica no centro da janela, por cima da barra: sem os botões
+        // da janela dentro dela, o centro da barra não é o da janela.
+        let field = has_vault.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(self.command_field(cx))
+        });
+        div()
+            .relative()
+            .flex()
+            .flex_none()
+            .h(height)
+            .border_b_1()
+            .border_color(border)
+            .bg(bar)
+            // A raiz do kit não cresce: a coluna estica a barra até os botões.
+            .child(div().flex_1().min_w_0().flex().flex_col().child(title_bar))
+            .when(OWN_CONTROLS, |this| this.child(window_controls(window, cx)))
+            .children(field)
     }
 
     /// "Vault ▾": os vaults recentes, abrir outro e fechar este.
@@ -225,14 +256,14 @@ impl Workspace {
             .cloned()
             .collect();
         let workspace = cx.weak_entity();
-        let muted = cx.theme().muted_foreground;
+        let (text, muted) = (cx.theme().foreground, cx.theme().muted_foreground);
         div()
             .debug_selector(|| "switch-vault".to_owned())
             .child(
                 Button::new("switch-vault")
                     .ghost()
                     .small()
-                    .child(div().text_sm().font_semibold().child(name))
+                    .child(div().text_sm().font_semibold().text_color(text).child(name))
                     .child(
                         Icon::new(IconName::ChevronDown)
                             .size(app::zoomed(cx, 13.))
