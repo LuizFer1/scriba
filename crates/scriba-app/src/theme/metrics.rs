@@ -84,6 +84,9 @@ pub const TITLE_BOTTOM: f32 = 14.;
 pub const HEADING_BOTTOM: f32 = 6.;
 /// O cursor de texto, na cor de destaque.
 pub const CARET_WIDTH: f32 = 2.;
+/// Bordas tracejadas, como as do navegador para 1 px: traço e vão.
+pub const DASH: f32 = 3.;
+pub const DASH_GAP: f32 = 2.;
 /// Propriedades da nota: coluna da chave, altura da linha e da etiqueta,
 /// texto das etiquetas e do cabeçalho, texto das chaves e o ícone do tipo.
 pub const PROPERTY_KEY_COLUMN: f32 = 156.;
