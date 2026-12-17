@@ -7,15 +7,23 @@ fn root() -> VaultPath {
 struct NoHost;
 impl Host for NoHost {}
 
+/// O documento sem o `<head>`, para os testes do corpo não verem o CSS.
+fn body_of(document: String) -> String {
+    match document.split_once("</head>") {
+        Some((_, body)) => body.to_string(),
+        None => document,
+    }
+}
+
 fn html(source: &str) -> String {
-    to_html(source, &root(), &ExportOptions::default(), &NoHost)
+    body_of(to_html(source, &root(), &ExportOptions::default(), &NoHost))
 }
 
 #[test]
 fn the_document_has_doctype_charset_and_escaped_title() {
     let options = ExportOptions {
         title: Some("A <b> & B".into()),
-        include_frontmatter: false,
+        ..Default::default()
     };
     let out = to_html("texto", &root(), &options, &NoHost);
     assert!(out.starts_with("<!DOCTYPE html>"));
@@ -178,7 +186,7 @@ fn properties_only_with_the_option_and_escaped() {
         include_frontmatter: true,
         ..Default::default()
     };
-    let out = to_html(source, &root(), &options, &NoHost);
+    let out = body_of(to_html(source, &root(), &options, &NoHost));
     assert!(out.contains("<table class=\"properties\">"));
     assert!(out.contains("<th>autor</th><td>a &lt;b&gt;</td>"));
     assert!(out.contains("<td>x, y</td>"));
@@ -220,7 +228,7 @@ impl Host for Fake {
 }
 
 fn with_host(source: &str) -> String {
-    to_html(source, &root(), &ExportOptions::default(), &Fake)
+    body_of(to_html(source, &root(), &ExportOptions::default(), &Fake))
 }
 
 #[test]
@@ -341,7 +349,7 @@ impl Host for Blocks {
 }
 
 fn blocks(source: &str) -> String {
-    to_html(source, &root(), &ExportOptions::default(), &Blocks)
+    body_of(to_html(source, &root(), &ExportOptions::default(), &Blocks))
 }
 
 #[test]
@@ -378,4 +386,79 @@ fn other_languages_and_missing_answers_stay_as_code() {
     assert!(out.contains("<pre><code>sem"));
     let out = html("```query\ntag:x\n```\n");
     assert!(out.contains("<pre><code class=\"language-query\">tag:x"));
+}
+
+fn reference_options() -> ExportOptions {
+    let token = |n: &str, v: &str| (n.to_string(), v.to_string());
+    ExportOptions {
+        title: Some("Tudo".into()),
+        include_frontmatter: true,
+        tokens: vec![
+            token("highlight", "#fff1a1"),
+            token("link", "#0b57d0"),
+            token("callout-success", "#1a7f37"),
+        ],
+        page: PageSetup {
+            paper: Paper::A4,
+            margin_mm: 20,
+            page_numbers: true,
+        },
+    }
+}
+
+fn reference() -> String {
+    let source = include_str!("fixtures/tudo.md");
+    to_html(source, &root(), &reference_options(), &Fake)
+}
+
+#[test]
+fn the_reference_note_matches_the_expected_html_byte_for_byte() {
+    assert_eq!(reference(), include_str!("fixtures/tudo.html"));
+}
+
+#[test]
+fn the_output_is_deterministic_and_loads_nothing_from_outside() {
+    let out = reference();
+    assert_eq!(out, reference());
+    for forbidden in ["src=\"http", "<link", "<script", "@import", "url(http"] {
+        assert!(!out.contains(forbidden), "{forbidden}");
+    }
+}
+
+fn css(tokens: &[(&str, &str)], page: PageSetup) -> String {
+    let tokens: Vec<_> = tokens
+        .iter()
+        .map(|(n, v)| (n.to_string(), v.to_string()))
+        .collect();
+    css::stylesheet(&tokens, &page)
+}
+
+#[test]
+fn invalid_tokens_are_ignored_and_valid_ones_keep_their_order() {
+    let out = css(
+        &[
+            ("link", "#0b57d0"),
+            ("x", "red"),
+            ("a b", "#000000"),
+            ("y", "#12345"),
+            ("mark", "#AABBCC"),
+        ],
+        PageSetup::default(),
+    );
+    assert!(out.starts_with(":root { --link: #0b57d0; --mark: #AABBCC; }"));
+}
+
+#[test]
+fn the_page_rule_has_paper_margin_and_optional_numbers() {
+    let page = |paper, page_numbers| PageSetup {
+        paper,
+        margin_mm: 15,
+        page_numbers,
+    };
+    let a4 = css(&[], page(Paper::A4, false));
+    assert!(a4.contains("@page { size: A4; margin: 15mm; }"));
+    assert!(!a4.contains("counter(page)"));
+    let letter = css(&[], page(Paper::Letter, true));
+    assert!(letter.contains("size: Letter; margin: 15mm;"));
+    assert!(letter.contains("@bottom-center { content: counter(page); }"));
 }

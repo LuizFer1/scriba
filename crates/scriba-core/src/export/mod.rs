@@ -1,6 +1,7 @@
 //! Exportação de uma nota: o HTML básico, sem frontmatter nem comentários.
 
 mod callouts;
+mod css;
 mod data_uri;
 mod embed;
 mod html;
@@ -9,6 +10,7 @@ mod results;
 #[cfg(test)]
 mod tests;
 
+pub use css::{PageSetup, Paper};
 pub use data_uri::image_mime;
 pub use results::{BlockResult, TaskLine};
 
@@ -20,6 +22,9 @@ pub struct ExportOptions {
     /// Título do documento; vira `<title>` e `<h1>`.
     pub title: Option<String>,
     pub include_frontmatter: bool,
+    /// Cores do tema claro como `(nome, #rrggbb)`; viram `--nome` no CSS.
+    pub tokens: Vec<(String, String)>,
+    pub page: PageSetup,
 }
 
 /// Trecho de uma nota para um embed, já recortado pela seção ou pelo bloco.
@@ -60,8 +65,9 @@ pub fn to_html(source: &str, from: &VaultPath, options: &ExportOptions, host: &d
     let title = options.title.as_deref().map(html::escape);
     let mut out = String::from("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str(&format!(
-        "<title>{}</title>\n</head>\n<body>\n",
-        title.as_deref().unwrap_or_default()
+        "<title>{}</title>\n<style>\n{}</style>\n</head>\n<body>\n",
+        title.as_deref().unwrap_or_default(),
+        css::stylesheet(&options.tokens, &options.page)
     ));
     if let Some(title) = &title {
         out.push_str(&format!("<h1>{title}</h1>\n"));
