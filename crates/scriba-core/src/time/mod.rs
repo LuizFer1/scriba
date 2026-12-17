@@ -11,12 +11,15 @@ use jiff::{Timestamp, Zoned, civil};
 
 pub mod alarms;
 pub mod calendar;
+mod daily;
 pub mod events;
 pub mod pomodoro;
 pub mod reports;
 mod state;
 pub mod timelog;
 pub mod timers;
+
+pub use daily::{DailyError, DailyPlan, daily_note, daily_path, expand, format_date};
 
 /// Erro da camada de tempo. A interface é quem traduz para o usuário.
 #[derive(Debug)]

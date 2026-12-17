@@ -7,10 +7,11 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_core::links::LinkStyle;
+use scriba_core::time::format_date;
 use scriba_core::vault::{VaultPath, attachment_path};
 
 use super::Workspace;
-use super::daily::{format_date, now};
+use super::daily::now;
 use super::fs::FsError;
 use super::linking::link_to;
 use super::note_view::{Dropped, NoteView};
