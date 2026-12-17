@@ -1177,6 +1177,8 @@ Cada atualização entra **antes** do código do item, no primeiro commit da ver
 | 0.2.0 | Decisão nova; D30 | Servidor MCP (M1 a M10): entrada, ferramentas, acesso por vault, limites, conflito; o canal da instância única ganha `Changed` |
 | 0.2.0 | Decisão nova; §5 | Redesenho: o canvas como referência visual, tokens padrão novos, cor de destaque escolhida |
 
+Proposta para confirmação do usuário (T30, fora do escopo do calendário): nota do dia e tempo registrado na célula do mês, e o painel do dia se exigir dados novos.
+
 Itens de "Verificar" do Spec §3.1 que este plano toca e não resolve: notificações e GPU em Linux (só o passo 9 de §8.8 responde).
 
 ## 10. Resumo

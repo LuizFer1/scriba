@@ -264,3 +264,31 @@ fn tasks_in_an_excluded_folder_leave_the_calendar_but_events_stay(cx: &mut TestA
     super::tasks::exclude_folder(&mut h, "privado");
     assert_eq!(h.titles(12), ["Fica", "Reunião"]);
 }
+
+#[gpui_kit::test]
+fn only_open_tasks_past_their_due_date_are_overdue_on_every_chip(cx: &mut TestAppContext) {
+    let mut h = open(
+        cx,
+        &[(
+            "a.md",
+            "- [ ] Atrasada [due:: 2026-03-10]\n- [x] Feita [due:: 2026-03-10]\n\
+             - [ ] Agendada [scheduled:: 2026-03-10] [due:: 2026-03-20]\n",
+        )],
+    );
+    let calendar = h.calendar();
+    let overdue = |day: i8, cx: &mut VisualTestContext| -> Vec<(String, bool)> {
+        cx.read(|cx| {
+            calendar
+                .read(cx)
+                .items(date(2026, 3, day))
+                .iter()
+                .map(|item| (item.title.to_string(), item.overdue))
+                .collect()
+        })
+    };
+    let on_10 = overdue(10, &mut *h.cx);
+    assert!(on_10.contains(&("Atrasada".to_owned(), true)), "{on_10:?}");
+    assert!(on_10.contains(&("Feita".to_owned(), false)), "{on_10:?}");
+    assert!(on_10.contains(&("Agendada".to_owned(), false)), "{on_10:?}");
+    assert_eq!(overdue(20, &mut *h.cx), [("Agendada".to_owned(), false)]);
+}

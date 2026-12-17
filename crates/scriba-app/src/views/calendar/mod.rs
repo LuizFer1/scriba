@@ -130,6 +130,8 @@ pub struct Item {
     pub continues_before: bool,
     pub continues_after: bool,
     pub repeats: bool,
+    /// Tarefa aberta com prazo vencido; vale para todas as etiquetas dela.
+    pub overdue: bool,
 }
 
 impl Item {
@@ -346,11 +348,13 @@ impl CalendarView {
         }
         let mut tasks = Vec::new();
         let mut known = Vec::new();
+        let today = host::today(cx);
         for task in scan.shown_tasks() {
             if task.status == Status::Cancelled {
                 continue;
             }
             let (due, scheduled) = (task.fields.due, task.fields.scheduled);
+            let overdue = task.status.is_open() && due.is_some_and(|due| due < today);
             let dates = [due, scheduled.filter(|date| Some(*date) != due)];
             let Some(key) = TaskKey::of(task) else {
                 continue;
@@ -366,7 +370,7 @@ impl CalendarView {
                     time: None,
                     done: !task.status.is_open(),
                 });
-                known.push((key.clone(), task.description.clone()));
+                known.push((key.clone(), task.description.clone(), overdue));
             }
         }
         self.days = day_entries(&events, &tasks, from, to)
@@ -376,15 +380,16 @@ impl CalendarView {
                     .entries
                     .into_iter()
                     .filter_map(|entry| {
-                        let (source, title, repeating) = match entry.kind {
+                        let (source, title, repeating, overdue) = match entry.kind {
                             EntryKind::Task { .. } => {
-                                let (key, title) = known.get(entry.id.parse::<usize>().ok()?)?;
-                                (Source::Task(key.clone()), title.clone(), false)
+                                let (key, title, overdue) =
+                                    known.get(entry.id.parse::<usize>().ok()?)?;
+                                (Source::Task(key.clone()), title.clone(), false, *overdue)
                             }
                             _ => {
                                 let (path, repeating) = repeats.get(&entry.id)?;
                                 let title = path.stem().to_owned();
-                                (Source::Event(path.clone()), title, *repeating)
+                                (Source::Event(path.clone()), title, *repeating, false)
                             }
                         };
                         Some(Item {
@@ -397,6 +402,7 @@ impl CalendarView {
                             continues_before: entry.continues_before,
                             continues_after: entry.continues_after,
                             repeats: repeating,
+                            overdue,
                         })
                     })
                     .collect();

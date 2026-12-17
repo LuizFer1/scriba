@@ -8,8 +8,9 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
-    ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -254,32 +255,36 @@ impl Render for EventForm {
                         row.child(
                             div()
                                 .debug_selector(move || selector.to_owned())
-                                .w(px(110.))
+                                .w(px(80.))
                                 .child(Input::new(time).small()),
                         )
                     }),
             )
         };
-        let frequencies = FREQUENCIES
-            .iter()
-            .enumerate()
-            .map(|(index, (frequency, key))| {
-                let frequency = *frequency;
-                div()
-                    .debug_selector(move || format!("event-repeat-{index}"))
-                    .child(
-                        Button::new(("event-frequency", index))
-                            .xsmall()
-                            .outline()
-                            .label(t(key))
-                            .selected(self.frequency == frequency)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.frequency = frequency;
-                                cx.notify();
-                            })),
-                    )
-            })
-            .collect::<Vec<_>>();
+        let frequencies = FREQUENCIES.iter().enumerate().fold(
+            TabBar::new("event-repeat")
+                .segmented()
+                .xsmall()
+                .selected_index(
+                    FREQUENCIES
+                        .iter()
+                        .position(|(frequency, _)| *frequency == self.frequency)
+                        .unwrap_or(0),
+                )
+                .on_click(cx.listener(|this, index: &usize, _, cx| {
+                    if let Some((frequency, _)) = FREQUENCIES.get(*index) {
+                        this.frequency = *frequency;
+                        cx.notify();
+                    }
+                })),
+            |bar, (index, (_, key))| {
+                bar.child(
+                    Tab::new()
+                        .debug_selector(move || format!("event-repeat-{index}"))
+                        .label(t(key)),
+                )
+            },
+        );
         let series = self.path.is_some() && self.base.repeat.is_some();
         v_flex()
             .gap_3()
@@ -334,7 +339,7 @@ impl Render for EventForm {
                 v_flex()
                     .gap_1()
                     .child(label("calendar.dialog.repeat"))
-                    .child(h_flex().gap_0().children(frequencies)),
+                    .child(frequencies),
             )
             .when(self.frequency.is_some(), |form| {
                 form.child(
