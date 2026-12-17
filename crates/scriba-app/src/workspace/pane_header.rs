@@ -2,13 +2,12 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::tab::{Tab as TabItem, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
 use super::Workspace;
-use super::chrome::icon_button;
+use super::chrome::{icon_button, segmented};
 use super::note_view::NoteMode;
 use crate::app;
 use crate::commands::shell;
@@ -137,31 +136,32 @@ impl Workspace {
     }
 
     /// Os modos da nota como controle segmentado, com o atual preenchido.
-    fn mode_switch(current: NoteMode, pane: usize, cx: &mut Context<Self>) -> TabBar {
+    fn mode_switch(current: NoteMode, pane: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let workspace = cx.weak_entity();
-        let selected = NoteMode::ALL.iter().position(|mode| *mode == current);
-        NoteMode::ALL.into_iter().fold(
-            TabBar::new(("header-modes", pane))
-                .segmented()
-                .small()
-                .flex_none()
-                .selected_index(selected.unwrap_or_default())
-                .on_click(move |index, window, cx| {
-                    let mode = NoteMode::ALL[(*index).min(NoteMode::ALL.len() - 1)];
-                    workspace
-                        .update(cx, |this, cx| {
-                            this.focus_pane(pane, window, cx);
-                            this.set_mode(mode, window, cx)
-                        })
-                        .ok();
-                }),
-            |bar, mode| {
-                bar.child(
-                    TabItem::new()
-                        .debug_selector(move || format!("header-mode-{}", mode_slug(mode)))
-                        .label(t(mode.title_key())),
+        let items = NoteMode::ALL
+            .into_iter()
+            .map(|mode| {
+                (
+                    format!("header-mode-{}", mode_slug(mode)),
+                    t(mode.title_key()),
                 )
+            })
+            .collect();
+        let selected = NoteMode::ALL.iter().position(|mode| *mode == current);
+        segmented(
+            ("header-modes", pane),
+            items,
+            selected,
+            move |index, window, cx| {
+                let mode = NoteMode::ALL[index];
+                workspace
+                    .update(cx, |this, cx| {
+                        this.focus_pane(pane, window, cx);
+                        this.set_mode(mode, window, cx)
+                    })
+                    .ok();
             },
+            cx,
         )
     }
 

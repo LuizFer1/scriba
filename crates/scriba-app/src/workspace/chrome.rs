@@ -1,4 +1,4 @@
-//! Peças repetidas do casco: o botão quadrado só com ícone.
+//! Peças repetidas do casco: o botão quadrado só com ícone e o controle segmentado.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -7,6 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app;
+use crate::theme::metrics::{SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT};
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
 /// de "sob o mouse" e o texto cheio, como no canvas.
@@ -31,4 +32,59 @@ pub(crate) fn icon_button(
         .when(on, |this| this.bg(background))
         .text_color(color)
         .child(Icon::new(icon).size(app::zoomed(cx, icon_size)))
+}
+
+/// Controle segmentado: os itens `(seletor, rótulo)` numa caixa de superfície,
+/// o escolhido no tom de selecionado. `on_select` recebe o índice clicado.
+pub(crate) fn segmented(
+    id: impl Into<ElementId>,
+    items: Vec<(String, SharedString)>,
+    selected: Option<usize>,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (on_bg, on_fg, off_fg) = (
+        theme.tab_active,
+        theme.foreground,
+        theme.secondary_foreground,
+    );
+    let on_select = std::rc::Rc::new(on_select);
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(2.))
+        .p(px(2.))
+        .rounded(px(SEGMENT_RADIUS))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.popover)
+        .children(items.into_iter().enumerate().map(|(index, (name, label))| {
+            let on = selected == Some(index);
+            let on_select = on_select.clone();
+            div()
+                .id(SharedString::from(name.clone()))
+                .debug_selector(move || name.clone())
+                .flex()
+                .items_center()
+                .h(app::zoomed(cx, SEGMENT_HEIGHT))
+                .px(app::zoomed(cx, SEGMENT_PADDING))
+                .rounded(px(SEGMENT_RADIUS - 2.))
+                .text_size(app::zoomed(cx, SEGMENT_TEXT))
+                .cursor_pointer()
+                .map(|this| {
+                    if on {
+                        this.bg(on_bg)
+                            .text_color(on_fg)
+                            .font_weight(FontWeight::SEMIBOLD)
+                    } else {
+                        this.text_color(off_fg)
+                            .hover(move |style| style.text_color(on_fg))
+                    }
+                })
+                .child(label)
+                .on_click(move |_, window, cx| on_select(index, window, cx))
+        }))
 }

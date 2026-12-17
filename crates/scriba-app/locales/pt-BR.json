@@ -945,5 +945,7 @@
   "update.notice.title": "Scriba {version} está pronta",
   "update.notice.text": "Reinicie para aplicar. As abas abertas voltam como estão.",
   "update.notice.later": "Depois",
-  "update.notice.restart": "Reiniciar agora"
+  "update.notice.restart": "Reiniciar agora",
+  "status.vault_notes": "{count} notas no vault",
+  "status.vault_note": "{count} nota no vault"
 }

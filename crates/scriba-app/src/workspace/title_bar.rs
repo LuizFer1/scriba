@@ -7,7 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TitleBar,
+    ActiveTheme as _, Disableable as _, Icon, IconName as ComponentIcon, Sizable as _,
+    StyledExt as _, TitleBar,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -24,10 +25,64 @@ use crate::keycaps::keycaps;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
     COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_2, TextCaption as _,
+    WINDOW_BUTTON_WIDTH,
 };
 
 /// Ícone dos botões da barra.
 const ICON: f32 = 16.;
+
+/// No Windows os botões da janela são nossos, na largura do canvas: os do kit
+/// têm a largura fixa da barra dele.
+const OWN_CONTROLS: bool = cfg!(target_os = "windows");
+
+/// Minimizar, maximizar ou restaurar e fechar. Quem age é o sistema, pela área
+/// de cada botão; fechar passa por `on_window_should_close`.
+fn window_controls(window: &Window, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (hover, danger, on_danger) = (theme.accent, theme.danger, theme.danger_foreground);
+    let icon_color = theme.secondary_foreground;
+    let maximize = if window.is_maximized() {
+        ComponentIcon::WindowRestore
+    } else {
+        ComponentIcon::WindowMaximize
+    };
+    let buttons = [
+        (
+            "window-minimize",
+            ComponentIcon::WindowMinimize,
+            WindowControlArea::Min,
+        ),
+        ("window-maximize", maximize, WindowControlArea::Max),
+        (
+            "window-close",
+            ComponentIcon::WindowClose,
+            WindowControlArea::Close,
+        ),
+    ];
+    div()
+        .h_flex()
+        .h_full()
+        .children(buttons.map(|(id, icon, area)| {
+            let close = area == WindowControlArea::Close;
+            div()
+                .id(id)
+                .h_full()
+                .w(app::zoomed(cx, WINDOW_BUTTON_WIDTH))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(icon_color)
+                .window_control_area(area)
+                .hover(move |style| {
+                    if close {
+                        style.bg(danger).text_color(on_danger)
+                    } else {
+                        style.bg(hover)
+                    }
+                })
+                .child(Icon::new(icon).size(app::zoomed(cx, ICON)))
+        }))
+}
 
 /// O nome de uma pasta de vault, para mostrar.
 fn folder_name(path: &Path) -> String {
@@ -54,7 +109,11 @@ impl Nav {
 }
 
 impl Workspace {
-    pub(super) fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_title_bar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let name = self.vault.read(cx).name();
         let has_vault = name.is_some();
         let standalone = self.vault.read(cx).mode.is_standalone();
@@ -69,6 +128,7 @@ impl Workspace {
             .h_flex()
             .flex_1()
             .min_w_0()
+            .pl(px(SPACE_2))
             .gap_1()
             .when(has_vault, |this| {
                 this.child(
@@ -114,9 +174,9 @@ impl Workspace {
             });
         let right = div()
             .h_flex()
+            .h_full()
             .flex_1()
             .justify_end()
-            .pr_1()
             .when(has_vault, |this| {
                 this.child(
                     icon_button(
@@ -130,10 +190,13 @@ impl Workspace {
                     .tooltip(t("titlebar.toggle_right_sidebar"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
                 )
-            });
+            })
+            .when(OWN_CONTROLS, |this| this.child(window_controls(window, cx)));
+        // Os dois lados com a mesma largura: o campo fica no centro da janela.
         TitleBar::new()
+            .window_controls(!OWN_CONTROLS)
             .h(app::zoomed(cx, HEADER_HEIGHT))
-            .pl(px(SPACE_2))
+            .pl_0()
             .bg(bar)
             // No Linux o botão de fechar remove a janela sem passar por
             // `on_window_should_close`: perguntar aqui também.

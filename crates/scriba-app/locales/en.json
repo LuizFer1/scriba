@@ -945,5 +945,7 @@
   "update.notice.title": "Scriba {version} is ready",
   "update.notice.text": "Restart to apply. Open tabs come back as they are.",
   "update.notice.later": "Later",
-  "update.notice.restart": "Restart now"
+  "update.notice.restart": "Restart now",
+  "status.vault_notes": "{count} notes in the vault",
+  "status.vault_note": "{count} note in the vault"
 }

@@ -133,26 +133,14 @@ impl Workspace {
         )
     }
 
-    /// `None` quando não há o que mostrar (uma vista no lugar da nota, sem
-    /// indicadores nem avisos): uma barra vazia só ocuparia espaço.
-    pub(super) fn render_status(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    /// Sempre presente com um vault aberto; sem nota, conta as notas do vault.
+    pub(super) fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
         let mut indicators = crate::views::host::render_status_items(window, cx);
         indicators.extend(self.render_stopwatch_status(cx));
         let workspace = self.render_workspace_status(cx);
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
-        if note.is_none()
-            && indicators.is_empty()
-            && workspace.is_none()
-            && self.index.read(cx).is_ready()
-        {
-            return None;
-        }
         let state = note
             .map(|note| !(note.document.is_dirty() && (!autosave || note.failed || note.blocked)));
         let stats = note.map(|note| note.view.read(cx).stats().clone());
@@ -216,6 +204,24 @@ impl Workspace {
                 }))
                 .into_any_element()
         });
+        // Sem nota, a barra diz quantas notas o vault tem.
+        let vault_notes = note.is_none().then(|| {
+            let count = self
+                .index
+                .read(cx)
+                .data()
+                .files()
+                .filter(|path| path.is_note())
+                .count();
+            let key = if count == 1 {
+                "status.vault_note"
+            } else {
+                "status.vault_notes"
+            };
+            div()
+                .debug_selector(move || format!("status-vault-notes-{count}"))
+                .child(tf(key, &[("count", &count.to_string())]))
+        });
         let cursor = cursor.map(|text| {
             div()
                 .debug_selector(|| "status-cursor".to_owned())
@@ -262,8 +268,9 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
-            .children(right);
-        Some(bar.into_any_element())
+            .children(right)
+            .children(vault_notes);
+        bar.into_any_element()
     }
 }
 

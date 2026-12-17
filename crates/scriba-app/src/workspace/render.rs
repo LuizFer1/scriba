@@ -4,12 +4,12 @@
 use crate::theme::metrics::TextCaption as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::tab::{Tab as TabItem, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
+use super::chrome::segmented;
 use super::panels::Placement;
 use super::rail::views;
 use super::tabs::Content;
@@ -38,26 +38,23 @@ impl Workspace {
         let selected = specs.iter().position(|spec| Some(spec.id) == current);
         let workspace = cx.weak_entity();
         let ids: Vec<&'static str> = specs.iter().map(|spec| spec.id).collect();
-        let tabs = specs.into_iter().fold(
-            TabBar::new("right-tabs")
-                .segmented()
-                .small()
-                .selected_index(selected.unwrap_or_default())
-                .on_click(move |index, window, cx| {
-                    if let Some(id) = ids.get(*index).copied() {
-                        workspace
-                            .update(cx, |this, cx| this.open_view(id, window, cx))
-                            .ok();
-                    }
-                }),
-            |bar, spec| {
-                let name = format!("right-{}", spec.id);
-                bar.child(
-                    TabItem::new()
-                        .debug_selector(move || name.clone())
-                        .label(t(&format!("right_panel.tab.{}", spec.id))),
-                )
+        let items = specs
+            .iter()
+            .map(|spec| {
+                let label = t(&format!("right_panel.tab.{}", spec.id));
+                (format!("right-{}", spec.id), label)
+            })
+            .collect();
+        let tabs = segmented(
+            "right-tabs",
+            items,
+            selected,
+            move |index, window, cx| {
+                workspace
+                    .update(cx, |this, cx| this.open_view(ids[index], window, cx))
+                    .ok();
             },
+            cx,
         );
         let theme = cx.theme();
         div()
@@ -131,9 +128,11 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Um painel com abas; `right`, o painel direito, fica sob a barra de abas.
     fn render_pane(
         &mut self,
         pane: usize,
+        right: Option<AnyElement>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -157,6 +156,27 @@ impl Workspace {
         };
         let tab_bar = self.render_tab_bar(pane, cx);
         let header = self.render_pane_header(pane, cx);
+        let column = div()
+            .v_flex()
+            .size_full()
+            .min_w_0()
+            .children(header)
+            .child(div().flex_1().min_h_0().overflow_hidden().child(content));
+        let body = match right {
+            None => column.into_any_element(),
+            Some(right) => h_resizable(("pane-right", pane))
+                .child(resizable_panel().child(column))
+                .child(
+                    resizable_panel()
+                        .size(app::zoomed(cx, RIGHT_PANEL_WIDTH))
+                        .fixed()
+                        .size_range(
+                            app::zoomed(cx, RIGHT_PANEL_MIN)..app::zoomed(cx, RIGHT_PANEL_MAX),
+                        )
+                        .child(right),
+                )
+                .into_any_element(),
+        };
         div()
             .id(("pane", pane))
             .v_flex()
@@ -166,19 +186,29 @@ impl Workspace {
                 cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)),
             )
             .children(tab_bar)
-            .children(header)
-            .child(div().flex_1().min_h_0().overflow_hidden().child(content))
+            .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
 
-    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// Os painéis lado a lado; o painel direito vai no último.
+    fn render_main(
+        &mut self,
+        mut right: Option<AnyElement>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let count = self.panes.panes().len();
         if count == 1 {
-            return self.render_pane(0, window, cx);
+            return self.render_pane(0, right, window, cx);
         }
         let mut group = h_resizable(("panes", count));
         for pane in 0..count {
-            let content = self.render_pane(pane, window, cx);
+            let last = if pane + 1 == count {
+                right.take()
+            } else {
+                None
+            };
+            let content = self.render_pane(pane, last, window, cx);
             group = group.child(
                 resizable_panel().child(
                     div()
@@ -196,7 +226,7 @@ impl Workspace {
     fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let left = self.view(self.left_view, window, cx);
         let right = self.right_open.then(|| self.render_right(window, cx));
-        let main = self.render_main(window, cx);
+        let main = self.render_main(right, window, cx);
         let rail = self.render_rail(cx).into_any_element();
         let sidebar = cx.theme().sidebar;
         div()
@@ -218,18 +248,7 @@ impl Workspace {
                                 .visible(self.left_open)
                                 .child(div().size_full().bg(sidebar).children(left)),
                         )
-                        .child(resizable_panel().child(main))
-                        .child(
-                            resizable_panel()
-                                .size(app::zoomed(cx, RIGHT_PANEL_WIDTH))
-                                .fixed()
-                                .size_range(
-                                    app::zoomed(cx, RIGHT_PANEL_MIN)
-                                        ..app::zoomed(cx, RIGHT_PANEL_MAX),
-                                )
-                                .visible(self.right_open)
-                                .child(div().size_full().children(right)),
-                        ),
+                        .child(resizable_panel().child(main)),
                 ),
             )
             .into_any_element()
@@ -241,13 +260,13 @@ impl Render for Workspace {
         let has_vault = self.fs(cx).is_some();
         self.follow_window_width(window);
         self.announce_update(window, cx);
-        let title_bar = self.render_title_bar(cx).into_any_element();
+        let title_bar = self.render_title_bar(window, cx).into_any_element();
         let body = if has_vault {
             self.render_body(window, cx)
         } else {
             self.render_welcome(cx)
         };
-        let status = has_vault.then(|| self.render_status(window, cx)).flatten();
+        let status = has_vault.then(|| self.render_status(window, cx));
         let theme = cx.theme();
         div()
             .v_flex()

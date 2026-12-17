@@ -130,31 +130,21 @@ fn reopening_a_view_tab_gives_it_the_focus_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_status_bar_leaves_when_it_has_nothing_to_show(cx: &mut TestAppContext) {
-    let dir = vault(&[(
-        "a.md", "um
-",
-    )]);
+fn without_a_note_the_status_bar_counts_the_vault_notes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um\n"), ("b.md", "dois\n"), ("c.png", "")]);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
-    assert!(cx.debug_bounds("status-bar").is_some(), "com nota");
+    assert!(
+        cx.debug_bounds("status-vault-notes-2").is_none(),
+        "com nota"
+    );
 
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.open_view(CALENDAR_VIEW, window, cx));
     });
     settle(cx);
-    assert!(
-        cx.debug_bounds("status-bar").is_none(),
-        "vista, sem indicadores"
-    );
-
-    // Um indicador a traz de volta.
-    cx.update(|_, cx| {
-        let timers = cx.global::<Services>().timers.clone();
-        timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-    });
-    settle(cx);
-    assert!(cx.debug_bounds("status-bar").is_some(), "com indicador");
+    assert!(cx.debug_bounds("status-bar").is_some(), "vista");
+    assert!(cx.debug_bounds("status-vault-notes-2").is_some(), "vista");
 }
 
 #[gpui_kit::test]

@@ -102,10 +102,12 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Sem escolha do usuário, o painel direito abre só em janela larga.
+    /// Sem escolha do usuário, o painel direito abre só em janela larga e com
+    /// uma nota aberta.
     pub(super) fn follow_window_width(&mut self, window: &Window) {
         if self.right_auto {
-            self.right_open = window.viewport_size().width >= px(RIGHT_PANEL_AUTO_WIDTH);
+            self.right_open = window.viewport_size().width >= px(RIGHT_PANEL_AUTO_WIDTH)
+                && self.active_note().is_some();
         }
     }
 
