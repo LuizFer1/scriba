@@ -2,9 +2,151 @@
 
 Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
 
-**Estado:** em especificação. Ainda não há código nem versão para baixar.
+**Estado:** versão 0.2.0 em preparação (redesenho, servidor MCP, associação de `.md`); em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
 
 A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
+
+## Requisitos
+
+- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
+- GPU compatível (DirectX no Windows, Vulkan no Linux).
+
+## Consultas e Bases
+
+Blocos de código `query` (busca) e `tasks` (tarefas) mostram o resultado na nota, no Live e na Leitura. Arquivos `.base` abrem como tabela, com filtros, edição de célula e resumos, e podem ser embutidos numa nota com `![[arquivo.base]]`. O comando *base.new* cria uma base nova. Sem fórmulas por enquanto; cards e lista aparecem como tabela. Detalhes em [Spec.md](Spec.md) (D36 e D50).
+
+## Exportar
+
+O comando *note.export_html* (ou *Exportar* no menu ⋯ do cabeçalho) grava a nota num único arquivo HTML, com o estilo embutido, as imagens dentro do arquivo e sem nenhuma referência à rede. *note.export_pdf* gera o PDF (papel, margem e número de página nas opções do diálogo). O PDF usa um navegador já instalado, sem interface: Edge ou Chrome no Windows, Chromium ou Chrome no Linux. Sem navegador, o Scriba avisa antes de pedir o destino. Comentários `%%` não aparecem, e o frontmatter só entra se você marcar. Nada é gravado no vault sem você escolher o destino. Detalhes em [Spec.md](Spec.md) (D51).
+
+## Linha de comando e links scriba://
+
+```
+scriba open <nome ou caminho> [--create] [--vault V]
+scriba new <nome> [--content TEXTO] [--vault V]
+scriba task add <texto> [--note N] [--due AAAA-MM-DD] [--vault V]
+scriba mcp [--vault V]
+scriba --help | --version
+```
+
+`scriba caminho/da/nota.md` continua abrindo o arquivo; para um arquivo chamado `open`, use `scriba ./open`. Sem `--vault` vale o vault aberto. Saídas: 0 (ok), 1 (erro de execução), 2 (uso errado).
+
+```
+scriba open "Projeto Atlas"
+scriba://open?vault=Notas&file=Projeto%20Atlas
+```
+
+Links `scriba://open`, `new` e `task` exigem `vault=` com o nome de um vault conhecido. `open` de nota existente abre direto; `new` e `task` sempre mostram um diálogo com o vault, a nota e o texto inteiro, e só gravam depois da sua confirmação. A linha de comando, digitada por você, não pergunta. Detalhes em [Spec.md](Spec.md) (D52).
+
+**Aviso:** o esquema `scriba://` é registrado pelo instalador do Windows e pelo `install.sh` no Linux. Quem atualizou pelo atualizador automático não tem o esquema registrado e precisa reinstalar pelo instalador ou rodar o `install.sh`. O zip portátil não registra o esquema.
+
+## Usar com agentes de IA
+
+`scriba mcp` é um servidor MCP (stdio) que deixa um agente buscar, ler e escrever nas suas notas, sem abrir a janela. Com o Scriba aberto, a nota gravada recarrega na hora; se você tinha alterações não salvas nela, o seu texto vai para uma cópia de conflito.
+
+Claude Code, no Windows (instalador):
+
+```
+claude mcp add scriba -- "%LocalAppData%\Programs\Scriba\scriba.exe" mcp
+```
+
+No Linux:
+
+```
+claude mcp add scriba -- ~/.local/bin/scriba mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "scriba": {
+      "command": "C:\\Users\\voce\\AppData\\Local\\Programs\\Scriba\\scriba.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Ligar o acesso por vault.** Por padrão nenhum vault fica acessível: toda chamada devolve "Acesso de agentes desligado". Em *Configurações*, na seção do vault, escolha *Acesso de agentes*: `read` (buscar e ler) ou `write` (criar, editar, mover e apagar para a lixeira, até 1 MiB por chamada). A escolha fica no `settings.json` global, fora do vault, e o agente não consegue mudá-la. `scriba mcp --vault <nome ou caminho>` fixa um vault. Detalhes em [Spec.md](Spec.md) (D53).
+
+## Instalar
+
+Os pacotes ficam na página de [releases](https://github.com/LuizFer1/scriba/releases). Cada arquivo vem com a sua assinatura (`.sig`).
+
+### Windows
+
+- **Instalador** (`scriba-<versão>-windows-x64-setup.exe`): instala só para o seu usuário, em `%LocalAppData%\Programs\Scriba`, sem pedir administrador, com atalho no menu Iniciar e desinstalador. A tarefa *Associar arquivos .md* (marcada por padrão) registra o Scriba para `.md` e o item *Abrir no Scriba* no menu de contexto, sem tomar o app padrão à força: escolha-o em *Aplicativos padrão*. No Windows 11 o item aparece em *Mostrar mais opções*.
+- **Portátil** (`scriba-<versão>-windows-x64.zip`): extraia onde quiser e abra `scriba.exe`. Para a atualização automática funcionar, a pasta precisa ser gravável por você.
+
+#### O executável não tem certificado de código
+
+O Scriba não é assinado com um certificado de código do Windows. Isso tem duas consequências:
+
+- **SmartScreen:** ao abrir um arquivo baixado, o Windows pode mostrar "O Windows protegeu o computador". Em *Mais informações* há o botão *Executar assim mesmo*. Como a reputação é por arquivo, o aviso pode voltar a cada versão baixada à mão.
+- **Smart App Control (Windows 11):** quando está ativo, ele bloqueia programas não assinados e não oferece exceção por aplicativo. Nesse computador o Scriba não vai abrir. Desligar o Smart App Control muda a proteção da máquina inteira: leia a documentação da Microsoft antes de decidir.
+
+### Linux
+
+```sh
+tar -xzf scriba-<versão>-linux-x64.tar.gz
+./scriba-<versão>-linux-x64/install.sh
+```
+
+Instala em `~/.local` (o executável, o arquivo `.desktop` e o ícone). Para remover: `~/.local/share/scriba/uninstall.sh`. O `.desktop` já declara `.md`; para torná-lo o aplicativo padrão, rode `install.sh --set-default` (o `uninstall.sh` restaura o anterior).
+
+**Atualizou sozinho?** O atualizador automático troca só o executável: a associação de `.md` e o `scriba://` não são registrados. Reinstale com o instalador da 0.2.0 (Windows) ou rode o `install.sh` (Linux).
+
+Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scriba` ou `~/.config/scriba`) nem as suas notas.
+
+## Atualizações
+
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+
+### Como uma atualização é conferida
+
+A assinatura é própria (ed25519) e independe do certificado do Windows:
+
+1. A chave pública vai embutida no executável na compilação ([`packaging/update-public-key.txt`](packaging/update-public-key.txt)). O aplicativo só instala atualizações cuja assinatura confere com essa chave.
+2. Cada pacote tem um arquivo `.sig` que assina o nome do pacote e o SHA-512 do conteúdo. O pacote só é aberto depois que a assinatura confere.
+3. Só entram releases estáveis com versão **maior** que a instalada; pré-lançamentos e versões antigas são ignorados, e a versão escrita dentro do pacote precisa ser a do nome.
+4. A assinatura é conferida de novo antes da troca. O executável atual é renomeado, não apagado; se a versão nova não abrir, a anterior volta e aquela versão não é tentada de novo.
+
+A atualização automática troca só o executável. Ícone, atalho e arquivo `.desktop` mudam apenas ao reinstalar, e a lista de programas do Windows continua mostrando a versão instalada pelo instalador.
+
+Para conferir à mão um pacote baixado, com o repositório clonado:
+
+```sh
+cargo run -p scriba-core --example scriba-sign -- verify packaging/update-public-key.txt caminho/do/pacote.zip
+```
+
+## Compilar a partir do código
+
+A versão do Rust está em [`rust-toolchain.toml`](rust-toolchain.toml); com o [rustup](https://rustup.rs) instalado, `rustup toolchain install` na pasta do projeto a baixa.
+
+**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows.
+
+**Linux (Debian/Ubuntu):** `sh packaging/linux/ci-deps.sh` instala os pacotes de sistema.
+
+```sh
+cargo run -p scriba-app -- caminho/da/nota.md
+cargo test --workspace
+```
+
+Antes de enviar mudanças, o CI roda `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test --workspace` no Windows e no Ubuntu.
+
+### Gerar os pacotes
+
+```sh
+# Windows: zip portátil e, com o Inno Setup 6 instalado, o instalador
+powershell -ExecutionPolicy Bypass -File packaging/windows/package.ps1
+
+# Linux: tarball
+sh packaging/linux/package.sh
+```
+
+Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o release pelo GitHub Actions; como a chave de assinatura é criada está em [packaging/KEYS.md](packaging/KEYS.md).
 
 ## Licença
 

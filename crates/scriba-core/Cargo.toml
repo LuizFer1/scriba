@@ -1,0 +1,31 @@
+[package]
+name = "scriba-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# O recurso html traz o pulldown-cmark-escape (MIT), a justificar em G5.
+pulldown-cmark = { workspace = true, features = ["html"] }
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ed25519-dalek.workspace = true
+rusqlite.workspace = true
+sha2.workspace = true
+semver = { workspace = true, features = ["serde"] }
+flate2.workspace = true
+tar.workspace = true
+zip.workspace = true
+saphyr.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+getrandom.workspace = true
+
+# Assina os releases com a mesma rotina que o aplicativo confere.
+[[example]]
+name = "scriba-sign"
+path = "../../packaging/sign/main.rs"

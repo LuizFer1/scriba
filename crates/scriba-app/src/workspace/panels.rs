@@ -1,0 +1,179 @@
+//! Registro de vistas e painéis: por onde as próximas fases (tarefas,
+//! calendário, grafo, timers, outline, backlinks) entram na janela principal.
+//!
+//! ```ignore
+//! register_view(cx, ViewSpec {
+//!     id: "tasks",
+//!     title_key: TASKS_TITLE, // chave em `locales/`
+//!     icon: IconName::ListChecks,
+//!     placement: Placement::Main,
+//!     rail: false,
+//!     build: |context, window, cx| cx.new(|cx| TasksView::new(context, window, cx)).into(),
+//! });
+//! ```
+//!
+//! * `Left`: botão no trilho; a vista ocupa a barra lateral esquerda.
+//! * `Right`: aba no painel direito (outline, backlinks).
+//! * `Main`: botão no trilho; abre como aba na área principal.
+//!
+//! # O que uma vista pode fazer
+//!
+//! * **Abrir uma nota numa posição:** [`Workspace::open_at`], com o intervalo em
+//!   bytes do texto (o dos índices), de dentro de um evento:
+//!   `context.workspace.update(cx, |w, cx| w.open_at(&path, Some(range), window, cx))`.
+//! * **Ler e mudar uma nota:** [`Workspace::read_note`] e
+//!   [`Workspace::edit_note`], que mantêm as abas abertas e os índices em dia.
+//!   Não grave arquivos do vault por fora deles.
+//! * **Saber que o vault mudou:** `cx.observe(&context.index, …)` avisa quando
+//!   uma nota é criada, gravada, renomeada ou apagada, também por fora do app
+//!   (`index.is_ready()` é falso na primeira leitura); `context.vault`, quando
+//!   mudam a árvore, a nota em foco ou o próprio vault; `context.store`, os
+//!   favoritos e a configuração do vault. Guarde a `Subscription` na vista.
+//!
+//! A vista é construída uma vez por janela, quando aparece pela primeira vez.
+//! Ela observa [`VaultModel`] para saber do vault e fala com a janela pelo
+//! [`PanelContext::workspace`] (só dentro de eventos, nunca dentro de `build`).
+
+use std::collections::BTreeSet;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::{AnyView, App, Entity, Global, WeakEntity, Window};
+use scriba_core::vault::VaultPath;
+
+use super::Workspace;
+use super::fs::{Node, VaultFs};
+use super::index::VaultIndex;
+use super::store::VaultStore;
+
+/// O que se sabe do vault aberto. A janela atualiza; as vistas observam.
+#[derive(Default)]
+pub struct VaultModel {
+    pub fs: Option<VaultFs>,
+    pub tree: Vec<Node>,
+    /// A nota da aba em foco.
+    pub active: Option<VaultPath>,
+    /// Pastas abertas na árvore.
+    pub expanded: BTreeSet<VaultPath>,
+    pub mode: VaultMode,
+}
+
+/// Como a pasta foi aberta.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VaultMode {
+    #[default]
+    Normal,
+    /// Aberta só para ver um arquivo (A5): vê só a pasta, sem subpastas, e não
+    /// grava nada nela além da própria nota; não entra nos recentes.
+    Standalone,
+}
+
+impl VaultMode {
+    pub fn is_standalone(self) -> bool {
+        self == Self::Standalone
+    }
+}
+
+impl VaultModel {
+    /// Nome da pasta do vault.
+    pub fn name(&self) -> Option<String> {
+        let root = self.fs.as_ref()?.root();
+        Some(
+            root.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| root.display().to_string()),
+        )
+    }
+
+    /// Todas as pastas, na ordem da árvore.
+    pub fn folders(&self) -> Vec<VaultPath> {
+        fn collect(nodes: &[Node], out: &mut Vec<VaultPath>) {
+            for node in nodes.iter().filter(|node| node.is_dir) {
+                out.push(node.path.clone());
+                collect(&node.children, out);
+            }
+        }
+        let mut out = Vec::new();
+        collect(&self.tree, &mut out);
+        out
+    }
+
+    /// Todas as notas, na ordem da árvore.
+    pub fn notes(&self) -> Vec<VaultPath> {
+        fn collect(nodes: &[Node], out: &mut Vec<VaultPath>) {
+            for node in nodes {
+                if node.is_dir {
+                    collect(&node.children, out);
+                } else {
+                    out.push(node.path.clone());
+                }
+            }
+        }
+        let mut out = Vec::new();
+        collect(&self.tree, &mut out);
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    Left,
+    Right,
+    Main,
+}
+
+/// O que uma vista recebe ao ser construída.
+#[derive(Clone)]
+pub struct PanelContext {
+    pub workspace: WeakEntity<Workspace>,
+    pub vault: Entity<VaultModel>,
+    /// Links, tags e busca do vault; muda quando algo é indexado.
+    pub index: Entity<VaultIndex>,
+    /// Favoritos e configurações do vault (`.scriba/`).
+    pub store: Entity<VaultStore>,
+}
+
+#[derive(Clone, Copy)]
+pub struct ViewSpec {
+    pub id: &'static str,
+    /// Chave do título em `locales/`.
+    pub title_key: &'static str,
+    pub icon: IconName,
+    pub placement: Placement,
+    /// Só para `Right`: também ganha um botão no trilho, que abre ou fecha o painel.
+    pub rail: bool,
+    pub build: fn(&PanelContext, &mut Window, &mut App) -> AnyView,
+}
+
+#[derive(Default)]
+pub struct ViewRegistry {
+    views: Vec<ViewSpec>,
+}
+
+impl Global for ViewRegistry {}
+
+impl ViewRegistry {
+    /// Um id repetido é recusado.
+    pub fn register(&mut self, spec: ViewSpec) -> bool {
+        if self.get(spec.id).is_some() {
+            return false;
+        }
+        self.views.push(spec);
+        true
+    }
+
+    pub fn get(&self, id: &str) -> Option<ViewSpec> {
+        self.views.iter().find(|view| view.id == id).copied()
+    }
+
+    pub fn placed(&self, placement: Placement) -> impl Iterator<Item = ViewSpec> {
+        self.views
+            .iter()
+            .filter(move |view| view.placement == placement)
+            .copied()
+    }
+}
+
+/// Registra uma vista para todas as janelas.
+pub fn register_view(cx: &mut App, spec: ViewSpec) -> bool {
+    cx.default_global::<ViewRegistry>().register(spec)
+}

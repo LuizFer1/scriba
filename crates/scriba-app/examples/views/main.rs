@@ -1,0 +1,419 @@
+//! A janela de verdade com um vault de demonstração, para ver as vistas de
+//! tarefas, tempo, pomodoro e alarmes e os efeitos no sistema.
+//!
+//! ```text
+//! cargo run -p scriba-app --example views -- PASTA_DO_VAULT PASTA_DE_CONFIG \
+//!     CENA [--light] [--seconds N] [--plain]
+//! ```
+//!
+//! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
+//! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
+//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
+//! `autostart`, `obsidian-prompt`. As duas pastas são
+//! criadas se preciso; não use um vault nem uma configuração de verdade. A
+//! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
+//! vistas.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui_kit::*;
+use scriba_app::app;
+use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
+use scriba_app::views::event_dialog::{Target, open_event_dialog};
+use scriba_app::views::graph::GraphView;
+use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
+use scriba_app::views::timers_panel::new_alarm_dialog;
+use scriba_app::views::{self, Services, host};
+use scriba_app::workspace::Workspace;
+use scriba_core::vault::VaultPath;
+
+mod demo;
+use demo::*;
+
+async fn pause(cx: &mut AsyncApp, millis: u64) {
+    cx.background_executor()
+        .timer(Duration::from_millis(millis))
+        .await;
+}
+
+fn press(window: AnyWindowHandle, keys: &'static str, cx: &mut AsyncApp) {
+    for key in keys.split(' ') {
+        let keystroke = Keystroke::parse(key).expect("tecla do roteiro");
+        let _ = window.update(cx, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.dispatch_keystroke(keystroke, cx);
+        });
+    }
+}
+
+/// Botão apertado no ponto `from` e o ponteiro levado a `to`, sem soltar. Os
+/// eventos vão para a janela do exemplo: o ponteiro de verdade não se move.
+fn hold(
+    window: AnyWindowHandle,
+    from: Point<Pixels>,
+    to: Point<Pixels>,
+    button: MouseButton,
+    modifiers: Modifiers,
+    cx: &mut AsyncApp,
+) {
+    let _ = window.update(cx, |_, window, cx| {
+        let down = MouseDownEvent {
+            button,
+            position: from,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        };
+        window.dispatch_event(PlatformInput::MouseDown(down), cx);
+        window.draw(cx).clear(cx);
+        let drag = MouseMoveEvent {
+            position: to,
+            pressed_button: Some(button),
+            modifiers,
+        };
+        window.dispatch_event(PlatformInput::MouseMove(drag), cx);
+    });
+}
+
+/// Dois nós para um arrasto com Shift: um que fecharia um ciclo (`cycle`) ou
+/// um que pode virar dependência.
+fn link_ends(
+    graph: &Entity<GraphView>,
+    cycle: bool,
+    cx: &mut App,
+) -> Option<(Point<Pixels>, Point<Pixels>)> {
+    let graph = graph.read(cx);
+    let data = graph.data();
+    let depends: Vec<_> = data
+        .edges
+        .iter()
+        .filter(|edge| edge.style == EdgeStyle::Depends && !edge.cycle)
+        .collect();
+    let (from, to) = if cycle {
+        // O pré-requisito passaria a depender de quem depende dele.
+        let edge = depends.first()?;
+        (edge.to as usize, edge.from as usize)
+    } else {
+        let free: Vec<usize> = (0..data.nodes.len())
+            .filter(|&node| {
+                data.degree(node) == 0
+                    && matches!(data.nodes[node].kind, NodeKind::Task { done: false, .. })
+            })
+            .collect();
+        (*free.first()?, *free.get(1)?)
+    };
+    Some((graph.node_on_screen(from)?, graph.node_on_screen(to)?))
+}
+
+async fn play(
+    scene: String,
+    window: AnyWindowHandle,
+    workspace: Entity<Workspace>,
+    graph: Rc<RefCell<Option<Entity<GraphView>>>>,
+    cx: &mut AsyncApp,
+) {
+    pause(cx, 1500).await;
+    let open = |id: &'static str, cx: &mut AsyncApp| {
+        let workspace = workspace.clone();
+        let _ = window.update(cx, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| workspace.open_view(id, window, cx));
+        });
+    };
+    match scene.as_str() {
+        "tasks" => {
+            open(views::TASKS_VIEW, cx);
+            pause(cx, 400).await;
+            // Conta tempo na primeira e abre as datas da segunda.
+            press(window, "down s down", cx);
+            pause(cx, 300).await;
+            press(window, "d", cx);
+        }
+        "report" => open(views::REPORT_VIEW, cx),
+        "report-sessions" => {
+            open(views::REPORT_VIEW, cx);
+            pause(cx, 400).await;
+            let _ = window.update(cx, |_, window, cx| {
+                views::report_sessions::add_in_current(window, cx)
+            });
+        }
+        "calendar" => open(views::CALENDAR_VIEW, cx),
+        "week" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "w", cx);
+        }
+        "event" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "w", cx);
+            pause(cx, 300).await;
+            let _ = window.update(cx, |_, window, cx| {
+                let path = "Eventos/Planejamento da semana.md";
+                if let Ok(path) = VaultPath::new(path) {
+                    open_event_dialog(Target::Existing(path), window, cx);
+                }
+            });
+        }
+        "graph" => open(views::GRAPH_VIEW, cx),
+        "graph-color" | "graph-tags" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            let Some(graph) = graph.borrow().clone() else {
+                return;
+            };
+            cx.update(|cx| {
+                graph.update(cx, |graph, cx| {
+                    if scene == "graph-tags" {
+                        graph.set_tags(true, cx);
+                    } else {
+                        graph.set_color_by(ColorBy::Folder, cx);
+                    }
+                });
+            });
+            if scene == "graph-color" {
+                // Fixa o nó mais ligado, para o marcador aparecer.
+                pause(cx, 2500).await;
+                let at = cx.update(|cx| {
+                    let graph = graph.read(cx);
+                    let data = graph.data();
+                    let node = (0..data.nodes.len()).max_by_key(|&node| data.degree(node))?;
+                    graph.node_on_screen(node)
+                });
+                if let Some(at) = at {
+                    hold(window, at, at, MouseButton::Right, Modifiers::none(), cx);
+                    pause(cx, 400).await;
+                    press(window, "down enter", cx);
+                    // O ponteiro sai do nó, para o destaque não encobrir as cores.
+                    let _ = window.update(cx, |_, window, cx| {
+                        window.draw(cx).clear(cx);
+                        let away = MouseMoveEvent {
+                            position: point(px(400.), px(300.)),
+                            pressed_button: None,
+                            modifiers: Modifiers::none(),
+                        };
+                        window.dispatch_event(PlatformInput::MouseMove(away), cx);
+                    });
+                }
+            }
+        }
+        "graph-link" | "graph-cycle" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            press(window, "t", cx);
+            pause(cx, 2500).await;
+            let Some(graph) = graph.borrow().clone() else {
+                return;
+            };
+            let ends = cx.update(|cx| link_ends(&graph, scene == "graph-cycle", cx));
+            if let Some((from, to)) = ends {
+                hold(window, from, to, MouseButton::Left, Modifiers::shift(), cx);
+            }
+        }
+        "graph-zoom" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 1500).await;
+            press(window, "+ + +", cx);
+        }
+        "graph-local" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Projetos/Casa nova.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+            pause(cx, 600).await;
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            press(window, "l", cx);
+        }
+        "graph-tasks" => {
+            open(views::GRAPH_VIEW, cx);
+            pause(cx, 600).await;
+            press(window, "t", cx);
+        }
+        "properties" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Ata.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
+        "query-blocks" | "base" | "base-embed" => {
+            let file = match scene.as_str() {
+                "query-blocks" => "Painel.md",
+                "base" => "Projetos.base",
+                _ => "Resumo.md",
+            };
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new(file) {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
+        "obsidian-prompt" => {
+            let _ = window.update(cx, |_, window, cx| {
+                let folder = std::env::temp_dir().join("Cofre Obsidian");
+                let note = folder.join("Ideias.md");
+                workspace.update(cx, |workspace, cx| {
+                    workspace.ask_obsidian(note, folder, window, cx);
+                });
+            });
+        }
+        "alarm-dialog" => {
+            let _ = window.update(cx, |_, window, cx| {
+                new_alarm_dialog("Regar as plantas".into(), None, window, cx);
+            });
+        }
+        "timers" => {
+            open(views::TIMERS_VIEW, cx);
+            cx.update(|cx| {
+                let timers = cx.global::<Services>().timers.clone();
+                timers.update(cx, |timers, cx| {
+                    let note = Some("Trabalho/Relatório trimestral.md".to_owned());
+                    timers.set_task(Some("vendas".into()), note, cx);
+                    timers.start(cx);
+                    timers.add_countdown(8 * 60, Some("Chá".into()), cx);
+                    timers.toggle_stopwatch(cx);
+                });
+            });
+        }
+        // Com "em segundo plano" ligado, um roteiro de fora fecha a janela; no
+        // fim ela é trazida de volta como o shell faz numa segunda execução.
+        "background" => {
+            pause(cx, 9000).await;
+            let done = window.update(cx, |_, window, cx| {
+                cx.activate(true);
+                window.activate_window();
+            });
+            println!("activate_window chamado: {}", done.is_ok());
+        }
+        "autostart" => {
+            cx.update(|cx| {
+                let effects = host::effects(cx);
+                println!("ligar: {:?}", effects.set_autostart(true));
+            });
+            pause(cx, 4000).await;
+            cx.update(|cx| {
+                let effects = host::effects(cx);
+                println!("desligar: {:?}", effects.set_autostart(false));
+            });
+        }
+        _ => {}
+    }
+}
+
+fn main() {
+    let mut arguments = std::env::args().skip(1);
+    let (Some(vault), Some(config), Some(scene)) =
+        (arguments.next(), arguments.next(), arguments.next())
+    else {
+        eprintln!("uso: views VAULT CONFIG CENA [--light] [--seconds N]");
+        return;
+    };
+    let rest: Vec<String> = arguments.collect();
+    let light = rest.iter().any(|arg| arg == "--light");
+    // Fecha sozinho, para um roteiro nunca deixar janela aberta.
+    let seconds: u64 = rest
+        .iter()
+        .position(|arg| arg == "--seconds")
+        .and_then(|at| rest.get(at + 1))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(60);
+    let (vault, config) = (PathBuf::from(vault), PathBuf::from(config));
+    // `--plain`: o vault já está pronto e nada de demonstração entra nele.
+    let plain = rest.iter().any(|arg| arg == "--plain");
+    let demo = if plain {
+        Ok(())
+    } else {
+        demo_vault(&vault).and_then(|()| demo_events(&vault))
+    };
+    let prepared = demo
+        .and_then(|()| std::fs::create_dir_all(&config))
+        .and_then(|()| match scene.as_str() {
+            _ if plain => Ok(()),
+            "timers" | "alarm-notice" => due_alarm(&vault),
+            "unfinished" => left_running(&vault),
+            graph if graph.starts_with("graph") => demo_graph(&vault),
+            "query-blocks" | "base" | "base-embed" => demo_queries(&vault),
+            "properties" => std::fs::write(
+                vault.join("Ata.md"),
+                concat!(
+                    "---\ntitle: Ata da reunião\ndate: 2026-12-10\n",
+                    "tags: [trabalho, planejamento/trimestre]\n",
+                    "attendees:\n  - Ana\n  - Bruno\nstatus: rascunho\n---\n\n",
+                    "# Ata\n\n- [ ] Enviar o resumo\n- Próxima reunião na [[Casa]]\n",
+                ),
+            ),
+            _ => Ok(()),
+        });
+    if let Err(error) = prepared {
+        eprintln!("não foi possível preparar as pastas: {error}");
+        return;
+    }
+
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::AllAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let graph: Rc<RefCell<Option<Entity<GraphView>>>> = Rc::default();
+            let slot = graph.clone();
+            cx.observe_new::<GraphView>(move |_, _, cx| *slot.borrow_mut() = Some(cx.entity()))
+                .detach();
+            let mut settings = Settings::default();
+            settings.appearance.theme = if light {
+                ThemeChoice::Light
+            } else {
+                ThemeChoice::Dark
+            };
+            settings.appearance.language = LanguageChoice::PtBr;
+            settings.run_in_background = scene == "background";
+            app::init(cx, settings, Some(config));
+            // Identidade própria, para não se misturar com a do aplicativo.
+            cx.set_app_identity("app.scriba.Example", "Scriba (exemplo)");
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(1180.), px(740.)),
+                    cx,
+                ))),
+                ..gpui_kit::component::TitleBar::window_options()
+            };
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| Workspace::new(window, cx))
+            });
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .timer(Duration::from_secs(seconds))
+                    .await;
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+            cx.spawn(async move |cx| {
+                let (window, workspace) = match opened.await {
+                    Ok(opened) => opened,
+                    Err(error) => {
+                        eprintln!("não foi possível abrir a janela: {error}");
+                        cx.update(|cx| cx.quit());
+                        return;
+                    }
+                };
+                let target: &Path = &vault;
+                let _ = window.update(cx, |_, window, cx| {
+                    cx.activate(true);
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_external(target, window, cx);
+                    });
+                });
+                play(scene, window, workspace, graph, cx).await;
+            })
+            .detach();
+        });
+}

@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Sem informação de depuração: o cache e o link ficam bem menores.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Dependências do Linux
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/ci-deps.sh
+
+      - name: Scripts de instalação
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/test-install.sh
+
+      # A versão e os componentes vêm de rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Os três passos rodam mesmo que um anterior falhe: uma formatação fora do
+      # lugar não pode esconder um erro de compilação de outro sistema.
+      - name: Formatação
+        run: cargo fmt --check
+
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # Cada teste que abre um vault ou vigia o theme.json cria uma instância de
+      # inotify; o limite padrão do runner (128) acaba com os testes em paralelo.
+      - name: Limite do inotify
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
+      - name: Testes
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace

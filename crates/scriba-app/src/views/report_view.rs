@@ -1,0 +1,328 @@
+//! Relatórios de tempo (D37): totais por dia, semana ou mês, por tarefa, nota
+//! e tag, gráfico dos últimos períodos e exportação em CSV. A tela fica em
+//! [`render`].
+
+mod render;
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use gpui_kit::*;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan as _};
+use scriba_core::time::Stamp;
+use scriba_core::time::reports::{
+    Period, PeriodTotals, TaskMeta, Tasks, period_start, to_csv, totals,
+};
+use scriba_core::time::timelog::{Session, read_range};
+
+use super::report_sessions::SessionEditor;
+use super::{Services, host, notice};
+use crate::i18n::t;
+use crate::workspace::Workspace;
+use crate::workspace::panels::PanelContext;
+
+pub(super) const PERIODS: [(Period, &str); 3] = [
+    (Period::Day, "report.period.day"),
+    (Period::Week, "report.period.week"),
+    (Period::Month, "report.period.month"),
+];
+
+/// Quantos períodos o gráfico mostra, terminando no escolhido.
+fn chart_span(period: Period) -> i64 {
+    match period {
+        Period::Day => 14,
+        Period::Week | Period::Month => 12,
+    }
+}
+
+/// O primeiro dia do período `steps` adiante (ou atrás).
+fn shift(period: Period, start: Date, steps: i64) -> Date {
+    let span = match period {
+        Period::Day => steps.days(),
+        Period::Week => steps.weeks(),
+        Period::Month => steps.months(),
+    };
+    start.checked_add(span).unwrap_or(start)
+}
+
+pub(super) fn last_day(period: Period, start: Date) -> Date {
+    shift(period, start, 1).yesterday().unwrap_or(start)
+}
+
+/// As sessões recortadas ao intervalo de dias `[first, last]`.
+pub(super) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
+    let midnight = |date: Date| -> Option<Timestamp> {
+        date.to_zoned(tz.clone())
+            .ok()
+            .map(|zoned| zoned.timestamp())
+    };
+    let (Some(from), Some(to)) = (midnight(first), last.tomorrow().ok().and_then(midnight)) else {
+        return Vec::new();
+    };
+    sessions
+        .iter()
+        .filter_map(|session| {
+            let start = session.start.timestamp();
+            let end = session.end.timestamp();
+            if end <= from || start >= to {
+                return None;
+            }
+            let mut clipped = session.clone();
+            if start < from {
+                clipped.start = Stamp::at(from, tz);
+            }
+            if end > to {
+                clipped.end = Stamp::at(to, tz);
+            }
+            Some(clipped)
+        })
+        .collect()
+}
+
+/// Uma linha de uma das três tabelas.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub name: SharedString,
+    pub seconds: i64,
+}
+
+/// Só há o que desenhar se algum período tem tempo; com máximo zero o eixo
+/// repetiria "0h" (G3).
+pub(super) fn has_data(bars: &[Bar]) -> bool {
+    bars.iter().any(|bar| bar.hours > 0.)
+}
+
+#[derive(Clone)]
+pub(super) struct Bar {
+    pub(super) label: SharedString,
+    pub(super) hours: f64,
+    pub(super) selected: bool,
+}
+
+pub struct ReportView {
+    pub(super) services: Services,
+    pub(super) workspace: WeakEntity<Workspace>,
+    pub(super) period: Period,
+    /// Primeiro dia do período escolhido.
+    pub(super) start: Date,
+    /// Sessões dos períodos mostrados no gráfico.
+    pub(super) sessions: Vec<Session>,
+    pub(super) metadata: Tasks,
+    /// A revisão do registro que está sendo mostrada.
+    revision: u64,
+    job: Option<Task<()>>,
+    /// O painel de correção ou inclusão de sessão (T39).
+    pub(super) editor: Option<SessionEditor>,
+    failed: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl ReportView {
+    pub fn new(context: &PanelContext, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        let services = cx.global::<Services>().clone();
+        let subscriptions = vec![
+            cx.observe(&services.scan, |this, _, cx| this.describe(cx)),
+            // O relógio de uma sessão não muda o registro; encerrá-la, sim.
+            cx.observe(&services.tracker, |this, tracker, cx| {
+                let revision = tracker.read(cx).revision();
+                if revision != this.revision {
+                    this.revision = revision;
+                    this.reload(cx);
+                }
+            }),
+        ];
+        let revision = services.tracker.read(cx).revision();
+        let mut view = Self {
+            workspace: context.workspace.clone(),
+            revision,
+            services,
+            period: Period::Week,
+            start: period_start(host::today(cx), Period::Week),
+            sessions: Vec::new(),
+            metadata: Tasks::new(),
+            job: None,
+            editor: None,
+            failed: false,
+            _subscriptions: subscriptions,
+        };
+        view.describe(cx);
+        view.reload(cx);
+        view
+    }
+
+    fn describe(&mut self, cx: &mut Context<Self>) {
+        self.metadata = self
+            .services
+            .scan
+            .read(cx)
+            .tasks()
+            .filter_map(|task| {
+                Some((
+                    task.fields.id.clone()?,
+                    TaskMeta {
+                        description: task.description.clone(),
+                        note: task.path.to_str().map(str::to_owned),
+                        tags: task.tags.clone(),
+                    },
+                ))
+            })
+            .collect();
+        cx.notify();
+    }
+
+    pub(super) fn root(&self, cx: &App) -> Option<PathBuf> {
+        self.services
+            .tracker
+            .read(cx)
+            .root()
+            .map(std::path::Path::to_owned)
+    }
+
+    /// Relê o registro, fora da thread da interface.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = self.root(cx) else {
+            self.sessions.clear();
+            cx.notify();
+            return;
+        };
+        let first = shift(self.period, self.start, 1 - chart_span(self.period));
+        let last = last_day(self.period, self.start);
+        let work = cx.background_spawn(async move { read_range(&root, first, last) });
+        self.job = Some(cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |this, cx| {
+                this.failed = result.is_err();
+                this.sessions = result.unwrap_or_else(|error| {
+                    eprintln!("scriba: relatório: {error}");
+                    Vec::new()
+                });
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    pub fn set_period(&mut self, period: Period, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.period = period;
+        self.start = period_start(host::today(cx), period);
+        self.reload(cx);
+        cx.notify();
+    }
+
+    pub fn step(&mut self, steps: i64, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.start = shift(self.period, self.start, steps);
+        self.reload(cx);
+        cx.notify();
+    }
+
+    fn selected_sessions(&self, tz: &TimeZone) -> Vec<Session> {
+        clip(
+            &self.sessions,
+            self.start,
+            last_day(self.period, self.start),
+            tz,
+        )
+    }
+
+    fn selected_totals(&self, tz: &TimeZone) -> Option<PeriodTotals> {
+        totals(&self.selected_sessions(tz), &self.metadata, self.period, tz)
+            .into_iter()
+            .find(|total| total.start == self.start)
+    }
+
+    fn entries(
+        map: &BTreeMap<Option<String>, i64>,
+        name: impl Fn(&str) -> SharedString,
+        missing: &str,
+    ) -> Vec<Entry> {
+        let mut entries: Vec<Entry> = map
+            .iter()
+            .map(|(key, seconds)| Entry {
+                name: key.as_deref().map_or_else(|| t(missing), &name),
+                seconds: *seconds,
+            })
+            .collect();
+        entries.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
+        entries
+    }
+
+    /// Total do período e as tabelas por tarefa, nota e tag.
+    pub fn summary(&self, cx: &App) -> (i64, [Vec<Entry>; 3]) {
+        let tz = host::now(cx).time_zone().clone();
+        let Some(total) = self.selected_totals(&tz) else {
+            return Default::default();
+        };
+        let task = |id: &str| -> SharedString {
+            self.metadata
+                .get(id)
+                .map_or_else(|| id.to_owned(), |meta| meta.description.clone())
+                .into()
+        };
+        let note = |path: &str| -> SharedString { path.trim_end_matches(".md").to_owned().into() };
+        let tag = |tag: &str| -> SharedString { format!("#{tag}").into() };
+        (
+            total.seconds,
+            [
+                Self::entries(&total.by_task, task, "report.none.task"),
+                Self::entries(&total.by_note, note, "report.none.note"),
+                Self::entries(&total.by_tag, tag, "report.none.tag"),
+            ],
+        )
+    }
+
+    fn bars(&self, tz: &TimeZone) -> Vec<Bar> {
+        let all = totals(&self.sessions, &self.metadata, self.period, tz);
+        (1 - chart_span(self.period)..=0)
+            .map(|step| {
+                let start = shift(self.period, self.start, step);
+                let seconds = all
+                    .iter()
+                    .find(|total| total.start == start)
+                    .map_or(0, |total| total.seconds);
+                let label = match self.period {
+                    Period::Month => start.strftime("%m/%y").to_string(),
+                    Period::Day | Period::Week => start.strftime("%d/%m").to_string(),
+                };
+                Bar {
+                    label: label.into(),
+                    hours: seconds as f64 / 3600.,
+                    selected: step == 0,
+                }
+            })
+            .collect()
+    }
+
+    pub fn csv(&self, cx: &App) -> String {
+        let tz = host::now(cx).time_zone().clone();
+        to_csv(&self.selected_sessions(&tz), &self.metadata, &tz)
+    }
+
+    /// Pergunta onde gravar o CSV do período.
+    pub fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.root(cx) else {
+            return;
+        };
+        let content = self.csv(cx);
+        let name = format!("tempo-{}.csv", self.start);
+        let chosen = cx.prompt_for_new_path(&root, Some(&name));
+        cx.spawn_in(window, async move |_, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let saved = std::fs::write(&path, content);
+            cx.update(|window, cx| match saved {
+                Ok(()) => notice(window, cx, "report.exported"),
+                Err(error) => {
+                    eprintln!("scriba: CSV não gravado: {error}");
+                    notice(window, cx, "report.export_failed");
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
