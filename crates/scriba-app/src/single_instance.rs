@@ -15,12 +15,41 @@ use serde::{Deserialize, Serialize};
 
 const LOCK_FILE: &str = "instance.lock";
 const PORT_FILE: &str = "instance.port";
+/// Tamanho máximo de uma mensagem; a leitura soma a linha da senha.
+const MAX_MESSAGE: usize = 64 * 1024;
+const TOKEN_ROOM: u64 = 128;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Request {
     /// Só trazer a janela para a frente.
     Activate,
     Open(PathBuf),
+    /// Pedido de fora (link `scriba://` ou linha de comando) a executar na principal.
+    Run(External),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct External {
+    pub vault: PathBuf,
+    pub action: Action,
+    pub from_link: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    Open {
+        target: String,
+        create: bool,
+    },
+    New {
+        name: String,
+        content: String,
+    },
+    Task {
+        text: String,
+        note: Option<String>,
+        due: Option<String>,
+    },
 }
 
 pub enum Claim {
@@ -88,16 +117,21 @@ fn listen(dir: &Path) -> io::Result<async_channel::Receiver<Request>> {
 
 fn receive(stream: &TcpStream, token: &str) -> io::Result<Request> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    let mut lines = BufReader::new(stream.take(64 * 1024)).lines();
+    let mut lines = BufReader::new(stream.take(MAX_MESSAGE as u64 + TOKEN_ROOM)).lines();
     let mut line = || lines.next().ok_or(io::ErrorKind::UnexpectedEof)?;
     if line()? != token {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    Ok(serde_json::from_str(&line()?)?)
+    // Pedido de uma versão futura que esta não lê: ao menos acordar a janela.
+    Ok(serde_json::from_str(&line()?).unwrap_or(Request::Activate))
 }
 
 fn forward(dir: &Path, request: &Request) -> io::Result<()> {
     let message = serde_json::to_string(request)?;
+    if message.len() > MAX_MESSAGE {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let is_run = matches!(request, Request::Run(_));
     let attempt = || -> io::Result<()> {
         let info = std::fs::read_to_string(dir.join(PORT_FILE))?;
         let mut lines = info.lines();
@@ -114,6 +148,8 @@ fn forward(dir: &Path, request: &Request) -> io::Result<()> {
         BufReader::new(&stream).read_line(&mut reply)?;
         match reply.trim() {
             "ok" => Ok(()),
+            // Fechou sem responder: uma principal antiga que não lê o pedido.
+            "" => Err(io::ErrorKind::UnexpectedEof.into()),
             _ => Err(io::ErrorKind::ConnectionRefused.into()),
         }
     };
@@ -121,11 +157,21 @@ fn forward(dir: &Path, request: &Request) -> io::Result<()> {
     // é por tempo porque cada tentativa contra uma porta morta já demora.
     let start = Instant::now();
     let mut result = attempt();
-    while result.is_err() && start.elapsed() < Duration::from_secs(2) {
+    while let Err(error) = &result {
+        let old_primary = is_run && error.kind() == io::ErrorKind::UnexpectedEof;
+        if old_primary || start.elapsed() >= Duration::from_secs(2) {
+            break;
+        }
         std::thread::sleep(Duration::from_millis(50));
         result = attempt();
     }
-    result
+    match result {
+        // Sem trava nem segunda instância: ao menos ativar a janela.
+        Err(error) if is_run && error.kind() == io::ErrorKind::UnexpectedEof => {
+            forward(dir, &Request::Activate)
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -175,5 +221,128 @@ mod tests {
         // O pedido legítimo seguinte é o primeiro a chegar.
         claim(dir.path(), &Request::Open("x".into())).unwrap();
         assert_eq!(requests.recv_blocking().unwrap(), Request::Open("x".into()));
+    }
+
+    fn external(action: Action) -> Request {
+        Request::Run(External {
+            vault: "/cofre".into(),
+            action,
+            from_link: true,
+        })
+    }
+
+    #[test]
+    fn every_action_survives_a_round_trip() {
+        let actions = [
+            Action::Open {
+                target: "Ideia ç".into(),
+                create: true,
+            },
+            Action::New {
+                name: "Nova".into(),
+                content: "corpo\n".into(),
+            },
+            Action::Task {
+                text: "Pagar".into(),
+                note: Some("Contas".into()),
+                due: None,
+            },
+        ];
+        for action in actions {
+            let dir = tempfile::tempdir().unwrap();
+            let Claim::Primary {
+                guard: _guard,
+                requests,
+            } = claim(dir.path(), &Request::Activate).unwrap()
+            else {
+                panic!("deveria ser a principal");
+            };
+            let request = external(action);
+            claim(dir.path(), &request).unwrap();
+            assert_eq!(requests.recv_blocking().unwrap(), request);
+        }
+    }
+
+    #[test]
+    fn the_0_1_9_json_is_still_read() {
+        assert_eq!(
+            serde_json::from_str::<Request>("\"Activate\"").unwrap(),
+            Request::Activate
+        );
+        assert_eq!(
+            serde_json::from_str::<Request>("{\"Open\":\"/notas/ç.md\"}").unwrap(),
+            Request::Open("/notas/ç.md".into())
+        );
+    }
+
+    #[test]
+    fn unknown_json_with_the_right_token_arrives_as_activate() {
+        let dir = tempfile::tempdir().unwrap();
+        let Claim::Primary {
+            guard: _guard,
+            requests,
+        } = claim(dir.path(), &Request::Activate).unwrap()
+        else {
+            panic!("deveria ser a principal");
+        };
+        let info = std::fs::read_to_string(dir.path().join(PORT_FILE)).unwrap();
+        let mut lines = info.lines();
+        let port: u16 = lines.next().unwrap().parse().unwrap();
+        let token = lines.next().unwrap();
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        writeln!(stream, "{token}\n{{\"Futuro\":1}}").unwrap();
+        assert_eq!(requests.recv_blocking().unwrap(), Request::Activate);
+    }
+
+    #[test]
+    fn a_request_above_64_kib_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let big = external(Action::New {
+            name: "n".into(),
+            content: "x".repeat(65 * 1024),
+        });
+        let error = forward(dir.path(), &big).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn an_old_primary_that_closes_without_ok_gets_activate() {
+        #[derive(Deserialize)]
+        enum Old {
+            Activate,
+            #[allow(dead_code)]
+            Open(PathBuf),
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::fs::write(dir.path().join(PORT_FILE), format!("{port}\nsenha\n")).unwrap();
+        let old = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for stream in listener.incoming().take(2).flatten() {
+                let mut lines = BufReader::new(&stream).lines();
+                let _token = lines.next();
+                let json = lines.next().unwrap().unwrap();
+                match serde_json::from_str::<Old>(&json) {
+                    Ok(Old::Activate) => {
+                        (&stream).write_all(b"ok\n").unwrap();
+                        seen.push("Activate");
+                    }
+                    _ => seen.push("erro"),
+                }
+            }
+            seen
+        });
+        let start = Instant::now();
+        forward(
+            dir.path(),
+            &external(Action::Open {
+                target: "a".into(),
+                create: false,
+            }),
+        )
+        .unwrap();
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert_eq!(old.join().unwrap(), ["erro", "Activate"]);
     }
 }
