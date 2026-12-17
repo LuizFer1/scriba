@@ -161,6 +161,9 @@ pub const WELCOME_RECENT_WIDTH: f32 = 480.;
 pub const WELCOME_LOGO: f32 = 56.;
 pub const WELCOME_TITLE: f32 = 36.;
 pub const WELCOME_BUTTON: f32 = 40.;
+/// Margem acima do botão: os 14 px do desenho e os 2 px que a descrição perde
+/// quando o GPUI arredonda as linhas de 25,5 px.
+pub const WELCOME_BUTTON_TOP: f32 = 16.;
 pub const WELCOME_RECENT_ROW: f32 = 56.;
 pub const WELCOME_RECENT_INSET: f32 = 14.;
 

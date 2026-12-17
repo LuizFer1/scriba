@@ -123,10 +123,14 @@ impl Workspace {
             .h(zoomed(cx, WELCOME_BUTTON))
             .px(zoomed(cx, 14.))
             .gap(zoomed(cx, SPACE_2))
-            .text_size(zoomed(cx, TEXT_BODY))
-            .font_semibold()
             .child(Icon::new(IconName::FolderOpen).size(zoomed(cx, 15.)))
-            .child(t("welcome.open_folder"))
+            // O botão impõe o próprio tamanho de texto ao rótulo solto.
+            .child(
+                div()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .font_semibold()
+                    .child(t("welcome.open_folder")),
+            )
             .on_click(cx.listener(|this, _, window, cx| this.pick_vault(window, cx)));
         div()
             .v_flex()
@@ -152,7 +156,7 @@ impl Workspace {
             .child(
                 div()
                     .h_flex()
-                    .mt(zoomed(cx, 14.))
+                    .mt(zoomed(cx, WELCOME_BUTTON_TOP))
                     .gap(zoomed(cx, SPACE_3))
                     .child(open)
                     .children(shortcut("vault.open", cx).map(|keys| keycaps(&keys, cx))),
