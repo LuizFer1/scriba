@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use serde::de::{DeserializeOwned, Deserializer};
+use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -94,6 +94,15 @@ impl VaultConfig {
         self.unknown
             .insert(EVENTS_FOLDER.to_owned(), Value::String(folder));
     }
+
+    /// Lê `<root>/.scriba/config.json`; qualquer erro dá o padrão. Nunca grava,
+    /// nem um `.bak`: é a leitura de quem não escreve em `.scriba/` (C6, C7).
+    pub fn read(root: &Path) -> Self {
+        std::fs::read(root.join(SCRIBA_DIR).join(CONFIG_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
 }
 
 impl Default for VaultConfig {
@@ -116,26 +125,15 @@ impl Default for VaultConfig {
     }
 }
 
-impl VaultConfig {
-    /// Lê `<root>/.scriba/config.json`; qualquer erro dá o padrão. Nunca grava,
-    /// nem um `.bak`: é a leitura de quem não escreve em `.scriba/` (C6, C7).
-    pub fn read(root: &Path) -> Self {
-        read_json(&root.join(SCRIBA_DIR).join(CONFIG_FILE)).unwrap_or_default()
-    }
-}
-
-fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn load_config(json: &str) -> (tempfile::TempDir, VaultConfig) {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(CONFIG_FILE), json).unwrap();
-        let config = serde_json::from_slice(json.as_bytes()).unwrap_or_default();
+        std::fs::create_dir(dir.path().join(SCRIBA_DIR)).unwrap();
+        std::fs::write(dir.path().join(SCRIBA_DIR).join(CONFIG_FILE), json).unwrap();
+        let config = VaultConfig::read(dir.path());
         (dir, config)
     }
 
@@ -161,19 +159,15 @@ mod tests {
         assert_eq!(config.date_format, "YYYY-MM-DD");
         assert_eq!(config.daily_folder, "Diario");
         assert_eq!(config.time_format, "HH");
-        assert!(!dir.path().join("config.json.bak").exists());
+        assert!(!dir.path().join(SCRIBA_DIR).join("config.json.bak").exists());
     }
 
     #[test]
     fn unknown_vault_keys_survive_a_save() {
         let (dir, config) = load_config(r#"{"future": {"a": 1}, "events_folder": "Ev"}"#);
-        std::fs::write(
-            dir.path().join(CONFIG_FILE),
-            serde_json::to_vec_pretty(&config).unwrap(),
-        )
-        .unwrap();
-        let saved: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join(CONFIG_FILE)).unwrap()).unwrap();
+        let path = dir.path().join(SCRIBA_DIR).join(CONFIG_FILE);
+        std::fs::write(&path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+        let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["future"]["a"], 1);
         assert_eq!(saved["events_folder"], "Ev");
         assert_eq!(saved["link_format"], "shortest");
@@ -200,6 +194,6 @@ mod tests {
         assert_eq!(config.link_style, LinkStyle::Markdown);
         assert_eq!(config.excluded_folders, ["A"]);
         assert_eq!(config.daily_folder, "D");
-        assert!(!dir.path().join("config.json.bak").exists());
+        assert!(!dir.path().join(SCRIBA_DIR).join("config.json.bak").exists());
     }
 }
