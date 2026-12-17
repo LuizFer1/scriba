@@ -86,6 +86,21 @@ fn relocate(
 ) -> Result<Value, String> {
     let root = server.resolve(args, true)?;
     let vault = Vault::open(&root).map_err(|e| failure(server, &e, &from))?;
+    let absolute = vault
+        .absolute_path(&from)
+        .map_err(|e| failure(server, &e, &from))?;
+    let is_folder = fs::symlink_metadata(&absolute).is_ok_and(|m| m.is_dir());
+    // Só notas mudam de lugar como arquivo; pasta não pode ganhar nome de nota.
+    let allowed = if is_folder {
+        !to.is_note()
+    } else {
+        from.is_note() && to.is_note()
+    };
+    if !allowed {
+        return Err(server
+            .host
+            .message("mcp.error.not_note", &[("path", from.as_str())]));
+    }
     server.index(&root);
     let data = server.indexes.entry(root.clone()).or_default();
     let report = move_with_links(&vault, data, &from, &to).map_err(|e| failure(server, &e, &to))?;

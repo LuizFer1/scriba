@@ -208,3 +208,31 @@ fn hidden_destinations_are_refused() {
 fn disk(root: &Path, rel: &str) -> String {
     fs::read_to_string(root.join(rel)).unwrap()
 }
+
+#[test]
+fn only_notes_move_as_files_and_folders_keep_working() {
+    let (dir, mut s, changes) = setup(Access::Write);
+    let root = dir.path();
+    write(root, "a.md", "a");
+    write(root, "img.png", "p");
+    write(root, "pasta/n.md", "n");
+    let refused = [
+        ("rename_note", json!({"path": "a.md", "new_name": "a.bat"})),
+        ("move_note", json!({"path": "img.png", "to": "img2.png"})),
+        ("move_note", json!({"path": "pasta", "to": "pasta.md"})),
+    ];
+    for (tool, args) in refused {
+        let (err, text) = call(&mut s, root, tool, args);
+        assert!((err, text.as_str()) == (true, "mcp.error.not_note"));
+    }
+    assert!(root.join("a.md").exists() && root.join("img.png").exists());
+    assert!(changes.borrow().is_empty());
+    let moved = ok(
+        &mut s,
+        root,
+        "move_note",
+        json!({"path": "pasta", "to": "outra"}),
+    );
+    assert_eq!(moved["moved"], "outra");
+    assert!(root.join("outra/n.md").exists());
+}
