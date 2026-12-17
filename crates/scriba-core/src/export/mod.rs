@@ -1,6 +1,8 @@
 //! Exportação de uma nota: o HTML básico, sem frontmatter nem comentários.
 
+mod callouts;
 mod html;
+mod properties;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +37,9 @@ pub fn to_html(source: &str, options: &ExportOptions, _host: &dyn Host) -> Strin
     ));
     if let Some(title) = &title {
         out.push_str(&format!("<h1>{title}</h1>\n"));
+    }
+    if options.include_frontmatter {
+        out.push_str(&properties::table(source));
     }
     out.push_str(&html::body(source));
     out.push_str("</body>\n</html>\n");

@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
+use super::callouts::Callouts;
 use crate::markup;
 use crate::preview::blocks::parser_options;
 
@@ -45,7 +46,11 @@ pub(super) fn body(source: &str) -> String {
     let mut events = Vec::new();
     let mut in_metadata = false;
     let mut in_internal = false;
+    let mut callouts = Callouts::default();
     for (event, range) in Parser::new_ext(&source, parser_options()).into_offset_iter() {
+        let Some(event) = callouts.take(event, &range, &source, &mut events) else {
+            continue;
+        };
         match event {
             Event::Start(Tag::MetadataBlock(_)) => in_metadata = true,
             Event::End(TagEnd::MetadataBlock(_)) => in_metadata = false,

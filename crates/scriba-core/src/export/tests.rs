@@ -101,3 +101,50 @@ fn dangerous_schemes_become_text_and_email_is_kept() {
     assert_eq!(out.matches("<a href").count(), 3);
     assert!(out.contains("mailto:nome@exemplo.com"));
 }
+
+#[test]
+fn callout_with_and_without_title() {
+    let out = html("> [!tip] Dica boa\n> corpo aqui\n");
+    assert!(out.contains("<div class=\"callout callout-tip\""));
+    assert!(out.contains("<div class=\"callout-title\">Dica boa</div>"));
+    assert!(out.contains("<p>corpo aqui</p>"));
+    assert!(!out.contains("[!tip]") && !out.contains("<blockquote>"));
+    let out = html("> [!warning]\n> cuidado\n");
+    assert!(out.contains("<div class=\"callout-title\">warning</div>"));
+    assert!(out.contains("<p>cuidado</p>"));
+}
+
+#[test]
+fn unknown_callout_is_note_and_fold_is_open() {
+    let out = html("> [!xyz]- Fechado\n> dentro\n");
+    assert!(out.contains("callout-note") && out.contains("--callout-note"));
+    assert!(out.contains(">Fechado</div>") && out.contains("dentro"));
+    assert!(!out.contains("<details"));
+}
+
+#[test]
+fn callout_nested_in_a_list_and_plain_quote() {
+    let out = html("- item\n\n  > [!info] Dentro\n  > texto\n");
+    assert!(out.contains("<li>") && out.contains("callout-info"));
+    let out = html("> citação comum\n");
+    assert!(out.contains("<blockquote>") && !out.contains("callout"));
+    let out = html("> > [!tip] interno\n> > x\n");
+    assert!(out.contains("<blockquote>") && out.contains("callout-tip"));
+    assert_eq!(out.matches("</div>").count(), out.matches("<div").count());
+}
+
+#[test]
+fn properties_only_with_the_option_and_escaped() {
+    let source = "---\nautor: a <b>\ntags: [x, y]\n---\n\ncorpo\n";
+    let out = html(source);
+    assert!(!out.contains("---") && !out.contains("autor") && !out.contains("properties"));
+    let options = ExportOptions {
+        include_frontmatter: true,
+        ..Default::default()
+    };
+    let out = to_html(source, &options, &NoHost);
+    assert!(out.contains("<table class=\"properties\">"));
+    assert!(out.contains("<th>autor</th><td>a &lt;b&gt;</td>"));
+    assert!(out.contains("<td>x, y</td>"));
+    assert!(out.find("properties").unwrap() < out.find("corpo").unwrap());
+}

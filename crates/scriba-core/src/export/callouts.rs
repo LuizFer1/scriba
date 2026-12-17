@@ -1,0 +1,77 @@
+//! Callouts (`> [!tipo] Título`): a citação vira um `<div>` com título e corpo.
+
+use std::ops::Range;
+
+use pulldown_cmark::{Event, Tag, TagEnd};
+
+use super::html::escape;
+use crate::preview::parse_header;
+
+/// Onde o passe está: quais citações abertas são callouts e se o cabeçalho
+/// (primeira linha do primeiro parágrafo) ainda está sendo descartado.
+#[derive(Default)]
+pub(super) struct Callouts {
+    open: Vec<bool>,
+    in_header: bool,
+}
+
+impl Callouts {
+    /// Consome o evento quando é do callout; devolve-o quando segue o caminho normal.
+    pub(super) fn take<'a>(
+        &mut self,
+        event: Event<'a>,
+        range: &Range<usize>,
+        source: &str,
+        out: &mut Vec<Event<'a>>,
+    ) -> Option<Event<'a>> {
+        match event {
+            Event::Start(Tag::BlockQuote(_)) => match opening(source, range.start) {
+                Some(html) => {
+                    self.open.push(true);
+                    self.in_header = true;
+                    out.push(Event::Html(html.into()));
+                    None
+                }
+                None => {
+                    self.open.push(false);
+                    Some(event)
+                }
+            },
+            Event::End(TagEnd::BlockQuote(_)) => match self.open.pop() {
+                Some(true) => {
+                    out.push(Event::Html("</div>\n".into()));
+                    None
+                }
+                _ => Some(event),
+            },
+            _ if self.in_header => {
+                match event {
+                    Event::SoftBreak | Event::HardBreak => {
+                        out.push(Event::Start(Tag::Paragraph));
+                        self.in_header = false;
+                    }
+                    Event::End(TagEnd::Paragraph) => self.in_header = false,
+                    _ => {}
+                }
+                None
+            }
+            _ => Some(event),
+        }
+    }
+}
+
+/// Abertura do `<div>` e título, se a citação em `start` começa com um cabeçalho de callout.
+fn opening(source: &str, start: usize) -> Option<String> {
+    let line = source.get(start..)?.lines().next()?;
+    let header = parse_header(line)?;
+    // Um `>` a mais antes do marcador é uma citação aninhada: o cabeçalho é dela.
+    if line[..header.marker.start].matches('>').count() != 1 {
+        return None;
+    }
+    let name = header.kind.name();
+    let title = line.get(header.title).filter(|t| !t.is_empty());
+    Some(format!(
+        "<div class=\"callout callout-{name}\" style=\"border-left:4px solid var(--callout-{name})\">\n<div class=\"callout-title\">{}</div>\n",
+        escape(title.unwrap_or(name)).trim_end()
+    ))
+}
