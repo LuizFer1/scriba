@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 use super::VaultPath;
+use crate::search::fold_text;
 
 /// Ordem dos arquivos na árvore. Pastas vêm sempre primeiro; empates, pelo nome.
 /// Por data, o mais novo vem antes.
@@ -97,11 +98,12 @@ pub(super) fn read_folder(
         };
         entries.push((entry, time));
     }
+    // Sem diferenciar acentos nem maiúsculas: "Índice" fica entre "Casa" e "Rascunho".
     entries.sort_by_cached_key(|(e, time)| {
         (
             e.kind != EntryKind::Folder,
             Reverse(*time),
-            e.path.name().to_lowercase(),
+            fold_text(e.path.name()),
             e.path.clone(),
         )
     });
