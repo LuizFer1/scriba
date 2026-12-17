@@ -424,10 +424,12 @@ impl Workspace {
                 .footer(
                     DialogFooter::new()
                         .child(
-                            Button::new("cancel")
-                                .ghost()
-                                .label(t("dialog.cancel"))
-                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                            div().debug_selector(|| "cancel".to_owned()).child(
+                                Button::new("cancel")
+                                    .ghost()
+                                    .label(t("dialog.cancel"))
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            ),
                         )
                         .child(
                             div().debug_selector(|| "discard".to_owned()).child(

@@ -33,6 +33,15 @@ pub const EMPTY_TITLE_REM: f32 = 0.9375;
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
 
+/// Largura da paleta; a janela estreita a limita por `max_w`.
+pub const PALETTE_WIDTH: f32 = 680.;
+/// Folga mínima entre a paleta e a borda da janela.
+pub const PALETTE_MARGIN: f32 = 32.;
+/// Texto do campo da paleta: 17 px. O Kit aplica 0,875 do tamanho ao texto.
+pub const PALETTE_INPUT_SIZE: f32 = 17. / 0.875;
+/// Largura máxima da tela de boas-vindas, com as duas colunas.
+pub const WELCOME_WIDTH: f32 = 840.;
+
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
 
@@ -57,7 +66,6 @@ pub const RADIUS_SM: f32 = 4.;
 pub const RADIUS_MD: f32 = 6.;
 #[allow(dead_code)]
 pub const RADIUS_LG: f32 = 8.;
-#[allow(dead_code)]
 pub const RADIUS_XL: f32 = 12.;
 
 /// Menor texto da interface: 12 px no rem padrão, acompanha o zoom.

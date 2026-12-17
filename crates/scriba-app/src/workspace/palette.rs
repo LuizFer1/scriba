@@ -1,17 +1,18 @@
 //! Paleta de comandos e abertura rápida de notas pelo nome.
 
-use crate::theme::metrics::{RADIUS_SM, RADIUS_XL, TextCaption as _};
+use crate::theme::metrics::{PALETTE_INPUT_SIZE, PALETTE_MARGIN, PALETTE_WIDTH, RADIUS_XL, TextCaption as _};
 use std::cell::Cell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IndexPath, Selectable as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IndexPath, Selectable as _, Size, Sizable as _, StyledExt as _,
     WindowExt as _,
 };
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::search::match_files;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
@@ -49,7 +50,8 @@ enum Entry {
         title: SharedString,
         keys: Option<SharedString>,
     },
-    Note(VaultPath),
+    /// A nota e os trechos do caminho que a busca casou.
+    Note(VaultPath, Vec<Range<usize>>),
     /// A nota que a busca pede e ainda não existe.
     Create(VaultPath),
     Template(VaultPath),
@@ -141,7 +143,7 @@ impl Palette {
                 None,
                 match_files(query, files, NOTE_LIMIT)
                     .into_iter()
-                    .map(|found| Entry::Note(found.path))
+                    .map(|found| Entry::Note(found.path, found.matches))
                     .chain(
                         missing_note(query, files)
                             .filter(|_| matches!(pick, Pick::Open))
@@ -206,7 +208,7 @@ impl Palette {
             workspace
                 .update(cx, |this, cx| match entry {
                     Entry::Command { id, .. } => shell::run(this, id, window, cx),
-                    Entry::Note(path) => match merge_from {
+                    Entry::Note(path, _) => match merge_from {
                         Some(from) => this.confirm_merge(from, path, window, cx),
                         None => this.go_to_note(&path, false, window, cx),
                     },
@@ -231,6 +233,36 @@ impl Palette {
     }
 }
 
+/// O nome da nota sem a pasta e a extensão, com os trechos casados dentro dele.
+fn stem_marks(path: &VaultPath, matches: &[Range<usize>]) -> (SharedString, Vec<Range<usize>>) {
+    let stem = path.stem();
+    let start = path.as_str().rfind('/').map_or(0, |slash| slash + 1);
+    let marks = matches
+        .iter()
+        .filter(|range| range.start >= start && range.end <= start + stem.len())
+        .map(|range| range.start - start..range.end - start)
+        .collect();
+    (stem.to_owned().into(), marks)
+}
+
+fn folder_of(path: &VaultPath) -> Option<SharedString> {
+    path.parent().map(|folder| folder.as_str().to_owned().into())
+}
+
+/// O texto com os trechos casados em destaque, na cor do Kit para buscas.
+fn marked(text: SharedString, marks: &[Range<usize>], cx: &App) -> StyledText {
+    let style = HighlightStyle {
+        color: Some(cx.theme().list_highlight_foreground),
+        ..HighlightStyle::default()
+    };
+    let highlights = marks
+        .iter()
+        .filter(|range| text.get((*range).clone()).is_some())
+        .map(|range| (range.clone(), style))
+        .collect::<Vec<_>>();
+    StyledText::new(text).with_highlights(highlights)
+}
+
 fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
     let pin = match entry {
         Entry::Command { id, .. } => Some((
@@ -240,34 +272,41 @@ fn item(entry: &Entry, palette: &Entity<Palette>, cx: &App) -> CommandItem {
         _ => None,
     };
     let palette = palette.downgrade();
-    let (label, name, detail): (SharedString, SharedString, Option<SharedString>) = match entry {
-        Entry::Command { title, keys, .. } => (title.clone(), title.clone(), keys.clone()),
-        Entry::Folder(_, label) => (label.clone(), label.clone(), None),
-        Entry::Workspace(name) => (name.clone().into(), name.clone().into(), None),
-        Entry::Note(path) | Entry::Template(path) => (
-            path.as_str().to_owned().into(),
-            path.stem().to_owned().into(),
-            path.parent()
-                .map(|folder| folder.as_str().to_owned().into()),
-        ),
-        Entry::Create(path) => {
-            let name = path.as_str().strip_suffix(".md").unwrap_or(path.as_str());
-            let label: SharedString = tf("quickopen.create", &[("name", name)]);
-            (label.clone(), label, None)
-        }
+    let (label, name, detail, marks): (SharedString, SharedString, Option<SharedString>, _) =
+        match entry {
+            Entry::Command { title, .. } => (title.clone(), title.clone(), None, Vec::new()),
+            Entry::Folder(_, label) => (label.clone(), label.clone(), None, Vec::new()),
+            Entry::Workspace(name) => (name.clone().into(), name.clone().into(), None, Vec::new()),
+            Entry::Note(path, matches) => {
+                let (name, marks) = stem_marks(path, matches);
+                (path.as_str().to_owned().into(), name, folder_of(path), marks)
+            }
+            Entry::Template(path) => (
+                path.as_str().to_owned().into(),
+                path.stem().to_owned().into(),
+                folder_of(path),
+                Vec::new(),
+            ),
+            Entry::Create(path) => {
+                let name = path.as_str().strip_suffix(".md").unwrap_or(path.as_str());
+                let label: SharedString = tf("quickopen.create", &[("name", name)]);
+                (label.clone(), label, None, Vec::new())
+            }
+        };
+    let keys = match entry {
+        Entry::Command { keys, .. } => keys.clone(),
+        _ => None,
     };
-    let create = matches!(entry, Entry::Create(_));
     CommandItem::new().label(label).child(move |_, cx| {
         let palette = palette.clone();
+        let text = marked(name.clone(), &marks, cx);
         div()
             .h_flex()
-            .when(create, |row| {
-                row.border_t_1().border_color(cx.theme().border).pt_2()
-            })
             .w_full()
             .justify_between()
             .gap_3()
-            .child(div().min_w_0().truncate().child(name.clone()))
+            .child(div().min_w_0().truncate().child(text))
+            .children(keys.clone().map(Kbd::label))
             .children(detail.clone().map(|detail| {
                 div()
                     .flex_none()
@@ -313,6 +352,7 @@ impl Render for Palette {
             .bordered(false)
             .filterable(false)
             .max_h(px(360.))
+            .with_size(Size::Size(px(PALETTE_INPUT_SIZE)))
             .placeholder(placeholder)
             .empty(move |_, _, cx| {
                 div()
@@ -340,22 +380,24 @@ impl Render for Palette {
                 Some(heading) => {
                     command.group(CommandGroup::new().label(heading.clone()).items(items))
                 }
-                None => command.items(items),
+                None => {
+                    for (entry, item) in entries.iter().zip(items) {
+                        if matches!(entry, Entry::Create(_)) {
+                            command = command.separator();
+                        }
+                        command = command.item(item);
+                    }
+                    command
+                }
             };
         }
         let theme = cx.theme();
+        let enter = match self.source {
+            Source::Commands(_) => "palette.hint.run",
+            _ => "palette.hint.select",
+        };
         let key = |keys: &'static str, label: &'static str| {
-            div()
-                .h_flex()
-                .gap_1()
-                .child(
-                    div()
-                        .px_1()
-                        .rounded(px(RADIUS_SM))
-                        .bg(theme.muted)
-                        .child(keys),
-                )
-                .child(t(label))
+            div().h_flex().gap_1().child(Kbd::label(keys)).child(t(label))
         };
         div()
             .key_context(CONTEXT)
@@ -363,6 +405,7 @@ impl Render for Palette {
             .child(command)
             .child(
                 div()
+                    .debug_selector(|| "palette-footer".to_owned())
                     .h_flex()
                     .gap_4()
                     .px_4()
@@ -372,7 +415,7 @@ impl Render for Palette {
                     .text_caption()
                     .text_color(theme.muted_foreground)
                     .child(key("↑↓", "palette.hint.navigate"))
-                    .child(key("↵", "palette.hint.open"))
+                    .child(key("↵", enter))
                     .child(key("Esc", "palette.hint.close")),
             )
     }
@@ -481,7 +524,8 @@ impl Workspace {
             let palette = palette.clone();
             dialog
                 .close_button(false)
-                .w(px(680.))
+                .w(px(PALETTE_WIDTH))
+                .max_w(window.viewport_size().width - px(PALETTE_MARGIN))
                 .rounded(px(RADIUS_XL))
                 .p_0()
                 .pb_1()

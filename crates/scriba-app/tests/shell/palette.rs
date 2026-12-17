@@ -84,3 +84,12 @@ fn the_empty_palette_lists_pinned_before_recent(cx: &mut TestAppContext) {
     keys(cx, "enter");
     assert_eq!(memory(cx).1, ["calendar.open", "tasks.open"]);
 }
+
+#[gpui_kit::test]
+fn the_palette_footer_shows_the_three_keys(cx: &mut TestAppContext) {
+    let dir = two_notes();
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    assert!(cx.debug_bounds("palette-footer").is_none());
+    keys(cx, "ctrl-p");
+    assert!(cx.debug_bounds("palette-footer").is_some());
+}

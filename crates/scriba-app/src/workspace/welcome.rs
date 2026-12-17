@@ -1,6 +1,7 @@
 //! A tela de primeira execução, sem cofre aberto.
 
-use crate::theme::metrics::TextCaption as _;
+use crate::theme::metrics::{TextCaption as _, WELCOME_WIDTH};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
@@ -9,6 +10,8 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::app;
+use crate::commands::display_keys;
+use crate::commands::shell::Commands;
 use crate::i18n::t;
 
 impl Workspace {
@@ -65,6 +68,11 @@ impl Workspace {
                     .into_any_element()
             })
             .collect();
+        let open_keys = cx
+            .global::<Commands>()
+            .keymap
+            .keys_for("vault.open")
+            .map(|keys| display_keys(keys));
         let theme = cx.theme();
         let no_recent = rows.is_empty();
         div()
@@ -76,7 +84,9 @@ impl Workspace {
                 div()
                     .h_flex()
                     .items_start()
-                    .w(px(840.))
+                    .w_full()
+                    .max_w(px(WELCOME_WIDTH))
+                    .px_6()
                     .mx_auto()
                     .pt(px(96.))
                     .pb_8()
@@ -93,7 +103,7 @@ impl Workspace {
                                     .child(t("welcome.subtitle")),
                             )
                             .child(
-                                div().py_3().child(
+                                div().h_flex().gap_3().py_3().child(
                                     Button::new("open-folder")
                                         .primary()
                                         .icon(Icon::new(IconName::FolderOpen))
@@ -101,7 +111,8 @@ impl Workspace {
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.pick_vault(window, cx)
                                         })),
-                                ),
+                                )
+                                .children(open_keys.map(Kbd::label)),
                             ),
                     )
                     .child(
