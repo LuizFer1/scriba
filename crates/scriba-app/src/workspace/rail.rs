@@ -14,7 +14,9 @@ use crate::app;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, arrange};
 
-use crate::theme::metrics::{RAIL_ICON_SIZE, RAIL_WIDTH};
+use crate::theme::metrics::{
+    RAIL_BAR_HEIGHT, RAIL_BAR_RADIUS, RAIL_BAR_WIDTH, RAIL_ICON_SIZE, RAIL_WIDTH,
+};
 
 pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
     cx.global::<ViewRegistry>().placed(placement).collect()
@@ -62,6 +64,10 @@ impl Workspace {
             let marker = cx.theme().primary;
             let marked = div()
                 .relative()
+                .h_flex()
+                .w(app::zoomed(cx, RAIL_WIDTH))
+                .justify_center()
+                .items_center()
                 .debug_selector({
                     let name = name.clone();
                     move || name.clone()
@@ -69,20 +75,8 @@ impl Workspace {
                 .id(SharedString::from(format!("{name}-menu")))
                 .context_menu(bar_menu(Bar::Ribbon, items.clone(), Some(spec.id)));
             marked
-                .when(panel_open, |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top(app::zoomed(cx, 7.))
-                            .w(px(3.))
-                            .h(app::zoomed(cx, 24.))
-                            .rounded_r(px(2.))
-                            .bg(marker),
-                    )
-                })
                 .child(
-                    Button::new(SharedString::from(name))
+                    Button::new(SharedString::from(name.clone()))
                         .ghost()
                         .selected(selected)
                         .icon(Icon::new(spec.icon).size(app::zoomed(cx, RAIL_ICON_SIZE)))
@@ -103,6 +97,28 @@ impl Workspace {
                             }
                         })),
                 )
+                .when(panel_open, |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .flex()
+                            .items_center()
+                            .child(
+                                div()
+                                    .debug_selector({
+                                        let name = format!("{name}-open");
+                                        move || name.clone()
+                                    })
+                                    .w(px(RAIL_BAR_WIDTH))
+                                    .h(app::zoomed(cx, RAIL_BAR_HEIGHT))
+                                    .rounded_r(px(RAIL_BAR_RADIUS))
+                                    .bg(marker),
+                            ),
+                    )
+                })
                 .into_any_element()
         };
         let configured = app::settings(cx).ribbon.clone();

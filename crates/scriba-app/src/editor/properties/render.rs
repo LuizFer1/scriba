@@ -5,6 +5,7 @@ use gpui_kit::*;
 use scriba_core::frontmatter::{Property, Value};
 
 use crate::editor::MarkdownEditor;
+use crate::theme::metrics::SPACE_2;
 
 impl MarkdownEditor {
     /// O frontmatter como linhas de chave e valor; as listas viram etiquetas.
@@ -23,7 +24,7 @@ impl MarkdownEditor {
             .collect();
         let (muted_bg, muted, border) = {
             let theme = cx.theme();
-            (theme.muted, theme.muted_foreground, theme.border)
+            (theme.popover, theme.muted_foreground, theme.border)
         };
         let base = self.appearance.font_size;
         let chips = |items: Vec<String>| {
@@ -33,7 +34,7 @@ impl MarkdownEditor {
                 .gap(px(4.))
                 .children(items.into_iter().map(|item| {
                     div()
-                        .px(px(8.))
+                        .px(px(SPACE_2))
                         .rounded(px(4.))
                         .border_1()
                         .border_color(border)

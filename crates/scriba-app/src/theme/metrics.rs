@@ -2,6 +2,9 @@
 
 pub const RAIL_WIDTH: f32 = 48.;
 pub const RAIL_ICON_SIZE: f32 = 20.;
+pub const RAIL_BAR_WIDTH: f32 = 3.;
+pub const RAIL_BAR_HEIGHT: f32 = 24.;
+pub const RAIL_BAR_RADIUS: f32 = 2.;
 
 pub const SIDEBAR_WIDTH: f32 = 280.;
 pub const SIDEBAR_MIN: f32 = 220.;
