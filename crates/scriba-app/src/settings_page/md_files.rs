@@ -1,6 +1,7 @@
 //! A seção "Arquivos .md": como tornar o Scriba o app padrão. Nada aqui grava
 //! no registro: escolher o padrão é ato do usuário.
 
+#[cfg(windows)]
 use std::path::Path;
 
 use gpui_kit::component::button::Button;
@@ -15,7 +16,7 @@ use crate::theme::metrics::{SETTINGS_COLUMN, TextCaption as _};
 
 /// Cópia instalada: o exe está em `%LocalAppData%\Programs\Scriba\scriba.exe`,
 /// sem diferenciar maiúsculas. O zip portátil roda de qualquer outra pasta.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(super) fn is_installed(exe: &Path, local_app_data: &Path) -> bool {
     let installed = local_app_data
         .join("Programs")
@@ -76,7 +77,7 @@ pub(super) fn md_files_item() -> SettingItem {
     .keywords(keywords("settings.md_files", Some(key)))
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
