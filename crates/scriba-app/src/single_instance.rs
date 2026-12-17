@@ -62,6 +62,11 @@ pub enum Claim {
     Forwarded,
 }
 
+/// Se o pedido cabe no canal; o limite vale também numa partida a frio.
+pub fn fits(request: &Request) -> bool {
+    serde_json::to_string(request).is_ok_and(|message| message.len() <= MAX_MESSAGE)
+}
+
 /// Vira a instância principal em `dir`, ou entrega `request` a quem já é.
 pub fn claim(dir: &Path, request: &Request) -> io::Result<Claim> {
     std::fs::create_dir_all(dir)?;

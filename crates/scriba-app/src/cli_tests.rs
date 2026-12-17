@@ -251,3 +251,9 @@ fn precheck_confirms_vault_and_note() {
     );
     assert_eq!(precheck(&Request::Activate), Ok(()));
 }
+
+#[test]
+fn too_large_is_an_error_with_a_real_message() {
+    assert_eq!(CliError::TooLarge.exit_code(), EXIT_ERROR);
+    assert!(!CliError::TooLarge.message().starts_with("cli."));
+}

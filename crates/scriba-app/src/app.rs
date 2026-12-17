@@ -2,7 +2,6 @@
 
 use std::cell::RefCell;
 use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -178,12 +177,15 @@ type Instance = (Option<File>, Option<async_channel::Receiver<Request>>);
 
 /// `Ok(None)`: o pedido foi entregue a quem já estava aberto.
 fn claim(dir: &Path, launch: &Launch) -> Result<Option<Instance>, CliError> {
+    let request = launch.request();
+    // O mesmo limite, com ou sem janela aberta.
+    if !single_instance::fits(&request) {
+        return Err(CliError::TooLarge);
+    }
     // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
-    match single_instance::claim(dir, &launch.request()) {
+    match single_instance::claim(dir, &request) {
         Ok(Claim::Forwarded) => Ok(None),
         Ok(Claim::Primary { guard, requests }) => Ok(Some((Some(guard), Some(requests)))),
-        // O pedido acima do limite não é entregue nem cumprido.
-        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Err(CliError::TooLarge),
         Err(error) => {
             eprintln!("scriba: instância única indisponível: {error}");
             Ok(Some((None, None)))

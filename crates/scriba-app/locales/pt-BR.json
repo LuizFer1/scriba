@@ -760,6 +760,7 @@
   "cli.error.vault_missing": "O vault não existe: {path}",
   "cli.error.note_not_found": "Nota não encontrada: {note} (use --create para criá-la)",
   "cli.error.lookup": "Não foi possível procurar a nota: {error}",
+  "cli.error.too_large": "O pedido é grande demais para enviar à janela aberta (limite de 64 KiB).",
   "external.not_found": "Nota não encontrada: {note}",
   "external.exists": "A nota {note} já existe; nada foi alterado",
   "external.new_title": "Criar nota a pedido de um link",

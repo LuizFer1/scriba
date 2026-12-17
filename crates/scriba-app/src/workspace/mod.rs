@@ -230,7 +230,7 @@ impl Workspace {
         }
     }
 
-    /// A janela inicial: o caminho pedido, o último vault ou a primeira execução.
+    /// A janela inicial: o pedido inicial, o último vault ou a primeira execução.
     pub fn launch(launch: Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
         app::apply_appearance(Some(window), cx);
         let this = Self::new(window, cx);
