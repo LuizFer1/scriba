@@ -234,22 +234,29 @@ impl TaskPanel {
         }
         let query = self.query(self.filter, cx);
         let selected = select(&tasks, &query, self.today);
+        let blocked = &blocked;
         self.rows = group(&selected, self.group_by, self.today)
             .into_iter()
             .flat_map(|group| {
-                let title = match group.key {
-                    GroupKey::Date(DateBucket::Today) => {
-                        labels::today_title(crate::i18n::language(), self.today)
-                    }
-                    _ => labels::group_title(&group.key),
-                };
+                let lang = crate::i18n::language();
                 let overdue = group.key == GroupKey::Date(DateBucket::Overdue);
-                let header = Row::Header(title, group.tasks.len(), overdue);
-                let tasks = group.tasks.into_iter().map(|task| Row::Task {
-                    blocked: blocked.contains(&(task.path.clone(), task.line)),
-                    task: Box::new(task.clone()),
-                });
-                std::iter::once(header).chain(tasks).collect::<Vec<_>>()
+                let parts = match group.key {
+                    GroupKey::Date(DateBucket::Upcoming) => {
+                        labels::upcoming_parts(lang, self.today, group.tasks)
+                    }
+                    GroupKey::Date(DateBucket::Today) => {
+                        vec![(labels::today_title(lang, self.today), group.tasks)]
+                    }
+                    ref key => vec![(labels::group_title(key), group.tasks)],
+                };
+                parts.into_iter().flat_map(move |(title, tasks)| {
+                    let header = Row::Header(title, tasks.len(), overdue);
+                    let rows = tasks.into_iter().map(|task| Row::Task {
+                        blocked: blocked.contains(&(task.path.clone(), task.line)),
+                        task: Box::new(task.clone()),
+                    });
+                    std::iter::once(header).chain(rows).collect::<Vec<_>>()
+                })
             })
             .collect();
         if self.list.item_count() == self.rows.len() {
