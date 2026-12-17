@@ -1,11 +1,11 @@
 //! A tela do relatório: cabeçalho, resumo, gráfico, dias e quebras.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
-use scriba_core::time::reports::Period;
+use scriba_core::time::reports::{Period, period_start};
 
 use super::{PERIODS, ReportView, has_data, last_day};
 use crate::app::zoomed;
@@ -100,8 +100,14 @@ impl ReportView {
             view.update(cx, |view, cx| view.set_period(PERIODS[index].0, cx))
                 .ok();
         };
+        // Um período futuro não tem registro: a seta para ele fica apagada.
+        let latest = self.start == period_start(host::today(cx), self.period);
         let arrow = |id: &'static str, icon, tooltip: &str, steps: i64, cx: &mut Context<Self>| {
+            let off = latest && steps > 0;
             icon_button(id, icon, ICON_BUTTON, 15., false, cx)
+                .when(off, |arrow| {
+                    arrow.disabled(true).text_color(cx.theme().input)
+                })
                 .tooltip(t(tooltip))
                 .on_click(cx.listener(move |this, _, _, cx| this.step(steps, cx)))
         };

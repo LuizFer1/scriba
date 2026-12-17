@@ -114,7 +114,9 @@ impl TaskPanel {
             Button::new((name, index))
                 .ghost()
                 .size(zoomed(cx, ROW_BUTTON))
-                .icon(Icon::new(icon).size(zoomed(cx, 13.)))
+                .px_0()
+                .text_color(secondary)
+                .child(Icon::new(icon).size(zoomed(cx, 13.)))
                 .tooltip(t(tooltip))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
