@@ -131,6 +131,24 @@ pub const PILL_MIN_WIDTH: f32 = 20.;
 pub const TEXT_CAPTION: f32 = 12.;
 /// O estado vazio da lista de tarefas: coluna, distância do topo e a caixa do ícone.
 pub const TASK_EMPTY_WIDTH: f32 = 600.;
+/// Relatório: folga sob o cabeçalho, o total grande, a distância entre os
+/// números do resumo e o bloco sem registro.
+pub const REPORT_HEADER_BOTTOM: f32 = 18.;
+pub const REPORT_TOTAL: f32 = 34.;
+pub const REPORT_STAT_GAP: f32 = 56.;
+pub const REPORT_EMPTY_TOP: f32 = 110.;
+/// O gráfico: altura, largura da barra e a coluna do eixo.
+pub const CHART_HEIGHT: f32 = 240.;
+pub const CHART_BAR: f32 = 40.;
+pub const CHART_AXIS: f32 = 44.;
+/// O cartão dos dias: largura, linha, rótulo, barra e tempo.
+pub const DAYS_CARD: f32 = 400.;
+pub const DAY_ROW: f32 = 34.;
+pub const DAY_LABEL: f32 = 62.;
+pub const DAY_BAR: f32 = 10.;
+pub const DAY_TIME: f32 = 64.;
+/// A barra de proporção das quebras.
+pub const SHARE_BAR: f32 = 8.;
 pub const TASK_EMPTY_TOP: f32 = 52.;
 pub const TASK_EMPTY_ICON_BOX: f32 = 40.;
 /// Estado vazio dos painéis: folga em volta, caixa do ícone e o ícone.

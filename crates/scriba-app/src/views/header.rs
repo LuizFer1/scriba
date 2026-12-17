@@ -9,9 +9,9 @@ use gpui_kit::*;
 
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    BUTTON_HEIGHT, CANVAS_LINE_HEIGHT, PILL_HEIGHT, PILL_MIN_WIDTH, RADIUS_MD, SPACE_2, SPACE_3,
-    SPACE_4, SPACE_6, SPACE_8, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL, VIEW_TAB_HEIGHT, VIEW_TITLE,
-    VIEW_TITLE_ROW,
+    BUTTON_HEIGHT, CANVAS_LINE_HEIGHT, PILL_HEIGHT, PILL_MIN_WIDTH, RADIUS_MD, SPACE_2, SPACE_2P5,
+    SPACE_3, SPACE_4, SPACE_6, SPACE_8, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL, VIEW_TAB_HEIGHT,
+    VIEW_TITLE, VIEW_TITLE_ROW,
 };
 
 /// A faixa do cabeçalho, com `bottom` px de folga embaixo; as linhas são os filhos.
@@ -86,6 +86,17 @@ fn sized(button: Button, icon: IconName, label: SharedString, cx: &App) -> Butto
         .gap(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_BODY))
         .child(Icon::new(icon).size(zoomed(cx, 15.)))
+        .child(label)
+}
+
+/// Botão só de texto, sem caixa ("Esta semana").
+pub(crate) fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+    Button::new(id)
+        .ghost()
+        .h(zoomed(cx, BUTTON_HEIGHT - 2.))
+        .px(zoomed(cx, SPACE_2P5))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .text_color(cx.theme().secondary_foreground)
         .child(label)
 }
 
