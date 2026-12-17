@@ -1,16 +1,18 @@
 //! O grupo "Editor" da página de configurações.
 
-use gpui_kit::SharedString;
 use gpui_kit::component::setting::{NumberFieldOptions, SettingField, SettingGroup, SettingItem};
 
 use super::files_links::{enum_from_value, enum_value};
-use super::search::searchable;
+use super::search::{keywords, searchable};
 use crate::app;
 use crate::i18n::t;
 use crate::settings::{
     DefaultMode, EditorAppearance, FONT_SIZE_RANGE, INDENT_SIZE_RANGE, IndentWith,
     LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, PropertiesView,
 };
+use crate::theme::metrics::SETTINGS_COLUMN;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
 use serde::{Serialize, de::DeserializeOwned};
 
 const INDENT_WITH: [(&str, &str); 2] = [
@@ -81,8 +83,30 @@ pub(super) fn chosen_font(value: SharedString) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
-pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingGroup {
+pub(super) fn editor_groups(fonts: Vec<(SharedString, SharedString)>) -> Vec<SettingGroup> {
+    vec![text_group(fonts), writing_group()]
+}
+
+/// Uma prévia ao vivo com os valores de fonte, altura e largura da linha.
+fn preview_item() -> SettingItem {
+    SettingItem::render(|_, _, cx| {
+        let editor = app::settings(cx).editor.clone();
+        let family = editor.text_font.map(SharedString::from);
+        div()
+            .w_full()
+            .max_w(px(SETTINGS_COLUMN.min(editor.max_line_width)))
+            .text_size(px(editor.font_size))
+            .line_height(relative(editor.line_height))
+            .when_some(family, |this, family| this.font_family(family))
+            .child(t("settings.preview.text"))
+    })
+    .keywords(keywords("settings.preview", None))
+}
+
+fn text_group(fonts: Vec<(SharedString, SharedString)>) -> SettingGroup {
     SettingGroup::new()
+        .title(t("settings.group.text"))
+        .item(preview_item())
         .item(searchable(
             SettingItem::new(
                 t("settings.text_font"),
@@ -181,6 +205,11 @@ pub(super) fn editor_group(fonts: Vec<(SharedString, SharedString)>) -> SettingG
             "settings.hover_preview",
             Some("settings.hover_preview.help"),
         ))
+}
+
+fn writing_group() -> SettingGroup {
+    SettingGroup::new()
+        .title(t("settings.group.writing"))
         .item(switch_item(
             "settings.line_numbers",
             |e| e.line_numbers,

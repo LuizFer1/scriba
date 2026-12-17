@@ -33,6 +33,9 @@ pub const EMPTY_TITLE_REM: f32 = 0.9375;
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
 
+/// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
+pub const SETTINGS_COLUMN: f32 = 720.;
+
 #[allow(dead_code)]
 pub const SPACE_1: f32 = 4.;
 #[allow(dead_code)]

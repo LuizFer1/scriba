@@ -176,7 +176,9 @@ impl CalendarView {
                     .p_0p5()
                     .border_l_1()
                     .border_color(theme_border)
-                    .when(date == today, |cell| cell.bg(cx.theme().accent.opacity(0.5)))
+                    .when(date == today, |cell| {
+                        cell.bg(cx.theme().accent.opacity(0.5))
+                    })
                     .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                         let in_row = this.drag.as_ref().is_some_and(|drag| {
                             drag.from_minute == 0 && drag.kind == DragKind::Move

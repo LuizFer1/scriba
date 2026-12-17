@@ -15,15 +15,17 @@ pub(super) fn files_page(vault: Option<PathBuf>) -> SettingPage {
     let page = SettingPage::new(t("settings.files"))
         .icon(Icon::new(IconName::Folder))
         .resettable(false)
-        .group(files_group());
+        .group(save_group())
+        .group(background_group());
     match vault {
         Some(root) => page.group(agent_access_group(root)),
         None => page,
     }
 }
 
-fn files_group() -> SettingGroup {
+fn save_group() -> SettingGroup {
     SettingGroup::new()
+        .title(t("settings.group.save"))
         .item(searchable(
             SettingItem::new(
                 t("settings.autosave"),
@@ -36,6 +38,11 @@ fn files_group() -> SettingGroup {
             "settings.autosave",
             Some("settings.autosave.help"),
         ))
+}
+
+fn background_group() -> SettingGroup {
+    SettingGroup::new()
+        .title(t("settings.group.background"))
         .item(searchable(
             SettingItem::new(
                 t("settings.run_in_background"),

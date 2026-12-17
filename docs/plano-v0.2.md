@@ -1198,3 +1198,5 @@ Itens de "Verificar" do Spec §3.1 que este plano toca e não resolve: notifica�
 | **Total** | 32 recomendações em 7 versões, mais preparação e a 0.2.0 com redesenho e MCP | **164 a 193** (cerca de 35 semanas) |
 
 Prioridade alta fecha na 0.1.6. As três recomendações recusadas não aparecem em nenhuma versão.
+
+Nota (T31, Configurações I): a prévia do Editor é um bloco de texto com fonte, tamanho, altura e largura ao vivo, e não o MarkdownEditor em modo Leitura (R1), que pede uma nota aberta; a coluna de 720 px vale para os itens desenhados à mão, pois o componente de configurações não expõe a largura dos itens com título; o NumberField não tem sufixo de unidade, então a unidade (px, ×) vai no título.

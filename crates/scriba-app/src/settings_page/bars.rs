@@ -16,6 +16,7 @@ type Items = Vec<(&'static str, &'static str)>;
 
 pub(super) fn bars_group() -> SettingGroup {
     SettingGroup::new()
+        .title(t("settings.group.bars"))
         .item(bar_item(Bar::Ribbon, "settings.ribbon", |cx| {
             rail_items(cx)
         }))

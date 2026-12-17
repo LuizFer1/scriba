@@ -381,6 +381,32 @@ pub fn callout_color(kind: CalloutKind, cx: &App) -> Hsla {
     })
 }
 
+/// As cores de um modo que a miniatura do tema desenha.
+pub struct Preview {
+    pub background: Hsla,
+    pub sidebar: Hsla,
+    pub border: Hsla,
+    pub text: Hsla,
+    pub muted: Hsla,
+}
+
+/// As cores do modo pedido (claro ou escuro), com o `theme.json` aplicado.
+pub fn preview(dark: bool, cx: &App) -> Preview {
+    let fallback = Colors::defaults(dark);
+    let colors = match cx.try_global::<ThemeColors>() {
+        Some(colors) if dark => &colors.dark,
+        Some(colors) => &colors.light,
+        None => &fallback,
+    };
+    Preview {
+        background: swatch(&colors.background),
+        sidebar: swatch(&colors.sidebar),
+        border: swatch(&colors.border),
+        text: swatch(&colors.foreground),
+        muted: swatch(&colors.muted_foreground),
+    }
+}
+
 /// A cor de um preset, para desenhar as amostras nas configurações.
 pub fn swatch(hex: &str) -> Hsla {
     let [r, g, b] = parse_hex(hex).unwrap_or_default();

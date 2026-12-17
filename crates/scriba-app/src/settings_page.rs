@@ -8,29 +8,27 @@ mod files;
 mod files_links;
 mod keyboard;
 mod search;
+mod theme_cards;
 mod update_panel;
 mod vault;
 
-use crate::theme::metrics::TextCaption as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::setting::{SettingPage, Settings, SettingsState};
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::group_box::GroupBoxVariant;
+use gpui_kit::component::setting::{SettingPage, SettingSection, Settings, SettingsState};
+use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::*;
 
-use crate::app::{self, AppState};
+use crate::app::AppState;
 use crate::i18n::t;
-use crate::settings::{LanguageChoice, ThemeChoice};
-use crate::theme;
+use crate::settings::LanguageChoice;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 use {
-    appearance::appearance_group,
-    bars::bars_group,
-    editor::{chosen_font, editor_group, font_value},
+    appearance::appearance_groups,
+    editor::{chosen_font, editor_groups, font_value},
     files::files_page,
     files_links::files_links_page,
     keyboard::{KeyboardEditor, keyboard_page},
@@ -106,104 +104,12 @@ fn options(pairs: &[(&'static str, &str)]) -> Vec<(SharedString, SharedString)> 
         .collect()
 }
 
-fn theme_value(choice: ThemeChoice) -> &'static str {
-    match choice {
-        ThemeChoice::System => "system",
-        ThemeChoice::Light => "light",
-        ThemeChoice::Dark => "dark",
-    }
-}
-
 fn language_value(choice: LanguageChoice) -> &'static str {
     match choice {
         LanguageChoice::System => "system",
         LanguageChoice::PtBr => "pt-BR",
         LanguageChoice::En => "en",
     }
-}
-
-/// As amostras de cor de destaque: a padrão do tema e as sugeridas.
-fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
-    let current = app::settings(cx).appearance.accent.clone();
-    let ring = cx.theme().foreground;
-    let primary = cx.theme().primary;
-    let radius = cx.theme().radius;
-    let swatch = |id: usize, value: Option<&'static str>| {
-        let selected = current.as_deref() == value;
-        div()
-            .id(("accent", id))
-            .size(px(22.))
-            .rounded_full()
-            .border_2()
-            .border_color(if selected { ring } else { transparent_black() })
-            .p(px(2.))
-            .child(
-                div()
-                    .size_full()
-                    .rounded_full()
-                    .when_some(value, |this, value| this.bg(theme::swatch(value))),
-            )
-            .on_click(move |_, _, cx| {
-                app::update_settings(cx, |settings| {
-                    settings.appearance.accent = value.map(str::to_owned);
-                });
-            })
-    };
-    let default = div()
-        .id("accent-default")
-        .px_2()
-        .py_0p5()
-        .rounded(radius)
-        .border_1()
-        .border_color(if current.is_none() { ring } else { primary })
-        .text_caption()
-        .child(t("settings.accent.default"))
-        .on_click(|_, _, cx| {
-            app::update_settings(cx, |settings| settings.appearance.accent = None);
-        });
-    div()
-        .h_flex()
-        .w_full()
-        .justify_between()
-        .gap_4()
-        .child(
-            div()
-                .h_flex()
-                .gap_2()
-                .child(div().child(t("settings.accent")))
-                .when(theme::file_defines("accent", cx), |this| {
-                    this.child(
-                        div()
-                            .text_caption()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(t("settings.theme_file.defined")),
-                    )
-                }),
-        )
-        .child(
-            div().h_flex().gap_1().child(default).children(
-                theme::ACCENT_PRESETS
-                    .iter()
-                    .enumerate()
-                    .map(|(id, value)| swatch(id, Some(value))),
-            ),
-        )
-}
-
-/// Os avisos do `theme.json` e a ajuda de como voltar ao padrão.
-fn theme_file_notes(cx: &mut App) -> impl IntoElement + use<> {
-    let muted = cx.theme().muted_foreground;
-    let danger = cx.theme().danger;
-    div()
-        .v_flex()
-        .gap_1()
-        .text_caption()
-        .children(
-            theme::file_warnings(cx)
-                .iter()
-                .map(|warning| div().text_color(danger).child(warning.clone())),
-        )
-        .child(div().text_color(muted).child(t("settings.theme_file.help")))
 }
 
 impl Render for SettingsView {
@@ -213,25 +119,34 @@ impl Render for SettingsView {
             Settings::new("scriba-settings")
                 .state(&self.state)
                 .sidebar_width(px(190.))
-                .page(
-                    SettingPage::new(t("settings.appearance"))
-                        .icon(Icon::new(IconName::Palette))
-                        .default_open(true)
-                        .resettable(false)
-                        .group(appearance_group(self.font_options()))
-                        .group(bars_group()),
+                .with_group_variant(GroupBoxVariant::Outline)
+                .section(
+                    SettingSection::new(t("settings.section.general"))
+                        .page(
+                            SettingPage::new(t("settings.appearance"))
+                                .icon(Icon::new(IconName::Palette))
+                                .default_open(true)
+                                .resettable(false)
+                                .groups(appearance_groups(self.font_options())),
+                        )
+                        .page(
+                            SettingPage::new(t("settings.editor"))
+                                .icon(Icon::new(IconName::FileText))
+                                .resettable(false)
+                                .groups(editor_groups(self.font_options())),
+                        )
+                        .page(files_page(agents::open_vault(&self.store, cx))),
                 )
-                .page(
-                    SettingPage::new(t("settings.editor"))
-                        .icon(Icon::new(IconName::FileText))
-                        .resettable(false)
-                        .group(editor_group(self.font_options())),
+                .section(
+                    SettingSection::new(t("settings.section.vault"))
+                        .page(vault_page(&self.store))
+                        .page(files_links_page(&self.store, &self.excluded_text)),
                 )
-                .page(files_page(agents::open_vault(&self.store, cx)))
-                .page(vault_page(&self.store))
-                .page(files_links_page(&self.store, &self.excluded_text))
-                .page(updates_page())
-                .page(keyboard_page(&self.keyboard)),
+                .section(
+                    SettingSection::new(t("settings.section.app"))
+                        .page(updates_page())
+                        .page(keyboard_page(&self.keyboard)),
+                ),
         )
     }
 }

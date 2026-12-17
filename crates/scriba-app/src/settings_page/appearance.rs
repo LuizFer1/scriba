@@ -3,50 +3,30 @@
 use gpui_kit::SharedString;
 use gpui_kit::component::setting::{NumberFieldOptions, SettingField, SettingGroup, SettingItem};
 
-use super::search::{keywords, searchable};
-use super::{
-    accent_swatches, chosen_font, font_value, language_value, options, theme_file_notes,
-    theme_value,
-};
+use super::bars::bars_group;
+use super::search::searchable;
+use super::theme_cards::{accent_item, notes_item, theme_item, usage_item};
+use super::{chosen_font, font_value, language_value, options};
 use crate::app;
 use crate::i18n::t;
-use crate::settings::{LanguageChoice, ThemeChoice, UI_FONT_SIZE_RANGE, ZOOM_RANGE};
+use crate::settings::{LanguageChoice, UI_FONT_SIZE_RANGE, ZOOM_RANGE};
 
-pub(super) fn appearance_group(fonts: Vec<(SharedString, SharedString)>) -> SettingGroup {
+pub(super) fn appearance_groups(fonts: Vec<(SharedString, SharedString)>) -> Vec<SettingGroup> {
+    vec![color_group(), interface_group(fonts), bars_group()]
+}
+
+fn color_group() -> SettingGroup {
     SettingGroup::new()
-        .item(searchable(
-            SettingItem::new(
-                t("settings.theme"),
-                SettingField::dropdown(
-                    options(&[
-                        ("system", "settings.theme.system"),
-                        ("light", "settings.theme.light"),
-                        ("dark", "settings.theme.dark"),
-                    ]),
-                    |cx| theme_value(app::settings(cx).appearance.theme).into(),
-                    |value, cx| {
-                        app::update_settings(cx, |settings| {
-                            settings.appearance.theme = match value.as_ref() {
-                                "light" => ThemeChoice::Light,
-                                "dark" => ThemeChoice::Dark,
-                                _ => ThemeChoice::System,
-                            };
-                        });
-                    },
-                ),
-            )
-            .description(t("settings.theme.help")),
-            "settings.theme",
-            Some("settings.theme.help"),
-        ))
-        .item(
-            SettingItem::render(|_, _, cx| accent_swatches(cx))
-                .keywords(keywords("settings.accent", None)),
-        )
-        .item(
-            SettingItem::render(|_, _, cx| theme_file_notes(cx))
-                .keywords(keywords("settings.theme_file.help", None)),
-        )
+        .title(t("settings.group.theme"))
+        .item(theme_item())
+        .item(accent_item())
+        .item(usage_item())
+        .item(notes_item())
+}
+
+fn interface_group(fonts: Vec<(SharedString, SharedString)>) -> SettingGroup {
+    SettingGroup::new()
+        .title(t("settings.group.interface"))
         .item(searchable(
             SettingItem::new(
                 t("settings.language"),
