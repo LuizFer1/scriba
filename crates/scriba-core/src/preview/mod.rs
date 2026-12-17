@@ -103,7 +103,7 @@ pub struct Block {
     pub images: Vec<Image>,
 }
 
-mod blocks;
+pub(crate) mod blocks;
 mod callout_units;
 mod callouts;
 mod code;

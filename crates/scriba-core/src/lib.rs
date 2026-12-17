@@ -2,6 +2,7 @@
 
 pub mod bases;
 pub mod cache;
+pub mod export;
 pub mod frontmatter;
 pub mod graph;
 pub mod links;

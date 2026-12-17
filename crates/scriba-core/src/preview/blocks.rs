@@ -6,7 +6,7 @@ use pulldown_cmark::{
     Alignment, BrokenLink, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
 
-pub(super) fn parser_options() -> Options {
+pub(crate) fn parser_options() -> Options {
     Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
