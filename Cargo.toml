@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-app"]
+members = ["crates/scriba-core", "crates/scriba-app", "crates/scriba-mcp"]
 
 [workspace.package]
 version = "0.1.10"
@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 scriba-core = { path = "crates/scriba-core" }
+scriba-mcp = { path = "crates/scriba-mcp" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
 jiff = "=0.2.46"
