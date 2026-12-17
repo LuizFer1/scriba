@@ -503,3 +503,24 @@ fn the_vault_key_is_the_same_for_relative_and_absolute_paths() {
     assert_eq!(vault_key(Path::new(".")), vault_key(&relative));
     assert_eq!(vault_key(&dir.path().join("falta")), None);
 }
+
+#[test]
+fn can_move_checks_names_case_and_nesting() {
+    let (dir, vault) = vault();
+    put(&dir, "b.md", b"1");
+    put(&dir, "c.md", b"2");
+    put(&dir, "p/x.md", b"3");
+    assert!(matches!(
+        vault.can_move(&p("b.md"), &p("C.md")),
+        Err(VaultError::AlreadyExists(_))
+    ));
+    assert!(vault.can_move(&p("b.md"), &p("B.md")).is_ok());
+    assert!(matches!(
+        vault.can_move(&p("p"), &p("p/q")),
+        Err(VaultError::MoveIntoItself(_))
+    ));
+    assert!(matches!(
+        vault.can_move(&p("b.md"), &p("x|y.md")),
+        Err(VaultError::InvalidName(_))
+    ));
+}

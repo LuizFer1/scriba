@@ -345,8 +345,12 @@ mod refactor {
 
     #[test]
     fn moving_a_folder_takes_files_and_links() {
-        let (dir, vault, mut data) = setup(&[("a.md", "[[b]]"), ("pasta/b.md", "x")]);
+        let (dir, vault, mut data) =
+            setup(&[("a.md", "[[pasta/b]] [x](pasta/b.md)"), ("pasta/b.md", "x")]);
         let report = move_with_links(&vault, &mut data, &p("pasta"), &p("outra")).unwrap();
+        assert_eq!(read(&dir, "a.md"), "[[outra/b]] [x](outra/b.md)");
+        assert_eq!((report.links, report.notes), (2, 1));
+        assert!(!data.links.backlinks(&p("outra/b.md")).is_empty());
         assert_eq!(report.moved, p("outra"));
         assert_eq!(read(&dir, "outra/b.md"), "x");
         assert!(!dir.path().join("pasta").exists());

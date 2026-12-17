@@ -419,8 +419,8 @@ impl Vault {
     /// O que [`Vault::move_to`] recusaria, sem mover: nome inválido, mover para
     /// dentro de si mesma ou um destino que já existe (sem diferenciar
     /// maiúsculas).
-    pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<(), VaultError> {
-        self.checked_target(from, to).map(drop)
+    pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<VaultPath, VaultError> {
+        self.checked_target(from, to)
     }
 
     /// `to` na grafia das pastas existentes, se o movimento é permitido.

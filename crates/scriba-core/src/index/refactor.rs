@@ -26,10 +26,10 @@ pub fn move_with_links(
     from: &VaultPath,
     to: &VaultPath,
 ) -> Result<MoveReport, VaultError> {
-    vault.can_move(from, to)?;
-    let moves = moves_for(&data.files_under(from), from, to);
+    let to = vault.can_move(from, to)?;
+    let moves = moves_for(&data.files_under(from), from, &to);
     let edits = data.links.rename_edits(&moves);
-    let moved = vault.move_to(from, to)?;
+    let moved = vault.move_to(from, &to)?;
     data.rename_paths(from, &moved);
     let mut report = MoveReport {
         moved,
@@ -43,7 +43,11 @@ pub fn move_with_links(
                 report.links += note.edits.len();
                 report.notes += 1;
             }
-            Err(_) => report.failed.push(note.path),
+            Err(_) => {
+                // O índice volta a refletir o que está no disco.
+                refresh(vault, data, &note.path);
+                report.failed.push(note.path);
+            }
         }
     }
     Ok(report)
@@ -57,4 +61,11 @@ fn rewrite(vault: &Vault, data: &mut IndexData, note: &NoteEdits) -> Result<(), 
     let meta = FileMeta::read(vault.root(), &note.path, text.len() as u64);
     data.put(&note.path, Some(&text), meta);
     Ok(())
+}
+
+fn refresh(vault: &Vault, data: &mut IndexData, path: &VaultPath) {
+    if let Ok(read) = vault.read(path) {
+        let meta = FileMeta::read(vault.root(), path, read.content.len() as u64);
+        data.put(path, Some(&read.content), meta);
+    }
 }

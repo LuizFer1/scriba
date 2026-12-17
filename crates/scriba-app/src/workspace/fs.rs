@@ -263,10 +263,13 @@ impl VaultFs {
     /// O que [`VaultFs::move_to`] recusaria, sem mover: usado antes de calcular
     /// o que muda nas outras notas.
     pub fn can_move(&self, from: &VaultPath, to: &VaultPath) -> Result<(), FsError> {
-        self.vault.can_move(from, to).map_err(|error| match error {
-            VaultError::MoveIntoItself(_) => FsError::NameInvalid,
-            error => error.into(),
-        })
+        self.vault
+            .can_move(from, to)
+            .map(drop)
+            .map_err(|error| match error {
+                VaultError::MoveIntoItself(_) => FsError::NameInvalid,
+                error => error.into(),
+            })
     }
 
     /// Renomeia ou move, sem sobrescrever nada.
