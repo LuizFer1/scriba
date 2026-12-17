@@ -9,6 +9,7 @@ mod attachments;
 mod config;
 mod exclude;
 mod find;
+mod locate;
 mod path;
 mod tree;
 
@@ -25,6 +26,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub use attachments::{AttachmentLocation, attachment_path};
 pub use config::{CONFIG_FILE, SCRIBA_DIR, VaultConfig};
 pub use exclude::ExcludedFolders;
+pub use locate::{Marker, known_vault, marked_root};
 pub use path::{VaultPath, is_forbidden_name_char};
 pub use tree::{Entry, EntryKind, TreeSort};
 

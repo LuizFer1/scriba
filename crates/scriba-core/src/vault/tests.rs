@@ -524,3 +524,101 @@ fn can_move_checks_names_case_and_nesting() {
         Err(VaultError::InvalidName(_))
     ));
 }
+
+fn dir_in(root: &TempDir, path: &str) -> PathBuf {
+    let full = root.path().join(path);
+    fs::create_dir_all(&full).unwrap();
+    full
+}
+
+fn file_in(root: &TempDir, path: &str) -> PathBuf {
+    put(root, path, b"x");
+    root.path().join(path)
+}
+
+#[test]
+fn known_vault_picks_the_longest_nested() {
+    let root = TempDir::new().unwrap();
+    let outer = dir_in(&root, "a");
+    let inner = dir_in(&root, "a/b");
+    let file = file_in(&root, "a/b/n.md");
+    assert_eq!(
+        known_vault(&file, &[outer, inner.clone()], false),
+        Some(inner)
+    );
+}
+
+#[test]
+fn known_vault_case_ignores_case_when_asked() {
+    let root = TempDir::new().unwrap();
+    let vault = dir_in(&root, "Vault");
+    let file = file_in(&root, "Vault/n.md");
+    let upper = PathBuf::from(vault.to_string_lossy().to_uppercase());
+    // Só vale onde o sistema de arquivos também ignora maiúsculas.
+    if fs::canonicalize(&upper).is_ok() {
+        assert_eq!(
+            known_vault(&file, &[upper.clone()], true),
+            Some(upper.clone())
+        );
+    }
+}
+
+#[test]
+fn known_vault_resolves_dot_dot() {
+    let root = TempDir::new().unwrap();
+    let vault = dir_in(&root, "v");
+    dir_in(&root, "other");
+    let file = file_in(&root, "other/n.md");
+    let sneaky = root.path().join("other/../v/../other/n.md");
+    assert_eq!(known_vault(&sneaky, &[vault.clone()], false), None);
+    let inside = file_in(&root, "v/m.md");
+    let via = root.path().join("other/../v/m.md");
+    assert_eq!(known_vault(&via, &[vault.clone()], false), Some(vault));
+    assert!(file.exists() && inside.exists());
+}
+
+#[test]
+fn known_vault_ignores_missing_recent_and_outsiders() {
+    let root = TempDir::new().unwrap();
+    let vault = dir_in(&root, "v");
+    let file = file_in(&root, "out/n.md");
+    let gone = root.path().join("gone");
+    assert_eq!(known_vault(&file, &[gone, vault], false), None);
+}
+
+#[test]
+fn marked_root_finds_scriba_two_levels_up() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    let file = file_in(&root, "v/a/b/n.md");
+    let (found, marker) = marked_root(&file).unwrap();
+    assert_eq!(marker, Marker::Scriba);
+    assert_eq!(found, fs::canonicalize(root.path().join("v")).unwrap());
+}
+
+#[test]
+fn marked_root_prefers_the_closest_marker() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    dir_in(&root, "v/a/.obsidian");
+    let file = file_in(&root, "v/a/b/n.md");
+    let (found, marker) = marked_root(&file).unwrap();
+    assert_eq!(marker, Marker::Obsidian);
+    assert_eq!(found, fs::canonicalize(root.path().join("v/a")).unwrap());
+}
+
+#[test]
+fn marked_root_prefers_scriba_in_the_same_folder() {
+    let root = TempDir::new().unwrap();
+    dir_in(&root, "v/.scriba");
+    dir_in(&root, "v/.obsidian");
+    let file = file_in(&root, "v/n.md");
+    assert_eq!(marked_root(&file).unwrap().1, Marker::Scriba);
+}
+
+#[test]
+fn marked_root_is_none_without_marks() {
+    let root = TempDir::new().unwrap();
+    let file = file_in(&root, "a/n.md");
+    assert_eq!(marked_root(&file), None);
+}
