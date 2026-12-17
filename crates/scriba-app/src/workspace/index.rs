@@ -278,7 +278,6 @@ pub fn moves_for(
         .collect()
 }
 
-
 /// A primeira leitura do vault: o que o cache em `file` lembra, conferido contra
 /// o disco. O resultado é o mesmo com ou sem cache.
 pub fn first_read(root: &Path, file: Option<PathBuf>) -> (IndexData, Option<Writer>) {
