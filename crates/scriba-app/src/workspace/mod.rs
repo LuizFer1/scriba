@@ -46,7 +46,7 @@ mod tab_menu;
 pub(crate) mod tabs;
 mod views;
 pub(crate) use hover_preview::PreviewAt;
-pub(crate) use views::with_preview;
+pub(crate) use views::{command_button, empty_state, with_preview};
 pub mod watcher;
 mod welcome;
 mod workspaces;

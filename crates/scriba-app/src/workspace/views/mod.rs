@@ -96,7 +96,7 @@ fn hint(text: SharedString, cx: &App) -> Div {
 }
 
 /// Botão que roda um comando registrado, com o atalho lido do registro.
-fn command_button(
+pub(crate) fn command_button(
     id: &'static str,
     command: &'static str,
     label: &'static str,
@@ -124,7 +124,7 @@ fn command_button(
 
 /// O estado vazio dos painéis: ícone em caixa, título, uma frase e, onde há
 /// comando que caiba, uma ação.
-fn empty_state(
+pub(crate) fn empty_state(
     icon: IconName,
     title: SharedString,
     text: SharedString,

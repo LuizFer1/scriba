@@ -1,6 +1,20 @@
 //! Desenho do painel de tarefas: filtros, busca, lista e atalhos.
 
 use super::*;
+use crate::theme::metrics::EMPTY_COLUMN_WIDTH;
+
+/// Largura máxima da lista, centrada no painel.
+const LIST_MAX_WIDTH: f32 = 1120.;
+
+/// Teclas do rodapé e o que cada uma faz; a tecla que é chave de texto vem do idioma.
+const SHORTCUTS: [(&str, &str); 6] = [
+    ("↑↓", "tasks.key.select"),
+    ("tasks.key.space", "tasks.key.done"),
+    ("Enter", "tasks.key.open"),
+    ("E", "tasks.key.edit"),
+    ("D", "tasks.key.dates"),
+    ("S", "tasks.key.timer"),
+];
 
 impl Render for TaskPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -9,19 +23,11 @@ impl Render for TaskPanel {
         }
         let filters = FILTERS
             .iter()
-            .zip(self.counts)
+            .zip(self.filter_badges())
             .enumerate()
-            .map(|(index, ((filter, key), count))| {
+            .map(|(index, ((filter, key), badge))| {
                 let filter = *filter;
-                Button::new(("filter", index))
-                    .xsmall()
-                    .ghost()
-                    .label(tf(
-                        "tasks.filter.count",
-                        &[("name", &t(key)), ("count", &count.to_string())],
-                    ))
-                    .selected(self.filter == filter)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)))
+                self.render_tab(index, filter, key, badge, cx)
             })
             .collect::<Vec<_>>();
         let groups = GROUPS
@@ -39,13 +45,8 @@ impl Render for TaskPanel {
             .collect::<Vec<_>>();
         let editing = self.renaming.is_some();
         let list = if self.rows.is_empty() {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(cx.theme().muted_foreground)
-                .child(self.empty_text(cx))
+            self.render_empty(cx)
+                .w(crate::app::zoomed(cx, EMPTY_COLUMN_WIDTH))
                 .into_any_element()
         } else {
             uniform_list(
@@ -59,6 +60,11 @@ impl Render for TaskPanel {
             .size_full()
             .into_any_element()
         };
+        let list = div()
+            .size_full()
+            .max_w(px(LIST_MAX_WIDTH))
+            .mx_auto()
+            .child(list);
         let dates = self.dates.take().map(|editor| {
             let element = self.render_dates(&editor, cx).into_any_element();
             self.dates = Some(editor);
@@ -168,15 +174,82 @@ impl Render for TaskPanel {
                     )
                     .children(dates),
             )
-            .child(
+            .child(self.render_footer(cx))
+    }
+}
+
+impl TaskPanel {
+    /// Filtro como aba; a contagem vira pílula e some quando é zero.
+    fn render_tab(
+        &self,
+        index: usize,
+        filter: Filter,
+        key: &str,
+        badge: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = cx.theme().clone();
+        let color = match (filter, self.filter == filter) {
+            (Filter::Overdue, _) => theme.danger,
+            (_, true) => theme.foreground,
+            _ => theme.muted_foreground,
+        };
+        h_flex()
+            .id(("filter", index))
+            .gap_1p5()
+            .px_2()
+            .py_1()
+            .items_center()
+            .rounded(theme.radius)
+            .cursor_pointer()
+            .text_color(color)
+            .when(self.filter == filter, |tab| {
+                tab.bg(theme.accent).font_weight(FontWeight::SEMIBOLD)
+            })
+            .hover(|style| style.bg(theme.accent.opacity(0.5)))
+            .child(t(key))
+            .children(badge.map(|count| {
                 div()
-                    .px_3()
-                    .py_1()
+                    .px_1p5()
+                    .rounded_full()
+                    .bg(theme.muted)
                     .text_caption()
-                    .text_color(cx.theme().muted_foreground)
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .child(t("tasks.keys")),
-            )
+                    .child(count.to_string())
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)))
+    }
+
+    /// Atalhos do rodapé, desenhados como teclas.
+    fn render_footer(&self, cx: &App) -> Div {
+        let theme = cx.theme();
+        let items = SHORTCUTS.iter().map(|(cap, label)| {
+            let cap: SharedString = if cap.starts_with("tasks.") {
+                t(cap)
+            } else {
+                (*cap).to_owned().into()
+            };
+            h_flex()
+                .gap_1()
+                .items_center()
+                .child(
+                    div()
+                        .px_1p5()
+                        .rounded(theme.radius)
+                        .border_1()
+                        .border_color(theme.border)
+                        .bg(theme.muted)
+                        .child(cap),
+                )
+                .child(t(label))
+        });
+        h_flex()
+            .px_3()
+            .py_1()
+            .gap_3()
+            .text_caption()
+            .text_color(theme.muted_foreground)
+            .border_t_1()
+            .border_color(theme.border)
+            .children(items)
     }
 }

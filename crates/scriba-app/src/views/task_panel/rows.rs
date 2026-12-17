@@ -1,7 +1,11 @@
 //! Linhas da lista de tarefas.
 
 use super::*;
-use crate::workspace::{PreviewAt, with_preview};
+use crate::workspace::{PreviewAt, command_button, empty_state, with_preview};
+
+/// Colunas fixas à direita: nota, prazo e cronômetro.
+const NOTE_COLUMN: f32 = 140.;
+const DUE_COLUMN: f32 = 100.;
 
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -13,11 +17,18 @@ impl TaskPanel {
                 .gap_2()
                 .items_end()
                 .pb_1()
-                .text_caption()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(cx.theme().muted_foreground)
-                .child(div().truncate().child(title.clone()))
-                .child(div().child(count.to_string()))
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title.clone()),
+                )
+                .child(
+                    div()
+                        .text_caption()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(count.to_string()),
+                )
                 .into_any_element(),
             Row::Task { task, blocked } => self.render_task(index, task, *blocked, cx),
         }
@@ -145,7 +156,11 @@ impl TaskPanel {
                 row.child(
                     h_flex()
                         .gap_1()
+                        .px_1p5()
                         .items_center()
+                        .rounded(cx.theme().radius)
+                        .border_1()
+                        .border_color(cx.theme().warning)
                         .text_caption()
                         .text_color(cx.theme().warning)
                         .child(Icon::new(IconName::Lock).xsmall())
@@ -155,34 +170,32 @@ impl TaskPanel {
             .when(task.fields.repeat.is_some(), |row| {
                 row.child(Icon::new(IconName::Repeat).xsmall().text_color(muted))
             })
-            .when_some(task.fields.due, |row, due| {
-                row.child(
-                    h_flex()
-                        .gap_1()
-                        .items_center()
-                        .text_caption()
-                        .text_color(due_color)
-                        .child(Icon::new(IconName::Calendar).xsmall())
-                        .child(date(due)),
-                )
-            })
-            .when(task.fields.due.is_none(), |row| {
-                row.when_some(task.fields.scheduled, |row, scheduled| {
-                    row.child(
-                        div()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(date(scheduled)),
-                    )
-                })
-            })
             .child(
                 div()
-                    .max_w(px(140.))
+                    .w(px(NOTE_COLUMN))
+                    .flex_shrink_0()
                     .truncate()
                     .text_caption()
                     .text_color(muted)
                     .child(note),
+            )
+            .child(
+                h_flex()
+                    .w(px(DUE_COLUMN))
+                    .flex_shrink_0()
+                    .gap_1()
+                    .items_center()
+                    .text_caption()
+                    .text_color(due_color)
+                    .when_some(task.fields.due, |cell, due| {
+                        cell.child(Icon::new(IconName::Calendar).xsmall())
+                            .child(date(due))
+                    })
+                    .when(task.fields.due.is_none(), |cell| {
+                        cell.when_some(task.fields.scheduled, |cell, scheduled| {
+                            cell.child(date(scheduled))
+                        })
+                    }),
             )
             .child(
                 div()
@@ -244,6 +257,48 @@ impl TaskPanel {
             None => row,
         }
         .into_any_element()
+    }
+
+    /// Estado vazio no início da coluna; sem tarefas de verdade, mostra a
+    /// sintaxe e os comandos que levam a escrevê-las.
+    pub(super) fn render_empty(&self, cx: &App) -> Div {
+        let title = self.empty_text(cx);
+        let fresh = self.vault.read(cx).fs.is_some()
+            && self.services.scan.read(cx).is_ready()
+            && self.counts[0] == 0;
+        let state = empty_state(
+            IconName::ListChecks,
+            title,
+            if fresh {
+                t("tasks.empty.syntax")
+            } else {
+                "".into()
+            },
+            None,
+            cx,
+        );
+        if !fresh {
+            return state;
+        }
+        let example = tf("tasks.empty.example", &[("date", &self.today.to_string())]);
+        let button = |id, command, label| command_button(id, command, label, &self.workspace, cx);
+        state
+            .child(
+                div()
+                    .px_3()
+                    .py_2()
+                    .rounded(cx.theme().radius)
+                    .bg(cx.theme().muted)
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .child(example),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .pt_1()
+                    .child(button("tasks-empty-daily", "note.daily", "cmd.daily"))
+                    .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
+            )
     }
 
     pub(super) fn empty_text(&self, cx: &App) -> SharedString {

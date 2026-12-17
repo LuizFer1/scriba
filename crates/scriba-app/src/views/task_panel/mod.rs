@@ -15,8 +15,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
 use scriba_core::tasks::{
-    FieldEdit, Filter, GroupBy, Priority, Query, Recurrence, Status, Task, build_graph, group,
-    select,
+    DateBucket, FieldEdit, Filter, GroupBy, GroupKey, Priority, Query, Recurrence, Status, Task,
+    build_graph, group, select,
 };
 
 use super::edit::{self, TaskChange, TaskKey};
@@ -231,7 +231,11 @@ impl TaskPanel {
         self.rows = group(&selected, self.group_by, self.today)
             .into_iter()
             .flat_map(|group| {
-                let header = Row::Header(labels::group_title(&group.key), group.tasks.len());
+                let title = match group.key {
+                    GroupKey::Date(DateBucket::Today) => labels::today_title(self.today),
+                    _ => labels::group_title(&group.key),
+                };
+                let header = Row::Header(title, group.tasks.len());
                 let tasks = group.tasks.into_iter().map(|task| Row::Task {
                     blocked: blocked.contains(&(task.path.clone(), task.line)),
                     task: Box::new(task.clone()),
@@ -278,6 +282,11 @@ impl TaskPanel {
     pub fn blocked_count(&self) -> usize {
         let blocked = |row: &&Row| matches!(row, Row::Task { blocked: true, .. });
         self.rows.iter().filter(blocked).count()
+    }
+
+    /// Contagem de cada filtro; zero não aparece.
+    pub fn filter_badges(&self) -> [Option<usize>; 6] {
+        self.counts.map(|count| (count > 0).then_some(count))
     }
 
     /// Contagens na ordem: todas, hoje, próximas, vencidas, sem data, feitas.

@@ -22,6 +22,10 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
     // todas, hoje, próximas, vencidas, sem data, feitas
     assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [7, 1, 1, 1, 3, 1]);
 
+    // Filtro sem tarefas não mostra contador.
+    let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
+    assert_eq!(badges.map(|b| b.is_some()), [true; 6]);
+
     for (filter, expected) in [
         (Filter::Today, vec!["Para hoje"]),
         (Filter::Overdue, vec!["Atrasada #obra"]),
@@ -418,4 +422,13 @@ fn putting_a_note_with_a_new_task_bumps_the_scan_revision(cx: &mut TestAppContex
         });
     });
     assert!(h.cx.read(|cx| scan.read(cx).revision()) > before);
+}
+
+#[gpui_kit::test]
+fn a_filter_with_no_tasks_shows_no_count(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Só uma\n")]);
+    let panel = h.panel();
+    // todas, hoje, próximas, vencidas, sem data, feitas
+    let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
+    assert_eq!(badges, [Some(1), None, None, None, Some(1), None]);
 }
