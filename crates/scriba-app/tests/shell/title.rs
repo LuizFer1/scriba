@@ -26,15 +26,20 @@ fn title_value(cx: &mut VisualTestContext, shell: &Shell) -> String {
 }
 
 #[gpui_kit::test]
-fn a_leading_heading_is_the_title_until_the_cursor_enters_it(cx: &mut TestAppContext) {
-    let dir = vault(&[("a.md", "# Ata\n\ncorpo\n")]);
+fn a_leading_heading_is_the_title_and_is_edited_in_place(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "---\nk: v\n---\n# Ata\n\ncorpo\n")]);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "a.md");
     assert!(cx.debug_bounds("inline-title").is_none());
-    let title = cx.debug_bounds("leading-title").expect("o título");
-    cx.simulate_click(title.center(), Modifiers::default());
+    let before = cx.debug_bounds("leading-title").expect("o título");
+    cx.simulate_click(before.center(), Modifiers::default());
     settle(cx);
-    assert!(cx.debug_bounds("leading-title").is_none());
+    let after = cx.debug_bounds("leading-title").expect("o título no lugar");
+    assert!((after.top() - before.top()).abs() < gpui_kit::px(1.));
+    assert!((after.bottom() - before.bottom()).abs() < gpui_kit::px(1.));
+    type_text(cx, "!");
+    let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert_eq!(text.as_deref(), Some("---\nk: v\n---\n# Ata!\n\ncorpo\n"));
 }
 
 #[gpui_kit::test]

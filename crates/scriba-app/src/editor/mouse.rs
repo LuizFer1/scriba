@@ -81,11 +81,16 @@ impl MarkdownEditor {
                 .max(px(0.));
             (dy, dx)
         };
+        // O bloco 0 também desenha o título da nota, no alto.
+        let title = self.lifted_title().filter(|_| unit == 0);
         let nearest = self
             .frame
             .geometry
             .iter()
-            .filter(|(key, _)| (**key >> 32) as usize == unit)
+            .filter(|(key, _)| {
+                let owner = (**key >> 32) as usize;
+                owner == unit || Some(owner) == title
+            })
             .filter(|_| self.frame.revision == self.revision)
             .min_by(|a, b| {
                 distance(a.1)
@@ -101,7 +106,7 @@ impl MarkdownEditor {
         let caret = geometry.caret_for_position(position);
         Some(Hit {
             offset: leaf.display.to_source(caret.index),
-            unit,
+            unit: (key >> 32) as usize,
             affinity: caret.affinity,
             link: link_at(leaf, geometry, position, caret.index),
             revealed: leaf.revealed,

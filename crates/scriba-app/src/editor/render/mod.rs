@@ -376,15 +376,15 @@ impl MarkdownEditor {
             depth: 0,
             origin: None,
         };
-        // O `# Título` do começo sobe para o alto da nota enquanto o cursor não está nele.
+        // O `# Título` do começo sobe para o alto da nota, acima das propriedades.
         let title = self.leading_title();
-        let title_up = title.filter(|&title| !self.is_revealed(title, window));
+        let lifted = self.lifted_title();
         // Comentário na Leitura, unidade dobrada ou título que subiu: sem
         // conteúdo, mas com as margens do começo e do fim.
         let content = if in_comment
             || self.is_hidden(ix)
             || self.properties_hidden(&row)
-            || title_up == Some(ix)
+            || lifted == Some(ix)
         {
             Empty.into_any_element()
         } else if let Some(gap) = self.heading_gap(ix, row.revealed) {
@@ -394,8 +394,8 @@ impl MarkdownEditor {
         };
 
         // Uma nota com `# Título` não mostra o nome do arquivo como título.
-        let header = match (ix, title, title_up) {
-            (0, _, Some(title)) => Some(self.render_leading_title(title, cx)),
+        let header = match (ix, title, lifted) {
+            (0, _, Some(title)) => Some(self.render_leading_title(title, window, cx)),
             (0, None, _) => self.header.clone().map(AnyView::into_any_element),
             _ => None,
         };
@@ -510,9 +510,15 @@ impl MarkdownEditor {
         }
         match &unit.kind {
             UnitKind::Heading(level) => {
+                // O título da nota é mais justo, como no canvas.
+                let leading = if self.lifted_title() == Some(row.ix) {
+                    1.3
+                } else {
+                    1.35
+                };
                 element = element
                     .text_size(base * heading_scale(*level))
-                    .line_height(relative(1.35))
+                    .line_height(relative(leading))
                     .text_color(crate::theme::heading(cx))
                     .font_weight(FontWeight::SEMIBOLD);
             }

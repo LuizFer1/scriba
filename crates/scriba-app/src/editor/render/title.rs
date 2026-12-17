@@ -1,11 +1,11 @@
-//! O `# Título` do começo da nota como título dela: fora do cursor, aparece
-//! acima das propriedades, sem o `#`; com o cursor, volta ao seu lugar.
+//! O `# Título` do começo da nota como título dela, acima das propriedades:
+//! sem o `#` fora do cursor, com ele quando o cursor entra.
 //! E o espaço curto depois de um título, no lugar da linha em branco.
 
 use gpui_kit::*;
-use scriba_core::preview::{DisplayText, Unit, UnitKind};
+use scriba_core::preview::{Unit, UnitKind};
 
-use super::heading_scale;
+use super::Row;
 use crate::editor::{EditorMode, MarkdownEditor};
 use crate::theme::metrics::{CANVAS_TEXT, HEADING_BOTTOM, TITLE_BOTTOM};
 
@@ -23,31 +23,37 @@ impl MarkdownEditor {
         leading_title(&self.units)
     }
 
-    /// O título no alto da nota; o clique leva o cursor ao fim dele.
-    pub(super) fn render_leading_title(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
-        let unit = &self.units[ix];
+    /// O `# Título` desenhado no alto da nota, acima das propriedades. No
+    /// Fonte ele fica no seu lugar, como o resto do texto.
+    pub(in crate::editor) fn lifted_title(&self) -> Option<usize> {
+        self.leading_title()
+            .filter(|_| self.mode != EditorMode::Source)
+    }
+
+    /// O título no alto da nota. Com o cursor nele, mostra o `#` ali mesmo,
+    /// pendurado à esquerda: nem o título nem as propriedades saem do lugar.
+    pub(super) fn render_leading_title(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let source = self.source.clone();
-        let text = DisplayText::for_unit(&source, unit, false).text;
-        let end = unit.body(&source).end;
-        let base = self.appearance.font_size;
+        let units = self.units.clone();
+        let row = Row {
+            source: &source,
+            unit: &units[ix],
+            ix,
+            revealed: self.is_revealed(ix, window),
+            keyed: true,
+            depth: 0,
+            origin: None,
+        };
         div()
             .debug_selector(|| "leading-title".to_owned())
             .w_full()
-            .mb(base * (TITLE_BOTTOM / CANVAS_TEXT))
-            .text_size(base * heading_scale(1))
-            .line_height(relative(1.3))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(crate::theme::heading(cx))
-            .cursor_text()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    window.focus(&this.focus_handle, cx);
-                    this.select(end..end, cx);
-                }),
-            )
-            .child(text)
+            .mb(self.appearance.font_size * (TITLE_BOTTOM / CANVAS_TEXT))
+            .child(self.render_row(&row, window, cx))
             .into_any_element()
     }
 
