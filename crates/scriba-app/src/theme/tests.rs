@@ -161,13 +161,14 @@ fn the_theme_file_can_set_selected(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn the_example_gives_the_new_defaults() {
+fn the_example_keeps_the_default_ring_primary_and_link() {
     let file = tokens::parse(&tokens::example_json());
-    for (dark, selected, secondary) in [(false, "#e1e1de", "#4d4d54"), (true, "#2c2c31", "#b6b6bd")]
-    {
-        let colors = Colors::resolved(dark, file.mode(dark), None);
-        assert_eq!(colors.selected, selected);
-        assert_eq!(colors.secondary_foreground, secondary);
+    for dark in [false, true] {
+        let reread = Colors::resolved(dark, file.mode(dark), None);
+        let defaults = Colors::defaults(dark);
+        assert_eq!(reread.ring, defaults.ring);
+        assert_eq!(reread.primary, defaults.primary);
+        assert_eq!(reread.link, defaults.link);
     }
 }
 

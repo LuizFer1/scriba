@@ -6,10 +6,11 @@
 //! o padrão com um aviso.
 //!
 //! Tokens (snake_case): `background`, `foreground`, `muted` (blocos de código e
-//! áreas discretas), `border`, `accent` (primary, anel de foco e texto legível
-//! sobre ele), `link`, `heading`, `highlight`, `selection`, `sidebar`,
+//! áreas discretas), `border`, `accent` (primary, anel de foco, link e texto
+//! legível sobre ele; `link` o sobrepõe), `heading`, `highlight`, `selection`, `sidebar`,
 //! `status_bar`, `selected` (item ativo de listas e abas),
-//! `secondary_foreground` (texto de botões secundários) e os 13 `callout_*` (`callout_note` … `callout_quote`).
+//! `secondary_foreground` (texto de botões secundários) e os 13 `callout_*`
+//! (`callout_note` … `callout_quote`).
 //! `code_background` ficou de fora: blocos de código usam `muted`; o código
 //! em linha usa a cor de hover do Kit, que não é um token.
 //! Todo padrão é `#rrggbb` opaco, então o exemplo relido dá os padrões.
@@ -170,7 +171,7 @@ impl Colors {
             .get("accent")
             .map(String::as_str)
             .or_else(|| accent.filter(|value| parse_hex(value).is_some()));
-        if let Some(chosen) = chosen {
+        if let Some(chosen) = chosen.filter(|value| *value != colors.primary) {
             for color in [&mut colors.primary, &mut colors.ring, &mut colors.link] {
                 *color = chosen.to_owned();
             }
