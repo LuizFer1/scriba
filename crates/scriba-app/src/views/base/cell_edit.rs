@@ -72,7 +72,8 @@ impl BaseView {
         self.table.read(cx).selected_cell()
     }
 
-    /// Abre o campo da célula; colunas `file.*` e `formula.*` não abrem.
+    /// Abre o campo da célula; colunas `file.*` e `formula.*` não abrem e a
+    /// caixa de seleção alterna o valor direto.
     pub fn begin_edit(
         &mut self,
         row: usize,
@@ -96,6 +97,8 @@ impl BaseView {
             .type_of(&target.key)
             .unwrap_or_else(|| frontmatter::infer(&target.key, &value));
         if ty == PropertyType::Checkbox {
+            let toggled = (!matches!(target.value, BaseValue::Bool(true))).to_string();
+            self.write_and_report(&path, &target.key, ty, &toggled, window, cx);
             return;
         }
         let text = cell_text(&target.value);
@@ -169,12 +172,12 @@ impl BaseView {
         let Some(edit) = self.edit.take() else {
             return;
         };
-        if let Some(message) = self.write_edit(&edit, window, cx)
-            && let Some(workspace) = self.workspace.upgrade()
-        {
-            workspace.update(cx, |workspace, cx| {
-                workspace.toast_error(t(message), window, cx)
-            });
+        let field = &edit.field;
+        let (ty, text) = (field.ty, field.text(cx));
+        // Sem mudança, nada de gravar: compara com o texto canônico do tipo.
+        let canonical = frontmatter::format(ty, &field.original);
+        if canonical.as_deref().unwrap_or(&field.original) != text {
+            self.write_and_report(&edit.path, &edit.key, ty, &text, window, cx);
         }
         if refocus {
             self.focus_table(window, cx);
@@ -182,34 +185,37 @@ impl BaseView {
         cx.notify();
     }
 
-    /// Grava a edição; devolve a chave do aviso se não gravou por erro.
-    fn write_edit(
+    /// Grava o valor e, se falha, avisa com um aviso.
+    fn write_and_report(
         &self,
-        edit: &CellEdit,
+        path: &VaultPath,
+        key: &str,
+        ty: PropertyType,
+        text: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<&'static str> {
-        let field = &edit.field;
-        let (ty, text) = (field.ty, field.text(cx));
-        // Sem mudança, nada de gravar: compara com o texto canônico do tipo.
-        let canonical = frontmatter::format(ty, &field.original);
-        if canonical.as_deref().unwrap_or(&field.original) == text {
-            return None;
-        }
-        if input_value(ty, &text).is_none() {
-            return Some("base.edit_invalid");
-        }
-        let workspace = self.workspace.upgrade()?;
-        let key = &edit.key;
-        let result = workspace.update(cx, |workspace, cx| {
-            let change =
-                |note: &str| write_cell(note, key, ty, &text).unwrap_or_else(|| note.to_owned());
-            workspace.edit_note(&edit.path, change, window, cx)
-        });
-        match result {
-            Ok(()) => None,
-            Err(FsError::Conflict) => Some("base.edit_blocked"),
-            Err(_) => Some("base.edit_failed"),
+    ) {
+        let Some(workspace) = self.workspace.upgrade() else {
+            return;
+        };
+        let message = if input_value(ty, text).is_none() {
+            Some("base.edit_invalid")
+        } else {
+            let result = workspace.update(cx, |workspace, cx| {
+                let change =
+                    |note: &str| write_cell(note, key, ty, text).unwrap_or_else(|| note.to_owned());
+                workspace.edit_note(path, change, window, cx)
+            });
+            match result {
+                Ok(()) => None,
+                Err(FsError::Conflict) => Some("base.edit_blocked"),
+                Err(_) => Some("base.edit_failed"),
+            }
+        };
+        if let Some(message) = message {
+            workspace.update(cx, |workspace, cx| {
+                workspace.toast_error(t(message), window, cx)
+            });
         }
     }
 

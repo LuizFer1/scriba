@@ -9,7 +9,7 @@ use super::eval::{BaseValue, EvalError, Row, eval_filter, value_of};
 use super::expr::{ExprError, parse_expr};
 use super::model::Filter;
 use super::model::{Base, Direction, PropertyRef, View, ViewKind};
-use super::parse::{BaseError, shape_error};
+use super::parse::{BaseError, BaseErrorKind, shape_error};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
@@ -34,21 +34,13 @@ pub struct ViewResult {
     pub drawn_as_table: bool,
 }
 
-/// Erro de execução; `line: 1` quer dizer "sem localização" no arquivo.
-fn error(message: String) -> BaseError {
-    shape_error(&message)
-}
-
-fn eval_message(err: EvalError) -> String {
-    match err {
-        EvalError::Expr(ExprError::Unsupported(text)) => format!("não suportado: {text}"),
-        EvalError::Expr(ExprError::Syntax(text)) => format!("expressão inválida: {text}"),
-        EvalError::Unsupported(text) => format!("não suportado: {text}"),
-    }
-}
-
 fn eval_error(err: EvalError) -> BaseError {
-    error(eval_message(err))
+    shape_error(match err {
+        EvalError::Expr(ExprError::Syntax(text)) => BaseErrorKind::Syntax(text),
+        EvalError::Expr(ExprError::Unsupported(text)) | EvalError::Unsupported(text) => {
+            BaseErrorKind::Unsupported(text)
+        }
+    })
 }
 
 fn name_of(property: &PropertyRef) -> String {
@@ -154,9 +146,10 @@ fn check_filter(filter: &Filter) -> Result<(), BaseError> {
         Filter::And(list) | Filter::Or(list) | Filter::Not(list) => {
             list.iter().try_for_each(check_filter)
         }
-        Filter::Expr(text) => parse_expr(text)
-            .map(drop)
-            .map_err(|e| eval_error(EvalError::Expr(e))),
+        Filter::Expr(text) => parse_expr(text).map(drop).map_err(|e| match e {
+            ExprError::Syntax(_) => shape_error(BaseErrorKind::Syntax(text.clone())),
+            other => eval_error(EvalError::Expr(other)),
+        }),
     }
 }
 
@@ -165,9 +158,11 @@ pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseErr
     let view = base
         .views
         .get(view)
-        .ok_or_else(|| error("visão inexistente".into()))?;
+        .ok_or_else(|| shape_error(BaseErrorKind::NoView))?;
     if let ViewKind::Other(kind) = &view.kind {
-        return Err(error(format!("não suportado: visão do tipo {kind}")));
+        return Err(shape_error(BaseErrorKind::Unsupported(format!(
+            "view {kind}"
+        ))));
     }
     for filter in base.filters.iter().chain(&view.filters) {
         check_filter(filter)?;
@@ -178,7 +173,9 @@ pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseErr
         .chain(view.sort.iter().map(|k| &k.property))
     {
         if let PropertyRef::Formula(name) = property {
-            return Err(error(format!("não suportado: formula.{name}")));
+            return Err(shape_error(BaseErrorKind::Unsupported(format!(
+                "formula.{name}"
+            ))));
         }
     }
     let columns = columns(base, view);

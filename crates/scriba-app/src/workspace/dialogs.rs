@@ -141,6 +141,7 @@ impl Workspace {
                     self.expand(folder, cx);
                 }
                 self.open_note(&path, false, window, cx);
+                self.toggle_base_source(window, cx);
             }
             Err(error) => self.report(error, window, cx),
         }

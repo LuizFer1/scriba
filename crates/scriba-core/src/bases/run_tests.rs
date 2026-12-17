@@ -1,6 +1,6 @@
 use super::eval::{BaseValue, FileMeta, Row};
 use super::model::Direction;
-use super::parse::parse;
+use super::parse::{BaseErrorKind, parse};
 use super::run::{run, sort_rows};
 use crate::frontmatter::Value;
 use crate::links::NoteData;
@@ -97,7 +97,10 @@ fn sort_rows_by_column() {
 fn unknown_filter_is_error() {
     let base = parse("filters: foo.bar()\nviews:\n  - type: table\n    name: v\n").unwrap();
     let err = run(&base, 0, &[row("a.md", &[])]).unwrap_err();
-    assert!(err.message.contains(".bar"), "{}", err.message);
+    assert!(
+        matches!(&err.kind, BaseErrorKind::Unsupported(t) if t.contains(".bar")),
+        "{err:?}"
+    );
     assert!(run(&base, 5, &[]).is_err());
 }
 

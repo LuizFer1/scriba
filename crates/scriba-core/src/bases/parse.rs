@@ -4,25 +4,37 @@ use saphyr::{LoadableYamlNode, Yaml};
 
 use super::model::{Base, Direction, Filter, GroupBy, PropertyRef, SortKey, View, ViewKind};
 
-/// Erro de leitura, com a linha (1 a 1) do YAML; erros de forma apontam a linha 1.
+/// O que deu errado; o texto para o usuário é montado pela interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BaseErrorKind {
+    /// Recurso fora do subconjunto, com o trecho.
+    Unsupported(String),
+    /// Expressão de filtro inválida, com o trecho.
+    Syntax(String),
+    /// Estrutura de filtro desconhecida.
+    InvalidFilter,
+    NoView,
+    NotAMap,
+    /// Erro do YAML.
+    Yaml(String),
+}
+
+/// Erro de leitura ou execução, com a linha (1 a 1) do YAML; erros de forma apontam a linha 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseError {
-    pub message: String,
+    pub kind: BaseErrorKind,
     pub line: usize,
 }
 
-pub(super) fn shape_error(message: &str) -> BaseError {
-    BaseError {
-        message: message.to_string(),
-        line: 1,
-    }
+pub(super) fn shape_error(kind: BaseErrorKind) -> BaseError {
+    BaseError { kind, line: 1 }
 }
 
 /// Lê o texto de um `.base`. Arquivo vazio é uma base sem visões; chaves
 /// desconhecidas são ignoradas.
 pub fn parse(text: &str) -> Result<Base, BaseError> {
     let docs = Yaml::load_from_str(text).map_err(|e| BaseError {
-        message: e.info().to_string(),
+        kind: BaseErrorKind::Yaml(e.info().to_string()),
         line: e.marker().line(),
     })?;
     let Some(root) = docs.first() else {
@@ -32,15 +44,18 @@ pub fn parse(text: &str) -> Result<Base, BaseError> {
         return Ok(Base::default());
     }
     if root.as_mapping().is_none() {
-        return Err(shape_error("o arquivo .base deve ser um mapa"));
+        return Err(shape_error(BaseErrorKind::NotAMap));
     }
     Ok(Base {
-        filters: root.as_mapping_get("filters").and_then(filter),
+        filters: optional_filter(root)?,
         properties: properties(root),
         formulas: keys(root.as_mapping_get("formulas")),
         summaries: keys(root.as_mapping_get("summaries")),
         views: items(root.as_mapping_get("views"))
-            .filter_map(view)
+            .map(view)
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
             .collect(),
     })
 }
@@ -75,40 +90,45 @@ fn properties(root: &Yaml) -> Vec<(PropertyRef, Option<String>)> {
         .collect()
 }
 
-fn filter(node: &Yaml) -> Option<Filter> {
+fn optional_filter(node: &Yaml) -> Result<Option<Filter>, BaseError> {
+    node.as_mapping_get("filters").map(filter).transpose()
+}
+
+fn filter(node: &Yaml) -> Result<Filter, BaseError> {
     if let Some(expr) = node.as_str() {
-        return Some(Filter::Expr(expr.to_string()));
+        return Ok(Filter::Expr(expr.to_string()));
     }
-    let map = node.as_mapping()?;
-    let (key, value) = map.iter().next()?;
-    let children = || {
-        value
-            .as_sequence()
-            .into_iter()
-            .flatten()
-            .filter_map(filter)
-            .collect()
+    let invalid = || shape_error(BaseErrorKind::InvalidFilter);
+    let map = node.as_mapping().ok_or_else(invalid)?;
+    let mut entries = map.iter();
+    let (Some((key, value)), None) = (entries.next(), entries.next()) else {
+        return Err(invalid());
     };
-    match key.as_str()? {
-        "and" => Some(Filter::And(children())),
-        "or" => Some(Filter::Or(children())),
-        "not" => Some(Filter::Not(children())),
-        _ => None,
+    let list = value.as_sequence().ok_or_else(invalid)?;
+    let children = list.iter().map(filter).collect::<Result<_, _>>()?;
+    match key.as_str() {
+        Some("and") => Ok(Filter::And(children)),
+        Some("or") => Ok(Filter::Or(children)),
+        Some("not") => Ok(Filter::Not(children)),
+        _ => Err(invalid()),
     }
 }
 
-fn view(node: &Yaml) -> Option<View> {
-    node.as_mapping()?;
+/// `None` para item que não é mapa.
+fn view(node: &Yaml) -> Result<Option<View>, BaseError> {
+    if node.as_mapping().is_none() {
+        return Ok(None);
+    }
     let kind = match text(node, "type").unwrap_or("table") {
         "table" => ViewKind::Table,
         "cards" => ViewKind::Cards,
         "list" => ViewKind::List,
         other => ViewKind::Other(other.to_string()),
     };
-    Some(View {
+    Ok(Some(View {
         kind,
         name: text(node, "name").unwrap_or_default().to_string(),
-        filters: node.as_mapping_get("filters").and_then(filter),
+        filters: optional_filter(node)?,
         order: items(node.as_mapping_get("order"))
             .filter_map(|p| Some(PropertyRef::parse(p.as_str()?)))
             .collect(),
@@ -121,7 +141,7 @@ fn view(node: &Yaml) -> Option<View> {
             .and_then(|n| usize::try_from(n).ok()),
         summaries: view_summaries(node),
         group_by: node.as_mapping_get("groupBy").and_then(group_by),
-    })
+    }))
 }
 
 fn direction(node: &Yaml) -> Direction {

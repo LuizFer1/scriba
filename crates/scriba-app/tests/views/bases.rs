@@ -741,3 +741,19 @@ fn escape_leaves_the_edit_and_tab_leaves_the_table(cx: &mut TestAppContext) {
     h.keys("tab down");
     h.cx.read(|cx| assert_eq!(view.read(cx).selected_cell(cx), Some((1, 1))));
 }
+
+#[gpui_kit::test]
+fn a_checkbox_cell_toggles_without_opening_a_field(cx: &mut TestAppContext) {
+    let doc =
+        "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n      - feito\n";
+    let mut h = open(cx, &[("x.base", doc), ("a.md", "---\nfeito: false\n---\n")]);
+    let view = h.base("x.base");
+    for expected in ["true", "false"] {
+        h.cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.begin_edit(0, 1, window, cx));
+        });
+        settle(h.cx);
+        h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+        assert!(h.read("a.md").contains(&format!("feito: {expected}")));
+    }
+}

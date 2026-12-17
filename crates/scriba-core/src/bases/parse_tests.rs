@@ -145,7 +145,7 @@ views:
 fn malformed_yaml_reports_line() {
     let err = parse("views:\n  - type: table\n  name: [oops\n").unwrap_err();
     assert!(err.line >= 3, "linha {}", err.line);
-    assert!(!err.message.is_empty());
+    assert!(matches!(err.kind, BaseErrorKind::Yaml(_)));
 }
 
 #[test]
@@ -177,4 +177,29 @@ fn property_ref_forms() {
         PropertyRef::parse("formula.f"),
         PropertyRef::Formula("f".into())
     );
+}
+
+fn filter_error(filters: &str) -> BaseErrorKind {
+    parse(&format!("filters:{filters}\n")).unwrap_err().kind
+}
+
+#[test]
+fn unknown_filter_structure_is_error() {
+    let bad = [
+        " {xor: [a]}",
+        "\n  and:\n    - status: ativo",
+        " {not: 'a == 1'}",
+        " {and: 'a == 1'}",
+        "\n  and: [a == 1]\n  or: [b == 2]",
+        "\n  and:\n    - 3",
+    ];
+    for filters in bad {
+        assert_eq!(
+            filter_error(filters),
+            BaseErrorKind::InvalidFilter,
+            "{filters}"
+        );
+    }
+    let view = "views:\n  - type: table\n    filters: {xor: [a]}\n";
+    assert_eq!(parse(view).unwrap_err().kind, BaseErrorKind::InvalidFilter);
 }

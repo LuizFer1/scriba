@@ -72,6 +72,10 @@ fn base_new_from_the_palette_creates_the_template_and_opens_it_as_source(cx: &mu
     assert!(scriba_core::bases::parse(&text).is_ok());
     assert_eq!(active(&shell, cx).as_deref(), Some(name.as_str()));
     assert_eq!(mode(&shell, cx), NoteMode::Source);
+    let base = shell.read_with(cx, |shell, cx| {
+        shell.active_base().map(|b| b.read(cx).shows_text())
+    });
+    assert_eq!(base, Some(true));
     run_from_palette(cx, "cmd.base_new");
     settle(cx);
     let second = format!("{} 2.base", scriba_app::i18n::t("note.untitled"));

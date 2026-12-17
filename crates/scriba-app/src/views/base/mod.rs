@@ -17,7 +17,7 @@ use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEven
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::bases::{BaseError, SummaryKind, ViewResult, parse, run};
+use scriba_core::bases::{BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run};
 
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
@@ -82,12 +82,21 @@ pub struct BaseView {
 }
 
 fn describe(error: &BaseError) -> String {
+    let message = match &error.kind {
+        BaseErrorKind::Unsupported(text) => tf("base.error.unsupported", &[("text", text)]),
+        BaseErrorKind::Syntax(text) => tf("base.error.syntax", &[("text", text)]),
+        BaseErrorKind::Yaml(text) => tf("base.error.yaml", &[("text", text)]),
+        BaseErrorKind::InvalidFilter => t("base.error.invalid_filter"),
+        BaseErrorKind::NoView => t("base.error.no_view"),
+        BaseErrorKind::NotAMap => t("base.error.not_a_map"),
+    }
+    .to_string();
     if error.line > 1 {
         let line = error.line.to_string();
-        let args = [("line", line.as_str()), ("message", &error.message)];
+        let args = [("line", line.as_str()), ("message", &message)];
         return tf("base.error_at", &args).to_string();
     }
-    error.message.clone()
+    message
 }
 
 impl BaseView {

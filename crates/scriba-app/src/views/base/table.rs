@@ -1,6 +1,7 @@
 //! A tabela de uma base: com linhas virtuais (só as visíveis são
 //! desenhadas) e ordenação ao clicar no cabeçalho.
 
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
@@ -185,7 +186,13 @@ impl TableDelegate for BaseTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        self.cell(row, col).map(cell_text).unwrap_or_default()
+        match self.cell(row, col) {
+            // Enter ou duplo clique na célula alternam o valor.
+            Some(BaseValue::Bool(on)) => Checkbox::new(("base-check", row * 1000 + col))
+                .checked(*on)
+                .into_any_element(),
+            other => other.map(cell_text).unwrap_or_default().into_any_element(),
+        }
     }
 
     fn render_empty(

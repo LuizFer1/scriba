@@ -215,7 +215,7 @@ impl Parser {
         }
         match self.peek() {
             Some(other) => Err(unexpected(other)),
-            None => syntax(format!("esperava {tok:?}")),
+            None => syntax("end of expression"),
         }
     }
 
