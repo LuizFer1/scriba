@@ -356,13 +356,16 @@ impl Render for Tags {
                             IconName::Tag,
                             t("tags.empty.title"),
                             t("tags.empty.text"),
-                            Some(command_button(
-                                "tags-empty-new",
-                                "note.new",
-                                "cmd.note_new",
-                                &self.workspace,
-                                cx,
-                            )),
+                            Some(
+                                command_button(
+                                    "tags-empty-new",
+                                    "note.new",
+                                    "cmd.note_new",
+                                    &self.workspace,
+                                    cx,
+                                )
+                                .into_any_element(),
+                            ),
                             cx,
                         ))
                     })

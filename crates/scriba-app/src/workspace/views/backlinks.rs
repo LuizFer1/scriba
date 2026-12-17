@@ -480,13 +480,16 @@ impl Render for Backlinks {
                     IconName::Link,
                     t("backlinks.empty.title"),
                     t("backlinks.empty.text"),
-                    Some(command_button(
-                        "backlinks-empty-open",
-                        "note.quick_open",
-                        "cmd.quick_open",
-                        &self.workspace,
-                        cx,
-                    )),
+                    Some(
+                        command_button(
+                            "backlinks-empty-open",
+                            "note.quick_open",
+                            "cmd.quick_open",
+                            &self.workspace,
+                            cx,
+                        )
+                        .into_any_element(),
+                    ),
                     cx,
                 ))
             })

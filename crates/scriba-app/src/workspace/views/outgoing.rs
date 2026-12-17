@@ -237,13 +237,16 @@ impl Render for Outgoing {
                     IconName::Link,
                     t("empty.title"),
                     t("outgoing.empty.text"),
-                    Some(command_button(
-                        "outgoing-empty-open",
-                        "note.quick_open",
-                        "cmd.quick_open",
-                        &self.workspace,
-                        cx,
-                    )),
+                    Some(
+                        command_button(
+                            "outgoing-empty-open",
+                            "note.quick_open",
+                            "cmd.quick_open",
+                            &self.workspace,
+                            cx,
+                        )
+                        .into_any_element(),
+                    ),
                     cx,
                 )
                 .debug_selector(|| "outgoing-empty".to_owned()),

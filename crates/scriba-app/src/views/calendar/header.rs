@@ -1,6 +1,24 @@
-//! Cabeçalho do calendário: título, opções e chips.
+//! Cabeçalho do calendário: título, opções e chips; e o rodapé de atalhos.
 
 use super::*;
+use crate::keycaps::key_hints;
+
+/// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
+const MONTH_HINTS: [(&[&str], &str); 6] = [
+    (&["←", "→", "↑", "↓"], "calendar.key.day"),
+    (&["N"], "calendar.key.new"),
+    (&["Tab"], "calendar.key.next"),
+    (&["Enter"], "calendar.key.edit"),
+    (&["key.space"], "calendar.key.done"),
+    (&["Alt", "←", "→"], "calendar.key.move"),
+];
+const HOUR_HINTS: [(&[&str], &str); 5] = [
+    (&["←", "→"], "calendar.key.day"),
+    (&["N"], "calendar.key.new"),
+    (&["Tab"], "calendar.key.next"),
+    (&["Enter"], "calendar.key.edit"),
+    (&["Alt", "↑", "↓"], "calendar.key.move"),
+];
 
 impl CalendarView {
     pub fn title(&self) -> String {
@@ -303,5 +321,16 @@ impl CalendarView {
                 && date >= drag.from_day.min(drag.day)
                 && date <= drag.from_day.max(drag.day)
         })
+    }
+
+    /// Atalhos do modo, desenhados como teclas.
+    pub(super) fn render_hints(&self, cx: &App) -> Div {
+        key_hints(
+            match self.mode {
+                Mode::Month => &MONTH_HINTS,
+                Mode::Week | Mode::Day => &HOUR_HINTS,
+            },
+            cx,
+        )
     }
 }

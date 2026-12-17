@@ -337,12 +337,15 @@ impl SearchView {
                 "cmd.quick_open",
                 &self.workspace,
                 cx,
-            ),
+            )
+            .into_any_element(),
             false => {
                 let wider = parts.without_paths.clone();
-                action_button("search-wider", t("search.wider"), cx).on_click(
-                    cx.listener(move |this, _, window, cx| this.set_query(&wider, window, cx)),
-                )
+                action_button("search-wider", t("search.wider"), cx)
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.set_query(&wider, window, cx)),
+                    )
+                    .into_any_element()
             }
         };
         empty_state(

@@ -541,8 +541,7 @@ impl Render for CalendarView {
                     .border_color(cx.theme().border)
                     .text_caption()
                     .text_color(muted)
-                    .truncate()
-                    .child(t("calendar.hint")),
+                    .child(self.render_hints(cx)),
             )
     }
 }

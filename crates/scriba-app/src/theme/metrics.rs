@@ -22,6 +22,11 @@ pub const COMMAND_FIELD_HEIGHT: f32 = 26.;
 pub const WINDOW_BUTTON_WIDTH: f32 = 46.;
 /// Uma tecla desenhada.
 pub const KEYCAP_SIZE: f32 = 22.;
+/// Entre teclas de um mesmo atalho, entre as teclas e o rótulo, e entre os
+/// itens de um rodapé de atalhos.
+pub const KEYCAP_GAP: f32 = 3.;
+pub const KEY_HINT_GAP: f32 = 6.;
+pub const KEY_HINTS_GAP: f32 = 18.;
 /// Um segmento do controle segmentado (modo da nota, abas do painel direito).
 pub const SEGMENT_HEIGHT: f32 = 22.;
 pub const SEGMENT_TEXT: f32 = 13.;

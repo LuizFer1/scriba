@@ -1,7 +1,7 @@
 //! Barra de ferramentas, legenda e rodapé.
 
 use super::*;
-use crate::theme::metrics::TextCaption as _;
+use crate::theme::metrics::{SPACE_2, TextCaption as _};
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -204,7 +204,15 @@ impl GraphView {
                             ),
                     )
                     .into_any_element(),
-                None => div().truncate().child(t(hint)).into_any_element(),
+                // Nas tarefas, a frase começa pela tecla que liga as duas.
+                None => h_flex()
+                    .gap(crate::app::zoomed(cx, SPACE_2))
+                    .min_w_0()
+                    .when(self.mode == Mode::Tasks, |this| {
+                        this.child(crate::keycaps::keys(["Shift"], cx))
+                    })
+                    .child(div().truncate().child(t(hint)))
+                    .into_any_element(),
             })
     }
 

@@ -176,21 +176,25 @@ fn run_command(
     }
 }
 
-/// Botão que roda um comando registrado, com o atalho lido do registro.
+/// Botão que roda um comando registrado e, ao lado, o atalho lido do
+/// registro, como teclas.
 pub(crate) fn command_button(
     id: &'static str,
     command: &'static str,
     label: &'static str,
     workspace: &WeakEntity<Workspace>,
     cx: &App,
-) -> Button {
-    let muted = cx.theme().muted_foreground;
-    action_button(id, crate::i18n::t(label), cx)
+) -> Div {
+    div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
+        .child(
+            action_button(id, crate::i18n::t(label), cx).on_click(run_command(command, workspace)),
+        )
         .children(
             crate::workspace::render::shortcut(command, cx)
-                .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
+                .map(|keys| crate::keycaps::keycaps(&keys, cx)),
         )
-        .on_click(run_command(command, workspace))
 }
 
 /// A ação principal de um estado vazio: botão cheio com o ícone e, ao lado,
@@ -229,7 +233,7 @@ pub(crate) fn empty_state(
     icon: IconName,
     title: SharedString,
     text: SharedString,
-    action: Option<Button>,
+    action: Option<AnyElement>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();

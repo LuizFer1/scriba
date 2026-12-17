@@ -5,31 +5,38 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app;
-use crate::theme::metrics::{KEYCAP_SIZE, RADIUS_SM, TextCaption as _};
+use crate::i18n::t;
+use crate::theme::metrics::{
+    KEY_HINT_GAP, KEY_HINTS_GAP, KEYCAP_GAP, KEYCAP_SIZE, RADIUS_SM, TextCaption as _,
+};
+
+/// Uma tecla desenhada.
+fn cap(key: &str, cx: &App) -> Div {
+    let theme = cx.theme();
+    let size = app::zoomed(cx, KEYCAP_SIZE);
+    div()
+        .h_flex()
+        .justify_center()
+        .h(size)
+        .min_w(size)
+        .px_1p5()
+        .border_1()
+        .border_color(theme.input)
+        .bg(theme.popover)
+        .rounded(px(RADIUS_SM))
+        .font_family(theme.mono_font_family.clone())
+        .text_caption()
+        .text_color(theme.secondary_foreground)
+        .child(key.to_owned())
+}
+
+fn row() -> Div {
+    div().h_flex().flex_none().gap(px(KEYCAP_GAP))
+}
 
 /// `Ctrl+Shift+P, Alt+K` como teclas; acordes (`Ctrl+K Ctrl+S`) em sequência.
 pub fn keycaps(shown: &str, cx: &App) -> Div {
-    let theme = cx.theme();
-    let (border, background, text) = (theme.input, theme.popover, theme.secondary_foreground);
-    let font = theme.mono_font_family.clone();
-    let size = app::zoomed(cx, KEYCAP_SIZE);
-    let cap = |key: &str| {
-        div()
-            .h_flex()
-            .justify_center()
-            .h(size)
-            .min_w(size)
-            .px_1p5()
-            .border_1()
-            .border_color(border)
-            .bg(background)
-            .rounded(px(RADIUS_SM))
-            .font_family(font.clone())
-            .text_caption()
-            .text_color(text)
-            .child(key.to_owned())
-    };
-    let mut caps = div().h_flex().flex_wrap().flex_none().gap(px(3.));
+    let mut caps = row().flex_wrap();
     for (index, combination) in shown.split(", ").enumerate() {
         if index > 0 {
             caps = caps.child(div().text_caption().child("/"));
@@ -42,8 +49,47 @@ pub fn keycaps(shown: &str, cx: &App) -> Div {
             }
             caps = caps
                 .when(stroke_index > 0, |this| this.ml_1())
-                .children(keys.into_iter().map(cap));
+                .children(keys.into_iter().map(|key| cap(key, cx)));
         }
     }
     caps
+}
+
+/// Teclas que valem juntas ou em grupo (`↑ ↓`, `Alt ← →`), lado a lado.
+pub fn keys<'a>(keys: impl IntoIterator<Item = &'a str>, cx: &App) -> Div {
+    row().children(keys.into_iter().map(|key| cap(key, cx)))
+}
+
+/// Um item de rodapé de atalhos: as teclas e o que elas fazem.
+pub fn key_hint<'a>(
+    shown: impl IntoIterator<Item = &'a str>,
+    label: impl Into<SharedString>,
+    cx: &App,
+) -> Div {
+    div()
+        .h_flex()
+        .flex_none()
+        .gap(app::zoomed(cx, KEY_HINT_GAP))
+        .child(keys(shown, cx))
+        .child(label.into())
+}
+
+/// Um rodapé de atalhos: cada item são as teclas e a chave de texto do que
+/// fazem. Uma tecla que muda com o idioma ("Espaço") é a chave `key.*`.
+pub fn key_hints(hints: &[(&[&'static str], &'static str)], cx: &App) -> Div {
+    let items = hints.iter().map(|(caps, label)| {
+        let caps: Vec<SharedString> = caps
+            .iter()
+            .map(|cap| match cap.starts_with("key.") {
+                true => t(cap),
+                false => SharedString::new_static(cap),
+            })
+            .collect();
+        key_hint(caps.iter().map(|cap| cap.as_ref()), t(label), cx)
+    });
+    div()
+        .h_flex()
+        .gap(app::zoomed(cx, KEY_HINTS_GAP))
+        .overflow_hidden()
+        .children(items)
 }

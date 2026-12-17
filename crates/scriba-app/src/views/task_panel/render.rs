@@ -1,23 +1,18 @@
 //! Desenho do painel de tarefas: filtros, busca, lista e atalhos.
 
 use super::*;
+use crate::keycaps::key_hints;
 use crate::theme::metrics::{EMPTY_COLUMN_WIDTH, LIST_MAX_WIDTH};
 
-/// Teclas do rodapé e o que cada uma faz; a tecla que é chave de texto vem do idioma.
-const SHORTCUTS: [(Cap, &str); 6] = [
-    (Cap::Literal("↑↓"), "tasks.key.select"),
-    (Cap::Key("tasks.key.space"), "tasks.key.done"),
-    (Cap::Literal("Enter"), "tasks.key.open"),
-    (Cap::Literal("E"), "tasks.key.edit"),
-    (Cap::Literal("D"), "tasks.key.dates"),
-    (Cap::Literal("S"), "tasks.key.timer"),
+/// Teclas do rodapé e o que cada uma faz.
+const SHORTCUTS: [(&[&str], &str); 6] = [
+    (&["↑", "↓"], "tasks.key.select"),
+    (&["key.space"], "tasks.key.done"),
+    (&["Enter"], "tasks.key.open"),
+    (&["E"], "tasks.key.edit"),
+    (&["D"], "tasks.key.dates"),
+    (&["S"], "tasks.key.timer"),
 ];
-
-/// Texto de uma tecla: igual em todo idioma, ou chave de texto do idioma.
-enum Cap {
-    Literal(&'static str),
-    Key(&'static str),
-}
 
 impl Render for TaskPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -217,17 +212,6 @@ impl TaskPanel {
     /// Atalhos do rodapé, desenhados como teclas.
     fn render_footer(&self, cx: &App) -> Div {
         let theme = cx.theme();
-        let items = SHORTCUTS.iter().map(|(cap, label)| {
-            let cap: SharedString = match cap {
-                Cap::Literal(text) => (*text).into(),
-                Cap::Key(key) => t(key),
-            };
-            h_flex()
-                .gap_1()
-                .items_center()
-                .child(Kbd::label(cap))
-                .child(t(label))
-        });
         h_flex()
             .px_3()
             .py_1()
@@ -236,6 +220,6 @@ impl TaskPanel {
             .text_color(theme.muted_foreground)
             .border_t_1()
             .border_color(theme.border)
-            .children(items)
+            .child(key_hints(&SHORTCUTS, cx))
     }
 }
