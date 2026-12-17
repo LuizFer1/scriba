@@ -561,7 +561,6 @@
   "report.session.title": "Sessões",
   "report.session.add": "Adicionar sessão",
   "report.session.edit": "Corrigir",
-  "report.session.none": "Nenhuma sessão neste dia.",
   "report.session.kind.manual": "Manual",
   "report.session.kind.stopwatch": "Cronômetro",
   "report.session.kind.pomodoro": "Pomodoro",

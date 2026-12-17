@@ -369,6 +369,21 @@ pub fn add_session(vault_root: &Path, session: &Session) -> Result<PathBuf, Time
     append_session(vault_root, &manual)
 }
 
+/// Troca `old` por `new` no arquivo do mês de `old`, de forma atômica (com
+/// fsync). Devolve o caminho do arquivo.
+pub fn replace_session_in(
+    vault_root: &Path,
+    old: &Session,
+    new: Session,
+) -> Result<PathBuf, TimeError> {
+    let path = vault_root.join(plan_append(old)?.path);
+    let bytes = read_if_exists(&path)?.ok_or(TimeError::InvalidValue("session"))?;
+    let mut log = LogFile::parse(&String::from_utf8_lossy(&bytes));
+    log.replace_session(old, new)?;
+    crate::atomic::write_atomic(&path, log.to_text().as_bytes())?;
+    Ok(path)
+}
+
 fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, TimeError> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),

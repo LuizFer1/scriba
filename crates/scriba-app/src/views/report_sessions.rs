@@ -2,7 +2,6 @@
 //! nota e origem; um painel ao lado corrige uma sessão ou inclui uma manual.
 //! Sem vault em disco (avulso) as duas ações ficam desligadas.
 
-use std::fs;
 use std::path::Path;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -12,12 +11,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
-use scriba_core::time::timelog::{Kind, LogFile, Session, add_session, plan_append};
+use scriba_core::time::timelog::{Kind, Session, add_session, replace_session_in};
 use scriba_core::time::{Stamp, TimeError};
 
 use super::event_dialog::{field_error, invalid_border};
-use super::report_view::{ReportView, clip};
-use super::{host, short_duration};
+use super::report_view::ReportView;
+use super::{host, notice, short_duration};
 use crate::app::zoomed;
 use crate::i18n::t;
 use crate::theme::metrics::TextCaption as _;
@@ -73,8 +72,21 @@ pub(super) struct SessionEditor {
     _subscriptions: Vec<Subscription>,
 }
 
-fn stamp(input: &Entity<InputState>, date: Date, tz: &TimeZone, cx: &App) -> Option<Stamp> {
-    let time = Time::strptime("%H:%M", input.read(cx).value().trim()).ok()?;
+/// O horário digitado; se o texto é o mesmo que `keep` mostra, devolve `keep`
+/// intacto (com os segundos que o campo HH:MM não exibe).
+fn stamp(
+    input: &Entity<InputState>,
+    date: Date,
+    keep: Option<Stamp>,
+    tz: &TimeZone,
+    cx: &App,
+) -> Option<Stamp> {
+    let value = input.read(cx).value();
+    let text = value.trim();
+    if let Some(original) = keep.filter(|original| clock(*original, tz) == text) {
+        return Some(original);
+    }
+    let time = Time::strptime("%H:%M", text).ok()?;
     let zoned = date.to_datetime(time).to_zoned(tz.clone()).ok()?;
     Some(Stamp::from_zoned(&zoned))
 }
@@ -90,8 +102,10 @@ impl SessionEditor {
             (local_day(session.start, tz), local_day(session.end, tz))
         });
         let time = "report.session.error.time";
-        let start = stamp(&self.start, days.0, tz, cx).ok_or((Field::Start, time))?;
-        let end = stamp(&self.end, days.1, tz, cx).ok_or((Field::End, time))?;
+        let keep = |pick: fn(&Session) -> Stamp| self.target.as_ref().map(pick);
+        let start =
+            stamp(&self.start, days.0, keep(|s| s.start), tz, cx).ok_or((Field::Start, time))?;
+        let end = stamp(&self.end, days.1, keep(|s| s.end), tz, cx).ok_or((Field::End, time))?;
         if end.seconds_since(start) <= 0 {
             return Err((Field::End, "report.session.error.order"));
         }
@@ -99,20 +113,9 @@ impl SessionEditor {
     }
 }
 
-/// Grava a correção trocando só a linha da sessão no arquivo do mês.
-fn replace(root: &Path, old: &Session, new: Session) -> Result<(), TimeError> {
-    let path = root.join(plan_append(old)?.path);
-    let mut log = LogFile::parse(&fs::read_to_string(&path)?);
-    log.replace_session(old, new)?;
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, log.to_text())?;
-    fs::rename(&temporary, &path)?;
-    Ok(())
-}
-
 fn write(root: &Path, target: Option<&Session>, start: Stamp, end: Stamp) -> Result<(), TimeError> {
     match target {
-        Some(old) => replace(
+        Some(old) => replace_session_in(
             root,
             old,
             Session {
@@ -120,18 +123,9 @@ fn write(root: &Path, target: Option<&Session>, start: Stamp, end: Stamp) -> Res
                 end,
                 ..old.clone()
             },
-        ),
+        )
+        .map(drop),
         None => add_session(root, &Session::new(start, end)).map(drop),
-    }
-}
-
-fn failure(error: TimeError) -> Problem {
-    match error {
-        TimeError::InvalidValue("month") => (Field::Start, "report.session.error.month"),
-        other => {
-            eprintln!("scriba: sessão não gravada: {other}");
-            (Field::End, "report.session.error.save")
-        }
     }
 }
 
@@ -159,12 +153,18 @@ impl ReportView {
 
     /// As sessões que tocam o dia mostrado, inteiras, em ordem.
     fn day_sessions(&self, tz: &TimeZone) -> Vec<Session> {
-        let mut sessions: Vec<Session> = self
-            .sessions
-            .iter()
-            .filter(|session| {
-                !clip(std::slice::from_ref(session), self.start, self.start, tz).is_empty()
-            })
+        let midnight = |date: Date| {
+            let zoned = date.to_zoned(tz.clone()).ok()?;
+            Some(zoned.timestamp())
+        };
+        let (Some(from), Some(to)) = (
+            midnight(self.start),
+            self.start.tomorrow().ok().and_then(midnight),
+        ) else {
+            return Vec::new();
+        };
+        let mut sessions: Vec<Session> = (self.sessions.iter())
+            .filter(|session| session.end.timestamp() > from && session.start.timestamp() < to)
             .cloned()
             .collect();
         sessions.sort_by_key(|session| session.start.timestamp());
@@ -217,29 +217,37 @@ impl ReportView {
         }
     }
 
-    pub fn save_editor(&mut self, cx: &mut Context<Self>) {
+    pub fn save_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(root), Some(editor)) = (self.root(cx), &self.editor) else {
             return;
         };
         let tz = host::now(cx).time_zone().clone();
-        let saved = editor
-            .resolve(self.start, &tz, cx)
-            .and_then(|(start, end)| {
-                write(&root, editor.target.as_ref(), start, end).map_err(failure)
-            });
-        match saved {
+        let (start, end) = match editor.resolve(self.start, &tz, cx) {
+            Ok(range) => range,
+            Err(problem) => return self.set_problem(problem, cx),
+        };
+        match write(&root, editor.target.as_ref(), start, end) {
             Ok(()) => {
                 self.editor = None;
                 let today = host::today(cx);
                 self.services
                     .tracker
                     .update(cx, |tracker, cx| tracker.reload(today, cx));
+                cx.notify();
             }
-            Err(problem) => {
-                if let Some(editor) = &mut self.editor {
-                    editor.error = Some(problem);
-                }
+            Err(TimeError::InvalidValue("month")) => {
+                self.set_problem((Field::Start, "report.session.error.month"), cx)
             }
+            Err(error) => {
+                eprintln!("scriba: sessão não gravada: {error}");
+                notice(window, cx, "report.session.error.save");
+            }
+        }
+    }
+
+    fn set_problem(&mut self, problem: Problem, cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.editor {
+            editor.error = Some(problem);
         }
         cx.notify();
     }
@@ -280,13 +288,6 @@ impl ReportView {
                             ),
                     ),
             )
-            .when(rows.is_empty(), |list| {
-                list.child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(t("report.session.none")),
-                )
-            })
             .children(items);
         h_flex()
             .gap_3()
@@ -463,7 +464,9 @@ impl ReportView {
                                     .xsmall()
                                     .primary()
                                     .label(t("report.session.save"))
-                                    .on_click(cx.listener(|this, _, _, cx| this.save_editor(cx))),
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.save_editor(window, cx)
+                                    })),
                             ),
                     ),
             )

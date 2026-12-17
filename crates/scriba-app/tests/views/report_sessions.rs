@@ -90,3 +90,14 @@ fn an_end_before_the_start_shows_the_error_and_saves_nothing(cx: &mut TestAppCon
     h.keys("escape");
     assert!(h.cx.debug_bounds("report-session-panel").is_none());
 }
+
+#[gpui_kit::test]
+fn changing_the_period_closes_the_panel(cx: &mut TestAppContext) {
+    let (mut h, report) = seeded(cx);
+    h.click("report-session-edit-0");
+    assert!(h.cx.debug_bounds("report-session-panel").is_some());
+    h.cx.update(|_, cx| report.update(cx, |report, cx| report.set_period(Period::Week, cx)));
+    h.cx.update(|_, cx| report.update(cx, |report, cx| report.set_period(Period::Day, cx)));
+    settle(h.cx);
+    assert!(h.cx.debug_bounds("report-session-panel").is_none());
+}

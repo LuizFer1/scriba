@@ -205,6 +205,7 @@ impl ReportView {
     }
 
     pub fn set_period(&mut self, period: Period, cx: &mut Context<Self>) {
+        self.editor = None;
         self.period = period;
         self.start = period_start(host::today(cx), period);
         self.reload(cx);
@@ -212,6 +213,7 @@ impl ReportView {
     }
 
     pub fn step(&mut self, steps: i64, cx: &mut Context<Self>) {
+        self.editor = None;
         self.start = shift(self.period, self.start, steps);
         self.reload(cx);
         cx.notify();

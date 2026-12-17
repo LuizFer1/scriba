@@ -359,3 +359,22 @@ fn add_session_is_manual_and_listed_in_read_range() {
     s.end = s.start;
     assert!(add_session(dir.path(), &s).is_err());
 }
+
+#[test]
+fn replace_session_in_rewrites_month_file_and_leaves_no_temporary() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Session::new(
+        session("2026-12-09T10:00:00-03:00", "2026-12-09T11:00:00-03:00").start,
+        session("2026-12-09T10:00:00-03:00", "2026-12-09T11:00:00-03:00").end,
+    );
+    let path = add_session(dir.path(), &old).unwrap();
+    let new = Session {
+        kind: old.kind.clone(),
+        ..session("2026-12-09T14:00:00-03:00", "2026-12-09T15:00:00-03:00")
+    };
+    replace_session_in(dir.path(), &old, new.clone()).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains(&new.format_line().unwrap()));
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    assert!(replace_session_in(dir.path(), &old, new).is_err());
+}
