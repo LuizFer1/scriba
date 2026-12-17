@@ -43,7 +43,7 @@ fn save_group() -> SettingGroup {
 
 fn background_group() -> SettingGroup {
     SettingGroup::new()
-        .title(t("settings.group.background"))
+        .title(t("settings.group.app"))
         .item(searchable(
             SettingItem::new(
                 t("settings.run_in_background"),

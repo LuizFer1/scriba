@@ -5,21 +5,28 @@ use std::path::Path;
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::setting::SettingItem;
-use gpui_kit::component::{Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{ParentElement as _, Styled as _, div};
+use gpui_kit::{ParentElement as _, Styled as _, div, px};
 
 use super::search::keywords;
 use crate::i18n::t;
+use crate::theme::metrics::{SETTINGS_COLUMN, TextCaption as _};
 
 /// Cópia instalada: o exe está em `%LocalAppData%\Programs\Scriba\scriba.exe`,
 /// sem diferenciar maiúsculas. O zip portátil roda de qualquer outra pasta.
+#[cfg(any(windows, test))]
 pub(super) fn is_installed(exe: &Path, local_app_data: &Path) -> bool {
     let installed = local_app_data
         .join("Programs")
         .join("Scriba")
         .join("scriba.exe");
-    exe.to_string_lossy().to_lowercase() == installed.to_string_lossy().to_lowercase()
+    let parts = |path: &Path| {
+        path.components()
+            .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+            .collect::<Vec<_>>()
+    };
+    parts(exe) == parts(&installed)
 }
 
 #[cfg(windows)]
@@ -43,13 +50,19 @@ fn help_key() -> (&'static str, bool) {
 
 pub(super) fn md_files_item() -> SettingItem {
     let (key, button) = help_key();
-    SettingItem::render(move |_, _, _| {
+    SettingItem::render(move |_, _, cx| {
         div()
             .v_flex()
             .gap_2()
             .w_full()
+            .max_w(px(SETTINGS_COLUMN))
             .child(div().font_semibold().child(t("settings.md_files")))
-            .child(t(key))
+            .child(
+                div()
+                    .text_caption()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(t(key)),
+            )
             .when(button, |this| {
                 this.child(
                     Button::new("md-files-default-apps")
@@ -73,6 +86,7 @@ mod tests {
         let at = |path: &str| is_installed(Path::new(path), base);
         assert!(at(r"C:\Users\ana\AppData\Local\Programs\Scriba\scriba.exe"));
         assert!(at(r"c:\users\ANA\appdata\local\programs\scriba\SCRIBA.EXE"));
+        assert!(at("C:/Users/ana/AppData/Local/Programs/Scriba/scriba.exe"));
         assert!(!at(r"D:\Portatil\Scriba\scriba.exe"));
         assert!(!at(r"C:\Users\ana\AppData\Local\Programs\Outro\scriba.exe"));
     }

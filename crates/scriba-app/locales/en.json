@@ -13,7 +13,7 @@
   "settings.md_files.portable": "The portable zip writes nothing to the registry. To open a .md file here, use Open with → Choose another app.",
   "settings.md_files.linux": "To make Scriba the default for .md files, run: install.sh --set-default",
   "settings.md_files.open_settings": "Open default apps",
-  "settings.group.background": "In the background",
+  "settings.group.app": "App",
   "settings.accent.orange": "Orange",
   "settings.accent.blue": "Blue",
   "settings.accent.violet": "Violet",
