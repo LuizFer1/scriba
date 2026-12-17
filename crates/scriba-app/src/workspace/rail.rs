@@ -123,6 +123,9 @@ impl Workspace {
                         && this.right_view == Some(spec.id)
                     {
                         this.toggle_right_sidebar(cx);
+                    } else if spec.id == "search" {
+                        // Como o atalho: o cursor vai para o campo, não fica na nota.
+                        this.open_search(window, cx);
                     } else {
                         this.open_view(spec.id, window, cx);
                     }
