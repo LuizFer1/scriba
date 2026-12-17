@@ -5,16 +5,17 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use jiff::Zoned;
 use scriba_core::time::alarms::{Firing, Snooze};
-use scriba_core::time::pomodoro::Status;
+use scriba_core::time::pomodoro::{Phase, Pomodoro, Status};
 use scriba_core::time::timers::CountdownStatus;
 
 use super::{Setting, TimersPanel, new_alarm_dialog};
 use crate::i18n::{t, tf};
-use crate::views::alarms::{self, describe, name_of};
+use crate::views::alarms::{self, describe, name_of, when_label};
 use crate::views::timers::{Timers, phase_name};
 use crate::views::{countdown_clock, host, task_title};
 
@@ -34,6 +35,9 @@ impl TimersPanel {
         let task = pomodoro
             .task()
             .map(|id| task_title(cx, id).unwrap_or_else(|| id.to_owned()));
+        let running = status == Status::Running;
+        let next = phase_name(next_phase(pomodoro));
+        let fraction = elapsed_fraction(pomodoro, &now);
         let main = match status {
             Status::Running => Button::new("pomodoro-pause")
                 .small()
@@ -116,24 +120,24 @@ impl TimersPanel {
         });
         Self::section("pomodoro.section", cx)
             .child(
-                h_flex()
-                    .justify_between()
-                    .items_end()
-                    .child(
-                        div()
-                            .text_3xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(remaining),
-                    )
-                    .child(
-                        v_flex()
-                            .items_end()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(phase)
-                            .child(tf("pomodoro.cycles", &[("count", &cycles.to_string())])),
-                    ),
+                div()
+                    .text_3xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if running { cx.theme().primary } else { muted })
+                    .child(remaining),
             )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .text_caption()
+                    .text_color(muted)
+                    .child(phase)
+                    .child("Â·")
+                    .child(tf("pomodoro.next", &[("phase", &next)]))
+                    .child(div().flex_1())
+                    .child(tf("pomodoro.cycles", &[("count", &cycles.to_string())])),
+            )
+            .child(progress_bar(fraction, running, cx))
             .child(
                 h_flex()
                     .gap_1()
@@ -207,7 +211,6 @@ impl TimersPanel {
 
     pub(super) fn render_countdowns(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx).timestamp();
-        let muted = cx.theme().muted_foreground;
         let countdowns: Vec<(CountdownStatus, i64, Option<String>)> = self
             .services
             .timers
@@ -227,56 +230,59 @@ impl TimersPanel {
             .enumerate()
             .map(|(index, (status, remaining, label))| {
                 let running = status == CountdownStatus::Running;
-                h_flex()
-                    .gap_1()
-                    .items_center()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when(status == CountdownStatus::Finished, |text| {
-                                text.text_color(cx.theme().primary)
-                            })
-                            .child(countdown_clock(remaining)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(label.unwrap_or_default()),
-                    )
-                    .child(
-                        Button::new(("countdown-toggle", index))
-                            .xsmall()
-                            .ghost()
-                            .icon(if running {
-                                IconName::Pause
-                            } else {
-                                IconName::Play
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.services
-                                    .timers
-                                    .update(cx, |timers, cx| timers.toggle_countdown(index, cx));
-                            })),
-                    )
-                    .child(
-                        Button::new(("countdown-remove", index))
-                            .xsmall()
-                            .ghost()
-                            .icon(IconName::Trash)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.services
-                                    .timers
-                                    .update(cx, |timers, cx| timers.remove_countdown(index, cx));
-                            })),
-                    )
+                counter_row(
+                    countdown_clock(remaining),
+                    label.unwrap_or_default(),
+                    running,
+                    cx,
+                )
+                .child(
+                    Button::new(("countdown-toggle", index))
+                        .xsmall()
+                        .ghost()
+                        .icon(if running {
+                            IconName::Pause
+                        } else {
+                            IconName::Play
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.services
+                                .timers
+                                .update(cx, |timers, cx| timers.toggle_countdown(index, cx));
+                        })),
+                )
+                .child(
+                    Button::new(("countdown-remove", index))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::Trash)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.services
+                                .timers
+                                .update(cx, |timers, cx| timers.remove_countdown(index, cx));
+                        })),
+                )
             })
             .collect::<Vec<_>>();
+        let empty = rows.is_empty();
+        let start = self
+            .services
+            .timers
+            .read(cx)
+            .pomodoro()
+            .config()
+            .focus_minutes;
         Self::section("pomodoro.countdown.title", cx)
             .children(rows)
+            .when(empty, |section| {
+                section.child(empty_hint(
+                    tf(
+                        "pomodoro.countdown.empty",
+                        &[("minutes", &start.to_string())],
+                    ),
+                    cx,
+                ))
+            })
             .child(
                 h_flex()
                     .gap_1()
@@ -301,42 +307,38 @@ impl TimersPanel {
         let running = stopwatch.is_running();
         let elapsed = crate::views::clock(stopwatch.elapsed_seconds(now));
         Self::section("pomodoro.stopwatch", cx).child(
-            h_flex()
-                .gap_1()
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_lg()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(elapsed),
-                )
-                .child(
-                    Button::new("stopwatch-toggle")
-                        .small()
-                        .ghost()
-                        .icon(if running {
-                            IconName::Pause
-                        } else {
-                            IconName::Play
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.services
-                                .timers
-                                .update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-                        })),
-                )
-                .child(
-                    Button::new("stopwatch-reset")
-                        .small()
-                        .ghost()
-                        .icon(IconName::RotateCcw)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.services
-                                .timers
-                                .update(cx, |timers, cx| timers.reset_stopwatch(cx));
-                        })),
-                ),
+            counter_row(
+                elapsed,
+                t("pomodoro.stopwatch.name").to_string(),
+                running,
+                cx,
+            )
+            .child(
+                Button::new("stopwatch-toggle")
+                    .small()
+                    .ghost()
+                    .icon(if running {
+                        IconName::Pause
+                    } else {
+                        IconName::Play
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.services
+                            .timers
+                            .update(cx, |timers, cx| timers.toggle_stopwatch(cx));
+                    })),
+            )
+            .child(
+                Button::new("stopwatch-reset")
+                    .small()
+                    .ghost()
+                    .icon(IconName::RotateCcw)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.services
+                            .timers
+                            .update(cx, |timers, cx| timers.reset_stopwatch(cx));
+                    })),
+            ),
         )
     }
 
@@ -361,7 +363,7 @@ impl TimersPanel {
                         });
                     }))
             };
-        let mut body = describe(&firing).to_string();
+        let mut body = describe(&firing, &host::now(cx)).to_string();
         if firing.earlier_missed > 0 {
             body.push(' ');
             body.push_str(&tf(
@@ -377,12 +379,17 @@ impl TimersPanel {
             .rounded(cx.theme().radius)
             .child(div().truncate().child(name_of(&firing.key)))
             .child(
-                div()
+                h_flex()
+                    .gap_1()
+                    .items_center()
                     .text_caption()
                     .text_color(if firing.missed {
                         cx.theme().warning
                     } else {
                         cx.theme().muted_foreground
+                    })
+                    .when(firing.missed, |line| {
+                        line.child(Icon::new(IconName::TriangleAlert).xsmall())
                     })
                     .child(body),
             )
@@ -401,11 +408,9 @@ impl TimersPanel {
         let now = host::now(cx);
         let alarms: &alarms::Alarms = self.services.alarms.read(cx);
         let pending = alarms.pending(&now);
-        let next = alarms.next(&now).map(|at| {
-            at.to_zoned(now.time_zone().clone())
-                .strftime("%Y-%m-%d %H:%M")
-                .to_string()
-        });
+        let next = alarms
+            .next(&now)
+            .map(|at| when_label(at.to_zoned(now.time_zone().clone()).datetime(), &now));
         let empty = pending.is_empty();
         let rows = pending
             .into_iter()
@@ -440,4 +445,83 @@ impl TimersPanel {
                     .on_click(|_, window, cx| new_alarm_dialog(String::new(), None, window, cx)),
             )
     }
+}
+
+/// A fase que vem depois da atual, como o núcleo decide ao fim dela.
+fn next_phase(pomodoro: &Pomodoro) -> Phase {
+    let every = pomodoro.config().long_break_every;
+    match pomodoro.phase() {
+        Phase::Focus if every > 0 && (pomodoro.completed_cycles() + 1).is_multiple_of(every) => {
+            Phase::LongBreak
+        }
+        Phase::Focus => Phase::ShortBreak,
+        Phase::ShortBreak | Phase::LongBreak => Phase::Focus,
+    }
+}
+
+/// Quanto da fase já passou, de 0 a 1.
+fn elapsed_fraction(pomodoro: &Pomodoro, now: &Zoned) -> f32 {
+    let total = pomodoro.duration_seconds().max(1) as f32;
+    (1.0 - pomodoro.remaining_seconds(now) as f32 / total).clamp(0.0, 1.0)
+}
+
+/// Barra fina de progresso; só a que está contando ganha a cor de destaque.
+fn progress_bar(fraction: f32, running: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let color = if running {
+        theme.primary
+    } else {
+        theme.muted_foreground
+    };
+    div()
+        .h(px(4.))
+        .w_full()
+        .rounded_full()
+        .bg(theme.border)
+        .child(
+            div()
+                .h_full()
+                .w(relative(fraction))
+                .rounded_full()
+                .bg(color),
+        )
+}
+
+/// Uma linha de contagem ou cronômetro: tempo, nome e botões, todas iguais.
+fn counter_row(clock: String, name: String, active: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    h_flex()
+        .gap_1()
+        .items_center()
+        .px_2()
+        .py_1()
+        .rounded(theme.radius)
+        .when(active, |row| row.bg(theme.primary.opacity(0.08)))
+        .child(
+            div()
+                .w(px(72.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if active {
+                    theme.primary
+                } else {
+                    theme.muted_foreground
+                })
+                .child(clock),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_caption()
+                .text_color(theme.muted_foreground)
+                .child(name),
+        )
+}
+
+fn empty_hint(text: SharedString, cx: &App) -> Div {
+    div()
+        .text_caption()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
 }

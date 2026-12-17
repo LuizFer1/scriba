@@ -1,5 +1,6 @@
 //! Diálogo de um alarme novo.
 
+use crate::theme::metrics::TextCaption as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
@@ -15,13 +16,15 @@ use crate::views::{host, notice};
 
 /// Abre o diálogo de um alarme novo, já com título e dia se conhecidos.
 pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, cx: &mut App) {
-    let name = cx.new(|cx| InputState::new(window, cx).placeholder(t("alarm.new.name")));
+    let name = cx.new(|cx| InputState::new(window, cx));
     name.update(cx, |input, cx| {
         input.set_value(title, window, cx);
         input.focus(window, cx);
     });
     let now = host::now(cx);
-    let day = cx.new(|cx| DatePickerState::new(window, cx).date_format("%Y-%m-%d"));
+    let day = cx.new(|cx| {
+        DatePickerState::new(window, cx).date_format(t("alarm.new.date_format").as_ref())
+    });
     let date = date.unwrap_or_else(|| now.date());
     day.update(cx, |day, cx| {
         day.set_date(PickerDate::Single(Some(host::to_picker(date))), window, cx)
@@ -73,12 +76,23 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
             .w(px(360.))
             .content(move |content, _, _| {
                 content.child(
-                    v_flex().gap_2().child(Input::new(&name)).child(
-                        h_flex()
-                            .gap_2()
-                            .child(div().flex_1().child(DatePicker::new(&day)))
-                            .child(div().w(px(90.)).child(Input::new(&time))),
-                    ),
+                    v_flex()
+                        .gap_3()
+                        .child(field("alarm.new.name", Input::new(&name)))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .child(field("alarm.new.date", DatePicker::new(&day))),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(90.))
+                                        .child(field("alarm.new.time", Input::new(&time))),
+                                ),
+                        ),
                 )
             })
             .footer(
@@ -101,4 +115,12 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
             )
             .on_ok(move |_, window, cx| confirm(window, cx))
     });
+}
+
+/// Um campo com o rÃ³tulo acima.
+fn field(label: &str, input: impl IntoElement) -> Div {
+    v_flex()
+        .gap_1()
+        .child(div().text_caption().child(t(label)))
+        .child(input)
 }

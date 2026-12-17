@@ -23,6 +23,7 @@ pub mod timers;
 pub mod timers_panel;
 pub mod tracking;
 mod tray;
+mod unfinished;
 pub mod vault_scan;
 
 pub use tray::tray_model;
@@ -30,14 +31,12 @@ pub use tray::tray_model;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::*;
-use scriba_core::time::Stamp;
 
 use crate::app::{self, AppState};
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -50,8 +49,9 @@ use host::StatusItem;
 use indicators::{alarm_indicator, countdown_indicator, pomodoro_indicator, tracking_indicator};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 use timers::{Alert, Timers};
-use tracking::{Resume, Tracker};
+use tracking::Tracker;
 use tray::{anything_running, handle_response, refresh_tray, toggle_pomodoro, toggle_timer};
+pub use unfinished::{ask_unfinished, resolve_unfinished};
 use vault_scan::VaultScan;
 
 pub const TASKS_VIEW: &str = "tasks";
@@ -286,63 +286,6 @@ fn sync_scan(index: &Entity<VaultIndex>, cx: &mut App) {
         .collect();
     let scan = cx.global::<Services>().scan.clone();
     scan.update(cx, |scan, cx| scan.sync(notes, cx));
-}
-
-/// Pergunta o que fazer com a sessão que ficou aberta (D16): nunca se encerra
-/// no horário de agora sem perguntar.
-pub fn ask_unfinished(cx: &mut App) {
-    let tracker = cx.global::<Services>().tracker.clone();
-    let Some(running) = tracker.read(cx).unfinished() else {
-        return;
-    };
-    // Hora local do registro, sem o fuso: é para uma pessoa ler.
-    let shown = |stamp: Stamp| stamp.datetime().strftime("%Y-%m-%d %H:%M").to_string();
-    let since = shown(running.start);
-    let alive = shown(running.last_alive);
-    let body = tf(
-        "time.unfinished.body",
-        &[("start", &since), ("alive", &alive)],
-    );
-    host::with_workspace(cx, |_, window, cx| {
-        let body = body.clone();
-        window.open_dialog(cx, move |dialog, _, _| {
-            let button = |id: &'static str, key: &str, choice: Resume| {
-                Button::new(id)
-                    .label(t(key))
-                    .on_click(move |_, window, cx| {
-                        resolve_unfinished(choice, window, cx);
-                        window.close_dialog(cx);
-                    })
-            };
-            let body = body.clone();
-            dialog
-                .title(t("time.unfinished.title"))
-                .content(move |content, _, _| content.child(div().child(body.clone())))
-                .footer(
-                    h_flex()
-                        .gap_2()
-                        .justify_end()
-                        .child(button(
-                            "discard",
-                            "time.unfinished.discard",
-                            Resume::Discard,
-                        ))
-                        .child(button("close", "time.unfinished.close", Resume::Close))
-                        .child(
-                            button("continue", "time.unfinished.continue", Resume::Continue)
-                                .primary(),
-                        ),
-                )
-        });
-    });
-}
-
-pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
-    let tracker = cx.global::<Services>().tracker.clone();
-    let now = host::now(cx);
-    if let Err(error) = tracker.update(cx, |tracker, cx| tracker.resolve(choice, &now, cx)) {
-        notice(window, cx, error.key());
-    }
 }
 
 /// Fechar a janela: esconde para a bandeja se pedido e possível, senão fecha.

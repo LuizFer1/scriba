@@ -68,8 +68,8 @@ fn notification(tag: String, title: String, body: SharedString) -> SystemNotific
 }
 
 /// Texto de um aviso: quando era e por que apareceu.
-pub fn describe(firing: &Firing) -> SharedString {
-    let when = firing.key.occurrence.strftime("%Y-%m-%d %H:%M").to_string();
+pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
+    let when = when_label(firing.key.occurrence, now);
     let key = if firing.missed {
         "alarm.body.missed"
     } else if firing.key.minutes_before > 0 {
@@ -84,6 +84,26 @@ pub fn describe(firing: &Firing) -> SharedString {
             ("minutes", &firing.key.minutes_before.to_string()),
         ],
     )
+}
+
+/// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.
+pub fn when_label(at: DateTime, now: &Zoned) -> String {
+    let key = match (at.date() - now.date()).get_days() {
+        0 => "time.when.today",
+        1 => "time.when.tomorrow",
+        -1 => "time.when.yesterday",
+        _ => "time.when.other",
+    };
+    tf(
+        key,
+        &[
+            ("day", &format!("{:02}", at.day())),
+            ("month", &format!("{:02}", at.month())),
+            ("year", &at.year().to_string()),
+            ("time", &at.strftime("%H:%M").to_string()),
+        ],
+    )
+    .to_string()
 }
 
 impl Alarms {
@@ -199,7 +219,7 @@ impl Alarms {
         cx.show_system_notification(notification(
             format!("alarm:{index}"),
             name_of(&firing.key),
-            describe(firing),
+            describe(firing, &host::now(cx)),
         ));
     }
 

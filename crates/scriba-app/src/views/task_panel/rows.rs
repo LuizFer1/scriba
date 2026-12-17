@@ -46,12 +46,12 @@ impl TaskPanel {
         let tracker = self.services.tracker.read(cx);
         let tracking =
             task.fields.id.is_some() && task.fields.id.as_deref() == tracker.running_task();
-        let spent = task.fields.id.as_deref().map_or(0, |id| tracker.total(id))
-            + if tracking {
-                tracker.elapsed(&host::now(cx))
-            } else {
-                0
-            };
+        let total = task.fields.id.as_deref().map_or(0, |id| tracker.total(id));
+        let session = if tracking {
+            tracker.elapsed(&host::now(cx))
+        } else {
+            0
+        };
         let rename = self
             .renaming
             .as_ref()
@@ -121,6 +121,9 @@ impl TaskPanel {
             .border_b_1()
             .border_color(cx.theme().border.opacity(0.5))
             .when_selected(selected, cx.theme().accent)
+            .when(tracking && !selected, |row| {
+                row.bg(cx.theme().primary.opacity(0.08))
+            })
             .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
             .cursor_pointer()
             .on_click(open)
@@ -195,14 +198,18 @@ impl TaskPanel {
             )
             .child(
                 div()
-                    .w(px(56.))
                     .flex_shrink_0()
-                    .text_right()
+                    .flex()
+                    .gap_1()
+                    .justify_end()
                     .text_caption()
-                    .text_color(if tracking { cx.theme().primary } else { muted })
-                    .when(tracking, |text| text.child(clock(spent)))
-                    .when(!tracking && spent > 0, |text| {
-                        text.child(short_duration(spent))
+                    .text_color(muted)
+                    .when(tracking, |cell| {
+                        cell.child(div().text_color(cx.theme().primary).child(clock(session)))
+                    })
+                    .when(total > 0, |cell| {
+                        cell.when(tracking, |cell| cell.child("/"))
+                            .child(short_duration(total))
                     }),
             )
             .child(if tracking {

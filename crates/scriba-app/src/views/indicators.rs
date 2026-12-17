@@ -19,6 +19,7 @@ fn indicator(
     id: &'static str,
     icon: IconName,
     text: String,
+    active: bool,
     view: &'static str,
     cx: &mut App,
 ) -> Stateful<Div> {
@@ -27,7 +28,11 @@ fn indicator(
         .gap_1p5()
         .items_center()
         .text_caption()
-        .text_color(cx.theme().muted_foreground)
+        .text_color(if active {
+            cx.theme().primary
+        } else {
+            cx.theme().muted_foreground
+        })
         .cursor_pointer()
         .on_click(move |_, _, cx| cx.defer(move |cx| show_view(cx, view)))
         .child(Icon::new(icon).xsmall())
@@ -57,6 +62,7 @@ pub(super) fn tracking_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
                 "status-tracking",
                 IconName::Timer,
                 format!("{elapsed}  {title}"),
+                true,
                 TASKS_VIEW,
                 cx,
             ))
@@ -94,6 +100,7 @@ pub(super) fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
                 "status-pomodoro",
                 IconName::Clock,
                 text,
+                running,
                 TIMERS_VIEW,
                 cx,
             ))
@@ -144,6 +151,7 @@ pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyEle
                 "status-countdown",
                 IconName::Hourglass,
                 countdown_clock(remaining),
+                running,
                 TIMERS_VIEW,
                 cx,
             ))
@@ -184,6 +192,7 @@ pub(super) fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement
             "status-alarms",
             IconName::Bell,
             count.to_string(),
+            true,
             TIMERS_VIEW,
             cx,
         )
