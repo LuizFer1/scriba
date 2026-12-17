@@ -258,11 +258,11 @@ pub fn run(launch: Launch) {
                     // Pode estar escondida na bandeja.
                     cx.update(crate::views::host::show_main_window);
                     let delivered = window.update(cx, |_, window, cx| {
-                        if let Request::Open(path) = request {
-                            workspace.update(cx, |workspace, cx| {
-                                workspace.open_external(&path, window, cx);
-                            });
-                        }
+                        workspace.update(cx, |workspace, cx| match request {
+                            Request::Open(path) => workspace.open_external(&path, window, cx),
+                            Request::Run(external) => workspace.run_external(external, window, cx),
+                            Request::Activate => {}
+                        });
                     });
                     if delivered.is_err() {
                         break;

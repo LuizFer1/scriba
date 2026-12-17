@@ -759,5 +759,12 @@
   "cli.error.no_vault": "Nenhum vault indicado e nenhum aberto antes. Use --vault. Vaults conhecidos: {known}",
   "cli.error.vault_missing": "O vault não existe: {path}",
   "cli.error.note_not_found": "Nota não encontrada: {note} (use --create para criá-la)",
-  "cli.error.lookup": "Não foi possível procurar a nota: {error}"
+  "cli.error.lookup": "Não foi possível procurar a nota: {error}",
+  "external.not_found": "Nota não encontrada: {note}",
+  "external.exists": "A nota {note} já existe; nada foi alterado",
+  "external.new_title": "Criar nota a pedido de um link",
+  "external.new_warning": "Um link pede para criar esta nota. Confira o conteúdo antes de aceitar.",
+  "external.new_vault": "Vault",
+  "external.new_path": "Nota",
+  "external.new_confirm": "Criar"
 }

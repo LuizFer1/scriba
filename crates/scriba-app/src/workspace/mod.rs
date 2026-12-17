@@ -13,6 +13,7 @@ pub use export::PdfBrowser;
 mod export_dialog;
 pub use export_dialog::ExportFormat;
 mod external;
+mod external_dialog;
 mod file_tree;
 pub mod fs;
 pub mod history;
@@ -293,6 +294,21 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let then = then_open.map(|note| -> tabs::Then {
+            Box::new(move |this, window, cx| this.open_note(&note, false, window, cx))
+        });
+        self.switch_vault_then(root, adhoc, then, window, cx);
+    }
+
+    /// Como `switch_vault`, com uma continuação que só roda se o vault abriu.
+    pub(crate) fn switch_vault_then(
+        &mut self,
+        root: PathBuf,
+        adhoc: bool,
+        then: Option<tabs::Then>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let ids = self.tab_ids();
         self.with_saved(
             ids,
@@ -300,9 +316,9 @@ impl Workspace {
             cx,
             Box::new(move |this, window, cx| {
                 if this.open_vault(&root, adhoc, window, cx)
-                    && let Some(note) = then_open
+                    && let Some(then) = then
                 {
-                    this.open_note(&note, false, window, cx);
+                    then(this, window, cx);
                 }
             }),
         );
