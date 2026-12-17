@@ -15,6 +15,11 @@ pub(super) fn escape(text: &str) -> String {
     out
 }
 
+/// Como `escape`, para valores entre aspas de atributos.
+pub(super) fn attr(text: &str) -> String {
+    escape(text).replace('"', "&quot;").replace('\'', "&#39;")
+}
+
 /// Marcador `==` de um realce: abre ou fecha.
 struct Marker {
     range: Range<usize>,
@@ -74,9 +79,15 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
                     events.push(render(scope, pending, &source));
                 }
             }
-            Event::Text(text) | Event::Code(text) if image.is_some() => {
+            _ if image.is_some() => {
                 if let Some(pending) = image.as_mut() {
-                    pending.text.push_str(&text);
+                    match event {
+                        Event::Text(t) | Event::Code(t) | Event::InlineHtml(t) => {
+                            pending.text.push_str(&t)
+                        }
+                        Event::SoftBreak | Event::HardBreak => pending.text.push(' '),
+                        _ => {}
+                    }
                 }
             }
             Event::End(TagEnd::Paragraph) => close_paragraph(&mut events),

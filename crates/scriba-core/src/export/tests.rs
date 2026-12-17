@@ -194,10 +194,11 @@ struct Fake;
 impl Host for Fake {
     fn embed(&self, target: &str, _from: &VaultPath) -> Option<Embedded> {
         let (text, origin) = match target {
+            "#Seção" => ("trecho", "a.md"),
             "a" => ("de **A** ![[b]]", "a.md"),
             "b" => ("de B ![[a]]", "b.md"),
-            "sec" => ("## Sec\ncorpo %%oculto%%", "sec.md"),
-            "bloco" => ("linha ^id", "bloco.md"),
+            "nota#Seção" => ("## Sec\ncorpo %%oculto%%", "nota.md"),
+            "nota#^id" => ("linha ^id", "nota.md"),
             "n1" => ("![[n2]]", "n1.md"),
             "n2" => ("![[n3]]", "n2.md"),
             "n3" => ("![[n4]]", "n3.md"),
@@ -224,12 +225,12 @@ fn with_host(source: &str) -> String {
 
 #[test]
 fn embeds_of_note_section_and_block_are_expanded_without_comments() {
-    let out = with_host("![[sec]]\n\n![[bloco]]\n\ntexto\n");
+    let out = with_host("![[nota#Seção]]\n\n![[nota#^id]]\n\ntexto\n");
     assert!(out.contains("<div class=\"embed\"><h2>Sec</h2>"));
     assert!(out.contains("corpo"));
     assert!(!out.contains("oculto") && !out.contains("%%"));
     assert!(out.contains("<div class=\"embed\"><p>linha ^id</p>"));
-    assert!(!out.contains("<p><div"));
+    assert!(!out.contains("<p><div") && !out.contains("</div></p>"));
 }
 
 #[test]
@@ -264,7 +265,31 @@ fn images_become_data_uris_with_width() {
 fn external_images_become_links_and_never_src() {
     let out = with_host("![foto](http://x.com/a.png) ![[x.png]] ![b](https://y.com/b.png)");
     assert!(out.contains("<a href=\"http://x.com/a.png\">foto</a>"));
+    assert!(out.contains("<a href=\"https://y.com/b.png\">b</a>"));
     assert!(!out.contains("src=\"http"));
+}
+
+#[test]
+fn quotes_in_alt_alias_and_url_are_escaped() {
+    let out = with_host("![a\" onerror=\"x](x.png)");
+    assert!(out.contains("alt=\"a&quot; onerror=&quot;x\"") && !out.contains("\" onerror"));
+    let out = with_host("![[x.png|a\" onerror=\"x]]");
+    assert!(!out.contains("\" onerror"));
+    let out = with_host("![x](http://a.com/\"onclick=\"y)");
+    assert!(out.contains("&quot;onclick=&quot;") && !out.contains("\"onclick"));
+}
+
+#[test]
+fn image_alt_keeps_inline_content_and_target_is_decoded() {
+    let out = with_host("![a *b* <i>](x.png)");
+    assert!(out.contains("<p><img") && out.contains("alt=\"a b &lt;i&gt;\""));
+    assert!(with_host("![](x%2Epng)").contains("<img"));
+}
+
+#[test]
+fn an_embed_of_a_section_of_the_same_note_is_not_a_cycle() {
+    let out = with_host("![[#Seção]]");
+    assert!(out.contains("<div class=\"embed\">") && !out.contains("embed-limit"));
 }
 
 #[test]

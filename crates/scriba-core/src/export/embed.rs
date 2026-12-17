@@ -13,7 +13,7 @@ use crate::vault::VaultPath;
 pub(super) struct Scope<'a> {
     pub host: &'a dyn Host,
     pub from: &'a VaultPath,
-    stack: Vec<VaultPath>,
+    stack: Vec<(VaultPath, String)>,
 }
 
 impl<'a> Scope<'a> {
@@ -21,7 +21,7 @@ impl<'a> Scope<'a> {
         Scope {
             host,
             from,
-            stack: vec![from.clone()],
+            stack: vec![(from.clone(), String::new())],
         }
     }
 }
@@ -43,18 +43,20 @@ pub(super) fn render(scope: &Scope, pending: Pending, source: &str) -> Event<'st
     let raw = source.get(pending.range.clone()).unwrap_or_default();
     let wiki = matches!(pending.link_type, LinkType::WikiLink { .. });
     let file = pending.dest.split('#').next().unwrap_or_default();
+    let file = crate::links::percent_decode(file);
+    let file = file.as_str();
     if wiki && image_mime(file).is_none() {
         return embed(scope, &pending.dest, raw);
     }
     let size = wiki.then(|| pending.text.parse::<u32>().ok()).flatten();
     let alt = if size.is_some() { file } else { &pending.text };
     if is_external(&pending.dest) {
-        let href = html::escape(&pending.dest);
-        return Event::Html(format!("<a href=\"{href}\">{}</a>", html::escape(alt)).into());
+        let href = html::attr(&pending.dest);
+        return Event::Html(format!("<a href=\"{href}\">{}</a>", html::attr(alt)).into());
     }
     match scope.host.image(file, scope.from) {
         Some(data) => {
-            Event::Html(img_tag(&data.mime, &data.bytes, &html::escape(alt), size).into())
+            Event::Html(img_tag(&data.mime, &data.bytes, &html::attr(alt), size).into())
         }
         None => text(raw),
     }
@@ -82,16 +84,15 @@ fn embed(scope: &Scope, target: &str, raw: &str) -> Event<'static> {
     let Some(found) = scope.host.embed(target, scope.from) else {
         return text(raw);
     };
-    if found
-        .origin
-        .as_ref()
-        .is_some_and(|o| scope.stack.contains(o))
-    {
+    let origin = found.origin.unwrap_or_else(|| scope.from.clone());
+    let fragment = target.split_once('#').map_or("", |(_, f)| f).to_owned();
+    let key = (origin, fragment);
+    if scope.stack.contains(&key) {
         return limit();
     }
-    let origin = found.origin.unwrap_or_else(|| scope.from.clone());
     let mut stack = scope.stack.clone();
-    stack.push(origin.clone());
+    stack.push(key.clone());
+    let origin = key.0;
     let child = Scope {
         host: scope.host,
         from: &origin,

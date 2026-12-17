@@ -28,6 +28,7 @@ pub struct Embedded {
     pub origin: Option<VaultPath>,
 }
 
+/// Bytes de uma imagem; `mime` deve vir de `image_mime`, pois entra no `src`.
 #[derive(Debug, Clone)]
 pub struct ImageData {
     pub mime: String,
@@ -41,7 +42,7 @@ pub trait Host {
         None
     }
 
-    /// Os bytes da imagem `target`, vista de `from`.
+    /// Os bytes da imagem `target` (já decodificado de `%20`), vista de `from`.
     fn image(&self, _target: &str, _from: &VaultPath) -> Option<ImageData> {
         None
     }
