@@ -15,6 +15,30 @@ A especificação completa, com as decisões tomadas, as fases previstas e os ri
 
 Blocos de código `query` (busca) e `tasks` (tarefas) mostram o resultado na nota, no Live e na Leitura. Arquivos `.base` abrem como tabela, com filtros, edição de célula e resumos, e podem ser embutidos numa nota com `![[arquivo.base]]`. O comando *base.new* cria uma base nova. Sem fórmulas por enquanto; cards e lista aparecem como tabela. Detalhes em [Spec.md](Spec.md) (D36 e D50).
 
+## Exportar
+
+O comando *note.export_html* (ou *Exportar* no menu ⋯ do cabeçalho) grava a nota num único arquivo HTML, com o estilo embutido, as imagens dentro do arquivo e sem nenhuma referência à rede. *note.export_pdf* gera o PDF (papel, margem e número de página nas opções do diálogo). O PDF usa um navegador já instalado, sem interface: Edge ou Chrome no Windows, Chromium ou Chrome no Linux. Sem navegador, o Scriba avisa antes de pedir o destino. Comentários `%%` não aparecem, e o frontmatter só entra se você marcar. Nada é gravado no vault sem você escolher o destino. Detalhes em [Spec.md](Spec.md) (D51).
+
+## Linha de comando e links scriba://
+
+```
+scriba open <nome ou caminho> [--create] [--vault V]
+scriba new <nome> [--content TEXTO] [--vault V]
+scriba task add <texto> [--note N] [--due AAAA-MM-DD] [--vault V]
+scriba --help | --version
+```
+
+`scriba caminho/da/nota.md` continua abrindo o arquivo; para um arquivo chamado `open`, use `scriba ./open`. Sem `--vault` vale o vault aberto. Saídas: 0 (ok), 1 (erro de execução), 2 (uso errado).
+
+```
+scriba open "Projeto Atlas"
+scriba://open?vault=Notas&file=Projeto%20Atlas
+```
+
+Links `scriba://open`, `new` e `task` exigem `vault=` com o nome de um vault conhecido. `open` de nota existente abre direto; `new` e `task` sempre mostram um diálogo com o vault, a nota e o texto inteiro, e só gravam depois da sua confirmação. A linha de comando, digitada por você, não pergunta. Detalhes em [Spec.md](Spec.md) (D52).
+
+**Aviso:** o esquema `scriba://` é registrado pelo instalador do Windows e pelo `install.sh` no Linux. Quem atualizou pelo atualizador automático não tem o esquema registrado e precisa reinstalar pelo instalador ou rodar o `install.sh`. O zip portátil não registra o esquema.
+
 ## Instalar
 
 Os pacotes ficam na página de [releases](https://github.com/LuizFer1/scriba/releases). Cada arquivo vem com a sua assinatura (`.sig`).
