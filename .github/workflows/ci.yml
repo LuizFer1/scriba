@@ -32,6 +32,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sh packaging/linux/ci-deps.sh
 
+      - name: Scripts de instalação
+        if: runner.os == 'Linux'
+        run: sh packaging/linux/test-install.sh
+
       # A versão e os componentes vêm de rust-toolchain.toml.
       - name: Rust
         run: rustup toolchain install

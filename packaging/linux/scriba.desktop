@@ -10,5 +10,5 @@ Exec=scriba %u
 Icon=scriba
 Terminal=false
 Categories=Office;TextEditor;
-MimeType=text/markdown;x-scheme-handler/scriba;
+MimeType=text/markdown;text/x-markdown;x-scheme-handler/scriba;
 StartupWMClass=scriba
