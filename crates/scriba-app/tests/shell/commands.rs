@@ -4,7 +4,7 @@ use super::*;
 fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        app::init(cx, pt_br_settings(), None);
         let mut titles: Vec<&str> = cx
             .global::<Commands>()
             .registry
@@ -30,7 +30,7 @@ fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppCon
 fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        app::init(cx, pt_br_settings(), None);
     });
     cx.add_window_view(|_, cx| scriba_app::editor::MarkdownEditor::new("", cx));
     cx.update(|cx| {
@@ -68,7 +68,7 @@ fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
 fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        app::init(cx, pt_br_settings(), None);
     });
     cx.update(|cx| {
         let bare: Vec<String> = cx
@@ -331,7 +331,7 @@ fn alt_up_in_a_palette_field_leaves_the_note_alone(cx: &mut TestAppContext) {
 fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        app::init(cx, pt_br_settings(), None);
         for command in cx.global::<Commands>().registry.iter() {
             let area = command.id.split('.').next().unwrap();
             let key = format!("settings.keyboard.area.{area}");
