@@ -109,7 +109,8 @@ impl MarkdownEditor {
             .h_flex()
             .flex_none()
             .h(self.scaled(PROPERTY_CHIP))
-            .px(self.scaled(8.))
+            // Mais o pixel do contorno, que é desenhado por cima e não ocupa lugar.
+            .px(self.scaled(8.) + px(1.))
             .text_color(theme.muted_foreground)
             .text_size(self.scaled(PROPERTY_SMALL_TEXT))
             .whitespace_nowrap()
