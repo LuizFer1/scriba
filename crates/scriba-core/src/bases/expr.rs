@@ -5,6 +5,11 @@
 
 use super::model::PropertyRef;
 
+/// Os campos `file.` que o Scriba sabe ler (o resto é erro, nunca célula vazia).
+pub(super) const FILE_FIELDS: &[&str] = &[
+    "name", "path", "folder", "ext", "size", "mtime", "ctime", "tags",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CmpOp {
     Eq,
@@ -319,10 +324,7 @@ impl Parser {
             return self.file_function(&func);
         }
         let name = self.field("file")?;
-        if !matches!(
-            name.as_str(),
-            "name" | "path" | "folder" | "mtime" | "ctime" | "tags"
-        ) {
+        if !FILE_FIELDS.contains(&name.as_str()) {
             return Err(ExprError::Unsupported(format!("file.{name}")));
         }
         Ok(Expr::Prop(PropertyRef::File(name)))

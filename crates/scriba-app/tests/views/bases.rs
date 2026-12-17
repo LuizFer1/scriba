@@ -84,7 +84,8 @@ fn a_formula_filter_shows_an_error_in_place_of_the_rows(cx: &mut TestAppContext)
     let view = h.base("x.base");
     h.cx.read(|cx| {
         let view = view.read(cx);
-        assert_eq!(view.error(), Some("não suportado: formula"));
+        let expected = scriba_app::i18n::tf("base.error.unsupported", &[("text", "formula")]);
+        assert_eq!(view.error(), Some(expected.as_ref()));
         assert!(view.rows(cx).is_empty());
     });
 }

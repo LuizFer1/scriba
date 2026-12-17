@@ -249,6 +249,10 @@ impl BaseView {
 
     /// Mostra a visão `index`.
     pub fn select_view(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index != self.chosen {
+            self.table
+                .update(cx, |table, _| table.delegate_mut().forget_sort());
+        }
         self.chosen = index;
         self.refresh(cx);
     }

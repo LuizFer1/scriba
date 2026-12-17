@@ -38,6 +38,8 @@ pub(super) struct TaskResults {
     cache: HashMap<String, Entry<TaskOutcome>>,
     snapshot: Option<(u64, Arc<Vec<Task>>)>,
     seen: u64,
+    /// O dia das consultas no cache: "hoje" e "amanhã" mudam à meia-noite.
+    day: Option<Date>,
 }
 
 fn today() -> Date {
@@ -91,6 +93,7 @@ impl TaskResults {
             cache: HashMap::new(),
             snapshot: None,
             seen: 0,
+            day: None,
         }
     }
 
@@ -134,6 +137,11 @@ impl QueryBlocks {
         tasks: Arc<Vec<Task>>,
         cx: &mut Context<Self>,
     ) {
+        let today = today();
+        if self.tasks.day != Some(today) {
+            self.tasks.day = Some(today);
+            self.tasks.cache.clear();
+        }
         if self
             .tasks
             .cache
@@ -155,7 +163,7 @@ impl QueryBlocks {
         let task = cx.spawn(async move |this, cx| {
             let outcome = cx
                 .background_executor()
-                .spawn(async move { run(&tasks, &owned, today()) })
+                .spawn(async move { run(&tasks, &owned, today) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(entry) = this.tasks.cache.get_mut(&key) {

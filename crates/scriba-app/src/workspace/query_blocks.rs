@@ -96,6 +96,7 @@ impl QueryBlocks {
                     this.excluded = excluded.clone();
                     this.cache.clear();
                     this.tasks.clear();
+                    this.focus.clear();
                     cx.notify();
                 }
             }),
@@ -136,6 +137,7 @@ impl QueryBlocks {
         }
         if self.cache.len() >= CACHED {
             self.cache.clear();
+            self.focus.clear();
         }
         let previous = self.cache.remove(body).and_then(|entry| entry.outcome);
         let search = self.index.read(cx).data().search.clone();

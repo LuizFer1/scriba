@@ -182,6 +182,19 @@ fn formula_columns_and_other_views_are_errors() {
 }
 
 #[test]
+fn unknown_file_fields_in_order_or_sort_are_errors() {
+    for yaml in [
+        "views:\n  - type: table\n    name: v\n    order: [file.backlinks]\n",
+        "views:\n  - type: table\n    name: v\n    sort:\n      - property: file.basename\n        direction: ASC\n",
+    ] {
+        let base = parse(yaml).unwrap();
+        assert!(run(&base, 0, &[row("a.md", &[])]).is_err(), "{yaml}");
+    }
+    let base = parse("views:\n  - type: table\n    name: v\n    order: [file.size]\n").unwrap();
+    assert!(run(&base, 0, &[row("a.md", &[])]).is_ok());
+}
+
+#[test]
 fn unsupported_filter_errors_even_without_rows() {
     let base = parse("filters: foo.bar()\nviews:\n  - type: table\n    name: v\n").unwrap();
     assert!(run(&base, 0, &[]).is_err());

@@ -48,6 +48,11 @@ impl BaseTable {
         self.summaries.compute(self.result.as_ref());
     }
 
+    /// Esquece a ordenação por coluna: o índice não vale em outra visão.
+    pub fn forget_sort(&mut self) {
+        self.sorted = None;
+    }
+
     /// Os resumos escritos na visão.
     pub fn declare_summaries(&mut self, declared: Vec<(PropertyRef, String)>) {
         self.summaries.declare(declared);

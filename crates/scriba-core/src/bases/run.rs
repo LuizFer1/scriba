@@ -172,10 +172,15 @@ pub fn run(base: &Base, view: usize, rows: &[Row]) -> Result<ViewResult, BaseErr
         .iter()
         .chain(view.sort.iter().map(|k| &k.property))
     {
-        if let PropertyRef::Formula(name) = property {
-            return Err(shape_error(BaseErrorKind::Unsupported(format!(
-                "formula.{name}"
-            ))));
+        let unsupported = match property {
+            PropertyRef::Formula(name) => Some(format!("formula.{name}")),
+            PropertyRef::File(name) if !super::expr::FILE_FIELDS.contains(&name.as_str()) => {
+                Some(format!("file.{name}"))
+            }
+            _ => None,
+        };
+        if let Some(name) = unsupported {
+            return Err(shape_error(BaseErrorKind::Unsupported(name)));
         }
     }
     let columns = columns(base, view);
