@@ -382,6 +382,40 @@ impl Render for KeyboardEditor {
     }
 }
 
+pub(super) fn keyboard_page(editor: &Entity<KeyboardEditor>) -> SettingPage {
+    SettingPage::new(t("settings.keyboard"))
+        .icon(Icon::new(IconName::Keyboard))
+        .description(t("settings.keyboard.help"))
+        .resettable(false)
+        .group(keyboard_group(editor))
+}
+
+fn keyboard_group(editor: &Entity<KeyboardEditor>) -> SettingGroup {
+    SettingGroup::new()
+        .item(
+            SettingItem::render(|_, _, _| {
+                div()
+                    .id("open-settings-file")
+                    .cursor_pointer()
+                    .text_sm()
+                    .underline()
+                    .child(t("settings.keyboard.open_file"))
+                    .on_click(|_, _, cx| app::open_config_folder(cx))
+            })
+            .keywords(keywords("settings.keyboard.open_file", None)),
+        )
+        .item(
+            SettingItem::render({
+                let keyboard = editor.clone();
+                move |_, _, _| keyboard.clone()
+            })
+            .keywords(keywords(
+                "settings.keyboard",
+                Some("settings.keyboard.help"),
+            )),
+        )
+}
+
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
@@ -469,38 +503,4 @@ mod tests {
         cx.update(|_, cx| editor.update(cx, |editor, cx| editor.restore_all(cx)));
         assert_eq!(chosen(cx, "note.new"), None);
     }
-}
-
-pub(super) fn keyboard_page(editor: &Entity<KeyboardEditor>) -> SettingPage {
-    SettingPage::new(t("settings.keyboard"))
-        .icon(Icon::new(IconName::Keyboard))
-        .description(t("settings.keyboard.help"))
-        .resettable(false)
-        .group(keyboard_group(editor))
-}
-
-fn keyboard_group(editor: &Entity<KeyboardEditor>) -> SettingGroup {
-    SettingGroup::new()
-        .item(
-            SettingItem::render(|_, _, _| {
-                div()
-                    .id("open-settings-file")
-                    .cursor_pointer()
-                    .text_sm()
-                    .underline()
-                    .child(t("settings.keyboard.open_file"))
-                    .on_click(|_, _, cx| app::open_config_folder(cx))
-            })
-            .keywords(keywords("settings.keyboard.open_file", None)),
-        )
-        .item(
-            SettingItem::render({
-                let keyboard = editor.clone();
-                move |_, _, _| keyboard.clone()
-            })
-            .keywords(keywords(
-                "settings.keyboard",
-                Some("settings.keyboard.help"),
-            )),
-        )
 }

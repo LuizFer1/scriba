@@ -88,8 +88,6 @@ impl Host for AppHost {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn every_mcp_message_key_exists_in_both_locales() {
         for lang in crate::i18n::Lang::ALL {
