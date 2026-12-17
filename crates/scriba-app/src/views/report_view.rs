@@ -1,15 +1,12 @@
 //! Relatórios de tempo (D37): totais por dia, semana ou mês, por tarefa, nota
-//! e tag, gráfico dos últimos períodos e exportação em CSV.
+//! e tag, gráfico dos últimos períodos e exportação em CSV. A tela fica em
+//! [`render`].
 
-use crate::theme::metrics::TextCaption as _;
+mod render;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::chart::BarChart;
-use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -20,11 +17,12 @@ use scriba_core::time::reports::{
 };
 use scriba_core::time::timelog::{Session, read_range};
 
-use super::{Services, host, notice, short_duration};
-use crate::i18n::{t, tf};
+use super::{Services, host, notice};
+use crate::i18n::t;
+use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
 
-const PERIODS: [(Period, &str); 3] = [
+pub(super) const PERIODS: [(Period, &str); 3] = [
     (Period::Day, "report.period.day"),
     (Period::Week, "report.period.week"),
     (Period::Month, "report.period.month"),
@@ -48,7 +46,7 @@ fn shift(period: Period, start: Date, steps: i64) -> Date {
     start.checked_add(span).unwrap_or(start)
 }
 
-fn last_day(period: Period, start: Date) -> Date {
+pub(super) fn last_day(period: Period, start: Date) -> Date {
     shift(period, start, 1).yesterday().unwrap_or(start)
 }
 
@@ -89,15 +87,22 @@ pub struct Entry {
     pub seconds: i64,
 }
 
+/// Só há o que desenhar se algum período tem tempo; com máximo zero o eixo
+/// repetiria "0h" (G3).
+pub(super) fn has_data(bars: &[Bar]) -> bool {
+    bars.iter().any(|bar| bar.hours > 0.)
+}
+
 #[derive(Clone)]
-struct Bar {
-    label: SharedString,
-    hours: f64,
-    selected: bool,
+pub(super) struct Bar {
+    pub(super) label: SharedString,
+    pub(super) hours: f64,
+    pub(super) selected: bool,
 }
 
 pub struct ReportView {
     services: Services,
+    workspace: WeakEntity<Workspace>,
     period: Period,
     /// Primeiro dia do período escolhido.
     start: Date,
@@ -112,7 +117,7 @@ pub struct ReportView {
 }
 
 impl ReportView {
-    pub fn new(_: &PanelContext, _: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(context: &PanelContext, _: &mut Window, cx: &mut Context<Self>) -> Self {
         let services = cx.global::<Services>().clone();
         let subscriptions = vec![
             cx.observe(&services.scan, |this, _, cx| this.describe(cx)),
@@ -127,6 +132,7 @@ impl ReportView {
         ];
         let revision = services.tracker.read(cx).revision();
         let mut view = Self {
+            workspace: context.workspace.clone(),
             revision,
             services,
             period: Period::Week,
@@ -312,183 +318,5 @@ impl ReportView {
             .ok();
         })
         .detach();
-    }
-
-    fn table(&self, title: &str, entries: &[Entry], cx: &App) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        v_flex()
-            .flex_1()
-            .min_w(px(200.))
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(cx.theme().radius)
-            .p_2()
-            .gap_1()
-            .child(
-                div()
-                    .text_caption()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(muted)
-                    .child(t(title)),
-            )
-            .children(entries.iter().map(|entry| {
-                h_flex()
-                    .gap_2()
-                    .justify_between()
-                    .child(div().min_w_0().truncate().child(entry.name.clone()))
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_color(muted)
-                            .child(short_duration(entry.seconds)),
-                    )
-            }))
-    }
-}
-
-impl Render for ReportView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tz = host::now(cx).time_zone().clone();
-        let (seconds, [by_task, by_note, by_tag]) = self.summary(cx);
-        let bars = self.bars(&tz);
-        let periods = PERIODS
-            .iter()
-            .enumerate()
-            .map(|(index, (period, key))| {
-                let period = *period;
-                Button::new(("period", index))
-                    .xsmall()
-                    .ghost()
-                    .label(t(key))
-                    .selected(self.period == period)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_period(period, cx)))
-            })
-            .collect::<Vec<_>>();
-        let range: SharedString = match self.period {
-            Period::Day => self.start.to_string().into(),
-            Period::Week => tf(
-                "report.range",
-                &[
-                    ("from", &self.start.to_string()),
-                    ("to", &last_day(self.period, self.start).to_string()),
-                ],
-            ),
-            Period::Month => self.start.strftime("%Y-%m").to_string().into(),
-        };
-        let selected_color = cx.theme().primary;
-        let other_color = cx.theme().primary.opacity(0.45);
-        let empty = seconds == 0;
-        v_flex()
-            .id("report")
-            .size_full()
-            .overflow_y_scroll()
-            .text_sm()
-            .p_3()
-            .gap_3()
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t("report.title")),
-            )
-            .child(
-                h_flex()
-                    .gap_1()
-                    .flex_wrap()
-                    .items_center()
-                    .children(periods)
-                    .child(
-                        Button::new("report-previous")
-                            .xsmall()
-                            .ghost()
-                            .icon(IconName::ChevronLeft)
-                            .tooltip(t("report.previous"))
-                            .on_click(cx.listener(|this, _, _, cx| this.step(-1, cx))),
-                    )
-                    .child(div().child(range))
-                    .child(
-                        Button::new("report-next")
-                            .xsmall()
-                            .ghost()
-                            .icon(IconName::ChevronRight)
-                            .tooltip(t("report.next"))
-                            .on_click(cx.listener(|this, _, _, cx| this.step(1, cx))),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div().debug_selector(|| "report-export".to_owned()).child(
-                            Button::new("report-export")
-                                .xsmall()
-                                .outline()
-                                .icon(IconName::Download)
-                                .label(t("report.export"))
-                                .on_click(
-                                    cx.listener(|this, _, window, cx| this.export(window, cx)),
-                                ),
-                        ),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_end()
-                    .child(
-                        div()
-                            .text_2xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(short_duration(seconds)),
-                    )
-                    .child(
-                        div()
-                            .text_caption()
-                            .pb_1()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(t("report.total")),
-                    ),
-            )
-            .child(
-                div().h(px(180.)).w_full().child(
-                    BarChart::new(bars)
-                        .band(|bar: &Bar| bar.label.clone())
-                        .value(|bar: &Bar| bar.hours)
-                        .fill(move |bar: &Bar, _, _, _| {
-                            if bar.selected {
-                                selected_color
-                            } else {
-                                other_color
-                            }
-                        })
-                        .name(t("report.hours"))
-                        .value_axis(true)
-                        .value_tick_format(|hours| format!("{hours:.0}h"))
-                        .tooltip_value(|bar: &Bar, _| {
-                            short_duration((bar.hours * 3600.).round() as i64).into()
-                        }),
-                ),
-            )
-            .when(self.failed, |view| {
-                view.child(
-                    div()
-                        .text_color(cx.theme().danger)
-                        .child(t("time.error.file")),
-                )
-            })
-            .when(empty && !self.failed, |view| {
-                view.child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(t("report.empty")),
-                )
-            })
-            .when(!empty, |view| {
-                view.child(
-                    h_flex()
-                        .gap_3()
-                        .flex_wrap()
-                        .items_start()
-                        .child(self.table("report.by_task", &by_task, cx))
-                        .child(self.table("report.by_note", &by_note, cx))
-                        .child(self.table("report.by_tag", &by_tag, cx)),
-                )
-            })
     }
 }

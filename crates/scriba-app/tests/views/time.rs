@@ -364,6 +364,8 @@ fn the_report_is_exported_to_the_chosen_file(cx: &mut TestAppContext) {
     append_session(vault.path(), &session).unwrap();
     let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
     h.view(REPORT_VIEW);
+    assert!(h.cx.debug_bounds("report-chart").is_some());
+    assert!(h.cx.debug_bounds("report-empty").is_none());
 
     let out = tempfile::tempdir().unwrap();
     let target = out.path().join("tempo.csv");
@@ -421,4 +423,15 @@ fn the_status_countdown_button_pauses_and_resumes(cx: &mut TestAppContext) {
         status(&mut h),
         scriba_core::time::timers::CountdownStatus::Running
     );
+}
+
+#[gpui_kit::test]
+fn a_week_without_records_draws_no_chart_and_offers_the_commands(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Escrever [id:: e1]\n")]);
+    h.view(REPORT_VIEW);
+    // Com máximo zero o eixo repetiria "0h": o gráfico não é desenhado.
+    assert!(h.cx.debug_bounds("report-chart").is_none());
+    assert!(h.cx.debug_bounds("report-empty").is_some());
+    assert!(h.cx.debug_bounds("report-empty-tasks").is_some());
+    assert!(h.cx.debug_bounds("report-empty-pomodoro").is_some());
 }
