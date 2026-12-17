@@ -1,10 +1,8 @@
 //! O desenho da janela: barra de título, trilho, barras laterais e painéis com
 //! abas.
 
-use crate::theme::metrics::TextCaption as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -81,50 +79,6 @@ impl Workspace {
                         .child(t("right_panel.empty")),
                 ),
             })
-            .into_any_element()
-    }
-
-    fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let actions = [
-            ("empty-new", "note.new", "cmd.note_new"),
-            ("empty-open", "note.quick_open", "cmd.quick_open"),
-            ("empty-daily", "note.daily", "cmd.daily"),
-            ("empty-palette", "palette.open", "cmd.palette"),
-        ]
-        .map(|(id, command, label)| {
-            let button = Button::new(id)
-                .ghost()
-                .small()
-                .w_full()
-                .justify_start()
-                .child(div().flex_1().text_left().child(t(label)))
-                .children(
-                    shortcut(command, cx)
-                        .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    crate::commands::shell::run(this, command, window, cx)
-                }));
-            div()
-                .w_full()
-                .debug_selector(move || id.to_owned())
-                .child(button)
-        });
-        div()
-            .size_full()
-            .child(
-                div()
-                    .v_flex()
-                    .w(app::zoomed(cx, EMPTY_COLUMN_WIDTH))
-                    .max_w_full()
-                    .mx_auto()
-                    .mt(relative(0.15))
-                    .gap_1()
-                    .child(div().text_lg().font_semibold().child(t("empty.title")))
-                    .child(div().pb_3().text_color(muted).child(t("empty.subtitle")))
-                    .children(actions),
-            )
             .into_any_element()
     }
 

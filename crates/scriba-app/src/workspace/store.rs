@@ -299,9 +299,9 @@ impl VaultStore {
             self.save_favorites(cx);
         }
         let mut session = self.session.clone();
-        session
-            .folds
-            .retarget(old.as_str(), new.map(VaultPath::as_str));
+        let new = new.map(VaultPath::as_str);
+        session.folds.retarget(old.as_str(), new);
+        session.recent.retarget(old.as_str(), new);
         self.set_session(session, cx);
     }
 }

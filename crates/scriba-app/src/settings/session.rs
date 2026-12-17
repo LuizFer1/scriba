@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::folds::{self, FoldedNotes};
+use super::lenient;
+use super::recent::RecentNotes;
 
 /// Um painel de abas salvo; os caminhos são relativos ao vault, com `/`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -45,6 +47,12 @@ pub struct VaultSession {
     pub left_view: String,
     /// Id da vista do painel direito.
     pub right_view: Option<String>,
+    /// Notas abertas por último, para o painel sem nota.
+    #[serde(deserialize_with = "lenient")]
+    pub recent: RecentNotes,
+    /// Buscas feitas, da mais recente à mais antiga.
+    #[serde(deserialize_with = "lenient")]
+    pub searches: Vec<String>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -61,6 +69,8 @@ impl Default for VaultSession {
             right_open: None,
             left_view: "files".into(),
             right_view: None,
+            recent: RecentNotes::default(),
+            searches: Vec::new(),
             unknown: Map::new(),
         }
     }

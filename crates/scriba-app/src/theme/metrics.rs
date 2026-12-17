@@ -88,10 +88,25 @@ pub const LIST_MAX_WIDTH: f32 = 1120.;
 /// Colunas fixas da linha de tarefa: nota e prazo.
 pub const NOTE_COLUMN: f32 = 140.;
 pub const DUE_COLUMN: f32 = 100.;
-/// Caixa do ícone nos estados vazios dos painéis.
+/// Estado vazio dos painéis: folga em volta, caixa do ícone e o ícone.
+pub const EMPTY_PADDING_Y: f32 = 28.;
 pub const EMPTY_ICON_BOX: f32 = 36.;
-/// Título dos estados vazios: 15 px no rem padrão.
-pub const EMPTY_TITLE_REM: f32 = 0.9375;
+pub const EMPTY_ICON: f32 = 18.;
+/// O bloco "nenhuma nota aberta": distância do topo, linhas de ação e de nota recente.
+pub const EMPTY_COLUMN_TOP: f32 = 150.;
+pub const EMPTY_ACTION_ROW: f32 = 40.;
+pub const RECENT_ROW: f32 = 36.;
+
+/// Escala de texto do canvas, em px antes do zoom.
+pub const TEXT_SMALL: f32 = 13.;
+pub const TEXT_BODY: f32 = 14.;
+pub const TEXT_LARGE: f32 = 15.;
+pub const TEXT_TITLE: f32 = 22.;
+/// Altura de linha dos trechos citados (busca, backlinks, estados vazios).
+pub const SNIPPET_LINE_HEIGHT: f32 = 1.5;
+
+/// Botão de ação dos estados vazios.
+pub const BUTTON_HEIGHT: f32 = 32.;
 
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;

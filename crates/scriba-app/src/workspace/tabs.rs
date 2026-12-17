@@ -458,12 +458,17 @@ impl Workspace {
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.refresh_today(cx));
         }
-        self.vault.update(cx, |vault, cx| {
-            if vault.active != active {
-                vault.active = active;
+        let changed = self.vault.update(cx, |vault, cx| {
+            let changed = vault.active != active;
+            if changed {
+                vault.active = active.clone();
                 cx.notify();
             }
+            changed
         });
+        if let Some(path) = active.filter(|_| changed) {
+            self.remember_opened(&path, cx);
+        }
         let title = [
             self.panes.active().map(|tab| tab.title(cx).to_string()),
             self.vault.read(cx).name(),

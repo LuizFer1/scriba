@@ -13,6 +13,7 @@ mod export;
 pub use export::PdfBrowser;
 mod export_dialog;
 pub use export_dialog::ExportFormat;
+mod empty_pane;
 mod external;
 mod external_dialog;
 mod file_tree;

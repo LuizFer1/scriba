@@ -7,10 +7,11 @@ mod outline;
 pub(crate) mod search;
 mod tags;
 
-use crate::theme::metrics::TextCaption as _;
+use crate::app::zoomed;
+use crate::theme::metrics::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
 use std::cell::Cell;
@@ -76,14 +77,24 @@ pub(crate) fn register(cx: &mut App) {
     }
 }
 
-/// Título de uma vista da barra lateral.
-fn header(title: SharedString, cx: &App) -> Div {
+/// Cabeçalho de uma vista da barra lateral; os botões vêm depois, como filhos.
+pub(crate) fn header(title: SharedString, cx: &App) -> Div {
     div()
         .h_flex()
-        .h(crate::app::zoomed(cx, crate::theme::HEADER_HEIGHT))
+        .h(zoomed(cx, crate::theme::HEADER_HEIGHT))
         .flex_none()
-        .px_3()
-        .child(div().font_semibold().truncate().child(title))
+        .gap(zoomed(cx, SPACE_0P5))
+        .pl(zoomed(cx, 14.))
+        .pr(zoomed(cx, SPACE_1P5))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_sm()
+                .font_semibold()
+                .child(title),
+        )
 }
 
 /// Linha de texto apagado, para vistas sem nada a mostrar.
@@ -93,6 +104,19 @@ fn hint(text: SharedString, cx: &App) -> Div {
         .py_1()
         .text_color(cx.theme().muted_foreground)
         .child(text)
+}
+
+/// Botão secundário dos estados vazios, nas medidas do canvas.
+fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+    let theme = cx.theme();
+    Button::new(id)
+        .outline()
+        .h(zoomed(cx, BUTTON_HEIGHT))
+        .px(zoomed(cx, 14.))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .bg(theme.popover)
+        .border_color(theme.input)
+        .child(label)
 }
 
 /// Botão que roda um comando registrado, com o atalho lido do registro.
@@ -105,10 +129,7 @@ pub(crate) fn command_button(
 ) -> Button {
     let muted = cx.theme().muted_foreground;
     let workspace = workspace.clone();
-    Button::new(id)
-        .outline()
-        .small()
-        .child(crate::i18n::t(label))
+    action_button(id, crate::i18n::t(label), cx)
         .children(
             crate::workspace::render::shortcut(command, cx)
                 .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
@@ -132,35 +153,46 @@ pub(crate) fn empty_state(
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
+    let secondary = theme.secondary_foreground;
     div()
         .v_flex()
         .items_start()
-        .gap_2()
-        .px_4()
-        .py_7()
+        .gap(zoomed(cx, SPACE_2))
+        .px(zoomed(cx, SPACE_4))
+        .py(zoomed(cx, EMPTY_PADDING_Y))
+        .line_height(relative(CANVAS_LINE_HEIGHT))
         .child(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
                 .justify_center()
-                .size(crate::app::zoomed(
-                    cx,
-                    crate::theme::metrics::EMPTY_ICON_BOX,
-                ))
-                .rounded(theme.radius)
+                .size(zoomed(cx, EMPTY_ICON_BOX))
+                .rounded(px(RADIUS_LG))
                 .border_1()
                 .border_color(theme.border)
-                .bg(theme.muted)
-                .child(Icon::new(icon).text_color(theme.muted_foreground)),
+                .bg(theme.popover)
+                .child(
+                    Icon::new(icon)
+                        .size(zoomed(cx, EMPTY_ICON))
+                        .text_color(secondary),
+                ),
         )
         .child(
             div()
-                .text_size(rems(crate::theme::metrics::EMPTY_TITLE_REM))
+                .mt(zoomed(cx, SPACE_1))
+                .text_size(zoomed(cx, TEXT_LARGE))
                 .font_semibold()
                 .child(title),
         )
-        .children((!text.is_empty()).then(|| div().text_color(theme.muted_foreground).child(text)))
-        .children(action.map(|button| div().pt_1().child(button)))
+        .children((!text.is_empty()).then(|| {
+            div()
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .line_height(relative(SNIPPET_LINE_HEIGHT))
+                .text_color(secondary)
+                .child(text)
+        }))
+        .children(action.map(|button| div().mt(zoomed(cx, SPACE_2)).child(button)))
 }
 
 /// Uma linha clicável das listas.

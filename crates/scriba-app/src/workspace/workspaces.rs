@@ -24,7 +24,8 @@ pub(super) struct WorkspacesFile {
     pub unknown: Map<String, Value>,
 }
 
-/// O que um workspace guarda da sessão: sem o histórico de navegação e sem dobras.
+/// O que um workspace guarda da sessão: sem o histórico de navegação, sem
+/// dobras e sem o uso recente.
 pub fn snapshot(session: &VaultSession) -> VaultSession {
     let mut session = session.clone();
     for pane in &mut session.panes {
@@ -32,6 +33,8 @@ pub fn snapshot(session: &VaultSession) -> VaultSession {
         pane.history_at = 0;
     }
     session.folds = Default::default();
+    session.recent = Default::default();
+    session.searches.clear();
     session
 }
 
