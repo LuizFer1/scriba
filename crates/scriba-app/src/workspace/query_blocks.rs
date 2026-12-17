@@ -16,6 +16,7 @@ use super::store::VaultStore;
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
 
+mod focus;
 mod tasks;
 
 const SHOWN: usize = 50;
@@ -50,6 +51,11 @@ pub struct QueryBlocks {
     tasks: tasks::TaskResults,
     excluded: Vec<String>,
     seen: u64,
+    /// Os focos dos itens já desenhados.
+    focus: HashMap<focus::RowId, FocusHandle>,
+    /// Falta dar o foco ao primeiro item que o editor desenhar.
+    focus_pending: bool,
+    focus_expiry: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -102,6 +108,9 @@ impl QueryBlocks {
             tasks,
             excluded: Vec::new(),
             seen: 0,
+            focus: HashMap::new(),
+            focus_pending: false,
+            focus_expiry: None,
             _subscriptions: subscriptions,
         }
     }
@@ -165,7 +174,12 @@ impl QueryBlocks {
         }
     }
 
-    fn view(&mut self, block: &CodeBlock, cx: &mut Context<Self>) -> AnyElement {
+    fn view(
+        &mut self,
+        block: &CodeBlock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let status = |key: &str| div().text_color(muted).child(t(key)).into_any_element();
         let outcome = match self.state(&block.body, cx) {
@@ -173,7 +187,8 @@ impl QueryBlocks {
             State::Loading => return status("query.loading"),
             State::Ready(outcome) => outcome,
         };
-        let warnings = outcome
+        let color = cx.theme().warning;
+        let warnings: Vec<_> = outcome
             .warnings
             .iter()
             .enumerate()
@@ -182,15 +197,17 @@ impl QueryBlocks {
                 div()
                     .debug_selector(move || format!("query-warning-{index}"))
                     .text_xs()
-                    .text_color(cx.theme().warning)
+                    .text_color(color)
                     .child(text)
                     .into_any_element()
-            });
-        let rows = outcome
+            })
+            .collect();
+        let rows: Vec<_> = outcome
             .hits
             .iter()
             .enumerate()
-            .map(|(index, hit)| self.hit_row(index, hit, block.interactive, cx));
+            .map(|(index, hit)| self.hit_row(index, hit, block, window, cx))
+            .collect();
         let tail = if outcome.hits.is_empty() {
             Some(status("query.empty"))
         } else {
@@ -214,14 +231,23 @@ impl QueryBlocks {
     }
 
     fn hit_row(
-        &self,
+        &mut self,
         index: usize,
         hit: &SearchHit,
-        interactive: bool,
-        cx: &Context<Self>,
+        block: &CodeBlock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
+        let interactive = block.interactive;
+        let id = ("query", block.body.clone(), index);
+        let focus = self.row_focus(id.clone(), window, cx);
+        let actions = focus::Actions {
+            open: Some((hit.path.clone(), hit.line)),
+            toggle: None,
+        };
+        let keys = self.row_keys(id, actions, cx);
         let theme = cx.theme();
-        let hover = theme.accent;
+        let (hover, ring) = (theme.accent, theme.ring);
         let (path, line) = (hit.path.clone(), hit.line);
         let workspace = self.workspace.clone();
         let snippet = hit.snippet.lines().next().unwrap_or_default().to_owned();
@@ -232,6 +258,13 @@ impl QueryBlocks {
             .px_2()
             .py_0p5()
             .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.transparent)
+            .when(interactive, |row| {
+                row.track_focus(&focus)
+                    .on_key_down(keys)
+                    .focus(move |style| style.border_color(ring).bg(hover))
+            })
             .child(div().font_semibold().child(hit.path.stem().to_owned()))
             .child(
                 div()
@@ -260,14 +293,18 @@ impl QueryBlocks {
 pub(crate) fn install(blocks: &Entity<QueryBlocks>, editor: &Entity<MarkdownEditor>, cx: &mut App) {
     let source = blocks.clone();
     editor.update(cx, |editor, cx| {
-        let renderer = Rc::new(move |block: &CodeBlock, _: &mut Window, cx: &mut App| {
-            source.update(cx, |blocks, cx| blocks.view(block, cx))
-        });
+        let renderer = Rc::new(
+            move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
+                source.update(cx, |blocks, cx| blocks.view(block, window, cx))
+            },
+        );
         editor.set_code_renderer("query", renderer);
         let source = blocks.clone();
-        let renderer = Rc::new(move |block: &CodeBlock, _: &mut Window, cx: &mut App| {
-            source.update(cx, |blocks, cx| blocks.tasks_view(block, cx))
-        });
+        let renderer = Rc::new(
+            move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
+                source.update(cx, |blocks, cx| blocks.tasks_view(block, window, cx))
+            },
+        );
         editor.set_code_renderer("tasks", renderer);
         cx.observe(blocks, |editor, _, cx| editor.refresh_code_views(cx))
             .detach();

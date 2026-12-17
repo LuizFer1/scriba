@@ -73,6 +73,8 @@ pub struct BaseView {
     store: Entity<VaultStore>,
     /// A célula em edição.
     edit: Option<CellEdit>,
+    /// O foco chegou à tabela sem célula escolhida: a primeira será a ativa.
+    select_first: bool,
     _cells: Subscription,
     _scrolled: Subscription,
     _index: Subscription,
@@ -164,6 +166,7 @@ impl BaseView {
             workspace,
             store,
             edit: None,
+            select_first: false,
             _cells: cells,
             _scrolled: scrolled,
             _index: subscription,
@@ -341,6 +344,7 @@ impl BaseView {
                     table.delegate_mut().set(result);
                     table.refresh(cx);
                 });
+                self.select_first_cell(cx);
                 cx.notify();
             }
             Err(error) => self.show_error(State::Failed(describe(&error)), cx),

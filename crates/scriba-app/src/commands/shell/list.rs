@@ -215,6 +215,18 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             |w, window, cx| w.toggle_base_source(window, cx),
         ),
         command(
+            "base.focus_table",
+            "cmd.base_focus_table",
+            &[],
+            |w, window, cx| w.focus_active(window, cx),
+        ),
+        command(
+            "query.focus_results",
+            "cmd.query_focus_results",
+            &[],
+            |w, _, cx| w.focus_query_results(cx),
+        ),
+        command(
             "palette.open",
             "cmd.palette",
             &["ctrl-p", "ctrl-shift-p"],

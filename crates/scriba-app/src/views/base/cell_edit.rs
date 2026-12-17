@@ -57,6 +57,21 @@ impl BaseView {
         table.update(cx, |table, cx| table.set_selected_cell(row, col, cx));
     }
 
+    /// Escolhe a primeira célula se o foco chegou antes das linhas.
+    pub(super) fn select_first_cell(&mut self, cx: &mut App) {
+        let filled = !self.table.read(cx).delegate().texts().is_empty();
+        if self.select_first && filled {
+            self.select_first = false;
+            self.table
+                .update(cx, |table, cx| table.set_selected_cell(0, 0, cx));
+        }
+    }
+
+    /// A célula selecionada. Para os testes.
+    pub fn selected_cell(&self, cx: &App) -> Option<(usize, usize)> {
+        self.table.read(cx).selected_cell()
+    }
+
     /// Abre o campo da célula; colunas `file.*` e `formula.*` não abrem.
     pub fn begin_edit(
         &mut self,
@@ -139,7 +154,11 @@ impl BaseView {
         }
     }
 
-    fn focus_table(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Leva o foco do teclado à tabela, para as setas moverem a célula; sem
+    /// célula escolhida, a primeira é a ativa (assim que houver linhas).
+    pub fn focus_table(&mut self, window: &mut Window, cx: &mut App) {
+        self.select_first = self.table.read(cx).selected_cell().is_none();
+        self.select_first_cell(cx);
         let handle = self.table.read(cx).focus_handle(cx);
         window.focus(&handle, cx);
     }

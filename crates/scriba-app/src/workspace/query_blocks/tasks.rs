@@ -12,7 +12,7 @@ use gpui_kit::*;
 use jiff::civil::Date;
 use scriba_core::tasks::{BlockWarning, GroupKey, Status, Task, group, parse_block, select_block};
 
-use super::{CACHED, Entry, QueryBlocks, SHOWN};
+use super::{CACHED, Entry, QueryBlocks, SHOWN, focus};
 use crate::editor::CodeBlock;
 use crate::i18n::{t, tf};
 use crate::views::edit::{self, TaskChange, TaskKey};
@@ -173,7 +173,12 @@ impl QueryBlocks {
         self.tasks.cache.insert(body.to_owned(), entry);
     }
 
-    pub(super) fn tasks_view(&mut self, block: &CodeBlock, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn tasks_view(
+        &mut self,
+        block: &CodeBlock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let status = |key: &str| div().text_color(muted).child(t(key)).into_any_element();
         let Some((revision, tasks)) = self.snapshot(cx) else {
@@ -213,7 +218,7 @@ impl QueryBlocks {
                 );
             }
             for task in &group.tasks {
-                rows.push(self.task_row(index, task, block.interactive, cx));
+                rows.push(self.task_row(index, task, block, window, cx));
                 index += 1;
             }
         }
@@ -240,13 +245,23 @@ impl QueryBlocks {
     }
 
     fn task_row(
-        &self,
+        &mut self,
         index: usize,
         task: &Task,
-        interactive: bool,
+        block: &CodeBlock,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let interactive = block.interactive;
         let key = TaskKey::of(task);
+        let id = ("tasks", block.body.clone(), index);
+        let focus = self.row_focus(id.clone(), window, cx);
+        let actions = focus::Actions {
+            open: key.as_ref().map(|key| (key.path.clone(), key.line)),
+            toggle: key.clone(),
+        };
+        let keys = self.row_keys(id, actions, cx);
+        let ring = cx.theme().ring;
         let done = task.status == Status::Done;
         let hover = cx.theme().accent;
         let check = Checkbox::new(("query-task-check", index))
@@ -278,10 +293,18 @@ impl QueryBlocks {
                     })
             });
         h_flex()
+            .id(("query-task-row", index))
             .gap_2()
             .px_2()
             .py_0p5()
             .items_center()
+            .border_1()
+            .border_color(cx.theme().transparent)
+            .when(interactive, |row| {
+                row.track_focus(&focus)
+                    .on_key_down(keys)
+                    .focus(move |style| style.border_color(ring).bg(hover))
+            })
             .child(
                 div()
                     .debug_selector(move || format!("query-task-check-{index}"))
@@ -292,7 +315,12 @@ impl QueryBlocks {
             .into_any_element()
     }
 
-    fn toggle_task(&mut self, key: &TaskKey, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_task(
+        &mut self,
+        key: &TaskKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let result = self.workspace.update(cx, |workspace, cx| {
             edit::edit_task(workspace, key, &TaskChange::Toggle, window, cx)
         });

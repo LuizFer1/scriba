@@ -709,3 +709,35 @@ fn a_malformed_base_shows_the_error_in_the_embed(cx: &mut TestAppContext) {
     let view = h.embed(bad).expect("tabela do embed");
     h.cx.read(|cx| assert!(view.read(cx).error().is_some()));
 }
+
+#[gpui_kit::test]
+fn arrows_move_the_cell_and_enter_edits_and_confirms_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.keys("down right");
+    h.cx.read(|cx| assert_eq!(view.read(cx).selected_cell(cx), Some((1, 1))));
+    h.keys("enter");
+    h.cx.read(|cx| assert!(view.read(cx).is_editing()));
+    h.keys("ctrl-a");
+    h.type_text("feito");
+    h.keys("enter");
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+    assert_eq!(
+        h.read("Projetos/beta.md"),
+        "---\nstatus: feito\nhoras: 3\n---\n"
+    );
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_edit_and_tab_leaves_the_table(cx: &mut TestAppContext) {
+    let mut h = open(cx, &with_base(DOC));
+    let view = h.base("x.base");
+    h.keys("down right enter");
+    h.type_text("xx");
+    h.keys("escape");
+    h.cx.read(|cx| assert!(!view.read(cx).is_editing()));
+    assert_eq!(h.read("Projetos/beta.md"), NOTES[1].1);
+    h.cx.read(|cx| assert_eq!(view.read(cx).selected_cell(cx), Some((1, 1))));
+    h.keys("tab down");
+    h.cx.read(|cx| assert_eq!(view.read(cx).selected_cell(cx), Some((1, 1))));
+}

@@ -157,3 +157,32 @@ fn invalid_tasks_line_warns_and_the_rest_still_works(cx: &mut TestAppContext) {
     );
     assert!(cx.debug_bounds("query-warning-0").is_some());
 }
+
+#[gpui_kit::test]
+fn the_keyboard_alone_opens_a_note_from_a_query_block(cx: &mut TestAppContext) {
+    let dir = dir_with(BLOCK);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    reading(&shell, cx);
+    run_from_palette(cx, "cmd.query_focus_results");
+    keys(cx, "enter");
+    assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
+}
+
+#[gpui_kit::test]
+fn space_marks_the_focused_task_and_escape_returns_to_the_note(cx: &mut TestAppContext) {
+    let block = "```tasks\nnot done\n```";
+    let dir = vault(&[
+        ("painel.md", &format!("# Painel\n\n{block}\n")),
+        ("t.md", "- [ ] um\n"),
+    ]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "painel.md");
+    reading(&shell, cx);
+    run_from_palette(cx, "cmd.query_focus_results");
+    keys(cx, "space");
+    assert!(content(&dir, "t.md").starts_with("- [x] um"));
+    keys(cx, "escape");
+    keys(cx, "enter");
+    assert_eq!(active(&shell, cx).as_deref(), Some("painel.md"));
+}

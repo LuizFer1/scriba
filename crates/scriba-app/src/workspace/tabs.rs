@@ -150,8 +150,16 @@ impl Workspace {
             return;
         };
         base.update(cx, |base, cx| base.toggle_source(cx));
-        if base.read(cx).shows_text() {
-            self.focus_active(window, cx);
+        self.focus_active(window, cx);
+    }
+
+    /// Leva o foco do teclado ao primeiro resultado de um bloco de consulta da
+    /// nota em foco.
+    pub fn focus_query_results(&mut self, cx: &mut Context<Self>) {
+        self.query_blocks
+            .update(cx, |blocks, cx| blocks.focus_results(cx));
+        if let Some(editor) = self.active_editor(cx) {
+            editor.update(cx, |editor, cx| editor.refresh_code_views(cx));
         }
     }
 
@@ -389,6 +397,8 @@ impl Workspace {
         self.focus.focus(window, cx);
         if let Some(view) = self.editable_note(cx).map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.focus(window, cx));
+        } else if let Some(base) = self.active_base() {
+            base.update(cx, |base, cx| base.focus_table(window, cx));
         } else if let Some(Content::View(id)) = self.panes.active().map(|tab| &tab.content)
             && let Some(focus) = self.view_focus.get(id)
         {

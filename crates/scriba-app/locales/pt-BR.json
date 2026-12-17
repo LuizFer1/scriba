@@ -153,6 +153,8 @@
   "cmd.mode_cycle": "Alternar modo do editor",
   "cmd.mode_live": "Modo live preview",
   "cmd.mode_source": "Modo fonte",
+  "cmd.base_focus_table": "Focar a tabela da base",
+  "cmd.query_focus_results": "Focar os resultados da consulta",
   "cmd.base_toggle_source": "Alternar tabela e texto da base",
   "base.show_text": "Ver texto",
   "base.show_table": "Ver tabela",
