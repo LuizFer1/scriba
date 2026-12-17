@@ -112,3 +112,176 @@ fn calling_an_unknown_tool_is_invalid_params() {
     assert_eq!(replies[0]["error"]["code"], -32602);
     assert_eq!(replies[0]["id"], 3);
 }
+
+// --- acesso, escolha do vault e guarda de caminhos ---
+
+struct AccessHost(Vec<(PathBuf, Access)>);
+
+impl Host for AccessHost {
+    fn known_vaults(&self) -> Vec<PathBuf> {
+        self.0.iter().map(|(p, _)| p.clone()).collect()
+    }
+    fn access(&self, vault: &Path) -> Access {
+        self.0
+            .iter()
+            .find(|(p, _)| p == vault)
+            .map_or(Access::Off, |(_, a)| *a)
+    }
+    fn index_cache(&self, _: &Path) -> Option<PathBuf> {
+        None
+    }
+    fn changed(&self, _: &Path, _: &[PathBuf]) {}
+    fn open(&self, _: &Path, _: &VaultPath, _: Option<u32>) -> Result<(), String> {
+        Ok(())
+    }
+    fn message(&self, key: &str, _: &[(&str, &str)]) -> String {
+        key.to_string()
+    }
+}
+
+fn server(vaults: &[(&str, Access)], fixed: Option<&str>) -> Server {
+    let list = vaults.iter().map(|(n, a)| (PathBuf::from(n), *a)).collect();
+    Server::new(Box::new(AccessHost(list)), fixed.map(String::from))
+}
+
+fn vault_arg(v: &str) -> Value {
+    json!({ "vault": v })
+}
+
+#[test]
+fn access_levels_gate_reads_and_writes() {
+    let s = server(
+        &[
+            ("off", Access::Off),
+            ("ro", Access::Read),
+            ("rw", Access::Write),
+        ],
+        None,
+    );
+    assert_eq!(
+        s.resolve(&vault_arg("off"), false),
+        Err("mcp.error.access_off".into())
+    );
+    assert_eq!(s.resolve(&vault_arg("ro"), false), Ok(PathBuf::from("ro")));
+    assert_eq!(
+        s.resolve(&vault_arg("ro"), true),
+        Err("mcp.error.read_only".into())
+    );
+    assert_eq!(s.resolve(&vault_arg("rw"), true), Ok(PathBuf::from("rw")));
+    assert_eq!(
+        s.resolve(&json!({}), false),
+        Err("mcp.error.vault_required".into())
+    );
+    assert_eq!(
+        s.resolve(&vault_arg("zz"), false),
+        Err("mcp.error.vault_unknown".into())
+    );
+}
+
+#[test]
+fn fixed_vault_by_name_and_by_path() {
+    for fixed in ["notes", "base/notes"] {
+        let s = server(
+            &[("base/notes", Access::Write), ("other", Access::Write)],
+            Some(fixed),
+        );
+        assert_eq!(s.resolve(&json!({}), true), Ok(PathBuf::from("base/notes")));
+        assert_eq!(
+            s.resolve(&vault_arg("notes"), true),
+            Ok(PathBuf::from("base/notes"))
+        );
+        assert_eq!(
+            s.resolve(&vault_arg("other"), true),
+            Err("mcp.error.vault_fixed".into())
+        );
+    }
+    let s = server(&[("a", Access::Write)], Some("ghost"));
+    assert_eq!(
+        s.resolve(&json!({}), false),
+        Err("mcp.error.vault_unknown".into())
+    );
+}
+
+#[test]
+fn path_guard_refuses_escapes_hidden_and_non_notes() {
+    let s = server(&[], None);
+    for bad in [
+        "../x.md",
+        "/x.md",
+        "C:\\x.md",
+        ".scriba/x.md",
+        "a/.obsidian/b.md",
+    ] {
+        assert_eq!(
+            s.note_path(bad).err(),
+            Some("mcp.error.path_invalid".into()),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        s.note_path("x.png").err(),
+        Some("mcp.error.not_note".into())
+    );
+    assert!(s.vault_path("x.png").is_ok());
+    assert!(s.note_path("a/b.md").is_ok());
+}
+
+#[test]
+fn writes_above_one_mib_are_refused() {
+    let s = server(&[], None);
+    assert!(
+        s.check_write_size(&"a".repeat(crate::access::MAX_WRITE))
+            .is_ok()
+    );
+    let big = "a".repeat(crate::access::MAX_WRITE + 1);
+    assert_eq!(s.check_write_size(&big), Err("mcp.error.too_large".into()));
+}
+
+fn call_list(s: Server, args: Value) -> Value {
+    let mut s = s;
+    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+        "params":{"name":"list_vaults","arguments":args}});
+    let mut out = Vec::new();
+    serve(msg.to_string().as_bytes(), &mut out, &mut s).unwrap();
+    serde_json::from_slice(&out).unwrap()
+}
+
+#[test]
+fn list_vaults_hides_off_vaults() {
+    let s = server(
+        &[
+            ("off", Access::Off),
+            ("ro", Access::Read),
+            ("rw", Access::Write),
+        ],
+        None,
+    );
+    let reply = call_list(s, json!({}));
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let list: Value = serde_json::from_str(text).unwrap();
+    let names: Vec<_> = list["vaults"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("ro"), json!("rw")]);
+    assert_eq!(list["vaults"][0]["access"], "read");
+}
+
+#[test]
+fn list_vaults_with_fixed_vault_lists_only_it_and_honors_off() {
+    let s = server(&[("a", Access::Write), ("b", Access::Read)], Some("b"));
+    let reply = call_list(s, json!({}));
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap()["vaults"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let off = call_list(server(&[("b", Access::Off)], Some("b")), json!({}));
+    assert_eq!(off["result"]["isError"], true);
+    assert_eq!(off["result"]["content"][0]["text"], "mcp.error.access_off");
+}

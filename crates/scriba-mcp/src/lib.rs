@@ -1,6 +1,7 @@
 //! Servidor MCP do Scriba: JSON-RPC por stdio, sem interface gráfica.
 //! O aplicativo implementa `Host`; as ferramentas ficam em `tools/`.
 
+mod access;
 mod protocol;
 mod tools;
 
@@ -11,15 +12,8 @@ use std::path::{Path, PathBuf};
 
 use scriba_core::vault::VaultPath;
 
+pub use access::{Access, MESSAGE_KEYS};
 pub use protocol::serve;
-
-/// Nível de acesso do agente a um vault (configuração global do app).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    Off,
-    Read,
-    Write,
-}
 
 /// Ponte entre o servidor e o aplicativo.
 pub trait Host {
@@ -35,10 +29,7 @@ pub trait Host {
 }
 
 pub struct Server {
-    // Lidos pelas ferramentas das próximas tarefas.
-    #[allow(dead_code)]
     host: Box<dyn Host>,
-    #[allow(dead_code)]
     fixed_vault: Option<String>,
 }
 
