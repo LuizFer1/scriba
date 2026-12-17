@@ -245,41 +245,41 @@ impl Workspace {
 
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
-        let action = |id: &'static str, command: &'static str, cx: &mut Context<Self>| {
-            let label = t(match command {
-                "note.new" => "cmd.note_new",
-                "note.quick_open" => "cmd.quick_open",
-                _ => "cmd.palette",
-            });
+        let actions = [
+            ("empty-new", "note.new", "cmd.note_new"),
+            ("empty-open", "note.quick_open", "cmd.quick_open"),
+            ("empty-daily", "note.daily", "cmd.daily"),
+            ("empty-palette", "palette.open", "cmd.palette"),
+        ]
+        .map(|(id, command, label)| {
             Button::new(id)
                 .ghost()
                 .small()
-                .child(div().child(label))
-                .children(shortcut(command, cx).map(|keys| {
-                    div()
-                        .pl_2()
-                        .text_caption()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(keys)
-                }))
+                .w_full()
+                .justify_start()
+                .child(div().flex_1().text_left().child(t(label)))
+                .children(
+                    shortcut(command, cx)
+                        .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     crate::commands::shell::run(this, command, window, cx)
                 }))
-        };
-        let actions = [
-            action("empty-new", "note.new", cx),
-            action("empty-open", "note.quick_open", cx),
-            action("empty-palette", "palette.open", cx),
-        ];
+        });
         div()
-            .v_flex()
             .size_full()
-            .items_center()
-            .justify_center()
-            .gap_1()
-            .child(div().text_lg().font_semibold().child(t("empty.title")))
-            .child(div().pb_3().text_color(muted).child(t("empty.subtitle")))
-            .children(actions)
+            .child(
+                div()
+                    .v_flex()
+                    .w(px(520.))
+                    .max_w_full()
+                    .mx_auto()
+                    .mt(relative(0.15))
+                    .gap_1()
+                    .child(div().text_lg().font_semibold().child(t("empty.title")))
+                    .child(div().pb_3().text_color(muted).child(t("empty.subtitle")))
+                    .children(actions),
+            )
             .into_any_element()
     }
 

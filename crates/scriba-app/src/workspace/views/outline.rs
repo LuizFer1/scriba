@@ -5,10 +5,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use super::{hint, row};
+use super::{empty_state, row};
 use crate::i18n::t;
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
+use gpui_kit::assets::IconName;
 use scriba_core::links::heading;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -147,7 +148,14 @@ impl Render for Outline {
             .overflow_y_scroll()
             .px_1()
             .py_1()
-            .when(empty, |this| this.child(hint(t("outline.none"), cx)))
+            .when(empty, |this| {
+                this.child(empty_state(
+                    IconName::ListTree,
+                    t("outline.empty.title"),
+                    t("outline.empty.text"),
+                    cx,
+                ))
+            })
             .children(rows)
     }
 }

@@ -10,7 +10,7 @@ use gpui_kit::*;
 use scriba_core::links::TagCount;
 use scriba_core::vault::VaultPath;
 
-use super::{header, hint, row};
+use super::{empty_state, header, row};
 use crate::i18n::t;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
@@ -103,7 +103,8 @@ impl Render for Tags {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(SharedString::from(format!("#{last}"))),
+                            .child(div().text_color(muted).child("#"))
+                            .child(SharedString::from(last)),
                     )
                     .child(
                         div()
@@ -153,7 +154,14 @@ impl Render for Tags {
                     .overflow_y_scroll()
                     .px_1()
                     .pb_3()
-                    .when(empty, |this| this.child(hint(t("tags.none"), cx)))
+                    .when(empty, |this| {
+                        this.child(empty_state(
+                            IconName::Tag,
+                            t("tags.empty.title"),
+                            t("tags.empty.text"),
+                            cx,
+                        ))
+                    })
                     .children(rows),
             )
     }

@@ -8,7 +8,7 @@ pub(crate) mod search;
 mod tags;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
 use std::cell::Cell;
@@ -91,6 +91,31 @@ fn hint(text: SharedString, cx: &App) -> Div {
         .py_1()
         .text_color(cx.theme().muted_foreground)
         .child(text)
+}
+
+/// O estado vazio dos painéis: ícone em caixa, título e uma frase.
+fn empty_state(icon: IconName, title: SharedString, text: SharedString, cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .v_flex()
+        .items_center()
+        .text_center()
+        .gap_2()
+        .px_4()
+        .pt_8()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size_10()
+                .rounded(theme.radius)
+                .border_1()
+                .border_color(theme.border)
+                .child(Icon::new(icon).text_color(theme.muted_foreground)),
+        )
+        .child(div().text_size(px(15.)).font_semibold().child(title))
+        .child(div().text_color(theme.muted_foreground).child(text))
 }
 
 /// Uma linha clicável das listas.

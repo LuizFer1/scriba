@@ -12,7 +12,7 @@ use gpui_kit::*;
 use scriba_core::search::unlinked_mentions;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, hint, row, with_preview};
+use super::{PreviewAt, empty_state, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -375,7 +375,14 @@ impl Render for Backlinks {
             .pb_3()
             .gap_0p5()
             .child(hint(count, cx).text_caption())
-            .when(total == 0, |this| this.child(hint(t("backlinks.none"), cx)))
+            .when(total == 0, |this| {
+                this.child(empty_state(
+                    IconName::Link,
+                    t("backlinks.empty.title"),
+                    t("backlinks.empty.text"),
+                    cx,
+                ))
+            })
             .children(rows)
             .child(div().pt_2().child(mentions_toggle))
             .when(self.show_mentions && self.mentions.is_empty(), |this| {

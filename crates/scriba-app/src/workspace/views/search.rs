@@ -188,7 +188,7 @@ impl Render for SearchView {
                     div()
                         .text_caption()
                         .text_color(muted)
-                        .line_clamp(3)
+                        .line_clamp(2)
                         .child(highlighted(snippet, &matches, cx)),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| this.open(index, window, cx)))

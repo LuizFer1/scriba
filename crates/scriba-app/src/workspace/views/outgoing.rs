@@ -12,7 +12,7 @@ use scriba_core::links::LinkKind;
 use scriba_core::search::mentioned_notes;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, header, hint, row, with_preview};
+use super::{PreviewAt, empty_state, header, hint, row, with_preview};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
@@ -233,7 +233,13 @@ impl Render for Outgoing {
             .gap_0p5();
         if self.vault.read(cx).active.is_none() {
             return body.child(
-                hint(t("outgoing.no_note"), cx).debug_selector(|| "outgoing-empty".to_owned()),
+                empty_state(
+                    IconName::Link,
+                    t("outgoing.empty.title"),
+                    t("outgoing.empty.text"),
+                    cx,
+                )
+                .debug_selector(|| "outgoing-empty".to_owned()),
             );
         }
         if !self.ready {
@@ -261,7 +267,14 @@ impl Render for Outgoing {
             }));
         let nothing = self.resolved.is_empty() && self.missing.is_empty();
         body.child(count_header("outgoing.resolved", self.resolved.len(), cx))
-            .when(nothing, |this| this.child(hint(t("outgoing.none"), cx)))
+            .when(nothing, |this| {
+                this.child(empty_state(
+                    IconName::Link,
+                    t("outgoing.none.title"),
+                    t("outgoing.none.text"),
+                    cx,
+                ))
+            })
             .children(resolved)
             .when(!self.missing.is_empty(), |this| {
                 this.child(count_header("outgoing.missing", self.missing.len(), cx))
