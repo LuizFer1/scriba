@@ -5,22 +5,27 @@ use crate::theme::metrics::TextCaption as _;
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
+use super::chrome::icon_button;
 use super::fs::Node;
 use super::panels::{PanelContext, VaultModel};
 use super::store::VaultStore;
 use crate::app;
 use crate::i18n::t;
 
-use crate::theme::metrics::TREE_ROW_HEIGHT as ROW_HEIGHT;
-const INDENT: f32 = 14.;
+use crate::theme::metrics::{ICON_BUTTON, TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT};
+/// Recuo por nível, a folga à esquerda, a caixa da seta e o espaço até o ícone.
+const INDENT: f32 = 16.;
+const ROW_PADDING: f32 = 10.;
+const CHEVRON: f32 = 13.;
+const ICON_GAP: f32 = 7.;
+const ICON: f32 = 15.;
 /// Favoritos que cabem sem rolar.
 const FAVORITES_SHOWN: f32 = 8.;
 
@@ -31,6 +36,16 @@ pub(crate) struct Row {
     pub is_dir: bool,
     pub expanded: bool,
     pub label: String,
+    /// Notas dentro da pasta, em qualquer nível.
+    pub notes: usize,
+}
+
+/// Quantas notas há dentro de `node`, em qualquer nível.
+fn notes_in(node: &Node) -> usize {
+    node.children
+        .iter()
+        .map(|child| if child.is_dir { notes_in(child) } else { 1 })
+        .sum()
 }
 
 /// As linhas visíveis, na ordem em que aparecem.
@@ -44,6 +59,7 @@ pub(crate) fn visible_rows(tree: &[Node], expanded: &BTreeSet<VaultPath>) -> Vec
                 is_dir: node.is_dir,
                 expanded: open,
                 label: node.label().to_owned(),
+                notes: if node.is_dir { notes_in(node) } else { 0 },
             });
             if open {
                 walk(&node.children, depth + 1, expanded, out);
@@ -256,8 +272,8 @@ impl FileTree {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let (hover, current, muted) = (theme.accent, theme.list_active, theme.muted_foreground);
-        let (foreground, primary) = (theme.foreground, theme.primary);
+        let (hover, muted, link) = (theme.accent, theme.muted_foreground, theme.link);
+        let (foreground, secondary) = (theme.foreground, theme.secondary_foreground);
         let workspace = self.workspace.clone();
         let standalone = self.vault.read(cx).mode.is_standalone();
         let favorite = self.store.read(cx).is_favorite(&row.path);
@@ -280,51 +296,57 @@ impl FileTree {
             (false, _) if row.path.is_base() => IconName::Table,
             (false, _) => IconName::FileText,
         };
+        let count = (row.is_dir && row.notes > 0).then(|| {
+            div()
+                .flex_none()
+                .text_caption()
+                .font_normal()
+                .text_color(muted)
+                .child(row.notes.to_string())
+        });
         div()
             .id(("file-row", index))
             .h_flex()
             .w_full()
             .h(app::zoomed(cx, ROW_HEIGHT))
-            .px_1()
             .child(
                 div()
                     .h_flex()
                     .size_full()
-                    .gap_1p5()
-                    .pl(app::zoomed(cx, 6. + INDENT * row.depth as f32))
-                    .pr_2()
+                    .gap(app::zoomed(cx, ICON_GAP))
+                    .pl(app::zoomed(cx, ROW_PADDING + INDENT * row.depth as f32))
+                    .pr(app::zoomed(cx, ROW_PADDING))
                     .rounded(theme.radius)
-                    .text_sm()
+                    .text_color(if row.is_dir { foreground } else { secondary })
                     .hover(|style| style.bg(hover))
                     .when(active, |this| {
-                        this.bg(current).text_color(foreground).font_semibold()
+                        this.bg(hover).text_color(foreground).font_semibold()
                     })
                     .child(
                         div()
-                            .w(app::zoomed(cx, 14.))
+                            .w(app::zoomed(cx, CHEVRON))
                             .flex_none()
                             .when(row.is_dir, |this| {
                                 this.child(
                                     Icon::new(chevron)
-                                        .size(app::zoomed(cx, 14.))
+                                        .size(app::zoomed(cx, CHEVRON))
                                         .text_color(muted),
                                 )
                             }),
                     )
-                    .child(Icon::new(icon).size(app::zoomed(cx, 15.)).text_color(
-                        if active && !row.is_dir {
-                            primary
-                        } else {
-                            muted
-                        },
-                    ))
+                    .child(
+                        Icon::new(icon)
+                            .size(app::zoomed(cx, ICON))
+                            .text_color(if active && !row.is_dir { link } else { muted }),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .child(SharedString::from(row.label.clone())),
-                    ),
+                    )
+                    .children(count),
             )
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if clicked.is_dir {
@@ -366,11 +388,11 @@ impl FileTree {
             return None;
         }
         let theme = cx.theme();
-        let (hover, current, muted, border, radius) = (
+        let (hover, muted, secondary, foreground, radius) = (
             theme.accent,
-            theme.list_active,
             theme.muted_foreground,
-            theme.border,
+            theme.secondary_foreground,
+            theme.foreground,
             theme.radius,
         );
         let rows = favorites.into_iter().enumerate().map(|(index, path)| {
@@ -384,30 +406,26 @@ impl FileTree {
                 .w_full()
                 .h(app::zoomed(cx, ROW_HEIGHT))
                 .flex_none()
-                .px_1()
+                .gap(app::zoomed(cx, ICON_GAP))
+                .pl(app::zoomed(cx, ROW_PADDING + CHEVRON + ICON_GAP))
+                .pr(app::zoomed(cx, ROW_PADDING))
+                .rounded(radius)
+                .text_color(secondary)
+                .hover(|style| style.bg(hover))
+                .when(selected, |this| {
+                    this.bg(hover).text_color(foreground).font_semibold()
+                })
+                .child(
+                    Icon::new(IconName::Star)
+                        .size(app::zoomed(cx, ICON))
+                        .text_color(muted),
+                )
                 .child(
                     div()
-                        .h_flex()
-                        .size_full()
-                        .gap_1p5()
-                        .pl(app::zoomed(cx, 6.))
-                        .pr_2()
-                        .rounded(radius)
-                        .hover(|style| style.bg(hover))
-                        .text_sm()
-                        .when(selected, |this| this.bg(current).font_semibold())
-                        .child(
-                            Icon::new(IconName::Star)
-                                .size(app::zoomed(cx, 14.))
-                                .text_color(muted),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(SharedString::from(path.stem().to_owned())),
-                        ),
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(SharedString::from(path.stem().to_owned())),
                 )
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     let split = event.modifiers().secondary(cx);
@@ -425,21 +443,12 @@ impl FileTree {
             div()
                 .v_flex()
                 .flex_none()
-                .pb_1()
-                .border_b_1()
-                .border_color(border)
-                .child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .text_caption()
-                        .text_color(muted)
-                        .child(t("sidebar.favorites")),
-                )
+                .child(section_label(t("sidebar.favorites"), cx))
                 .child(
                     div()
                         .id("favorites")
                         .v_flex()
+                        .gap_px()
                         .max_h(app::zoomed(cx, ROW_HEIGHT * FAVORITES_SHOWN))
                         .overflow_y_scroll()
                         .children(rows),
@@ -448,10 +457,22 @@ impl FileTree {
     }
 }
 
+/// O rótulo de uma seção da barra lateral: "Favoritos", "Notas".
+fn section_label(text: SharedString, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .pt_2p5()
+        .pb_1()
+        .pl_3()
+        .pr_2p5()
+        .text_caption()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
 impl Render for FileTree {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vault = self.vault.read(cx);
-        let name = vault.name().unwrap_or_default();
         let rows = visible_rows(&vault.tree, &vault.expanded);
         let active = vault.active.clone();
         let standalone = vault.mode.is_standalone();
@@ -465,49 +486,62 @@ impl Render for FileTree {
             .h(app::zoomed(cx, crate::theme::HEADER_HEIGHT))
             .flex_none()
             .gap_0p5()
-            .pl_3()
+            .pl(app::zoomed(cx, 14.))
             .pr_1p5()
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
+                    .text_sm()
                     .font_semibold()
-                    .child(SharedString::from(name)),
+                    .child(t("view.files")),
             )
             .child(
-                Button::new("tree-new-note")
-                    .ghost()
-                    .xsmall()
-                    .icon(Icon::new(IconName::FilePlus))
-                    .tooltip(t("menu.new_note"))
-                    .on_click(move |_, window, cx| {
-                        new_note
-                            .update(cx, |this, cx| this.prompt_new_note(None, window, cx))
-                            .ok();
-                    }),
+                icon_button(
+                    "tree-new-note",
+                    IconName::FilePlus,
+                    ICON_BUTTON,
+                    16.,
+                    false,
+                    cx,
+                )
+                .tooltip(t("menu.new_note"))
+                .on_click(move |_, window, cx| {
+                    new_note
+                        .update(cx, |this, cx| this.prompt_new_note(None, window, cx))
+                        .ok();
+                }),
             )
             .when(!standalone, |this| {
                 this.child(
-                    Button::new("tree-new-folder")
-                        .ghost()
-                        .xsmall()
-                        .icon(Icon::new(IconName::FolderPlus))
-                        .tooltip(t("menu.new_folder"))
-                        .on_click(move |_, window, cx| {
-                            new_folder
-                                .update(cx, |this, cx| this.prompt_new_folder(None, window, cx))
-                                .ok();
-                        }),
+                    icon_button(
+                        "tree-new-folder",
+                        IconName::FolderPlus,
+                        ICON_BUTTON,
+                        16.,
+                        false,
+                        cx,
+                    )
+                    .tooltip(t("menu.new_folder"))
+                    .on_click(move |_, window, cx| {
+                        new_folder
+                            .update(cx, |this, cx| this.prompt_new_folder(None, window, cx))
+                            .ok();
+                    }),
                 )
             })
             .child(
-                Button::new("tree-collapse")
-                    .ghost()
-                    .xsmall()
-                    .icon(Icon::new(IconName::ChevronsDownUp))
-                    .tooltip(t("sidebar.collapse_all"))
-                    .on_click(cx.listener(|this, _, _, cx| this.collapse_all(cx))),
+                icon_button(
+                    "tree-collapse",
+                    IconName::ChevronsDownUp,
+                    ICON_BUTTON,
+                    16.,
+                    false,
+                    cx,
+                )
+                .tooltip(t("sidebar.collapse_all"))
+                .on_click(cx.listener(|this, _, _, cx| this.collapse_all(cx))),
             );
 
         let empty = rows.is_empty();
@@ -544,31 +578,41 @@ impl Render for FileTree {
         .track_scroll(&self.scroll)
         .flex_1();
 
+        let label = (favorites.is_some() && !empty).then(|| section_label(t("sidebar.notes"), cx));
         div()
             .v_flex()
             .size_full()
+            .text_size(app::zoomed(cx, TREE_TEXT))
             .child(header)
-            .children(favorites)
-            .when(empty, |this| {
-                this.child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .text_color(muted)
-                        .child(t("sidebar.empty")),
-                )
-            })
             .child(
-                // Soltar fora de uma pasta leva para a raiz.
                 div()
-                    .id("file-tree-root")
                     .v_flex()
                     .flex_1()
                     .min_h_0()
-                    .on_drop(cx.listener(|this, dragged: &DraggedEntry, window, cx| {
-                        this.drop_into(&dragged.path, None, window, cx)
-                    }))
-                    .child(list),
+                    .px_1p5()
+                    .children(favorites)
+                    .children(label)
+                    .when(empty, |this| {
+                        this.child(
+                            div()
+                                .px_3()
+                                .py_1()
+                                .text_color(muted)
+                                .child(t("sidebar.empty")),
+                        )
+                    })
+                    .child(
+                        // Soltar fora de uma pasta leva para a raiz.
+                        div()
+                            .id("file-tree-root")
+                            .v_flex()
+                            .flex_1()
+                            .min_h_0()
+                            .on_drop(cx.listener(|this, dragged: &DraggedEntry, window, cx| {
+                                this.drop_into(&dragged.path, None, window, cx)
+                            }))
+                            .child(list),
+                    ),
             )
     }
 }
