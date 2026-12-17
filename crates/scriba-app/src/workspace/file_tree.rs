@@ -588,6 +588,27 @@ impl Render for FileTree {
             .size_full()
             .text_size(app::zoomed(cx, TREE_TEXT))
             .child(header)
+            .when(empty, |this| {
+                this.child(
+                    empty_state(
+                        IconName::FileText,
+                        t("sidebar.empty.title"),
+                        t("sidebar.empty.text"),
+                        None,
+                        cx,
+                    )
+                    .child(div().mt(app::zoomed(cx, SPACE_2)).child(
+                        primary_command(
+                            "tree-empty-new",
+                            IconName::Plus,
+                            "note.new",
+                            "cmd.note_new",
+                            &self.workspace,
+                            cx,
+                        ),
+                    )),
+                )
+            })
             .child(
                 div()
                     .v_flex()
@@ -598,27 +619,6 @@ impl Render for FileTree {
                     .gap_px()
                     .children(favorites)
                     .children(label)
-                    .when(empty, |this| {
-                        this.child(
-                            empty_state(
-                                IconName::FileText,
-                                t("sidebar.empty.title"),
-                                t("sidebar.empty.text"),
-                                None,
-                                cx,
-                            )
-                            .child(
-                                div().mt(app::zoomed(cx, SPACE_2)).child(primary_command(
-                                    "tree-empty-new",
-                                    IconName::Plus,
-                                    "note.new",
-                                    "cmd.note_new",
-                                    &self.workspace,
-                                    cx,
-                                )),
-                            ),
-                        )
-                    })
                     .child(
                         // Soltar fora de uma pasta leva para a raiz.
                         div()

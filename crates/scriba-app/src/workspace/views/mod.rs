@@ -161,6 +161,21 @@ fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> But
         .child(label)
 }
 
+/// O clique que roda um comando registrado na área de trabalho.
+fn run_command(
+    command: &'static str,
+    workspace: &WeakEntity<Workspace>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let workspace = workspace.clone();
+    move |_, window, cx| {
+        workspace
+            .update(cx, |workspace, cx| {
+                crate::commands::shell::run(workspace, command, window, cx)
+            })
+            .ok();
+    }
+}
+
 /// Botão que roda um comando registrado, com o atalho lido do registro.
 pub(crate) fn command_button(
     id: &'static str,
@@ -170,19 +185,12 @@ pub(crate) fn command_button(
     cx: &App,
 ) -> Button {
     let muted = cx.theme().muted_foreground;
-    let workspace = workspace.clone();
     action_button(id, crate::i18n::t(label), cx)
         .children(
             crate::workspace::render::shortcut(command, cx)
                 .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
         )
-        .on_click(move |_, window, cx| {
-            workspace
-                .update(cx, |workspace, cx| {
-                    crate::commands::shell::run(workspace, command, window, cx)
-                })
-                .ok();
-        })
+        .on_click(run_command(command, workspace))
 }
 
 /// A ação principal de um estado vazio: botão cheio com o ícone e, ao lado,
@@ -195,7 +203,6 @@ pub(crate) fn primary_command(
     workspace: &WeakEntity<Workspace>,
     cx: &App,
 ) -> Div {
-    let workspace = workspace.clone();
     let button = Button::new(id)
         .primary()
         .h(zoomed(cx, BUTTON_HEIGHT))
@@ -205,13 +212,7 @@ pub(crate) fn primary_command(
         .font_semibold()
         .child(Icon::new(icon).size(zoomed(cx, 15.)))
         .child(crate::i18n::t(label))
-        .on_click(move |_, window, cx| {
-            workspace
-                .update(cx, |workspace, cx| {
-                    crate::commands::shell::run(workspace, command, window, cx)
-                })
-                .ok();
-        });
+        .on_click(run_command(command, workspace));
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_2))
