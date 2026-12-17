@@ -11,21 +11,29 @@ fn open_settings<'a>(
     dir: &TempDir,
 ) -> (Entity<SettingsState>, &'a mut VisualTestContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
-    on_shell(&shell, cx, |w, window, cx| {
+    (settings_state(&shell, cx), cx)
+}
+
+pub(super) fn settings_state(shell: &Shell, cx: &mut VisualTestContext) -> Entity<SettingsState> {
+    on_shell(shell, cx, |w, window, cx| {
         scriba_app::commands::shell::run(w, "settings.open", window, cx)
     });
     let view = cx.update(|window, cx| shell.update(cx, |w, cx| w.view("settings", window, cx)));
     let view = view.unwrap().downcast::<SettingsView>().ok().unwrap();
-    (view.read_with(cx, |view, _| view.state().clone()), cx)
+    view.read_with(cx, |view, _| view.state().clone())
 }
 
-fn search(state: &Entity<SettingsState>, cx: &mut VisualTestContext, query: &str) {
+pub(super) fn search(state: &Entity<SettingsState>, cx: &mut VisualTestContext, query: &str) {
     cx.update(|window, cx| state.update(cx, |s, cx| s.set_query(query, window, cx)));
     settle(cx);
 }
 
 /// A página continua aberta só se a busca a deixa aparecer.
-fn shows(state: &Entity<SettingsState>, cx: &mut VisualTestContext, page_ix: usize) -> bool {
+pub(super) fn shows(
+    state: &Entity<SettingsState>,
+    cx: &mut VisualTestContext,
+    page_ix: usize,
+) -> bool {
     let index = SelectIndex {
         page_ix,
         group_ix: None,

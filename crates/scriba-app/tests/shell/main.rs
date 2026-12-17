@@ -21,6 +21,7 @@ use scriba_core::vault::TreeSort;
 use tempfile::TempDir;
 
 mod agent_changes;
+mod agents;
 mod bars;
 mod bases;
 mod commands;

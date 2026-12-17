@@ -78,6 +78,8 @@ fn save<T: Serialize>(dir: &Path, name: &str, value: &T) {
 pub struct VaultStore {
     /// `<vault>/.scriba`; `None` não grava.
     dir: Option<PathBuf>,
+    /// A raiz do vault aberto, mesmo sem persistência.
+    root: Option<PathBuf>,
     config: VaultConfig,
     favorites: Vec<VaultPath>,
     session: VaultSession,
@@ -111,7 +113,18 @@ impl VaultStore {
         self.types = load(&dir, TYPES);
         self.workspaces = load(&dir, WORKSPACES);
         self.dir = persist.then_some(dir);
+        self.root = Some(root.to_owned());
         cx.notify();
+    }
+
+    /// A raiz do vault aberto; `None` sem vault.
+    pub fn root(&self) -> Option<&Path> {
+        self.root.as_deref()
+    }
+
+    /// Se o vault grava `.scriba/` (falso no vault avulso).
+    pub fn is_persisted(&self) -> bool {
+        self.dir.is_some()
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {

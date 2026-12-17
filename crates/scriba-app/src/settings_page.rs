@@ -1,5 +1,6 @@
 //! A página de configurações, aberta como aba.
 
+pub mod agents;
 mod appearance;
 mod bars;
 mod editor;
@@ -225,7 +226,7 @@ impl Render for SettingsView {
                         .resettable(false)
                         .group(editor_group(self.font_options())),
                 )
-                .page(files_page())
+                .page(files_page(agents::open_vault(&self.store, cx)))
                 .page(vault_page(&self.store))
                 .page(files_links_page(&self.store, &self.excluded_text))
                 .page(updates_page())

@@ -1,18 +1,25 @@
 //! A página "Arquivos": salvamento automático e comportamento do app.
 
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 
+use super::agents::agent_access_group;
 use super::search::searchable;
 use crate::app;
 use crate::i18n::t;
 
-pub(super) fn files_page() -> SettingPage {
-    SettingPage::new(t("settings.files"))
+pub(super) fn files_page(vault: Option<PathBuf>) -> SettingPage {
+    let page = SettingPage::new(t("settings.files"))
         .icon(Icon::new(IconName::Folder))
         .resettable(false)
-        .group(files_group())
+        .group(files_group());
+    match vault {
+        Some(root) => page.group(agent_access_group(root)),
+        None => page,
+    }
 }
 
 fn files_group() -> SettingGroup {

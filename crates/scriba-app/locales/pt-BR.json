@@ -792,5 +792,11 @@
   "mcp.error.invalid_value": "Valor inválido: {value}",
   "mcp.error.task_changed": "A tarefa em {path} mudou; leia a nota de novo.",
   "mcp.error.folder_not_empty": "Esta pasta não está vazia; esvazie-a primeiro.",
-  "mcp.error.open_failed": "Não foi possível abrir a nota: {error}"
+  "mcp.error.open_failed": "Não foi possível abrir a nota: {error}",
+  "settings.vault_open": "Vault aberto",
+  "settings.agent_access": "Acesso de agentes",
+  "settings.agent_access.help": "Vale só para este vault. Quem aprova cada chamada é o cliente do agente. Desligado por padrão; a escolha fica em settings.json.",
+  "settings.agent_access.off": "Desligado",
+  "settings.agent_access.read": "Leitura",
+  "settings.agent_access.write": "Leitura e escrita"
 }
