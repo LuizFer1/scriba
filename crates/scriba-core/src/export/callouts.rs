@@ -15,6 +15,7 @@ pub(super) struct Callouts {
     in_header: bool,
     /// O cabeçalho era um título setext que continuou em outra linha: o fim vira `</p>`.
     demote: bool,
+    /// O cabeçalho que está sendo descartado é um título setext.
     heading: bool,
 }
 
@@ -32,6 +33,8 @@ impl Callouts {
                 Some(html) => {
                     self.open.push(true);
                     self.in_header = true;
+                    self.heading = false;
+                    self.demote = false;
                     out.push(Event::Html(html.into()));
                     None
                 }
@@ -58,7 +61,7 @@ impl Callouts {
                     Event::SoftBreak | Event::HardBreak => {
                         out.push(Event::Start(Tag::Paragraph));
                         self.in_header = false;
-                        self.demote = self.heading;
+                        self.demote = std::mem::take(&mut self.heading);
                     }
                     Event::End(TagEnd::Paragraph | TagEnd::Heading(_)) => {
                         self.in_header = false;

@@ -134,6 +134,12 @@ fn setext_underline_in_callout_header_keeps_following_content() {
 }
 
 #[test]
+fn a_setext_callout_header_does_not_break_later_headings() {
+    let out = html("> [!note] T\n> mais\n> ---\n\n> [!tip] X\n> corpo\n\n# Depois\n");
+    assert!(out.contains("<h1>Depois</h1>"), "{out}");
+}
+
+#[test]
 fn unsupported_property_values_show_their_raw_text_escaped() {
     let options = ExportOptions {
         include_frontmatter: true,
