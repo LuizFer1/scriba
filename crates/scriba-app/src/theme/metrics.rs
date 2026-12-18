@@ -173,11 +173,11 @@ pub const PROPERTY_ICON_GAP: f32 = 8.;
 pub const EMPTY_COLUMN_WIDTH: f32 = 520.;
 /// Largura máxima da lista de tarefas, centrada no painel.
 pub const LIST_MAX_WIDTH: f32 = 1120.;
-/// Colunas fixas da linha de tarefa: nota, prazo, total gravado e cronômetro.
+/// Colunas fixas da linha de tarefa: nota, prazo, tempo (total e sessão) e ações.
 pub const NOTE_COLUMN: f32 = 230.;
 pub const DUE_COLUMN: f32 = 92.;
-pub const TASK_TOTAL_COLUMN: f32 = 64.;
-pub const TIMER_COLUMN: f32 = 112.;
+pub const TASK_TIME_COLUMN: f32 = 170.;
+pub const TASK_ACTIONS_COLUMN: f32 = 110.;
 /// Título de grupo da lista de tarefas, com a folga de cima.
 pub const TASK_GROUP_HEIGHT: f32 = 34.;
 pub const TASK_GROUP_TOP: f32 = 10.;
@@ -185,7 +185,7 @@ pub const TASK_GROUP_TOP: f32 = 10.;
 pub const TASK_CHECKBOX: f32 = 17.;
 pub const TASK_INDENT: f32 = 28.;
 /// Botão pequeno das linhas (cronômetro, datas).
-pub const ROW_BUTTON: f32 = 24.;
+pub const ROW_BUTTON: f32 = 26.;
 /// Campos de busca e de tag do cabeçalho de tarefas.
 pub const TASK_SEARCH_WIDTH: f32 = 260.;
 pub const TASK_TAG_WIDTH: f32 = 180.;

@@ -3,11 +3,12 @@
 use super::*;
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TOTAL_COLUMN, TEXT_CAPTION, TEXT_LARGE,
-    TEXT_SMALL, TIMER_COLUMN,
+    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3,
+    TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
+    TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::ButtonCustomVariant;
 
 /// O grupo de hover de uma linha, que mostra as ações dela.
 const ROW_GROUP: &str = "task-row";
@@ -64,6 +65,9 @@ impl TaskPanel {
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let secondary = cx.theme().secondary_foreground;
+        let foreground = cx.theme().foreground;
+        let selected_bg = crate::theme::selected(cx);
+        let ring = cx.theme().ring;
         let selected = self
             .selected
             .as_ref()
@@ -103,11 +107,15 @@ impl TaskPanel {
                       act: fn(&mut Self, &Task, &mut Window, &mut Context<Self>),
                       cx: &mut Context<Self>| {
             let task = task.clone();
+            let plain = ButtonCustomVariant::new(cx)
+                .foreground(secondary)
+                .hover(selected_bg)
+                .hover_foreground(foreground)
+                .active(selected_bg);
             Button::new((name, index))
-                .ghost()
+                .custom(plain)
                 .size(zoomed(cx, ROW_BUTTON))
                 .px_0()
-                .text_color(secondary)
                 .child(Icon::new(icon).size(zoomed(cx, 13.)))
                 .tooltip(t(tooltip))
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -131,14 +139,45 @@ impl TaskPanel {
                 this.open_task(&task, window, cx);
             })
         };
-        // As outras ações aparecem na linha escolhida ou sob o ponteiro.
-        let extras = h_flex()
+        // Iniciar ou parar vem primeiro; parar fica numa caixa laranja.
+        let track = if tracking {
+            // A cor de base pinta o fundo a 20%: 0,8 dá os 16% do canvas.
+            let running = ButtonCustomVariant::new(cx)
+                .color(ring.opacity(0.8))
+                .foreground(cx.theme().link)
+                .hover(ring.opacity(0.24))
+                .active(ring.opacity(0.24));
+            button(
+                "stop",
+                IconName::Square,
+                "time.stop",
+                Self::toggle_tracking,
+                cx,
+            )
+            .custom(running)
+            .tooltip_with_action(t("time.stop"), &ToggleTracking, Some(LIST))
+        } else {
+            button(
+                "play",
+                IconName::Play,
+                "time.start",
+                Self::toggle_tracking,
+                cx,
+            )
+            .tooltip_with_action(t("time.start"), &ToggleTracking, Some(LIST))
+        };
+        // As ações aparecem na linha em curso, na escolhida ou sob o ponteiro.
+        let actions = h_flex()
+            .w(zoomed(cx, TASK_ACTIONS_COLUMN))
+            .flex_none()
+            .justify_end()
             .gap(px(2.))
-            .when(!selected, |extras| {
-                extras
+            .when(!selected && !tracking, |actions| {
+                actions
                     .invisible()
                     .group_hover(ROW_GROUP, |style| style.visible())
             })
+            .child(track)
             .child(button(
                 "focus",
                 IconName::Clock,
@@ -160,39 +199,34 @@ impl TaskPanel {
                 Self::rename,
                 cx,
             ));
-        let timer = h_flex()
-            .w(zoomed(cx, TIMER_COLUMN))
+        // O total gravado em cinza; na linha em curso, também a sessão em laranja.
+        let time = h_flex()
+            .w(zoomed(cx, TASK_TIME_COLUMN))
             .flex_none()
-            .gap(zoomed(cx, SPACE_1P5))
             .justify_end()
-            .text_size(zoomed(cx, TEXT_SMALL))
+            .items_baseline()
+            .gap(zoomed(cx, SPACE_2))
+            .text_color(muted)
             .map(|cell| {
                 if tracking {
-                    let running = cx.theme().link;
-                    cell.text_color(running)
-                        .font_semibold()
-                        .child(clock(session))
-                        .child(
-                            button(
-                                "stop",
-                                IconName::Square,
-                                "time.stop",
-                                Self::toggle_tracking,
-                                cx,
-                            )
-                            .text_color(running),
+                    cell.when(total > 0, |cell| {
+                        let total = short_duration(total);
+                        cell.child(
+                            div()
+                                .text_size(zoomed(cx, TEXT_CAPTION))
+                                .child(tf("time.total", &[("duration", &total)])),
                         )
-                } else {
-                    cell.child(extras).child(
-                        button(
-                            "play",
-                            IconName::Play,
-                            "time.start",
-                            Self::toggle_tracking,
-                            cx,
-                        )
-                        .text_color(cx.theme().input),
+                    })
+                    .child(
+                        div()
+                            .text_size(zoomed(cx, TEXT_BODY))
+                            .font_semibold()
+                            .text_color(cx.theme().link)
+                            .child(clock(session)),
                     )
+                } else {
+                    cell.text_size(zoomed(cx, TEXT_SMALL))
+                        .when(total > 0, |cell| cell.child(short_duration(total)))
                 }
             });
         let indent = depth.min(3) as f32 * TASK_INDENT;
@@ -203,7 +237,7 @@ impl TaskPanel {
             .h(zoomed(cx, ROW_HEIGHT))
             .w_full()
             .pl(zoomed(cx, SPACE_3 + indent))
-            .pr(zoomed(cx, SPACE_3))
+            .pr(zoomed(cx, SPACE_2))
             .gap(zoomed(cx, SPACE_2P5))
             .rounded(px(RADIUS_MD))
             .when(selected, |row| {
@@ -212,10 +246,10 @@ impl TaskPanel {
                     .border_color(cx.theme().input)
             })
             // A linha cronometrada, como no canvas do cronômetro.
-            .when(tracking && !selected, |row| {
-                row.bg(cx.theme().primary.opacity(0.2))
+            .when(tracking, |row| {
+                row.bg(ring.opacity(0.16))
                     .border_1()
-                    .border_color(cx.theme().primary.opacity(0.65))
+                    .border_color(ring.opacity(0.45))
             })
             .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
             .cursor_pointer()
@@ -245,6 +279,7 @@ impl TaskPanel {
                     .min_w_0()
                     .truncate()
                     .text_size(zoomed(cx, TEXT_LARGE))
+                    .when(tracking, |text| text.font_semibold())
                     .when(done, |text| text.line_through().text_color(muted))
                     .child(description)
                     .into_any_element(),
@@ -304,19 +339,8 @@ impl TaskPanel {
                     .text_color(due_color)
                     .children(due),
             )
-            // O total gravado, em cinza, depois do prazo.
-            .child(
-                div()
-                    .w(zoomed(cx, TASK_TOTAL_COLUMN))
-                    .flex_none()
-                    .text_right()
-                    .text_size(zoomed(cx, TEXT_CAPTION))
-                    .text_color(muted)
-                    .when(total > 0 && !tracking, |cell| {
-                        cell.child(short_duration(total))
-                    }),
-            )
-            .child(timer);
+            .child(time)
+            .child(actions);
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
     }

@@ -8,7 +8,7 @@
 //!
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
 //! `event-new`,
-//! `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
+//! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
@@ -174,6 +174,12 @@ async fn play(
             press(window, "down s down", cx);
             pause(cx, 300).await;
             press(window, "d", cx);
+        }
+        // Conta tempo na primeira tarefa e deixa a lista inteira à vista.
+        "tasks-timer" => {
+            open(views::TASKS_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "down s", cx);
         }
         "report" => open(views::REPORT_VIEW, cx),
         "report-sessions" => {

@@ -577,6 +577,7 @@
   "time.cmd.toggle": "Iniciar ou parar cronômetro na tarefa",
   "time.start": "Iniciar cronômetro",
   "time.stop": "Parar cronômetro",
+  "time.total": "total {duration}",
   "time.error.no_vault": "Abra um vault para registrar tempo.",
   "time.error.unfinished": "Há uma sessão sem encerrar. Decida o que fazer com ela antes.",
   "time.error.file": "Não foi possível ler ou gravar o registro de tempo em .scriba/time.",

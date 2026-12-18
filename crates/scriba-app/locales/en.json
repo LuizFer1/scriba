@@ -577,6 +577,7 @@
   "time.cmd.toggle": "Start or stop task timer",
   "time.start": "Start timer",
   "time.stop": "Stop timer",
+  "time.total": "total {duration}",
   "time.error.no_vault": "Open a vault to track time.",
   "time.error.unfinished": "There is an unfinished session. Decide what to do with it first.",
   "time.error.file": "The time log in .scriba/time could not be read or written.",
