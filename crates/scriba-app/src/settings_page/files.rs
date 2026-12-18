@@ -64,7 +64,6 @@ pub(super) fn page(open: Option<PathBuf>, vault: &Vault) -> Page {
                     |s| s.start_with_system,
                     |s, v| s.start_with_system = v,
                 ),
-                md_files_row(),
             ],
         ),
     ];
@@ -74,6 +73,7 @@ pub(super) fn page(open: Option<PathBuf>, vault: &Vault) -> Page {
             vec![vault_row(root.clone(), vault), access_row(root)],
         ));
     }
+    sections.push(Section::card("settings.section.app", vec![md_files_row()]));
     let vault = vault.clone();
     Page::new("settings.files", IconName::Folder, sections)
         .aside(SETTINGS_ASIDE_TOP, move |_, cx| {
