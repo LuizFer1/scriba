@@ -237,33 +237,41 @@ impl TaskPanel {
         let query = self.query(self.filter, cx);
         let selected = select(&tasks, &query, self.today);
         let blocked = &blocked;
-        self.rows = group(&selected, self.group_by, self.today)
-            .into_iter()
-            .flat_map(|group| {
-                let lang = crate::i18n::language();
-                let overdue = group.key == GroupKey::Date(DateBucket::Overdue);
-                let parts = match group.key {
-                    GroupKey::Date(DateBucket::Upcoming) => {
-                        labels::upcoming_parts(lang, self.today, group.tasks)
-                    }
-                    GroupKey::Date(DateBucket::Today) => {
-                        vec![(labels::today_title(lang, self.today), group.tasks)]
-                    }
-                    ref key => vec![(labels::group_title(key), group.tasks)],
-                };
-                parts.into_iter().flat_map(move |(title, tasks)| {
-                    let header = Row::Header(title, tasks.len(), overdue);
-                    // A subtarefa recua sob a mãe só quando a mãe está no grupo.
-                    let rows: Vec<Row> = labels::nest(&tasks)
+        let lang = crate::i18n::language();
+        let mut parts: Vec<(SharedString, Vec<&Task>, bool)> =
+            group(&selected, self.group_by, self.today)
+                .into_iter()
+                .flat_map(|group| {
+                    let overdue = group.key == GroupKey::Date(DateBucket::Overdue);
+                    let parts = match group.key {
+                        GroupKey::Date(DateBucket::Upcoming) => {
+                            labels::upcoming_parts(lang, self.today, group.tasks)
+                        }
+                        GroupKey::Date(DateBucket::Today) => {
+                            vec![(labels::today_title(lang, self.today), group.tasks)]
+                        }
+                        ref key => vec![(labels::group_title(key), group.tasks)],
+                    };
+                    parts
                         .into_iter()
-                        .map(|(task, depth)| Row::Task {
-                            blocked: blocked.contains(&(task.path.clone(), task.line)),
-                            task: Box::new(task.clone()),
-                            depth,
-                        })
-                        .collect();
-                    std::iter::once(header).chain(rows).collect::<Vec<_>>()
+                        .map(move |(title, tasks)| (title, tasks, overdue))
                 })
+                .collect();
+        labels::adopt(&mut parts);
+        self.rows = parts
+            .into_iter()
+            .filter(|(_, tasks, _)| !tasks.is_empty())
+            .flat_map(|(title, tasks, overdue)| {
+                let header = Row::Header(title, tasks.len(), overdue);
+                // A subtarefa recua sob a mãe só quando a mãe está no grupo.
+                let rows = labels::nest(&tasks)
+                    .into_iter()
+                    .map(|(task, depth)| Row::Task {
+                        blocked: blocked.contains(&(task.path.clone(), task.line)),
+                        task: Box::new(task.clone()),
+                        depth,
+                    });
+                std::iter::once(header).chain(rows).collect::<Vec<_>>()
             })
             .collect();
         if self.list.item_count() == self.rows.len() {

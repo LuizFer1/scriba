@@ -4,14 +4,13 @@ use super::*;
 use crate::app::zoomed;
 use crate::theme::metrics::{
     CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
-    TIMER_COLUMN,
+    TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TOTAL_COLUMN, TEXT_CAPTION, TEXT_LARGE,
+    TEXT_SMALL, TIMER_COLUMN,
 };
 use gpui_kit::component::StyledExt as _;
 
 /// O grupo de hover de uma linha, que mostra as ações dela.
 const ROW_GROUP: &str = "task-row";
-use crate::workspace::{PreviewAt, with_preview};
 
 /// O caminho da nota sem a extensão, com as pastas separadas por " / ".
 fn note_path(task: &Task) -> String {
@@ -212,8 +211,11 @@ impl TaskPanel {
                     .border_1()
                     .border_color(cx.theme().input)
             })
+            // A linha cronometrada, como no canvas do cronômetro.
             .when(tracking && !selected, |row| {
-                row.bg(cx.theme().primary.opacity(0.08))
+                row.bg(cx.theme().primary.opacity(0.2))
+                    .border_1()
+                    .border_color(cx.theme().primary.opacity(0.65))
             })
             .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
             .cursor_pointer()
@@ -283,15 +285,6 @@ impl TaskPanel {
                 )
             })
             .child(div().flex_1())
-            .when(total > 0 && !tracking, |row| {
-                row.child(
-                    div()
-                        .flex_none()
-                        .text_size(zoomed(cx, TEXT_CAPTION))
-                        .text_color(muted)
-                        .child(short_duration(total)),
-                )
-            })
             .child(
                 div()
                     .w(zoomed(cx, NOTE_COLUMN))
@@ -311,16 +304,19 @@ impl TaskPanel {
                     .text_color(due_color)
                     .children(due),
             )
+            // O total gravado, em cinza, depois do prazo.
+            .child(
+                div()
+                    .w(zoomed(cx, TASK_TOTAL_COLUMN))
+                    .flex_none()
+                    .text_right()
+                    .text_size(zoomed(cx, TEXT_CAPTION))
+                    .text_color(muted)
+                    .when(total > 0 && !tracking, |cell| {
+                        cell.child(short_duration(total))
+                    }),
+            )
             .child(timer);
-        let row = match TaskKey::of(task) {
-            Some(key) => with_preview(
-                row,
-                self.workspace.clone(),
-                key.path,
-                PreviewAt::Line(key.line),
-            ),
-            None => row,
-        };
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
     }

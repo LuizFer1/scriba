@@ -64,15 +64,28 @@ pub(super) fn upcoming_parts(
     let tomorrow = today.tomorrow().unwrap_or(today);
     let to_sunday = 7 - i64::from(today.weekday().to_monday_one_offset());
     let sunday = today.checked_add(to_sunday.days()).unwrap_or(today);
+    let shown = |task: &Task| {
+        task.fields
+            .due
+            .or(task.fields.scheduled)
+            .or(task.fields.start)
+    };
     let mut parts: [Vec<&Task>; 3] = Default::default();
     for task in tasks {
-        let fields = &task.fields;
-        let part = match fields.due.or(fields.scheduled).or(fields.start) {
+        let part = match shown(task) {
             Some(date) if date <= tomorrow => 0,
             Some(date) if date <= sunday => 1,
             _ => 2,
         };
         parts[part].push(task);
+    }
+    // Pela data mostrada na linha (prazo ou agendamento), as sem ela por
+    // último; o núcleo ordena só pelo prazo.
+    for part in &mut parts {
+        part.sort_by_key(|task| {
+            let date = task.fields.due.or(task.fields.scheduled);
+            (date.is_none(), date)
+        });
     }
     let weekday = format!(
         "tasks.weekday.{}",
@@ -225,6 +238,41 @@ pub(super) fn nest<'a>(tasks: &[&'a Task]) -> Vec<(&'a Task, usize)> {
     out
 }
 
+/// A subtarefa sem data própria vai para a parte da mãe, logo abaixo dela,
+/// como no canvas; com data, fica onde a data a pôs.
+pub(super) fn adopt<T>(parts: &mut [(SharedString, Vec<&Task>, T)]) {
+    let undated = |task: &Task| {
+        let f = &task.fields;
+        f.due.is_none() && f.scheduled.is_none() && f.start.is_none()
+    };
+    let mut moved = Vec::new();
+    for from in 0..parts.len() {
+        for (at, child) in parts[from].1.iter().enumerate() {
+            let Some(line) = child.parent_line.filter(|_| undated(child)) else {
+                continue;
+            };
+            let home = parts.iter().position(|(_, tasks, _)| {
+                tasks
+                    .iter()
+                    .any(|task| task.path == child.path && task.line == line)
+            });
+            if let Some(to) = home.filter(|&to| to != from) {
+                moved.push((from, at, to));
+            }
+        }
+    }
+    // Tira de trás para frente, para os índices valerem, e põe na ordem.
+    let mut taken: Vec<_> = moved
+        .iter()
+        .rev()
+        .map(|&(from, at, to)| (to, parts[from].1.remove(at)))
+        .collect();
+    taken.reverse();
+    for (to, child) in taken {
+        parts[to].1.push(child);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +332,28 @@ mod tests {
             "every week on Mon, when done"
         );
         assert_eq!(repeat_label(Lang::PtBr, "whenever"), "whenever");
+    }
+
+    #[core::prelude::v1::test]
+    fn undated_subtasks_join_their_parents_part() {
+        let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] a1\n  - [ ] a2\n- [ ] b\n";
+        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let mut parts = vec![
+            (SharedString::from("dated"), vec![&tasks[0]], ()),
+            (
+                SharedString::from("none"),
+                vec![&tasks[1], &tasks[2], &tasks[3]],
+                (),
+            ),
+        ];
+        adopt(&mut parts);
+        let names = |list: &[&Task]| {
+            list.iter()
+                .map(|t| t.description.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&parts[0].1), ["a", "a1", "a2"]);
+        assert_eq!(names(&parts[1].1), ["b"]);
     }
 
     #[core::prelude::v1::test]

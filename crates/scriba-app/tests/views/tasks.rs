@@ -393,20 +393,16 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn hovering_a_task_previews_its_note_and_leaving_closes(cx: &mut TestAppContext) {
+fn hovering_a_task_opens_no_note_preview(cx: &mut TestAppContext) {
+    // A lista já mostra a nota de cada tarefa; o canvas não tem prévia nela.
     let mut h = open(cx, &[("a.md", "intro\n- [ ] Regar\nfim\n")]);
     h.view(TASKS_VIEW);
     let row = h.bounds("task-1");
     h.cx.simulate_mouse_move(row.center(), None, Modifiers::none());
     settle(h.cx);
-    h.cx.executor().advance_clock(Duration::from_millis(500));
+    h.cx.executor().advance_clock(Duration::from_millis(1000));
     settle(h.cx);
     let shell = h.shell.clone();
-    assert!(h.cx.read(|cx| shell.read(cx).preview_visible()));
-    let text = h.cx.read(|cx| shell.read(cx).preview_text(cx));
-    assert_eq!(text.as_deref(), Some("intro\n- [ ] Regar\nfim\n"));
-    h.cx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
-    settle(h.cx);
     assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
 }
 
@@ -428,7 +424,7 @@ fn putting_a_note_with_a_new_task_bumps_the_scan_revision(cx: &mut TestAppContex
 fn a_filter_with_no_tasks_shows_no_count(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("a.md", "- [ ] Só uma\n")]);
     let panel = h.panel();
-    // abertas (sem a feita), hoje, próximas, vencidas, sem data, feitas
+    // todas, hoje, próximas, vencidas, sem data, feitas
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
     assert_eq!(badges, [Some(1), None, None, None, Some(1), None]);
 }
