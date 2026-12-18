@@ -384,6 +384,7 @@ fn main() {
                     size(px(1180.), px(740.)),
                     cx,
                 ))),
+                focus: !app::no_focus(),
                 ..gpui_kit::component::TitleBar::window_options()
             };
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
