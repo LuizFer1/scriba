@@ -3,11 +3,8 @@
 use super::*;
 
 impl CalendarView {
-    /// O evento novo que o diálogo propõe para um dia.
-    pub(super) fn proposal(&self, date: Date) -> Event {
-        if self.mode == Mode::Month {
-            return Event::new(When::Date(date));
-        }
+    /// O evento novo que o diálogo propõe para um dia: das 9h às 10h.
+    pub(super) fn proposal(date: Date) -> Event {
         Self::timed_proposal(date, 9 * 60, 10 * 60)
     }
 

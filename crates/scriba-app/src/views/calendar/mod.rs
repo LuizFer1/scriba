@@ -473,7 +473,7 @@ impl Render for CalendarView {
             .on_action(cx.listener(|this, _: &WeekMode, _, cx| this.set_mode(Mode::Week, cx)))
             .on_action(cx.listener(|this, _: &DayMode, _, cx| this.set_mode(Mode::Day, cx)))
             .on_action(cx.listener(|this, _: &NewEvent, window, cx| {
-                let event = this.proposal(this.cursor);
+                let event = Self::proposal(this.cursor);
                 this.create(event, window, cx);
             }))
             .on_action(cx.listener(|this, _: &NextEntry, _, cx| this.cycle(1, cx)))
@@ -482,7 +482,7 @@ impl Render for CalendarView {
                 cx.listener(|this, _: &EditEntry, window, cx| match this.selected() {
                     Some(item) => this.activate(item.source, window, cx),
                     None => {
-                        let event = this.proposal(this.cursor);
+                        let event = Self::proposal(this.cursor);
                         this.create(event, window, cx);
                     }
                 }),

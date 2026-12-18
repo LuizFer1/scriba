@@ -41,7 +41,7 @@ fn week_days_around_a_date() {
 }
 
 #[test]
-fn merges_events_and_tasks_sorted_by_time() {
+fn lists_events_before_tasks_each_sorted_by_time() {
     let timed = |h: i8| When::DateTime(date(2026, 12, 7).at(h, 0, 0, 0));
     let mut weekly = Event::new(timed(14));
     weekly.repeat = Repeat::parse("every week");
@@ -79,7 +79,7 @@ fn merges_events_and_tasks_sorted_by_time() {
             .map(|e| e.id.as_str())
             .collect::<Vec<_>>()
     };
-    assert_eq!(ids(0), ["trip.md", "a", "weekly.md", "b"]);
+    assert_eq!(ids(0), ["trip.md", "weekly.md", "a", "b"]);
     assert_eq!(ids(1), ["trip.md"]);
     assert!(days[2].entries.is_empty());
 
@@ -88,8 +88,8 @@ fn merges_events_and_tasks_sorted_by_time() {
         (trip.all_day, trip.continues_before, trip.continues_after),
         (true, true, true)
     );
-    assert_eq!(days[0].entries[1].kind, EntryKind::Task { done: true });
-    let weekly = &days[0].entries[2];
+    assert_eq!(days[0].entries[2].kind, EntryKind::Task { done: true });
+    let weekly = &days[0].entries[1];
     assert_eq!(
         (weekly.kind, weekly.start, weekly.end),
         (

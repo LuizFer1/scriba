@@ -126,7 +126,7 @@ pub fn open_event_dialog(
             .border_color(theme.input)
             .rounded(px(RADIUS_XL))
             .content(move |content, _, _| content.child(form.clone()))
-            .on_ok(move |_, window, cx| submit.update(cx, |form, cx| form.submit(window, cx)))
+            .on_ok(move |_, window, cx| submit.update(cx, |form, cx| form.confirm(window, cx)))
     });
     Some(form)
 }

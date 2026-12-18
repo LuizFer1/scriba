@@ -9,8 +9,8 @@ use super::*;
 use crate::app::zoomed;
 use crate::i18n::language;
 use crate::theme::metrics::{
-    CAL_PANEL, CAL_PANEL_EVENT, CAL_PANEL_TASK, CAL_PANEL_TIME, SPACE_1P5, SPACE_2, SPACE_2P5,
-    SPACE_4, SPACE_5, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
+    CAL_PANEL, CAL_PANEL_EVENT, CAL_PANEL_TASK, CAL_PANEL_TIME, CANVAS_LINE_HEIGHT, SPACE_1P5,
+    SPACE_2, SPACE_2P5, SPACE_4, SPACE_5, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
 use crate::views::header::outline_button;
 use crate::views::report_view::clip;
@@ -248,7 +248,7 @@ impl CalendarView {
         let new = outline_button("cal-panel-new", IconName::Plus, t("calendar.panel.new"), cx)
             .w_full()
             .on_click(cx.listener(move |this, _, window, cx| {
-                let event = this.proposal(date);
+                let event = Self::proposal(date);
                 this.create(event, window, cx);
             }));
         v_flex()
@@ -260,6 +260,7 @@ impl CalendarView {
             .border_l_1()
             .border_color(border)
             .bg(background)
+            .line_height(relative(CANVAS_LINE_HEIGHT))
             .overflow_y_scroll()
             .child(
                 div()

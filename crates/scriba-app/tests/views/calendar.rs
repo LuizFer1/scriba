@@ -22,12 +22,13 @@ fn the_calendar_shows_events_alarms_and_dated_tasks(cx: &mut TestAppContext) {
             ),
         ],
     );
-    assert_eq!(h.titles(12), ["Pagar", "Academia"]);
-    assert_eq!(h.titles(13), ["Pagar", "Remédio"]);
+    // Os eventos antes das tarefas.
+    assert_eq!(h.titles(12), ["Academia", "Pagar"]);
+    assert_eq!(h.titles(13), ["Remédio", "Pagar"]);
     assert_eq!(h.titles(19), ["Academia"]);
 
     // Concluir pela caixa do calendário.
-    h.click("cal-check-2026-03-12-0");
+    h.click("cal-check-2026-03-12-1");
     assert!(
         h.read("a.md").starts_with("- [x] Pagar"),
         "{}",
@@ -53,12 +54,7 @@ fn the_event_dialog_takes_the_keys_of_the_calendar_shortcuts(cx: &mut TestAppCon
     h.keys("right up down");
     assert_eq!(state(&mut h), before);
 
-    let all_day = h.bounds("event-all-day");
-    h.cx.simulate_click(
-        point(all_day.left() + px(8.), all_day.center().y),
-        Modifiers::none(),
-    );
-    settle(h.cx);
+    // Mesmo no mês, o evento novo começa com hora.
     h.click("event-start-time");
     h.keys("ctrl-a");
     h.type_text("1415");
@@ -71,6 +67,33 @@ fn the_event_dialog_takes_the_keys_of_the_calendar_shortcuts(cx: &mut TestAppCon
     let note = h.read("Eventos/tmwdnox.md");
     assert!(note.contains("14:15") && note.contains("15:00"), "{note}");
     assert_eq!(state(&mut h), before);
+}
+
+#[gpui_kit::test]
+fn a_typed_reminder_becomes_a_chip_before_the_event_is_created(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    // Sem a janela ativa o campo não recebe foco nem o perde.
+    h.cx.update(|window, _| window.activate_window());
+    h.calendar();
+    h.keys("n");
+    h.type_text("Consulta");
+    // Enter no campo do lembrete só junta o lembrete.
+    h.click("event-reminder-add");
+    h.type_text("10");
+    h.keys("enter");
+    assert!(h.cx.debug_bounds("event-reminder-0").is_some());
+    assert!(!h.vault.path().join("Eventos/Consulta.md").exists());
+    // "Adicionar" de novo também junta, e o campo segue aberto.
+    h.type_text("60");
+    h.click("event-reminder-add");
+    assert!(h.cx.debug_bounds("event-reminder-1").is_some());
+    // Sair do campo, também.
+    h.type_text("5");
+    h.click("event-start-time");
+    assert!(h.cx.debug_bounds("event-reminder-2").is_some());
+    h.keys("enter");
+    let note = h.read("Eventos/Consulta.md");
+    assert!(note.contains("reminder: [5, 10, 60]"), "{note}");
 }
 
 #[gpui_kit::test]
@@ -160,10 +183,10 @@ fn the_keyboard_selects_moves_and_resizes(cx: &mut TestAppContext) {
         ],
     );
     let calendar = h.calendar();
-    // A tarefa não tem hora: vem primeiro.
-    h.keys("tab space");
+    // O evento vem antes da tarefa.
+    h.keys("tab tab space");
     assert!(h.read("a.md").starts_with("- [x] Pagar"));
-    h.keys("tab alt-down alt-shift-down alt-shift-down");
+    h.keys("shift-tab alt-down alt-shift-down alt-shift-down");
     let text = h.read("Eventos/Reunião.md");
     assert!(text.contains("start: 2026-03-12T09:15"), "{text}");
     assert!(text.contains("end: 2026-03-12T10:45"), "{text}");
@@ -260,9 +283,9 @@ fn tasks_in_an_excluded_folder_leave_the_calendar_but_events_stay(cx: &mut TestA
             ),
         ],
     );
-    assert_eq!(h.titles(12), ["Fica", "Some", "Reunião"]);
+    assert_eq!(h.titles(12), ["Reunião", "Fica", "Some"]);
     super::tasks::exclude_folder(&mut h, "privado");
-    assert_eq!(h.titles(12), ["Fica", "Reunião"]);
+    assert_eq!(h.titles(12), ["Reunião", "Fica"]);
 }
 
 #[gpui_kit::test]

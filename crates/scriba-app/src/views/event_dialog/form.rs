@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -139,6 +139,7 @@ pub struct EventForm {
     /// O campo do lembrete novo, aberto por "Adicionar".
     new_reminder: Entity<InputState>,
     adding: bool,
+    _leave_reminder: Subscription,
     error: Option<(Field, &'static str)>,
 }
 
@@ -162,6 +163,14 @@ impl EventForm {
         let example: SharedString = if hour24 { "HH:MM" } else { "H:MM AM" }.into();
         let day_hint = t("calendar.dialog.date_placeholder");
         let reminders = base.reminders.clone();
+        let new_reminder = input("", t("calendar.dialog.reminder_minutes"), window, cx);
+        // Ao sair do campo, o número vira etiqueta; vazio, o campo fecha.
+        let leave = cx.subscribe_in(&new_reminder, window, |this, _, event, window, cx| {
+            if matches!(event, InputEvent::Blur) && this.take_new_reminder(window, cx) {
+                this.adding = false;
+                cx.notify();
+            }
+        });
         Self {
             title,
             start_date: input(&date(values.start_date), day_hint.clone(), window, cx),
@@ -174,8 +183,9 @@ impl EventForm {
             interval: values.interval.parse().unwrap_or(1),
             until: input(&date(values.until), day_hint, window, cx),
             reminders,
-            new_reminder: input("", t("calendar.dialog.reminder_minutes"), window, cx),
+            new_reminder,
             adding: false,
+            _leave_reminder: leave,
             error: None,
             initial: path.is_some().then_some(values),
             date_format,
@@ -258,9 +268,27 @@ impl EventForm {
             self.reminders.push(minutes);
             self.reminders.sort_unstable();
         }
+        if matches!(self.error, Some((Field::Reminders, _))) {
+            self.error = None;
+        }
         self.new_reminder
             .update(cx, |state, cx| state.set_value("", window, cx));
         true
+    }
+
+    /// O Enter do diálogo: no campo do lembrete, só junta o lembrete.
+    pub(super) fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self
+            .new_reminder
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window)
+        {
+            self.take_new_reminder(window, cx);
+            cx.notify();
+            return false;
+        }
+        self.submit(window, cx)
     }
 
     /// Grava o evento. `false` mantém o diálogo aberto com o erro.
@@ -543,10 +571,10 @@ impl EventForm {
             .iter()
             .enumerate()
             .map(|(index, &minutes)| {
-                let group = SharedString::from(format!("event-reminder-{index}"));
+                let name = format!("event-reminder-{index}");
                 h_flex()
-                    .id(group.clone())
-                    .group(group.clone())
+                    .id(SharedString::from(name.clone()))
+                    .debug_selector(move || name)
                     .flex_none()
                     .h(zoomed(cx, REMINDER_CHIP))
                     .px(zoomed(cx, SPACE_2))
@@ -566,20 +594,11 @@ impl EventForm {
                     }))
                     .child(Icon::new(IconName::Bell).size(zoomed(cx, 13.)))
                     .child(reminder_label(minutes))
-                    .child(
-                        div()
-                            .opacity(0.)
-                            .group_hover(group, |style| style.opacity(1.))
-                            .child(
-                                Icon::new(IconName::X)
-                                    .size(zoomed(cx, 12.))
-                                    .text_color(muted),
-                            ),
-                    )
                     .into_any_element()
             })
             .collect();
         let add = Button::new("event-reminder-add")
+            .debug_selector(|| "event-reminder-add".into())
             .ghost()
             .h(zoomed(cx, 26.))
             .px(zoomed(cx, SPACE_2P5))
@@ -589,6 +608,7 @@ impl EventForm {
             .child(Icon::new(IconName::Plus).size(zoomed(cx, 15.)))
             .child(t("calendar.dialog.reminder_add"))
             .on_click(cx.listener(|this, _, window, cx| {
+                this.take_new_reminder(window, cx);
                 this.adding = true;
                 this.new_reminder
                     .update(cx, |state, cx| state.focus(window, cx));

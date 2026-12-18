@@ -94,7 +94,7 @@ impl CalendarView {
             }));
         let new = primary_button("cal-new", IconName::Plus, t("calendar.new"), cx).on_click(
             cx.listener(|this, _, window, cx| {
-                let event = this.proposal(this.cursor);
+                let event = Self::proposal(this.cursor);
                 this.create(event, window, cx);
             }),
         );
