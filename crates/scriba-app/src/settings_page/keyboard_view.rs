@@ -495,7 +495,7 @@ mod tests {
     fn shortcut(keys: &[&str], changed: bool) -> Shortcut {
         Shortcut {
             command: "tab.close",
-            name: "Fechar aba".into(),
+            name: "Ação dupla".into(),
             keys: keys.iter().map(|keys| (*keys).to_owned()).collect(),
             changed,
         }
@@ -506,8 +506,8 @@ mod tests {
         let close = shortcut(&["Ctrl+W"], false);
         for query in [
             "",
-            "fechar",
-            "FECHAR ABA",
+            "acao",
+            "AÇÃO DUPLA",
             "tab.close",
             "ctrl w",
             "Ctrl+W",
