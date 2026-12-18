@@ -41,6 +41,10 @@ pub const SEGMENT_TEXT: f32 = 13.;
 pub const SEGMENT_PADDING: f32 = 12.;
 /// Canto da caixa; o do segmento é 2 px menor, por causa da folga.
 pub const SEGMENT_RADIUS: f32 = 7.;
+/// O interruptor: trilho e botão.
+pub const SWITCH_WIDTH: f32 = 38.;
+pub const SWITCH_HEIGHT: f32 = 22.;
+pub const SWITCH_KNOB: f32 = 16.;
 /// Largura máxima de uma aba.
 pub const TAB_MAX_WIDTH: f32 = 240.;
 
@@ -92,6 +96,19 @@ pub const CAL_PANEL: f32 = 320.;
 pub const CAL_PANEL_TIME: f32 = 44.;
 pub const CAL_PANEL_EVENT: f32 = 40.;
 pub const CAL_PANEL_TASK: f32 = 36.;
+/// Diálogo de evento: largura, distância do topo, cabeçalho, campos, a hora,
+/// o segmento da repetição, o passo de "A cada" (caixa, botão, valor) e a
+/// etiqueta de lembrete.
+pub const EVENT_DIALOG_WIDTH: f32 = 520.;
+pub const EVENT_DIALOG_TOP: f32 = 150.;
+pub const DIALOG_HEADER: f32 = 52.;
+pub const DIALOG_FIELD: f32 = 36.;
+pub const DIALOG_TIME_FIELD: f32 = 84.;
+pub const DIALOG_SEGMENT: f32 = 28.;
+pub const STEPPER_HEIGHT: f32 = 32.;
+pub const STEPPER_BUTTON: f32 = 30.;
+pub const STEPPER_VALUE: f32 = 72.;
+pub const REMINDER_CHIP: f32 = 24.;
 
 /// O texto do editor no canvas. As medidas da nota abaixo valem para ele e
 /// acompanham o tamanho que o usuário escolher.

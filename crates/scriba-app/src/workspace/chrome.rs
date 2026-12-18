@@ -7,7 +7,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app;
-use crate::theme::metrics::{SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT};
+use crate::theme::metrics::{
+    SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT, SWITCH_HEIGHT, SWITCH_KNOB,
+    SWITCH_WIDTH,
+};
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
 /// de "sob o mouse" e o texto cheio, como no canvas.
@@ -43,6 +46,19 @@ pub(crate) fn segmented(
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
+    let size = (SEGMENT_HEIGHT, SEGMENT_TEXT);
+    segmented_sized(id, items, selected, on_select, size, cx)
+}
+
+/// `segmented` com segmentos de outra `(altura, texto)` (o dos diálogos).
+pub(crate) fn segmented_sized(
+    id: impl Into<ElementId>,
+    items: Vec<(String, SharedString)>,
+    selected: Option<usize>,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    (height, text): (f32, f32),
+    cx: &App,
+) -> Stateful<Div> {
     let theme = cx.theme();
     let (on_bg, on_fg, off_fg) = (
         theme.tab_active,
@@ -69,10 +85,10 @@ pub(crate) fn segmented(
                 .debug_selector(move || name.clone())
                 .flex()
                 .items_center()
-                .h(app::zoomed(cx, SEGMENT_HEIGHT))
+                .h(app::zoomed(cx, height))
                 .px(app::zoomed(cx, SEGMENT_PADDING))
                 .rounded(px(SEGMENT_RADIUS - 2.))
-                .text_size(app::zoomed(cx, SEGMENT_TEXT))
+                .text_size(app::zoomed(cx, text))
                 .cursor_pointer()
                 .map(|this| {
                     if on {
@@ -87,4 +103,38 @@ pub(crate) fn segmented(
                 .child(label)
                 .on_click(move |_, window, cx| on_select(index, window, cx))
         }))
+}
+
+/// Interruptor de 38x22 do desenho: ligado na cor de foco com o botão
+/// escuro, desligado no tom de selecionado com o botão claro. Quem usa põe o
+/// clique na linha inteira, com o rótulo.
+pub(crate) fn switch(on: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (track, edge, knob) = if on {
+        (theme.ring, theme.ring, theme.background)
+    } else {
+        (
+            crate::theme::selected(cx),
+            theme.input,
+            theme.secondary_foreground,
+        )
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .when(on, |track| track.justify_end())
+        .w(app::zoomed(cx, SWITCH_WIDTH))
+        .h(app::zoomed(cx, SWITCH_HEIGHT))
+        .px(px(2.))
+        .rounded_full()
+        .bg(track)
+        .border_1()
+        .border_color(edge)
+        .child(
+            div()
+                .size(app::zoomed(cx, SWITCH_KNOB))
+                .rounded_full()
+                .bg(knob),
+        )
 }

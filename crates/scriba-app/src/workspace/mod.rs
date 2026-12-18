@@ -51,7 +51,7 @@ mod tab_menu;
 pub(crate) mod tabs;
 mod title_bar;
 mod update_notice;
-mod views;
+pub(crate) mod views;
 pub(crate) use hover_preview::PreviewAt;
 pub(crate) use render::shortcut;
 pub(crate) use views::{empty_state, field, primary_command, run_command};
