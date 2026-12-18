@@ -1,18 +1,22 @@
-//! O grupo "Arquivos e links": opções de `.scriba/config.json`.
+//! A página "Arquivos e links": opções de `.scriba/config.json`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Icon;
-use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
-use gpui_kit::{App, Entity, SharedString};
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::input::Input;
+use gpui_kit::{Entity, SharedString, Styled as _, px};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::search::searchable;
-use super::vault::vault_field;
+use super::model::{Page, Row, Section};
+use super::parts;
+use crate::app::zoomed;
 use crate::i18n::t;
+use crate::theme::metrics::{
+    RADIUS_MD, SETTINGS_CONTROL, SETTINGS_FIELD, SETTINGS_SELECT, SPACE_2, SPACE_2P5, TEXT_BODY,
+};
 use crate::workspace::store::{VaultConfig, VaultStore};
 
 /// Pastas excluídas como texto: separadas por vírgula, sem espaços nas pontas.
@@ -68,36 +72,70 @@ pub(super) fn enum_from_value<T: DeserializeOwned>(value: &str) -> Option<T> {
     serde_json::from_value(serde_json::Value::String(value.to_owned())).ok()
 }
 
-/// Um dropdown ligado a um enum de `.scriba/config.json`.
-fn enum_dropdown<T: Serialize + DeserializeOwned + Copy + 'static>(
-    title_key: &str,
-    help_key: &str,
+/// Um seletor ligado a um enum de `.scriba/config.json`.
+fn enum_row<T: Serialize + DeserializeOwned + Copy + 'static>(
+    key: &'static str,
+    help: &'static str,
     store: &Entity<VaultStore>,
-    choices: &[(&'static str, &str)],
+    choices: &'static [(&'static str, &'static str)],
     get: fn(&VaultConfig) -> T,
     set: fn(&mut VaultConfig, T),
-) -> SettingItem {
-    let (read, write) = (store.clone(), store.clone());
-    searchable(
-        SettingItem::new(
-            t(title_key),
-            SettingField::dropdown(
-                super::options(choices),
-                move |cx: &App| enum_value(&get(read.read(cx).config())),
-                move |value: SharedString, cx: &mut App| {
-                    let Some(choice) = enum_from_value(&value) else {
-                        return;
-                    };
-                    write.update(cx, |store, cx| {
-                        store.update_config(|config| set(config, choice), cx);
-                    });
-                },
-            ),
+) -> Row {
+    let store = store.clone();
+    Row::option(key, Some(help), move |_, cx| {
+        let current = enum_value(&get(store.read(cx).config()));
+        parts::select(
+            key,
+            SETTINGS_SELECT,
+            super::options(choices),
+            current,
+            move |value, cx| {
+                let Some(choice) = enum_from_value(&value) else {
+                    return;
+                };
+                store.update(cx, |store, cx| {
+                    store.update_config(|config| set(config, choice), cx)
+                });
+            },
+            cx,
         )
-        .description(t(help_key)),
-        title_key,
-        Some(help_key),
-    )
+    })
+}
+
+/// Um campo de texto de 300 px de `.scriba/config.json`; `shown` dá o texto a
+/// mostrar a partir da configuração e `typed` recebe o digitado.
+fn text_row(
+    key: &'static str,
+    help: &'static str,
+    store: &Entity<VaultStore>,
+    shown: impl Fn(&VaultConfig) -> String + 'static,
+    typed: impl Fn(&mut VaultConfig, &str) + 'static,
+) -> Row {
+    let store = store.clone();
+    let typed = Rc::new(typed);
+    Row::option(key, Some(help), move |window, cx| {
+        let value: SharedString = shown(store.read(cx).config()).into();
+        let (write, typed) = (store.clone(), typed.clone());
+        let state = parts::text_state(
+            key,
+            value,
+            SharedString::default(),
+            move |value, cx| {
+                write.update(cx, |store, cx| {
+                    store.update_config(|config| typed(config, &value), cx)
+                });
+            },
+            window,
+            cx,
+        );
+        gpui_kit::Styled::h(Input::new(&state), zoomed(cx, SETTINGS_CONTROL))
+            .w(zoomed(cx, SETTINGS_FIELD))
+            .px(zoomed(cx, SPACE_2P5))
+            .gap(zoomed(cx, SPACE_2))
+            .rounded(px(RADIUS_MD))
+            .bg(cx.theme().popover)
+            .text_size(zoomed(cx, TEXT_BODY))
+    })
 }
 
 /// O texto do campo: o digitado enquanto ainda vale a lista guardada.
@@ -109,89 +147,71 @@ fn excluded_folders_shown(typed: &str, stored: &[String]) -> String {
     }
 }
 
-/// O campo das pastas excluídas. `typed` guarda o texto como foi digitado: o campo
-/// o relê a cada quadro, e reescrevê-lo pela lista comeria a vírgula e o espaço.
-fn excluded_folders_field(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingItem {
-    let (read, write) = (store.clone(), store.clone());
+/// As pastas excluídas. `typed` guarda o texto como foi digitado: o campo o
+/// relê a cada quadro, e reescrevê-lo pela lista comeria a vírgula e o espaço.
+fn excluded_row(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> Row {
     let (shown, kept) = (typed.clone(), typed.clone());
-    searchable(
-        SettingItem::new(
-            t("settings.excluded_folders"),
-            SettingField::input(
-                move |cx: &App| {
-                    let folders = &read.read(cx).config().excluded_folders;
-                    excluded_folders_shown(&shown.borrow(), folders).into()
-                },
-                move |value: SharedString, cx: &mut App| {
-                    *kept.borrow_mut() = value.to_string();
-                    write.update(cx, |store, cx| {
-                        store.update_config(
-                            |config| config.excluded_folders = excluded_folders_from_text(&value),
-                            cx,
-                        );
-                    });
-                },
-            ),
-        )
-        .description(t("settings.excluded_folders.help")),
+    text_row(
         "settings.excluded_folders",
-        Some("settings.excluded_folders.help"),
+        "settings.excluded_folders.help",
+        store,
+        move |config| excluded_folders_shown(&shown.borrow(), &config.excluded_folders),
+        move |config, value| {
+            *kept.borrow_mut() = value.to_owned();
+            config.excluded_folders = excluded_folders_from_text(value);
+        },
     )
 }
 
-fn files_links_group(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> SettingGroup {
-    SettingGroup::new()
-        .item(enum_dropdown(
+pub(super) fn page(store: &Entity<VaultStore>, typed: &Rc<RefCell<String>>) -> Page {
+    let rows = vec![
+        enum_row(
             "settings.link_format",
             "settings.link_format.help",
             store,
             &LINK_FORMATS,
-            |config| config.link_format,
-            |config, value| config.link_format = value,
-        ))
-        .item(enum_dropdown(
+            |c| c.link_format,
+            |c, v| c.link_format = v,
+        ),
+        enum_row(
             "settings.link_style",
             "settings.link_style.help",
             store,
             &LINK_STYLES,
-            |config| config.link_style,
-            |config, value| config.link_style = value,
-        ))
-        .item(enum_dropdown(
+            |c| c.link_style,
+            |c, v| c.link_style = v,
+        ),
+        enum_row(
             "settings.attachment_location",
             "settings.attachment_location.help",
             store,
             &ATTACHMENT_LOCATIONS,
-            |config| config.attachment_location,
-            |config, value| config.attachment_location = value,
-        ))
-        .item(vault_field(
+            |c| c.attachment_location,
+            |c, v| c.attachment_location = v,
+        ),
+        text_row(
             "settings.attachment_folder",
             "settings.attachment_folder.help",
             store,
-            |config| &config.attachment_folder,
-            |config, value| config.attachment_folder = value,
-        ))
-        .item(excluded_folders_field(store, typed))
-        .item(enum_dropdown(
+            |c| c.attachment_folder.clone(),
+            |c, v| c.attachment_folder = v.to_owned(),
+        ),
+        excluded_row(store, typed),
+        enum_row(
             "settings.tree_sort",
             "settings.tree_sort.help",
             store,
             &TREE_SORTS,
-            |config| config.tree_sort,
-            |config, value| config.tree_sort = value,
-        ))
-}
-
-pub(super) fn files_links_page(
-    store: &Entity<VaultStore>,
-    typed: &Rc<RefCell<String>>,
-) -> SettingPage {
-    SettingPage::new(t("settings.files_links"))
-        .icon(Icon::new(IconName::Folder))
-        .description(t("settings.files_links.help"))
-        .resettable(false)
-        .group(files_links_group(store, typed))
+            |c| c.tree_sort,
+            |c, v| c.tree_sort = v,
+        ),
+    ];
+    Page::new(
+        "settings.files_links",
+        IconName::Link,
+        vec![Section::card("settings.files_links.group", rows)],
+    )
+    .lead(|_, cx| parts::help(t("settings.files_links.help"), cx).mt(zoomed(cx, SPACE_2)))
 }
 
 #[cfg(test)]

@@ -120,7 +120,7 @@ fn hiding_an_icon_from_the_rail_menu_survives_a_restart(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn moving_a_status_item_up_changes_the_order(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "um dois\n")]);
-    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let (shell, cx) = open(cx, with_reading_time(), dir.path());
     open_note(&shell, cx, "a.md");
     let x = |cx: &mut VisualTestContext, id| cx.debug_bounds(id).expect(id).origin.x;
     assert!(x(cx, "status-words-2") < x(cx, "status-reading"));

@@ -1,4 +1,5 @@
-//! A página de configurações, aberta como aba.
+//! A página de configurações, aberta como aba: o menu com a busca à esquerda e
+//! a página escolhida, com a coluna de opções e a de resumo.
 
 pub mod agents;
 mod appearance;
@@ -7,8 +8,11 @@ mod editor;
 mod files;
 mod files_links;
 mod keyboard;
+mod keyboard_view;
 mod md_files;
-mod search;
+mod model;
+mod parts;
+mod shell;
 mod theme_cards;
 mod update_panel;
 mod vault;
@@ -17,25 +21,24 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::group_box::GroupBoxVariant;
-use gpui_kit::component::setting::{SettingPage, SettingSection, Settings, SettingsState};
-use gpui_kit::component::{ActiveTheme as _, Icon};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use crate::app::AppState;
 use crate::i18n::t;
 use crate::settings::LanguageChoice;
-use crate::workspace::panels::{Placement, ViewSpec, register_view};
+use crate::workspace::index::VaultIndex;
+use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
-use {
-    appearance::appearance_groups,
-    editor::{chosen_font, editor_groups, font_value},
-    files::files_page,
-    files_links::files_links_page,
-    keyboard::{KeyboardEditor, keyboard_page},
-    update_panel::updates_page,
-    vault::vault_page,
-};
+use keyboard::KeyboardEditor;
+use model::Page;
+
+/// As páginas de cada grupo do menu, na ordem de `SettingsView::pages`.
+const MENU: [(&str, usize); 3] = [
+    ("settings.section.general", 3),
+    ("settings.section.vault", 2),
+    ("settings.section.app", 2),
+];
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -47,54 +50,115 @@ pub fn register(cx: &mut App) {
             placement: Placement::Main,
             rail: false,
             build: |context, window, cx| {
-                let store = context.store.clone();
-                cx.new(|cx| SettingsView::new(store, window, cx)).into()
+                let vault = Vault {
+                    store: context.store.clone(),
+                    model: context.vault.clone(),
+                    index: context.index.clone(),
+                };
+                cx.new(|cx| SettingsView::new(vault, window, cx)).into()
             },
         },
     );
 }
 
-pub struct SettingsView {
-    /// A busca e a página aberta, para quem queira mexer nelas de fora.
-    state: Entity<SettingsState>,
-    /// Lidas uma vez: listar as fontes do sistema é caro.
-    fonts: Vec<SharedString>,
-    keyboard: Entity<KeyboardEditor>,
-    /// O que é por vault (D21): notas diárias e modelos.
+/// O vault aberto, de onde vêm as opções por vault e o resumo.
+#[derive(Clone)]
+pub(crate) struct Vault {
     store: Entity<VaultStore>,
+    model: Entity<VaultModel>,
+    index: Entity<VaultIndex>,
+}
+
+pub struct SettingsView {
+    page: usize,
+    search: Entity<InputState>,
+    /// Lidas uma vez: listar as fontes do sistema é caro.
+    fonts: Rc<Vec<SharedString>>,
+    keyboard: Entity<KeyboardEditor>,
+    vault: Vault,
     /// O texto digitado nas pastas excluídas, para não reescrevê-lo enquanto se digita.
     excluded_text: Rc<RefCell<String>>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl SettingsView {
-    fn new(store: Entity<VaultStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(vault: Vault, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut fonts = cx.text_system().all_font_names();
         // Nomes começados em ponto são internos do sistema.
         fonts.retain(|name| !name.starts_with('.'));
         fonts.sort_by_key(|name| name.to_lowercase());
         fonts.dedup();
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("settings.search_placeholder")));
         Self {
-            state: cx.new(|cx| SettingsState::new(window, cx)),
-            fonts: fonts.into_iter().map(SharedString::from).collect(),
-            keyboard: cx.new(KeyboardEditor::new),
+            page: 0,
+            fonts: Rc::new(fonts.into_iter().map(SharedString::from).collect()),
+            keyboard: cx.new(|cx| KeyboardEditor::new(window, cx)),
             _subscriptions: [
                 cx.observe_global::<AppState>(|_, cx| cx.notify()),
-                cx.observe(&store, |_, _, cx| cx.notify()),
+                cx.observe(&vault.store, |_, _, cx| cx.notify()),
+                cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        cx.notify();
+                    }
+                }),
             ],
-            store,
+            search,
+            vault,
             excluded_text: Rc::default(),
         }
     }
 
-    pub fn state(&self) -> &Entity<SettingsState> {
-        &self.state
+    /// Busca como se fosse digitado no campo do menu.
+    pub fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let query = query.to_owned();
+        self.search
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+        cx.notify();
     }
 
-    fn font_options(&self) -> Vec<(SharedString, SharedString)> {
-        std::iter::once((SharedString::default(), t("settings.font_default")))
-            .chain(self.fonts.iter().map(|name| (name.clone(), name.clone())))
+    /// Abre a página de índice `page` (a ordem do menu).
+    pub fn select(&mut self, page: usize, cx: &mut Context<Self>) {
+        self.page = page;
+        cx.notify();
+    }
+
+    /// A página à vista: a escolhida, ou a primeira que a busca deixa; `None`
+    /// se a busca não acha nada.
+    pub fn shown_page(&self, cx: &App) -> Option<usize> {
+        let visible = self.visible(cx);
+        visible
+            .iter()
+            .find(|(index, _)| *index == self.page)
+            .or(visible.first())
+            .map(|(index, _)| *index)
+    }
+
+    fn query(&self, cx: &App) -> SharedString {
+        self.search.read(cx).value()
+    }
+
+    /// As páginas que a busca deixa, com o índice de cada uma.
+    fn visible(&self, cx: &App) -> Vec<(usize, Page)> {
+        let query = self.query(cx);
+        self.pages(cx)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, page)| page.filtered(&query).map(|page| (index, page)))
             .collect()
+    }
+
+    fn pages(&self, cx: &App) -> Vec<Page> {
+        let open = agents::open_vault(&self.vault.store, cx);
+        vec![
+            appearance::page(&self.fonts),
+            editor::page(&self.fonts),
+            files::page(open, &self.vault),
+            vault::page(&self.vault),
+            files_links::page(&self.vault.store, &self.excluded_text),
+            update_panel::page(cx),
+            keyboard::page(&self.keyboard),
+        ]
     }
 }
 
@@ -103,6 +167,21 @@ fn options(pairs: &[(&'static str, &str)]) -> Vec<(SharedString, SharedString)> 
         .iter()
         .map(|(value, key)| (SharedString::from(*value), t(key)))
         .collect()
+}
+
+/// As fontes do sistema para escolha; a primeira, vazia, é a padrão.
+fn font_choices(fonts: &[SharedString]) -> Vec<(SharedString, SharedString)> {
+    std::iter::once((SharedString::default(), t("settings.font_default")))
+        .chain(fonts.iter().map(|name| (name.clone(), name.clone())))
+        .collect()
+}
+
+fn font_value(value: &Option<String>) -> SharedString {
+    value.clone().unwrap_or_default().into()
+}
+
+fn chosen_font(value: SharedString) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 fn language_value(choice: LanguageChoice) -> &'static str {
@@ -114,40 +193,24 @@ fn language_value(choice: LanguageChoice) -> &'static str {
 }
 
 impl Render for SettingsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let background = cx.theme().background;
-        div().size_full().bg(background).child(
-            Settings::new("scriba-settings")
-                .state(&self.state)
-                .sidebar_width(px(190.))
-                .with_group_variant(GroupBoxVariant::Outline)
-                .section(
-                    SettingSection::new(t("settings.section.general"))
-                        .page(
-                            SettingPage::new(t("settings.appearance"))
-                                .icon(Icon::new(IconName::Palette))
-                                .default_open(true)
-                                .resettable(false)
-                                .groups(appearance_groups(self.font_options())),
-                        )
-                        .page(
-                            SettingPage::new(t("settings.editor"))
-                                .icon(Icon::new(IconName::FileText))
-                                .resettable(false)
-                                .groups(editor_groups(self.font_options())),
-                        )
-                        .page(files_page(agents::open_vault(&self.store, cx))),
-                )
-                .section(
-                    SettingSection::new(t("settings.section.vault"))
-                        .page(vault_page(&self.store))
-                        .page(files_links_page(&self.store, &self.excluded_text)),
-                )
-                .section(
-                    SettingSection::new(t("settings.section.app"))
-                        .page(updates_page())
-                        .page(keyboard_page(&self.keyboard)),
-                ),
-        )
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut visible = self.visible(cx);
+        let at = visible
+            .iter()
+            .position(|(index, _)| *index == self.page)
+            .or((!visible.is_empty()).then_some(0));
+        let menu = visible
+            .iter()
+            .enumerate()
+            .map(|(position, (index, page))| shell::Entry {
+                index: *index,
+                title_key: page.title_key,
+                icon: page.icon,
+                dot: page.dot,
+                active: Some(position) == at,
+            })
+            .collect();
+        let page = at.map(|at| visible.swap_remove(at).1);
+        shell::render(&self.search, menu, page, window, cx)
     }
 }

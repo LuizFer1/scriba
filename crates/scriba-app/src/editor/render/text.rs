@@ -135,7 +135,6 @@ impl MarkdownEditor {
                 strikethrough: style.strikethrough || struck,
                 // A etiqueta usa a pastilha do código.
                 code: chip.is_some() || (style.code && !code_unit && !source_mode),
-                underline: style.link && run.role == Role::Content,
                 highlight,
                 ..TextMark::default()
             };
@@ -159,6 +158,11 @@ impl MarkdownEditor {
             }
         }
         flush(&mut paragraph, &mut text, &mut marks, chunk);
+        // As marcas da busca têm o texto na cor normal, por cima da do link.
+        if row.keyed {
+            let found = self.found_in(display).into_iter();
+            colors.extend(found.map(|range| (range, theme.foreground)));
+        }
         paragraph = paragraph.with_leaf_key(row.leaf_key(part));
         (paragraph, colors, highlights)
     }

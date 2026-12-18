@@ -1,9 +1,10 @@
 //! O que é pintado por cima do bitmap a cada quadro.
 
 use super::*;
+use crate::theme::metrics::GRAPH_LABEL_LINE;
 
 /// O que é pintado a cada quadro: a imagem pronta e, por cima, rótulos,
-/// destaques e a ligação em andamento.
+/// destaques, as curvas das tarefas e a ligação em andamento.
 pub(super) struct Overlay {
     pub(super) data: Arc<GraphData>,
     pub(super) positions: Arc<Vec<Spot>>,
@@ -13,10 +14,17 @@ pub(super) struct Overlay {
     pub(super) active: Option<usize>,
     pub(super) link: Option<(usize, [f32; 2])>,
     pub(super) preview: Option<(usize, LinkPreview)>,
-    pub(super) danger: Hsla,
     pub(super) pinned: Vec<bool>,
-    pub(super) primary: Hsla,
+    pub(super) ink: Ink,
+}
+
+/// As cores do tema que a pintura usa.
+#[derive(Clone, Copy)]
+pub(super) struct Ink {
+    pub(super) accent: Hsla,
+    pub(super) danger: Hsla,
     pub(super) foreground: Hsla,
+    pub(super) secondary: Hsla,
     pub(super) muted: Hsla,
     pub(super) background: Hsla,
 }
@@ -30,6 +38,7 @@ impl Overlay {
                 .get(node)
                 .map(|&p| self.camera.to_screen(p, size))
         };
+        let ink = self.ink;
         if let Some(drawn) = &self.drawn {
             // O canto da imagem (com a margem) no mundo, e daí na tela atual.
             let corner = drawn.camera.to_world(
@@ -51,166 +60,239 @@ impl Overlay {
                 false,
             );
         }
-        // Os vizinhos só acendem sob o ponteiro: acesos o tempo todo pela
-        // nota ativa, escondem o resto.
-        let focus = self.hover;
-        let near: &[u32] = focus
-            .and_then(|node| self.data.adjacency.get(node))
-            .map_or(&[], Vec::as_slice);
-        let stroke = |window: &mut Window, a: [f32; 2], b: [f32; 2], ink: Hsla| {
-            let mut path = PathBuilder::stroke(px(1.5));
+        let stroke = |window: &mut Window, a: [f32; 2], b: [f32; 2], color: Hsla, width: f32| {
+            let mut path = PathBuilder::stroke(px(width));
             path.move_to(place(a));
             path.line_to(place(b));
             if let Ok(path) = path.build() {
-                window.paint_path(path, ink);
+                window.paint_path(path, color);
             }
         };
         let radius = |node: usize| (self.data.radius(node) * self.camera.zoom).max(1.5);
-        let ring = |window: &mut Window, node: usize, ink: Hsla, width: f32| {
-            let Some(center) = on(node) else { return };
-            let r = radius(node) + 2.;
-            let bounds = Bounds::new(
-                place([center[0] - r, center[1] - r]),
-                gpui_kit::size(px(2. * r), px(2. * r)),
-            );
-            window.paint_quad(quad(
-                bounds,
-                Corners::all(px(r)),
-                transparent_black(),
-                Edges::all(px(width)),
-                ink,
-                BorderStyle::default(),
-            ));
-        };
-        if let Some(focus) = focus
-            && let Some(from) = on(focus)
-        {
-            for &next in near.iter().take(300) {
-                if let Some(to) = on(next as usize) {
-                    // De borda a borda, sem riscar os nós.
-                    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-                    let length = dx.hypot(dy);
-                    let (start, end) = (radius(focus) + 2., radius(next as usize) + 2.);
-                    if length > start + end {
-                        let (ux, uy) = (dx / length, dy / length);
-                        stroke(
-                            window,
-                            [from[0] + ux * start, from[1] + uy * start],
-                            [to[0] - ux * end, to[1] - uy * end],
-                            self.primary.opacity(0.8),
-                        );
-                    }
-                    ring(window, next as usize, self.primary.opacity(0.8), 1.);
-                }
+        let circle =
+            |window: &mut Window, center: [f32; 2], r: f32, fill: Hsla, edge: Hsla, width: f32| {
+                window.paint_quad(quad(
+                    Bounds::new(
+                        place([center[0] - r, center[1] - r]),
+                        gpui_kit::size(px(2. * r), px(2. * r)),
+                    ),
+                    Corners::all(px(r)),
+                    fill,
+                    Edges::all(px(width)),
+                    edge,
+                    BorderStyle::default(),
+                ));
+            };
+        // De borda a borda, sem riscar os nós.
+        let edge = |window: &mut Window, from: usize, to: usize, color: Hsla, width: f32| {
+            let (Some(a), Some(b)) = (on(from), on(to)) else {
+                return;
+            };
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.hypot(dy);
+            let (start, end) = (radius(from), radius(to));
+            if length > start + end {
+                let (ux, uy) = (dx / length, dy / length);
+                let from = [a[0] + ux * start, a[1] + uy * start];
+                stroke(
+                    window,
+                    from,
+                    [b[0] - ux * end, b[1] - uy * end],
+                    color,
+                    width,
+                );
             }
-            ring(window, focus, self.primary, 2.);
-        }
-        let dot = |window: &mut Window, center: [f32; 2], r: f32, ink: Hsla, edge: Hsla| {
-            let bounds = Bounds::new(
-                place([center[0] - r, center[1] - r]),
-                gpui_kit::size(px(2. * r), px(2. * r)),
-            );
-            window.paint_quad(quad(
-                bounds,
-                Corners::all(px(r)),
-                ink,
-                Edges::all(px(1.)),
-                edge,
-                BorderStyle::default(),
-            ));
         };
-        // A nota em foco é cheia, na cor de destaque.
-        if let Some(active) = self.active
-            && let Some(center) = on(active)
-        {
-            dot(
-                window,
-                center,
-                radius(active) + 1.,
-                self.primary,
-                self.primary,
-            );
-        }
-        // A forma diz o tipo: a tarefa é um cartão (vermelho num ciclo) e a
-        // etiqueta, um losango. Notas e fantasmas seguem círculos.
+        self.paint_task_edges(size, &place, window);
+        let visible = |center: [f32; 2], reach: f32| {
+            center[0] > -reach
+                && center[1] > -reach
+                && center[0] < size[0] + reach
+                && center[1] < size[1] + reach
+        };
+        // A forma diz o tipo: a etiqueta é um losango e o destino que não
+        // existe, um círculo tracejado. O bitmap já tem as notas.
         for (node, info) in self.data.nodes.iter().enumerate() {
-            let Some(center) = on(node) else { continue };
-            if center[0] < -20.
-                || center[1] < -20.
-                || center[0] > size[0] + 20.
-                || center[1] > size[1] + 20.
-            {
+            let Some(center) = on(node).filter(|&center| visible(center, 20.)) else {
                 continue;
-            }
-            let reach = radius(node) + 3.;
+            };
+            let r = radius(node);
             match info.kind {
-                NodeKind::Task { cycle, done, .. } => {
-                    let ink = if cycle {
-                        self.danger
-                    } else if done {
-                        self.muted.opacity(0.4)
-                    } else {
-                        self.muted
-                    };
-                    window.paint_quad(quad(
-                        Bounds::new(
-                            place([center[0] - reach, center[1] - reach]),
-                            gpui_kit::size(px(2. * reach), px(2. * reach)),
-                        ),
-                        Corners::all(px(4.)),
-                        transparent_black(),
-                        Edges::all(px(if cycle { 1.5 } else { 1. })),
-                        ink,
-                        BorderStyle::default(),
-                    ));
-                }
                 NodeKind::Tag => {
-                    let mut path = PathBuilder::stroke(px(1.));
-                    let r = reach + 1.;
-                    path.move_to(place([center[0], center[1] - r]));
-                    path.line_to(place([center[0] + r, center[1]]));
-                    path.line_to(place([center[0], center[1] + r]));
-                    path.line_to(place([center[0] - r, center[1]]));
-                    path.close();
+                    let r = r + 2.;
+                    let mut path = PathBuilder::fill();
+                    path.add_polygon(
+                        &[
+                            place([center[0], center[1] - r]),
+                            place([center[0] + r, center[1]]),
+                            place([center[0], center[1] + r]),
+                            place([center[0] - r, center[1]]),
+                        ],
+                        true,
+                    );
                     if let Ok(path) = path.build() {
-                        window.paint_path(path, self.muted);
+                        window.paint_path(path, ink.secondary);
+                    }
+                }
+                NodeKind::Ghost => {
+                    let mut path = PathBuilder::stroke(px(1.)).dash_array(&[px(3.), px(3.)]);
+                    path.move_to(place([center[0] + r, center[1]]));
+                    path.arc_to(
+                        point(px(r), px(r)),
+                        px(0.),
+                        false,
+                        true,
+                        place([center[0] - r, center[1]]),
+                    );
+                    path.arc_to(
+                        point(px(r), px(r)),
+                        px(0.),
+                        false,
+                        true,
+                        place([center[0] + r, center[1]]),
+                    );
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, ink.muted);
                     }
                 }
                 _ => {}
             }
         }
+        // A nota atual, cheia na cor de foco, com as ligações dela.
+        if let Some(active) = self.active
+            && let Some(center) = on(active)
+        {
+            for &next in self.data.adjacency[active].iter().take(300) {
+                edge(window, active, next as usize, ink.accent, 1.5);
+            }
+            let r = radius(active);
+            circle(window, center, r, ink.accent, ink.accent, 0.);
+        }
+        // Sob o ponteiro, o nó ganha um anel e as ligações dele acendem.
+        let near: &[u32] = self
+            .hover
+            .and_then(|node| self.data.adjacency.get(node))
+            .map_or(&[], Vec::as_slice);
+        if let Some(hover) = self.hover.filter(|&node| !self.data.is_card(node))
+            && let Some(center) = on(hover)
+        {
+            for &next in near.iter().take(300) {
+                if Some(next as usize) != self.active {
+                    edge(window, hover, next as usize, ink.muted, 1.);
+                }
+            }
+            circle(
+                window,
+                center,
+                radius(hover) + 1.,
+                transparent_black(),
+                ink.foreground,
+                2.,
+            );
+        }
         // Os presos levam um ponto no alto, à direita.
         for node in (0..self.pinned.len()).filter(|&node| self.pinned[node]) {
             if let Some(center) = on(node) {
-                let r = radius(node);
-                let at = [center[0] + r * 0.75, center[1] - r * 0.75];
-                dot(
-                    window,
-                    at,
-                    (r * 0.45).clamp(2.5, 5.),
-                    self.foreground,
-                    self.background,
-                );
+                let (at, r) = if self.data.is_card(node) {
+                    let [hw, hh] = HALF_CARD.map(|half| half * self.camera.zoom);
+                    ([center[0] + hw, center[1] - hh], 4.)
+                } else {
+                    let r = radius(node);
+                    (
+                        [center[0] + r * 0.75, center[1] - r * 0.75],
+                        (r * 0.45).clamp(2.5, 5.),
+                    )
+                };
+                circle(window, at, r, ink.foreground, ink.background, 1.);
             }
         }
         if let Some((node, at)) = self.link
             && let Some(from) = on(node)
         {
-            let ink = |preview: LinkPreview| match preview {
-                LinkPreview::Valid => self.primary,
-                LinkPreview::Cycle => self.danger,
-                LinkPreview::Present | LinkPreview::Invalid => self.muted,
+            let tone = match self.preview.map(|(_, preview)| preview) {
+                None | Some(LinkPreview::Valid) => ink.accent,
+                Some(LinkPreview::Cycle) => ink.danger,
+                Some(LinkPreview::Present | LinkPreview::Invalid) => ink.muted,
             };
-            let tone = self
-                .preview
-                .map_or(self.primary, |(_, preview)| ink(preview));
-            stroke(window, from, at, tone);
-            ring(window, node, self.primary, 2.);
-            if let Some((target, preview)) = self.preview {
-                ring(window, target, ink(preview), 3.);
-            }
+            stroke(window, from, at, tone, 1.5);
         }
+        if self
+            .data
+            .nodes
+            .first()
+            .is_some_and(|_| !self.data.is_card(0))
+        {
+            self.paint_labels(size, &place, near, window, cx);
+        }
+    }
 
+    /// As curvas das tarefas: cheias para "depende de", tracejadas para a
+    /// subtarefa, vermelhas num ciclo, com a ponta em quem vem antes (ou na
+    /// filha).
+    fn paint_task_edges(
+        &self,
+        size: [f32; 2],
+        place: &dyn Fn([f32; 2]) -> Point<Pixels>,
+        window: &mut Window,
+    ) {
+        let width = (1.5 * self.camera.zoom.sqrt()).clamp(0.75, 2.);
+        let head = (8. * self.camera.zoom).clamp(4., 12.);
+        for edge in self
+            .data
+            .edges
+            .iter()
+            .filter(|edge| edge.style != EdgeStyle::Link)
+        {
+            let (Some(a), Some(b)) = (
+                self.positions.get(edge.from as usize),
+                self.positions.get(edge.to as usize),
+            ) else {
+                continue;
+            };
+            let [start, first, second, end] =
+                card_curve(*a, *b, edge.cycle).map(|world| self.camera.to_screen(world, size));
+            let color = if edge.cycle {
+                self.ink.danger
+            } else {
+                self.ink.muted
+            };
+            // A curva para antes da ponta, que fica cheia.
+            let tangent = [end[0] - second[0], end[1] - second[1]];
+            let tangent = if tangent[0].hypot(tangent[1]) < 0.5 {
+                [end[0] - start[0], end[1] - start[1]]
+            } else {
+                tangent
+            };
+            let length = tangent[0].hypot(tangent[1]).max(f32::EPSILON);
+            let direction = [tangent[0] / length, tangent[1] / length];
+            let stop = [end[0] - direction[0] * head, end[1] - direction[1] * head];
+            let mut path = PathBuilder::stroke(px(width));
+            if edge.style == EdgeStyle::Subtask {
+                path = path.dash_array(&[px(5.), px(5.)]);
+            }
+            path.move_to(place(start));
+            path.cubic_bezier_to(place(stop), place(first), place(second));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+            draw::arrow_head(window, place(end), direction, head, color);
+        }
+    }
+
+    fn paint_labels(
+        &self,
+        size: [f32; 2],
+        place: &dyn Fn([f32; 2]) -> Point<Pixels>,
+        near: &[u32],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let on = |node: usize| {
+            self.positions
+                .get(node)
+                .map(|&p| self.camera.to_screen(p, size))
+        };
+        let radius = |node: usize| (self.data.radius(node) * self.camera.zoom).max(1.5);
         // Em ordem de prioridade: o nó sob o ponteiro, o ativo, os vizinhos
         // do foco e, de perto, o resto por grau. Numa colisão vence o primeiro.
         let visible = |node: &usize| {
@@ -232,10 +314,7 @@ impl Overlay {
             }
         }
         let important = labelled.len();
-        let near_enough = self.camera.zoom >= LABEL_ZOOM;
         let mut rest: Vec<usize> = (0..self.data.nodes.len())
-            // De longe, um nó solto não diz nada.
-            .filter(|&node| near_enough || self.data.degree(node) > 0)
             .filter(|node| !labelled.contains(node) && visible(node))
             .collect();
         // A ordem também decide as colisões, então vale sempre.
@@ -248,75 +327,88 @@ impl Overlay {
             let (Some(center), Some(info)) = (on(node), self.data.nodes.get(node)) else {
                 continue;
             };
-            // Sob o ponteiro vai o título inteiro e, numa tarefa, a nota dela.
+            // Sob o ponteiro vai o título inteiro.
             let hovered = self.hover == Some(node);
             let mut text: String = if hovered {
                 info.label.clone()
             } else {
-                info.label.chars().take(28).collect()
+                short(&info.label)
             };
-            if !hovered && info.label.chars().count() > 28 {
-                text.push('…');
-            }
-            if hovered
-                && matches!(info.kind, NodeKind::Task { .. })
-                && let Some(note) = self.data.groups.get(info.group as usize)
-            {
-                text.push_str(" · ");
-                text.push_str(note_label(note));
-            }
             if text.is_empty() {
                 continue;
             }
-            let done = matches!(info.kind, NodeKind::Task { done: true, .. });
-            let ink = if order < important {
-                self.foreground
-            } else if done || info.faded || info.kind == NodeKind::Ghost {
-                self.muted.opacity(0.7)
+            // O centro de muitas ligações ganha o rótulo maior, em negrito.
+            let hub = self.data.degree(node) >= HUB_DEGREE || info.kind == NodeKind::Tag;
+            let strong = hub || order < important;
+            let color = if strong {
+                self.ink.foreground
+            } else if info.faded || info.kind == NodeKind::Ghost {
+                self.ink.muted.opacity(0.7)
             } else {
-                self.muted
+                self.ink.muted
+            };
+            let (text_size, line_height) = if strong {
+                (13., GRAPH_LABEL_LINE)
+            } else {
+                (12., 16.)
             };
             let run = TextRun {
                 len: text.len(),
-                font: font.clone(),
-                color: ink,
+                font: if hub {
+                    font.clone().bold()
+                } else {
+                    font.clone()
+                },
+                color,
                 background_color: None,
                 underline: None,
-                strikethrough: done.then(|| StrikethroughStyle {
-                    thickness: px(1.),
-                    color: Some(ink),
-                }),
+                strikethrough: None,
             };
-            let line = window
-                .text_system()
-                .shape_line(text.into(), px(11.), &[run], None);
-            let width = f32::from(line.width);
-            // Embaixo do nó e, se ocupado, em cima. Com uma folga dos lados,
-            // para dois nomes não se emendarem.
-            let left = center[0] - width / 2. - 2.;
-            let around = radius(node) + 3.;
-            boxes.push(
-                [center[1] + around, center[1] - around - 14.]
-                    .map(|top| [left, top, width + 4., 14.]),
+            let line = window.text_system().shape_line(
+                std::mem::take(&mut text).into(),
+                px(text_size),
+                &[run],
+                None,
             );
-            lines.push(line);
+            let width = f32::from(line.width);
+            // Embaixo do nó; se ocupado, em cima, à direita ou à esquerda.
+            // Com uma folga dos lados, para dois nomes não se emendarem.
+            let (left, wide) = (center[0] - width / 2. - 2., width + 4.);
+            let around = radius(node) + 3.;
+            let middle = center[1] - line_height / 2.;
+            boxes.push([
+                [left, center[1] + around, wide, line_height],
+                [left, center[1] - around - line_height, wide, line_height],
+                [center[0] + around, middle, wide, line_height],
+                [center[0] - around - wide, middle, wide, line_height],
+            ]);
+            lines.push((line, line_height));
         }
-        for ((line, boxes), chosen) in lines.iter().zip(&boxes).zip(place_labels(&boxes)) {
-            let Some([x, y, width, height]) = chosen.map(|at| boxes[at]) else {
+        // Os nós também ocupam lugar: um nome não cobre o disco do vizinho.
+        let discs: Vec<[f32; 4]> = (0..self.data.nodes.len())
+            .filter(&visible)
+            .filter_map(|node| {
+                let (center, reach) = (on(node)?, radius(node));
+                Some([center[0] - reach, center[1] - reach, reach * 2., reach * 2.])
+            })
+            .collect();
+        let chosen = place_labels(&boxes, &discs, important);
+        for (((line, height), boxes), chosen) in lines.iter().zip(&boxes).zip(chosen) {
+            let Some([x, y, width, _]) = chosen.map(|at| boxes[at]) else {
                 continue;
             };
             // Um fundo, para as arestas não riscarem o texto.
             window.paint_quad(quad(
-                Bounds::new(place([x, y]), gpui_kit::size(px(width), px(height))),
+                Bounds::new(place([x, y]), gpui_kit::size(px(width), px(*height))),
                 Corners::all(px(3.)),
-                self.background.opacity(0.8),
+                self.ink.background.opacity(0.8),
                 Edges::default(),
                 transparent_black(),
                 BorderStyle::default(),
             ));
             let _ = line.paint(
                 place([x + 2., y]),
-                px(14.),
+                px(*height),
                 TextAlign::Left,
                 None,
                 window,

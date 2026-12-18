@@ -1,9 +1,8 @@
 //! Indicadores da barra de status: rastreio, pomodoro, contagem e alarmes.
 
-use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_core::time::pomodoro::Status;
 use scriba_core::time::timers::CountdownStatus;
@@ -12,66 +11,112 @@ use super::host;
 use super::timers::phase_name;
 use super::tray::{show_view, toggle_pomodoro};
 use super::*;
+use crate::app::zoomed;
 use crate::i18n::{t, tf};
+use crate::theme::metrics::{
+    RADIUS_SM, SPACE_1P5, SPACE_2, STATUS_BUTTON, STATUS_CHIP, STATUS_ICON, TEXT_CAPTION,
+};
 
-/// Um indicador da barra de status: ícone, texto e um botão.
-fn indicator(
+/// Um indicador: o ícone (em destaque enquanto conta) e os textos; o clique
+/// abre `view`.
+pub(crate) fn indicator(
     id: &'static str,
     icon: IconName,
-    text: String,
     active: bool,
     view: &'static str,
-    cx: &mut App,
+    cx: &App,
 ) -> Stateful<Div> {
-    h_flex()
+    let theme = cx.theme();
+    div()
         .id(id)
-        .gap_1p5()
-        .items_center()
-        .text_caption()
-        .text_color(if active {
-            cx.theme().primary
-        } else {
-            cx.theme().muted_foreground
-        })
+        .debug_selector(move || id.to_owned())
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
         .cursor_pointer()
         .on_click(move |_, _, cx| cx.defer(move |cx| show_view(cx, view)))
-        .child(Icon::new(icon).xsmall())
-        .child(div().max_w(px(260.)).truncate().child(text))
+        .child(
+            Icon::new(icon)
+                .size(zoomed(cx, STATUS_ICON))
+                .text_color(if active {
+                    theme.link
+                } else {
+                    theme.secondary_foreground
+                }),
+        )
+}
+
+/// O tempo de um indicador, no texto cheio.
+pub(crate) fn time_text(text: String, cx: &App) -> Div {
+    div().text_color(cx.theme().foreground).child(text)
+}
+
+/// O botão de 20 px que pausa, retoma ou para o que o indicador mostra.
+pub(crate) fn indicator_button(
+    id: &'static str,
+    icon: IconName,
+    tooltip: &str,
+    cx: &App,
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .size(zoomed(cx, STATUS_BUTTON))
+        .px_0()
+        .text_color(cx.theme().secondary_foreground)
+        .child(Icon::new(icon).size(zoomed(cx, 11.)))
+        .tooltip(t(tooltip))
+}
+
+/// A etiqueta de 22 px de algo que pede atenção.
+fn chip(id: &'static str, icon: IconName, label: SharedString, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .h_flex()
+        .h(zoomed(cx, STATUS_CHIP))
+        .px(zoomed(cx, SPACE_2))
+        .gap(zoomed(cx, SPACE_1P5))
+        .rounded(px(RADIUS_SM + 1.))
+        .cursor_pointer()
+        .child(Icon::new(icon).size(zoomed(cx, STATUS_ICON)))
+        .child(label)
+}
+
+fn pause_icon(running: bool) -> IconName {
+    if running {
+        IconName::Pause
+    } else {
+        IconName::Play
+    }
 }
 
 pub(super) fn tracking_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let tracker = cx.global::<Services>().tracker.read(cx);
     if tracker.unfinished().is_some() {
+        let warning = cx.theme().warning;
         return Some(
-            Button::new("status-unfinished")
-                .xsmall()
-                .outline()
-                .label(t("time.unfinished.title"))
-                .on_click(|_, _, cx| cx.defer(ask_unfinished))
-                .into_any_element(),
+            chip(
+                "status-unfinished",
+                IconName::TriangleAlert,
+                t("time.unfinished.title"),
+                cx,
+            )
+            .border_1()
+            .border_color(warning)
+            .text_color(warning)
+            .text_size(zoomed(cx, TEXT_CAPTION))
+            .on_click(|_, _, cx| cx.defer(ask_unfinished))
+            .into_any_element(),
         );
     }
     let task = tracker.running_task()?.to_owned();
     let elapsed = clock(tracker.elapsed(&host::now(cx)));
     let title = task_title(cx, &task).unwrap_or(task);
     Some(
-        h_flex()
-            .gap_1()
-            .items_center()
-            .child(indicator(
-                "status-tracking",
-                IconName::Timer,
-                format!("{elapsed}  {title}"),
-                true,
-                TASKS_VIEW,
-                cx,
-            ))
+        indicator("status-tracking", IconName::Timer, true, TASKS_VIEW, cx)
+            .child(time_text(elapsed, cx))
+            .child(div().max_w(px(260.)).truncate().child(title))
             .child(
-                Button::new("status-stop")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::Square)
-                    .tooltip(t("time.stop"))
+                indicator_button("status-stop", IconName::Square, "time.stop", cx)
                     .on_click(|_, window, cx| stop_tracking(window, cx)),
             )
             .into_any_element(),
@@ -86,38 +131,19 @@ pub(super) fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
     if status == Status::Idle {
         return None;
     }
-    let text = format!(
-        "{}  {}",
-        phase_name(pomodoro.phase()),
-        countdown_clock(pomodoro.remaining_seconds(&now))
-    );
     let running = status == Status::Running;
+    let remaining = countdown_clock(pomodoro.remaining_seconds(&now));
+    let tooltip = if running {
+        "pomodoro.pause"
+    } else {
+        "pomodoro.resume"
+    };
     Some(
-        h_flex()
-            .gap_1()
-            .items_center()
-            .child(indicator(
-                "status-pomodoro",
-                IconName::Clock,
-                text,
-                running,
-                TIMERS_VIEW,
-                cx,
-            ))
+        indicator("status-pomodoro", IconName::Clock, running, TIMERS_VIEW, cx)
+            .child(phase_name(pomodoro.phase()))
+            .child(time_text(remaining, cx))
             .child(
-                Button::new("status-pomodoro-toggle")
-                    .xsmall()
-                    .ghost()
-                    .icon(if running {
-                        IconName::Pause
-                    } else {
-                        IconName::Play
-                    })
-                    .tooltip(t(if running {
-                        "pomodoro.pause"
-                    } else {
-                        "pomodoro.resume"
-                    }))
+                indicator_button("status-pomodoro-toggle", pause_icon(running), tooltip, cx)
                     .on_click(|_, _, cx| cx.defer(toggle_pomodoro)),
             )
             .into_any_element(),
@@ -143,41 +169,33 @@ pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyEle
             (index, countdown.remaining_seconds(now), running)
         })
         .min_by_key(|(_, remaining, running)| (!running, *remaining))?;
+    let tooltip = if running {
+        "time.countdown.pause"
+    } else {
+        "time.countdown.resume"
+    };
+    // O desenho não tem o botão; ele fica, porque pausar daqui já existia.
     Some(
-        h_flex()
-            .gap_1()
-            .items_center()
-            .child(indicator(
-                "status-countdown",
-                IconName::Hourglass,
-                countdown_clock(remaining),
-                running,
-                TIMERS_VIEW,
-                cx,
-            ))
-            .child(
-                div()
-                    .debug_selector(|| "status-countdown-toggle".to_owned())
-                    .child(
-                        Button::new("status-countdown-toggle")
-                            .xsmall()
-                            .ghost()
-                            .icon(if running {
-                                IconName::Pause
-                            } else {
-                                IconName::Play
-                            })
-                            .tooltip(t(if running {
-                                "time.countdown.pause"
-                            } else {
-                                "time.countdown.resume"
-                            }))
-                            .on_click(move |_, _, cx| {
-                                timers.update(cx, |timers, cx| timers.toggle_countdown(index, cx));
-                            }),
-                    ),
-            )
-            .into_any_element(),
+        indicator(
+            "status-countdown",
+            IconName::Hourglass,
+            running,
+            TIMERS_VIEW,
+            cx,
+        )
+        .gap(zoomed(cx, SPACE_1P5))
+        .child(time_text(countdown_clock(remaining), cx))
+        .child(
+            div()
+                .debug_selector(|| "status-countdown-toggle".to_owned())
+                .child(
+                    indicator_button("status-countdown-toggle", pause_icon(running), tooltip, cx)
+                        .on_click(move |_, _, cx| {
+                            timers.update(cx, |timers, cx| timers.toggle_countdown(index, cx));
+                        }),
+                ),
+        )
+        .into_any_element(),
     )
 }
 
@@ -187,24 +205,23 @@ pub(super) fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement
     if count == 0 {
         return None;
     }
+    let key = if count == 1 {
+        "alarm.indicator.one"
+    } else {
+        "alarm.indicator.other"
+    };
+    let theme = cx.theme();
     Some(
-        indicator(
+        chip(
             "status-alarms",
-            IconName::Bell,
-            tf(
-                if count == 1 {
-                    "alarm.indicator.one"
-                } else {
-                    "alarm.indicator.other"
-                },
-                &[("count", &count.to_string())],
-            )
-            .to_string(),
-            false,
-            TIMERS_VIEW,
+            IconName::BellRing,
+            tf(key, &[("count", &count.to_string())]),
             cx,
         )
-        .text_color(cx.theme().warning)
+        .bg(theme.ring.opacity(0.16))
+        .text_color(theme.link)
+        .font_semibold()
+        .on_click(|_, _, cx| cx.defer(|cx| show_view(cx, TIMERS_VIEW)))
         .into_any_element(),
     )
 }

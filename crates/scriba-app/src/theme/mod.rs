@@ -216,7 +216,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("primary.background", primary.as_str()),
         ("primary.foreground", on_primary),
         ("ring", palette.ring.as_str()),
-        ("caret", palette.foreground.as_str()),
+        ("caret", palette.ring.as_str()),
         ("link", palette.link.as_str()),
         ("selection.background", selection.as_str()),
         ("success.background", palette.success.as_str()),
@@ -341,6 +341,31 @@ pub fn light_tokens(cx: &App) -> Vec<(String, String)> {
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.
 pub fn highlight(cx: &App) -> Hsla {
     pick_color(cx, |colors| &colors.highlight)
+}
+
+/// O fundo das ocorrências de uma busca do vault: nos trechos do painel e na
+/// nota. O canvas usa 16% no escuro e 12% no claro, onde 16% pesa.
+pub fn found(cx: &App) -> Hsla {
+    let alpha = if cx.theme().is_dark() { 0.16 } else { 0.12 };
+    cx.theme().ring.opacity(alpha)
+}
+
+/// A sombra larga dos cartões sobre a janela (paleta): mais forte no escuro,
+/// onde o fundo quase preto a engoliria.
+pub fn popup_shadow(cx: &App) -> Vec<gpui_kit::BoxShadow> {
+    let alpha = if cx.theme().is_dark() { 0.55 } else { 0.18 };
+    vec![gpui_kit::BoxShadow {
+        color: gpui_kit::hsla(0., 0., 0., alpha),
+        offset: gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(16.)),
+        blur_radius: gpui_kit::px(48.),
+        spread_radius: gpui_kit::px(0.),
+        inset: false,
+    }]
+}
+
+/// O fundo opaco do item ativo de uma lista (o do Kit vem com transparência).
+pub fn selected(cx: &App) -> Hsla {
+    pick_color(cx, |colors| &colors.selected)
 }
 
 /// A cor dos títulos do editor no modo ativo.

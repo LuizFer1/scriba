@@ -225,6 +225,10 @@ pub fn with_workspace<R>(
 /// Traz a janela de volta, esteja escondida, minimizada ou atrás de outras.
 /// O shell pode chamar isto quando uma segunda execução pedir `Activate`.
 pub fn show_main_window(cx: &mut App) {
+    // Com SCRIBA_NO_FOCUS a janela fica onde está, sem tomar o foco.
+    if crate::app::no_focus() {
+        return;
+    }
     let effects = effects(cx);
     cx.activate(true);
     with_workspace(cx, |_, window, _| {

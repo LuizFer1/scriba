@@ -2,14 +2,15 @@
 //! acrescentar uma nova.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::*;
 use scriba_core::frontmatter::{PropertyType, fixed_type};
 
 use crate::editor::{EditorMode, MarkdownEditor};
+use crate::theme::metrics::PROPERTY_SMALL_TEXT;
 
 const TYPES: [PropertyType; 6] = [
     PropertyType::Text,
@@ -171,15 +172,18 @@ impl MarkdownEditor {
     /// O botão que acrescenta uma propriedade ao fim do bloco.
     pub(super) fn add_property_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         (self.mode == EditorMode::LivePreview).then(|| {
-            div()
-                .child(
-                    Button::new("property-add")
-                        .xsmall()
-                        .ghost()
-                        .icon(IconName::Plus)
-                        .label(self.labels.menu[3].clone())
-                        .on_click(cx.listener(|this, _, _, cx| this.add_properties(cx))),
-                )
+            Button::new("property-add")
+                .ghost()
+                .self_start()
+                .h(self.scaled(32.))
+                .px_1()
+                .ml(-self.scaled(4.))
+                .gap_2()
+                .text_size(self.scaled(PROPERTY_SMALL_TEXT))
+                .text_color(cx.theme().muted_foreground)
+                .child(Icon::new(IconName::Plus).size(self.scaled(14.)))
+                .child(self.labels.menu[3].clone())
+                .on_click(cx.listener(|this, _, _, cx| this.add_properties(cx)))
                 .into_any_element()
         })
     }

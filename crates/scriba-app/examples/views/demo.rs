@@ -44,6 +44,17 @@ pub fn demo_vault(root: &Path) -> std::io::Result<()> {
             day(4),
         ),
     )?;
+    std::fs::create_dir_all(root.join("Projetos"))?;
+    std::fs::write(
+        root.join("Projetos").join("Lançamento.md"),
+        format!(
+            "# Lançamento\n\n- [ ] Site [due:: {}]\n  - [ ] Página inicial\n  - [ ] Página de preços\n\
+             - [ ] Publicar o anúncio [start:: {}] [due:: {}]\n",
+            day(1),
+            day(-3),
+            day(9),
+        ),
+    )?;
     let now = Zoned::now();
     for (back, hours, task, note) in [
         (1, 2.5, "vendas", "Trabalho/Relatório trimestral.md"),
@@ -256,6 +267,7 @@ pub fn left_running(root: &Path) -> std::io::Result<()> {
         .unwrap_or_else(|_| start.clone());
     let mut running = RunningSession::start(Stamp::from_zoned(&start), Some("vendas".into()));
     running.last_alive = Stamp::from_zoned(&alive);
+    running.note = Some("Trabalho/Relatório trimestral.md".into());
     save_running(root, &running).map_err(std::io::Error::other)
 }
 
@@ -266,6 +278,20 @@ pub fn due_alarm(root: &Path) -> std::io::Result<()> {
     std::fs::write(
         root.join("Eventos").join("Tomar o remédio.md"),
         format!("---\ntype: alarm\nstart: {at}\n---\n"),
+    )
+}
+
+/// Um alarme diário que venceu nos três últimos dias com o Scriba fechado:
+/// aparece como perdido, com a contagem dos anteriores.
+pub fn missed_alarm(root: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(root.join("Eventos"))?;
+    let start = Zoned::now()
+        .date()
+        .checked_sub(3.days())
+        .unwrap_or(Zoned::now().date());
+    std::fs::write(
+        root.join("Eventos").join("Ligar para o dentista.md"),
+        format!("---\ntype: alarm\nstart: {start}T07:00\nrepeat: every day\n---\n"),
     )
 }
 

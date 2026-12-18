@@ -5,6 +5,7 @@ mod attachments;
 mod bar_menu;
 pub mod base_blocks;
 mod block_complete;
+pub(crate) mod chrome;
 pub mod daily;
 mod dialogs;
 pub mod document;
@@ -12,6 +13,7 @@ mod export;
 pub use export::PdfBrowser;
 mod export_dialog;
 pub use export_dialog::ExportFormat;
+mod empty_pane;
 mod external;
 mod external_dialog;
 mod file_tree;
@@ -43,12 +45,15 @@ mod status_bar;
 pub(crate) use rail::rail_items;
 pub(crate) use status_bar::STATUS_ITEMS;
 pub mod store;
+mod tab_bar;
 mod tab_events;
 mod tab_menu;
 pub(crate) mod tabs;
-mod views;
-pub(crate) use hover_preview::PreviewAt;
-pub(crate) use views::{command_button, empty_state, with_preview};
+mod title_bar;
+mod update_notice;
+pub(crate) mod views;
+pub(crate) use render::shortcut;
+pub(crate) use views::{empty_state, field, primary_command, run_command};
 pub mod watcher;
 mod welcome;
 mod workspaces;
@@ -110,6 +115,10 @@ pub struct Workspace {
     /// Modo das próximas notas abertas.
     left_open: bool,
     right_open: bool,
+    /// O usuário ainda não abriu nem fechou o painel direito: ele segue a largura da janela.
+    right_auto: bool,
+    /// A versão pronta já avisada nesta janela.
+    announced_update: Option<scriba_core::update::Version>,
     left_view: &'static str,
     right_view: Option<&'static str>,
     /// Vistas registradas já construídas nesta janela.
@@ -215,6 +224,8 @@ impl Workspace {
             next_tab: 0,
             left_open: true,
             right_open: false,
+            right_auto: true,
+            announced_update: None,
             left_view: "files",
             right_view: None,
             views: HashMap::new(),
@@ -241,13 +252,18 @@ impl Workspace {
         let this = Self::new(window, cx);
         // Depois que a janela existir: um erro precisa dela para ser mostrado.
         cx.defer_in(window, move |this, window, cx| {
+            // Abrir um arquivo não cai no último vault: se o arquivo não abriu
+            // (caminho errado, pergunta do `.obsidian/` pendente), a janela fica
+            // sem vault, com o aviso, em vez de parecer que ele abriu ali.
+            let named = matches!(launch.request, Some(Request::Open(_)));
             match launch.request {
                 Some(Request::Open(path)) => this.open_external(&path, window, cx),
                 Some(Request::Run(external)) => this.run_external(external, window, cx),
                 Some(Request::Changed(paths)) => this.external_changed(paths, window, cx),
                 Some(Request::Activate) | None => {}
             }
-            if this.fs(cx).is_none()
+            if !named
+                && this.fs(cx).is_none()
                 && let Some(last) = app::settings(cx).last_vault.clone()
                 && last.is_dir()
             {
@@ -375,7 +391,7 @@ impl Workspace {
         self.apply_session(&session, window, cx);
         if !mode.is_standalone() {
             app::update_settings(cx, |settings| {
-                settings.remember_vault(&root);
+                settings.remember_vault(&root, jiff::Timestamp::now().as_second());
                 settings.last_vault = Some(root.clone());
             });
         }

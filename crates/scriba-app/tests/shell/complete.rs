@@ -171,6 +171,7 @@ fn accept_over_unsaved_target(cx: &mut TestAppContext) -> (TempDir, Shell, &mut 
     let dir = vault(&[("a.md", ""), ("Reunião.md", REUNIAO)]);
     let (shell, cx) = open(cx, manual_save(), dir.path());
     open_note(&shell, cx, "Reunião.md");
+    keys(cx, "ctrl-home");
     type_text(cx, "x");
     open_note(&shell, cx, "a.md");
     type_text(cx, "[[Reunião#^decid");

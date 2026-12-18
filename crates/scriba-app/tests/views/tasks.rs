@@ -19,8 +19,8 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
         ],
     );
     let panel = h.panel();
-    // todas, hoje, próximas, vencidas, sem data, feitas
-    assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [7, 1, 1, 1, 3, 1]);
+    // abertas (sem a feita), hoje, próximas, vencidas, sem data, feitas
+    assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [6, 1, 1, 1, 3, 1]);
 
     // Com tarefas em todos os filtros, todo contador aparece.
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
@@ -38,11 +38,11 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
 
     h.cx.update(|_, cx| {
         panel.update(cx, |panel, cx| {
-            panel.set_filter(Filter::All, cx);
+            panel.set_filter(Filter::Open, cx);
             panel.set_group_by(GroupBy::Note, cx);
         });
     });
-    assert_eq!(h.visible().len(), 7);
+    assert_eq!(h.visible().len(), 6);
     assert_eq!(h.visible()[0], "Atrasada #obra");
 
     // Uma nota criada por fora entra sozinha.
@@ -294,8 +294,8 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
-fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
+/// Um vault com uma sessão de 20 min que ficou aberta, já com o diálogo.
+fn left_open(cx: &mut TestAppContext) -> Harness<'_> {
     let vault = tempfile::tempdir().unwrap();
     write_notes(vault.path(), &[("a.md", "- [ ] Antiga [id:: t1]\n")]);
     let before = date(2026, 3, 11)
@@ -308,8 +308,44 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
         .unwrap();
     old.heartbeat(Stamp::from_zoned(&alive));
     save_running(vault.path(), &old).unwrap();
+    open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default())
+}
 
-    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
+#[gpui_kit::test]
+fn the_unfinished_dialog_confirms_the_chosen_card(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    // Encerrar no último sinal já vem marcado: Enter grava os 20 min.
+    h.keys("enter");
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 20 * 60);
+    assert!(!h.cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn the_arrows_move_between_the_unfinished_choices(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    // Encerrar, Continuar, Descartar: duas descidas chegam ao fim, e a
+    // terceira para lá.
+    h.keys("down down down");
+    h.keys("enter");
+    assert!(h.sessions().is_empty());
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+}
+
+#[gpui_kit::test]
+fn discarding_an_unfinished_session_records_nothing(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    h.click("unfinished-discard");
+    h.click("unfinished-confirm");
+    assert!(h.sessions().is_empty());
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+    assert!(!h.cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
     let services = h.services();
     assert!(h.cx.update(|window, cx| window.has_active_dialog(cx)));
     assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));
@@ -393,20 +429,16 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn hovering_a_task_previews_its_note_and_leaving_closes(cx: &mut TestAppContext) {
+fn hovering_a_task_opens_no_note_preview(cx: &mut TestAppContext) {
+    // A lista já mostra a nota de cada tarefa; o canvas não tem prévia nela.
     let mut h = open(cx, &[("a.md", "intro\n- [ ] Regar\nfim\n")]);
     h.view(TASKS_VIEW);
     let row = h.bounds("task-1");
     h.cx.simulate_mouse_move(row.center(), None, Modifiers::none());
     settle(h.cx);
-    h.cx.executor().advance_clock(Duration::from_millis(500));
+    h.cx.executor().advance_clock(Duration::from_millis(1000));
     settle(h.cx);
     let shell = h.shell.clone();
-    assert!(h.cx.read(|cx| shell.read(cx).preview_visible()));
-    let text = h.cx.read(|cx| shell.read(cx).preview_text(cx));
-    assert_eq!(text.as_deref(), Some("intro\n- [ ] Regar\nfim\n"));
-    h.cx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
-    settle(h.cx);
     assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
 }
 
@@ -454,4 +486,35 @@ fn the_welcome_block_shows_only_in_a_vault_without_tasks(cx: &mut TestAppContext
     h.type_text("zzz");
     settle(h.cx);
     assert!(h.cx.debug_bounds("tasks-empty-daily").is_none());
+}
+
+#[gpui_kit::test]
+fn each_tab_count_matches_the_tasks_it_lists(cx: &mut TestAppContext) {
+    let note = "- [ ] Site [due:: 2026-03-20]\n  - [ ] Página inicial\n    - [ ] Página detalhe\n  \
+                - [ ] Página de preços\n- [ ] Solta\n- [x] Feita\n  - [ ] Pendente da feita\n";
+    let mut h = open(cx, &[("a.md", note)]);
+    let panel = h.panel();
+    let filters = [
+        Filter::Open,
+        Filter::Today,
+        Filter::Upcoming,
+        Filter::Overdue,
+        Filter::NoDate,
+        Filter::Done,
+    ];
+    let check = |h: &mut Harness<'_>, expected: [usize; 6]| {
+        let counts = h.cx.read(|cx| panel.read(cx).counts());
+        assert_eq!(counts, expected);
+        for (index, filter) in filters.into_iter().enumerate() {
+            h.cx.update(|_, cx| panel.update(cx, |panel, cx| panel.set_filter(filter, cx)));
+            assert_eq!(h.visible().len(), counts[index], "{filter:?}");
+        }
+    };
+    // As subtarefas sem data ficam com a mãe, até a neta; a da feita, não.
+    check(&mut h, [6, 0, 4, 0, 2, 1]);
+    // Numa busca sem a mãe, cada uma conta no próprio grupo.
+    h.click("task-field-search");
+    h.type_text("Página");
+    settle(h.cx);
+    check(&mut h, [3, 0, 0, 0, 3, 0]);
 }

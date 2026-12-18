@@ -93,7 +93,8 @@ pub fn month_grid(
     Ok(weeks)
 }
 
-/// Um [`Day`] para cada data de `from` a `to`, inclusive os vazios.
+/// Um [`Day`] para cada data de `from` a `to`, inclusive os vazios: os
+/// eventos por hora, depois as tarefas por hora.
 /// `events` são pares de id (caminho da nota) e evento.
 pub fn day_entries(
     events: &[(String, Event)],
@@ -159,8 +160,15 @@ pub fn day_entries(
         }
     }
     for day in &mut days {
+        let key = |e: &Entry| {
+            (
+                matches!(e.kind, EntryKind::Task { .. }),
+                e.start,
+                e.kind.rank(),
+            )
+        };
         day.entries
-            .sort_by(|a, b| (a.start, a.kind.rank(), &a.id).cmp(&(b.start, b.kind.rank(), &b.id)));
+            .sort_by(|a, b| (key(a), &a.id).cmp(&(key(b), &b.id)));
     }
     days
 }

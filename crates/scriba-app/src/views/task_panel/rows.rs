@@ -1,32 +1,60 @@
 //! Linhas da lista de tarefas.
 
 use super::*;
-use crate::workspace::{PreviewAt, command_button, empty_state, with_preview};
+use crate::app::zoomed;
+use crate::keycaps::keys;
+use crate::theme::metrics::{
+    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
+    TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
+    TASK_TOOLTIP_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
+};
+use gpui_kit::component::Placement;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::ButtonCustomVariant;
+use gpui_kit::component::tooltip::Tooltip;
+
+/// O grupo de hover de uma linha, que mostra as ações dela.
+const ROW_GROUP: &str = "task-row";
+
+/// O caminho da nota sem a extensão, com as pastas separadas por " / ".
+fn note_path(task: &Task) -> String {
+    let path = task.path.with_extension("");
+    let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
+    parts.join(" / ")
+}
 
 impl TaskPanel {
     pub(super) fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         match &self.rows[index] {
-            Row::Header(title, count) => h_flex()
-                .h(crate::app::zoomed(cx, ROW_HEIGHT))
-                .w_full()
-                .px_3()
-                .gap_2()
-                .items_end()
-                .pb_1()
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title.clone()),
-                )
-                .child(
-                    div()
-                        .text_caption()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(count.to_string()),
-                )
-                .into_any_element(),
-            Row::Task { task, blocked } => self.render_task(index, task, *blocked, cx),
+            Row::Header(title, count, overdue) => {
+                let theme = cx.theme();
+                // A lista mede o item pela caixa: a folga de cima é padding.
+                h_flex()
+                    .h(zoomed(cx, TASK_GROUP_HEIGHT + TASK_GROUP_TOP))
+                    .pt(zoomed(cx, TASK_GROUP_TOP))
+                    .px(zoomed(cx, SPACE_3))
+                    .gap(zoomed(cx, SPACE_2))
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .font_semibold()
+                    .text_color(if *overdue {
+                        theme.danger
+                    } else {
+                        theme.secondary_foreground
+                    })
+                    .child(div().truncate().child(title.clone()))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(theme.muted_foreground)
+                            .child(count.to_string()),
+                    )
+                    .into_any_element()
+            }
+            Row::Task {
+                task,
+                blocked,
+                depth,
+            } => self.render_task(index, task, *blocked, *depth, cx),
         }
     }
 
@@ -35,9 +63,14 @@ impl TaskPanel {
         index: usize,
         task: &Task,
         blocked: bool,
+        depth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
+        let secondary = cx.theme().secondary_foreground;
+        let foreground = cx.theme().foreground;
+        let selected_bg = crate::theme::selected(cx);
+        let ring = cx.theme().ring;
         let selected = self
             .selected
             .as_ref()
@@ -58,31 +91,38 @@ impl TaskPanel {
             .filter(|rename| same_place(&rename.key, task))
             .map(|rename| rename.input.clone());
         let overdue = task.fields.due.is_some_and(|due| !done && due < self.today);
-        let due_color = if overdue { cx.theme().danger } else { muted };
-        let date = |date: Date| -> String {
-            if date == self.today {
-                t("tasks.filter.today").to_string()
-            } else {
-                date.to_string()
-            }
+        let due_color = if overdue {
+            cx.theme().danger
+        } else {
+            secondary
         };
-        let note = task
-            .path
-            .file_stem()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let lang = crate::i18n::language();
+        let due = task
+            .fields
+            .due
+            .or(task.fields.scheduled)
+            .map(|date| labels::due_label(lang, date, self.today));
+        let (description, tags) = labels::split_tags(&task.description, &task.tags);
         // Os botões agem sobre a tarefa desta linha, sem abri-la.
         let button = |name: &'static str,
                       icon: IconName,
-                      tooltip: &str,
+                      tooltip: Option<&str>,
                       act: fn(&mut Self, &Task, &mut Window, &mut Context<Self>),
                       cx: &mut Context<Self>| {
             let task = task.clone();
+            let plain = ButtonCustomVariant::new(cx)
+                .foreground(secondary)
+                .hover(selected_bg)
+                .hover_foreground(foreground)
+                .active(selected_bg);
             Button::new((name, index))
-                .xsmall()
-                .ghost()
-                .icon(icon)
-                .tooltip(t(tooltip))
+                .custom(plain)
+                .size(zoomed(cx, ROW_BUTTON))
+                .px_0()
+                .child(Icon::new(icon).size(zoomed(cx, 13.)))
+                .when_some(tooltip, |button, tooltip| button.tooltip(t(tooltip)))
+                // Embaixo, como no desenho: em cima cobre a linha anterior.
+                .tooltip_placement(Placement::Bottom)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     act(this, &task, window, cx);
@@ -104,25 +144,108 @@ impl TaskPanel {
                 this.open_task(&task, window, cx);
             })
         };
+        // Iniciar ou parar vem primeiro; parar fica numa caixa laranja.
+        let track = if tracking {
+            // A cor de base pinta o fundo a 20%: 0,8 dá os 16% do canvas.
+            let running = ButtonCustomVariant::new(cx)
+                .color(ring.opacity(0.8))
+                .foreground(cx.theme().link)
+                .hover(ring.opacity(0.24))
+                .active(ring.opacity(0.24));
+            button("stop", IconName::Square, None, Self::toggle_tracking, cx).custom(running)
+        } else {
+            button("play", IconName::Play, None, Self::toggle_tracking, cx)
+        };
+        let tip = t(if tracking { "time.stop" } else { "time.start" });
+        // A dica com a tecla em caixa, como no desenho e no rodapé da lista.
+        let track = div()
+            .id(("track", index))
+            .tooltip(move |window, cx| key_tip(tip.clone(), "S", window, cx))
+            .child(track);
+        // As ações aparecem na linha em curso, na escolhida ou sob o ponteiro.
+        let actions = h_flex()
+            .w(zoomed(cx, TASK_ACTIONS_COLUMN))
+            .flex_none()
+            .justify_end()
+            .gap(px(2.))
+            .when(!selected && !tracking, |actions| {
+                actions
+                    .invisible()
+                    .group_hover(ROW_GROUP, |style| style.visible())
+            })
+            .child(track)
+            .child(button(
+                "focus",
+                IconName::Clock,
+                Some("pomodoro.link"),
+                Self::focus_on,
+                cx,
+            ))
+            .child(button(
+                "dates",
+                IconName::CalendarCog,
+                Some("tasks.dates.title"),
+                Self::edit_dates,
+                cx,
+            ))
+            .child(button(
+                "rename",
+                IconName::Pencil,
+                Some("tasks.rename"),
+                Self::rename,
+                cx,
+            ));
+        // O total gravado em cinza; na linha em curso, também a sessão em laranja.
+        let time = h_flex()
+            .w(zoomed(cx, TASK_TIME_COLUMN))
+            .flex_none()
+            .justify_end()
+            .items_baseline()
+            .gap(zoomed(cx, SPACE_2))
+            .text_color(muted)
+            .map(|cell| {
+                if tracking {
+                    cell.when(total > 0, |cell| {
+                        let total = short_duration(total);
+                        cell.child(
+                            div()
+                                .text_size(zoomed(cx, TEXT_CAPTION))
+                                .child(tf("time.total", &[("duration", &total)])),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_size(zoomed(cx, TEXT_BODY))
+                            .font_semibold()
+                            .text_color(cx.theme().link)
+                            .child(clock(session)),
+                    )
+                } else {
+                    cell.text_size(zoomed(cx, TEXT_SMALL))
+                        .when(total > 0, |cell| cell.child(short_duration(total)))
+                }
+            });
+        let indent = depth.min(3) as f32 * TASK_INDENT;
         let row = h_flex()
             .id(("task", index))
+            .group(ROW_GROUP)
             .debug_selector(move || format!("task-{index}"))
-            .h(crate::app::zoomed(cx, ROW_HEIGHT))
+            .h(zoomed(cx, ROW_HEIGHT))
             .w_full()
-            .px_3()
-            .pl(px(12.
-                + if self.group_by == GroupBy::Note {
-                    task.indent as f32 * 4.
-                } else {
-                    0.
-                }))
-            .gap_2()
-            .items_center()
-            .border_b_1()
-            .border_color(cx.theme().border.opacity(0.5))
-            .when_selected(selected, cx.theme().accent)
-            .when(tracking && !selected, |row| {
-                row.bg(cx.theme().primary.opacity(0.08))
+            .pl(zoomed(cx, SPACE_3 + indent))
+            .pr(zoomed(cx, SPACE_2))
+            .gap(zoomed(cx, SPACE_2P5))
+            .rounded(px(RADIUS_MD))
+            .when(selected, |row| {
+                row.bg(cx.theme().accent)
+                    .border_1()
+                    .border_color(cx.theme().input)
+            })
+            // A linha cronometrada, como no canvas do cronômetro.
+            .when(tracking, |row| {
+                row.bg(ring.opacity(0.16))
+                    .border_1()
+                    .border_color(ring.opacity(0.45))
             })
             .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
             .cursor_pointer()
@@ -140,207 +263,100 @@ impl TaskPanel {
                     Priority::Low => (IconName::ChevronDown, muted),
                     Priority::Lowest => (IconName::ChevronsDown, muted),
                 };
-                row.child(Icon::new(icon).xsmall().text_color(color))
+                row.child(Icon::new(icon).size(zoomed(cx, 15.)).text_color(color))
             })
             .child(match rename {
-                Some(input) => div().flex_1().min_w_0().child(Input::new(&input).xsmall()),
-                None => div()
+                Some(input) => div()
                     .flex_1()
                     .min_w_0()
+                    .child(Input::new(&input).small())
+                    .into_any_element(),
+                None => div()
+                    .min_w_0()
                     .truncate()
+                    .text_size(zoomed(cx, TEXT_LARGE))
+                    .when(tracking, |text| text.font_semibold())
                     .when(done, |text| text.line_through().text_color(muted))
-                    .child(SharedString::from(task.description.clone())),
+                    .child(description)
+                    .into_any_element(),
+            })
+            .children(tags.into_iter().map(|tag| {
+                div()
+                    .flex_none()
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(muted)
+                    .child(tag.to_owned())
+            }))
+            .when_some(task.fields.repeat.clone(), |row, rule| {
+                row.child(
+                    h_flex()
+                        .flex_none()
+                        .gap(zoomed(cx, SPACE_1))
+                        .text_size(zoomed(cx, TEXT_SMALL))
+                        .text_color(muted)
+                        .child(Icon::new(IconName::Repeat).size(zoomed(cx, 13.)))
+                        .child(labels::repeat_label(crate::i18n::language(), &rule)),
+                )
             })
             .when(blocked, |row| {
                 row.child(
                     h_flex()
-                        .gap_1()
-                        .px_1p5()
-                        .items_center()
-                        .rounded(cx.theme().radius)
+                        .flex_none()
+                        .h(zoomed(cx, CHIP_HEIGHT))
+                        .px(zoomed(cx, SPACE_2))
+                        .gap(px(5.))
+                        .rounded(px(RADIUS_SM))
+                        .bg(cx.theme().popover)
                         .border_1()
-                        .border_color(cx.theme().warning)
-                        .text_caption()
-                        .text_color(cx.theme().warning)
-                        .child(Icon::new(IconName::Lock).xsmall())
+                        .border_color(cx.theme().border)
+                        .text_size(zoomed(cx, TEXT_SMALL))
+                        .text_color(secondary)
+                        .child(Icon::new(IconName::Lock).size(zoomed(cx, 13.)))
                         .child(t("tasks.blocked")),
                 )
             })
-            .when(task.fields.repeat.is_some(), |row| {
-                row.child(Icon::new(IconName::Repeat).xsmall().text_color(muted))
-            })
+            .child(div().flex_1())
             .child(
                 div()
-                    .w(crate::app::zoomed(cx, NOTE_COLUMN))
-                    .flex_shrink_0()
+                    .w(zoomed(cx, NOTE_COLUMN))
+                    .flex_none()
                     .truncate()
-                    .text_caption()
+                    .text_right()
+                    .text_size(zoomed(cx, TEXT_SMALL))
                     .text_color(muted)
-                    .child(note),
+                    .child(note_path(task)),
             )
             .child(
-                h_flex()
-                    .w(crate::app::zoomed(cx, DUE_COLUMN))
-                    .flex_shrink_0()
-                    .gap_1()
-                    .items_center()
-                    .text_caption()
+                div()
+                    .w(zoomed(cx, DUE_COLUMN))
+                    .flex_none()
+                    .text_right()
+                    .text_size(zoomed(cx, TEXT_SMALL))
                     .text_color(due_color)
-                    .when_some(task.fields.due, |cell, due| {
-                        cell.child(Icon::new(IconName::Calendar).xsmall())
-                            .child(date(due))
-                    })
-                    .when(task.fields.due.is_none(), |cell| {
-                        cell.when_some(task.fields.scheduled, |cell, scheduled| {
-                            cell.child(date(scheduled))
-                        })
-                    }),
+                    .children(due),
             )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .flex()
-                    .gap_1()
-                    .justify_end()
-                    .text_caption()
-                    .text_color(muted)
-                    .when(tracking, |cell| {
-                        cell.child(div().text_color(cx.theme().primary).child(clock(session)))
-                    })
-                    .when(total > 0, |cell| {
-                        cell.when(tracking, |cell| cell.child("/"))
-                            .child(short_duration(total))
-                    }),
-            )
-            .child(if tracking {
-                button(
-                    "stop",
-                    IconName::Square,
-                    "time.stop",
-                    Self::toggle_tracking,
-                    cx,
-                )
-            } else {
-                button(
-                    "play",
-                    IconName::Play,
-                    "time.start",
-                    Self::toggle_tracking,
-                    cx,
-                )
-            })
-            .child(button(
-                "focus",
-                IconName::Clock,
-                "pomodoro.link",
-                Self::focus_on,
-                cx,
-            ))
-            .child(button(
-                "dates",
-                IconName::CalendarCog,
-                "tasks.dates.title",
-                Self::edit_dates,
-                cx,
-            ))
-            .child(button(
-                "rename",
-                IconName::Pencil,
-                "tasks.rename",
-                Self::rename,
-                cx,
-            ));
-        match TaskKey::of(task) {
-            Some(key) => with_preview(
-                row,
-                self.workspace.clone(),
-                key.path,
-                PreviewAt::Line(key.line),
-            ),
-            None => row,
-        }
-        .into_any_element()
-    }
-
-    /// Estado vazio no início da coluna; sem tarefas de verdade, mostra a
-    /// sintaxe e os comandos que levam a escrevê-las.
-    pub(super) fn render_empty(&self, cx: &App) -> Div {
-        let title = self.empty_text(cx);
-        let fresh = self.vault.read(cx).fs.is_some()
-            && self.services.scan.read(cx).is_ready()
-            && !self.is_filtered(cx)
-            && self.services.scan.read(cx).shown_tasks().next().is_none();
-        let state = empty_state(
-            IconName::ListChecks,
-            title,
-            if fresh {
-                t("tasks.empty.syntax")
-            } else {
-                "".into()
-            },
-            None,
-            cx,
-        );
-        if !fresh {
-            return state;
-        }
-        let example = tf("tasks.empty.example", &[("date", &self.today.to_string())]);
-        let button = |id, command, label| command_button(id, command, label, &self.workspace, cx);
-        state
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .rounded(cx.theme().radius)
-                    .bg(cx.theme().muted)
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .child(example),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .pt_1()
-                    .child(
-                        div()
-                            .debug_selector(|| "tasks-empty-daily".to_owned())
-                            .child(button("tasks-empty-daily", "note.daily", "cmd.daily")),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "tasks-empty-new".to_owned())
-                            .child(button("tasks-empty-new", "note.new", "cmd.note_new")),
-                    ),
-            )
-    }
-
-    fn is_filtered(&self, cx: &App) -> bool {
-        !self.text.read(cx).value().is_empty() || !self.tag.read(cx).value().is_empty()
-    }
-
-    pub(super) fn empty_text(&self, cx: &App) -> SharedString {
-        if self.vault.read(cx).fs.is_none() {
-            return t("tasks.empty.no_vault");
-        }
-        if !self.services.scan.read(cx).is_ready() {
-            return t("tasks.loading");
-        }
-        t(match self.filter {
-            _ if self.is_filtered(cx) => "tasks.empty.search",
-            Filter::All => "tasks.empty.all",
-            Filter::Today => "tasks.empty.today",
-            Filter::Upcoming => "tasks.empty.upcoming",
-            Filter::Overdue => "tasks.empty.overdue",
-            Filter::NoDate => "tasks.empty.no_date",
-            Filter::Done => "tasks.empty.done",
-        })
+            .child(time)
+            .child(actions);
+        // 1 px entre as linhas, como no canvas.
+        div().pb(px(1.)).child(row).into_any_element()
     }
 }
 
-/// Fundo da linha selecionada.
-trait SelectedRow: Styled + Sized {
-    fn when_selected(self, selected: bool, color: Hsla) -> Self {
-        if selected { self.bg(color) } else { self }
-    }
+/// Uma dica com o texto e a tecla em caixa, no tom das dicas do desenho.
+fn key_tip(text: SharedString, key: &'static str, window: &mut Window, cx: &mut App) -> AnyView {
+    let theme = cx.theme();
+    let (background, border) = (theme.accent, theme.input);
+    Tooltip::element(move |_, cx| {
+        h_flex()
+            .gap(zoomed(cx, SPACE_2))
+            .child(text.clone())
+            .child(keys([key], cx))
+    })
+    .h(zoomed(cx, TASK_TOOLTIP_HEIGHT))
+    .pl(zoomed(cx, SPACE_2P5))
+    .pr(zoomed(cx, SPACE_1P5))
+    .bg(background)
+    .border_color(border)
+    .text_size(zoomed(cx, TEXT_SMALL))
+    .build(window, cx)
 }
-
-impl<T: Styled> SelectedRow for T {}

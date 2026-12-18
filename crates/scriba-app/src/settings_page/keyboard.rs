@@ -1,21 +1,17 @@
 //! Edição dos atalhos (D22): capturar a combinação, avisar conflitos e voltar
 //! ao padrão. As mudanças valem na hora, sem reiniciar.
 
-use crate::theme::metrics::TextCaption as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
-use super::search::keywords;
+use super::model::{Page, Row, Section, keywords};
 use crate::app::{self, AppState};
+use crate::commands::same_keys;
 use crate::commands::shell::{self, Commands};
-use crate::commands::{area_of, display_keys, same_keys};
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 
-enum State {
+pub(super) enum State {
     Idle,
     /// Esperando a combinação para `command`.
     Recording {
@@ -32,10 +28,22 @@ enum State {
     },
 }
 
+/// O que a lista mostra: tudo, só os atalhos mudados ou só os comandos sem atalho.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Filter {
+    All,
+    Changed,
+    Unbound,
+}
+
 pub(super) struct KeyboardEditor {
-    state: State,
-    focus: FocusHandle,
-    _subscription: Subscription,
+    pub(super) state: State,
+    pub(super) filter: Filter,
+    pub(super) search: Entity<InputState>,
+    /// A linha sob o mouse, que mostra o id do comando.
+    pub(super) hovered: Option<usize>,
+    pub(super) focus: FocusHandle,
+    _subscriptions: [Subscription; 2],
 }
 
 fn is_function_key(key: &str) -> bool {
@@ -83,7 +91,7 @@ fn delivered(keys: &str, cx: &App) -> Option<Keystroke> {
 }
 
 /// Grava o atalho escolhido (`None` volta ao padrão) e o liga.
-fn assign(command: &str, keys: Option<String>, cx: &mut App) {
+pub(super) fn assign(command: &str, keys: Option<String>, cx: &mut App) {
     app::update_settings(cx, |settings| match keys {
         Some(keys) => {
             settings.keybindings.insert(command.to_owned(), keys);
@@ -95,41 +103,7 @@ fn assign(command: &str, keys: Option<String>, cx: &mut App) {
     shell::rebind(cx);
 }
 
-/// `Ctrl+Shift+P, Alt+K` desenhado como teclas: um quadro por tecla.
-fn keycaps(shown: &str, cx: &App) -> Div {
-    let theme = cx.theme();
-    let (border, background) = (theme.border, theme.muted);
-    let cap = |key: &str| {
-        div()
-            .px_1()
-            .border_1()
-            .border_color(border)
-            .bg(background)
-            .rounded_sm()
-            .text_caption()
-            .child(key.to_owned())
-    };
-    let mut caps = div().h_flex().flex_wrap().gap_1();
-    for (index, combination) in shown.split(", ").enumerate() {
-        if index > 0 {
-            caps = caps.child(div().text_caption().child("/"));
-        }
-        // Um acorde (`Ctrl+K Ctrl+S`) são várias teclas em sequência.
-        for (stroke_index, stroke) in combination.split_whitespace().enumerate() {
-            let mut keys: Vec<&str> = stroke.split('+').collect();
-            if stroke.ends_with('+') {
-                keys.retain(|key| !key.is_empty());
-                keys.push("+");
-            }
-            caps = caps
-                .when(stroke_index > 0, |this| this.ml_1())
-                .children(keys.into_iter().map(cap));
-        }
-    }
-    caps
-}
-
-fn title(command: &str, cx: &App) -> SharedString {
+pub(super) fn title(command: &str, cx: &App) -> SharedString {
     match cx.global::<Commands>().registry.get(command) {
         Some(command) => t(command.title_key),
         None => command.to_owned().into(),
@@ -137,15 +111,32 @@ fn title(command: &str, cx: &App) -> SharedString {
 }
 
 impl KeyboardEditor {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("settings.keyboard.search")));
         Self {
             state: State::Idle,
+            filter: Filter::All,
+            hovered: None,
             focus: cx.focus_handle(),
-            _subscription: cx.observe_global::<AppState>(|_, cx| cx.notify()),
+            _subscriptions: [
+                cx.observe_global::<AppState>(|_, cx| cx.notify()),
+                cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        cx.notify();
+                    }
+                }),
+            ],
+            search,
         }
     }
 
-    fn record(&mut self, command: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn record(
+        &mut self,
+        command: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         window.focus(&self.focus, cx);
         let this = cx.weak_entity();
         let focus = self.focus.clone();
@@ -168,7 +159,7 @@ impl KeyboardEditor {
         cx.notify();
     }
 
-    fn cancel(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn cancel(&mut self, cx: &mut Context<Self>) {
         self.state = State::Idle;
         cx.notify();
     }
@@ -207,7 +198,7 @@ impl KeyboardEditor {
         cx.notify();
     }
 
-    fn replace(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn replace(&mut self, cx: &mut Context<Self>) {
         let State::Conflict {
             command,
             keys,
@@ -229,272 +220,26 @@ impl KeyboardEditor {
         cx.notify();
     }
 
-    fn restore_all(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn restore_all(&mut self, cx: &mut Context<Self>) {
         self.state = State::Idle;
         app::update_settings(cx, |settings| settings.keybindings.clear());
         shell::rebind(cx);
         cx.notify();
     }
-
-    fn row(&self, index: usize, command: &'static str, cx: &mut Context<Self>) -> Div {
-        let commands = cx.global::<Commands>();
-        let bound: Vec<String> = commands
-            .keymap
-            .bindings
-            .iter()
-            .filter(|binding| binding.command == command)
-            .map(|binding| binding.keys.clone())
-            .collect();
-        let changed = app::settings(cx).keybindings.contains_key(command);
-        let shared = bound
-            .iter()
-            .any(|keys| shell::used_elsewhere(command, keys, cx));
-        let name = title(command, cx);
-        let theme = cx.theme();
-        let (muted, border, warning) = (theme.muted_foreground, theme.border, theme.warning);
-        let shown = bound
-            .iter()
-            .map(|keys| display_keys(keys))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let group = SharedString::from(format!("keyboard-row-{index}"));
-        let editing = matches!(&self.state,
-            State::Recording { command: c, .. } | State::Conflict { command: c, .. } if *c == command);
-
-        let buttons = div()
-            .h_flex()
-            .gap_1()
-            .group_hover(group.clone(), |style| style.opacity(1.))
-            // Discretos, não ocultos: quem navega por Tab os vê ao chegar.
-            .when(!editing, |this| this.opacity(0.4))
-            .child(
-                div()
-                    .debug_selector(|| format!("keyboard-change-{command}"))
-                    .child(
-                        Button::new(("keyboard-change", index))
-                            .ghost()
-                            .xsmall()
-                            .label(t("settings.keyboard.change"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.record(command, window, cx)
-                            })),
-                    ),
-            )
-            .when(!bound.is_empty(), |this| {
-                this.child(
-                    Button::new(("keyboard-remove", index))
-                        .ghost()
-                        .xsmall()
-                        .label(t("settings.keyboard.remove"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.cancel(cx);
-                            assign(command, Some(String::new()), cx);
-                        })),
-                )
-            })
-            .when(changed, |this| {
-                this.child(
-                    Button::new(("keyboard-reset", index))
-                        .ghost()
-                        .xsmall()
-                        .label(t("settings.keyboard.reset"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.cancel(cx);
-                            assign(command, None, cx);
-                        })),
-                )
-            });
-        let actions = div()
-            .h_flex()
-            .flex_none()
-            .gap_2()
-            .child(if bound.is_empty() {
-                div().text_color(muted).child(t("settings.keyboard.none"))
-            } else {
-                keycaps(&shown, cx)
-            })
-            .child(buttons);
-
-        let note = match &self.state {
-            State::Recording {
-                command: recording,
-                refused,
-                ..
-            } if *recording == command => Some(
-                div()
-                    .text_caption()
-                    .text_color(if *refused { warning } else { muted })
-                    .child(t(if *refused {
-                        "settings.keyboard.refused"
-                    } else {
-                        "settings.keyboard.press"
-                    })),
-            ),
-            State::Conflict {
-                command: conflicting,
-                keys,
-                other,
-            } if *conflicting == command => Some({
-                let (keys, taken_by) = (display_keys(keys), title(other, cx));
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .text_caption()
-                    .child(div().text_color(warning).child(tf(
-                        "settings.keyboard.conflict",
-                        &[("keys", &keys), ("command", &taken_by)],
-                    )))
-                    .child(
-                        Button::new(("keyboard-replace", index))
-                            .xsmall()
-                            .label(t("settings.keyboard.replace"))
-                            .on_click(cx.listener(|this, _, _, cx| this.replace(cx))),
-                    )
-                    .child(
-                        Button::new(("keyboard-cancel", index))
-                            .ghost()
-                            .xsmall()
-                            .label(t("dialog.cancel"))
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
-                    )
-            }),
-            _ => None,
-        };
-
-        div()
-            .group(group)
-            .v_flex()
-            .w_full()
-            .py_1()
-            .border_b_1()
-            .border_color(border)
-            .child(
-                div()
-                    .h_flex()
-                    .w_full()
-                    .justify_between()
-                    .gap_4()
-                    .child(
-                        div()
-                            .v_flex()
-                            .min_w_0()
-                            .child(name)
-                            .child(div().text_caption().text_color(muted).child(command)),
-                    )
-                    .child(actions),
-            )
-            .children(note)
-            .when(shared, |this| {
-                this.child(
-                    div()
-                        .text_caption()
-                        .text_color(muted)
-                        .child(t("settings.keyboard.shared")),
-                )
-            })
-    }
 }
 
-impl Render for KeyboardEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ids: Vec<&'static str> = cx
-            .global::<Commands>()
-            .registry
-            .iter()
-            .map(|command| command.id)
-            .collect();
-        let changed = !app::settings(cx).keybindings.is_empty();
-        let mut areas: Vec<(&str, Vec<Div>)> = Vec::new();
-        for (index, command) in ids.into_iter().enumerate() {
-            let area = area_of(command);
-            let row = self.row(index, command, cx);
-            match areas.iter_mut().find(|(name, _)| *name == area) {
-                Some((_, rows)) => rows.push(row),
-                None => areas.push((area, vec![row])),
-            }
-        }
-        let muted = cx.theme().muted_foreground;
-        let sections = areas.into_iter().map(|(area, rows)| {
-            div()
-                .v_flex()
-                .gap_1()
-                .child(
-                    div()
-                        .text_caption()
-                        .text_color(muted)
-                        .child(t(&format!("settings.keyboard.area.{area}"))),
-                )
-                .children(rows)
-        });
-        let (left, right): (Vec<_>, Vec<_>) =
-            sections.enumerate().partition(|(index, _)| index % 2 == 0);
-        let column = |sections: Vec<(usize, Div)>| {
-            div()
-                .v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap_4()
-                .children(sections.into_iter().map(|(_, section)| section))
-        };
-        div()
-            .track_focus(&self.focus)
-            .v_flex()
-            .w_full()
-            .gap_2()
-            .when(changed, |this| {
-                this.child(
-                    div().h_flex().justify_end().child(
-                        Button::new("keyboard-reset-all")
-                            .ghost()
-                            .xsmall()
-                            .label(t("settings.keyboard.reset_all"))
-                            .on_click(cx.listener(|this, _, _, cx| this.restore_all(cx))),
-                    ),
-                )
-            })
-            .child(
-                div()
-                    .h_flex()
-                    .items_start()
-                    .gap_6()
-                    .child(column(left))
-                    .child(column(right)),
-            )
-    }
-}
-
-pub(super) fn keyboard_page(editor: &Entity<KeyboardEditor>) -> SettingPage {
-    SettingPage::new(t("settings.keyboard"))
-        .icon(Icon::new(IconName::Keyboard))
-        .description(t("settings.keyboard.help"))
-        .resettable(false)
-        .group(keyboard_group(editor))
-}
-
-fn keyboard_group(editor: &Entity<KeyboardEditor>) -> SettingGroup {
-    SettingGroup::new()
-        .item(
-            SettingItem::render(|_, _, _| {
-                div()
-                    .id("open-settings-file")
-                    .cursor_pointer()
-                    .text_sm()
-                    .underline()
-                    .child(t("settings.keyboard.open_file"))
-                    .on_click(|_, _, cx| app::open_config_folder(cx))
-            })
-            .keywords(keywords("settings.keyboard.open_file", None)),
-        )
-        .item(
-            SettingItem::render({
-                let keyboard = editor.clone();
-                move |_, _, _| keyboard.clone()
-            })
-            .keywords(keywords(
-                "settings.keyboard",
-                Some("settings.keyboard.help"),
-            )),
-        )
+pub(super) fn page(editor: &Entity<KeyboardEditor>) -> Page {
+    let editor = editor.clone();
+    let words = keywords("settings.keyboard", Some("settings.keyboard.search"));
+    Page::new(
+        "settings.keyboard",
+        IconName::Keyboard,
+        vec![Section::bare(
+            None,
+            vec![Row::new(words, move |_, _| editor)],
+        )],
+    )
+    .wide()
 }
 
 #[cfg(test)]
@@ -543,7 +288,7 @@ mod tests {
             gpui_kit::init(cx);
             app::init(cx, Settings::default(), None);
         });
-        let (editor, cx) = cx.add_window_view(|_, cx| KeyboardEditor::new(cx));
+        let (editor, cx) = cx.add_window_view(KeyboardEditor::new);
         let record = |cx: &mut VisualTestContext, command: &'static str| {
             cx.update(|window, cx| {
                 editor.update(cx, |editor, cx| editor.record(command, window, cx))

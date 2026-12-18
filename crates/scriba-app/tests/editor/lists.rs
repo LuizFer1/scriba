@@ -151,7 +151,10 @@ fim";
 
 #[gpui_kit::test]
 fn revealing_headings_and_quotes_keeps_their_text_in_place(cx: &mut TestAppContext) {
-    let source = "# h1
+    // Um parágrafo antes: o `# Título` do começo sobe para o alto da nota.
+    let source = "abre
+
+# h1
 
 ## h2
 
@@ -331,4 +334,30 @@ fn dragging_past_the_edge_scrolls_and_extends_the_selection(cx: &mut TestAppCont
         advance(cx, 20);
     }
     assert_eq!(cursor(&editor, cx), released);
+}
+
+#[gpui_kit::test]
+fn the_caret_line_keeps_its_bullet_in_live_preview(cx: &mut TestAppContext) {
+    let source = "a\n\n- um **b**\n";
+    let (editor, cx) = open(cx, source);
+    set_cursor(&editor, cx, source.len() - 2);
+    settle(cx);
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(shown.iter().any(|text| text == "um **b**"), "{shown:?}");
+    assert!(
+        !shown.iter().any(|text| text.starts_with("- ")),
+        "{shown:?}"
+    );
+    // Para trás a partir do texto, o cursor pula o marcador.
+    set_cursor(&editor, cx, "a\n\n- ".len());
+    keys(cx, "left");
+    assert_eq!(cursor(&editor, cx), "a\n".len());
+    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Source, cx));
+    set_cursor(&editor, cx, source.len() - 2);
+    settle(cx);
+    let shown = editor.read_with(cx, |editor, _| editor.displayed_texts());
+    assert!(
+        shown.iter().any(|text| text.starts_with("- um")),
+        "{shown:?}"
+    );
 }

@@ -148,6 +148,15 @@ fn saved_bounds(rect: WindowRect, cx: &App) -> Option<WindowBounds> {
     })
 }
 
+/// Com esta variável a janela abre sem roubar o foco: serve para capturas de
+/// tela feitas enquanto alguém usa o computador.
+pub const NO_FOCUS_VAR: &str = "SCRIBA_NO_FOCUS";
+
+/// Se a janela deve abrir sem foco (ver [`NO_FOCUS_VAR`]).
+pub fn no_focus() -> bool {
+    std::env::var_os(NO_FOCUS_VAR).is_some()
+}
+
 fn window_options(cx: &App) -> WindowOptions {
     let bounds = settings(cx)
         .window
@@ -162,6 +171,7 @@ fn window_options(cx: &App) -> WindowOptions {
         // Só o X11 usa; no Windows o ícone vem do executável e no Wayland, do
         // arquivo `.desktop`.
         icon: window_icon(),
+        focus: !no_focus(),
         ..TitleBar::window_options()
     }
 }
@@ -236,6 +246,9 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
 
             let options = window_options(cx);
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                if no_focus() {
+                    crate::views::park_offscreen(window);
+                }
                 cx.new(|cx| Workspace::launch(launch, window, cx))
             });
             cx.spawn(async move |cx| {
@@ -276,7 +289,9 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
                 }
             })
             .detach();
-            cx.activate(true);
+            if !no_focus() {
+                cx.activate(true);
+            }
         });
     guard.borrow_mut().take();
     update::relaunch_if_asked();

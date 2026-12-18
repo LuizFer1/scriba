@@ -25,6 +25,7 @@ mod find;
 mod flash;
 mod fold;
 mod format;
+mod found;
 mod indent;
 mod input;
 mod keys;
@@ -251,6 +252,8 @@ pub struct MarkdownEditor {
     /// Onde o ponteiro está sobre o editor, para reavaliar quando o Ctrl muda.
     pointer: Option<Point<Pixels>>,
     find: Option<FindBar>,
+    /// Ocorrências de uma busca do vault aberta aqui; somem na próxima edição.
+    found: Vec<Range<usize>>,
     folds: Folds,
     flash: Option<flash::Flash>,
     drag_scroll: Option<Task<()>>,
@@ -297,12 +300,19 @@ impl MarkdownEditor {
         bind_keys(cx);
         let mut buffer = Buffer::new(text.into());
         let units = Rc::new(preview::units(buffer.text()));
-        // O cursor começa depois do frontmatter, para ele abrir como
-        // propriedades e não como texto cru.
-        if let [first, next, ..] = units.as_slice()
-            && first.kind == UnitKind::Frontmatter
-        {
-            buffer.set_selection(next.range.start, next.range.start);
+        // O cursor começa depois do frontmatter e do `# Título` do começo,
+        // para eles abrirem como propriedades e título, não como texto cru.
+        let first = usize::from(
+            units
+                .first()
+                .is_some_and(|unit| unit.kind == UnitKind::Frontmatter),
+        );
+        let start = render::leading_title(&units)
+            .map_or(first, |title| title + 1)
+            .min(units.len().saturating_sub(1));
+        if start > 0 {
+            let at = units[start].range.start;
+            buffer.set_selection(at, at);
         }
         let unit_hashes = hash_units(buffer.text(), &units);
         let source = SharedString::from(buffer.text().to_owned());
@@ -334,6 +344,7 @@ impl MarkdownEditor {
             link_hover: None,
             pointer: None,
             find: None,
+            found: Vec::new(),
             folds,
             flash: None,
             drag_scroll: None,
@@ -489,6 +500,7 @@ impl MarkdownEditor {
         self.pending = None;
         self.goal_x = None;
         self.affinity = CaretAffinity::Downstream;
+        self.found.clear();
         self.refresh_matches(cx);
         cx.notify();
     }
@@ -537,6 +549,7 @@ impl MarkdownEditor {
 
     fn move_to(&mut self, head: usize, select: bool, cx: &mut Context<Self>) {
         let head = self.skip_hidden(head, head > self.cursor());
+        let head = self.skip_marker(head);
         let anchor = if select {
             self.buffer.selection().anchor
         } else {
@@ -544,6 +557,29 @@ impl MarkdownEditor {
         };
         self.buffer.set_selection(anchor, head);
         self.after_move(cx);
+    }
+
+    /// O cursor não para dentro de um marcador desenhado: vai para o começo do
+    /// texto; um passo para trás a partir dali vai ao fim da linha de cima.
+    fn skip_marker(&self, head: usize) -> usize {
+        let text = self.buffer.text();
+        let ix = preview::unit_at(&self.units, head);
+        let Some(start) = self
+            .units
+            .get(ix)
+            .and_then(|unit| self.kept_marker(unit, text))
+        else {
+            return head;
+        };
+        if head >= start {
+            return head;
+        }
+        match ix.checked_sub(1) {
+            Some(above) if self.cursor() == start && head + 1 == start => {
+                self.units[above].body(text).end
+            }
+            _ => start,
+        }
     }
 
     /// Unidade revelada, no live preview. Sem foco, nenhuma.

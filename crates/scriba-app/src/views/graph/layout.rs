@@ -189,15 +189,25 @@ impl GraphView {
             _ => data.nodes.iter().map(|node| node.group).collect(),
         };
         let regroup = std::mem::take(&mut self.regroup);
-        let initial: Vec<Option<Spot>> = known.iter().map(|k| k.map(|(p, _)| p)).collect();
-        let params = match self.mode {
-            Mode::Notes => Params::default(),
-            // Os rótulos das tarefas são frases: pedem mais espaço.
-            Mode::Tasks => Params {
-                repulsion: 400.,
-                link_distance: 110.,
-                ..Params::default()
-            },
+        let mut initial: Vec<Option<Spot>> = known.iter().map(|k| k.map(|(p, _)| p)).collect();
+        // Os cartões novos entram no arranjo em colunas, sem cobrir os que
+        // já têm lugar.
+        if self.mode == Mode::Tasks {
+            let columns = layered(&data);
+            let mut taken: Vec<Spot> = initial.iter().flatten().copied().collect();
+            for (spot, column) in initial.iter_mut().zip(columns) {
+                if spot.is_none() {
+                    let free = free_spot(column, &taken);
+                    taken.push(free);
+                    *spot = Some(free);
+                }
+            }
+        }
+        // Notas bem afastadas, para os rótulos caberem a 100%.
+        let params = Params {
+            repulsion: 400.,
+            link_distance: 110.,
+            ..Params::default()
         };
         let mut layout = Layout::new(data.nodes.len(), &edges, &groups, &initial, params);
         // Um layout em curso continua no novo, e uma ligação nova move os nós.
@@ -219,7 +229,6 @@ impl GraphView {
         self.pinned = pinned;
         self.data = Arc::new(data);
         self.hover = None;
-        self.end_preview(cx);
         self.drag = None;
         self.preview = None;
         self.menu_target = None;
@@ -254,6 +263,10 @@ impl GraphView {
                     layout.set_alpha(alpha);
                 }
             }
+        }
+        // Os cartões ficam onde estão: só o arrasto os move.
+        if self.mode == Mode::Tasks {
+            layout.set_alpha(0.);
         }
         if layout.settled() {
             self.alpha = layout.alpha();

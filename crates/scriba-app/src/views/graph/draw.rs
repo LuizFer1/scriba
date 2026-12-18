@@ -33,65 +33,90 @@ pub(super) fn group_colors(theme: &gpui_kit::component::Theme) -> [Hsla; GROUP_C
     })
 }
 
-/// Um desenho da legenda das tarefas, como o do grafo.
-#[derive(Clone, Copy)]
-pub(super) enum Sample {
-    Depends,
-    Subtask,
-    Blocked,
-    Cycle,
-    Done,
+/// Uma seta da legenda das tarefas, cheia (depende de) ou tracejada (subtarefa).
+pub(super) fn arrow_sample(dashed: bool, ink: Hsla) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |area: Bounds<Pixels>, (), window, _| {
+            let middle = area.origin.y + area.size.height / 2.;
+            let at = |x: f32, y: f32| point(area.origin.x + px(x), middle + px(y));
+            let mut path = PathBuilder::stroke(px(1.5));
+            if dashed {
+                path = path.dash_array(&[px(3.), px(3.)]);
+            }
+            path.move_to(at(1., 0.));
+            path.line_to(at(16., 0.));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, ink);
+            }
+            arrow_head(window, at(21., 0.), [1., 0.], 6., ink);
+        },
+    )
+    .w(px(22.))
+    .h(px(12.))
+    .flex_none()
+    .into_any_element()
 }
 
-impl Sample {
-    pub(super) fn draw(self, ink: Hsla, danger: Hsla) -> AnyElement {
-        canvas(
-            |_, _, _| (),
-            move |area: Bounds<Pixels>, (), window, _| {
-                let middle = area.origin.y + area.size.height / 2.;
-                let at = |x: f32, y: f32| point(area.origin.x + px(x), middle + px(y));
-                let mut line = |from: Point<Pixels>, to: Point<Pixels>| {
-                    let mut path = PathBuilder::stroke(px(1.2));
-                    path.move_to(from);
-                    path.line_to(to);
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, ink);
-                    }
-                };
-                match self {
-                    Sample::Depends | Sample::Subtask => {
-                        if matches!(self, Sample::Depends) {
-                            line(at(1., 0.), at(19., 0.));
-                        } else {
-                            for start in [1., 8., 15.] {
-                                line(at(start, 0.), at(start + 4., 0.));
-                            }
-                        }
-                        line(at(21., 0.), at(16., -3.));
-                        line(at(21., 0.), at(16., 3.));
-                    }
-                    Sample::Blocked | Sample::Cycle | Sample::Done => {
-                        let (fill, edge) = match self {
-                            Sample::Blocked => (transparent_black(), ink),
-                            Sample::Cycle => (ink, danger),
-                            _ => (ink.opacity(0.33), transparent_black()),
-                        };
-                        window.paint_quad(quad(
-                            Bounds::new(at(6., -5.), gpui_kit::size(px(10.), px(10.))),
-                            Corners::all(px(5.)),
-                            fill,
-                            Edges::all(px(2.)),
-                            edge,
-                            BorderStyle::default(),
-                        ));
-                    }
-                }
-            },
+/// O losango da tag, para a legenda.
+pub(super) fn diamond_sample(ink: Hsla) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |area: Bounds<Pixels>, (), window, _| {
+            let center = area.center();
+            let r = area.size.width / 2.;
+            let mut path = PathBuilder::fill();
+            path.add_polygon(
+                &[
+                    point(center.x, center.y - r),
+                    point(center.x + r, center.y),
+                    point(center.x, center.y + r),
+                    point(center.x - r, center.y),
+                ],
+                true,
+            );
+            if let Ok(path) = path.build() {
+                window.paint_path(path, ink);
+            }
+        },
+    )
+    .size(px(12.))
+    .flex_none()
+    .into_any_element()
+}
+
+/// Ponta de seta cheia em `tip`, apontando para `direction` (unitária).
+pub(super) fn arrow_head(
+    window: &mut Window,
+    tip: Point<Pixels>,
+    direction: [f32; 2],
+    length: f32,
+    ink: Hsla,
+) {
+    let [ux, uy] = direction;
+    let back = |side: f32| {
+        point(
+            tip.x - px(ux * length - side * uy * length * 0.5),
+            tip.y - px(uy * length + side * ux * length * 0.5),
         )
-        .w(px(22.))
-        .h(px(12.))
-        .flex_none()
-        .into_any_element()
+    };
+    let mut path = PathBuilder::fill();
+    path.add_polygon(&[tip, back(1.), back(-1.)], true);
+    if let Ok(path) = path.build() {
+        window.paint_path(path, ink);
+    }
+}
+
+/// Deste número de ligações para cima a nota é desenhada maior e mais clara.
+pub(super) const HUB_DEGREE: usize = 3;
+
+/// A cor de uma nota: a folha entre o cinza do texto e o fundo, o centro
+/// entre o cinza e o texto secundário.
+pub(super) fn note_ink(theme: &gpui_kit::component::Theme, hub: bool) -> Hsla {
+    if hub {
+        blend(theme.secondary_foreground, theme.muted_foreground, 0.5)
+    } else {
+        blend(theme.muted_foreground, theme.background, 0.73)
     }
 }
 
@@ -99,11 +124,9 @@ impl Sample {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Paint {
     edge: Color,
-    depends: Color,
-    cycle: Color,
     note: Color,
-    ghost: Color,
-    tag: Color,
+    /// O nó com muitas ligações, mais claro.
+    hub: Color,
     background: Color,
     groups: [Color; GROUP_COLORS],
 }
@@ -157,8 +180,13 @@ pub(super) fn draw(scene: &Scene) -> Option<Arc<RenderImage>> {
     let inside = |low: (f32, f32), high: (f32, f32)| {
         high.0 >= 0. && high.1 >= 0. && low.0 <= width as f32 && low.1 <= height as f32
     };
-    let line = (camera.zoom.sqrt() * 1.2).clamp(0.6, 2.) * scale;
-    for edge in &data.edges {
+    let line = camera.zoom.sqrt().clamp(0.6, 2.) * scale;
+    // As tarefas, cartões e curvas, são pintadas por cima, a cada quadro.
+    for edge in data
+        .edges
+        .iter()
+        .filter(|edge| edge.style == EdgeStyle::Link)
+    {
         let (Some(&a), Some(&b)) = (points.get(edge.from as usize), points.get(edge.to as usize))
         else {
             continue;
@@ -166,32 +194,7 @@ pub(super) fn draw(scene: &Scene) -> Option<Arc<RenderImage>> {
         if !inside((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))) {
             continue;
         }
-        let (ink, dash) = match edge.style {
-            EdgeStyle::Link => (paint.edge, None),
-            EdgeStyle::Depends if edge.cycle => (paint.cycle, None),
-            EdgeStyle::Depends => (paint.depends, None),
-            EdgeStyle::Subtask => (paint.depends, Some((5. * scale, 4. * scale))),
-        };
-        raster.line(a, b, line, ink, dash);
-        // A seta fica em quem é preciso fazer antes.
-        let head = 9. * zoom.max(0.6 * scale);
-        // Numa subtarefa, na filha.
-        if edge.style != EdgeStyle::Link && camera.zoom >= 0.35 {
-            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-            let length = dx.hypot(dy);
-            if length > 1. {
-                let (ux, uy) = (dx / length, dy / length);
-                let back = data.radius(edge.to as usize) * zoom;
-                let tip = (b.0 - ux * back, b.1 - uy * back);
-                for side in [-1.0f32, 1.] {
-                    let wing = (
-                        tip.0 - ux * head + side * uy * head * 0.5,
-                        tip.1 - uy * head - side * ux * head * 0.5,
-                    );
-                    raster.line(tip, wing, line, ink, None);
-                }
-            }
-        }
+        raster.line(a, b, line, paint.edge, None);
     }
     let slots: Vec<usize> = data
         .groups
@@ -211,40 +214,23 @@ pub(super) fn draw(scene: &Scene) -> Option<Arc<RenderImage>> {
         ) {
             continue;
         }
-        let ring = (2. * zoom).clamp(1., 3.) * scale;
         let fade = |color: Color| if node.faded { dim(color) } else { color };
         // Nas notas, quem não tem grupo fica com a cor do seu tipo.
         let grouped = slots
             .get(node.group as usize)
             .map(|&slot| paint.groups[slot]);
-        let (fill, ring) = match node.kind {
-            NodeKind::Note => (fade(grouped.unwrap_or(paint.note)), None),
-            NodeKind::Ghost => (paint.background, Some((fade(paint.ghost), ring))),
-            NodeKind::Tag => (fade(grouped.unwrap_or(paint.tag)), None),
-            NodeKind::Task {
-                done,
-                blocked,
-                cycle,
-            } => {
-                let slot = slots.get(node.group as usize).copied().unwrap_or(0);
-                let own = paint.groups[slot];
-                let faded = dim(own);
-                if cycle {
-                    (own, Some((paint.cycle, ring)))
-                } else if done {
-                    (faded, None)
-                } else if blocked {
-                    // Oco: espera outra tarefa.
-                    (paint.background, Some((own, ring)))
-                } else {
-                    (own, None)
-                }
-            }
+        let own = if data.degree(i) >= HUB_DEGREE {
+            paint.hub
+        } else {
+            paint.note
         };
-        match ring {
-            Some((_, width)) => raster.disc(center, (radius - width).max(0.5), fill, ring),
-            None => raster.disc(center, radius, fill, None),
-        }
+        // O fantasma e a tag ganham o contorno e o losango por cima.
+        let fill = match node.kind {
+            NodeKind::Note => fade(grouped.unwrap_or(own)),
+            NodeKind::Ghost => paint.background,
+            NodeKind::Tag | NodeKind::Task { .. } => continue,
+        };
+        raster.disc(center, radius, fill, None);
     }
     let (width, height) = raster.size();
     let buffer = image::RgbaImage::from_raw(width, height, raster.into_pixels())?;
@@ -288,6 +274,13 @@ impl GraphView {
             let _ = window.drop_image(image);
         }
         if self.stale {
+            // O modo pode ter mudado: a busca diz o que procura.
+            let search = t(match self.mode {
+                Mode::Notes => "graph.search.notes",
+                Mode::Tasks => "graph.search.tasks",
+            });
+            self.text
+                .update(cx, |input, cx| input.set_placeholder(search, window, cx));
             self.rebuild(cx);
         }
         let size = self.size();
@@ -295,17 +288,19 @@ impl GraphView {
             return;
         }
         if self.follow && self.drag.is_none() {
-            self.camera = Camera::fit(&self.positions, size);
+            // Os cartões passam do centro: cabem por inteiro.
+            let room = match self.mode {
+                Mode::Notes => size,
+                Mode::Tasks => [0, 1].map(|axis| size[axis] - 2. * HALF_CARD[axis]),
+            };
+            self.camera = Camera::fit(&self.positions, room);
         }
         let theme = cx.theme();
         let paint = Paint {
-            edge: color(theme.muted_foreground, 0.35),
-            depends: color(theme.muted_foreground, 0.8),
-            cycle: color(theme.danger, 1.),
-            // Mais claro que o texto, para os nós não pesarem.
-            note: color(blend(theme.muted_foreground, theme.background, 0.7), 1.),
-            ghost: color(theme.muted_foreground, 0.7),
-            tag: color(theme.green, 1.),
+            edge: color(theme.input, 1.),
+            // Mais escuro que o texto, para as folhas não pesarem.
+            note: color(note_ink(theme, false), 1.),
+            hub: color(note_ink(theme, true), 1.),
             background: color(theme.background, 1.),
             groups: group_colors(theme).map(|c| color(c, 1.)),
         };
@@ -391,12 +386,15 @@ impl GraphView {
                 _ => None,
             },
             preview: self.preview,
-            danger: theme.danger,
             pinned: self.pinned.clone(),
-            primary: theme.primary,
-            foreground: theme.foreground,
-            muted: theme.muted_foreground,
-            background: theme.background,
+            ink: Ink {
+                accent: theme.ring,
+                danger: theme.danger,
+                foreground: theme.foreground,
+                secondary: theme.secondary_foreground,
+                muted: theme.muted_foreground,
+                background: theme.background,
+            },
         };
         let bounds = self.bounds.clone();
         let view = cx.entity();

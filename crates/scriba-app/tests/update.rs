@@ -89,7 +89,8 @@ fn a_downloaded_version_is_announced_and_checked_every_six_hours(cx: &mut TestAp
     let (_, checks, cx) = open(cx, Settings::default(), vault.path(), state.path());
 
     assert_eq!(checks.load(Ordering::SeqCst), 1);
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
+    assert!(cx.debug_bounds("update-notice").is_some());
     assert_eq!(
         cx.update(|_, cx| update::status(cx)),
         Status::Ready(Version::new(9, 0, 0))
@@ -101,6 +102,27 @@ fn a_downloaded_version_is_announced_and_checked_every_six_hours(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_settings_menu_marks_the_download_and_the_page_offers_the_restart(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (shell, _, cx) = open(cx, Settings::default(), vault.path(), state.path());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            scriba_app::commands::shell::run(shell, "settings.open", window, cx)
+        })
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("settings-update-dot").is_some());
+    assert!(cx.debug_bounds("update-restart").is_none());
+
+    let updates = cx.debug_bounds("settings-menu-5").unwrap().center();
+    cx.simulate_click(updates, Modifiers::default());
+    settle(cx);
+    assert!(cx.debug_bounds("update-restart").is_some());
+    assert!(cx.update(|_, cx| update::last_check(cx)).is_some());
+}
+
+#[gpui_kit::test]
 fn turning_updates_off_stops_checking_and_drops_the_download(cx: &mut TestAppContext) {
     let vault = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
@@ -109,10 +131,14 @@ fn turning_updates_off_stops_checking_and_drops_the_download(cx: &mut TestAppCon
     std::fs::write(staged.join("scriba-9.0.0-linux-x64.tar.gz"), b"x").unwrap();
     let (_, checks, cx) = open(cx, Settings::default(), vault.path(), state.path());
 
+    assert!(cx.debug_bounds("update-notice").is_some());
     cx.update(|_, cx| app::update_settings(cx, |s| s.auto_update = false));
+    // O aviso sai junto com a versão.
+    cx.executor().advance_clock(Duration::from_secs(1));
     settle(cx);
 
-    assert!(cx.debug_bounds("status-update").is_none());
+    assert!(cx.debug_bounds("rail-settings-update").is_none());
+    assert!(cx.debug_bounds("update-notice").is_none());
     assert_eq!(cx.update(|_, cx| update::status(cx)), Status::Idle);
     assert!(!staged.exists());
 
@@ -140,7 +166,7 @@ fn with_updates_off_only_check_now_looks(cx: &mut TestAppContext) {
     settle(cx);
 
     assert_eq!(checks.load(Ordering::SeqCst), 1);
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
 }
 
 #[gpui_kit::test]
@@ -161,7 +187,10 @@ fn restarting_to_update_asks_about_unsaved_text_first(cx: &mut TestAppContext) {
     cx.simulate_input("dois ");
     settle(cx);
 
-    let button = cx.debug_bounds("status-update").unwrap().center();
+    // O aviso termina de entrar antes do clique.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    settle(cx);
+    let button = cx.debug_bounds("update-notice-restart").unwrap().center();
     cx.simulate_click(button, Modifiers::default());
     settle(cx);
 
@@ -205,8 +234,8 @@ fn a_rate_limit_is_announced_calmly_and_tried_again_when_it_ends(cx: &mut TestAp
     let message = update::describe(&status);
     assert!(message.contains(&update::clock(until)), "{message}");
     assert!(!message.contains("{time}"));
-    // Nada de botão de reiniciar nem de aviso de falha na barra.
-    assert!(cx.debug_bounds("status-update").is_none());
+    // Nada de ponto de atualização na engrenagem.
+    assert!(cx.debug_bounds("rail-settings-update").is_none());
 
     cx.executor().advance_clock(19 * MINUTE);
     settle(cx);
@@ -288,7 +317,7 @@ fn a_failed_check_does_not_hide_the_version_already_downloaded(cx: &mut TestAppC
         cx.update(|_, cx| update::status(cx)),
         Status::Ready(Version::new(9, 0, 0))
     );
-    assert!(cx.debug_bounds("status-update").is_some());
+    assert!(cx.debug_bounds("rail-settings-update").is_some());
     // E a nova tentativa continua marcada pelo prazo do servidor.
     cx.executor().advance_clock(21 * MINUTE);
     settle(cx);

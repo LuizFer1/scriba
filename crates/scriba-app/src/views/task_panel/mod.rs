@@ -2,7 +2,6 @@
 //! linha e das datas, e o cronômetro de cada tarefa.
 
 use crate::theme::metrics::TextCaption as _;
-use std::ops::Range;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -10,7 +9,6 @@ use gpui_kit::component::calendar::Date as PickerDate;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -28,6 +26,7 @@ use crate::workspace::panels::{PanelContext, VaultModel};
 
 mod actions;
 mod dates;
+mod empty;
 pub(crate) mod labels;
 mod render;
 mod rows;
@@ -51,9 +50,10 @@ const LIST: &str = "TaskList";
 const EDITING: &str = "TaskEditing";
 const EDITOR: &str = "TaskDates";
 use crate::theme::metrics::{DUE_COLUMN, NOTE_COLUMN, TASK_ROW_HEIGHT as ROW_HEIGHT};
+use crate::views::header::{caption, filter_tab, header, pill, title_row};
 
 const FILTERS: [(Filter, &str); 6] = [
-    (Filter::All, "tasks.filter.all"),
+    (Filter::Open, "tasks.filter.all"),
     (Filter::Today, "tasks.filter.today"),
     (Filter::Upcoming, "tasks.filter.upcoming"),
     (Filter::Overdue, "tasks.filter.overdue"),
@@ -97,8 +97,14 @@ pub(super) fn bind_keys(cx: &mut App) {
 
 #[derive(Clone)]
 enum Row {
-    Header(SharedString, usize),
-    Task { task: Box<Task>, blocked: bool },
+    /// Título, contagem e se é o grupo das atrasadas, em vermelho.
+    Header(SharedString, usize, bool),
+    /// `depth`: quantas tarefas mães dela estão no mesmo grupo, logo acima.
+    Task {
+        task: Box<Task>,
+        blocked: bool,
+        depth: usize,
+    },
 }
 
 struct DateEditor {
@@ -136,7 +142,8 @@ pub struct TaskPanel {
     dates: Option<DateEditor>,
     /// O dia usado nas linhas atuais.
     today: Date,
-    scroll: UniformListScrollHandle,
+    /// As linhas têm alturas diferentes: títulos de grupo e tarefas.
+    list: ListState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -180,7 +187,7 @@ impl TaskPanel {
             vault: context.vault.clone(),
             services,
             focus,
-            filter: Filter::All,
+            filter: Filter::Open,
             group_by: GroupBy::Date,
             text,
             tag,
@@ -190,16 +197,17 @@ impl TaskPanel {
             renaming: None,
             dates: None,
             today: host::today(cx),
-            scroll: UniformListScrollHandle::new(),
+            list: ListState::new(0, ListAlignment::Top, px(400.)),
             _subscriptions: subscriptions,
         };
         panel.rebuild(cx);
         panel
     }
 
-    fn query(&self, filter: Filter, cx: &App) -> Query {
+    /// A busca e a tag, em todas as abas.
+    fn query(&self, cx: &App) -> Query {
         Query {
-            filter,
+            filter: Filter::All,
             text: self.text.read(cx).value().to_string(),
             tag: self.tag.read(cx).value().to_string(),
         }
@@ -219,33 +227,66 @@ impl TaskPanel {
             .filter(|(_, blocked)| *blocked)
             .map(|(task, _)| (task.path.clone(), task.line))
             .collect();
+        // A parte de cada tarefa segue a da mãe, como na lista.
+        let matching = select(&tasks, &self.query(cx), self.today);
+        let buckets = labels::buckets(&matching, self.today);
+        let accepted = |filter: Filter, task: &Task| {
+            filter.accepts(buckets[&(task.path.as_path(), task.line)])
+        };
         for (slot, (filter, _)) in self.counts.iter_mut().zip(FILTERS) {
-            let query = Query {
-                filter,
-                text: self.text.read(cx).value().to_string(),
-                tag: self.tag.read(cx).value().to_string(),
-            };
-            *slot = select(&tasks, &query, self.today).len();
+            *slot = matching
+                .iter()
+                .filter(|task| accepted(filter, task))
+                .count();
         }
-        let query = self.query(self.filter, cx);
-        let selected = select(&tasks, &query, self.today);
-        self.rows = group(&selected, self.group_by, self.today)
+        let selected: Vec<&Task> = matching
+            .iter()
+            .copied()
+            .filter(|task| accepted(self.filter, task))
+            .collect();
+        let blocked = &blocked;
+        let lang = crate::i18n::language();
+        let mut parts: Vec<(SharedString, Vec<&Task>, bool)> =
+            group(&selected, self.group_by, self.today)
+                .into_iter()
+                .flat_map(|group| {
+                    let overdue = group.key == GroupKey::Date(DateBucket::Overdue);
+                    let parts = match group.key {
+                        GroupKey::Date(DateBucket::Upcoming) => {
+                            labels::upcoming_parts(lang, self.today, group.tasks)
+                        }
+                        GroupKey::Date(DateBucket::Today) => {
+                            vec![(labels::today_title(lang, self.today), group.tasks)]
+                        }
+                        ref key => vec![(labels::group_title(key), group.tasks)],
+                    };
+                    parts
+                        .into_iter()
+                        .map(move |(title, tasks)| (title, tasks, overdue))
+                })
+                .collect();
+        labels::adopt(&mut parts, self.today);
+        self.rows = parts
             .into_iter()
-            .flat_map(|group| {
-                let title = match group.key {
-                    GroupKey::Date(DateBucket::Today) => {
-                        labels::today_title(crate::i18n::language(), self.today)
-                    }
-                    _ => labels::group_title(&group.key),
-                };
-                let header = Row::Header(title, group.tasks.len());
-                let tasks = group.tasks.into_iter().map(|task| Row::Task {
-                    blocked: blocked.contains(&(task.path.clone(), task.line)),
-                    task: Box::new(task.clone()),
-                });
-                std::iter::once(header).chain(tasks).collect::<Vec<_>>()
+            .filter(|(_, tasks, _)| !tasks.is_empty())
+            .flat_map(|(title, tasks, overdue)| {
+                let header = Row::Header(title, tasks.len(), overdue);
+                // A subtarefa recua sob a mãe só quando a mãe está no grupo.
+                let rows = labels::nest(&tasks)
+                    .into_iter()
+                    .map(|(task, depth)| Row::Task {
+                        blocked: blocked.contains(&(task.path.clone(), task.line)),
+                        task: Box::new(task.clone()),
+                        depth,
+                    });
+                std::iter::once(header).chain(rows).collect::<Vec<_>>()
             })
             .collect();
+        if self.list.item_count() == self.rows.len() {
+            self.list.remeasure();
+        } else {
+            self.list.reset(self.rows.len());
+        }
         // A seleção acompanha a linha, mesmo que o texto dela tenha mudado.
         self.selected = self.selected.take().and_then(|key| {
             self.rows.iter().find_map(|row| match row {
@@ -339,7 +380,7 @@ impl TaskPanel {
         let (row, task) = tasks[next];
         let key = TaskKey::of(task);
         self.selected = key;
-        self.scroll.scroll_to_item(row, ScrollStrategy::Top);
+        self.list.scroll_to_reveal_item(row);
         cx.notify();
     }
 }

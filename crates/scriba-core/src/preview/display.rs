@@ -307,6 +307,29 @@ impl DisplayText {
         )
     }
 
+    /// O texto revelado a partir de `from`: sem o recuo e o marcador de uma
+    /// lista cujo marcador continua desenhado.
+    pub fn for_unit_revealed_from(source: &str, unit: &Unit, from: usize) -> Self {
+        let segments: Vec<Segment> = unit
+            .segments
+            .iter()
+            .filter(|segment| segment.range.end > from)
+            .map(|segment| Segment {
+                range: segment.range.start.max(from)..segment.range.end,
+                ..segment.clone()
+            })
+            .collect();
+        Self::assemble(
+            source,
+            from..unit.range.end,
+            unit.body(source).end,
+            &segments,
+            &unit.images,
+            &[],
+            Show::Revealed,
+        )
+    }
+
     /// Como [`DisplayText::for_unit`] sem revelar, para a Leitura: o texto dos
     /// comentários `%%` fica escondido.
     pub fn for_unit_reading(source: &str, unit: &Unit) -> Self {

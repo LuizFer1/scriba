@@ -1,0 +1,205 @@
+//! O que cada página tem: seções de linhas, cada linha com as palavras pelas
+//! quais a busca a acha. Só a página aberta é desenhada; as outras só filtram.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::{AnyElement, App, IntoElement, SharedString, Window};
+use scriba_core::search::fold_text;
+
+use crate::i18n::{Lang, language, t, t_in};
+
+/// Desenha uma parte da página quando ela está aberta.
+pub(super) type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
+
+pub(super) fn build<E: IntoElement>(
+    draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+) -> Build {
+    Box::new(move |window, cx| draw(window, cx).into_any_element())
+}
+
+pub(super) struct Row {
+    words: Vec<SharedString>,
+    pub(super) build: Build,
+}
+
+impl Row {
+    pub(super) fn new<E: IntoElement>(
+        words: Vec<SharedString>,
+        draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        Self {
+            words,
+            build: build(draw),
+        }
+    }
+
+    /// A linha padrão: rótulo, ajuda e o controle à direita.
+    pub(super) fn option<E: IntoElement>(
+        title_key: &'static str,
+        help_key: Option<&'static str>,
+        control: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        Self::new(keywords(title_key, help_key), move |window, cx| {
+            let help = help_key.map(|key| super::parts::help(t(key), cx).into_any_element());
+            let control = control(window, cx).into_any_element();
+            super::parts::option_row(t(title_key), help, control, cx)
+        })
+    }
+}
+
+pub(super) struct Section {
+    pub(super) title_key: Option<&'static str>,
+    /// O que vai ao lado do título ("definido em theme.json").
+    pub(super) badge: Option<Build>,
+    pub(super) rows: Vec<Row>,
+    /// Num cartão com divisores; sem ele, as linhas ficam soltas (os cartões de tema).
+    pub(super) framed: bool,
+}
+
+impl Section {
+    pub(super) fn card(title_key: &'static str, rows: Vec<Row>) -> Self {
+        Self {
+            title_key: Some(title_key),
+            badge: None,
+            rows,
+            framed: true,
+        }
+    }
+
+    pub(super) fn bare(title_key: Option<&'static str>, rows: Vec<Row>) -> Self {
+        Self {
+            title_key,
+            badge: None,
+            rows,
+            framed: false,
+        }
+    }
+
+    pub(super) fn badge<E: IntoElement>(
+        mut self,
+        draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.badge = Some(build(draw));
+        self
+    }
+}
+
+pub(super) struct Page {
+    pub(super) title_key: &'static str,
+    pub(super) icon: IconName,
+    /// O ponto de "atualização pronta" no menu.
+    pub(super) dot: bool,
+    /// Sob o título, antes das seções (o aviso de escopo, a barra dos atalhos).
+    pub(super) lead: Option<Build>,
+    pub(super) sections: Vec<Section>,
+    /// A coluna da direita, com a altura em que começa.
+    pub(super) aside: Option<(f32, Build)>,
+    /// Sem coluna da direita, a de opções ocupa a largura toda (os atalhos).
+    pub(super) wide: bool,
+}
+
+impl Page {
+    pub(super) fn new(title_key: &'static str, icon: IconName, sections: Vec<Section>) -> Self {
+        Self {
+            title_key,
+            icon,
+            dot: false,
+            lead: None,
+            sections,
+            aside: None,
+            wide: false,
+        }
+    }
+
+    pub(super) fn wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
+
+    pub(super) fn dot(mut self, dot: bool) -> Self {
+        self.dot = dot;
+        self
+    }
+
+    pub(super) fn lead<E: IntoElement>(
+        mut self,
+        draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.lead = Some(build(draw));
+        self
+    }
+
+    pub(super) fn aside<E: IntoElement>(
+        mut self,
+        top: f32,
+        draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.aside = Some((top, build(draw)));
+        self
+    }
+
+    /// Só as linhas que a busca acha; uma seção achada pelo título fica inteira.
+    /// `None` se nada sobra.
+    pub(super) fn filtered(mut self, query: &str) -> Option<Self> {
+        let query = fold_text(query.trim());
+        if query.is_empty() {
+            return Some(self);
+        }
+        let hit =
+            |words: &[SharedString]| words.iter().any(|word| fold_text(word).contains(&query));
+        self.sections.retain_mut(|section| {
+            let title = section.title_key.map(|key| keywords(key, None));
+            if !title.is_some_and(|words| hit(&words)) {
+                section.rows.retain(|row| hit(&row.words));
+            }
+            !section.rows.is_empty()
+        });
+        (!self.sections.is_empty()).then_some(self)
+    }
+}
+
+/// Título e ajuda no idioma atual e em inglês: a busca acha nos dois.
+fn keywords_in(current: Lang, title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
+    let langs: &[Lang] = if current == Lang::En {
+        &[Lang::En]
+    } else {
+        &[current, Lang::En]
+    };
+    langs
+        .iter()
+        .flat_map(|lang| {
+            std::iter::once(title_key)
+                .chain(help_key)
+                .map(|key| t_in(*lang, key))
+        })
+        .collect()
+}
+
+pub(super) fn keywords(title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
+    keywords_in(language(), title_key, help_key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(words: Vec<SharedString>) -> Page {
+        let row = Row::new(words, |_, _| gpui_kit::div());
+        Page::new("x", IconName::Settings, vec![Section::card("x", vec![row])])
+    }
+
+    #[test]
+    fn words_come_in_the_current_language_and_in_english() {
+        let words = keywords_in(Lang::PtBr, "settings.code_font", None);
+        assert!(words.contains(&t_in(Lang::PtBr, "settings.code_font")));
+        assert!(words.contains(&t_in(Lang::En, "settings.code_font")));
+    }
+
+    #[test]
+    fn the_search_ignores_accents_and_case() {
+        let words = || vec![SharedString::from("Fonte de Código")];
+        assert!(page(words()).filtered("codigo").is_some());
+        assert!(page(words()).filtered("CÓDIGO").is_some());
+        assert!(page(words()).filtered("tema").is_none());
+        assert!(page(words()).filtered("  ").is_some());
+    }
+}

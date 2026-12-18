@@ -67,7 +67,7 @@ fn notification(tag: String, title: String, body: SharedString) -> SystemNotific
     }
 }
 
-/// Texto de um aviso: quando era e por que apareceu.
+/// Texto de um aviso: quando era, por que apareceu e quantos se perderam antes.
 pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
     let when = when_label(firing.key.occurrence, now);
     let key = if firing.missed {
@@ -77,25 +77,39 @@ pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
     } else {
         "alarm.body.now"
     };
-    tf(
+    let body = tf(
         key,
         &[
             ("when", &when),
             ("minutes", &firing.key.minutes_before.to_string()),
         ],
-    )
+    );
+    if firing.earlier_missed == 0 {
+        return body;
+    }
+    let count = firing.earlier_missed.to_string();
+    format!("{body} {}", tf("alarm.earlier", &[("count", &count)])).into()
 }
 
 /// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.
 pub fn when_label(at: DateTime, now: &Zoned) -> String {
-    let key = match (at.date() - now.date()).get_days() {
-        0 => "time.when.today",
-        1 => "time.when.tomorrow",
-        -1 => "time.when.yesterday",
-        _ => "time.when.other",
+    natural("time.when", at, now)
+}
+
+/// A mesma data numa frase: "ontem às 17:40".
+pub fn when_at_label(at: DateTime, now: &Zoned) -> String {
+    natural("time.when_at", at, now)
+}
+
+fn natural(prefix: &str, at: DateTime, now: &Zoned) -> String {
+    let day = match (at.date() - now.date()).get_days() {
+        0 => "today",
+        1 => "tomorrow",
+        -1 => "yesterday",
+        _ => "other",
     };
     tf(
-        key,
+        &format!("{prefix}.{day}"),
         &[
             ("day", &format!("{:02}", at.day())),
             ("month", &format!("{:02}", at.month())),

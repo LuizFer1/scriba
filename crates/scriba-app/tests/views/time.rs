@@ -18,6 +18,19 @@ fn a_pomodoro_focus_notifies_logs_and_survives_restart(cx: &mut TestAppContext) 
     h.wait(121);
     assert!(h.notifications().iter().any(|(tag, _)| tag == "pomodoro"));
     assert_eq!(h.fake.sounds.get(), 1);
+    // O aviso dentro do app conta o foco do dia, no singular.
+    let today = h.now.borrow().date();
+    let next = scriba_app::i18n::tf(
+        "pomodoro.next_today.one",
+        &[
+            ("phase", &scriba_app::i18n::t("pomodoro.phase.short_break")),
+            ("count", "1"),
+        ],
+    );
+    assert_eq!(
+        h.cx.read(|cx| services.timers.read(cx).next_today(today)),
+        next
+    );
     let sessions = h.sessions();
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].task.as_deref(), Some("f1"));

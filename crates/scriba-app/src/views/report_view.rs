@@ -2,7 +2,11 @@
 //! e tag, gráfico dos últimos períodos e exportação em CSV. A tela fica em
 //! [`render`].
 
+use super::task_panel::labels::split_tags;
+mod chart;
 mod render;
+pub(crate) use render::range_title;
+mod tables;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -52,7 +56,7 @@ pub(super) fn last_day(period: Period, start: Date) -> Date {
 }
 
 /// As sessões recortadas ao intervalo de dias `[first, last]`.
-pub(super) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
+pub(crate) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
     let midnight = |date: Date| -> Option<Timestamp> {
         date.to_zoned(tz.clone())
             .ok()
@@ -86,6 +90,8 @@ pub(super) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone)
 pub struct Entry {
     pub name: SharedString,
     pub seconds: i64,
+    /// A linha do tempo sem tarefa, nota ou tag, em cinza.
+    pub missing: bool,
 }
 
 /// Só há o que desenhar se algum período tem tempo; com máximo zero o eixo
@@ -96,6 +102,7 @@ pub(super) fn has_data(bars: &[Bar]) -> bool {
 
 #[derive(Clone)]
 pub(super) struct Bar {
+    pub(super) start: Date,
     pub(super) label: SharedString,
     pub(super) hours: f64,
     pub(super) selected: bool,
@@ -115,7 +122,9 @@ pub struct ReportView {
     job: Option<Task<()>>,
     /// O painel de correção ou inclusão de sessão (T39).
     pub(super) editor: Option<SessionEditor>,
-    failed: bool,
+    /// A barra sob o ponteiro, que mostra o período e o total.
+    pub(super) hovered: Option<usize>,
+    pub(super) failed: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -144,6 +153,7 @@ impl ReportView {
             metadata: Tasks::new(),
             job: None,
             editor: None,
+            hovered: None,
             failed: false,
             _subscriptions: subscriptions,
         };
@@ -206,6 +216,7 @@ impl ReportView {
 
     pub fn set_period(&mut self, period: Period, cx: &mut Context<Self>) {
         self.editor = None;
+        self.hovered = None;
         self.period = period;
         self.start = period_start(host::today(cx), period);
         self.reload(cx);
@@ -214,6 +225,7 @@ impl ReportView {
 
     pub fn step(&mut self, steps: i64, cx: &mut Context<Self>) {
         self.editor = None;
+        self.hovered = None;
         self.start = shift(self.period, self.start, steps);
         self.reload(cx);
         cx.notify();
@@ -244,6 +256,7 @@ impl ReportView {
             .map(|(key, seconds)| Entry {
                 name: key.as_deref().map_or_else(|| t(missing), &name),
                 seconds: *seconds,
+                missing: key.is_none(),
             })
             .collect();
         entries.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
@@ -256,13 +269,21 @@ impl ReportView {
         let Some(total) = self.selected_totals(&tz) else {
             return Default::default();
         };
+        // Sem as tags, como no canvas.
         let task = |id: &str| -> SharedString {
             self.metadata
                 .get(id)
-                .map_or_else(|| id.to_owned(), |meta| meta.description.clone())
+                .map_or_else(
+                    || id.to_owned(),
+                    |meta| split_tags(&meta.description, &meta.tags).0,
+                )
                 .into()
         };
-        let note = |path: &str| -> SharedString { path.trim_end_matches(".md").to_owned().into() };
+        // Só o nome da nota, como no canvas; a pasta fica no CSV.
+        let note = |path: &str| -> SharedString {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            name.trim_end_matches(".md").to_owned().into()
+        };
         let tag = |tag: &str| -> SharedString { format!("#{tag}").into() };
         (
             total.seconds,
@@ -274,7 +295,34 @@ impl ReportView {
         )
     }
 
-    fn bars(&self, tz: &TimeZone) -> Vec<Bar> {
+    /// Os dias do período escolhido, com o tempo de cada um.
+    pub(super) fn days(&self, tz: &TimeZone) -> Vec<(Date, i64)> {
+        let all = totals(&self.selected_sessions(tz), &self.metadata, Period::Day, tz);
+        let last = last_day(self.period, self.start);
+        std::iter::successors(Some(self.start), |day| day.tomorrow().ok())
+            .take_while(|day| *day <= last)
+            .map(|day| {
+                let seconds = all.iter().find(|total| total.start == day);
+                (day, seconds.map_or(0, |total| total.seconds))
+            })
+            .collect()
+    }
+
+    /// Volta ao período que contém hoje.
+    pub fn current(&mut self, cx: &mut Context<Self>) {
+        self.set_period(self.period, cx);
+    }
+
+    /// Vai ao período que começa em `start`.
+    pub(super) fn jump(&mut self, start: Date, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.hovered = None;
+        self.start = start;
+        self.reload(cx);
+        cx.notify();
+    }
+
+    pub(super) fn bars(&self, tz: &TimeZone) -> Vec<Bar> {
         let all = totals(&self.sessions, &self.metadata, self.period, tz);
         (1 - chart_span(self.period)..=0)
             .map(|step| {
@@ -288,6 +336,7 @@ impl ReportView {
                     Period::Day | Period::Week => start.strftime("%d/%m").to_string(),
                 };
                 Bar {
+                    start,
                     label: label.into(),
                     hours: seconds as f64 / 3600.,
                     selected: step == 0,

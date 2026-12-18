@@ -1,7 +1,6 @@
 //! Mouse, zoom, arrasto, vínculos e menu de contexto.
 
 use super::*;
-use crate::workspace::PreviewAt;
 
 impl GraphView {
     pub(super) fn size(&self) -> [f32; 2] {
@@ -27,14 +26,12 @@ impl GraphView {
         let size = self.size();
         let at = at.unwrap_or([size[0] / 2., size[1] / 2.]);
         self.follow = false;
-        self.end_preview(cx);
         self.camera.zoom_at(factor, at, size);
         cx.notify();
     }
 
     pub(super) fn pan(&mut self, delta: [f32; 2], cx: &mut Context<Self>) {
         self.follow = false;
-        self.end_preview(cx);
         self.camera.pan(delta);
         cx.notify();
     }
@@ -51,7 +48,6 @@ impl GraphView {
         // O menu do kit é montado depois deste clique e lê o alvo daqui.
         if event.button == MouseButton::Right {
             self.drag = None;
-            self.end_preview(cx);
             self.menu_target = match self.node_at(at) {
                 Some(node) => Some(MenuTarget::Node(node)),
                 None => self.edge_at(at).map(MenuTarget::Edge),
@@ -68,7 +64,6 @@ impl GraphView {
                     Vec::new()
                 };
                 self.preview = None;
-                self.end_preview(cx);
                 self.drag = Some(Drag::Node {
                     node,
                     start: at,
@@ -92,40 +87,8 @@ impl GraphView {
     pub(super) fn leave_area(&mut self, cx: &mut Context<Self>) {
         if self.drag.is_none() {
             self.hover = None;
-            self.end_preview(cx);
             cx.notify();
         }
-    }
-
-    pub(super) fn end_preview(&self, cx: &mut Context<Self>) {
-        self.workspace
-            .update(cx, |workspace, cx| workspace.end_preview(cx))
-            .ok();
-    }
-
-    /// Mostra a prévia da nota do nó sob o ponteiro, ou fecha a que havia.
-    /// Nó fantasma ou tag não têm nota.
-    fn preview_hovered(&self, cx: &mut Context<Self>) {
-        let target = self.hover.and_then(|node| {
-            let (path, at) = match &self.data.nodes.get(node)?.source {
-                NodeSource::Note(path) => (path.clone(), PreviewAt::Start),
-                NodeSource::Task(key) => (key.path.clone(), PreviewAt::Line(key.line)),
-                _ => return None,
-            };
-            let center = self.node_on_screen(node)?;
-            let reach = px(self.data.radius(node) * self.camera.zoom);
-            Some((
-                path,
-                at,
-                Bounds::centered_at(center, size(reach * 2., reach * 2.)),
-            ))
-        });
-        self.workspace
-            .update(cx, |workspace, cx| match target {
-                Some((path, at, bounds)) => workspace.preview_note(&path, at, bounds, cx),
-                None => workspace.end_preview(cx),
-            })
-            .ok();
     }
 
     /// A aresta de dependência sob o ponteiro.
@@ -184,7 +147,6 @@ impl GraphView {
                 let hover = self.node_at(at);
                 if hover != self.hover {
                     self.hover = hover;
-                    self.preview_hovered(cx);
                     cx.notify();
                 }
             }
@@ -262,6 +224,10 @@ impl GraphView {
     ) {
         let at = self.local_point(event.position);
         match self.drag.take() {
+            // A caixa do cartão marca a tarefa; o resto abre a linha.
+            Some(Drag::Node {
+                node, moved: false, ..
+            }) if self.on_check(node, at) => self.toggle(node, window, cx),
             Some(Drag::Node {
                 node, moved: false, ..
             }) => self.open(node, window, cx),

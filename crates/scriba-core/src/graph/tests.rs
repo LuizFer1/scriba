@@ -117,6 +117,27 @@ fn disconnected_components_stay_near_each_other() {
 }
 
 #[test]
+fn loose_points_settle_beside_the_linked_ones() {
+    // Um anel de dez e vinte pontos soltos, com as forças do grafo de notas.
+    let params = Params {
+        repulsion: 400.,
+        link_distance: 110.,
+        ..Params::default()
+    };
+    let mut layout = layout(30, &ring(10), params);
+    layout.run(1000);
+    let reach = |range: std::ops::Range<usize>| {
+        layout.positions()[range]
+            .iter()
+            .map(|&p| distance(p, [0., 0.]))
+            .fold(0.0f32, f32::max)
+    };
+    let (ring, loose) = (reach(0..10), reach(10..30));
+    // Do lado de fora do anel, mas perto dele.
+    assert!(loose > ring && loose < ring * 1.5, "{ring} {loose}");
+}
+
+#[test]
 fn linked_points_end_closer_than_the_average_pair() {
     let edges = ring(100);
     let mut layout = layout(100, &edges, Params::default());

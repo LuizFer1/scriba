@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use gpui_kit::*;
 use scriba_core::preview;
 
+use crate::theme::metrics::CARET_WIDTH;
+
 use super::{
     CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle,
     MarkdownEditor,
@@ -118,7 +120,10 @@ impl MarkdownEditor {
             .max_by_key(|(_, text)| text.display.source_range().start)?;
         let geometry = self.frame.geometry.get(key)?;
         let position = geometry.position_for_index(text.display.to_display(offset));
-        Some(Bounds::new(position, size(px(1.5), geometry.line_height())))
+        Some(Bounds::new(
+            position,
+            size(px(CARET_WIDTH), geometry.line_height()),
+        ))
     }
 
     /// O texto exibido por cada folha do último quadro, em ordem.

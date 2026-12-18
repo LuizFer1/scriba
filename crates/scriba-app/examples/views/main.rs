@@ -7,9 +7,11 @@
 //! ```
 //!
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
-//! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
+//! `event-new`,
+//! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
+//! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
-//! `autostart`, `obsidian-prompt`. As duas pastas são
+//! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -17,17 +19,21 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::*;
 use scriba_app::app;
 use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
+use scriba_app::settings_page::SettingsView;
+use scriba_app::update;
 use scriba_app::views::event_dialog::{Target, open_event_dialog};
 use scriba_app::views::graph::GraphView;
 use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_app::views::timers_panel::new_alarm_dialog;
 use scriba_app::views::{self, Services, host};
 use scriba_app::workspace::Workspace;
+use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
 
 mod demo;
@@ -76,6 +82,44 @@ fn hold(
         };
         window.dispatch_event(PlatformInput::MouseMove(drag), cx);
     });
+}
+
+/// O ponteiro levado a `at`, sem botão: o que estiver ali fica sob ele.
+fn hover(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut AsyncApp) {
+    let _ = window.update(cx, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let event = MouseMoveEvent {
+            position: at,
+            pressed_button: None,
+            modifiers: Modifiers::none(),
+        };
+        window.dispatch_event(PlatformInput::MouseMove(event), cx);
+    });
+}
+
+/// O ponteiro sobre o primeiro nó que `pick` aceita.
+fn hover_node(
+    window: AnyWindowHandle,
+    graph: &Entity<GraphView>,
+    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    cx: &mut AsyncApp,
+) {
+    if let Some(at) = node_where(graph, pick, cx) {
+        hover(window, at, cx);
+    }
+}
+
+/// Onde está, na janela, o primeiro nó que `pick` aceita.
+fn node_where(
+    graph: &Entity<GraphView>,
+    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    cx: &mut AsyncApp,
+) -> Option<Point<Pixels>> {
+    cx.update(|cx| {
+        let graph = graph.read(cx);
+        let node = graph.data().nodes.iter().position(pick)?;
+        graph.node_on_screen(node)
+    })
 }
 
 /// Dois nós para um arrasto com Shift: um que fecharia um ciclo (`cycle`) ou
@@ -131,6 +175,12 @@ async fn play(
             pause(cx, 300).await;
             press(window, "d", cx);
         }
+        // Conta tempo na segunda tarefa, que já tem total, com a lista à vista.
+        "tasks-timer" => {
+            open(views::TASKS_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "down down s", cx);
+        }
         "report" => open(views::REPORT_VIEW, cx),
         "report-sessions" => {
             open(views::REPORT_VIEW, cx);
@@ -145,6 +195,11 @@ async fn play(
             pause(cx, 400).await;
             press(window, "w", cx);
         }
+        "event-new" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "n", cx);
+        }
         "event" => {
             open(views::CALENDAR_VIEW, cx);
             pause(cx, 400).await;
@@ -157,10 +212,29 @@ async fn play(
                 }
             });
         }
-        "graph" => open(views::GRAPH_VIEW, cx),
-        "graph-color" | "graph-tags" => {
+        // Um alarme diário no formulário de evento, com o aviso de série.
+        "alarm-edit" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Eventos/Ligar para o dentista.md") {
+                    open_event_dialog(Target::Existing(path), window, cx);
+                }
+            });
+        }
+        "graph" | "graph-color" | "graph-tags" => {
+            // Com uma nota aberta, que o grafo mostra como a atual.
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Projetos/Scriba.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+            pause(cx, 600).await;
             open(views::GRAPH_VIEW, cx);
             pause(cx, 600).await;
+            if scene == "graph" {
+                return;
+            }
             let Some(graph) = graph.borrow().clone() else {
                 return;
             };
@@ -173,6 +247,25 @@ async fn play(
                     }
                 });
             });
+            if scene == "graph-tags" {
+                // A dica da nota sob o ponteiro.
+                pause(cx, 2500).await;
+                // Uma nota com link para uma que não existe, se houver.
+                let wanted = cx.update(|cx| {
+                    let data = graph.read(cx).data();
+                    let ghost = |other: &u32| data.nodes[*other as usize].kind == NodeKind::Ghost;
+                    let linked = (0..data.nodes.len()).find(|&node| {
+                        data.nodes[node].kind == NodeKind::Note
+                            && data.adjacency[node].iter().any(ghost)
+                    });
+                    linked.map_or_else(
+                        || "Casa nova".to_owned(),
+                        |node| data.nodes[node].label.clone(),
+                    )
+                });
+                let pick = |node: &scriba_app::views::graph_model::Node| node.label == wanted;
+                hover_node(window, &graph, pick, cx);
+            }
             if scene == "graph-color" {
                 // Fixa o nó mais ligado, para o marcador aparecer.
                 pause(cx, 2500).await;
@@ -187,15 +280,7 @@ async fn play(
                     pause(cx, 400).await;
                     press(window, "down enter", cx);
                     // O ponteiro sai do nó, para o destaque não encobrir as cores.
-                    let _ = window.update(cx, |_, window, cx| {
-                        window.draw(cx).clear(cx);
-                        let away = MouseMoveEvent {
-                            position: point(px(400.), px(300.)),
-                            pressed_button: None,
-                            modifiers: Modifiers::none(),
-                        };
-                        window.dispatch_event(PlatformInput::MouseMove(away), cx);
-                    });
+                    hover(window, point(px(400.), px(300.)), cx);
                 }
             }
         }
@@ -234,6 +319,22 @@ async fn play(
             open(views::GRAPH_VIEW, cx);
             pause(cx, 600).await;
             press(window, "t", cx);
+            // Sob o ponteiro, a tarefa bloqueada diz pelo que espera.
+            pause(cx, 1500).await;
+            let Some(graph) = graph.borrow().clone() else {
+                return;
+            };
+            let blocked = |node: &scriba_app::views::graph_model::Node| {
+                matches!(
+                    node.kind,
+                    NodeKind::Task {
+                        blocked: true,
+                        done: false,
+                        cycle: false
+                    }
+                )
+            };
+            hover_node(window, &graph, blocked, cx);
         }
         "properties" => {
             let _ = window.update(cx, |_, window, cx| {
@@ -272,8 +373,9 @@ async fn play(
                 new_alarm_dialog("Regar as plantas".into(), None, window, cx);
             });
         }
-        "timers" => {
+        "timers" | "timers-quiet" | "timers-missed" | "timers-paused" => {
             open(views::TIMERS_VIEW, cx);
+            let paused = scene == "timers-paused";
             cx.update(|cx| {
                 let timers = cx.global::<Services>().timers.clone();
                 timers.update(cx, |timers, cx| {
@@ -281,8 +383,37 @@ async fn play(
                     timers.set_task(Some("vendas".into()), note, cx);
                     timers.start(cx);
                     timers.add_countdown(8 * 60, Some("Chá".into()), cx);
+                    timers.add_countdown(20 * 60, Some("Reunião".into()), cx);
                     timers.toggle_stopwatch(cx);
                 });
+            });
+            if paused {
+                // Pausa depois de contar um pouco, para os tempos ficarem guardados.
+                pause(cx, 2500).await;
+                cx.update(|cx| {
+                    let timers = cx.global::<Services>().timers.clone();
+                    timers.update(cx, |timers, cx| {
+                        timers.pause(cx);
+                        timers.toggle_countdown(0, cx);
+                        timers.toggle_stopwatch(cx);
+                    });
+                });
+            }
+        }
+        "timers-idle" => open(views::TIMERS_VIEW, cx),
+        // O fim de uma fase: o relógio salta para o fim do foco e o tique dá o
+        // aviso; a pausa curta começa como quem clica em Iniciar.
+        "pomodoro-end" => {
+            cx.update(|cx| {
+                let timers = cx.global::<Services>().timers.clone();
+                timers.update(cx, |timers, cx| timers.start(cx));
+                let ahead = jiff::SignedDuration::from_secs(25 * 60 + 1);
+                host::set_clock(cx, move || &jiff::Zoned::now() + ahead);
+            });
+            pause(cx, 1500).await;
+            cx.update(|cx| {
+                let timers = cx.global::<Services>().timers.clone();
+                timers.update(cx, |timers, cx| timers.start(cx));
             });
         }
         // Com "em segundo plano" ligado, um roteiro de fora fecha a janela; no
@@ -294,6 +425,20 @@ async fn play(
                 window.activate_window();
             });
             println!("activate_window chamado: {}", done.is_ok());
+        }
+        // As configurações em Atualizações com uma versão já baixada.
+        "updates-ready" => {
+            let _ = window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    scriba_app::commands::shell::run(workspace, "settings.open", window, cx);
+                    let view = workspace.view("settings", window, cx);
+                    if let Some(settings) =
+                        view.and_then(|view| view.downcast::<SettingsView>().ok())
+                    {
+                        settings.update(cx, |settings, cx| settings.select(5, cx));
+                    }
+                });
+            });
         }
         "autostart" => {
             cx.update(|cx| {
@@ -339,7 +484,9 @@ fn main() {
         .and_then(|()| std::fs::create_dir_all(&config))
         .and_then(|()| match scene.as_str() {
             _ if plain => Ok(()),
-            "timers" | "alarm-notice" => due_alarm(&vault),
+            "timers" | "alarm-notice" | "pomodoro-end" => due_alarm(&vault),
+            "timers-missed" => due_alarm(&vault).and_then(|()| missed_alarm(&vault)),
+            "alarm-edit" => missed_alarm(&vault),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
             "query-blocks" | "base" | "base-embed" => demo_queries(&vault),
@@ -375,7 +522,18 @@ fn main() {
             };
             settings.appearance.language = LanguageChoice::PtBr;
             settings.run_in_background = scene == "background";
-            app::init(cx, settings, Some(config));
+            app::init(cx, settings, Some(config.clone()));
+            if scene == "updates-ready" {
+                let ready = || Ok(Checked::Ready(Version::new(0, 2, 1)));
+                let state_dir = config.join("updates");
+                update::init(
+                    cx,
+                    Some(update::Source {
+                        check: Arc::new(ready),
+                        state_dir,
+                    }),
+                );
+            }
             // Identidade própria, para não se misturar com a do aplicativo.
             cx.set_app_identity("app.scriba.Example", "Scriba (exemplo)");
             let options = WindowOptions {
@@ -384,9 +542,13 @@ fn main() {
                     size(px(1180.), px(740.)),
                     cx,
                 ))),
+                focus: !app::no_focus(),
                 ..gpui_kit::component::TitleBar::window_options()
             };
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                if app::no_focus() {
+                    scriba_app::views::park_offscreen(window);
+                }
                 cx.new(|cx| Workspace::new(window, cx))
             });
             cx.spawn(async move |cx| {

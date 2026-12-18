@@ -98,6 +98,12 @@ pub fn tf(key: &str, args: &[(&str, &str)]) -> SharedString {
     tf_in(language(), key, args)
 }
 
+/// `{key}.one` ou `{key}.other`, conforme `count`, com `{count}` preenchido.
+pub fn tn(key: &str, count: usize) -> SharedString {
+    let form = if count == 1 { "one" } else { "other" };
+    tf(&format!("{key}.{form}"), &[("count", &count.to_string())])
+}
+
 /// Como [`tf`], no idioma pedido.
 pub fn tf_in(lang: Lang, key: &str, args: &[(&str, &str)]) -> SharedString {
     fill(&t_in(lang, key), args).into()

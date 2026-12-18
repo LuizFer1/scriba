@@ -17,6 +17,17 @@ fn styles(source: &str) -> Vec<(String, InlineStyle)> {
 }
 
 #[test]
+fn a_revealed_item_can_start_after_its_marker() {
+    let source = "- um **dois**\n";
+    let unit = &units(source)[0];
+    let from = unit.range.start + unit.prefix_len(source);
+    let shown = DisplayText::for_unit_revealed_from(source, unit, from);
+    assert_eq!(shown.text, "um **dois**");
+    assert_eq!(shown.to_source(0), from);
+    assert_eq!(shown.to_display(0), 0);
+}
+
+#[test]
 fn reference_links_are_links() {
     let source = "[usa][ref] e [Ref][] e [ref]\n\n| [t][ref] |\n|---|\n\n[ref]: http://x \"t\"\n";
     let units = units(source);

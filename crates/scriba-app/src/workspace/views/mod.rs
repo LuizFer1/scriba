@@ -7,13 +7,16 @@ mod outline;
 pub(crate) mod search;
 mod tags;
 
-use crate::theme::metrics::TextCaption as _;
+use crate::app::zoomed;
+use crate::theme::metrics::*;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 
 use std::cell::Cell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use scriba_core::vault::VaultPath;
@@ -41,7 +44,18 @@ pub(crate) fn register(cx: &mut App) {
             icon: IconName::Tag,
             placement: Placement::Left,
             rail: false,
-            build: |context, _, cx| cx.new(|cx| tags::Tags::new(context, cx)).into(),
+            build: |context, window, cx| cx.new(|cx| tags::Tags::new(context, window, cx)).into(),
+        },
+        ViewSpec {
+            id: "outline",
+            title_key: "view.outline",
+            icon: IconName::ListTree,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, window, cx| {
+                cx.new(|cx| outline::Outline::new(context, window, cx))
+                    .into()
+            },
         },
         ViewSpec {
             id: "backlinks",
@@ -59,31 +73,71 @@ pub(crate) fn register(cx: &mut App) {
             rail: false,
             build: |context, _, cx| cx.new(|cx| outgoing::Outgoing::new(context, cx)).into(),
         },
-        ViewSpec {
-            id: "outline",
-            title_key: "view.outline",
-            icon: IconName::ListTree,
-            placement: Placement::Right,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| outline::Outline::new(context, window, cx))
-                    .into()
-            },
-        },
     ];
     for view in views {
         register_view(cx, view);
     }
 }
 
-/// Título de uma vista da barra lateral.
-fn header(title: SharedString, cx: &App) -> Div {
+/// Cabeçalho de uma vista da barra lateral; os botões vêm depois, como filhos.
+pub(crate) fn header(title: SharedString, cx: &App) -> Div {
     div()
         .h_flex()
-        .h(crate::app::zoomed(cx, crate::theme::HEADER_HEIGHT))
+        .h(zoomed(cx, crate::theme::HEADER_HEIGHT))
         .flex_none()
-        .px_3()
-        .child(div().font_semibold().truncate().child(title))
+        .gap(zoomed(cx, SPACE_0P5))
+        .pl(zoomed(cx, 14.))
+        .pr(zoomed(cx, SPACE_1P5))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_sm()
+                .font_semibold()
+                .child(title),
+        )
+}
+
+/// Um campo de busca ou de filtro com ícone, de `height` px (o dos painéis é
+/// `FIELD_HEIGHT`).
+pub(crate) fn field(state: &Entity<InputState>, icon: IconName, height: f32, cx: &App) -> Input {
+    let theme = cx.theme();
+    // `Input::h` só vale para várias linhas; a altura da caixa é a do estilo.
+    Styled::h(Input::new(state), zoomed(cx, height))
+        .px(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .bg(theme.popover)
+        .prefix(
+            Icon::new(icon)
+                .size(zoomed(cx, 15.))
+                .text_color(theme.muted_foreground),
+        )
+}
+
+/// Rótulo de seção dentro de um painel ("Como refinar", "Menções: 2").
+fn label(text: SharedString, cx: &App) -> Div {
+    div()
+        .text_caption()
+        .line_height(relative(CANVAS_LINE_HEIGHT))
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// O texto com os trechos `matches` no tom da busca.
+fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
+    let style = HighlightStyle {
+        background_color: Some(crate::theme::found(cx)),
+        color: Some(cx.theme().foreground),
+        ..HighlightStyle::default()
+    };
+    let highlights: Vec<(Range<usize>, HighlightStyle)> = matches
+        .iter()
+        .filter(|range| text.get((*range).clone()).is_some())
+        .map(|range| (range.clone(), style))
+        .collect();
+    StyledText::new(text).with_highlights(highlights)
 }
 
 /// Linha de texto apagado, para vistas sem nada a mostrar.
@@ -95,31 +149,92 @@ fn hint(text: SharedString, cx: &App) -> Div {
         .child(text)
 }
 
-/// Botão que roda um comando registrado, com o atalho lido do registro.
-pub(crate) fn command_button(
+/// Botão secundário dos estados vazios, nas medidas do canvas.
+fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+    let theme = cx.theme();
+    Button::new(id)
+        .outline()
+        .h(zoomed(cx, BUTTON_HEIGHT))
+        .px(zoomed(cx, 14.))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .bg(theme.popover)
+        .border_color(theme.input)
+        .child(label)
+}
+
+/// O clique que roda um comando registrado na área de trabalho.
+pub(crate) fn run_command(
+    command: &'static str,
+    workspace: &WeakEntity<Workspace>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let workspace = workspace.clone();
+    move |_, window, cx| {
+        workspace
+            .update(cx, |workspace, cx| {
+                crate::commands::shell::run(workspace, command, window, cx)
+            })
+            .ok();
+    }
+}
+
+/// Botão secundário que roda um comando registrado.
+fn command_action(
     id: &'static str,
     command: &'static str,
     label: &'static str,
     workspace: &WeakEntity<Workspace>,
     cx: &App,
 ) -> Button {
-    let muted = cx.theme().muted_foreground;
-    let workspace = workspace.clone();
-    Button::new(id)
-        .outline()
-        .small()
-        .child(crate::i18n::t(label))
+    action_button(id, crate::i18n::t(label), cx).on_click(run_command(command, workspace))
+}
+
+/// Botão que roda um comando registrado e, ao lado, o atalho lido do
+/// registro, como teclas.
+pub(crate) fn command_button(
+    id: &'static str,
+    command: &'static str,
+    label: &'static str,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> Div {
+    div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
+        .child(command_action(id, command, label, workspace, cx))
         .children(
             crate::workspace::render::shortcut(command, cx)
-                .map(|keys| div().pl_2().text_caption().text_color(muted).child(keys)),
+                .map(|keys| crate::keycaps::keycaps(&keys, cx)),
         )
-        .on_click(move |_, window, cx| {
-            workspace
-                .update(cx, |workspace, cx| {
-                    crate::commands::shell::run(workspace, command, window, cx)
-                })
-                .ok();
-        })
+}
+
+/// A ação principal de um estado vazio: botão cheio com o ícone e, ao lado,
+/// o atalho do comando como teclas.
+pub(crate) fn primary_command(
+    id: &'static str,
+    icon: IconName,
+    command: &'static str,
+    label: &'static str,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> Div {
+    let button = Button::new(id)
+        .primary()
+        .h(zoomed(cx, BUTTON_HEIGHT))
+        .px(zoomed(cx, 14.))
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .font_semibold()
+        .child(Icon::new(icon).size(zoomed(cx, 15.)))
+        .child(crate::i18n::t(label))
+        .on_click(run_command(command, workspace));
+    div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
+        .child(button)
+        .children(
+            crate::workspace::render::shortcut(command, cx)
+                .map(|keys| crate::keycaps::keycaps(&keys, cx)),
+        )
 }
 
 /// O estado vazio dos painéis: ícone em caixa, título, uma frase e, onde há
@@ -128,39 +243,50 @@ pub(crate) fn empty_state(
     icon: IconName,
     title: SharedString,
     text: SharedString,
-    action: Option<Button>,
+    action: Option<AnyElement>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
+    let secondary = theme.secondary_foreground;
     div()
         .v_flex()
         .items_start()
-        .gap_2()
-        .px_4()
-        .py_7()
+        .gap(zoomed(cx, SPACE_2))
+        .px(zoomed(cx, SPACE_4))
+        .py(zoomed(cx, EMPTY_PADDING_Y))
+        .line_height(relative(CANVAS_LINE_HEIGHT))
         .child(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
                 .justify_center()
-                .size(crate::app::zoomed(
-                    cx,
-                    crate::theme::metrics::EMPTY_ICON_BOX,
-                ))
-                .rounded(theme.radius)
+                .size(zoomed(cx, EMPTY_ICON_BOX))
+                .rounded(px(RADIUS_LG))
                 .border_1()
                 .border_color(theme.border)
-                .bg(theme.muted)
-                .child(Icon::new(icon).text_color(theme.muted_foreground)),
+                .bg(theme.popover)
+                .child(
+                    Icon::new(icon)
+                        .size(zoomed(cx, EMPTY_ICON))
+                        .text_color(secondary),
+                ),
         )
         .child(
             div()
-                .text_size(rems(crate::theme::metrics::EMPTY_TITLE_REM))
+                .mt(zoomed(cx, SPACE_1))
+                .text_size(zoomed(cx, TEXT_LARGE))
                 .font_semibold()
                 .child(title),
         )
-        .children((!text.is_empty()).then(|| div().text_color(theme.muted_foreground).child(text)))
-        .children(action.map(|button| div().pt_1().child(button)))
+        .children((!text.is_empty()).then(|| {
+            div()
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .line_height(relative(SNIPPET_LINE_HEIGHT))
+                .text_color(secondary)
+                .child(text)
+        }))
+        .children(action.map(|button| div().mt(zoomed(cx, SPACE_2)).child(button)))
 }
 
 /// Uma linha clicável das listas.

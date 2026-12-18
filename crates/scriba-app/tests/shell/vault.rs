@@ -407,6 +407,26 @@ fn a_session_with_bad_sidebar_views_falls_back(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         let shell = shell.read(cx);
         assert_eq!(shell.left_view(), "files");
-        assert_eq!(shell.open_right_view(), None);
+        // Aberto, o painel volta aberto, mas com a primeira vista dele.
+        assert_eq!(shell.open_right_view(), Some("outline"));
     });
+}
+
+#[gpui_kit::test]
+fn a_right_panel_opened_from_the_title_bar_comes_back(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let path = dir.path().to_owned();
+    on_shell(&shell, cx, |shell, window, cx| {
+        if shell.right_open() {
+            shell.toggle_right_sidebar(cx);
+        }
+        shell.toggle_right_sidebar(cx);
+        shell.close_vault(window, cx);
+        shell.open_external(&path, window, cx);
+    });
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).open_right_view()),
+        Some("outline")
+    );
 }

@@ -22,6 +22,9 @@ const ALPHA_MIN: f32 = 0.001;
 const ALPHA_DECAY: f32 = 0.0228;
 /// Ângulo áureo, em radianos: espalha os pontos sem posição inicial.
 const GOLDEN_ANGLE: f32 = 2.399_963;
+/// Um ponto sem ligações não tem mola que o segure: a gravidade o puxa com
+/// esta força a mais, para ele ficar logo fora dos ligados, não na borda.
+const LOOSE_PULL: f32 = 1.8;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Params {
@@ -264,8 +267,9 @@ impl Layout {
                 *velocity = [0., 0.];
                 continue;
             }
+            let pull = if self.degree[i] == 0 { LOOSE_PULL } else { 1. };
             for axis in 0..2 {
-                velocity[axis] -= position[axis] * gravity * alpha;
+                velocity[axis] -= position[axis] * gravity * pull * alpha;
                 velocity[axis] = (velocity[axis] * VELOCITY_KEEP).clamp(-limit, limit);
                 position[axis] += velocity[axis];
             }

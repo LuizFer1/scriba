@@ -209,9 +209,17 @@ pub struct Updates {
     blocked: Option<String>,
     automatic: bool,
     timer: Option<Task<()>>,
+    /// Quando a última verificação terminou, nesta execução.
+    checked_at: Option<SystemTime>,
 }
 
 impl Global for Updates {}
+
+/// Quando a última verificação terminou; `None` antes da primeira.
+pub fn last_check(cx: &App) -> Option<SystemTime> {
+    cx.try_global::<Updates>()
+        .and_then(|updates| updates.checked_at)
+}
 
 pub fn status(cx: &App) -> Status {
     cx.try_global::<Updates>()
@@ -231,6 +239,7 @@ pub fn init(cx: &mut App, source: Option<Source>) {
         blocked: BLOCKED.lock().ok().and_then(|mut slot| slot.take()),
         automatic: false,
         timer: None,
+        checked_at: None,
     });
     follow_setting(cx);
     cx.observe_global::<AppState>(follow_setting).detach();
@@ -381,6 +390,7 @@ pub fn check_now(cx: &mut App) -> Task<Status> {
                     }
                 }
             };
+            cx.global_mut::<Updates>().checked_at = Some(SystemTime::now());
             set_status(cx, status.clone());
             schedule(cx, next_check(retry));
             status

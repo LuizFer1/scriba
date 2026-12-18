@@ -13,7 +13,7 @@ use scriba_app::editor::EditorMode;
 use scriba_app::i18n::{Lang, t_in};
 use scriba_app::settings::{LanguageChoice, PaneSession, Settings, VaultSession};
 use scriba_app::single_instance::Request;
-use scriba_app::views::{CALENDAR_VIEW, Services, host};
+use scriba_app::views::{CALENDAR_VIEW, REPORT_VIEW, Services, TASKS_VIEW, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_app::workspace::panels::{Placement, VaultMode, ViewRegistry};
@@ -30,6 +30,7 @@ mod exclusion;
 mod export;
 mod external;
 mod folds;
+mod launch;
 mod links;
 mod mcp_process;
 mod mentions;
@@ -137,10 +138,18 @@ fn launch(cx: &mut TestAppContext, path: PathBuf) -> (Shell, &mut VisualTestCont
 }
 
 fn launch_request(cx: &mut TestAppContext, request: Request) -> (Shell, &mut VisualTestContext) {
+    launch_with(cx, pt_br_settings(), request)
+}
+
+fn launch_with(
+    cx: &mut TestAppContext,
+    settings: Settings,
+    request: Request,
+) -> (Shell, &mut VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        app::init(cx, settings, None);
     });
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();
@@ -199,6 +208,23 @@ fn content(dir: &TempDir, path: &str) -> String {
 fn manual_save() -> Settings {
     Settings {
         autosave: false,
+        ..Settings::default()
+    }
+}
+
+/// A barra de estado com todos os itens, também o tempo de leitura, que vem desligado.
+fn with_reading_time() -> Settings {
+    let items = [
+        "saved",
+        "workspace",
+        "indicators",
+        "cursor",
+        "words",
+        "reading_time",
+        "backlinks",
+    ];
+    Settings {
+        status_bar: Some(items.map(String::from).to_vec()),
         ..Settings::default()
     }
 }

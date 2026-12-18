@@ -145,6 +145,21 @@ fn a_bad_time_is_shown_under_the_time_field_and_creates_nothing(cx: &mut TestApp
     assert!(text.contains("start: 2026-03-20T09:30"), "{text}");
 }
 
+#[gpui_kit::test]
+fn a_bad_date_marks_the_date_and_the_name_hint_leaves_once_typed(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    open_new_alarm(&mut h);
+    assert!(has(&mut h, "alarm-hint"));
+    h.type_text("Ligar");
+    assert!(!has(&mut h, "alarm-hint"));
+    h.keys("tab");
+    h.keys("ctrl-a");
+    h.type_text("32/13/2026");
+    h.keys("enter");
+    assert!(has(&mut h, "alarm-error-date"));
+    assert!(!h.vault.path().join("Eventos").exists());
+}
+
 fn open_edit(h: &mut Harness) -> Entity<EventForm> {
     let path = VaultPath::new("Eventos/Remédio.md").unwrap();
     let form =
@@ -181,4 +196,19 @@ fn a_recurring_alarm_warns_with_the_alarm_series_key(cx: &mut TestAppContext) {
     open_edit(&mut h);
     assert!(has(&mut h, "event-series-alarm"));
     assert!(!has(&mut h, "event-series"));
+}
+
+#[gpui_kit::test]
+fn a_firing_alarm_rises_to_the_top_and_folds_the_pomodoro(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[NOTE]);
+    h.view(TIMERS_VIEW);
+    assert!(has(&mut h, "pomodoro-card"));
+    assert!(!has(&mut h, "pomodoro-row"));
+    h.wait(65);
+    let top = |h: &mut Harness, selector| h.cx.debug_bounds(selector).unwrap().origin.y;
+    assert!(top(&mut h, "alarm-card-0") < top(&mut h, "pomodoro-row"));
+    assert!(!has(&mut h, "pomodoro-card"));
+    // A seta abre o cartão inteiro de novo.
+    h.click("pomodoro-expand");
+    assert!(has(&mut h, "pomodoro-card"));
 }

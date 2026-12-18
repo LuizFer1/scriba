@@ -1,14 +1,16 @@
-//! O grupo "Vault aberto" da página Arquivos: o acesso dos agentes (MCP) a ele.
+//! A linha "Acesso de agentes" do cartão "Vault aberto": o que o servidor MCP
+//! pode fazer no vault.
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem};
-use gpui_kit::{App, Entity, SharedString};
+use gpui_kit::{App, Entity};
 
-use super::search::searchable;
+use super::model::Row;
 use crate::app;
 use crate::i18n::t;
 use crate::settings::AgentAccess;
+use crate::theme::metrics::TEXT_SMALL;
+use crate::workspace::chrome::segmented_sized;
 use crate::workspace::store::VaultStore;
 
 const CHOICES: [(&str, &str, AgentAccess); 3] = [
@@ -26,14 +28,6 @@ pub(super) fn open_vault(store: &Entity<VaultStore>, cx: &App) -> Option<PathBuf
         .map(Path::to_owned)
 }
 
-fn value_of(access: AgentAccess) -> SharedString {
-    CHOICES
-        .iter()
-        .find(|(_, _, choice)| *choice == access)
-        .map_or("off", |(value, _, _)| value)
-        .into()
-}
-
 /// Grava a escolha (`off`, `read` ou `write`) para o vault; outro valor é ignorado.
 pub fn choose_access(vault: &Path, value: &str, cx: &mut App) {
     if let Some((_, _, access)) = CHOICES.iter().find(|(name, _, _)| *name == value) {
@@ -41,28 +35,32 @@ pub fn choose_access(vault: &Path, value: &str, cx: &mut App) {
     }
 }
 
-pub(super) fn agent_access_group(root: PathBuf) -> SettingGroup {
-    let options = CHOICES
-        .iter()
-        .map(|(value, key, _)| (SharedString::from(*value), t(key)))
-        .collect();
-    let vault = root.clone();
-    SettingGroup::new()
-        .title(t("settings.vault_open"))
-        .description(root.display().to_string())
-        .item(searchable(
-            SettingItem::new(
-                t("settings.agent_access"),
-                SettingField::dropdown(
-                    options,
-                    move |cx: &App| value_of(app::settings(cx).access_for(&root)),
-                    move |value: SharedString, cx: &mut App| choose_access(&vault, &value, cx),
-                ),
+/// Desligado, leitura ou leitura e escrita, num segmentado.
+pub(super) fn access_row(root: PathBuf) -> Row {
+    Row::option(
+        "settings.agent_access",
+        Some("settings.agent_access.help"),
+        move |_, cx| {
+            let access = app::settings(cx).access_for(&root);
+            let items = CHOICES
+                .iter()
+                .map(|(value, key, _)| (format!("settings-agent-{value}"), t(key)))
+                .collect();
+            let chosen = CHOICES.iter().position(|(_, _, choice)| *choice == access);
+            let vault = root.clone();
+            let pick = move |index: usize, _: &mut gpui_kit::Window, cx: &mut App| {
+                choose_access(&vault, CHOICES[index].0, cx)
+            };
+            segmented_sized(
+                "settings-agent-access",
+                items,
+                chosen,
+                pick,
+                (24., TEXT_SMALL),
+                cx,
             )
-            .description(t("settings.agent_access.help")),
-            "settings.agent_access",
-            Some("settings.agent_access.help"),
-        ))
+        },
+    )
 }
 
 #[cfg(test)]

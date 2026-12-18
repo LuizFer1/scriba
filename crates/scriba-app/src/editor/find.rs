@@ -239,7 +239,8 @@ impl MarkdownEditor {
         self.edit(cx, |buffer| buffer.apply_edits(&edits));
     }
 
-    /// Acrescenta o destaque das ocorrências perto do que está na tela.
+    /// Acrescenta o destaque das ocorrências da barra de busca perto do que
+    /// está na tela; as da busca do vault são pintadas à parte (`found`).
     pub(super) fn highlight_matches(
         &self,
         decorations: &mut HashMap<u64, Vec<(Range<usize>, Hsla)>>,
@@ -249,8 +250,11 @@ impl MarkdownEditor {
         let Some(find) = self.find.as_ref() else {
             return;
         };
+        let (matches, color) = (&find.matches, match_color(cx));
+        if matches.is_empty() {
+            return;
+        }
         let top = self.list.logical_scroll_top().item_ix.saturating_sub(5);
-        let color = match_color(cx);
         let selection = self.selection();
         let source = self.text();
         for (ix, unit) in self
@@ -260,10 +264,8 @@ impl MarkdownEditor {
             .skip(top)
             .take(HIGHLIGHT_UNITS)
         {
-            let first = find
-                .matches
-                .partition_point(|range| range.end <= unit.range.start);
-            let inside: Vec<_> = find.matches[first..]
+            let first = matches.partition_point(|range| range.end <= unit.range.start);
+            let inside: Vec<_> = matches[first..]
                 .iter()
                 .take_while(|range| range.start < unit.range.end)
                 // A atual já está pintada como seleção.

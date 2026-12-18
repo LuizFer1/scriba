@@ -2,9 +2,17 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use crate::settings::VaultSession;
+use crate::theme::metrics::RIGHT_PANEL_AUTO_WIDTH;
 
 use super::panels::{PanelContext, Placement, ViewRegistry};
 use super::{Workspace, views};
+
+/// A primeira vista do painel direito, a que ele mostra sem escolha.
+fn first_right(cx: &App) -> Option<&'static str> {
+    super::rail::views(Placement::Right, cx)
+        .first()
+        .map(|spec| spec.id)
+}
 
 impl Workspace {
     /// A barra lateral esquerda está aberta.
@@ -17,13 +25,20 @@ impl Workspace {
         self.right_open
     }
 
+    /// O painel direito aparece: aberto e fora do modo avulso, que o canvas
+    /// desenha sem ele.
+    pub(super) fn shows_right(&self, cx: &App) -> bool {
+        self.right_open && !self.vault.read(cx).mode.is_standalone()
+    }
+
     /// Quantos painéis de abas há.
     pub fn pane_count(&self) -> usize {
         self.panes.panes().len()
     }
 
     /// Devolve as barras como a sessão as guardou; vista desconhecida usa o
-    /// padrão e uma vista da esquerda não vai para o painel direito.
+    /// padrão e uma vista da esquerda não vai para o painel direito. O painel
+    /// direito aberto volta aberto, com a vista dele ou a primeira.
     pub(super) fn restore_sidebars(&mut self, session: &VaultSession, cx: &Context<Self>) {
         let registry = cx.global::<ViewRegistry>();
         let left = registry
@@ -36,8 +51,11 @@ impl Workspace {
             .filter(|spec| spec.placement == Placement::Right);
         self.left_open = session.left_open;
         self.left_view = left.map_or("files", |spec| spec.id);
-        self.right_open = session.right_open && right.is_some();
-        self.right_view = right.map(|spec| spec.id);
+        self.right_auto = session.right_open.is_none();
+        self.right_open = session.right_open.unwrap_or(false);
+        self.right_view = right
+            .map(|spec| spec.id)
+            .or_else(|| self.right_open.then(|| first_right(cx)).flatten());
     }
 
     /// A vista mostrada na barra lateral esquerda.
@@ -86,6 +104,7 @@ impl Workspace {
             Placement::Right => {
                 self.right_view = Some(spec.id);
                 self.right_open = true;
+                self.right_auto = false;
             }
             Placement::Main => self.open_view_tab(spec.id, window, cx),
         }
@@ -99,6 +118,15 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Sem escolha do usuário, o painel direito abre só em janela larga e com
+    /// uma nota aberta.
+    pub(super) fn follow_window_width(&mut self, window: &Window) {
+        if self.right_auto {
+            self.right_open = window.viewport_size().width >= px(RIGHT_PANEL_AUTO_WIDTH)
+                && self.active_note().is_some();
+        }
+    }
+
     /// A vista do painel direito, se ele está aberto.
     pub fn open_right_view(&self) -> Option<&'static str> {
         self.right_view.filter(|_| self.right_open)
@@ -106,6 +134,11 @@ impl Workspace {
 
     pub fn toggle_right_sidebar(&mut self, cx: &mut Context<Self>) {
         self.right_open = !self.right_open;
+        // Aberto pela barra, guarda a vista que aparece, para a sessão.
+        if self.right_open && self.right_view.is_none() {
+            self.right_view = first_right(cx);
+        }
+        self.right_auto = false;
         self.remember_session(cx);
         cx.notify();
     }

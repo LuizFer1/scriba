@@ -1,25 +1,30 @@
-//! A barra de estado: indicadores das vistas, cronômetro avulso e atualização.
+//! A barra de estado: indicadores das vistas, cronômetro avulso, salvo, posição,
+//! palavras e backlinks.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use std::collections::HashSet;
 
 use scriba_core::text_stats;
+use scriba_core::time::timelog;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
+use super::tabs::Content;
 use crate::app;
 use crate::i18n::{t, tf};
-use crate::settings::bars::{Bar, arrange};
-use crate::update;
-use crate::views::{Services, TIMERS_VIEW, clock, host};
+use crate::settings::bars::Bar;
+use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
+use crate::views::indicators::{indicator, indicator_button, time_text};
+use crate::views::task_panel::TaskPanel;
+use crate::views::{REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW, clock, host};
 
 /// Os itens da barra de estado: id e chave do nome.
 pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [
@@ -44,39 +49,59 @@ impl Workspace {
         if !running && seconds == 0 {
             return None;
         }
-        let label = format!("{}  {}", t("pomodoro.stopwatch"), clock(seconds));
-        let toggle = if running {
+        let (icon, tooltip) = if running {
             (IconName::Pause, "time.tray.pause_stopwatch")
         } else {
             (IconName::Play, "time.tray.start_stopwatch")
         };
+        let toggle = indicator_button("status-stopwatch-toggle", icon, tooltip, cx)
+            .on_click(move |_, _, cx| timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx)));
         Some(
-            div()
-                .h_flex()
-                .gap_1()
-                .items_center()
-                .debug_selector(|| "status-stopwatch".to_owned())
-                .child(
-                    div()
-                        .id("status-stopwatch")
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_view(TIMERS_VIEW, window, cx)
-                        }))
-                        .child(label),
-                )
-                .child(
-                    Button::new("status-stopwatch-toggle")
-                        .xsmall()
-                        .ghost()
-                        .icon(toggle.0)
-                        .tooltip(t(toggle.1))
-                        .on_click(move |_, _, cx| {
-                            timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-                        }),
-                )
-                .into_any_element(),
+            indicator(
+                "status-stopwatch",
+                IconName::Timer,
+                running,
+                TIMERS_VIEW,
+                cx,
+            )
+            .gap(app::zoomed(cx, SPACE_1P5))
+            .child(t("pomodoro.stopwatch"))
+            .child(time_text(clock(seconds), cx))
+            .child(toggle)
+            .into_any_element(),
         )
+    }
+
+    /// À direita, numa vista: as tarefas abertas (as do título dela) ou onde
+    /// fica o registro de tempo.
+    fn view_status(&self, cx: &App) -> Option<Div> {
+        let Content::View(id) = self.panes.active()?.content else {
+            return None;
+        };
+        let (selector, text) = match id {
+            TASKS_VIEW => {
+                let panel = self.views.get(id)?.clone().downcast::<TaskPanel>().ok()?;
+                let open = panel.read(cx).counts()[0];
+                let key = if open == 1 {
+                    "status.open_task"
+                } else {
+                    "status.open_tasks"
+                };
+                (
+                    format!("status-open-tasks-{open}"),
+                    tf(key, &[("count", &open.to_string())]),
+                )
+            }
+            REPORT_VIEW => {
+                let folder = timelog::time_dir().to_string_lossy().replace('\\', "/");
+                (
+                    "status-time-log".to_owned(),
+                    tf("status.time_log", &[("path", &folder)]),
+                )
+            }
+            _ => return None,
+        };
+        Some(div().debug_selector(move || selector.clone()).child(text))
     }
 
     /// O workspace ativo; o clique lista os salvos e oferece salvar. Some sem nenhum salvo.
@@ -132,34 +157,19 @@ impl Workspace {
         )
     }
 
-    /// `None` quando não há o que mostrar (uma vista no lugar da nota, sem
-    /// indicadores nem avisos): uma barra vazia só ocuparia espaço.
-    pub(super) fn render_status(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    /// Sempre presente com um vault aberto; sem nota, conta as notas do vault.
+    pub(super) fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
         let mut indicators = crate::views::host::render_status_items(window, cx);
-        indicators.extend(self.render_stopwatch_status(cx));
+        // O cronômetro avulso vem antes das contagens, como no desenho.
+        if let Some(stopwatch) = self.render_stopwatch_status(cx) {
+            indicators.insert(0, stopwatch);
+        }
         let workspace = self.render_workspace_status(cx);
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
-        if note.is_none()
-            && indicators.is_empty()
-            && workspace.is_none()
-            && self.index.read(cx).is_ready()
-            && !matches!(update::status(cx), update::Status::Ready(_))
-        {
-            return None;
-        }
-        let state = note.map(|note| {
-            if note.document.is_dirty() && (!autosave || note.failed || note.blocked) {
-                t("status.unsaved")
-            } else {
-                t("status.saved")
-            }
-        });
+        let state = note
+            .map(|note| !(note.document.is_dirty() && (!autosave || note.failed || note.blocked)));
         let stats = note.map(|note| note.view.read(cx).stats().clone());
         let words = stats.as_ref().map(words_item);
         let reading = stats.as_ref().filter(|stats| stats.words > 0).map(|stats| {
@@ -186,6 +196,9 @@ impl Workspace {
                 .on_click(
                     cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
                 )
+                .h_flex()
+                .gap(app::zoomed(cx, SPACE_1P5))
+                .child(Icon::new(IconName::Link).size(app::zoomed(cx, 14.)))
                 .child(tf(backlinks_key(count), &[("count", &count.to_string())]))
         });
         let cursor = note
@@ -200,14 +213,43 @@ impl Workspace {
             div()
                 .debug_selector(|| "status-indicators".to_owned())
                 .h_flex()
-                .gap_2()
+                .gap(app::zoomed(cx, 18.))
                 .children(indicators)
         });
-        let saved = state.map(|text| {
+        let saved = state.map(|saved| {
             div()
                 .debug_selector(|| "status-saved".to_owned())
-                .child(text)
+                .h_flex()
+                .gap(app::zoomed(cx, SPACE_1P5))
+                .when(saved, |this| {
+                    this.child(Icon::new(IconName::Check).size(app::zoomed(cx, 14.)))
+                })
+                .child(t(if saved {
+                    "status.saved"
+                } else {
+                    "status.unsaved"
+                }))
                 .into_any_element()
+        });
+        // Sem nota, a barra diz o que a vista em foco conta ou quantas notas o vault tem.
+        let vault_notes = note.is_none().then(|| {
+            self.view_status(cx).unwrap_or_else(|| {
+                let count = self
+                    .index
+                    .read(cx)
+                    .data()
+                    .files()
+                    .filter(|path| path.is_note())
+                    .count();
+                let key = if count == 1 {
+                    "status.vault_note"
+                } else {
+                    "status.vault_notes"
+                };
+                div()
+                    .debug_selector(move || format!("status-vault-notes-{count}"))
+                    .child(tf(key, &[("count", &count.to_string())]))
+            })
         });
         let cursor = cursor.map(|text| {
             div()
@@ -218,12 +260,15 @@ impl Workspace {
         let configured = app::settings(cx).status_bar.clone();
         let left = arranged(
             configured.as_deref(),
-            vec![("saved", saved), ("workspace", workspace)],
+            vec![
+                ("saved", saved),
+                ("workspace", workspace),
+                ("indicators", indicators.map(IntoElement::into_any_element)),
+            ],
         );
         let right = arranged(
             configured.as_deref(),
             vec![
-                ("indicators", indicators.map(IntoElement::into_any_element)),
                 ("cursor", cursor),
                 ("words", words.map(IntoElement::into_any_element)),
                 ("reading_time", reading.map(IntoElement::into_any_element)),
@@ -238,32 +283,15 @@ impl Workspace {
             .h_flex()
             .flex_none()
             .w_full()
-            .h(app::zoomed(cx, 28.))
-            .px_3()
-            .gap_4()
+            .h(app::zoomed(cx, STATUS_BAR_HEIGHT))
+            .px(app::zoomed(cx, SPACE_3))
+            .gap(app::zoomed(cx, 18.))
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.status_bar)
             .text_sm()
-            .text_color(theme.muted_foreground)
+            .text_color(theme.secondary_foreground)
             .children(left)
-            .when(
-                matches!(update::status(cx), update::Status::Ready(_)),
-                |this| {
-                    this.child(
-                        div().debug_selector(|| "status-update".to_owned()).child(
-                            Button::new("status-update")
-                                .ghost()
-                                .xsmall()
-                                .label(t("update.restart"))
-                                .tooltip(update::describe(&update::status(cx)))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.restart_to_update(window, cx)
-                                })),
-                        ),
-                    )
-                },
-            )
             .when(!self.index.read(cx).is_ready(), |this| {
                 this.child(
                     div()
@@ -272,8 +300,9 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
-            .children(right);
-        Some(bar.into_any_element())
+            .children(right)
+            .children(vault_notes);
+        bar.into_any_element()
     }
 }
 
@@ -283,7 +312,8 @@ fn arranged(
     mut items: Vec<(&'static str, Option<AnyElement>)>,
 ) -> Vec<AnyElement> {
     let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
-    arrange(configured, &ids)
+    Bar::Status
+        .arrange(configured, &ids)
         .into_iter()
         .filter_map(|id| {
             let element = items.iter_mut().find(|(known, _)| *known == id)?.1.take()?;

@@ -48,7 +48,7 @@ fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Con
             start_tracking(workspace, &key, window, cx);
         }
         _ if running.is_some() => stop_tracking(window, cx),
-        _ => notice(window, cx, "time.error.no_task"),
+        _ => warn(window, cx, "time.error.no_task"),
     }
 }
 
@@ -182,20 +182,6 @@ pub(super) fn register_view_specs(cx: &mut App) {
     register_view(
         cx,
         ViewSpec {
-            id: GRAPH_VIEW,
-            title_key: "graph.title",
-            icon: IconName::Network,
-            placement: Placement::Main,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| graph::GraphView::new(context, window, cx))
-                    .into()
-            },
-        },
-    );
-    register_view(
-        cx,
-        ViewSpec {
             id: CALENDAR_VIEW,
             title_key: "calendar.title",
             icon: IconName::CalendarDays,
@@ -203,6 +189,20 @@ pub(super) fn register_view_specs(cx: &mut App) {
             rail: false,
             build: |context, window, cx| {
                 cx.new(|cx| calendar::CalendarView::new(context, window, cx))
+                    .into()
+            },
+        },
+    );
+    register_view(
+        cx,
+        ViewSpec {
+            id: GRAPH_VIEW,
+            title_key: "graph.title",
+            icon: IconName::Network,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| {
+                cx.new(|cx| graph::GraphView::new(context, window, cx))
                     .into()
             },
         },

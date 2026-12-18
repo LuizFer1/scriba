@@ -20,9 +20,13 @@ mod media;
 mod row;
 mod table;
 mod text;
+mod title;
+
+pub(super) use title::leading_title;
 
 use super::properties::properties;
 use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
+use crate::theme::metrics::{CANVAS_TEXT, CARET_WIDTH, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
 
 /// Uma folha de texto de uma unidade.
@@ -56,7 +60,15 @@ impl Row<'_> {
 }
 
 pub(super) const EMBED_LEAF: u64 = 1 << 63;
-const HEADING_SCALE: [f32; 6] = [1.8, 1.5, 1.3, 1.15, 1.05, 1.0];
+/// Títulos em relação ao texto; H1 e H2 são os 30 e 24 px do canvas sobre 17.
+const HEADING_SCALE: [f32; 6] = [
+    TITLE_TEXT / CANVAS_TEXT,
+    H2_TEXT / CANVAS_TEXT,
+    1.3,
+    1.15,
+    1.05,
+    1.0,
+];
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
 /// marcador de título de nível 6 pendurado.
@@ -114,13 +126,18 @@ impl MarkdownEditor {
     }
 
     /// O texto de uma unidade como é mostrado e os trechos que viraram
-    /// etiqueta, cada um dizendo se é um prazo vencido.
+    /// etiqueta, cada um dizendo se é um prazo vencido. Revelada, a linha de
+    /// lista cujo marcador fica desenhado começa depois dele.
     fn unit_display(
         &self,
         source: &str,
         unit: &Unit,
         revealed: bool,
     ) -> (DisplayText, Vec<(Range<usize>, bool)>) {
+        if let Some(from) = revealed.then(|| self.kept_marker(unit, source)).flatten() {
+            let display = DisplayText::for_unit_revealed_from(source, unit, from);
+            return (display, Vec::new());
+        }
         let fields = if revealed || self.mode == EditorMode::Source {
             Vec::new()
         } else {
@@ -162,6 +179,19 @@ impl MarkdownEditor {
             .font_family
             .clone()
             .unwrap_or_else(|| cx.theme().font_family.clone())
+    }
+
+    /// Numa linha sem texto (o item vazio), o caret tem a altura da fonte do
+    /// corpo, como numa linha com texto; a geometria vazia só sabe a da linha.
+    fn empty_caret_height(&self, unit: usize, window: &Window, cx: &App) -> Option<Pixels> {
+        let (_, display) = self.leaf(unit, window)?;
+        if !display.text.is_empty() {
+            return None;
+        }
+        let text = window.text_system();
+        let id = text.resolve_font(&font(self.text_family(cx)));
+        let size = self.appearance.font_size;
+        Some(text.ascent(id, size) + text.descent(id, size).abs())
     }
 
     pub(super) fn mono_family(&self, cx: &App) -> SharedString {
@@ -220,12 +250,13 @@ impl MarkdownEditor {
         let mut redraw = self.resolve_pending(window);
 
         let unit = preview::unit_at(&self.units, self.cursor());
+        let empty_line = self.empty_caret_height(unit, window, cx);
         let caret = self.caret_point(window).map(|(position, geometry)| {
             let line = geometry.line_height();
-            let height = geometry.caret_height();
+            let height = empty_line.unwrap_or_else(|| geometry.caret_height());
             Bounds::new(
                 point(position.x, position.y + (line - height) / 2.),
-                size(px(1.5), height),
+                size(px(CARET_WIDTH), height),
             )
         });
 
@@ -364,21 +395,36 @@ impl MarkdownEditor {
             depth: 0,
             origin: None,
         };
-        // Comentário na Leitura ou unidade dobrada: sem conteúdo, mas com as margens do começo e do fim.
-        let content = if in_comment || self.is_hidden(ix) || self.properties_hidden(&row) {
+        // O `# Título` do começo sobe para o alto da nota, acima das propriedades.
+        let title = self.leading_title();
+        let lifted = self.lifted_title();
+        // Comentário na Leitura, unidade dobrada ou título que subiu: sem
+        // conteúdo, mas com as margens do começo e do fim.
+        let content = if in_comment
+            || self.is_hidden(ix)
+            || self.properties_hidden(&row)
+            || lifted == Some(ix)
+        {
             Empty.into_any_element()
+        } else if let Some(gap) = self.heading_gap(ix, row.revealed) {
+            gap
         } else {
             self.render_row(&row, window, cx)
         };
 
-        let header = self.header.clone().filter(|_| ix == 0);
+        // Uma nota com `# Título` não mostra o nome do arquivo como título.
+        let header = match (ix, title, lifted) {
+            (0, _, Some(title)) => Some(self.render_leading_title(title, window, cx)),
+            (0, None, _) => self.header.clone().map(AnyView::into_any_element),
+            _ => None,
+        };
 
         div()
             .w_full()
             .flex()
             .justify_center()
             .px(self.appearance.font_size * GUTTER)
-            .when(ix == 0, |this| this.pt(px(24.)))
+            .when(ix == 0, |this| this.pt(px(36.)))
             .when(ix + 1 == units.len(), |this| this.pb(px(96.)))
             .child(
                 div()
@@ -435,7 +481,7 @@ impl MarkdownEditor {
                 UnitKind::Frontmatter => {
                     if let Some(found) = properties(row.source, unit) {
                         self.sync_property_fields(&found, window, cx);
-                        return self.render_properties(found, cx);
+                        return self.render_properties(found, window, cx);
                     }
                 }
                 UnitKind::Table => {
@@ -483,9 +529,15 @@ impl MarkdownEditor {
         }
         match &unit.kind {
             UnitKind::Heading(level) => {
+                // O título da nota é mais justo, como no canvas.
+                let leading = if self.lifted_title() == Some(row.ix) {
+                    1.3
+                } else {
+                    1.35
+                };
                 element = element
                     .text_size(base * heading_scale(*level))
-                    .line_height(relative(1.35))
+                    .line_height(relative(leading))
                     .text_color(crate::theme::heading(cx))
                     .font_weight(FontWeight::SEMIBOLD);
             }

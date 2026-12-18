@@ -479,3 +479,16 @@ fn search_index_is_send_and_sync() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<SearchIndex>();
 }
+
+#[test]
+fn query_parts_keep_what_was_written() {
+    let parts = query_parts("lançamento tag:Relatorio -path:x path:Estudos \"a b\" -fora");
+    assert_eq!(parts.terms, ["lançamento", "\"a b\""]);
+    assert_eq!(parts.paths, ["Estudos"]);
+    assert_eq!(parts.filters, ["tag:Relatorio", "-path:x", "path:Estudos"]);
+    assert_eq!(
+        parts.without_paths,
+        "lançamento tag:Relatorio -path:x \"a b\" -fora"
+    );
+    assert_eq!(query_parts("\"tag:x\"").filters, Vec::<&str>::new());
+}

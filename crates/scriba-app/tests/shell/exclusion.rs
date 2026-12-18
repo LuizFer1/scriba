@@ -53,3 +53,22 @@ fn links_into_an_excluded_folder_still_resolve(cx: &mut TestAppContext) {
     assert_eq!(active(&shell, cx).as_deref(), Some("Privado/segredo.md"));
     assert!(!dir.path().join("segredo.md").exists());
 }
+
+#[gpui_kit::test]
+fn the_rail_search_button_puts_the_cursor_in_the_field(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "uma agulha\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    let bounds = cx
+        .debug_bounds("rail-search")
+        .expect("botão da busca no trilho");
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    settle(cx);
+    type_text(cx, "agulha");
+    wait(cx, 1);
+    assert!(
+        cx.debug_bounds("hit-0").is_some(),
+        "a busca recebeu o texto"
+    );
+    assert_eq!(content(&dir, "a.md"), "uma agulha\n", "a nota não mudou");
+}

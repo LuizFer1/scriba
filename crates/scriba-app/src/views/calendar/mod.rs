@@ -1,14 +1,13 @@
 //! Calendário (v0.5): mês, semana e dia, com eventos, alarmes e tarefas com
 //! data. Arrastar cria, move e redimensiona; o teclado faz o mesmo.
 
-use crate::theme::metrics::TextCaption as _;
+use crate::theme::metrics::{HINTS_BAR_INSET, TextCaption as _};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -32,7 +31,10 @@ use crate::app::AppState;
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
+pub(crate) use chip::check_box;
 
+mod chip;
+mod day_panel;
 mod header;
 mod hours;
 mod interaction;
@@ -69,7 +71,6 @@ actions!(
 
 const CONTEXT: &str = "Calendar";
 pub(crate) use crate::theme::metrics::HOUR_HEIGHT;
-const GUTTER: f32 = 56.;
 /// Itens mostrados numa célula do mês antes do "+n".
 const MONTH_ITEMS: usize = 3;
 /// A que hora a grade abre.
@@ -212,6 +213,9 @@ pub struct CalendarView {
     grid: Rc<Cell<Bounds<Pixels>>>,
     scroll: ScrollHandle,
     options_open: bool,
+    /// A nota e o tempo do dia escolhido, lidos fora da thread da interface.
+    day_info: Option<day_panel::DayInfo>,
+    day_job: Option<Task<()>>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -263,12 +267,13 @@ impl CalendarView {
             grid: Rc::default(),
             scroll: ScrollHandle::new(),
             options_open: false,
+            day_info: None,
+            day_job: None,
             focus,
             _subscriptions: subscriptions,
         };
-        // A folga deixa o rótulo da primeira hora inteiro.
         view.scroll
-            .set_offset(point(px(0.), px(8. - FIRST_HOUR * HOUR_HEIGHT)));
+            .set_offset(point(px(0.), px(-FIRST_HOUR * HOUR_HEIGHT)));
         view.refresh(cx);
         view
     }
@@ -415,6 +420,9 @@ impl CalendarView {
         {
             self.entry = None;
         }
+        if self.mode == Mode::Month {
+            self.load_day(cx);
+        }
         cx.notify();
     }
 
@@ -439,7 +447,6 @@ impl CalendarView {
 
 impl Render for CalendarView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
         v_flex()
             .size_full()
             .key_context(CONTEXT)
@@ -466,7 +473,7 @@ impl Render for CalendarView {
             .on_action(cx.listener(|this, _: &WeekMode, _, cx| this.set_mode(Mode::Week, cx)))
             .on_action(cx.listener(|this, _: &DayMode, _, cx| this.set_mode(Mode::Day, cx)))
             .on_action(cx.listener(|this, _: &NewEvent, window, cx| {
-                let event = this.proposal(this.cursor);
+                let event = Self::proposal(this.cursor);
                 this.create(event, window, cx);
             }))
             .on_action(cx.listener(|this, _: &NextEntry, _, cx| this.cycle(1, cx)))
@@ -475,7 +482,7 @@ impl Render for CalendarView {
                 cx.listener(|this, _: &EditEntry, window, cx| match this.selected() {
                     Some(item) => this.activate(item.source, window, cx),
                     None => {
-                        let event = this.proposal(this.cursor);
+                        let event = Self::proposal(this.cursor);
                         this.create(event, window, cx);
                     }
                 }),
@@ -530,19 +537,16 @@ impl Render for CalendarView {
                 view.child(self.render_options(cx))
             })
             .map(|view| match self.mode {
-                Mode::Month => view.child(self.render_month(cx)),
+                Mode::Month => view.child(
+                    h_flex()
+                        .flex_1()
+                        .min_h_0()
+                        .items_stretch()
+                        .child(self.render_month(cx))
+                        .child(self.render_day_panel(cx)),
+                ),
                 Mode::Week | Mode::Day => view.child(self.render_hours(cx)),
             })
-            .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .text_caption()
-                    .text_color(muted)
-                    .truncate()
-                    .child(t("calendar.hint")),
-            )
+            .child(crate::keycaps::hints_bar(HINTS_BAR_INSET, cx).child(self.render_hints(cx)))
     }
 }

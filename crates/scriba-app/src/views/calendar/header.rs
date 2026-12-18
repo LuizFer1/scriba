@@ -1,129 +1,150 @@
-//! Cabeçalho do calendário: título, opções e chips.
+//! Cabeçalho do calendário (setas, "Hoje", título, modos e "Novo evento"), as
+//! opções e o rodapé de atalhos.
 
 use super::*;
+use crate::app::zoomed;
+use crate::i18n::language;
+use crate::keycaps::footer_hints;
+use crate::theme::metrics::{
+    CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, TEXT_BODY, VIEW_TITLE,
+};
+use crate::views::header::primary_button;
+use crate::views::report_view::range_title;
+use crate::workspace::chrome::{icon_button, segmented};
+use scriba_core::time::reports::Period;
+
+/// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
+const MONTH_HINTS: [(&[&str], &str); 6] = [
+    (&["←", "→", "↑", "↓"], "calendar.key.day"),
+    (&["N"], "calendar.key.new"),
+    (&["Tab"], "calendar.key.next"),
+    (&["Enter"], "calendar.key.edit"),
+    (&["key.space"], "calendar.key.done"),
+    (&["Alt", "←", "→"], "calendar.key.move"),
+];
+const HOUR_HINTS: [(&[&str], &str); 5] = [
+    (&["←", "→"], "calendar.key.day"),
+    (&["N"], "calendar.key.new"),
+    (&["Tab"], "calendar.key.next"),
+    (&["Enter"], "calendar.key.edit"),
+    (&["Alt", "↑", "↓"], "calendar.key.move"),
+];
+
+const MODES: [(Mode, &str); 3] = [
+    (Mode::Month, "calendar.mode.month"),
+    (Mode::Week, "calendar.mode.week"),
+    (Mode::Day, "calendar.mode.day"),
+];
 
 impl CalendarView {
+    /// O período por extenso: "dezembro de 2026", "14 a 20 de dezembro de 2026".
     pub fn title(&self) -> String {
-        let cursor = self.cursor;
+        let lang = language();
         match self.mode {
-            Mode::Month => format!("{} {}", month_name(cursor), cursor.year()),
-            Mode::Week => {
-                let (from, to) = self.range();
-                if from.month() == to.month() {
-                    format!(
-                        "{}–{} {} {}",
-                        from.day(),
-                        to.day(),
-                        month_name(to),
-                        to.year()
-                    )
-                } else {
-                    format!(
-                        "{} {} – {} {} {}",
-                        from.day(),
-                        month_name(from),
-                        to.day(),
-                        month_name(to),
-                        to.year()
-                    )
-                }
-            }
-            Mode::Day => format!(
-                "{}, {} {} {}",
-                weekday_name(cursor),
-                cursor.day(),
-                month_name(cursor),
-                cursor.year()
-            ),
+            Mode::Month => range_title(lang, Period::Month, self.cursor, true).to_string(),
+            Mode::Week => range_title(lang, Period::Week, self.range().0, true).to_string(),
+            Mode::Day => tf(
+                "calendar.title.day",
+                &[
+                    ("weekday", &weekday_name(self.cursor)),
+                    ("date", &range_title(lang, Period::Day, self.cursor, true)),
+                ],
+            )
+            .to_string(),
         }
     }
 
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let modes = [
-            (Mode::Month, "calendar.mode.month"),
-            (Mode::Week, "calendar.mode.week"),
-            (Mode::Day, "calendar.mode.day"),
-        ];
+        let theme = cx.theme();
+        let (popover, input, border) = (theme.popover, theme.input, theme.border);
         let wrap = |selector: &'static str, button: Button| {
             div()
                 .debug_selector(move || selector.to_owned())
                 .child(button)
         };
+        let arrow = |id: &'static str, icon, tooltip: &str, steps: i64, cx: &mut Context<Self>| {
+            wrap(
+                id,
+                icon_button(id, icon, ICON_BUTTON, 16., false, cx)
+                    .tooltip(t(tooltip))
+                    .on_click(cx.listener(move |this, _, _, cx| this.step_period(steps, cx))),
+            )
+        };
+        let modes = MODES
+            .iter()
+            .map(|(_, key)| (key.to_string(), t(key)))
+            .collect();
+        let chosen = MODES.iter().position(|(mode, _)| *mode == self.mode);
+        let view = cx.entity().downgrade();
+        let pick = move |index: usize, _: &mut Window, cx: &mut App| {
+            view.update(cx, |view, cx| view.set_mode(MODES[index].0, cx))
+                .ok();
+        };
+        let today = Button::new("cal-today")
+            .outline()
+            .h(zoomed(cx, CAL_TODAY_BUTTON))
+            .px(zoomed(cx, 14.))
+            .text_size(zoomed(cx, TEXT_BODY))
+            .bg(popover)
+            .border_color(input)
+            .child(t("calendar.today"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                let today = host::today(cx);
+                this.select_day(today, cx);
+            }));
+        let new = primary_button("cal-new", IconName::Plus, t("calendar.new"), cx).on_click(
+            cx.listener(|this, _, window, cx| {
+                let event = Self::proposal(this.cursor);
+                this.create(event, window, cx);
+            }),
+        );
+        let options = icon_button(
+            "cal-options",
+            IconName::CalendarCog,
+            ICON_BUTTON,
+            16.,
+            self.options_open,
+            cx,
+        )
+        .tooltip(t("calendar.settings"))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.options_open = !this.options_open;
+            cx.notify();
+        }));
         h_flex()
-            .gap_2()
-            .px_3()
-            .py_2()
-            .flex_wrap()
-            .child(wrap(
+            .flex_none()
+            .h(zoomed(cx, CAL_HEADER))
+            .pl(zoomed(cx, SPACE_4))
+            .pr(zoomed(cx, SPACE_5))
+            .gap(zoomed(cx, SPACE_2))
+            .border_b_1()
+            .border_color(border)
+            .child(arrow(
                 "cal-previous",
-                Button::new("cal-previous")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::ChevronLeft)
-                    .tooltip(t("calendar.previous"))
-                    .on_click(cx.listener(|this, _, _, cx| this.step_period(-1, cx))),
+                IconName::ChevronLeft,
+                "calendar.previous",
+                -1,
+                cx,
             ))
-            .child(wrap(
-                "cal-today",
-                Button::new("cal-today")
-                    .xsmall()
-                    .outline()
-                    .label(t("calendar.today"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let today = host::today(cx);
-                        this.select_day(today, cx);
-                    })),
-            ))
-            .child(wrap(
+            .child(arrow(
                 "cal-next",
-                Button::new("cal-next")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::ChevronRight)
-                    .tooltip(t("calendar.next"))
-                    .on_click(cx.listener(|this, _, _, cx| this.step_period(1, cx))),
+                IconName::ChevronRight,
+                "calendar.next",
+                1,
+                cx,
             ))
+            .child(wrap("cal-today", today))
+            .child(div().w(zoomed(cx, SPACE_2)))
             .child(
                 div()
-                    .ml_1()
+                    .text_size(zoomed(cx, VIEW_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.title()),
             )
             .child(div().flex_1())
-            .children(modes.map(|(mode, key)| {
-                let button = Button::new(key)
-                    .xsmall()
-                    .ghost()
-                    .label(t(key))
-                    .selected(self.mode == mode)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)));
-                wrap(key, button)
-            }))
-            .child(wrap(
-                "cal-new",
-                Button::new("cal-new")
-                    .xsmall()
-                    .primary()
-                    .icon(IconName::Plus)
-                    .label(t("calendar.new"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let event = this.proposal(this.cursor);
-                        this.create(event, window, cx);
-                    })),
-            ))
-            .child(wrap(
-                "cal-options",
-                Button::new("cal-options")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::Settings2)
-                    .tooltip(t("calendar.settings"))
-                    .selected(self.options_open)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.options_open = !this.options_open;
-                        cx.notify();
-                    })),
-            ))
+            .child(segmented("cal-modes", modes, chosen, pick, cx))
+            .child(wrap("cal-new", new))
+            .child(wrap("cal-options", options))
     }
 
     pub(super) fn render_options(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -186,116 +207,6 @@ impl CalendarView {
             ))
     }
 
-    /// Um item como etiqueta (mês e faixa de dia inteiro).
-    pub(super) fn render_chip(
-        &self,
-        date: Date,
-        index: usize,
-        item: &Item,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = cx.theme();
-        let selected = date == self.cursor && self.entry == Some(index);
-        let done = item.kind == (EntryKind::Task { done: true });
-        let overdue = item.overdue;
-        let (background, icon) = match item.kind {
-            EntryKind::Event => (theme.primary.opacity(0.18), None),
-            EntryKind::Alarm => (theme.warning.opacity(0.2), Some(IconName::Bell)),
-            EntryKind::Task { .. } => (theme.muted, None),
-        };
-        let time = item
-            .start
-            .filter(|_| !item.all_day)
-            .map(|time| format_time(time, self.hour24));
-        let source = item.source.clone();
-        let task = match &item.source {
-            Source::Task(key) => Some(key.clone()),
-            Source::Event(_) => None,
-        };
-        let name = format!("cal-item-{date}-{index}");
-        h_flex()
-            .id(SharedString::from(name.clone()))
-            .debug_selector(move || name)
-            .gap_1()
-            .items_center()
-            .px_1()
-            .h(px(20.))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .rounded(px(4.))
-            .bg(background)
-            .border_1()
-            .border_color(if selected {
-                theme.primary
-            } else {
-                transparent_black()
-            })
-            .text_caption()
-            .cursor_pointer()
-            .when(done, |chip| chip.text_color(theme.muted_foreground))
-            .when(overdue, |chip| chip.text_color(theme.danger))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.start_drag(DragKind::Move, Some(source.clone()), date, 0, cx);
-                }),
-            )
-            .when_some(task, |chip, key| {
-                let check = format!("cal-check-{date}-{index}");
-                chip.child(
-                    div()
-                        .debug_selector(move || check)
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(
-                            Checkbox::new(("cal-check", index))
-                                .xsmall()
-                                .checked(done)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.toggle_task(&key, window, cx);
-                                })),
-                        ),
-                )
-            })
-            .when_some(icon, |chip, icon| chip.child(Icon::new(icon).xsmall()))
-            .when_some(time, |chip, time| {
-                chip.child(
-                    div()
-                        .flex_shrink_0()
-                        .text_color(theme.muted_foreground)
-                        .child(time),
-                )
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .when(done, |title| title.line_through())
-                    .child(item.title.clone()),
-            )
-            .when(item.repeats, |chip| {
-                chip.child(Icon::new(IconName::Repeat).xsmall())
-            })
-            .into_any_element()
-    }
-
-    pub(super) fn day_number(&self, date: Date, today: Date, cx: &App) -> Div {
-        let theme = cx.theme();
-        let faded = self.mode == Mode::Month && date.month() != self.cursor.month();
-        div()
-            .size(px(20.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .text_caption()
-            .when(faded, |day| day.text_color(theme.muted_foreground))
-            .when(date == today, |day| {
-                day.bg(theme.primary).text_color(theme.primary_foreground)
-            })
-            .child(date.day().to_string())
-    }
-
     /// Se o dia está dentro do intervalo sendo criado por arraste.
     pub(super) fn creating(&self, date: Date) -> bool {
         self.drag.as_ref().is_some_and(|drag| {
@@ -303,5 +214,16 @@ impl CalendarView {
                 && date >= drag.from_day.min(drag.day)
                 && date <= drag.from_day.max(drag.day)
         })
+    }
+
+    /// Atalhos do modo, desenhados como teclas.
+    pub(super) fn render_hints(&self, cx: &App) -> Div {
+        footer_hints(
+            match self.mode {
+                Mode::Month => &MONTH_HINTS,
+                Mode::Week | Mode::Day => &HOUR_HINTS,
+            },
+            cx,
+        )
     }
 }

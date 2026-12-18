@@ -6,8 +6,8 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use std::time::Duration;
 
-use jiff::civil::DateTime;
-use scriba_core::time::{DailyError, daily_note, expand};
+use jiff::civil::{Date, DateTime, Time};
+use scriba_core::time::{DailyError, daily_note, daily_path, expand};
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
@@ -28,6 +28,15 @@ impl Workspace {
         if let Some(at) = cursor {
             self.reveal_in_active(at..at, window, cx);
         }
+    }
+
+    /// A nota diária de `date`, quando ela já existe.
+    pub(crate) fn daily_note_on(&self, date: Date, cx: &App) -> Option<VaultPath> {
+        let fs = self.fs(cx)?;
+        let config = self.store.read(cx).config();
+        let when = date.to_datetime(Time::midnight());
+        let path = daily_path(&config.daily_folder, &config.daily_format, when)?;
+        fs.modified(&path).is_some().then_some(path)
     }
 
     /// Garante a nota de hoje, criando-a do modelo se falta. Devolve o caminho e

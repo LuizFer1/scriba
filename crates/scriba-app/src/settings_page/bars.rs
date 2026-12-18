@@ -3,32 +3,39 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::setting::{SettingGroup, SettingItem};
 use gpui_kit::component::{Disableable as _, Sizable as _, StyledExt as _};
 use gpui_kit::*;
 
-use super::search::keywords;
+use super::model::{Row, Section, keywords};
+use super::parts;
+use crate::app::zoomed;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, move_down, move_up, toggle};
+use crate::theme::metrics::SETTINGS_SELECT;
 use crate::workspace::{STATUS_ITEMS, rail_items};
 
 type Items = Vec<(&'static str, &'static str)>;
 
-pub(super) fn bars_group() -> SettingGroup {
-    SettingGroup::new()
-        .title(t("settings.group.bars"))
-        .item(bar_item(Bar::Ribbon, "settings.ribbon", |cx| {
-            rail_items(cx)
-        }))
-        .item(bar_item(Bar::Status, "settings.status_bar", |_| {
-            STATUS_ITEMS.to_vec()
-        }))
+pub(super) fn section() -> Section {
+    Section::card(
+        "settings.group.bars",
+        vec![
+            bar_row(Bar::Ribbon, "settings.ribbon", rail_items),
+            bar_row(Bar::Status, "settings.status_bar", |_| {
+                STATUS_ITEMS.to_vec()
+            }),
+        ],
+    )
 }
 
-fn bar_item(bar: Bar, title_key: &'static str, items: fn(&App) -> Items) -> SettingItem {
+fn bar_row(bar: Bar, title_key: &'static str, items: fn(&App) -> Items) -> Row {
     let mut words = keywords(title_key, Some("settings.bars.help"));
     words.extend(STATUS_ITEMS.iter().map(|(_, key)| t(key)));
-    SettingItem::render(move |_, _, cx| bar_list(bar, title_key, items(cx), cx)).keywords(words)
+    Row::new(words, move |_, cx| {
+        let list = bar_list(bar, title_key, items(cx), cx).into_any_element();
+        let help = parts::help(t("settings.bars.help"), cx).into_any_element();
+        parts::option_row(t(title_key), Some(help), list, cx).items_start()
+    })
 }
 
 /// Os itens mostrados, na ordem, e depois os ocultos.
@@ -55,15 +62,19 @@ fn bar_list(bar: Bar, title_key: &str, items: Items, cx: &App) -> impl IntoEleme
                     .on_click(move |_, _, cx| bar.change(cx, &ids, id, edit))
             };
             let edit_ids = ids.clone();
+            // A caixa ocupa a sobra, para as setas formarem uma coluna.
             div()
                 .h_flex()
+                .w_full()
                 .gap_2()
                 .items_center()
                 .child(
-                    Checkbox::new(SharedString::from(format!("bar-{title_key}-{id}")))
-                        .checked(position.is_some())
-                        .label(t(key))
-                        .on_click(move |_, _, cx| bar.change(cx, &edit_ids, id, toggle)),
+                    div().flex_1().child(
+                        Checkbox::new(SharedString::from(format!("bar-{title_key}-{id}")))
+                            .checked(position.is_some())
+                            .label(t(key))
+                            .on_click(move |_, _, cx| bar.change(cx, &edit_ids, id, toggle)),
+                    ),
                 )
                 .child(step(
                     "up",
@@ -84,7 +95,7 @@ fn bar_list(bar: Bar, title_key: &str, items: Items, cx: &App) -> impl IntoEleme
         .collect();
     div()
         .v_flex()
+        .w(zoomed(cx, SETTINGS_SELECT))
         .gap_1()
-        .child(div().child(t(title_key)))
         .children(rows)
 }

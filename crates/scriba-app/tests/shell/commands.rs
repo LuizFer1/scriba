@@ -145,7 +145,8 @@ fn opening_and_saving_without_edits_keeps_every_byte(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     for (path, original) in SAMPLES {
         open_note(&shell, cx, path);
-        keys(cx, "ctrl-s");
+        // Do começo do texto: uma nota com `# Título` abre com o cursor depois dele.
+        keys(cx, "ctrl-home ctrl-s");
         wait(cx, 2);
         assert_eq!(content(&dir, path), original, "{path}: só abrir e salvar");
 

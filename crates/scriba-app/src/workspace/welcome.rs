@@ -1,147 +1,240 @@
-//! A tela de primeira execução, sem cofre aberto.
+//! A tela de primeira execução, sem vault aberto: o que é e a ação principal à
+//! esquerda, os vaults recentes à direita, e a versão na barra de baixo.
 
-use crate::theme::metrics::{TextCaption as _, WELCOME_WIDTH};
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use jiff::Zoned;
 
 use super::Workspace;
+use super::empty_pane::when;
 use super::panels::VaultMode;
-use crate::app;
-use crate::commands::display_keys;
-use crate::commands::shell::Commands;
-use crate::i18n::t;
+use super::render::shortcut;
+use crate::app::{self, zoomed};
+use crate::i18n::{t, tf};
+use crate::keycaps::keycaps;
+use crate::theme::metrics::*;
+
+/// O ícone do Scriba, o mesmo do executável.
+static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    let svg = include_bytes!("../../../../packaging/icon/scriba.svg");
+    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.to_vec()))
+});
 
 impl Workspace {
-    pub(super) fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
-        let recent = app::settings(cx).recent_vaults.clone();
-        let rows: Vec<AnyElement> = recent
-            .into_iter()
-            .enumerate()
-            .map(|(index, path)| {
-                let name = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
-                let full = path.display().to_string();
-                let (open, remove) = (path.clone(), path);
-                let hover = cx.theme().accent;
+    fn render_recent_vault(
+        &self,
+        index: usize,
+        path: PathBuf,
+        now: &Zoned,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let (hover, muted) = (theme.accent, theme.muted_foreground);
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        let opened = app::settings(cx)
+            .vault_opened(&path)
+            .map(|opened| when(opened, now));
+        let group: SharedString = format!("recent-vault-{index}").into();
+        let remove = path.clone();
+        div()
+            .id(("recent", index))
+            .group(group.clone())
+            .h_flex()
+            .w_full()
+            .h(zoomed(cx, WELCOME_RECENT_ROW))
+            .pl(zoomed(cx, WELCOME_RECENT_INSET))
+            .pr(zoomed(cx, SPACE_2P5))
+            .gap(zoomed(cx, SPACE_3))
+            .rounded(px(RADIUS_LG))
+            .hover(|style| style.bg(hover))
+            .child(
+                Icon::new(IconName::Folder)
+                    .size(zoomed(cx, 18.))
+                    .text_color(muted),
+            )
+            .child(
                 div()
-                    .id(("recent", index))
-                    .h_flex()
-                    .w_full()
-                    .gap_2()
-                    .px_3()
-                    .py_1p5()
-                    .rounded(cx.theme().radius)
-                    .hover(|style| style.bg(hover))
+                    .v_flex()
+                    .flex_1()
+                    .min_w_0()
                     .child(
                         div()
-                            .v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().child(name))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_caption()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(full),
-                            ),
+                            .truncate()
+                            .text_size(zoomed(cx, TEXT_LARGE))
+                            .font_semibold()
+                            .child(name),
                     )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family(theme.mono_font_family.clone())
+                            .text_caption()
+                            .text_color(muted)
+                            .child(path.display().to_string()),
+                    ),
+            )
+            .children(opened.map(|opened| {
+                div()
+                    .flex_none()
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(muted)
+                    .child(opened)
+            }))
+            // O ✕ só aparece na linha sob o mouse; o lugar dele fica reservado.
+            .child(
+                div()
+                    .flex_none()
+                    .size(zoomed(cx, SMALL_ICON_BUTTON))
+                    .invisible()
+                    .group_hover(group, |style| style.visible())
                     .child(
                         Button::new(("forget", index))
                             .ghost()
-                            .xsmall()
-                            .icon(Icon::new(IconName::X))
+                            .w(zoomed(cx, SMALL_ICON_BUTTON))
+                            .h(zoomed(cx, SMALL_ICON_BUTTON))
+                            .text_color(theme.secondary_foreground)
+                            .icon(Icon::new(IconName::X).size(zoomed(cx, 14.)))
                             .tooltip(t("welcome.remove_recent"))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.stop_propagation();
                                 app::update_settings(cx, |settings| settings.forget_vault(&remove));
                             })),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.switch_vault(open.clone(), VaultMode::Normal, None, window, cx)
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        let open_keys = cx
-            .global::<Commands>()
-            .keymap
-            .keys_for("vault.open")
-            .map(display_keys);
+                    ),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.switch_vault(path.clone(), VaultMode::Normal, None, window, cx)
+            }))
+            .into_any_element()
+    }
+
+    fn render_intro(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
-        let no_recent = rows.is_empty();
+        let open = Button::new("open-folder")
+            .primary()
+            .h(zoomed(cx, WELCOME_BUTTON))
+            .px(zoomed(cx, 14.))
+            .gap(zoomed(cx, SPACE_2))
+            .child(Icon::new(IconName::FolderOpen).size(zoomed(cx, 15.)))
+            // O botão impõe o próprio tamanho de texto ao rótulo solto.
+            .child(
+                div()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .font_semibold()
+                    .child(t("welcome.open_folder")),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.pick_vault(window, cx)));
         div()
-            .id("welcome")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
+            .v_flex()
+            .flex_none()
+            .w(zoomed(cx, WELCOME_INTRO_WIDTH))
+            .gap(zoomed(cx, SPACE_2P5))
+            .child(img(LOGO.clone()).size(zoomed(cx, WELCOME_LOGO)))
+            .child(
+                div()
+                    .mt(zoomed(cx, 14.))
+                    .text_size(zoomed(cx, WELCOME_TITLE))
+                    .line_height(relative(1.2))
+                    .font_semibold()
+                    .child(t("welcome.title")),
+            )
+            .child(
+                div()
+                    .text_size(zoomed(cx, CANVAS_TEXT))
+                    .line_height(relative(SNIPPET_LINE_HEIGHT))
+                    .text_color(theme.secondary_foreground)
+                    .child(t("welcome.subtitle")),
+            )
             .child(
                 div()
                     .h_flex()
-                    .items_start()
-                    .w_full()
-                    .max_w(px(WELCOME_WIDTH))
-                    .px_6()
-                    .mx_auto()
-                    .pt(px(96.))
-                    .pb_8()
-                    .gap_8()
+                    .mt(zoomed(cx, WELCOME_BUTTON_TOP))
+                    .gap(zoomed(cx, SPACE_3))
+                    .child(open)
+                    .children(shortcut("vault.open", cx).map(|keys| keycaps(&keys, cx))),
+            )
+    }
+
+    pub(super) fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
+        let now = Zoned::now();
+        let recent = app::settings(cx).recent_vaults.clone();
+        let rows: Vec<AnyElement> = recent
+            .into_iter()
+            .enumerate()
+            .map(|(index, path)| self.render_recent_vault(index, path, &now, cx))
+            .collect();
+        let intro = self.render_intro(cx);
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let no_recent = rows.is_empty();
+        let recent = div()
+            .v_flex()
+            .flex_none()
+            .w(zoomed(cx, WELCOME_RECENT_WIDTH))
+            .gap(zoomed(cx, SPACE_1))
+            .child(
+                div()
+                    .pt(zoomed(cx, SPACE_1P5))
+                    .pb(zoomed(cx, SPACE_2))
+                    .px(zoomed(cx, WELCOME_RECENT_INSET))
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(muted)
+                    .child(t("welcome.recent")),
+            )
+            .when(no_recent, |this| {
+                this.child(
+                    div()
+                        .px(zoomed(cx, WELCOME_RECENT_INSET))
+                        .text_color(muted)
+                        .child(t("welcome.no_recent")),
+                )
+            })
+            .children(rows);
+        div()
+            .v_flex()
+            .flex_1()
+            .min_h_0()
+            .line_height(relative(CANVAS_LINE_HEIGHT))
+            .child(
+                div()
+                    .id("welcome")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pt(zoomed(cx, WELCOME_TOP))
                     .child(
                         div()
-                            .v_flex()
-                            .flex_1()
-                            .gap_2()
-                            .child(div().text_2xl().font_semibold().child(t("welcome.title")))
-                            .child(
-                                div()
-                                    .text_color(theme.muted_foreground)
-                                    .child(t("welcome.subtitle")),
-                            )
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap_3()
-                                    .py_3()
-                                    .child(
-                                        Button::new("open-folder")
-                                            .primary()
-                                            .icon(Icon::new(IconName::FolderOpen))
-                                            .label(t("welcome.open_folder"))
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.pick_vault(window, cx)
-                                            })),
-                                    )
-                                    .children(open_keys.map(Kbd::label)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .v_flex()
-                            .flex_1()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .px_3()
-                                    .text_caption()
-                                    .text_color(theme.muted_foreground)
-                                    .child(t("welcome.recent")),
-                            )
-                            .when(no_recent, |this| {
-                                this.child(
-                                    div()
-                                        .px_3()
-                                        .text_color(theme.muted_foreground)
-                                        .child(t("welcome.no_recent")),
-                                )
-                            })
-                            .children(rows),
+                            .h_flex()
+                            .items_start()
+                            .justify_center()
+                            .gap(zoomed(cx, WELCOME_GAP))
+                            .child(intro)
+                            .child(recent),
                     ),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .flex_none()
+                    .h(zoomed(cx, STATUS_BAR_HEIGHT))
+                    .px(zoomed(cx, SPACE_3))
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .bg(theme.status_bar)
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(theme.secondary_foreground)
+                    .child(tf(
+                        "welcome.version",
+                        &[("version", &crate::update::version().to_string())],
+                    )),
             )
             .into_any_element()
     }

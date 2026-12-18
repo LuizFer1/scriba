@@ -7,14 +7,6 @@ impl Render for GraphView {
         self.prepare(window, cx);
         let view = cx.entity().downgrade();
         let empty = self.empty_message(cx);
-        let clear = (empty.is_some() && self.has_filter(cx)).then(|| {
-            Button::new("graph-clear-filters")
-                .debug_selector(|| "graph-clear-filters".into())
-                .outline()
-                .xsmall()
-                .label(t("graph.clear_filters"))
-                .on_click(cx.listener(|this, _, window, cx| this.clear_filters(window, cx)))
-        });
         let muted = cx.theme().muted_foreground;
         let on_node = self.hover.is_some() || matches!(self.drag, Some(Drag::Node { .. }));
         v_flex()
@@ -86,8 +78,11 @@ impl Render for GraphView {
                         this.zoom(factor, Some(at), cx);
                     }))
                     .child(self.canvas(cx))
-                    .children(self.display_panel(cx))
-                    .children(self.fixed_legend(cx))
+                    .children(self.cards(cx))
+                    .children(self.waiting(cx))
+                    .children(self.tooltip(cx))
+                    .child(self.display_panel(cx))
+                    .child(self.counts(cx))
                     .child(self.zoom_corner(cx))
                     .children(empty.map(|message| {
                         v_flex()
@@ -98,7 +93,6 @@ impl Render for GraphView {
                             .justify_center()
                             .text_color(muted)
                             .child(message)
-                            .children(clear)
                     }))
                     // Por último: o resto da área tem de ser montado antes.
                     .context_menu(move |menu, _, cx| match view.upgrade() {

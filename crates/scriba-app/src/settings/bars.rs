@@ -65,7 +65,24 @@ pub enum Bar {
     Status,
 }
 
+/// Itens da barra de estado que só aparecem quando a lista os pede.
+const STATUS_OFF_BY_DEFAULT: [&str; 1] = ["reading_time"];
+
 impl Bar {
+    /// Como [`arrange`]; sem lista, a barra de estado deixa de fora os itens
+    /// desligados por padrão.
+    pub fn arrange(
+        self,
+        configured: Option<&[String]>,
+        available: &[&'static str],
+    ) -> Vec<&'static str> {
+        let mut shown = arrange(configured, available);
+        if configured.is_none() && matches!(self, Self::Status) {
+            shown.retain(|id| !STATUS_OFF_BY_DEFAULT.contains(id));
+        }
+        shown
+    }
+
     /// Os itens mostrados agora, na ordem.
     pub fn shown(self, cx: &App, available: &[&'static str]) -> Vec<&'static str> {
         let settings = app::settings(cx);
@@ -73,7 +90,7 @@ impl Bar {
             Self::Ribbon => &settings.ribbon,
             Self::Status => &settings.status_bar,
         };
-        arrange(configured.as_deref(), available)
+        self.arrange(configured.as_deref(), available)
     }
 
     /// Aplica `edit` à lista mostrada e grava a lista inteira.

@@ -129,6 +129,17 @@ fn the_tree_sorts_by_name_modified_or_created_with_folders_first() {
 }
 
 #[test]
+fn the_name_order_ignores_accents_and_case() {
+    let (dir, vault) = vault();
+    for name in ["Rascunho.md", "Índice.md", "casa.md"] {
+        put(&dir, name, b"");
+    }
+    let tree = vault.tree_sorted(TreeSort::Name).unwrap();
+    let names: Vec<&str> = tree.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(names, ["casa.md", "Índice.md", "Rascunho.md"]);
+}
+
+#[test]
 fn reads_and_strips_bom() {
     let (dir, vault) = vault();
     put(&dir, "a.md", "\u{feff}olá\r\n".as_bytes());

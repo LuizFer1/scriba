@@ -6,6 +6,7 @@
 mod block;
 mod fold;
 mod fuzzy;
+mod lines;
 mod mentions;
 mod query;
 
@@ -25,10 +26,12 @@ use crate::vault::VaultPath;
 pub use block::{BlockQuery, block_query};
 pub use fold::fold as fold_text;
 pub use fuzzy::{FileMatch, TextMatch, match_files, match_text};
+pub use lines::LineHit;
 pub use mentions::{Mention, Mentions, mentioned_notes, unlinked_mentions};
 
 use fold::{Folded, fold};
 use query::Query;
+pub use query::{QueryParts, query_parts};
 
 /// Largura máxima de um trecho, em caracteres, e quanto vem antes do achado.
 const SNIPPET: usize = 160;
@@ -179,6 +182,12 @@ fn hit(path: &VaultPath, doc: &Doc, rank: MatchRank, terms: &[String]) -> Search
         clipped_start,
         clipped_end,
     }
+}
+
+/// Onde os termos de `query` (sem os filtros) aparecem em `text`, ignorando
+/// acentos e maiúsculas, em bytes de `text`.
+pub fn find_terms(text: &str, query: &str) -> Vec<Range<usize>> {
+    Folded::new(text).find_all(&Query::parse(query).terms)
 }
 
 /// O que a busca guarda de uma nota, montado sem tocar no índice.

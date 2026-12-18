@@ -14,10 +14,9 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::graph::{Layout, Params, Point as Spot};
@@ -26,6 +25,7 @@ use scriba_core::tasks::{Task as TaskData, TaskError, add_dependency};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 mod build;
+mod cards;
 mod draw;
 mod input;
 mod layout;
@@ -34,17 +34,19 @@ mod panel;
 mod render;
 mod toolbar;
 
-use self::draw::{GROUP_COLORS, Paint, Sample, group_colors};
-use self::overlay::Overlay;
+use self::draw::{
+    GROUP_COLORS, HUB_DEGREE, Paint, arrow_sample, diamond_sample, group_colors, note_ink,
+};
+use self::overlay::{Ink, Overlay};
 use super::Services;
 use super::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
 use super::graph_model::{
-    Camera, ColorBy, EdgeStyle, Filter, GraphData, LABEL_ZOOM, NodeKind, NodeSource, Positions,
-    Saved, edge_hit, hit, label_budget, match_nodes, note_label, notes_graph, place_labels,
-    rewired, stable_slot, task_graph,
+    Camera, ColorBy, EdgeStyle, Filter, GraphData, HALF_CARD, NodeKind, NodeSource, Positions,
+    Saved, card_curve, curve_point, edge_hit, free_spot, hit, label_budget, layered, match_nodes,
+    notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
-use crate::i18n::{t, tf};
+use crate::i18n::{t, tf, tn};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, VaultModel};
@@ -102,7 +104,8 @@ impl Mode {
     fn file(self) -> &'static str {
         match self {
             Self::Notes => "notes.json",
-            Self::Tasks => "tasks.json",
+            // Os pontos antigos eram bolinhas: os cartões começam do arranjo.
+            Self::Tasks => "task-cards.json",
         }
     }
 }
@@ -344,6 +347,20 @@ impl GraphView {
         let bounds = self.bounds.get();
         let size = [f32::from(bounds.size.width), f32::from(bounds.size.height)];
         let [x, y] = self.camera.to_screen(*self.positions.get(node)?, size);
+        Some(bounds.origin + point(px(x), px(y)))
+    }
+
+    /// O meio da curva de uma dependência na janela, para testes.
+    pub fn edge_middle(&self, edge: usize) -> Option<gpui_kit::Point<Pixels>> {
+        let edge = self.data.edges.get(edge)?;
+        let (a, b) = (
+            self.positions.get(edge.from as usize)?,
+            self.positions.get(edge.to as usize)?,
+        );
+        let middle = curve_point(&card_curve(*a, *b, edge.cycle), 0.5);
+        let bounds = self.bounds.get();
+        let size = [f32::from(bounds.size.width), f32::from(bounds.size.height)];
+        let [x, y] = self.camera.to_screen(middle, size);
         Some(bounds.origin + point(px(x), px(y)))
     }
 

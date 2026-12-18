@@ -253,7 +253,11 @@ fn clicking_a_missing_block_id_opens_the_note_at_the_top(cx: &mut TestAppContext
     assert!(!has_dialog(cx));
     assert_eq!(active(&shell, cx).as_deref(), Some("B.md"));
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
-    assert_eq!(editor.read_with(cx, |editor, _| editor.cursor()), 0);
+    // O topo é logo depois do `# B`, que abre como título.
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.cursor()),
+        "# B\n".len()
+    );
 }
 
 #[gpui_kit::test]
