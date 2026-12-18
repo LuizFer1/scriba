@@ -6714,7 +6714,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-channel",
  "auto-launch",
@@ -6740,7 +6740,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -6760,7 +6760,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-mcp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "jiff 0.2.46",
  "scriba-core",
