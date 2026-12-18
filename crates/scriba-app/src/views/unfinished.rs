@@ -1,22 +1,44 @@
-//! Diálogo da sessão que ficou aberta (D16).
+//! Diálogo da sessão que ficou aberta (D16): três escolhas em cartões e um
+//! "Confirmar". Encerrar no último sinal já vem marcado.
 
+use std::ops::Range;
+
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::time::Stamp;
 
 use super::alarms::when_label;
 use super::tracking::Resume;
 use super::{Services, host, notice, short_duration, task_title};
+use crate::app::zoomed;
 use crate::i18n::{t, tf};
-use crate::theme::metrics::TextCaption as _;
+use crate::keycaps::keys;
+use crate::theme::metrics::{
+    DIALOG_HEADER, RADIUS_LG, RADIUS_XL, SPACE_0P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_5,
+    STEPPER_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
+    UNFINISHED_DIALOG_TOP, UNFINISHED_DIALOG_WIDTH, UNFINISHED_RADIO,
+};
 
-/// Uma escolha do diálogo: o botão e o que ela grava.
+/// Uma escolha: o que ela grava, dito por extenso, e quanto tempo dá.
 struct Choice {
     id: &'static str,
     label: &'static str,
     effect: SharedString,
+    spent: Option<String>,
     resume: Resume,
+}
+
+struct UnfinishedForm {
+    task: SharedString,
+    note: Option<SharedString>,
+    intro: SharedString,
+    /// As datas da frase de abertura, no tom do texto.
+    dates: Vec<Range<usize>>,
+    choices: Vec<Choice>,
+    chosen: Resume,
 }
 
 /// Pergunta o que fazer com a sessão que ficou aberta: nunca se encerra no
@@ -32,7 +54,13 @@ pub fn ask_unfinished(cx: &mut App) {
         .as_deref()
         .map(|id| task_title(cx, id).unwrap_or_else(|| id.to_owned()))
         .unwrap_or_else(|| t("report.none.task").to_string());
+    let note = running.note.as_deref().map(|note| {
+        note.trim_end_matches(".md")
+            .replace(['/', '\\'], " / ")
+            .into()
+    });
     let when = |stamp: Stamp| when_label(stamp.datetime(), &now);
+    let hour = |stamp: Stamp| stamp.datetime().strftime("%H:%M").to_string();
     let (start, alive) = (when(running.start), when(running.last_alive));
     let spent = |until: Stamp| short_duration(until.seconds_since(running.start));
     let choices = vec![
@@ -41,85 +69,75 @@ pub fn ask_unfinished(cx: &mut App) {
             label: "time.unfinished.close",
             effect: tf(
                 "time.unfinished.close.effect",
-                &[("duration", &spent(running.last_alive)), ("alive", &alive)],
+                &[
+                    ("from", &hour(running.start)),
+                    ("to", &hour(running.last_alive)),
+                ],
             ),
+            spent: Some(spent(running.last_alive)),
             resume: Resume::Close,
         },
         Choice {
             id: "continue",
             label: "time.unfinished.continue",
-            effect: tf(
-                "time.unfinished.continue.effect",
-                &[
-                    ("start", &start),
-                    ("duration", &spent(Stamp::from_zoned(&now))),
-                ],
-            ),
+            effect: tf("time.unfinished.continue.effect", &[("start", &start)]),
+            spent: Some(spent(Stamp::from_zoned(&now))),
             resume: Resume::Continue,
         },
         Choice {
             id: "discard",
             label: "time.unfinished.discard",
             effect: t("time.unfinished.discard.effect"),
+            spent: None,
             resume: Resume::Discard,
         },
     ];
     let intro = tf(
         "time.unfinished.body",
-        &[("task", &task), ("start", &start), ("alive", &alive)],
+        &[("start", &start), ("alive", &alive)],
     );
-    host::with_workspace(cx, |_, window, cx| {
-        let (intro, choices) = (intro.clone(), choices);
-        window.open_dialog(cx, move |dialog, _, _| {
-            let (intro, rows) = (intro.clone(), choice_rows(&choices));
+    let dates = ranges(&intro, [start.as_str(), alive.as_str()]);
+    host::with_workspace(cx, move |_, window, cx| {
+        let form = cx.new(|_| UnfinishedForm {
+            task: task.into(),
+            note,
+            intro,
+            dates,
+            choices,
+            chosen: Resume::Close,
+        });
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (shown, submit) = (form.clone(), form.clone());
+            let theme = cx.theme();
+            // Cabeçalho, corpo e rodapé são do formulário; a caixa do kit fica
+            // sem recuo e sem o botão de fechar, como no desenho.
             dialog
-                .title(t("time.unfinished.title"))
-                .w(px(440.))
-                .content(move |content, _, cx| {
-                    let muted = cx.theme().muted_foreground;
-                    content.child(
-                        v_flex()
-                            .gap_3()
-                            .child(div().child(intro.clone()))
-                            .children(rows.iter().map(|row| row(muted))),
-                    )
+                .w(px(UNFINISHED_DIALOG_WIDTH))
+                .margin_top(px(UNFINISHED_DIALOG_TOP))
+                .p_0()
+                .close_button(false)
+                .bg(theme.popover)
+                .border_color(theme.input)
+                .rounded(px(RADIUS_XL))
+                .content(move |content, _, _| content.child(shown.clone()))
+                .on_ok(move |_, window, cx| {
+                    let chosen = submit.read(cx).chosen;
+                    resolve_unfinished(chosen, window, cx);
+                    true
                 })
         });
     });
 }
 
-type Row = Box<dyn Fn(Hsla) -> Div>;
-
-fn choice_rows(choices: &[Choice]) -> Vec<Row> {
-    choices
-        .iter()
-        .map(|choice| {
-            let (id, label, resume) = (choice.id, choice.label, choice.resume);
-            let effect = choice.effect.clone();
-            Box::new(move |muted: Hsla| {
-                let button = Button::new(id)
-                    .label(t(label))
-                    .on_click(move |_, window, cx| {
-                        resolve_unfinished(resume, window, cx);
-                        window.close_dialog(cx);
-                    });
-                let button = match resume {
-                    Resume::Close => button.primary(),
-                    Resume::Discard => button.danger(),
-                    Resume::Continue => button.outline(),
-                };
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(div().w(px(170.)).child(button))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(effect.clone()),
-                    )
-            }) as Row
+/// Onde cada trecho aparece no texto, um depois do outro.
+fn ranges<'a>(text: &str, parts: impl IntoIterator<Item = &'a str>) -> Vec<Range<usize>> {
+    let mut from = 0;
+    parts
+        .into_iter()
+        .filter_map(|part| {
+            let at = from + text.get(from..)?.find(part)?;
+            from = at + part.len();
+            Some(at..from)
         })
         .collect()
 }
@@ -129,5 +147,183 @@ pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
     let now = host::now(cx);
     if let Err(error) = tracker.update(cx, |tracker, cx| tracker.resolve(choice, &now, cx)) {
         notice(window, cx, error.key());
+    }
+}
+
+impl UnfinishedForm {
+    /// O círculo de escolha: cheio com miolo quando marcado.
+    fn radio(on: bool, cx: &App) -> Div {
+        let theme = cx.theme();
+        let size = zoomed(cx, UNFINISHED_RADIO);
+        let circle = div()
+            .flex_none()
+            .size(size)
+            .mt(zoomed(cx, SPACE_0P5))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center();
+        if on {
+            circle
+                .bg(theme.ring)
+                .child(div().size(zoomed(cx, 6.)).rounded_full().bg(theme.sidebar))
+        } else {
+            circle.border_1().border_color(theme.muted_foreground)
+        }
+    }
+
+    fn render_choice(&self, choice: &Choice, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = cx.theme();
+        let on = choice.resume == self.chosen;
+        let (id, resume) = (choice.id, choice.resume);
+        let title = if resume == Resume::Discard {
+            theme.danger
+        } else {
+            theme.foreground
+        };
+        let ring = theme.ring;
+        h_flex()
+            .id(id)
+            .debug_selector(move || format!("unfinished-{id}"))
+            .items_start()
+            .gap(zoomed(cx, SPACE_3))
+            .px(zoomed(cx, 14.))
+            .py(zoomed(cx, SPACE_3))
+            .rounded(px(RADIUS_LG))
+            .bg(theme.sidebar)
+            .border_1()
+            .border_color(if on { ring } else { theme.input })
+            .when(on, |card| {
+                card.shadow(vec![BoxShadow {
+                    color: ring.opacity(0.16),
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(2.),
+                    inset: false,
+                }])
+            })
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.chosen = resume;
+                cx.notify();
+            }))
+            .child(Self::radio(on, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(SPACE_0P5))
+                    .child(
+                        div()
+                            .text_size(zoomed(cx, TEXT_LARGE))
+                            .text_color(title)
+                            .when(on, |text| text.font_semibold())
+                            .child(t(choice.label)),
+                    )
+                    .child(
+                        div()
+                            .text_size(zoomed(cx, TEXT_SMALL))
+                            .line_height(relative(1.45))
+                            .text_color(theme.secondary_foreground)
+                            .child(choice.effect.clone()),
+                    ),
+            )
+            .children(choice.spent.clone().map(|spent| {
+                div()
+                    .flex_none()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .font_semibold()
+                    .text_color(theme.foreground)
+                    .child(spent)
+            }))
+    }
+
+    fn render_intro(&self, cx: &App) -> Div {
+        let theme = cx.theme();
+        let style = HighlightStyle {
+            color: Some(theme.foreground),
+            ..HighlightStyle::default()
+        };
+        let highlights = self.dates.iter().map(|range| (range.clone(), style));
+        div()
+            .text_size(zoomed(cx, TEXT_BODY))
+            .line_height(relative(1.55))
+            .text_color(theme.secondary_foreground)
+            .child(StyledText::new(self.intro.clone()).with_highlights(highlights))
+    }
+}
+
+impl Render for UnfinishedForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let header = h_flex()
+            .h(zoomed(cx, DIALOG_HEADER))
+            .px(zoomed(cx, SPACE_5))
+            .border_b_1()
+            .border_color(theme.border)
+            .text_size(zoomed(cx, TEXT_HEADING))
+            .font_semibold()
+            .child(t("time.unfinished.title"));
+        let task = h_flex()
+            .gap(zoomed(cx, SPACE_2P5))
+            .text_size(zoomed(cx, TEXT_LARGE))
+            .text_color(theme.foreground)
+            .child(
+                Icon::new(IconName::Timer)
+                    .size(zoomed(cx, 16.))
+                    .text_color(theme.secondary_foreground),
+            )
+            .child(div().font_semibold().child(self.task.clone()))
+            .children(self.note.clone().map(|note| {
+                div()
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(theme.muted_foreground)
+                    .child(note)
+            }));
+        let choices: Vec<_> = self
+            .choices
+            .iter()
+            .map(|choice| self.render_choice(choice, cx))
+            .collect();
+        let body = v_flex()
+            .p(zoomed(cx, SPACE_5))
+            .gap(zoomed(cx, 14.))
+            .child(task)
+            .child(self.render_intro(cx))
+            .child(v_flex().gap(zoomed(cx, SPACE_2)).children(choices));
+        let footer = h_flex()
+            .px(zoomed(cx, SPACE_5))
+            .py(zoomed(cx, 14.))
+            .gap(zoomed(cx, SPACE_2))
+            .border_t_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(zoomed(cx, TEXT_CAPTION))
+                    .text_color(theme.muted_foreground)
+                    .child(t("time.unfinished.meanwhile")),
+            )
+            .child(
+                div().debug_selector(|| "unfinished-confirm".into()).child(
+                    Button::new("unfinished-confirm")
+                        .primary()
+                        .h(zoomed(cx, STEPPER_HEIGHT))
+                        .px(zoomed(cx, 14.))
+                        .text_size(zoomed(cx, TEXT_BODY))
+                        .font_semibold()
+                        .child(t("time.unfinished.confirm"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            resolve_unfinished(this.chosen, window, cx);
+                            window.close_dialog(cx);
+                        })),
+                ),
+            )
+            .child(keys(["Enter"], cx));
+        v_flex()
+            .line_height(relative(1.4))
+            .child(header)
+            .child(body)
+            .child(footer)
     }
 }

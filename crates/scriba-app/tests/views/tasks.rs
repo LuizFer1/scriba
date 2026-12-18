@@ -294,8 +294,8 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
-fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
+/// Um vault com uma sessão de 20 min que ficou aberta, já com o diálogo.
+fn left_open(cx: &mut TestAppContext) -> Harness<'_> {
     let vault = tempfile::tempdir().unwrap();
     write_notes(vault.path(), &[("a.md", "- [ ] Antiga [id:: t1]\n")]);
     let before = date(2026, 3, 11)
@@ -308,8 +308,33 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
         .unwrap();
     old.heartbeat(Stamp::from_zoned(&alive));
     save_running(vault.path(), &old).unwrap();
+    open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default())
+}
 
-    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), Settings::default());
+#[gpui_kit::test]
+fn the_unfinished_dialog_confirms_the_chosen_card(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    // Encerrar no último sinal já vem marcado: Enter grava os 20 min.
+    h.keys("enter");
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 20 * 60);
+    assert!(!h.cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn discarding_an_unfinished_session_records_nothing(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    h.click("unfinished-discard");
+    h.click("unfinished-confirm");
+    assert!(h.sessions().is_empty());
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+    assert!(!h.cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
     let services = h.services();
     assert!(h.cx.update(|window, cx| window.has_active_dialog(cx)));
     assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));

@@ -267,6 +267,7 @@ pub fn left_running(root: &Path) -> std::io::Result<()> {
         .unwrap_or_else(|_| start.clone());
     let mut running = RunningSession::start(Stamp::from_zoned(&start), Some("vendas".into()));
     running.last_alive = Stamp::from_zoned(&alive);
+    running.note = Some("Trabalho/Relatório trimestral.md".into());
     save_running(root, &running).map_err(std::io::Error::other)
 }
 

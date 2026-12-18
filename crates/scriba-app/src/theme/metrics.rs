@@ -101,6 +101,10 @@ pub const CAL_PANEL_TASK: f32 = 36.;
 /// etiqueta de lembrete.
 pub const EVENT_DIALOG_WIDTH: f32 = 520.;
 pub const EVENT_DIALOG_TOP: f32 = 150.;
+/// Diálogo da sessão sem encerrar e o círculo das escolhas.
+pub const UNFINISHED_DIALOG_WIDTH: f32 = 560.;
+pub const UNFINISHED_DIALOG_TOP: f32 = 190.;
+pub const UNFINISHED_RADIO: f32 = 16.;
 pub const DIALOG_HEADER: f32 = 52.;
 pub const DIALOG_FIELD: f32 = 36.;
 pub const DIALOG_TIME_FIELD: f32 = 84.;
