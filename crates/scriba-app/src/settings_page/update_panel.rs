@@ -15,8 +15,8 @@ use super::parts;
 use crate::app::{self, zoomed};
 use crate::i18n::{t, tf};
 use crate::theme::metrics::{
-    RADIUS_LG, RADIUS_MD, SPACE_1, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, TEXT_BODY, TEXT_HEADING,
-    TEXT_SMALL, UPDATE_BUTTON, UPDATE_ICON_BOX,
+    RADIUS_LG, RADIUS_MD, SETTINGS_BUTTON_PAD, SPACE_1, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5,
+    TEXT_BODY, TEXT_HEADING, TEXT_SMALL, UPDATE_BUTTON, UPDATE_ICON_BOX,
 };
 use crate::update::{self, Status};
 
@@ -145,7 +145,7 @@ fn status_card(cx: &App) -> Div {
                             Button::new("update-restart")
                                 .primary()
                                 .h(zoomed(cx, UPDATE_BUTTON))
-                                .px(zoomed(cx, 14.))
+                                .px(zoomed(cx, SETTINGS_BUTTON_PAD))
                                 .rounded(px(RADIUS_MD))
                                 .text_size(zoomed(cx, TEXT_BODY))
                                 .font_semibold()
@@ -235,6 +235,7 @@ fn status_card(cx: &App) -> Div {
                     div()
                         .v_flex()
                         .flex_1()
+                        .min_w_0()
                         .gap(zoomed(cx, SPACE_1))
                         .child(
                             div()

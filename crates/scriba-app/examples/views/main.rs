@@ -10,7 +10,7 @@
 //! `event-new`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
-//! `autostart`, `obsidian-prompt`. As duas pastas são
+//! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -18,17 +18,21 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::*;
 use scriba_app::app;
 use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
+use scriba_app::settings_page::SettingsView;
+use scriba_app::update;
 use scriba_app::views::event_dialog::{Target, open_event_dialog};
 use scriba_app::views::graph::GraphView;
 use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_app::views::timers_panel::new_alarm_dialog;
 use scriba_app::views::{self, Services, host};
 use scriba_app::workspace::Workspace;
+use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
 
 mod demo;
@@ -377,6 +381,20 @@ async fn play(
             });
             println!("activate_window chamado: {}", done.is_ok());
         }
+        // As configurações em Atualizações com uma versão já baixada.
+        "updates-ready" => {
+            let _ = window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    scriba_app::commands::shell::run(workspace, "settings.open", window, cx);
+                    let view = workspace.view("settings", window, cx);
+                    if let Some(settings) =
+                        view.and_then(|view| view.downcast::<SettingsView>().ok())
+                    {
+                        settings.update(cx, |settings, cx| settings.select(5, cx));
+                    }
+                });
+            });
+        }
         "autostart" => {
             cx.update(|cx| {
                 let effects = host::effects(cx);
@@ -457,7 +475,18 @@ fn main() {
             };
             settings.appearance.language = LanguageChoice::PtBr;
             settings.run_in_background = scene == "background";
-            app::init(cx, settings, Some(config));
+            app::init(cx, settings, Some(config.clone()));
+            if scene == "updates-ready" {
+                let ready = || Ok(Checked::Ready(Version::new(0, 2, 1)));
+                let state_dir = config.join("updates");
+                update::init(
+                    cx,
+                    Some(update::Source {
+                        check: Arc::new(ready),
+                        state_dir,
+                    }),
+                );
+            }
             // Identidade própria, para não se misturar com a do aplicativo.
             cx.set_app_identity("app.scriba.Example", "Scriba (exemplo)");
             let options = WindowOptions {
