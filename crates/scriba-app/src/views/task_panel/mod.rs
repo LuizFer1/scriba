@@ -204,9 +204,10 @@ impl TaskPanel {
         panel
     }
 
-    fn query(&self, filter: Filter, cx: &App) -> Query {
+    /// A busca e a tag, em todas as abas.
+    fn query(&self, cx: &App) -> Query {
         Query {
-            filter,
+            filter: Filter::All,
             text: self.text.read(cx).value().to_string(),
             tag: self.tag.read(cx).value().to_string(),
         }
@@ -226,16 +227,23 @@ impl TaskPanel {
             .filter(|(_, blocked)| *blocked)
             .map(|(task, _)| (task.path.clone(), task.line))
             .collect();
+        // A parte de cada tarefa segue a da mãe, como na lista.
+        let buckets = labels::buckets(&tasks, self.today);
+        let matching = select(&tasks, &self.query(cx), self.today);
+        let accepted = |filter: Filter, task: &Task| {
+            filter.accepts(buckets[&(task.path.as_path(), task.line)])
+        };
         for (slot, (filter, _)) in self.counts.iter_mut().zip(FILTERS) {
-            let query = Query {
-                filter,
-                text: self.text.read(cx).value().to_string(),
-                tag: self.tag.read(cx).value().to_string(),
-            };
-            *slot = select(&tasks, &query, self.today).len();
+            *slot = matching
+                .iter()
+                .filter(|task| accepted(filter, task))
+                .count();
         }
-        let query = self.query(self.filter, cx);
-        let selected = select(&tasks, &query, self.today);
+        let selected: Vec<&Task> = matching
+            .iter()
+            .copied()
+            .filter(|task| accepted(self.filter, task))
+            .collect();
         let blocked = &blocked;
         let lang = crate::i18n::language();
         let mut parts: Vec<(SharedString, Vec<&Task>, bool)> =

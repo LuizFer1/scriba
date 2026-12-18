@@ -511,7 +511,7 @@
   "tasks.dates.scheduled": "Scheduled",
   "tasks.dates.start": "Start",
   "tasks.dates.repeat": "Repeat",
-  "tasks.dates.repeat.placeholder": "every week",
+  "tasks.dates.repeat.placeholder": "e.g. every week",
   "tasks.dates.repeat.invalid": "Unknown rule. Examples: every day, every 2 weeks on Monday.",
   "tasks.group.today_dated": "{title} · {weekday}, {month} {day}",
   "tasks.due.tomorrow_title": "Tomorrow",

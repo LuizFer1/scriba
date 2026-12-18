@@ -57,7 +57,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    fn accepts(self, bucket: DateBucket) -> bool {
+    pub fn accepts(self, bucket: DateBucket) -> bool {
         match self {
             Self::All => true,
             Self::Open => !matches!(bucket, DateBucket::Done | DateBucket::Cancelled),

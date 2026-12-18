@@ -1,8 +1,11 @@
 //! Rótulos dos grupos do painel de tarefas, compartilhados com o bloco `tasks`.
 
+use std::collections::HashMap;
+use std::path::Path;
+
 use gpui_kit::*;
 
-use scriba_core::tasks::{DateBucket, GroupKey, Recurrence, Rule, Task};
+use scriba_core::tasks::{DateBucket, GroupKey, Recurrence, Rule, Task, bucket};
 
 use super::PRIORITIES;
 use crate::i18n::{Lang, t, t_in, tf_in};
@@ -238,13 +241,44 @@ pub(super) fn nest<'a>(tasks: &[&'a Task]) -> Vec<(&'a Task, usize)> {
     out
 }
 
+fn undated(task: &Task) -> bool {
+    let f = &task.fields;
+    f.due.is_none() && f.scheduled.is_none() && f.start.is_none()
+}
+
+/// A parte de cada tarefa: a subtarefa aberta sem data própria fica na da mãe
+/// aberta, como `adopt` a mostra, para as contagens baterem com a lista.
+pub(super) fn buckets(tasks: &[Task], today: Date) -> HashMap<(&Path, usize), DateBucket> {
+    let by_line: HashMap<(&Path, usize), &Task> = tasks
+        .iter()
+        .map(|task| ((task.path.as_path(), task.line), task))
+        .collect();
+    let parent = |task: &Task| {
+        let line = task.parent_line.filter(|_| undated(task))?;
+        by_line.get(&(task.path.as_path(), line)).copied()
+    };
+    let of = |task: &Task| {
+        let (mut current, mut found) = (task, bucket(task, today));
+        while found == DateBucket::NoDate
+            && let Some(mother) = parent(current)
+        {
+            let theirs = bucket(mother, today);
+            if matches!(theirs, DateBucket::Done | DateBucket::Cancelled) {
+                break;
+            }
+            (current, found) = (mother, theirs);
+        }
+        found
+    };
+    tasks
+        .iter()
+        .map(|task| ((task.path.as_path(), task.line), of(task)))
+        .collect()
+}
+
 /// A subtarefa sem data própria vai para a parte da mãe, logo abaixo dela,
 /// como no canvas; com data, fica onde a data a pôs.
 pub(super) fn adopt<T>(parts: &mut [(SharedString, Vec<&Task>, T)]) {
-    let undated = |task: &Task| {
-        let f = &task.fields;
-        f.due.is_none() && f.scheduled.is_none() && f.start.is_none()
-    };
     let mut moved = Vec::new();
     for from in 0..parts.len() {
         for (at, child) in parts[from].1.iter().enumerate() {
@@ -354,6 +388,26 @@ mod tests {
         };
         assert_eq!(names(&parts[0].1), ["a", "a1", "a2"]);
         assert_eq!(names(&parts[1].1), ["b"]);
+    }
+
+    #[core::prelude::v1::test]
+    fn undated_subtasks_count_in_their_parents_bucket() {
+        let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] a1\n    - [ ] a11\n  \
+                    - [ ] a2 [start:: 2026-01-01]\n- [x] b\n  - [ ] b1\n- [ ] c\n";
+        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let found = buckets(&tasks, Date::constant(2026, 12, 15));
+        let of = |index: usize| found[&(tasks[index].path.as_path(), tasks[index].line)];
+        // a1 e a11 seguem a mãe; a2 tem data própria; b1 não segue a mãe feita.
+        let expected = [
+            DateBucket::Upcoming,
+            DateBucket::Upcoming,
+            DateBucket::Upcoming,
+            DateBucket::NoDate,
+            DateBucket::Done,
+            DateBucket::NoDate,
+            DateBucket::NoDate,
+        ];
+        assert_eq!((0..tasks.len()).map(of).collect::<Vec<_>>(), expected);
     }
 
     #[core::prelude::v1::test]

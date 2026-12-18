@@ -511,7 +511,7 @@
   "tasks.dates.scheduled": "Agendada",
   "tasks.dates.start": "Início",
   "tasks.dates.repeat": "Repetição",
-  "tasks.dates.repeat.placeholder": "every week",
+  "tasks.dates.repeat.placeholder": "Ex.: every week",
   "tasks.dates.repeat.invalid": "Regra não reconhecida. Exemplos: every day, every 2 weeks on Monday.",
   "tasks.group.today_dated": "{title} · {weekday}, {day} de {month}",
   "tasks.due.tomorrow_title": "Amanhã",

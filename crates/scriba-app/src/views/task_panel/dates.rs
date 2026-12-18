@@ -141,7 +141,7 @@ impl TaskPanel {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
-                    .child(SharedString::from(editor.task.description.clone())),
+                    .child(labels::split_tags(&editor.task.description, &editor.task.tags).0),
             )
             .child(field("tasks.dates.due", &editor.due))
             .child(field("tasks.dates.scheduled", &editor.scheduled))
