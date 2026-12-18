@@ -2,7 +2,7 @@
 
 Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
 
-**Estado:** versão 0.2.0 em preparação (redesenho, servidor MCP, associação de `.md`); em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
+**Estado:** versão 0.2.1, com a interface redesenhada, o servidor MCP para agentes de IA e a associação de arquivos `.md`. O projeto segue em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
 
 A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
 
@@ -10,6 +10,33 @@ A especificação completa, com as decisões tomadas, as fases previstas e os ri
 
 - Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
 - GPU compatível (DirectX no Windows, Vulkan no Linux).
+
+## O que tem
+
+- **Notas:** o editor tem Live preview e Leitura. O primeiro título `#` da nota é o título dela e pode ser editado ali mesmo. As propriedades do frontmatter aparecem num bloco editável, e os links `[[...]]` são clicáveis.
+- **Navegação:**
+  - Uma árvore de arquivos ordenada por nome.
+  - Abas.
+  - Uma paleta de comandos (`Ctrl+P`), que também abre notas pelo nome.
+  - Uma tela inicial que lista os vaults recentes.
+- **Painel direito:** Backlinks, Estrutura e Links de saída. Você o abre pela barra de título, e ele volta aberto na sessão seguinte.
+- **Busca e tags:** a busca agrupa os resultados por nota, tem filtros e marca os trechos dentro da nota. As tags formam uma árvore ordenada por contagem.
+- **Tarefas:** as abas são Todas, Hoje, Próximas, Sem data e Feitas. Próximas separa amanhã, até domingo e depois. As subtarefas ficam sob a tarefa mãe, e a contagem de cada aba inclui as subtarefas.
+- **Tempo:**
+  - O painel *Timers*, com pomodoro, cronômetros e alarmes.
+  - Um cronômetro na linha de cada tarefa.
+  - O *Relatório de tempo*, com gráfico por período.
+  - Um diálogo que pergunta o que fazer com uma sessão que ficou aberta.
+- **Calendário:** visões de mês e de semana com o painel do dia. Os eventos podem se repetir e ter lembretes.
+- **Grafo:** mostra notas e tags, com um painel de exibição e cartões de tarefa.
+- **Notas diárias e modelos.**
+- **Configurações:** uma tela própria com busca, dividida em três grupos.
+  - Geral: Aparência (tema claro ou escuro e cor de destaque), Editor e Arquivos.
+  - Este vault: Diárias e modelos, Arquivos e links.
+  - Aplicativo: Atualizações e Atalhos, onde cada atalho pode ser regravado e os conflitos aparecem.
+- **Arquivo avulso:** um `.md` fora de um vault abre só com a nota e a árvore da pasta. Não há painel direito nem notas diárias. Abrir um arquivo nunca troca para o último vault usado.
+
+A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ainda não estavam iguais ao design.
 
 ## Consultas e Bases
 
@@ -96,7 +123,7 @@ tar -xzf scriba-<versão>-linux-x64.tar.gz
 
 Instala em `~/.local` (o executável, o arquivo `.desktop` e o ícone). Para remover: `~/.local/share/scriba/uninstall.sh`. O `.desktop` já declara `.md`; para torná-lo o aplicativo padrão, rode `install.sh --set-default` (o `uninstall.sh` restaura o anterior).
 
-**Atualizou sozinho?** O atualizador automático troca só o executável: a associação de `.md` e o `scriba://` não são registrados. Reinstale com o instalador da 0.2.0 (Windows) ou rode o `install.sh` (Linux).
+**Atualizou sozinho?** O atualizador automático troca só o executável: a associação de `.md` e o `scriba://` não são registrados. Reinstale com o instalador da versão atual (Windows) ou rode o `install.sh` (Linux).
 
 Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scriba` ou `~/.config/scriba`) nem as suas notas.
 
