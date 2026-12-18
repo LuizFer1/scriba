@@ -130,8 +130,8 @@ fn section(title: &str, aside: Option<SharedString>, cx: &App) -> Div {
 }
 
 /// Um botão de texto de `height` px: cheio no destaque (o que conta agora) ou
-/// com contorno.
-fn text_button(
+/// com contorno. Também o do aviso de alarme.
+pub(crate) fn text_button(
     id: impl Into<ElementId>,
     label: SharedString,
     primary: bool,

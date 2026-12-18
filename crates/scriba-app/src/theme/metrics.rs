@@ -273,6 +273,14 @@ pub const TIMER_FIELD_ROW: f32 = 30.;
 pub const TIMER_STEP_VALUE: f32 = 28.;
 pub const TIMER_EMPTY_ICON: f32 = 32.;
 
+/// O aviso de alarme na janela: largura, distância da borda direita e da
+/// barra de status, espaço entre avisos e o ícone.
+pub const NOTICE_WIDTH: f32 = 440.;
+pub const NOTICE_INSET: f32 = 24.;
+pub const NOTICE_LIFT: f32 = 20.;
+pub const NOTICE_GAP: f32 = 12.;
+pub const NOTICE_ICON: f32 = 18.;
+
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
 /// Os indicadores de tempo da barra: o ícone, o botão de pausar ou parar e a

@@ -687,6 +687,7 @@
   "pomodoro.cycles": "{count} focuses",
   "pomodoro.finished": "{phase} finished",
   "pomodoro.next": "Next: {phase}",
+  "pomodoro.next_today": "Next: {phase}. {count} focuses today.",
   "pomodoro.link": "Focus on this task",
   "pomodoro.linked_notice": "Task linked to the pomodoro.",
   "pomodoro.unlink": "Unlink task",
@@ -1194,5 +1195,6 @@
   "pomodoro.stopwatch.reset": "Reset stopwatch",
   "alarm.attention": "{count} need attention",
   "alarm.empty.title": "No alarms yet",
-  "alarm.empty.body": "An alarm is a note in the Events folder. Calendar events with a reminder also alert here."
+  "alarm.empty.body": "An alarm is a note in the Events folder. Calendar events with a reminder also alert here.",
+  "alarm.snooze": "Snooze"
 }

@@ -160,8 +160,11 @@ impl Timers {
             tag: "pomodoro".into(),
             title: tf("pomodoro.finished", &[("phase", &phase_name(phase))]).into(),
             body: tf(
-                "pomodoro.next",
-                &[("phase", &phase_name(self.pomodoro.phase()))],
+                "pomodoro.next_today",
+                &[
+                    ("phase", &phase_name(self.pomodoro.phase())),
+                    ("count", &self.pomodoro.completed_cycles().to_string()),
+                ],
             )
             .into(),
         });

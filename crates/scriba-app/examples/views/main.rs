@@ -387,15 +387,19 @@ async fn play(
             }
         }
         "timers-idle" => open(views::TIMERS_VIEW, cx),
-        // O fim de uma fase: pular o foco dá o mesmo aviso do fim do tempo.
+        // O fim de uma fase: o relógio salta para o fim do foco e o tique dá o
+        // aviso; a pausa curta começa como quem clica em Iniciar.
         "pomodoro-end" => {
             cx.update(|cx| {
                 let timers = cx.global::<Services>().timers.clone();
-                let alert = timers.update(cx, |timers, cx| {
-                    timers.start(cx);
-                    timers.skip(cx)
-                });
-                views::announce(alert.into_iter().collect(), cx);
+                timers.update(cx, |timers, cx| timers.start(cx));
+                let ahead = jiff::SignedDuration::from_secs(25 * 60 + 1);
+                host::set_clock(cx, move || &jiff::Zoned::now() + ahead);
+            });
+            pause(cx, 1500).await;
+            cx.update(|cx| {
+                let timers = cx.global::<Services>().timers.clone();
+                timers.update(cx, |timers, cx| timers.start(cx));
             });
         }
         // Com "em segundo plano" ligado, um roteiro de fora fecha a janela; no
@@ -466,7 +470,7 @@ fn main() {
         .and_then(|()| std::fs::create_dir_all(&config))
         .and_then(|()| match scene.as_str() {
             _ if plain => Ok(()),
-            "timers" | "alarm-notice" => due_alarm(&vault),
+            "timers" | "alarm-notice" | "pomodoro-end" => due_alarm(&vault),
             "timers-missed" => due_alarm(&vault).and_then(|()| missed_alarm(&vault)),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
