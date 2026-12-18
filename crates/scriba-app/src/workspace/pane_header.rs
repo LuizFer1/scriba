@@ -15,10 +15,17 @@ use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
-    ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_3, SPACE_5, STANDALONE_NAV,
-    STANDALONE_NAV_ICON,
+    CRUMB_CHEVRON, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_3, SPACE_5,
+    STANDALONE_NAV, STANDALONE_NAV_ICON,
 };
 use scriba_core::vault::VaultPath;
+
+/// A seta entre as partes do caminho.
+fn crumb_chevron(cx: &App) -> AnyElement {
+    Icon::new(IconName::ChevronRight)
+        .size(app::zoomed(cx, CRUMB_CHEVRON))
+        .into_any_element()
+}
 
 fn mode_slug(mode: NoteMode) -> &'static str {
     match mode {
@@ -72,12 +79,11 @@ impl Workspace {
             standalone.then(|| self.nav_buttons(pane, (STANDALONE_NAV, STANDALONE_NAV_ICON), cx));
         let mut crumbs = Self::path_crumbs(&path, cx);
         if let Some(folder) = folder {
-            let chevron = Icon::new(IconName::ChevronRight).size(app::zoomed(cx, 12.));
             crumbs.splice(
                 0..0,
                 [
                     div().flex_none().child(folder).into_any_element(),
-                    chevron.into_any_element(),
+                    crumb_chevron(cx),
                 ],
             );
         }
@@ -158,11 +164,7 @@ impl Workspace {
                     }))
                     .into_any_element(),
             );
-            crumbs.push(
-                Icon::new(IconName::ChevronRight)
-                    .size(app::zoomed(cx, 12.))
-                    .into_any_element(),
-            );
+            crumbs.push(crumb_chevron(cx));
         }
         let stem = path.stem().to_owned();
         let selector = format!("header-crumb-{stem}");
