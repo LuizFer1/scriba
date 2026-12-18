@@ -70,6 +70,28 @@ pub const OUTLINE_INDENT: f32 = 14.;
 pub const TREE_TEXT: f32 = 14.;
 pub const TASK_ROW_HEIGHT: f32 = 40.;
 pub const HOUR_HEIGHT: f32 = 56.;
+/// Calendário: o cabeçalho e o botão "Hoje", a linha dos dias da semana, a
+/// linha do número do dia, um item da célula, o ponto do evento, a caixa da
+/// tarefa e o círculo de hoje.
+pub const CAL_HEADER: f32 = 60.;
+pub const CAL_TODAY_BUTTON: f32 = 30.;
+pub const CAL_WEEKDAYS: f32 = 32.;
+pub const CAL_DAY_ROW: f32 = 26.;
+pub const CAL_ITEM: f32 = 22.;
+pub const CAL_DOT: f32 = 7.;
+pub const CAL_CHECK: f32 = 12.;
+pub const CAL_TODAY: f32 = 26.;
+/// A coluna das horas, o cabeçalho das colunas, a faixa de dia inteiro e o
+/// ponto da hora atual.
+pub const CAL_GUTTER: f32 = 64.;
+pub const CAL_COLUMN_HEAD: f32 = 48.;
+pub const CAL_ALL_DAY: f32 = 60.;
+pub const CAL_NOW_DOT: f32 = 10.;
+/// O painel do dia: largura, a coluna da hora, a linha de evento e a de tarefa.
+pub const CAL_PANEL: f32 = 320.;
+pub const CAL_PANEL_TIME: f32 = 44.;
+pub const CAL_PANEL_EVENT: f32 = 40.;
+pub const CAL_PANEL_TASK: f32 = 36.;
 
 /// O texto do editor no canvas. As medidas da nota abaixo valem para ele e
 /// acompanham o tamanho que o usuário escolher.

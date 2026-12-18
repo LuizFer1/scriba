@@ -22,7 +22,7 @@ use crate::workspace::chrome::{icon_button, segmented};
 
 /// O período por extenso: "14 a 20 de dezembro de 2026", "dezembro de 2026";
 /// sem o ano (`year` falso), "30 de novembro a 6 de dezembro".
-pub(super) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -> SharedString {
+pub(crate) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -> SharedString {
     let month = |date: Date| t_in(lang, &format!("calendar.month.{}", date.month()));
     let suffix = if year { "" } else { ".short" };
     let dated = |date: Date, suffix: &str| {

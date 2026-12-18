@@ -5,6 +5,7 @@
 use super::task_panel::labels::split_tags;
 mod chart;
 mod render;
+pub(crate) use render::range_title;
 mod tables;
 
 use std::collections::BTreeMap;
@@ -55,7 +56,7 @@ pub(super) fn last_day(period: Period, start: Date) -> Date {
 }
 
 /// As sessões recortadas ao intervalo de dias `[first, last]`.
-pub(super) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
+pub(crate) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
     let midnight = |date: Date| -> Option<Timestamp> {
         date.to_zoned(tz.clone())
             .ok()

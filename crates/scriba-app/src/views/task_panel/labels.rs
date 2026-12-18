@@ -126,7 +126,7 @@ pub(super) fn due_label(lang: Lang, date: Date, today: Date) -> SharedString {
 
 /// A regra de repetição no idioma dado: "a cada 3 meses"; a que não é
 /// reconhecida fica como escrita.
-pub(super) fn repeat_label(lang: Lang, text: &str) -> SharedString {
+pub(crate) fn repeat_label(lang: Lang, text: &str) -> SharedString {
     let Some(recurrence) = Recurrence::parse(text) else {
         return text.to_owned().into();
     };
