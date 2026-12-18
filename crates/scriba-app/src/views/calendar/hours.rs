@@ -267,18 +267,21 @@ impl CalendarView {
             all_day = all_day.child(self.all_day_cell(date, today, cx));
         }
 
-        let gutter = gutter_cell()
-            .relative()
-            .h(px(24. * HOUR_HEIGHT))
-            .children((1..24).map(|hour| {
-                div()
-                    .absolute()
-                    .top(px(f32::from(hour as u8) * HOUR_HEIGHT - 8.))
-                    .right(zoomed(cx, SPACE_2))
-                    .text_size(zoomed(cx, TEXT_CAPTION))
-                    .text_color(muted)
-                    .child(format_time(time_at(hour * 60), hour24))
-            }));
+        // A hora colada no alto da rolagem ficaria cortada pela borda.
+        let scrolled = -f32::from(self.scroll.offset().y);
+        let gutter = gutter_cell().relative().h(px(24. * HOUR_HEIGHT)).children(
+            (1..24i32)
+                .filter(|&hour| hour as f32 * HOUR_HEIGHT - 8. >= scrolled)
+                .map(|hour| {
+                    div()
+                        .absolute()
+                        .top(px(hour as f32 * HOUR_HEIGHT - 8.))
+                        .right(zoomed(cx, SPACE_2))
+                        .text_size(zoomed(cx, TEXT_CAPTION))
+                        .text_color(muted)
+                        .child(format_time(time_at(hour * 60), hour24))
+                }),
+        );
 
         let grid_bounds = self.grid.clone();
         let mut grid = h_flex()
@@ -410,6 +413,8 @@ impl CalendarView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
+                    // As horas do alto dependem da rolagem.
+                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(h_flex().items_start().child(gutter).child(grid)),
             )
     }

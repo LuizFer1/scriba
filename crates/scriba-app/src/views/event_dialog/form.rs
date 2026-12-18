@@ -473,14 +473,7 @@ impl EventForm {
         v_flex()
             .gap(zoomed(cx, SPACE_1P5))
             .child(self.label("calendar.dialog.repeat", cx))
-            .child(h_flex().child(segmented_sized(
-                "event-repeat",
-                items,
-                chosen,
-                pick,
-                size,
-                cx,
-            )))
+            .child(segmented_sized("event-repeat", items, chosen, pick, size, cx).w_full())
     }
 
     /// "A cada" com o passo e a unidade, e "Até" ao lado.
