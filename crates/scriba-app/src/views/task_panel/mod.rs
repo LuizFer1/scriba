@@ -228,8 +228,8 @@ impl TaskPanel {
             .map(|(task, _)| (task.path.clone(), task.line))
             .collect();
         // A parte de cada tarefa segue a da mãe, como na lista.
-        let buckets = labels::buckets(&tasks, self.today);
         let matching = select(&tasks, &self.query(cx), self.today);
+        let buckets = labels::buckets(&matching, self.today);
         let accepted = |filter: Filter, task: &Task| {
             filter.accepts(buckets[&(task.path.as_path(), task.line)])
         };
@@ -265,7 +265,7 @@ impl TaskPanel {
                         .map(move |(title, tasks)| (title, tasks, overdue))
                 })
                 .collect();
-        labels::adopt(&mut parts);
+        labels::adopt(&mut parts, self.today);
         self.rows = parts
             .into_iter()
             .filter(|(_, tasks, _)| !tasks.is_empty())

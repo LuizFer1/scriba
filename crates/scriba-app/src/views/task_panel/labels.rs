@@ -241,34 +241,38 @@ pub(super) fn nest<'a>(tasks: &[&'a Task]) -> Vec<(&'a Task, usize)> {
     out
 }
 
-fn undated(task: &Task) -> bool {
-    let f = &task.fields;
-    f.due.is_none() && f.scheduled.is_none() && f.start.is_none()
+/// A subtarefa aberta sem data própria segue a mãe que não está feita nem
+/// cancelada: fica na parte dela, logo abaixo, e conta no mesmo grupo.
+fn follows(child: &Task, mother: &Task, today: Date) -> bool {
+    let f = &child.fields;
+    let undated = f.due.is_none() && f.scheduled.is_none() && f.start.is_none();
+    undated
+        && bucket(child, today) == DateBucket::NoDate
+        && !matches!(
+            bucket(mother, today),
+            DateBucket::Done | DateBucket::Cancelled
+        )
 }
 
-/// A parte de cada tarefa: a subtarefa aberta sem data própria fica na da mãe
-/// aberta, como `adopt` a mostra, para as contagens baterem com a lista.
-pub(super) fn buckets(tasks: &[Task], today: Date) -> HashMap<(&Path, usize), DateBucket> {
-    let by_line: HashMap<(&Path, usize), &Task> = tasks
+/// O grupo de data de cada tarefa listada, com a subtarefa no da mãe (se ela
+/// também está na lista), como `adopt` a mostra.
+pub(super) fn buckets<'a>(
+    tasks: &[&'a Task],
+    today: Date,
+) -> HashMap<(&'a Path, usize), DateBucket> {
+    let by_line: HashMap<(&Path, usize), &'a Task> = tasks
         .iter()
-        .map(|task| ((task.path.as_path(), task.line), task))
+        .map(|task| ((task.path.as_path(), task.line), *task))
         .collect();
-    let parent = |task: &Task| {
-        let line = task.parent_line.filter(|_| undated(task))?;
-        by_line.get(&(task.path.as_path(), line)).copied()
+    let mother = |task: &'a Task| -> Option<&'a Task> {
+        let found = by_line.get(&(task.path.as_path(), task.parent_line?))?;
+        follows(task, found, today).then_some(*found)
     };
-    let of = |task: &Task| {
-        let (mut current, mut found) = (task, bucket(task, today));
-        while found == DateBucket::NoDate
-            && let Some(mother) = parent(current)
-        {
-            let theirs = bucket(mother, today);
-            if matches!(theirs, DateBucket::Done | DateBucket::Cancelled) {
-                break;
-            }
-            (current, found) = (mother, theirs);
+    let of = |mut task: &'a Task| {
+        while let Some(found) = mother(task) {
+            task = found;
         }
-        found
+        bucket(task, today)
     };
     tasks
         .iter()
@@ -276,34 +280,39 @@ pub(super) fn buckets(tasks: &[Task], today: Date) -> HashMap<(&Path, usize), Da
         .collect()
 }
 
-/// A subtarefa sem data própria vai para a parte da mãe, logo abaixo dela,
-/// como no canvas; com data, fica onde a data a pôs.
-pub(super) fn adopt<T>(parts: &mut [(SharedString, Vec<&Task>, T)]) {
-    let mut moved = Vec::new();
-    for from in 0..parts.len() {
-        for (at, child) in parts[from].1.iter().enumerate() {
-            let Some(line) = child.parent_line.filter(|_| undated(child)) else {
-                continue;
-            };
-            let home = parts.iter().position(|(_, tasks, _)| {
-                tasks
-                    .iter()
-                    .any(|task| task.path == child.path && task.line == line)
-            });
-            if let Some(to) = home.filter(|&to| to != from) {
-                moved.push((from, at, to));
+/// Leva cada subtarefa que segue a mãe para a parte dela, logo abaixo; repete
+/// até as netas chegarem também. Com data própria, fica onde a data a pôs.
+pub(super) fn adopt<T>(parts: &mut [(SharedString, Vec<&Task>, T)], today: Date) {
+    loop {
+        let mut moved = Vec::new();
+        for from in 0..parts.len() {
+            for (at, child) in parts[from].1.iter().enumerate() {
+                let Some(line) = child.parent_line else {
+                    continue;
+                };
+                let home = parts.iter().position(|(_, tasks, _)| {
+                    tasks.iter().any(|task| {
+                        task.path == child.path && task.line == line && follows(child, task, today)
+                    })
+                });
+                if let Some(to) = home.filter(|&to| to != from) {
+                    moved.push((from, at, to));
+                }
             }
         }
-    }
-    // Tira de trás para frente, para os índices valerem, e põe na ordem.
-    let mut taken: Vec<_> = moved
-        .iter()
-        .rev()
-        .map(|&(from, at, to)| (to, parts[from].1.remove(at)))
-        .collect();
-    taken.reverse();
-    for (to, child) in taken {
-        parts[to].1.push(child);
+        if moved.is_empty() {
+            return;
+        }
+        // Tira de trás para frente, para os índices valerem, e põe na ordem.
+        let mut taken: Vec<_> = moved
+            .iter()
+            .rev()
+            .map(|&(from, at, to)| (to, parts[from].1.remove(at)))
+            .collect();
+        taken.reverse();
+        for (to, child) in taken {
+            parts[to].1.push(child);
+        }
     }
 }
 
@@ -380,7 +389,7 @@ mod tests {
                 (),
             ),
         ];
-        adopt(&mut parts);
+        adopt(&mut parts, Date::constant(2026, 12, 15));
         let names = |list: &[&Task]| {
             list.iter()
                 .map(|t| t.description.clone())
@@ -395,7 +404,8 @@ mod tests {
         let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] a1\n    - [ ] a11\n  \
                     - [ ] a2 [start:: 2026-01-01]\n- [x] b\n  - [ ] b1\n- [ ] c\n";
         let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
-        let found = buckets(&tasks, Date::constant(2026, 12, 15));
+        let listed: Vec<&Task> = tasks.iter().collect();
+        let found = buckets(&listed, Date::constant(2026, 12, 15));
         let of = |index: usize| found[&(tasks[index].path.as_path(), tasks[index].line)];
         // a1 e a11 seguem a mãe; a2 tem data própria; b1 não segue a mãe feita.
         let expected = [
@@ -408,6 +418,9 @@ mod tests {
             DateBucket::NoDate,
         ];
         assert_eq!((0..tasks.len()).map(of).collect::<Vec<_>>(), expected);
+        // Sem a mãe na lista (uma busca), a subtarefa fica no próprio grupo.
+        let found = buckets(&listed[1..2], Date::constant(2026, 12, 15));
+        assert_eq!(found.values().collect::<Vec<_>>(), [&DateBucket::NoDate]);
     }
 
     #[core::prelude::v1::test]

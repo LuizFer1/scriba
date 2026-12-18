@@ -487,3 +487,34 @@ fn the_welcome_block_shows_only_in_a_vault_without_tasks(cx: &mut TestAppContext
     settle(h.cx);
     assert!(h.cx.debug_bounds("tasks-empty-daily").is_none());
 }
+
+#[gpui_kit::test]
+fn each_tab_count_matches_the_tasks_it_lists(cx: &mut TestAppContext) {
+    let note = "- [ ] Site [due:: 2026-03-20]\n  - [ ] Página inicial\n    - [ ] Página detalhe\n  \
+                - [ ] Página de preços\n- [ ] Solta\n- [x] Feita\n  - [ ] Pendente da feita\n";
+    let mut h = open(cx, &[("a.md", note)]);
+    let panel = h.panel();
+    let filters = [
+        Filter::Open,
+        Filter::Today,
+        Filter::Upcoming,
+        Filter::Overdue,
+        Filter::NoDate,
+        Filter::Done,
+    ];
+    let check = |h: &mut Harness<'_>, expected: [usize; 6]| {
+        let counts = h.cx.read(|cx| panel.read(cx).counts());
+        assert_eq!(counts, expected);
+        for (index, filter) in filters.into_iter().enumerate() {
+            h.cx.update(|_, cx| panel.update(cx, |panel, cx| panel.set_filter(filter, cx)));
+            assert_eq!(h.visible().len(), counts[index], "{filter:?}");
+        }
+    };
+    // As subtarefas sem data ficam com a mãe, até a neta; a da feita, não.
+    check(&mut h, [6, 0, 4, 0, 2, 1]);
+    // Numa busca sem a mãe, cada uma conta no próprio grupo.
+    h.click("task-field-search");
+    h.type_text("Página");
+    settle(h.cx);
+    check(&mut h, [3, 0, 0, 0, 3, 0]);
+}
