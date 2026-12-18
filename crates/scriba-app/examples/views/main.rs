@@ -175,11 +175,11 @@ async fn play(
             pause(cx, 300).await;
             press(window, "d", cx);
         }
-        // Conta tempo na primeira tarefa e deixa a lista inteira à vista.
+        // Conta tempo na segunda tarefa, que já tem total, com a lista à vista.
         "tasks-timer" => {
             open(views::TASKS_VIEW, cx);
             pause(cx, 400).await;
-            press(window, "down s", cx);
+            press(window, "down down s", cx);
         }
         "report" => open(views::REPORT_VIEW, cx),
         "report-sessions" => {

@@ -110,6 +110,8 @@ pub const ALARM_DIALOG_WIDTH: f32 = 360.;
 pub const ALARM_DIALOG_HEADER: f32 = 48.;
 pub const ALARM_DIALOG_RADIUS: f32 = 10.;
 pub const ALARM_TIME_FIELD: f32 = 96.;
+/// O ícone da linha de erro sob um campo.
+pub const FIELD_ERROR_ICON: f32 = 13.;
 pub const DIALOG_HEADER: f32 = 52.;
 pub const DIALOG_FIELD: f32 = 36.;
 pub const DIALOG_TIME_FIELD: f32 = 84.;

@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::{Context, SharedString};
+use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
 use scriba_core::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
 use scriba_core::time::timelog::{Session, append_session};
@@ -33,6 +34,9 @@ pub struct Timers {
     root: Option<PathBuf>,
     /// Sessões de foco que ainda não puderam ir para o registro.
     unlogged: Vec<Session>,
+    /// Focos completos no dia guardado; outro dia começa do zero.
+    focus_day: Option<Date>,
+    focus_count: u32,
 }
 
 impl Default for Timers {
@@ -44,6 +48,8 @@ impl Default for Timers {
             sound: true,
             root: None,
             unlogged: Vec::new(),
+            focus_day: None,
+            focus_count: 0,
         }
     }
 }
@@ -94,6 +100,8 @@ impl Timers {
         if let Some(Ok(stopwatch)) = state["stopwatch"].as_str().map(Stopwatch::from_text) {
             self.stopwatch = stopwatch;
         }
+        self.focus_day = state["focus_day"].as_str().and_then(|day| day.parse().ok());
+        self.focus_count = number(&state, "focus_count", 0);
         // Com o app fechado o foco não correu: pausa no último sinal de vida.
         if self.pomodoro.status() == Status::Running {
             let alive = state["alive"]
@@ -115,6 +123,8 @@ impl Timers {
             "pomodoro": self.pomodoro.to_text(),
             "countdowns": self.countdowns.iter().map(Countdown::to_text).collect::<Vec<_>>(),
             "stopwatch": self.stopwatch.to_text(),
+            "focus_day": self.focus_day.map(|day| day.to_string()),
+            "focus_count": self.focus_count,
         });
         host::write_state(cx, STATE_FILE, &state.to_string());
     }
@@ -156,6 +166,11 @@ impl Timers {
 
     /// Registra o que a operação produziu e devolve o aviso de fim de fase.
     fn apply(&mut self, outcome: Outcome, cx: &mut Context<Self>) -> Option<Alert> {
+        if outcome.finished == Some(Phase::Focus) {
+            let today = host::today(cx);
+            self.focus_count = self.focuses_on(today) + 1;
+            self.focus_day = Some(today);
+        }
         let alert = outcome.finished.map(|phase| Alert {
             tag: "pomodoro".into(),
             title: tf("pomodoro.finished", &[("phase", &phase_name(phase))]).into(),
@@ -172,13 +187,23 @@ impl Timers {
         alert
     }
 
+    fn focuses_on(&self, day: Date) -> u32 {
+        if self.focus_day == Some(day) {
+            self.focus_count
+        } else {
+            0
+        }
+    }
+
     /// O corpo do aviso de fase dentro do app: a próxima fase e os focos do dia.
-    pub fn next_today(&self) -> SharedString {
+    pub fn next_today(&self, today: Date) -> SharedString {
+        let count = self.focuses_on(today);
+        let form = if count == 1 { "one" } else { "other" };
         tf(
-            "pomodoro.next_today",
+            &format!("pomodoro.next_today.{form}"),
             &[
                 ("phase", &phase_name(self.pomodoro.phase())),
-                ("count", &self.pomodoro.completed_cycles().to_string()),
+                ("count", &count.to_string()),
             ],
         )
     }

@@ -1,9 +1,11 @@
 //! Diálogo de evento e as mudanças em notas de evento: criar, editar a série
 //! e abrir a nota. O formulário fica em [`form`].
 
-use crate::theme::metrics::{EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, RADIUS_XL, TextCaption as _};
+use crate::theme::metrics::{
+    EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, FIELD_ERROR_ICON, RADIUS_XL, TextCaption as _,
+};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::time::events::Event;
@@ -74,7 +76,8 @@ pub fn field_error(key: &str, selector: &'static str, cx: &App) -> Div {
         .gap_1()
         .items_center()
         .text_color(danger)
-        .child(Icon::new(IconName::TriangleAlert).small())
+        // O círculo de alerta de 13 px dos erros de campo no desenho.
+        .child(Icon::new(IconName::CircleAlert).size(px(FIELD_ERROR_ICON)))
         .child(div().text_caption().child(t(key)))
 }
 

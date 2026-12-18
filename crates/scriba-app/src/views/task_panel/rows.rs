@@ -7,6 +7,7 @@ use crate::theme::metrics::{
     TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
     TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
+use gpui_kit::component::Placement;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::ButtonCustomVariant;
 
@@ -118,6 +119,8 @@ impl TaskPanel {
                 .px_0()
                 .child(Icon::new(icon).size(zoomed(cx, 13.)))
                 .tooltip(t(tooltip))
+                // Embaixo, como no desenho: em cima cobre a linha anterior.
+                .tooltip_placement(Placement::Bottom)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     act(this, &task, window, cx);

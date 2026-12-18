@@ -32,7 +32,8 @@ struct Choice {
 }
 
 struct UnfinishedForm {
-    task: SharedString,
+    /// O `id` da tarefa; o título vem da varredura, que pode chegar depois.
+    task: Option<String>,
     note: Option<SharedString>,
     intro: SharedString,
     /// As datas da frase de abertura, no tom do texto.
@@ -49,11 +50,7 @@ pub fn ask_unfinished(cx: &mut App) {
         return;
     };
     let now = host::now(cx);
-    let task = running
-        .task
-        .as_deref()
-        .map(|id| task_title(cx, id).unwrap_or_else(|| id.to_owned()))
-        .unwrap_or_else(|| t("report.none.task").to_string());
+    let task = running.task.clone();
     let note = running.note.as_deref().map(|note| {
         note.trim_end_matches(".md")
             .replace(['/', '\\'], " / ")
@@ -98,13 +95,17 @@ pub fn ask_unfinished(cx: &mut App) {
     );
     let dates = ranges(&intro, [start.as_str(), alive.as_str()]);
     host::with_workspace(cx, move |_, window, cx| {
-        let form = cx.new(|_| UnfinishedForm {
-            task: task.into(),
-            note,
-            intro,
-            dates,
-            choices,
-            chosen: Resume::Close,
+        let scan = cx.global::<Services>().scan.clone();
+        let form = cx.new(|cx| {
+            cx.observe(&scan, |_, _, cx| cx.notify()).detach();
+            UnfinishedForm {
+                task,
+                note,
+                intro,
+                dates,
+                choices,
+                chosen: Resume::Close,
+            }
         });
         window.open_dialog(cx, move |dialog, _, cx| {
             let (shown, submit) = (form.clone(), form.clone());
@@ -151,6 +152,13 @@ pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
 }
 
 impl UnfinishedForm {
+    fn task_title(&self, cx: &App) -> String {
+        match &self.task {
+            Some(id) => task_title(cx, id).unwrap_or_else(|| id.clone()),
+            None => t("report.none.task").to_string(),
+        }
+    }
+
     /// O círculo de escolha: cheio com miolo quando marcado.
     fn radio(on: bool, cx: &App) -> Div {
         let theme = cx.theme();
@@ -273,7 +281,7 @@ impl Render for UnfinishedForm {
                     .size(zoomed(cx, 16.))
                     .text_color(theme.secondary_foreground),
             )
-            .child(div().font_semibold().child(self.task.clone()))
+            .child(div().font_semibold().child(self.task_title(cx)))
             .children(self.note.clone().map(|note| {
                 div()
                     .text_size(zoomed(cx, TEXT_SMALL))
