@@ -25,7 +25,7 @@ use crate::keycaps::keycaps;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
     COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, RADIUS_MD, SMALL_ICON_BUTTON, SPACE_1,
-    SPACE_1P5, SPACE_2, SPACE_2P5, TextCaption as _, WINDOW_BUTTON_WIDTH,
+    SPACE_1P5, SPACE_2, SPACE_2P5, STANDALONE_ICON, TextCaption as _, WINDOW_BUTTON_WIDTH,
 };
 
 /// Ícone dos botões da barra.
@@ -35,9 +35,6 @@ const BAR_GAP: f32 = 4.;
 
 /// Ícone dos botões da janela.
 const WINDOW_ICON: f32 = 15.;
-
-/// O ícone de "Arquivo avulso" e a seta de "Voltar para".
-const STANDALONE_ICON: f32 = 14.;
 
 /// No Windows os botões da janela são nossos, na largura do canvas: os do kit
 /// têm a largura fixa da barra dele.

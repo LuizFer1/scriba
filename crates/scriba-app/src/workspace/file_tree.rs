@@ -23,7 +23,7 @@ use crate::i18n::t;
 
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
+    STANDALONE_ICON, TREE_CHEVRON, TREE_ICON, TREE_ICON_GAP, TREE_INDENT, TREE_PADDING,
     TREE_ROW_HEIGHT as ROW_HEIGHT, TREE_TEXT,
 };
 
@@ -326,16 +326,20 @@ impl FileTree {
                     .when(active, |this| {
                         this.bg(hover).text_color(foreground).font_semibold()
                     })
-                    .child(div().w(app::zoomed(cx, TREE_CHEVRON)).flex_none().when(
-                        row.is_dir,
-                        |this| {
-                            this.child(
-                                Icon::new(chevron)
-                                    .size(app::zoomed(cx, TREE_CHEVRON))
-                                    .text_color(muted),
-                            )
-                        },
-                    ))
+                    // O avulso não tem subpastas: sem a coluna da seta, a nota
+                    // alinha com a pasta de cima.
+                    .when(!standalone, |this| {
+                        this.child(div().w(app::zoomed(cx, TREE_CHEVRON)).flex_none().when(
+                            row.is_dir,
+                            |this| {
+                                this.child(
+                                    Icon::new(chevron)
+                                        .size(app::zoomed(cx, TREE_CHEVRON))
+                                        .text_color(muted),
+                                )
+                            },
+                        ))
+                    })
                     .child(
                         Icon::new(icon)
                             .size(app::zoomed(cx, TREE_ICON))
@@ -486,7 +490,7 @@ fn folder_row(root: &Path, cx: &App) -> Div {
         .pb(app::zoomed(cx, SPACE_1P5))
         .text_caption()
         .text_color(theme.muted_foreground)
-        .child(Icon::new(IconName::FolderOpen).size(app::zoomed(cx, 14.)))
+        .child(Icon::new(IconName::FolderOpen).size(app::zoomed(cx, STANDALONE_ICON)))
         .child(
             div()
                 .min_w_0()

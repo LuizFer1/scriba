@@ -67,6 +67,11 @@ pub const TREE_PADDING: f32 = 10.;
 pub const TREE_CHEVRON: f32 = 13.;
 pub const TREE_ICON_GAP: f32 = 7.;
 pub const TREE_ICON: f32 = 15.;
+/// Modo avulso: o ícone da pasta e de "Arquivo avulso", e voltar e avançar
+/// no cabeçalho da nota (botão e ícone).
+pub const STANDALONE_ICON: f32 = 14.;
+pub const STANDALONE_NAV: f32 = 24.;
+pub const STANDALONE_NAV_ICON: f32 = 15.;
 /// Estrutura da nota: folga à esquerda e recuo por nível de título.
 pub const OUTLINE_PADDING: f32 = 12.;
 pub const OUTLINE_INDENT: f32 = 14.;
