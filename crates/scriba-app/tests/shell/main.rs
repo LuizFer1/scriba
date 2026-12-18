@@ -13,7 +13,7 @@ use scriba_app::editor::EditorMode;
 use scriba_app::i18n::{Lang, t_in};
 use scriba_app::settings::{LanguageChoice, PaneSession, Settings, VaultSession};
 use scriba_app::single_instance::Request;
-use scriba_app::views::{CALENDAR_VIEW, Services, host};
+use scriba_app::views::{CALENDAR_VIEW, REPORT_VIEW, Services, TASKS_VIEW, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_app::workspace::panels::{Placement, VaultMode, ViewRegistry};

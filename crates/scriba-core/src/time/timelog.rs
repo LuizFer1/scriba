@@ -304,7 +304,8 @@ pub fn month_path(year: i16, month: i8) -> PathBuf {
     time_dir().join(format!("{year:04}-{month:02}.md"))
 }
 
-fn time_dir() -> PathBuf {
+/// A pasta do registro de tempo, relativa ao vault.
+pub fn time_dir() -> PathBuf {
     Path::new(".scriba").join("time")
 }
 

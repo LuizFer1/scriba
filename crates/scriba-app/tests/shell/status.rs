@@ -148,6 +148,24 @@ fn without_a_note_the_status_bar_counts_the_vault_notes(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn tasks_and_the_time_report_say_their_own_thing_in_the_status_bar(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "- [ ] um\n- [ ] dois\n- [x] feita\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    wait(cx, 5);
+    for (view, item) in [
+        (TASKS_VIEW, "status-open-tasks-2"),
+        (REPORT_VIEW, "status-time-log"),
+    ] {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.open_view(view, window, cx));
+        });
+        settle(cx);
+        assert!(cx.debug_bounds(item).is_some(), "{view}");
+        assert!(cx.debug_bounds("status-vault-notes-1").is_none(), "{view}");
+    }
+}
+
+#[gpui_kit::test]
 fn the_plain_stopwatch_shows_in_the_status_bar(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "um\n")]);
     let (_shell, cx) = open(cx, Settings::default(), dir.path());

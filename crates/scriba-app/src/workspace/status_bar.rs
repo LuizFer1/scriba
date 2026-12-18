@@ -12,16 +12,19 @@ use gpui_kit::*;
 use std::collections::HashSet;
 
 use scriba_core::text_stats;
+use scriba_core::time::timelog;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
+use super::tabs::Content;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::settings::bars::Bar;
 use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
 use crate::views::indicators::{indicator, indicator_button, time_text};
-use crate::views::{Services, TIMERS_VIEW, clock, host};
+use crate::views::task_panel::TaskPanel;
+use crate::views::{REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW, clock, host};
 
 /// Os itens da barra de estado: id e chave do nome.
 pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [
@@ -67,6 +70,38 @@ impl Workspace {
             .child(toggle)
             .into_any_element(),
         )
+    }
+
+    /// À direita, numa vista: as tarefas abertas (as do título dela) ou onde
+    /// fica o registro de tempo.
+    fn view_status(&self, cx: &App) -> Option<Div> {
+        let Content::View(id) = self.panes.active()?.content else {
+            return None;
+        };
+        let (selector, text) = match id {
+            TASKS_VIEW => {
+                let panel = self.views.get(id)?.clone().downcast::<TaskPanel>().ok()?;
+                let open = panel.read(cx).counts()[0];
+                let key = if open == 1 {
+                    "status.open_task"
+                } else {
+                    "status.open_tasks"
+                };
+                (
+                    format!("status-open-tasks-{open}"),
+                    tf(key, &[("count", &open.to_string())]),
+                )
+            }
+            REPORT_VIEW => {
+                let folder = timelog::time_dir().to_string_lossy().replace('\\', "/");
+                (
+                    "status-time-log".to_owned(),
+                    tf("status.time_log", &[("path", &folder)]),
+                )
+            }
+            _ => return None,
+        };
+        Some(div().debug_selector(move || selector.clone()).child(text))
     }
 
     /// O workspace ativo; o clique lista os salvos e oferece salvar. Some sem nenhum salvo.
@@ -196,23 +231,25 @@ impl Workspace {
                 }))
                 .into_any_element()
         });
-        // Sem nota, a barra diz quantas notas o vault tem.
+        // Sem nota, a barra diz o que a vista em foco conta ou quantas notas o vault tem.
         let vault_notes = note.is_none().then(|| {
-            let count = self
-                .index
-                .read(cx)
-                .data()
-                .files()
-                .filter(|path| path.is_note())
-                .count();
-            let key = if count == 1 {
-                "status.vault_note"
-            } else {
-                "status.vault_notes"
-            };
-            div()
-                .debug_selector(move || format!("status-vault-notes-{count}"))
-                .child(tf(key, &[("count", &count.to_string())]))
+            self.view_status(cx).unwrap_or_else(|| {
+                let count = self
+                    .index
+                    .read(cx)
+                    .data()
+                    .files()
+                    .filter(|path| path.is_note())
+                    .count();
+                let key = if count == 1 {
+                    "status.vault_note"
+                } else {
+                    "status.vault_notes"
+                };
+                div()
+                    .debug_selector(move || format!("status-vault-notes-{count}"))
+                    .child(tf(key, &[("count", &count.to_string())]))
+            })
         });
         let cursor = cursor.map(|text| {
             div()
