@@ -29,6 +29,7 @@ mod tray;
 mod unfinished;
 pub mod vault_scan;
 
+pub use system::park_offscreen;
 pub use tray::tray_model;
 
 use std::path::PathBuf;

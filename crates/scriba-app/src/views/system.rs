@@ -213,6 +213,36 @@ impl Effects for SystemEffects {
     }
 }
 
+/// Leva a janela para fora de todas as telas, sem ativá-la. Usado só com
+/// `SCRIBA_NO_FOCUS`, para capturas que não podem aparecer sob o cursor de quem
+/// usa o computador.
+pub fn park_offscreen(window: &Window) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetSystemMetrics, SM_XVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+            SetWindowPos,
+        };
+        if let Some(hwnd) = hwnd(window) {
+            // SAFETY: o identificador é o da própria janela, nesta thread.
+            unsafe {
+                let left = GetSystemMetrics(SM_XVIRTUALSCREEN) - 2400;
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    left,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                );
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
 #[cfg(windows)]
 fn hwnd(window: &Window) -> Option<windows_sys::Win32::Foundation::HWND> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

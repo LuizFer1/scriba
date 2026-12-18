@@ -246,6 +246,9 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
 
             let options = window_options(cx);
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                if no_focus() {
+                    crate::views::park_offscreen(window);
+                }
                 cx.new(|cx| Workspace::launch(launch, window, cx))
             });
             cx.spawn(async move |cx| {

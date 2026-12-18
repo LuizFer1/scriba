@@ -546,6 +546,9 @@ fn main() {
                 ..gpui_kit::component::TitleBar::window_options()
             };
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+                if app::no_focus() {
+                    scriba_app::views::park_offscreen(window);
+                }
                 cx.new(|cx| Workspace::new(window, cx))
             });
             cx.spawn(async move |cx| {
