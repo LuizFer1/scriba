@@ -256,8 +256,30 @@ pub const SYNTAX_COLUMN: f32 = 108.;
 /// Recuo das notas sob uma tag.
 pub const TAG_NOTE_INDENT: f32 = 44.;
 
+/// O painel Timers: título de seção, o tempo grande do pomodoro, a barra, o
+/// recuo do cartão, o botão principal e os campos, os botões do alarme, a
+/// linha de contagem e os botões dela, o campo de minutos, a linha e o valor
+/// das durações e a caixa do ícone do estado vazio.
+pub const TIMER_SECTION: f32 = 38.;
+pub const TIMER_CLOCK: f32 = 44.;
+pub const TIMER_PROGRESS: f32 = 4.;
+pub const TIMER_CARD_PADDING: f32 = 14.;
+pub const TIMER_BUTTON: f32 = 30.;
+pub const TIMER_ALARM_BUTTON: f32 = 28.;
+pub const TIMER_ROW: f32 = 36.;
+pub const TIMER_SMALL_BUTTON: f32 = 24.;
+pub const TIMER_MINUTES_FIELD: f32 = 56.;
+pub const TIMER_FIELD_ROW: f32 = 30.;
+pub const TIMER_STEP_VALUE: f32 = 28.;
+pub const TIMER_EMPTY_ICON: f32 = 32.;
+
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
+/// Os indicadores de tempo da barra: o ícone, o botão de pausar ou parar e a
+/// etiqueta do que pede atenção ("1 alarme", "Sessão sem encerrar").
+pub const STATUS_ICON: f32 = 14.;
+pub const STATUS_BUTTON: f32 = 20.;
+pub const STATUS_CHIP: f32 = 22.;
 
 /// Largura da paleta; a janela estreita a limita por `max_w`.
 pub const PALETTE_WIDTH: f32 = 680.;

@@ -280,6 +280,20 @@ pub fn due_alarm(root: &Path) -> std::io::Result<()> {
     )
 }
 
+/// Um alarme diário que venceu nos três últimos dias com o Scriba fechado:
+/// aparece como perdido, com a contagem dos anteriores.
+pub fn missed_alarm(root: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(root.join("Eventos"))?;
+    let start = Zoned::now()
+        .date()
+        .checked_sub(3.days())
+        .unwrap_or(Zoned::now().date());
+    std::fs::write(
+        root.join("Eventos").join("Ligar para o dentista.md"),
+        format!("---\ntype: alarm\nstart: {start}T07:00\nrepeat: every day\n---\n"),
+    )
+}
+
 /// Projetos com status, prazo e horas, notas com blocos `query` e `tasks` e
 /// uma base com a visão Ativos, para as cenas de consulta e de bases.
 pub fn demo_queries(root: &Path) -> std::io::Result<()> {

@@ -10,46 +10,14 @@ use scriba_core::frontmatter::{Property, PropertyType, Value};
 
 use crate::editor::MarkdownEditor;
 use crate::theme::metrics::{
-    CANVAS_TEXT, DASH, DASH_GAP, PROPERTY_CHIP, PROPERTY_ICON, PROPERTY_ICON_GAP,
-    PROPERTY_KEY_COLUMN, PROPERTY_KEY_TEXT, PROPERTY_ROW, PROPERTY_SMALL_TEXT,
+    CANVAS_TEXT, PROPERTY_CHIP, PROPERTY_ICON, PROPERTY_ICON_GAP, PROPERTY_KEY_COLUMN,
+    PROPERTY_KEY_TEXT, PROPERTY_ROW, PROPERTY_SMALL_TEXT,
 };
+use crate::workspace::chrome::dashed_outline;
 
 /// O ícone "list" do Lucide com os pontos como círculos: os traços de
 /// comprimento zero do original não aparecem no desenho do GPUI.
 const LIST_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="3.5" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M8 5h13M8 12h13M8 19h13"/></svg>"#;
-
-/// Contorno de 1 px tracejado como o do navegador, traços de 3 px e vãos de
-/// 2: o `border_dashed` do GPUI faz traços de 2 e vãos de 1, quase contínuos.
-fn dashed_outline(color: Hsla, radius: Pixels) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            // O traço centrado no meio do pixel da borda.
-            let half = px(0.5);
-            let (left, top) = (bounds.left() + half, bounds.top() + half);
-            let (right, bottom) = (bounds.right() - half, bounds.bottom() - half);
-            let r = radius - half;
-            let corner = point(r, r);
-            let mut path = PathBuilder::stroke(px(1.)).dash_array(&[px(DASH), px(DASH_GAP)]);
-            path.move_to(point(left + r, top));
-            path.line_to(point(right - r, top));
-            path.arc_to(corner, px(0.), false, true, point(right, top + r));
-            path.line_to(point(right, bottom - r));
-            path.arc_to(corner, px(0.), false, true, point(right - r, bottom));
-            path.line_to(point(left + r, bottom));
-            path.arc_to(corner, px(0.), false, true, point(left, bottom - r));
-            path.line_to(point(left, top + r));
-            path.arc_to(corner, px(0.), false, true, point(left + r, top));
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
 
 /// O ícone do tipo de uma propriedade; `tags` tem o seu.
 fn type_icon(key: &str, ty: PropertyType) -> Icon {

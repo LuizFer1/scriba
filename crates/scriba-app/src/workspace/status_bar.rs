@@ -19,7 +19,8 @@ use super::note_view::NoteStats;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::settings::bars::Bar;
-use crate::theme::metrics::{SPACE_1, SPACE_1P5, SPACE_2, SPACE_3, STATUS_BAR_HEIGHT};
+use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
+use crate::views::indicators::{indicator, indicator_button, time_text};
 use crate::views::{Services, TIMERS_VIEW, clock, host};
 
 /// Os itens da barra de estado: id e chave do nome.
@@ -45,38 +46,26 @@ impl Workspace {
         if !running && seconds == 0 {
             return None;
         }
-        let label = format!("{}  {}", t("pomodoro.stopwatch"), clock(seconds));
-        let toggle = if running {
+        let (icon, tooltip) = if running {
             (IconName::Pause, "time.tray.pause_stopwatch")
         } else {
             (IconName::Play, "time.tray.start_stopwatch")
         };
+        let toggle = indicator_button("status-stopwatch-toggle", icon, tooltip, cx)
+            .on_click(move |_, _, cx| timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx)));
         Some(
-            div()
-                .h_flex()
-                .gap(app::zoomed(cx, SPACE_1))
-                .items_center()
-                .debug_selector(|| "status-stopwatch".to_owned())
-                .child(
-                    div()
-                        .id("status-stopwatch")
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_view(TIMERS_VIEW, window, cx)
-                        }))
-                        .child(label),
-                )
-                .child(
-                    Button::new("status-stopwatch-toggle")
-                        .xsmall()
-                        .ghost()
-                        .icon(toggle.0)
-                        .tooltip(t(toggle.1))
-                        .on_click(move |_, _, cx| {
-                            timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-                        }),
-                )
-                .into_any_element(),
+            indicator(
+                "status-stopwatch",
+                IconName::Timer,
+                running,
+                TIMERS_VIEW,
+                cx,
+            )
+            .gap(app::zoomed(cx, SPACE_1P5))
+            .child(t("pomodoro.stopwatch"))
+            .child(time_text(clock(seconds), cx))
+            .child(toggle)
+            .into_any_element(),
         )
     }
 
@@ -137,7 +126,10 @@ impl Workspace {
     pub(super) fn render_status(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // Cronômetro, pomodoro, contagem e alarmes, das vistas.
         let mut indicators = crate::views::host::render_status_items(window, cx);
-        indicators.extend(self.render_stopwatch_status(cx));
+        // O cronômetro avulso vem antes das contagens, como no desenho.
+        if let Some(stopwatch) = self.render_stopwatch_status(cx) {
+            indicators.insert(0, stopwatch);
+        }
         let workspace = self.render_workspace_status(cx);
         let autosave = app::settings(cx).autosave;
         let note = self.active_note();
@@ -186,7 +178,7 @@ impl Workspace {
             div()
                 .debug_selector(|| "status-indicators".to_owned())
                 .h_flex()
-                .gap(app::zoomed(cx, SPACE_2))
+                .gap(app::zoomed(cx, 18.))
                 .children(indicators)
         });
         let saved = state.map(|saved| {
@@ -231,12 +223,15 @@ impl Workspace {
         let configured = app::settings(cx).status_bar.clone();
         let left = arranged(
             configured.as_deref(),
-            vec![("saved", saved), ("workspace", workspace)],
+            vec![
+                ("saved", saved),
+                ("workspace", workspace),
+                ("indicators", indicators.map(IntoElement::into_any_element)),
+            ],
         );
         let right = arranged(
             configured.as_deref(),
             vec![
-                ("indicators", indicators.map(IntoElement::into_any_element)),
                 ("cursor", cursor),
                 ("words", words.map(IntoElement::into_any_element)),
                 ("reading_time", reading.map(IntoElement::into_any_element)),

@@ -733,8 +733,6 @@
   "time.when.tomorrow": "tomorrow, {time}",
   "time.when.yesterday": "yesterday, {time}",
   "time.when.other": "{month}/{day}/{year}, {time}",
-  "pomodoro.countdown.empty": "No countdowns. Start with {minutes} min.",
-  "pomodoro.stopwatch.name": "Free stopwatch",
   "alarm.new.date": "Date",
   "alarm.new.time": "Time",
   "alarm.new.date_format": "%m/%d/%Y",
@@ -1189,5 +1187,12 @@
   "update.schedule": "Checks",
   "update.schedule.auto": "at startup and every 6 hours",
   "update.schedule.manual": "only when you ask",
-  "settings.decimal_separator": "."
+  "settings.decimal_separator": ".",
+  "pomodoro.paused": "paused",
+  "pomodoro.expand": "Show the whole pomodoro",
+  "pomodoro.countdown.remove": "Remove countdown",
+  "pomodoro.stopwatch.reset": "Reset stopwatch",
+  "alarm.attention": "{count} need attention",
+  "alarm.empty.title": "No alarms yet",
+  "alarm.empty.body": "An alarm is a note in the Events folder. Calendar events with a reminder also alert here."
 }

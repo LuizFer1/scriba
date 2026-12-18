@@ -733,8 +733,6 @@
   "time.when.tomorrow": "amanhã, {time}",
   "time.when.yesterday": "ontem, {time}",
   "time.when.other": "{day}/{month}/{year}, {time}",
-  "pomodoro.countdown.empty": "Nenhuma contagem. Comece com {minutes} min.",
-  "pomodoro.stopwatch.name": "Cronômetro livre",
   "alarm.new.date": "Data",
   "alarm.new.time": "Hora",
   "alarm.new.date_format": "%d/%m/%Y",
@@ -1189,5 +1187,12 @@
   "update.schedule": "Verificação",
   "update.schedule.auto": "ao abrir e a cada 6 horas",
   "update.schedule.manual": "só quando você pede",
-  "settings.decimal_separator": ","
+  "settings.decimal_separator": ",",
+  "pomodoro.paused": "em pausa",
+  "pomodoro.expand": "Mostrar o pomodoro inteiro",
+  "pomodoro.countdown.remove": "Remover contagem",
+  "pomodoro.stopwatch.reset": "Zerar cronômetro",
+  "alarm.attention": "{count} pedindo atenção",
+  "alarm.empty.title": "Nenhum alarme criado",
+  "alarm.empty.body": "Um alarme é uma nota na pasta Eventos. Eventos do calendário com lembrete também avisam aqui."
 }

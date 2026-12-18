@@ -8,6 +8,7 @@
 //!
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
 //! `event-new`,
+//! `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
@@ -358,8 +359,9 @@ async fn play(
                 new_alarm_dialog("Regar as plantas".into(), None, window, cx);
             });
         }
-        "timers" => {
+        "timers" | "timers-quiet" | "timers-missed" | "timers-paused" => {
             open(views::TIMERS_VIEW, cx);
+            let paused = scene == "timers-paused";
             cx.update(|cx| {
                 let timers = cx.global::<Services>().timers.clone();
                 timers.update(cx, |timers, cx| {
@@ -367,8 +369,33 @@ async fn play(
                     timers.set_task(Some("vendas".into()), note, cx);
                     timers.start(cx);
                     timers.add_countdown(8 * 60, Some("Chá".into()), cx);
+                    timers.add_countdown(20 * 60, Some("Reunião".into()), cx);
                     timers.toggle_stopwatch(cx);
                 });
+            });
+            if paused {
+                // Pausa depois de contar um pouco, para os tempos ficarem guardados.
+                pause(cx, 2500).await;
+                cx.update(|cx| {
+                    let timers = cx.global::<Services>().timers.clone();
+                    timers.update(cx, |timers, cx| {
+                        timers.pause(cx);
+                        timers.toggle_countdown(0, cx);
+                        timers.toggle_stopwatch(cx);
+                    });
+                });
+            }
+        }
+        "timers-idle" => open(views::TIMERS_VIEW, cx),
+        // O fim de uma fase: pular o foco dá o mesmo aviso do fim do tempo.
+        "pomodoro-end" => {
+            cx.update(|cx| {
+                let timers = cx.global::<Services>().timers.clone();
+                let alert = timers.update(cx, |timers, cx| {
+                    timers.start(cx);
+                    timers.skip(cx)
+                });
+                views::announce(alert.into_iter().collect(), cx);
             });
         }
         // Com "em segundo plano" ligado, um roteiro de fora fecha a janela; no
@@ -440,6 +467,7 @@ fn main() {
         .and_then(|()| match scene.as_str() {
             _ if plain => Ok(()),
             "timers" | "alarm-notice" => due_alarm(&vault),
+            "timers-missed" => due_alarm(&vault).and_then(|()| missed_alarm(&vault)),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
             "query-blocks" | "base" | "base-embed" => demo_queries(&vault),

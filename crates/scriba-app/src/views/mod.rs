@@ -17,7 +17,7 @@ pub mod graph_model;
 pub mod graph_raster;
 pub(crate) mod header;
 pub mod host;
-mod indicators;
+pub(crate) mod indicators;
 pub mod report_sessions;
 pub mod report_view;
 mod system;

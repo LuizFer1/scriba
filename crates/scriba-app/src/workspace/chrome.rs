@@ -1,4 +1,5 @@
-//! Peças repetidas do casco: o botão quadrado só com ícone e o controle segmentado.
+//! Peças repetidas do casco: o botão quadrado só com ícone, o controle
+//! segmentado e o contorno tracejado.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -8,8 +9,8 @@ use gpui_kit::*;
 
 use crate::app;
 use crate::theme::metrics::{
-    SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT, SWITCH_HEIGHT, SWITCH_KNOB,
-    SWITCH_WIDTH,
+    DASH, DASH_GAP, SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT, SWITCH_HEIGHT,
+    SWITCH_KNOB, SWITCH_WIDTH,
 };
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
@@ -137,4 +138,37 @@ pub(crate) fn switch(on: bool, cx: &App) -> Div {
                 .rounded_full()
                 .bg(knob),
         )
+}
+
+/// Contorno de 1 px tracejado como o do navegador, traços de 3 px e vãos de
+/// 2: o `border_dashed` do GPUI faz traços de 2 e vãos de 1, quase contínuos.
+pub(crate) fn dashed_outline(color: Hsla, radius: Pixels) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            // O traço centrado no meio do pixel da borda.
+            let half = px(0.5);
+            let (left, top) = (bounds.left() + half, bounds.top() + half);
+            let (right, bottom) = (bounds.right() - half, bounds.bottom() - half);
+            let r = radius - half;
+            let corner = point(r, r);
+            let mut path = PathBuilder::stroke(px(1.)).dash_array(&[px(DASH), px(DASH_GAP)]);
+            path.move_to(point(left + r, top));
+            path.line_to(point(right - r, top));
+            path.arc_to(corner, px(0.), false, true, point(right, top + r));
+            path.line_to(point(right, bottom - r));
+            path.arc_to(corner, px(0.), false, true, point(right - r, bottom));
+            path.line_to(point(left + r, bottom));
+            path.arc_to(corner, px(0.), false, true, point(left, bottom - r));
+            path.line_to(point(left, top + r));
+            path.arc_to(corner, px(0.), false, true, point(left + r, top));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }

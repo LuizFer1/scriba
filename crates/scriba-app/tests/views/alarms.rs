@@ -182,3 +182,18 @@ fn a_recurring_alarm_warns_with_the_alarm_series_key(cx: &mut TestAppContext) {
     assert!(has(&mut h, "event-series-alarm"));
     assert!(!has(&mut h, "event-series"));
 }
+
+#[gpui_kit::test]
+fn a_firing_alarm_rises_to_the_top_and_folds_the_pomodoro(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[NOTE]);
+    h.view(TIMERS_VIEW);
+    assert!(has(&mut h, "pomodoro-card"));
+    assert!(!has(&mut h, "pomodoro-row"));
+    h.wait(65);
+    let top = |h: &mut Harness, selector| h.cx.debug_bounds(selector).unwrap().origin.y;
+    assert!(top(&mut h, "alarm-card-0") < top(&mut h, "pomodoro-row"));
+    assert!(!has(&mut h, "pomodoro-card"));
+    // A seta abre o cartão inteiro de novo.
+    h.click("pomodoro-expand");
+    assert!(has(&mut h, "pomodoro-card"));
+}
