@@ -92,19 +92,15 @@ fn hover(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut AsyncApp) {
     });
 }
 
-/// O ponteiro sobre o primeiro nó que `pick` aceita, sem a prévia da nota,
-/// que o canvas não desenha.
-async fn hover_node(
+/// O ponteiro sobre o primeiro nó que `pick` aceita.
+fn hover_node(
     window: AnyWindowHandle,
-    workspace: &Entity<Workspace>,
     graph: &Entity<GraphView>,
     pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
     cx: &mut AsyncApp,
 ) {
     if let Some(at) = node_where(graph, pick, cx) {
         hover(window, at, cx);
-        pause(cx, 800).await;
-        cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.end_preview(cx)));
     }
 }
 
@@ -249,7 +245,7 @@ async fn play(
                     )
                 });
                 let pick = |node: &scriba_app::views::graph_model::Node| node.label == wanted;
-                hover_node(window, &workspace, &graph, pick, cx).await;
+                hover_node(window, &graph, pick, cx);
             }
             if scene == "graph-color" {
                 // Fixa o nó mais ligado, para o marcador aparecer.
@@ -319,7 +315,7 @@ async fn play(
                     }
                 )
             };
-            hover_node(window, &workspace, &graph, blocked, cx).await;
+            hover_node(window, &graph, blocked, cx);
         }
         "properties" => {
             let _ = window.update(cx, |_, window, cx| {

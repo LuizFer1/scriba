@@ -4,8 +4,9 @@
 use super::*;
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    GRAPH_CARD, GRAPH_CARD_CHECK, GRAPH_CARD_PADDING, GRAPH_CARD_TEXT, GRAPH_WAITING_GAP,
-    RADIUS_LG, RADIUS_MD, SPACE_2P5, SPACE_3, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
+    GRAPH_CARD, GRAPH_CARD_CHECK, GRAPH_CARD_PADDING, GRAPH_CARD_TEXT, GRAPH_LABEL_LINE,
+    GRAPH_TOOLTIP, GRAPH_WAITING_GAP, RADIUS_LG, RADIUS_MD, SPACE_2P5, SPACE_3, TEXT_BODY,
+    TEXT_CAPTION, TEXT_SMALL,
 };
 use crate::views::calendar::check_box;
 use crate::views::edit::{TaskChange, edit_task};
@@ -202,12 +203,17 @@ impl GraphView {
         let center = self.camera.to_screen(self.positions[node], self.size());
         let gap = self.data.radius(node) * self.camera.zoom + 4.;
         let size = self.size();
+        // Sem espaço acima do nó, a dica desce para baixo dele e do rótulo.
+        let above = center[1] - gap > f32::from(zoomed(cx, GRAPH_TOOLTIP));
         Some(
             v_flex()
                 .debug_selector(|| "graph-tooltip".into())
                 .absolute()
                 .right(px(size[0] - center[0] - gap))
-                .bottom(px(size[1] - center[1] + gap))
+                .map(|tip| match above {
+                    true => tip.bottom(px(size[1] - center[1] + gap)),
+                    false => tip.top(px(center[1] + gap + GRAPH_LABEL_LINE)),
+                })
                 .px(zoomed(cx, SPACE_3))
                 .py(zoomed(cx, SPACE_2P5))
                 .gap(px(2.))

@@ -132,6 +132,10 @@ pub const GRAPH_CARD_CHECK: f32 = 17.;
 pub const GRAPH_CARD_PADDING: f32 = 14.;
 pub const GRAPH_CARD_TEXT: f32 = 15.;
 pub const GRAPH_WAITING_GAP: f32 = 30.;
+/// Altura da dica de um nó, para saber se ela cabe acima dele.
+pub const GRAPH_TOOLTIP: f32 = 68.;
+/// Altura da linha do rótulo em destaque de um nó (13 px).
+pub const GRAPH_LABEL_LINE: f32 = 18.;
 /// Distância entre colunas e linhas dos cartões no arranjo inicial.
 pub const GRAPH_COLUMN: f32 = 360.;
 pub const GRAPH_ROW: f32 = 100.;

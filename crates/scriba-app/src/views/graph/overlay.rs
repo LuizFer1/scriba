@@ -1,6 +1,7 @@
 //! O que é pintado por cima do bitmap a cada quadro.
 
 use super::*;
+use crate::theme::metrics::GRAPH_LABEL_LINE;
 
 /// O que é pintado a cada quadro: a imagem pronta e, por cima, rótulos,
 /// destaques, as curvas das tarefas e a ligação em andamento.
@@ -313,10 +314,7 @@ impl Overlay {
             }
         }
         let important = labelled.len();
-        let near_enough = self.camera.zoom >= LABEL_ZOOM;
         let mut rest: Vec<usize> = (0..self.data.nodes.len())
-            // De longe, um nó solto não diz nada.
-            .filter(|&node| near_enough || self.data.degree(node) > 0)
             .filter(|node| !labelled.contains(node) && visible(node))
             .collect();
         // A ordem também decide as colisões, então vale sempre.
@@ -349,7 +347,11 @@ impl Overlay {
             } else {
                 self.ink.muted
             };
-            let (text_size, line_height) = if strong { (13., 18.) } else { (12., 16.) };
+            let (text_size, line_height) = if strong {
+                (13., GRAPH_LABEL_LINE)
+            } else {
+                (12., 16.)
+            };
             let run = TextRun {
                 len: text.len(),
                 font: if hub {
@@ -369,18 +371,29 @@ impl Overlay {
                 None,
             );
             let width = f32::from(line.width);
-            // Embaixo do nó e, se ocupado, em cima. Com uma folga dos lados,
-            // para dois nomes não se emendarem.
-            let left = center[0] - width / 2. - 2.;
+            // Embaixo do nó; se ocupado, em cima, à direita ou à esquerda.
+            // Com uma folga dos lados, para dois nomes não se emendarem.
+            let (left, wide) = (center[0] - width / 2. - 2., width + 4.);
             let around = radius(node) + 3.;
-            boxes.push(
-                [center[1] + around, center[1] - around - line_height]
-                    .map(|top| [left, top, width + 4., line_height]),
-            );
+            let middle = center[1] - line_height / 2.;
+            boxes.push([
+                [left, center[1] + around, wide, line_height],
+                [left, center[1] - around - line_height, wide, line_height],
+                [center[0] + around, middle, wide, line_height],
+                [center[0] - around - wide, middle, wide, line_height],
+            ]);
             lines.push((line, line_height));
         }
-        for (((line, height), boxes), chosen) in lines.iter().zip(&boxes).zip(place_labels(&boxes))
-        {
+        // Os nós também ocupam lugar: um nome não cobre o disco do vizinho.
+        let discs: Vec<[f32; 4]> = (0..self.data.nodes.len())
+            .filter(&visible)
+            .filter_map(|node| {
+                let (center, reach) = (on(node)?, radius(node));
+                Some([center[0] - reach, center[1] - reach, reach * 2., reach * 2.])
+            })
+            .collect();
+        let chosen = place_labels(&boxes, &discs, important);
+        for (((line, height), boxes), chosen) in lines.iter().zip(&boxes).zip(chosen) {
             let Some([x, y, width, _]) = chosen.map(|at| boxes[at]) else {
                 continue;
             };

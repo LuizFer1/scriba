@@ -4,9 +4,9 @@ use super::*;
 use crate::app::zoomed;
 use crate::keycaps::hints_bar;
 use crate::theme::metrics::{
-    GRAPH_CARD_CHECK, GRAPH_FIELD, GRAPH_FILTER, GRAPH_INSET, GRAPH_LEGEND_MARK, GRAPH_LEGEND_ROW,
-    GRAPH_SEARCH, GRAPH_SEGMENT, GRAPH_TOOLBAR, HINTS_BAR_INSET, ICON_BUTTON, SEGMENT_TEXT,
-    SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_SMALL,
+    CANVAS_LINE_HEIGHT, GRAPH_CARD_CHECK, GRAPH_FIELD, GRAPH_FILTER, GRAPH_INSET,
+    GRAPH_LEGEND_MARK, GRAPH_LEGEND_ROW, GRAPH_SEARCH, GRAPH_SEGMENT, GRAPH_TOOLBAR,
+    HINTS_BAR_INSET, ICON_BUTTON, SEGMENT_TEXT, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_SMALL,
 };
 use crate::views::calendar::check_box;
 use crate::views::header::icon_text_button;
@@ -79,7 +79,7 @@ impl GraphView {
             // Nas notas, só quando há algum preso.
             .children(
                 (self.mode == Mode::Tasks || self.pinned.contains(&true)).then(|| {
-                    icon_text_button("graph-release", IconName::PinOff, t("graph.release"), cx)
+                    icon_text_button("graph-release", IconName::Pin, t("graph.release"), cx)
                         .debug_selector(|| "graph-release".into())
                         .on_click(cx.listener(|this, _, _, cx| this.release_all(cx)))
                 }),
@@ -119,6 +119,7 @@ impl GraphView {
             .min_h(zoomed(cx, GRAPH_LEGEND_ROW))
             .py(px(3.))
             .gap(zoomed(cx, SPACE_2P5))
+            .line_height(relative(CANVAS_LINE_HEIGHT))
             .text_size(zoomed(cx, TEXT_SMALL))
             .text_color(cx.theme().secondary_foreground)
             .child(
@@ -143,6 +144,7 @@ impl GraphView {
             .border_dashed()
             .border_color(theme.muted_foreground);
         v_flex()
+            .gap(zoomed(cx, SPACE_1))
             .debug_selector(|| "graph-shapes".into())
             .child(Self::legend_row(
                 dot(12., theme.ring),
@@ -167,6 +169,7 @@ impl GraphView {
         let hidden = self.data.groups.len().saturating_sub(LEGEND_LIMIT);
         Some(
             v_flex()
+                .gap(zoomed(cx, SPACE_1))
                 .debug_selector(|| "graph-legend".into())
                 .children(self.data.groups.iter().take(LEGEND_LIMIT).map(|name| {
                     let swatch = div()
@@ -190,6 +193,7 @@ impl GraphView {
         let icon = |name: IconName, color: Hsla| Icon::new(name).size(px(14.)).text_color(color);
         let ink = theme.muted_foreground;
         v_flex()
+            .gap(zoomed(cx, SPACE_1))
             .debug_selector(|| "graph-legend".into())
             .child(Self::legend_row(
                 arrow_sample(false, ink),

@@ -623,8 +623,7 @@ mod cards;
 pub use cards::{HALF_CARD, card_curve, curve_point, free_spot, layered};
 mod space;
 pub use space::{
-    Camera, LABEL_ZOOM, MAX_ZOOM, MIN_ZOOM, Positions, Saved, edge_hit, hit, label_budget,
-    place_labels,
+    Camera, MAX_ZOOM, MIN_ZOOM, Positions, Saved, edge_hit, hit, label_budget, place_labels,
 };
 
 #[cfg(test)]

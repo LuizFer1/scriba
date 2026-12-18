@@ -142,7 +142,7 @@ fn to_segment(world: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
 }
 
 /// Deste zoom para cima os rótulos valem para quase todos os nós.
-pub const LABEL_ZOOM: f32 = 0.8;
+const LABEL_ZOOM: f32 = 0.8;
 /// Teto de rótulos de perto: a colisão já esconde o excesso.
 const LABEL_LIMIT: usize = 250;
 
@@ -209,18 +209,28 @@ impl Positions {
 /// Onde mostrar cada rótulo, quando há colisão. De cada um vêm as caixas
 /// (`[esquerda, topo, largura, altura]`) que ele aceita, em ordem de
 /// preferência; os rótulos vêm em ordem de prioridade. Devolve a primeira
-/// caixa que não cobre nenhuma das já aceitas, ou `None` para escondê-lo.
-pub fn place_labels(candidates: &[[[f32; 4]; 2]]) -> Vec<Option<usize>> {
+/// caixa que não cobre nenhuma das já aceitas nem um dos `obstacles`, ou
+/// `None` para escondê-lo. Os `forced` primeiros aparecem sempre: sem lugar
+/// livre, ficam na primeira caixa.
+pub fn place_labels(
+    candidates: &[[[f32; 4]; 4]],
+    obstacles: &[[f32; 4]],
+    forced: usize,
+) -> Vec<Option<usize>> {
+    let overlap = |[x, y, width, height]: [f32; 4], [kx, ky, kw, kh]: [f32; 4]| {
+        x < kx + kw && kx < x + width && y < ky + kh && ky < y + height
+    };
     let mut kept: Vec<[f32; 4]> = Vec::with_capacity(candidates.len());
     candidates
         .iter()
-        .map(|boxes| {
-            let free = |&[x, y, width, height]: &[f32; 4]| {
-                kept.iter().all(|&[kx, ky, kw, kh]| {
-                    x >= kx + kw || kx >= x + width || y >= ky + kh || ky >= y + height
-                })
-            };
-            let at = boxes.iter().position(free);
+        .enumerate()
+        .map(|(order, boxes)| {
+            let free =
+                |&b: &[f32; 4]| !kept.iter().chain(obstacles).any(|&other| overlap(b, other));
+            let at = boxes
+                .iter()
+                .position(free)
+                .or((order < forced).then_some(0));
             if let Some(at) = at {
                 kept.push(boxes[at]);
             }

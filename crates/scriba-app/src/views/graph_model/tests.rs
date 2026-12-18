@@ -323,8 +323,8 @@ fn a_group_color_depends_only_on_its_name() {
 }
 
 #[test]
-fn a_colliding_label_tries_its_other_place_and_then_yields() {
-    let only = |b: [f32; 4]| [b, b];
+fn a_colliding_label_tries_its_other_places_and_then_yields() {
+    let only = |b: [f32; 4]| [b; 4];
     let labels = [
         only([0., 0., 50., 14.]),
         // Cobre o primeiro: some.
@@ -334,13 +334,26 @@ fn a_colliding_label_tries_its_other_place_and_then_yields() {
         // Encostado não é sobreposto.
         only([0., 14., 50., 14.]),
         // A primeira posição está ocupada; a segunda, livre.
-        [[10., 2., 20., 14.], [10., -14., 20., 14.]],
+        [[10., 2., 20., 14.], [10., -14., 20., 14.], [0.; 4], [0.; 4]],
+        // Cobre o disco de um nó: vai para o lado.
+        [
+            [200., 0., 20., 14.],
+            [200., 0., 20., 14.],
+            [240., 0., 20., 14.],
+            [0.; 4],
+        ],
     ];
+    let disc = [[205., 5., 6., 6.]];
     assert_eq!(
-        place_labels(&labels),
-        [Some(0), None, Some(0), Some(0), Some(1)]
+        place_labels(&labels, &disc, 0),
+        [Some(0), None, Some(0), Some(0), Some(1), Some(2)]
     );
-    assert!(place_labels(&[]).is_empty());
+    // O que tem prioridade aparece mesmo sem lugar.
+    assert_eq!(
+        place_labels(&[only([0., 0., 50., 14.])], &[[10., 0., 5., 5.]], 1),
+        [Some(0)]
+    );
+    assert!(place_labels(&[], &[], 0).is_empty());
 }
 
 #[test]

@@ -19,19 +19,23 @@ fn the_notes_graph_filters_goes_local_and_opens_a_note(cx: &mut TestAppContext) 
     });
     settle(h.cx);
     let graph = h.graph();
-    assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta", "Sumida"]);
+    // As tags vêm ligadas.
+    assert_eq!(
+        h.nodes(),
+        ["#lar", "Casa", "Obra", "Orçamento", "Solta", "Sumida"]
+    );
     assert!(h.cx.read(|cx| graph.read(cx).is_idle()));
-    assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 3);
+    assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 4);
 
     h.click("graph-ghosts");
-    assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta"]);
+    assert_eq!(h.nodes(), ["#lar", "Casa", "Obra", "Orçamento", "Solta"]);
 
     // Um salto em volta da nota que estava aberta.
     h.click("graph-local");
     assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento"]);
     h.cx.update(|_, cx| graph.update(cx, |graph, cx| graph.set_local(false, 1, cx)));
     settle(h.cx);
-    assert_eq!(h.nodes().len(), 4);
+    assert_eq!(h.nodes().len(), 5);
 
     let at = h.node("Solta");
     h.cx.simulate_click(at, Modifiers::none());
@@ -302,10 +306,13 @@ fn the_tags_and_properties_toggles_change_what_connects_the_notes(cx: &mut TestA
         graph.read_with(h.cx, |view, _| view.data().edges.len())
     };
     h.graph();
-    // Propriedades ligadas e tags desligadas por padrão.
+    // Tags ligadas e propriedades desligadas por padrão.
+    assert_eq!((h.nodes().len(), edges(&mut h)), (3, 1));
+    h.click("graph-properties");
+    assert_eq!((h.nodes().len(), edges(&mut h)), (3, 2));
+    h.click("graph-tags");
     assert_eq!((h.nodes().len(), edges(&mut h)), (2, 1));
     h.click("graph-tags");
-    assert_eq!((h.nodes().len(), edges(&mut h)), (3, 2));
     h.click("graph-properties");
     assert_eq!((h.nodes().len(), edges(&mut h)), (3, 1));
 
@@ -567,42 +574,16 @@ fn previewing(h: &mut Harness) -> bool {
     h.cx.read(|cx| shell.read(cx).preview_visible())
 }
 
-fn wait_preview(h: &mut Harness) {
-    h.cx.executor().advance_clock(Duration::from_millis(500));
-    settle(h.cx);
-}
-
 #[gpui_kit::test]
-fn hovering_a_note_node_previews_it_but_a_ghost_does_not(cx: &mut TestAppContext) {
-    let mut h = open(cx, LINKED);
-    h.graph();
-    let at = h.node("Sumida");
-    h.cx.simulate_mouse_move(at, None, Modifiers::none());
-    wait_preview(&mut h);
-    assert!(!previewing(&mut h));
-
-    let at = h.node("Solta");
-    h.cx.simulate_mouse_move(at, None, Modifiers::none());
-    wait_preview(&mut h);
-    assert!(previewing(&mut h));
-
-    let (button, none) = (MouseButton::Left, Modifiers::none());
-    h.cx.simulate_mouse_down(at, button, none);
-    settle(h.cx);
-    assert!(!previewing(&mut h));
-    h.cx.simulate_mouse_up(at, button, none);
-}
-
-#[gpui_kit::test]
-fn leaving_the_area_from_a_node_cancels_the_pending_preview(cx: &mut TestAppContext) {
+fn hovering_a_node_shows_the_tooltip_without_opening_the_note_preview(cx: &mut TestAppContext) {
     let mut h = open(cx, LINKED);
     h.graph();
     let at = h.node("Solta");
     h.cx.simulate_mouse_move(at, None, Modifiers::none());
-    let toolbar = h.bounds("graph-fit").center();
-    h.cx.simulate_mouse_move(toolbar, None, Modifiers::none());
-    wait_preview(&mut h);
+    h.cx.executor().advance_clock(Duration::from_millis(1500));
+    settle(h.cx);
     assert!(!previewing(&mut h));
+    assert!(h.cx.debug_bounds("graph-tooltip").is_some());
 }
 
 #[gpui_kit::test]
