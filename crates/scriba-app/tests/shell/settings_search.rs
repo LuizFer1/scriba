@@ -1,5 +1,4 @@
 use super::*;
-use gpui_kit::component::setting::{SelectIndex, SettingsState};
 use scriba_app::settings::ThemeChoice;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::theme::ACCENT_PRESETS;
@@ -12,38 +11,29 @@ const VAULT: usize = 3;
 fn open_settings<'a>(
     cx: &'a mut TestAppContext,
     dir: &TempDir,
-) -> (Entity<SettingsState>, &'a mut VisualTestContext) {
+) -> (Entity<SettingsView>, &'a mut VisualTestContext) {
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     (settings_state(&shell, cx), cx)
 }
 
-pub(super) fn settings_state(shell: &Shell, cx: &mut VisualTestContext) -> Entity<SettingsState> {
+pub(super) fn settings_state(shell: &Shell, cx: &mut VisualTestContext) -> Entity<SettingsView> {
     on_shell(shell, cx, |w, window, cx| {
         scriba_app::commands::shell::run(w, "settings.open", window, cx)
     });
     let view = cx.update(|window, cx| shell.update(cx, |w, cx| w.view("settings", window, cx)));
-    let view = view.unwrap().downcast::<SettingsView>().ok().unwrap();
-    view.read_with(cx, |view, _| view.state().clone())
+    view.unwrap().downcast::<SettingsView>().ok().unwrap()
 }
 
-pub(super) fn search(state: &Entity<SettingsState>, cx: &mut VisualTestContext, query: &str) {
-    cx.update(|window, cx| state.update(cx, |s, cx| s.set_query(query, window, cx)));
+pub(super) fn search(view: &Entity<SettingsView>, cx: &mut VisualTestContext, query: &str) {
+    cx.update(|window, cx| view.update(cx, |v, cx| v.set_query(query, window, cx)));
     settle(cx);
 }
 
 /// A página continua aberta só se a busca a deixa aparecer.
-pub(super) fn shows(
-    state: &Entity<SettingsState>,
-    cx: &mut VisualTestContext,
-    page_ix: usize,
-) -> bool {
-    let index = SelectIndex {
-        page_ix,
-        group_ix: None,
-    };
-    cx.update(|_, cx| state.update(cx, |s, cx| s.set_selected_index(index, cx)));
+pub(super) fn shows(view: &Entity<SettingsView>, cx: &mut VisualTestContext, page: usize) -> bool {
+    cx.update(|_, cx| view.update(cx, |v, cx| v.select(page, cx)));
     settle(cx);
-    cx.update(|_, cx| state.read(cx).selected_index().page_ix) == page_ix
+    cx.update(|_, cx| view.read(cx).shown_page(cx)) == Some(page)
 }
 
 #[gpui_kit::test]

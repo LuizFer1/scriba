@@ -1,28 +1,43 @@
-//! A parte de cor da página Aparência: cartões de tema, cores com nome e a faixa de uso.
+//! A parte de cor da página Aparência: os cartões de tema, as cores com nome,
+//! a faixa "Onde a cor aparece" e a miniatura da janela na prévia.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::setting::SettingItem;
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
-};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::search::keywords;
-use crate::app;
+use super::parts;
+use crate::app::{self, zoomed};
 use crate::i18n::t;
 use crate::settings::ThemeChoice;
-use crate::theme::{self, metrics::SETTINGS_COLUMN, metrics::TextCaption as _};
+use crate::theme::metrics::{
+    ACCENT_RING, ACCENT_SLOT, ACCENT_SWATCH, APPEARANCE_PREVIEW, FOCUS_SAMPLE, RADIUS_LG,
+    RADIUS_MD, RADIUS_SM, SETTINGS_CONTROL, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
+    SPACE_4, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, THEME_RADIO, THEME_THUMB,
+};
+use crate::theme::{self, Preview};
+use crate::workspace::chrome::switch;
 
-const THEMES: [(ThemeChoice, &str); 3] = [
-    (ThemeChoice::System, "settings.theme.system"),
-    (ThemeChoice::Light, "settings.theme.light"),
-    (ThemeChoice::Dark, "settings.theme.dark"),
+pub(super) const THEMES: [(ThemeChoice, &str, &str); 3] = [
+    (
+        ThemeChoice::System,
+        "settings.theme.system",
+        "settings.theme.system.help",
+    ),
+    (
+        ThemeChoice::Light,
+        "settings.theme.light",
+        "settings.theme.light.help",
+    ),
+    (
+        ThemeChoice::Dark,
+        "settings.theme.dark",
+        "settings.theme.dark.help",
+    ),
 ];
 
-/// Nome e cor de cada amostra, na ordem de `theme::ACCENT_PRESETS`.
-const ACCENT_NAMES: [&str; theme::ACCENT_PRESETS.len()] = [
+/// O nome de cada cor, na ordem de `theme::ACCENT_PRESETS`.
+pub(super) const ACCENT_NAMES: [&str; theme::ACCENT_PRESETS.len()] = [
     "settings.accent.orange",
     "settings.accent.blue",
     "settings.accent.violet",
@@ -31,248 +46,433 @@ const ACCENT_NAMES: [&str; theme::ACCENT_PRESETS.len()] = [
     "settings.accent.pink",
 ];
 
-pub(super) fn theme_item() -> SettingItem {
-    SettingItem::render(|_, _, cx| theme_cards(cx))
-        .keywords(keywords("settings.theme", Some("settings.theme.help")))
+/// A ordem em que as cores aparecem: o laranja, padrão, fica entre o verde e o rosa.
+const ACCENT_ORDER: [usize; theme::ACCENT_PRESETS.len()] = [1, 2, 3, 4, 0, 5];
+
+/// O índice do preset escolhido; `None` (o padrão) é o laranja.
+pub(super) fn chosen_accent(cx: &App) -> Option<usize> {
+    match app::settings(cx).appearance.accent.as_deref() {
+        None => Some(0),
+        Some(chosen) => theme::ACCENT_PRESETS.iter().position(|hex| *hex == chosen),
+    }
 }
 
-pub(super) fn accent_item() -> SettingItem {
-    let names = ACCENT_NAMES.iter().flat_map(|key| keywords(key, None));
-    SettingItem::render(|_, _, cx| accent_swatches(cx)).keywords(
-        keywords("settings.accent", None)
-            .into_iter()
-            .chain(names)
-            .collect::<Vec<_>>(),
-    )
+/// Uma linha de 4 px (6 px no título) com `width` da largura disponível.
+fn bar(height: f32, width: f32, color: Hsla, cx: &App) -> Div {
+    div()
+        .h(zoomed(cx, height))
+        .w(relative(width))
+        .flex_none()
+        .rounded(px(2.))
+        .bg(color)
 }
 
-pub(super) fn usage_item() -> SettingItem {
-    SettingItem::render(|_, _, cx| accent_usage(cx))
-        .keywords(keywords("settings.accent_usage", None))
-}
-
-pub(super) fn notes_item() -> SettingItem {
-    SettingItem::render(|_, _, cx| theme_file_notes(cx))
-        .keywords(keywords("settings.theme_file.help", None))
-}
-
-fn column() -> Div {
-    div().v_flex().w_full().max_w(px(SETTINGS_COLUMN)).gap_2()
-}
-
-/// Uma metade de miniatura: barra lateral, linhas de texto e uma linha de destaque.
-fn half(dark: bool, accent: Hsla, cx: &App) -> Div {
-    let colors = theme::preview(dark, cx);
-    let line = |width: f32, color: Hsla| div().h(px(4.)).w(px(width)).rounded_full().bg(color);
+/// A janela de um modo em miniatura: barra lateral, título e duas linhas.
+fn thumbnail(colors: &Preview, accent: Hsla, cx: &App) -> Div {
+    let side = colors.muted.opacity(0.5);
+    let text = colors.muted.opacity(0.6);
     div()
         .h_flex()
+        .items_start()
         .size_full()
         .bg(colors.background)
         .child(
             div()
+                .v_flex()
                 .h_full()
-                .w(px(18.))
+                .w(relative(0.26))
+                .gap(zoomed(cx, 5.))
+                .py(zoomed(cx, SPACE_2P5))
+                .px(zoomed(cx, 7.))
                 .bg(colors.sidebar)
                 .border_r_1()
-                .border_color(colors.border),
+                .border_color(colors.border)
+                .child(bar(4., 0.8, side, cx))
+                .child(bar(4., 0.6, side, cx))
+                .child(bar(4., 0.7, accent, cx)),
         )
         .child(
             div()
                 .v_flex()
-                .gap_1()
-                .p_2()
-                .child(line(34., colors.text))
-                .child(line(26., colors.muted))
-                .child(line(20., accent)),
+                .flex_1()
+                .gap(zoomed(cx, SPACE_1P5))
+                .p(zoomed(cx, SPACE_3))
+                .child(bar(6., 0.55, colors.text, cx))
+                .child(bar(4., 0.9, text, cx))
+                .child(bar(4., 0.75, text, cx)),
         )
 }
 
+/// A miniatura de cada escolha; a do sistema mostra metade clara e metade escura.
 fn miniature(choice: ThemeChoice, cx: &App) -> Div {
-    let accent = cx.theme().primary;
-    let frame = div().h(px(64.)).w_full().overflow_hidden().rounded(px(4.));
+    let accent = cx.theme().ring;
+    let light = theme::preview(false, cx);
+    let dark = theme::preview(true, cx);
+    let frame = div()
+        .h(zoomed(cx, THEME_THUMB))
+        .w_full()
+        .flex_none()
+        .overflow_hidden()
+        .border_b_1()
+        .border_color(cx.theme().border);
     match choice {
-        ThemeChoice::Light => frame.child(half(false, accent, cx)),
-        ThemeChoice::Dark => frame.child(half(true, accent, cx)),
-        ThemeChoice::System => frame.h_flex().children([
-            div().w_1_2().h_full().child(half(false, accent, cx)),
-            div().w_1_2().h_full().child(half(true, accent, cx)),
+        ThemeChoice::Light => frame.child(thumbnail(&light, accent, cx)),
+        ThemeChoice::Dark => frame.child(thumbnail(&dark, accent, cx)),
+        // Cada metade recorta a mesma miniatura inteira, no lado dela.
+        ThemeChoice::System => frame.relative().children([
+            div()
+                .absolute()
+                .inset_0()
+                .child(thumbnail(&dark, accent, cx)),
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .h_full()
+                .w_1_2()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(2.))
+                        .child(thumbnail(&light, accent, cx)),
+                ),
         ]),
     }
 }
 
-fn theme_cards(cx: &mut App) -> impl IntoElement + use<> {
+/// O círculo de escolha: cheio na cor de foco quando escolhido.
+fn radio(on: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let size = zoomed(cx, THEME_RADIO);
+    div().size(size).flex_none().rounded_full().map(|this| {
+        if on {
+            this.border(zoomed(cx, 5.)).border_color(theme.ring)
+        } else {
+            this.border(zoomed(cx, 1.5))
+                .border_color(theme.muted_foreground)
+        }
+    })
+}
+
+/// Os três cartões de tema, lado a lado.
+pub(super) fn theme_cards(cx: &App) -> Div {
     let current = app::settings(cx).appearance.theme;
-    let (selected, idle) = (cx.theme().primary, cx.theme().border);
-    let cards = THEMES.into_iter().map(|(choice, key)| {
+    let theme = cx.theme();
+    let cards = THEMES.into_iter().map(|(choice, key, help)| {
+        let on = choice == current;
         div()
             .id(key)
             .debug_selector(|| key.to_owned())
             .v_flex()
             .flex_1()
-            .gap_2()
-            .p_2()
-            .rounded(cx.theme().radius)
-            .border_2()
-            .border_color(if choice == current { selected } else { idle })
+            .min_w_0()
+            .overflow_hidden()
+            .rounded(px(RADIUS_LG))
+            .bg(theme.sidebar)
+            .cursor_pointer()
+            .map(|this| {
+                if on {
+                    this.border_2().border_color(theme.ring)
+                } else {
+                    this.m(px(1.)).border_1().border_color(theme.input)
+                }
+            })
             .child(miniature(choice, cx))
-            .child(div().text_caption().child(t(key)))
+            .child(
+                div()
+                    .h_flex()
+                    .gap(zoomed(cx, SPACE_2P5))
+                    .py(zoomed(cx, SPACE_2P5))
+                    .px(zoomed(cx, SPACE_3))
+                    .child(radio(on, cx))
+                    .child(
+                        div()
+                            .v_flex()
+                            .child(
+                                div()
+                                    .text_size(zoomed(cx, TEXT_LARGE))
+                                    .when(on, |this| this.font_semibold())
+                                    .child(t(key)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(zoomed(cx, TEXT_CAPTION))
+                                    .text_color(theme.muted_foreground)
+                                    .child(t(help)),
+                            ),
+                    ),
+            )
             .on_click(move |_, _, cx| {
                 app::update_settings(cx, |settings| settings.appearance.theme = choice);
             })
     });
-    column()
-        .child(div().child(t("settings.theme")))
-        .child(
-            div()
-                .text_caption()
-                .text_color(cx.theme().muted_foreground)
-                .child(t("settings.theme.help")),
-        )
-        .child(div().h_flex().gap_3().children(cards))
+    div()
+        .h_flex()
+        .items_stretch()
+        .gap(zoomed(cx, SPACE_3))
+        .children(cards)
 }
 
-/// As cores com nome e marca de seleção; Laranja é o padrão e vale por `None`.
-fn accent_swatches(cx: &mut App) -> impl IntoElement + use<> {
-    let current = app::settings(cx).appearance.accent.clone();
-    let ring = cx.theme().foreground;
-    let defined = theme::file_defines("accent", cx);
-    let muted = cx.theme().muted_foreground;
-    let swatch = |id: usize, value: &'static str, name: &'static str| {
-        let default = id == 0;
-        let selected = match current.as_deref() {
-            None => default,
-            Some(chosen) => chosen == value,
-        };
-        div()
-            .id(("accent", id))
-            .debug_selector(move || format!("accent-{id}"))
-            .v_flex()
-            .items_center()
-            .gap_1()
-            .child(
-                div()
-                    .size(px(26.))
-                    .rounded_full()
-                    .border_2()
-                    .border_color(if selected { ring } else { transparent_black() })
-                    .p(px(2.))
-                    .child(
-                        div()
-                            .size_full()
-                            .rounded_full()
-                            .bg(theme::swatch(value))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .when(selected, |this| {
-                                this.child(
-                                    Icon::new(IconName::Check)
-                                        .size(px(12.))
-                                        .text_color(theme::readable_on(value)),
-                                )
-                            }),
-                    ),
-            )
-            .child(div().text_caption().child(t(name)))
-            .on_click(move |_, _, cx| {
-                app::update_settings(cx, |settings| {
-                    settings.appearance.accent = (!default).then(|| value.to_owned());
-                });
-            })
-    };
-    column()
-        .child(
-            div()
-                .h_flex()
-                .gap_2()
-                .child(div().child(t("settings.accent")))
-                .when(defined, |this| {
-                    this.child(
-                        div()
-                            .text_caption()
-                            .text_color(muted)
-                            .child(t("settings.theme_file.defined")),
-                    )
-                }),
-        )
-        .child(
-            div().h_flex().gap_3().children(
-                theme::ACCENT_PRESETS
-                    .iter()
-                    .zip(ACCENT_NAMES)
-                    .enumerate()
-                    .map(|(id, (value, name))| swatch(id, value, name)),
-            ),
-        )
-}
-
-/// Os cinco lugares onde a cor de destaque aparece.
-fn accent_usage(cx: &mut App) -> impl IntoElement + use<> {
+/// Uma cor com o nome embaixo; a escolhida ganha anel e marca.
+fn swatch(index: usize, on: bool, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
-    let (link, ring, selection) = (theme.link, theme.ring, theme.selection);
-    let caption = |key: &str| div().text_caption().child(t(key));
-    let part = |key: &str, sample: AnyElement| {
-        div()
-            .v_flex()
-            .items_start()
-            .gap_1()
-            .child(sample)
-            .child(caption(key))
-    };
-    column()
-        .child(div().child(t("settings.accent_usage")))
+    let hex = theme::ACCENT_PRESETS[index];
+    // O anel fica fora do círculo, como a sombra do canvas: a caixa reserva o
+    // lugar dele, e a folga em volta desconta o anel.
+    let ring = zoomed(cx, ACCENT_RING);
+    div()
+        .id(("accent", index))
+        .debug_selector(move || format!("accent-{index}"))
+        .v_flex()
+        .items_center()
+        .w(zoomed(cx, ACCENT_SLOT))
+        .gap(zoomed(cx, SPACE_1P5 - ACCENT_RING))
+        .cursor_pointer()
+        .child(
+            div()
+                .size(zoomed(cx, ACCENT_SWATCH) + ring * 2.)
+                .p(ring / 2.)
+                .rounded_full()
+                .border(ring / 2.)
+                .border_color(if on {
+                    theme.foreground
+                } else {
+                    transparent_black()
+                })
+                .child(
+                    div()
+                        .size_full()
+                        .rounded_full()
+                        .bg(theme::swatch(hex))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(on, |this| {
+                            this.child(
+                                Icon::new(IconName::Check)
+                                    .size(zoomed(cx, 16.))
+                                    .text_color(theme::readable_on(hex)),
+                            )
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .text_size(zoomed(cx, TEXT_CAPTION))
+                .map(|this| {
+                    if on {
+                        this.font_semibold()
+                    } else {
+                        this.text_color(theme.muted_foreground)
+                    }
+                })
+                .child(t(ACCENT_NAMES[index])),
+        )
+        .on_click(move |_, _, cx| {
+            app::update_settings(cx, |settings| {
+                settings.appearance.accent = (index != 0).then(|| hex.to_owned());
+            });
+        })
+}
+
+/// O cartão das cores, com a faixa de onde a cor aparece embaixo.
+pub(super) fn accent_card(cx: &App) -> Div {
+    let chosen = chosen_accent(cx);
+    let theme = cx.theme();
+    let warnings = theme::file_warnings(cx);
+    parts::frame(cx)
         .child(
             div()
                 .h_flex()
-                .items_end()
-                .gap_6()
-                .child(part(
-                    "settings.usage.button",
-                    Button::new("usage-button")
-                        .primary()
-                        .xsmall()
-                        .disabled(true)
-                        .label("Aa")
-                        .into_any_element(),
-                ))
-                .child(part(
-                    "settings.usage.link",
-                    div().text_color(link).child("Aa").into_any_element(),
-                ))
-                .child(part(
-                    "settings.usage.switch",
-                    Switch::new("usage-switch")
-                        .checked(true)
-                        .disabled(true)
-                        .into_any_element(),
-                ))
-                .child(part(
-                    "settings.usage.selection",
-                    div().px_1().bg(selection).child("Aa").into_any_element(),
-                ))
-                .child(part(
-                    "settings.usage.focus",
-                    div()
-                        .px_2()
-                        .border_2()
-                        .border_color(ring)
-                        .rounded(px(4.))
-                        .child("Aa")
-                        .into_any_element(),
-                )),
+                .gap(zoomed(cx, SPACE_1))
+                .pt(zoomed(cx, SPACE_4 - ACCENT_RING))
+                .px(zoomed(cx, SPACE_3))
+                .pb(zoomed(cx, SPACE_3))
+                .children(
+                    ACCENT_ORDER
+                        .iter()
+                        .map(|&index| swatch(index, chosen == Some(index), cx)),
+                ),
         )
+        .child(
+            div()
+                .border_t_1()
+                .border_color(theme.border)
+                .child(usage(cx)),
+        )
+        .when(!warnings.is_empty(), |this| {
+            this.child(
+                div()
+                    .v_flex()
+                    .px(zoomed(cx, SPACE_4))
+                    .pb(zoomed(cx, SPACE_3))
+                    .text_size(zoomed(cx, TEXT_CAPTION))
+                    .text_color(theme.danger)
+                    .children(warnings.iter().cloned()),
+            )
+        })
 }
 
-/// Os avisos do `theme.json` e a ajuda de como voltar ao padrão.
-fn theme_file_notes(cx: &mut App) -> impl IntoElement + use<> {
-    let muted = cx.theme().muted_foreground;
-    let danger = cx.theme().danger;
-    column()
-        .text_caption()
-        .children(
-            theme::file_warnings(cx)
-                .iter()
-                .map(|warning| div().text_color(danger).child(warning.clone())),
+/// As peças reais com a cor escolhida: botão, link, interruptor, caixa,
+/// item selecionado e campo em foco.
+fn usage(cx: &App) -> Div {
+    let theme = cx.theme();
+    let small = zoomed(cx, TEXT_BODY);
+    let button = div()
+        .h_flex()
+        .h(zoomed(cx, SETTINGS_CONTROL))
+        .gap(zoomed(cx, SPACE_2))
+        .px(zoomed(cx, 14.))
+        .rounded(px(RADIUS_MD))
+        .bg(theme.primary)
+        .text_color(theme.primary_foreground)
+        .text_size(small)
+        .font_semibold()
+        .child(Icon::new(IconName::Plus).size(zoomed(cx, 15.)))
+        .child(t("settings.usage.button"));
+    let check = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(zoomed(cx, TASK_CHECKBOX))
+        .rounded(px(RADIUS_SM))
+        .bg(theme.ring)
+        .text_color(theme.background)
+        .child(Icon::new(IconName::Check).size(zoomed(cx, 12.)));
+    let selected = div()
+        .h_flex()
+        .h(zoomed(cx, 30.))
+        .gap(zoomed(cx, 7.))
+        .px(zoomed(cx, SPACE_2P5))
+        .rounded(px(RADIUS_MD))
+        .bg(theme.accent)
+        .text_size(small)
+        .font_semibold()
+        .child(
+            Icon::new(IconName::FileText)
+                .size(zoomed(cx, 15.))
+                .text_color(theme.ring),
         )
-        .child(div().text_color(muted).child(t("settings.theme_file.help")))
+        .child(t("settings.usage.selection"));
+    let focus = div()
+        .h_flex()
+        .w(zoomed(cx, FOCUS_SAMPLE))
+        .h(zoomed(cx, SETTINGS_CONTROL))
+        .px(zoomed(cx, SPACE_2P5))
+        .rounded(px(RADIUS_MD))
+        .bg(theme.popover)
+        .border_1()
+        .border_color(theme.ring)
+        .shadow(parts::focus_ring(cx))
+        .text_size(small)
+        .child(t("settings.usage.focus"));
+    div()
+        .h_flex()
+        .flex_wrap()
+        .gap(zoomed(cx, 18.))
+        .py(zoomed(cx, 14.))
+        .px(zoomed(cx, SPACE_4))
+        .child(
+            div()
+                .w_full()
+                .text_size(zoomed(cx, TEXT_CAPTION))
+                .text_color(theme.muted_foreground)
+                .child(t("settings.accent_usage")),
+        )
+        .child(button)
+        .child(div().text_color(theme.link).child(t("settings.usage.link")))
+        .child(switch(true, cx))
+        .child(check)
+        .child(selected)
+        .child(focus)
+}
+
+/// A janela em miniatura com o tema e a cor de agora.
+pub(super) fn window_preview(cx: &App) -> Div {
+    let theme = cx.theme();
+    let (muted, soft) = (theme.muted_foreground, theme::found(cx));
+    let side = muted.opacity(0.5);
+    let text = muted.opacity(0.6);
+    div()
+        .h_flex()
+        .items_start()
+        .h(zoomed(cx, APPEARANCE_PREVIEW))
+        .overflow_hidden()
+        .rounded(px(RADIUS_LG))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+        .child(
+            div()
+                .v_flex()
+                .h_full()
+                .w(relative(0.28))
+                .flex_none()
+                .gap(zoomed(cx, 9.))
+                .py(zoomed(cx, SPACE_4))
+                .px(zoomed(cx, SPACE_3))
+                .bg(theme.sidebar)
+                .border_r_1()
+                .border_color(theme.border)
+                .child(bar(5., 0.7, side, cx))
+                .child(bar(5., 0.55, side, cx))
+                .child(
+                    div()
+                        .h_flex()
+                        .h(zoomed(cx, 20.))
+                        .px(zoomed(cx, SPACE_1P5))
+                        .rounded(px(RADIUS_SM))
+                        .bg(soft)
+                        .child(bar(5., 0.7, theme.link, cx)),
+                )
+                .child(bar(5., 0.62, side, cx))
+                .child(bar(5., 0.48, side, cx)),
+        )
+        .child(
+            div()
+                .v_flex()
+                .flex_1()
+                .h_full()
+                .gap(zoomed(cx, SPACE_2P5))
+                .py(zoomed(cx, 20.))
+                .px(zoomed(cx, 22.))
+                .child(bar(8., 0.45, theme.foreground, cx))
+                .child(bar(5., 0.92, text, cx))
+                .child(bar(5., 0.8, text, cx))
+                .child(
+                    div()
+                        .h_flex()
+                        .gap(zoomed(cx, SPACE_2))
+                        .mt(zoomed(cx, SPACE_1))
+                        .child(
+                            div()
+                                .h(zoomed(cx, 18.))
+                                .w(zoomed(cx, 64.))
+                                .rounded_full()
+                                .bg(soft)
+                                .border_1()
+                                .border_color(theme.link.opacity(0.4)),
+                        )
+                        .child(
+                            div()
+                                .h(zoomed(cx, 18.))
+                                .w(zoomed(cx, 48.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(theme.input),
+                        ),
+                )
+                .child(bar(5., 0.86, text, cx))
+                .child(bar(5., 0.6, text, cx))
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .self_end()
+                        .h(zoomed(cx, 26.))
+                        .w(zoomed(cx, 96.))
+                        .rounded(px(RADIUS_MD))
+                        .bg(theme.primary),
+                ),
+        )
 }

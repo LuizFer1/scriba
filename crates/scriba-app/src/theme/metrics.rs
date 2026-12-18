@@ -302,6 +302,52 @@ pub const WELCOME_RECENT_INSET: f32 = 14.;
 
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
+/// O menu das configurações (com o divisor), a folga dele e a linha de cada página.
+pub const SETTINGS_MENU: f32 = 248.;
+pub const SETTINGS_MENU_ITEM: f32 = 34.;
+/// A página: folga em volta, espaço até a coluna da direita e a altura em que
+/// ela começa (a do primeiro título de seção).
+pub const SETTINGS_PAGE_Y: f32 = 32.;
+pub const SETTINGS_PAGE_X: f32 = 48.;
+pub const SETTINGS_ASIDE_GAP: f32 = 56.;
+pub const SETTINGS_ASIDE_TOP: f32 = 58.;
+/// Linha de um cartão de opções e linha de um cartão de resumo.
+pub const SETTINGS_ROW: f32 = 60.;
+pub const SETTINGS_SUMMARY_ROW: f32 = 44.;
+/// Seletores (fonte e idioma) e campos de pasta.
+pub const SETTINGS_SELECT: f32 = 240.;
+pub const SETTINGS_SELECT_WIDE: f32 = 260.;
+pub const SETTINGS_FIELD: f32 = 300.;
+/// A altura dos controles das linhas (seletor, passo, campo, botão).
+pub const SETTINGS_CONTROL: f32 = 32.;
+/// Aparência: miniatura do tema, o rádio, a amostra de cor e a vaga dela, e a prévia.
+pub const THEME_THUMB: f32 = 104.;
+pub const THEME_RADIO: f32 = 16.;
+pub const ACCENT_SWATCH: f32 = 32.;
+/// O anel em volta da cor escolhida, fora do círculo.
+pub const ACCENT_RING: f32 = 4.;
+pub const ACCENT_SLOT: f32 = 76.;
+pub const APPEARANCE_PREVIEW: f32 = 220.;
+/// A amostra de campo em foco em "Onde a cor aparece".
+pub const FOCUS_SAMPLE: f32 = 170.;
+/// Atualizações: a caixa do ícone e o botão principal do cartão de estado.
+pub const UPDATE_ICON_BOX: f32 = 40.;
+pub const UPDATE_BUTTON: f32 = 36.;
+/// Atalhos: a busca, a linha da tabela (a com aviso de conflito é mais alta),
+/// os botões da linha, o campo de captura, o segmento do filtro, o espaço
+/// entre as colunas e o respiro acima do nome de cada grupo.
+pub const KEYBOARD_SEARCH: f32 = 360.;
+pub const KEYBOARD_ROW: f32 = 40.;
+pub const KEYBOARD_CONFLICT_ROW: f32 = 64.;
+pub const KEYBOARD_BUTTON: f32 = 26.;
+pub const KEYBOARD_CAPTURE: f32 = 28.;
+pub const KEYBOARD_FILTER_SEGMENT: f32 = 28.;
+pub const KEYBOARD_COLUMN_GAP: f32 = 48.;
+pub const KEYBOARD_GROUP_TOP: f32 = 18.;
+/// Texto de ajuda das linhas de opção.
+pub const HELP_LINE_HEIGHT: f32 = 1.45;
+/// O título de um cartão de estado.
+pub const TEXT_HEADING: f32 = 17.;
 
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;

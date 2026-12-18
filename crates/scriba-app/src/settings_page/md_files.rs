@@ -4,15 +4,12 @@
 #[cfg(windows)]
 use std::path::Path;
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::setting::SettingItem;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{ParentElement as _, Styled as _, div, px};
+use gpui_kit::assets::IconName;
+use gpui_kit::{IntoElement as _, div};
 
-use super::search::keywords;
+use super::model::Row;
+use super::parts;
 use crate::i18n::t;
-use crate::theme::metrics::{SETTINGS_COLUMN, TextCaption as _};
 
 /// Cópia instalada: o exe está em `%LocalAppData%\Programs\Scriba\scriba.exe`,
 /// sem diferenciar maiúsculas. O zip portátil roda de qualquer outra pasta.
@@ -49,32 +46,24 @@ fn help_key() -> (&'static str, bool) {
     ("settings.md_files.linux", false)
 }
 
-pub(super) fn md_files_item() -> SettingItem {
+/// A linha "Arquivos .md", com o botão das configurações do sistema na cópia instalada.
+pub(super) fn md_files_row() -> Row {
     let (key, button) = help_key();
-    SettingItem::render(move |_, _, cx| {
-        div()
-            .v_flex()
-            .gap_2()
-            .w_full()
-            .max_w(px(SETTINGS_COLUMN))
-            .child(div().font_semibold().child(t("settings.md_files")))
-            .child(
-                div()
-                    .text_caption()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t(key)),
-            )
-            .when(button, |this| {
-                this.child(
-                    Button::new("md-files-default-apps")
-                        .outline()
-                        .small()
-                        .label(t("settings.md_files.open_settings"))
-                        .on_click(|_, _, cx| cx.open_url("ms-settings:defaultapps")),
-                )
-            })
+    Row::option("settings.md_files", Some(key), move |_, cx| {
+        if !button {
+            return div().into_any_element();
+        }
+        let label = t("settings.md_files.open_settings");
+        parts::button(
+            "md-files-default-apps",
+            label,
+            Some(IconName::ExternalLink),
+            true,
+            cx,
+        )
+        .on_click(|_, _, cx| cx.open_url("ms-settings:defaultapps"))
+        .into_any_element()
     })
-    .keywords(keywords("settings.md_files", Some(key)))
 }
 
 #[cfg(all(test, windows))]

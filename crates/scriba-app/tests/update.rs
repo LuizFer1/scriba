@@ -102,6 +102,27 @@ fn a_downloaded_version_is_announced_and_checked_every_six_hours(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_settings_menu_marks_the_download_and_the_page_offers_the_restart(cx: &mut TestAppContext) {
+    let vault = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (shell, _, cx) = open(cx, Settings::default(), vault.path(), state.path());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            scriba_app::commands::shell::run(shell, "settings.open", window, cx)
+        })
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("settings-update-dot").is_some());
+    assert!(cx.debug_bounds("update-restart").is_none());
+
+    let updates = cx.debug_bounds("settings-menu-5").unwrap().center();
+    cx.simulate_click(updates, Modifiers::default());
+    settle(cx);
+    assert!(cx.debug_bounds("update-restart").is_some());
+    assert!(cx.update(|_, cx| update::last_check(cx)).is_some());
+}
+
+#[gpui_kit::test]
 fn turning_updates_off_stops_checking_and_drops_the_download(cx: &mut TestAppContext) {
     let vault = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
