@@ -298,14 +298,17 @@ impl KeyboardEditor {
             .min_w_0()
             .map(|this| match recording {
                 Some(refused) => this.child(
+                    // O anel é uma sombra cheia: o fundo da linha por cima deixa só o anel.
                     div()
                         .h_flex()
+                        .flex_1()
                         .h(zoomed(cx, KEYBOARD_CAPTURE))
                         .px(zoomed(cx, SPACE_2P5))
                         .rounded(px(RADIUS_MD))
                         .border_1()
                         .border_color(theme.ring)
                         .shadow(parts::focus_ring(cx))
+                        .bg(accent)
                         .text_size(zoomed(cx, TEXT_SMALL))
                         .whitespace_nowrap()
                         .when(refused, |this| this.text_color(warning))
@@ -315,6 +318,11 @@ impl KeyboardEditor {
                             "settings.keyboard.press"
                         })),
                 ),
+                // O conflito mostra a combinação pendente, a que Substituir aplica.
+                None if conflict.is_some() => {
+                    let pending = conflict.map(|(keys, _)| display_keys(keys));
+                    this.child(bound_keys(&Vec::from_iter(pending), cx))
+                }
                 None if shown.is_empty() => this.child(
                     div()
                         .text_size(zoomed(cx, TEXT_SMALL))
