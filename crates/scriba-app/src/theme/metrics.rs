@@ -72,6 +72,9 @@ pub const TREE_ICON: f32 = 15.;
 pub const STANDALONE_ICON: f32 = 14.;
 pub const STANDALONE_NAV: f32 = 24.;
 pub const STANDALONE_NAV_ICON: f32 = 15.;
+/// O seletor de modo da nota no avulso: segmento e texto (24 px por fora).
+pub const STANDALONE_SEGMENT: f32 = 18.;
+pub const STANDALONE_SEGMENT_TEXT: f32 = 12.;
 /// A seta entre as partes do caminho no cabeçalho da nota.
 pub const CRUMB_CHEVRON: f32 = 12.;
 /// Estrutura da nota: folga à esquerda e recuo por nível de título.

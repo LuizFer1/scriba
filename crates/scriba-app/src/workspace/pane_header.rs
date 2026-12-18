@@ -8,15 +8,16 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::chrome::{icon_button, segmented};
+use super::chrome::{icon_button, segmented_sized};
 use super::note_view::NoteMode;
 use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
-    CRUMB_CHEVRON, ICON_BUTTON, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_3, SPACE_5,
-    STANDALONE_NAV, STANDALONE_NAV_ICON,
+    CRUMB_CHEVRON, ICON_BUTTON, SEGMENT_HEIGHT, SEGMENT_TEXT, SPACE_0P5, SPACE_1, SPACE_1P5,
+    SPACE_2, SPACE_3, SPACE_5, STANDALONE_NAV, STANDALONE_NAV_ICON, STANDALONE_SEGMENT,
+    STANDALONE_SEGMENT_TEXT,
 };
 use scriba_core::vault::VaultPath;
 
@@ -87,7 +88,12 @@ impl Workspace {
                 ],
             );
         }
-        let modes = Self::mode_switch(current, pane, cx);
+        let segment = if standalone {
+            (STANDALONE_SEGMENT, STANDALONE_SEGMENT_TEXT)
+        } else {
+            (SEGMENT_HEIGHT, SEGMENT_TEXT)
+        };
+        let modes = Self::mode_switch(current, pane, segment, cx);
         let star = (!standalone).then(|| Self::favorite_button(favorite, pane, cx));
         // O avulso segue o canvas: botões menores e mais juntos, até a borda.
         let (more_size, gap, right) = if standalone {
@@ -119,7 +125,8 @@ impl Workspace {
                         .h_flex()
                         .flex_none()
                         .gap(app::zoomed(cx, SPACE_0P5))
-                        .mr(app::zoomed(cx, SPACE_1P5))
+                        // O espaço do canvas depois de avançar, mais a folga do caminho.
+                        .mr(app::zoomed(cx, SPACE_3 + SPACE_0P5))
                         .children(nav)
                 }))
                 .child(
@@ -181,7 +188,12 @@ impl Workspace {
     }
 
     /// Os modos da nota como controle segmentado, com o atual preenchido.
-    fn mode_switch(current: NoteMode, pane: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn mode_switch(
+        current: NoteMode,
+        pane: usize,
+        size: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let workspace = cx.weak_entity();
         let items = NoteMode::ALL
             .into_iter()
@@ -193,7 +205,7 @@ impl Workspace {
             })
             .collect();
         let selected = NoteMode::ALL.iter().position(|mode| *mode == current);
-        segmented(
+        segmented_sized(
             ("header-modes", pane),
             items,
             selected,
@@ -206,6 +218,7 @@ impl Workspace {
                     })
                     .ok();
             },
+            size,
             cx,
         )
     }
