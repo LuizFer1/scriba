@@ -48,10 +48,14 @@ const FILTERS: [(Filter, &str); 3] = [
     (Filter::Unbound, "unbound"),
 ];
 
-/// Tema e zoom são de "Exibição", mas o desenho os põe em Aparência.
+/// O grupo da área do comando, com as exceções do desenho: tema e zoom vão
+/// para Aparência; a busca no vault e a nota de hoje, para Editor.
 fn group_of(command: &str) -> usize {
     if command.starts_with("view.theme") || command.starts_with("view.zoom") {
         return 2;
+    }
+    if matches!(command, "view.search" | "note.daily") {
+        return 3;
     }
     let area = area_of(command);
     GROUPS
@@ -495,7 +499,7 @@ mod tests {
     fn shortcut(keys: &[&str], changed: bool) -> Shortcut {
         Shortcut {
             command: "tab.close",
-            name: "Ação dupla".into(),
+            name: "Café Zürich".into(),
             keys: keys.iter().map(|keys| (*keys).to_owned()).collect(),
             changed,
         }
@@ -506,8 +510,8 @@ mod tests {
         let close = shortcut(&["Ctrl+W"], false);
         for query in [
             "",
-            "acao",
-            "AÇÃO DUPLA",
+            "cafe",
+            "CAFÉ ZÜRICH",
             "tab.close",
             "ctrl w",
             "Ctrl+W",
