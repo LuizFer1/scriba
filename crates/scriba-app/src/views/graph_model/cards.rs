@@ -49,6 +49,23 @@ pub fn card_curve(a: [f32; 2], b: [f32; 2], cycle: bool) -> [[f32; 2]; 4] {
     [start, bend, reach, end]
 }
 
+/// O primeiro lugar, de `spot` para baixo, onde um cartão não cobre nenhum
+/// dos de `taken`.
+pub fn free_spot(mut spot: [f32; 2], taken: &[[f32; 2]]) -> [f32; 2] {
+    let covers = |spot: [f32; 2]| {
+        taken
+            .iter()
+            .any(|other| (0..2).all(|axis| (spot[axis] - other[axis]).abs() < 2. * HALF_CARD[axis]))
+    };
+    for _ in 0..taken.len() {
+        if !covers(spot) {
+            break;
+        }
+        spot[1] += GRAPH_ROW;
+    }
+    spot
+}
+
 /// Um ponto da curva, com `t` de 0 a 1.
 pub fn curve_point(curve: &[[f32; 2]; 4], t: f32) -> [f32; 2] {
     let u = 1. - t;

@@ -636,8 +636,38 @@ fn the_tasks_graph_keeps_its_legend_without_opening_the_panel(cx: &mut TestAppCo
     );
     let _graph = h.graph();
     h.click("graph-tasks");
+    // A legenda está no painel fixo, sem as opções das notas, e recolhe.
     assert!(h.cx.debug_bounds("graph-legend").is_some());
-    assert!(h.cx.debug_bounds("graph-panel").is_none());
+    assert!(h.cx.debug_bounds("graph-done").is_some());
+    assert!(h.cx.debug_bounds("graph-ghosts").is_none());
+    h.click("graph-display");
+    assert!(h.cx.debug_bounds("graph-legend").is_none());
+    h.click("graph-display");
+    assert!(h.cx.debug_bounds("graph-legend").is_some());
+}
+
+#[gpui_kit::test]
+fn a_new_task_card_does_not_cover_the_ones_already_placed(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] um\n- [ ] dois\n")]);
+    let graph = h.graph();
+    h.click("graph-tasks");
+    settle(h.cx);
+    let scan = h.services().scan.clone();
+    h.cx.update(|_, cx| {
+        scan.update(cx, |scan, cx| {
+            let path = VaultPath::new("a.md").unwrap();
+            scan.put(&path, "- [ ] zero\n- [ ] um\n- [ ] dois\n", cx);
+        });
+    });
+    settle(h.cx);
+    assert_eq!(h.nodes(), ["dois", "um", "zero"]);
+    let spots = h.cx.read(|cx| graph.read(cx).positions().to_vec());
+    for (i, a) in spots.iter().enumerate() {
+        for b in &spots[i + 1..] {
+            let apart = (a[0] - b[0]).abs() >= 220. || (a[1] - b[1]).abs() >= 56.;
+            assert!(apart, "{a:?} cobre {b:?}");
+        }
+    }
 }
 
 #[gpui_kit::test]

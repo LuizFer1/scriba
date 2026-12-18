@@ -42,8 +42,8 @@ use super::Services;
 use super::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
 use super::graph_model::{
     Camera, ColorBy, EdgeStyle, Filter, GraphData, HALF_CARD, LABEL_ZOOM, NodeKind, NodeSource,
-    Positions, Saved, card_curve, curve_point, edge_hit, hit, label_budget, layered, match_nodes,
-    notes_graph, place_labels, rewired, stable_slot, task_graph,
+    Positions, Saved, card_curve, curve_point, edge_hit, free_spot, hit, label_budget, layered,
+    match_nodes, notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
 use crate::i18n::{t, tf, tn};

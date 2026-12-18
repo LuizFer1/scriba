@@ -189,16 +189,20 @@ impl GraphView {
             _ => data.nodes.iter().map(|node| node.group).collect(),
         };
         let regroup = std::mem::take(&mut self.regroup);
-        // Os cartões novos entram no arranjo em colunas.
-        let columns = (self.mode == Mode::Tasks).then(|| layered(&data));
-        let initial: Vec<Option<Spot>> = known
-            .iter()
-            .enumerate()
-            .map(|(i, k)| {
-                k.map(|(p, _)| p)
-                    .or_else(|| columns.as_ref().map(|columns| columns[i]))
-            })
-            .collect();
+        let mut initial: Vec<Option<Spot>> = known.iter().map(|k| k.map(|(p, _)| p)).collect();
+        // Os cartões novos entram no arranjo em colunas, sem cobrir os que
+        // já têm lugar.
+        if self.mode == Mode::Tasks {
+            let columns = layered(&data);
+            let mut taken: Vec<Spot> = initial.iter().flatten().copied().collect();
+            for (spot, column) in initial.iter_mut().zip(columns) {
+                if spot.is_none() {
+                    let free = free_spot(column, &taken);
+                    taken.push(free);
+                    *spot = Some(free);
+                }
+            }
+        }
         // Notas bem afastadas, para os rótulos caberem a 100%.
         let params = Params {
             repulsion: 400.,

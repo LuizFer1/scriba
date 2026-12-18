@@ -7,6 +7,7 @@
 //! ```
 //!
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
+//! `event-new`,
 //! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`, `obsidian-prompt`. As duas pastas são
@@ -187,6 +188,11 @@ async fn play(
             pause(cx, 400).await;
             press(window, "w", cx);
         }
+        "event-new" => {
+            open(views::CALENDAR_VIEW, cx);
+            pause(cx, 400).await;
+            press(window, "n", cx);
+        }
         "event" => {
             open(views::CALENDAR_VIEW, cx);
             pause(cx, 400).await;
@@ -229,7 +235,20 @@ async fn play(
             if scene == "graph-tags" {
                 // A dica da nota sob o ponteiro.
                 pause(cx, 2500).await;
-                let pick = |node: &scriba_app::views::graph_model::Node| node.label == "Casa nova";
+                // Uma nota com link para uma que não existe, se houver.
+                let wanted = cx.update(|cx| {
+                    let data = graph.read(cx).data();
+                    let ghost = |other: &u32| data.nodes[*other as usize].kind == NodeKind::Ghost;
+                    let linked = (0..data.nodes.len()).find(|&node| {
+                        data.nodes[node].kind == NodeKind::Note
+                            && data.adjacency[node].iter().any(ghost)
+                    });
+                    linked.map_or_else(
+                        || "Casa nova".to_owned(),
+                        |node| data.nodes[node].label.clone(),
+                    )
+                });
+                let pick = |node: &scriba_app::views::graph_model::Node| node.label == wanted;
                 hover_node(window, &workspace, &graph, pick, cx).await;
             }
             if scene == "graph-color" {

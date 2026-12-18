@@ -620,7 +620,7 @@ pub fn rewired(old: &GraphData, new: &GraphData, matched: &[Option<usize>]) -> b
 }
 
 mod cards;
-pub use cards::{HALF_CARD, card_curve, curve_point, layered};
+pub use cards::{HALF_CARD, card_curve, curve_point, free_spot, layered};
 mod space;
 pub use space::{
     Camera, LABEL_ZOOM, MAX_ZOOM, MIN_ZOOM, Positions, Saved, edge_hit, hit, label_budget,

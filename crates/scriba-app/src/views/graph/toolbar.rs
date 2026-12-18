@@ -76,11 +76,14 @@ impl GraphView {
                 .on_click(cx.listener(|this, _, window, cx| this.clear_filters(window, cx))),
             )
             .child(div().flex_1())
-            .children((self.mode == Mode::Tasks).then(|| {
-                icon_text_button("graph-release", IconName::PinOff, t("graph.release"), cx)
-                    .debug_selector(|| "graph-release".into())
-                    .on_click(cx.listener(|this, _, _, cx| this.release_all(cx)))
-            }))
+            // Nas notas, só quando há algum preso.
+            .children(
+                (self.mode == Mode::Tasks || self.pinned.contains(&true)).then(|| {
+                    icon_text_button("graph-release", IconName::PinOff, t("graph.release"), cx)
+                        .debug_selector(|| "graph-release".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.release_all(cx)))
+                }),
+            )
             .child(
                 icon_text_button(
                     "graph-reorganize",
