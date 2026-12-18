@@ -19,8 +19,8 @@ use crate::theme::metrics::{
     TEXT_SMALL,
 };
 use crate::views::alarms::create_alarm;
-use crate::views::event_dialog::field_error;
-use crate::views::{host, notice};
+use crate::views::event_dialog::{field_error, marked};
+use crate::views::{done, host, notice};
 use crate::workspace::chrome::icon_button;
 use crate::workspace::views::field;
 
@@ -70,7 +70,7 @@ pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, 
             });
             match created {
                 Ok(Ok(_)) => {
-                    notice(window, cx, "alarm.new.created");
+                    done(window, cx, "alarm.new.created");
                     true
                 }
                 _ => {
@@ -217,11 +217,6 @@ fn labelled(label: &str, input: impl IntoElement, cx: &App) -> Div {
                 .child(t(label)),
         )
         .child(input)
-}
-
-/// O campo com a borda danger quando a data ou a hora não valem.
-fn marked(input: Input, invalid: bool, cx: &App) -> Input {
-    input.when(invalid, |input| input.border_color(cx.theme().danger))
 }
 
 fn text_field(state: &Entity<InputState>, cx: &App) -> Input {

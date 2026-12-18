@@ -124,18 +124,29 @@ pub fn notice(window: &mut Window, cx: &mut App, key: &str) {
 
 /// Um aviso que pede uma ação, com o círculo de alerta.
 pub fn warn(window: &mut Window, cx: &mut App, key: &str) {
-    let icon = Icon::new(IconName::CircleAlert).text_color(cx.theme().warning);
+    let color = cx.theme().warning;
+    notice_with(IconName::CircleAlert, color, window, cx, key);
+}
+
+/// Um aviso de que deu certo, com o visto verde.
+pub fn done(window: &mut Window, cx: &mut App, key: &str) {
+    let color = cx.theme().success;
+    notice_with(IconName::CircleCheck, color, window, cx, key);
+}
+
+fn notice_with(icon: IconName, color: Hsla, window: &mut Window, cx: &mut App, key: &str) {
+    let icon = Icon::new(icon).text_color(color);
     window.push_notification(Notification::new().message(t(key)).icon(icon), cx);
 }
 
-/// A descrição de uma tarefa pelo `id`.
+/// A descrição de uma tarefa pelo `id`, sem as tags, como no relatório.
 pub fn task_title(cx: &App, id: &str) -> Option<String> {
     cx.global::<Services>()
         .scan
         .read(cx)
         .tasks()
         .find(|task| task.fields.id.as_deref() == Some(id))
-        .map(|task| task.description.clone())
+        .map(|task| task_panel::labels::split_tags(&task.description, &task.tags).0)
 }
 
 /// Começa a contar na tarefa, dando a ela um `id` se ainda não tem.

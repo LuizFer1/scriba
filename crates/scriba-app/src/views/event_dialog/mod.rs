@@ -5,6 +5,7 @@ use crate::theme::metrics::{
     EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, FIELD_ERROR_ICON, RADIUS_XL, TextCaption as _,
 };
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -79,6 +80,13 @@ pub fn field_error(key: &str, selector: &'static str, cx: &App) -> Div {
         // O círculo de alerta de 13 px dos erros de campo no desenho.
         .child(Icon::new(IconName::CircleAlert).size(px(FIELD_ERROR_ICON)))
         .child(div().text_caption().child(t(key)))
+}
+
+/// A borda danger num campo errado; sem o anel de foco, que a cobriria.
+pub fn marked(input: Input, invalid: bool, cx: &App) -> Input {
+    input.when(invalid, |input| {
+        input.border_color(cx.theme().danger).focus_bordered(false)
+    })
 }
 
 /// A borda danger de um campo com erro.

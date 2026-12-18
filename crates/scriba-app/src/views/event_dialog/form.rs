@@ -12,7 +12,7 @@ use jiff::civil::Date;
 use scriba_core::time::events::{Event, EventKind, Frequency};
 use scriba_core::vault::VaultPath;
 
-use super::{change_event, field_error, invalid_border};
+use super::{change_event, field_error, invalid_border, marked};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keys;
@@ -388,30 +388,44 @@ impl EventForm {
             .bg(cx.theme().popover)
     }
 
-    /// O campo com a borda e a mensagem do erro dele embaixo.
-    fn under(&self, at: Field, content: Div, cx: &App) -> Div {
+    /// O campo com a borda e a mensagem do erro dele embaixo. Nas linhas de
+    /// data e hora a borda fica só no campo errado (`outline` desligado).
+    fn under(&self, at: Field, content: Div, outline: bool, cx: &App) -> Div {
         let failure = self.error.filter(|(field, _)| *field == at);
         v_flex()
             .gap(px(SPACE_1))
-            .child(invalid_border(content, failure.is_some(), cx))
+            .child(invalid_border(content, outline && failure.is_some(), cx))
             .when_some(failure, |column, (at, key)| {
                 column.child(field_error(key, at.selector(), cx))
             })
     }
 
-    fn time_field(&self, selector: &'static str, state: &Entity<InputState>, cx: &App) -> Div {
+    /// Se o erro aberto é um destes: o campo dele fica com a borda danger.
+    fn wrong(&self, errors: &[FormError]) -> bool {
+        self.error
+            .is_some_and(|(_, key)| errors.iter().any(|error| error.key() == key))
+    }
+
+    fn time_field(
+        &self,
+        selector: &'static str,
+        state: &Entity<InputState>,
+        wrong: bool,
+        cx: &App,
+    ) -> Div {
         div()
             .debug_selector(move || selector.to_owned())
             .flex_none()
             .w(zoomed(cx, DIALOG_TIME_FIELD))
-            .child(self.text_field(state, cx))
+            .child(marked(self.text_field(state, cx), wrong, cx))
     }
 
-    fn date_field(&self, state: &Entity<InputState>, cx: &App) -> Div {
-        div()
-            .flex_1()
-            .min_w_0()
-            .child(field(state, IconName::Calendar, DIALOG_FIELD, cx))
+    fn date_field(&self, state: &Entity<InputState>, wrong: bool, cx: &App) -> Div {
+        div().flex_1().min_w_0().child(marked(
+            field(state, IconName::Calendar, DIALOG_FIELD, cx),
+            wrong,
+            cx,
+        ))
     }
 
     fn all_day_switch(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -440,32 +454,35 @@ impl EventForm {
         let end_date = self.spans_days || self.all_day;
         let start = h_flex()
             .gap(zoomed(cx, SPACE_2))
-            .child(self.date_field(&self.start_date, cx))
+            .child(self.date_field(&self.start_date, self.wrong(&[FormError::StartDate]), cx))
             .when(!self.all_day || alarm, |row| {
-                row.child(self.time_field("event-start-time", &self.start_time, cx))
+                let wrong = self.wrong(&[FormError::StartTime]);
+                row.child(self.time_field("event-start-time", &self.start_time, wrong, cx))
             });
         let start = v_flex()
             .flex_1()
             .min_w_0()
             .gap(zoomed(cx, SPACE_1P5))
             .child(self.label("calendar.dialog.start", cx))
-            .child(self.under(Field::Start, start, cx));
+            .child(self.under(Field::Start, start, false, cx));
         if alarm {
             return h_flex().child(start);
         }
         let end = h_flex()
             .gap(zoomed(cx, SPACE_2))
             .when(end_date, |row| {
-                row.child(self.date_field(&self.end_date, cx))
+                let wrong = self.wrong(&[FormError::EndBeforeStart]);
+                row.child(self.date_field(&self.end_date, wrong, cx))
             })
             .when(!self.all_day, |row| {
-                row.child(self.time_field("event-end-time", &self.end_time, cx))
+                let wrong = self.wrong(&[FormError::EndTime, FormError::EndBeforeStart]);
+                row.child(self.time_field("event-end-time", &self.end_time, wrong, cx))
             });
         let end = v_flex()
             .when(end_date, |end| end.flex_1().min_w_0())
             .gap(zoomed(cx, SPACE_1P5))
             .child(self.label("calendar.dialog.end", cx))
-            .child(self.under(Field::End, end, cx));
+            .child(self.under(Field::End, end, false, cx));
         // Com as duas datas e as horas não sobra lugar: o interruptor desce.
         let crowded = end_date && !self.all_day;
         let row = h_flex()
@@ -558,6 +575,7 @@ impl EventForm {
                 .items_end()
                 .child(every)
                 .child(until),
+            true,
             cx,
         )
     }
@@ -631,7 +649,7 @@ impl EventForm {
         v_flex()
             .gap(zoomed(cx, SPACE_1P5))
             .child(self.label("calendar.dialog.reminder", cx))
-            .child(self.under(Field::Reminders, row, cx))
+            .child(self.under(Field::Reminders, row, true, cx))
             .when(new, |column| {
                 column.child(
                     div()
