@@ -2,14 +2,16 @@
 
 use super::*;
 use crate::app::zoomed;
+use crate::keycaps::keys;
 use crate::theme::metrics::{
-    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3,
+    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
     TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
-    TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
+    TASK_TOOLTIP_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use gpui_kit::component::Placement;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::ButtonCustomVariant;
+use gpui_kit::component::tooltip::Tooltip;
 
 /// O grupo de hover de uma linha, que mostra as ações dela.
 const ROW_GROUP: &str = "task-row";
@@ -104,7 +106,7 @@ impl TaskPanel {
         // Os botões agem sobre a tarefa desta linha, sem abri-la.
         let button = |name: &'static str,
                       icon: IconName,
-                      tooltip: &str,
+                      tooltip: Option<&str>,
                       act: fn(&mut Self, &Task, &mut Window, &mut Context<Self>),
                       cx: &mut Context<Self>| {
             let task = task.clone();
@@ -118,7 +120,7 @@ impl TaskPanel {
                 .size(zoomed(cx, ROW_BUTTON))
                 .px_0()
                 .child(Icon::new(icon).size(zoomed(cx, 13.)))
-                .tooltip(t(tooltip))
+                .when_some(tooltip, |button, tooltip| button.tooltip(t(tooltip)))
                 // Embaixo, como no desenho: em cima cobre a linha anterior.
                 .tooltip_placement(Placement::Bottom)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -150,25 +152,16 @@ impl TaskPanel {
                 .foreground(cx.theme().link)
                 .hover(ring.opacity(0.24))
                 .active(ring.opacity(0.24));
-            button(
-                "stop",
-                IconName::Square,
-                "time.stop",
-                Self::toggle_tracking,
-                cx,
-            )
-            .custom(running)
-            .tooltip_with_action(t("time.stop"), &ToggleTracking, Some(LIST))
+            button("stop", IconName::Square, None, Self::toggle_tracking, cx).custom(running)
         } else {
-            button(
-                "play",
-                IconName::Play,
-                "time.start",
-                Self::toggle_tracking,
-                cx,
-            )
-            .tooltip_with_action(t("time.start"), &ToggleTracking, Some(LIST))
+            button("play", IconName::Play, None, Self::toggle_tracking, cx)
         };
+        let tip = t(if tracking { "time.stop" } else { "time.start" });
+        // A dica com a tecla em caixa, como no desenho e no rodapé da lista.
+        let track = div()
+            .id(("track", index))
+            .tooltip(move |window, cx| key_tip(tip.clone(), "S", window, cx))
+            .child(track);
         // As ações aparecem na linha em curso, na escolhida ou sob o ponteiro.
         let actions = h_flex()
             .w(zoomed(cx, TASK_ACTIONS_COLUMN))
@@ -184,21 +177,21 @@ impl TaskPanel {
             .child(button(
                 "focus",
                 IconName::Clock,
-                "pomodoro.link",
+                Some("pomodoro.link"),
                 Self::focus_on,
                 cx,
             ))
             .child(button(
                 "dates",
                 IconName::CalendarCog,
-                "tasks.dates.title",
+                Some("tasks.dates.title"),
                 Self::edit_dates,
                 cx,
             ))
             .child(button(
                 "rename",
                 IconName::Pencil,
-                "tasks.rename",
+                Some("tasks.rename"),
                 Self::rename,
                 cx,
             ));
@@ -347,4 +340,23 @@ impl TaskPanel {
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
     }
+}
+
+/// Uma dica com o texto e a tecla em caixa, no tom das dicas do desenho.
+fn key_tip(text: SharedString, key: &'static str, window: &mut Window, cx: &mut App) -> AnyView {
+    let theme = cx.theme();
+    let (background, border) = (theme.accent, theme.input);
+    Tooltip::element(move |_, cx| {
+        h_flex()
+            .gap(zoomed(cx, SPACE_2))
+            .child(text.clone())
+            .child(keys([key], cx))
+    })
+    .h(zoomed(cx, TASK_TOOLTIP_HEIGHT))
+    .pl(zoomed(cx, SPACE_2P5))
+    .pr(zoomed(cx, SPACE_1P5))
+    .bg(background)
+    .border_color(border)
+    .text_size(zoomed(cx, TEXT_SMALL))
+    .build(window, cx)
 }

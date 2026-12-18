@@ -189,6 +189,8 @@ pub const NOTE_COLUMN: f32 = 230.;
 pub const DUE_COLUMN: f32 = 92.;
 pub const TASK_TIME_COLUMN: f32 = 170.;
 pub const TASK_ACTIONS_COLUMN: f32 = 110.;
+/// A dica de 30 px do botão de cronômetro, com a tecla em caixa.
+pub const TASK_TOOLTIP_HEIGHT: f32 = 30.;
 /// Título de grupo da lista de tarefas, com a folga de cima.
 pub const TASK_GROUP_HEIGHT: f32 = 34.;
 pub const TASK_GROUP_TOP: f32 = 10.;
