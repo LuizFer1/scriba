@@ -93,14 +93,23 @@ pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
 
 /// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.
 pub fn when_label(at: DateTime, now: &Zoned) -> String {
-    let key = match (at.date() - now.date()).get_days() {
-        0 => "time.when.today",
-        1 => "time.when.tomorrow",
-        -1 => "time.when.yesterday",
-        _ => "time.when.other",
+    natural("time.when", at, now)
+}
+
+/// A mesma data numa frase: "ontem às 17:40".
+pub fn when_at_label(at: DateTime, now: &Zoned) -> String {
+    natural("time.when_at", at, now)
+}
+
+fn natural(prefix: &str, at: DateTime, now: &Zoned) -> String {
+    let day = match (at.date() - now.date()).get_days() {
+        0 => "today",
+        1 => "tomorrow",
+        -1 => "yesterday",
+        _ => "other",
     };
     tf(
-        key,
+        &format!("{prefix}.{day}"),
         &[
             ("day", &format!("{:02}", at.day())),
             ("month", &format!("{:02}", at.month())),

@@ -32,7 +32,11 @@ impl TimersPanel {
     /// O título da seção, com os focos do dia à direita.
     pub(super) fn pomodoro_section(&self, cx: &App) -> Div {
         let cycles = self.services.timers.read(cx).pomodoro().completed_cycles();
-        let cycles = tf("pomodoro.cycles", &[("count", &cycles.to_string())]);
+        let form = if cycles == 1 { "one" } else { "other" };
+        let cycles = tf(
+            &format!("pomodoro.cycles.{form}"),
+            &[("count", &cycles.to_string())],
+        );
         section("pomodoro.section", Some(cycles), cx)
     }
 

@@ -323,6 +323,17 @@ fn the_unfinished_dialog_confirms_the_chosen_card(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_arrows_move_between_the_unfinished_choices(cx: &mut TestAppContext) {
+    let mut h = left_open(cx);
+    // Encerrar, Continuar, Descartar: duas descidas chegam ao fim, e a
+    // terceira para lá.
+    h.keys("down down down");
+    h.keys("enter");
+    assert!(h.sessions().is_empty());
+    assert!(load_running(h.vault.path()).unwrap().is_none());
+}
+
+#[gpui_kit::test]
 fn discarding_an_unfinished_session_records_nothing(cx: &mut TestAppContext) {
     let mut h = left_open(cx);
     h.click("unfinished-discard");

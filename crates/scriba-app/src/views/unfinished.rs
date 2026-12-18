@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::time::Stamp;
 
-use super::alarms::when_label;
+use super::alarms::{when_at_label, when_label};
 use super::tracking::Resume;
 use super::{Services, host, notice, short_duration, task_title};
 use crate::app::zoomed;
@@ -40,6 +40,7 @@ struct UnfinishedForm {
     dates: Vec<Range<usize>>,
     choices: Vec<Choice>,
     chosen: Resume,
+    focus: FocusHandle,
 }
 
 /// Pergunta o que fazer com a sessão que ficou aberta: nunca se encerra no
@@ -58,7 +59,10 @@ pub fn ask_unfinished(cx: &mut App) {
     });
     let when = |stamp: Stamp| when_label(stamp.datetime(), &now);
     let hour = |stamp: Stamp| stamp.datetime().strftime("%H:%M").to_string();
-    let (start, alive) = (when(running.start), when(running.last_alive));
+    let start = when(running.start);
+    // A frase de abertura usa "ontem às 17:40"; a escolha, "ontem, 17:40".
+    let at = |stamp: Stamp| when_at_label(stamp.datetime(), &now);
+    let (since, alive) = (at(running.start), at(running.last_alive));
     let spent = |until: Stamp| short_duration(until.seconds_since(running.start));
     let choices = vec![
         Choice {
@@ -91,9 +95,9 @@ pub fn ask_unfinished(cx: &mut App) {
     ];
     let intro = tf(
         "time.unfinished.body",
-        &[("start", &start), ("alive", &alive)],
+        &[("start", &since), ("alive", &alive)],
     );
-    let dates = ranges(&intro, [start.as_str(), alive.as_str()]);
+    let dates = ranges(&intro, [since.as_str(), alive.as_str()]);
     host::with_workspace(cx, move |_, window, cx| {
         let scan = cx.global::<Services>().scan.clone();
         let form = cx.new(|cx| {
@@ -105,8 +109,11 @@ pub fn ask_unfinished(cx: &mut App) {
                 dates,
                 choices,
                 chosen: Resume::Close,
+                focus: cx.focus_handle(),
             }
         });
+        // O foco no formulário faz as setas trocarem a escolha.
+        let focus = form.read(cx).focus.clone();
         window.open_dialog(cx, move |dialog, _, cx| {
             let (shown, submit) = (form.clone(), form.clone());
             let theme = cx.theme();
@@ -127,6 +134,7 @@ pub fn ask_unfinished(cx: &mut App) {
                     true
                 })
         });
+        window.focus(&focus, cx);
     });
 }
 
@@ -152,6 +160,24 @@ pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
 }
 
 impl UnfinishedForm {
+    /// Sobe ou desce uma escolha, parando nas pontas.
+    fn step(&mut self, down: bool, cx: &mut Context<Self>) {
+        let at = self
+            .choices
+            .iter()
+            .position(|choice| choice.resume == self.chosen);
+        let Some(at) = at else {
+            return;
+        };
+        let next = if down {
+            (at + 1).min(self.choices.len() - 1)
+        } else {
+            at.saturating_sub(1)
+        };
+        self.chosen = self.choices[next].resume;
+        cx.notify();
+    }
+
     fn task_title(&self, cx: &App) -> String {
         match &self.task {
             Some(id) => task_title(cx, id).unwrap_or_else(|| id.clone()),
@@ -329,6 +355,15 @@ impl Render for UnfinishedForm {
             )
             .child(keys(["Enter"], cx));
         v_flex()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                match event.keystroke.key.as_str() {
+                    "up" => this.step(false, cx),
+                    "down" => this.step(true, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
             .line_height(relative(1.4))
             .child(header)
             .child(body)
