@@ -8,8 +8,10 @@ use gpui_kit::*;
 
 use super::model::{Row, Section, keywords};
 use super::parts;
+use crate::app::zoomed;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, move_down, move_up, toggle};
+use crate::theme::metrics::SETTINGS_SELECT;
 use crate::workspace::{STATUS_ITEMS, rail_items};
 
 type Items = Vec<(&'static str, &'static str)>;
@@ -60,15 +62,19 @@ fn bar_list(bar: Bar, title_key: &str, items: Items, cx: &App) -> impl IntoEleme
                     .on_click(move |_, _, cx| bar.change(cx, &ids, id, edit))
             };
             let edit_ids = ids.clone();
+            // A caixa ocupa a sobra, para as setas formarem uma coluna.
             div()
                 .h_flex()
+                .w_full()
                 .gap_2()
                 .items_center()
                 .child(
-                    Checkbox::new(SharedString::from(format!("bar-{title_key}-{id}")))
-                        .checked(position.is_some())
-                        .label(t(key))
-                        .on_click(move |_, _, cx| bar.change(cx, &edit_ids, id, toggle)),
+                    div().flex_1().child(
+                        Checkbox::new(SharedString::from(format!("bar-{title_key}-{id}")))
+                            .checked(position.is_some())
+                            .label(t(key))
+                            .on_click(move |_, _, cx| bar.change(cx, &edit_ids, id, toggle)),
+                    ),
                 )
                 .child(step(
                     "up",
@@ -87,5 +93,9 @@ fn bar_list(bar: Bar, title_key: &str, items: Items, cx: &App) -> impl IntoEleme
                 .into_any_element()
         })
         .collect();
-    div().v_flex().gap_1().children(rows)
+    div()
+        .v_flex()
+        .w(zoomed(cx, SETTINGS_SELECT))
+        .gap_1()
+        .children(rows)
 }
