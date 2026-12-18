@@ -1,19 +1,20 @@
 //! Rótulos dos grupos do painel de tarefas, compartilhados com o bloco `tasks`.
 
 use gpui_kit::*;
-use scriba_core::tasks::{DateBucket, GroupKey, Task};
+
+use scriba_core::tasks::{DateBucket, GroupKey, Recurrence, Rule, Task};
 
 use super::PRIORITIES;
 use crate::i18n::{Lang, t, t_in, tf_in};
 use jiff::ToSpan as _;
-use jiff::civil::Date;
+use jiff::civil::{Date, Weekday};
 
 pub(crate) fn group_title(key: &GroupKey) -> SharedString {
     match key {
         GroupKey::Note(path) => path
             .to_string_lossy()
             .trim_end_matches(".md")
-            .to_owned()
+            .replace(['/', '\\'], " / ")
             .into(),
         GroupKey::Date(bucket) => t(match bucket {
             DateBucket::Overdue => "tasks.filter.overdue",
@@ -102,13 +103,74 @@ pub(super) fn due_label(lang: Lang, date: Date, today: Date) -> SharedString {
     let near = match today.until(date).map(|span| span.get_days()) {
         Ok(-1) => Some("tasks.due.yesterday"),
         Ok(0) => Some("tasks.due.today"),
-        Ok(1) => Some("tasks.due.tomorrow"),
         _ => None,
     };
     match near {
         Some(key) => t_in(lang, key),
         None => short_date(lang, date),
     }
+}
+
+/// A regra de repetição no idioma dado: "a cada 3 meses"; a que não é
+/// reconhecida fica como escrita.
+pub(super) fn repeat_label(lang: Lang, text: &str) -> SharedString {
+    let Some(recurrence) = Recurrence::parse(text) else {
+        return text.to_owned().into();
+    };
+    let counted = |unit: &str, count: u32| {
+        let form = if count == 1 { "one" } else { "other" };
+        tf_in(
+            lang,
+            &format!("tasks.repeat.{unit}.{form}"),
+            &[("count", &count.to_string())],
+        )
+    };
+    let weekday = |day: Weekday| {
+        t_in(
+            lang,
+            &format!("calendar.weekday.{}", day.to_monday_one_offset()),
+        )
+    };
+    let on_day = |rule: SharedString, day: u8| {
+        tf_in(
+            lang,
+            "tasks.repeat.on_day",
+            &[("rule", &rule), ("day", &day.to_string())],
+        )
+    };
+    let rule = match recurrence.rule {
+        Rule::Days(count) => counted("day", count),
+        Rule::Weeks(count) => counted("week", count),
+        Rule::Months(count) => counted("month", count),
+        Rule::Years(count) => counted("year", count),
+        Rule::Weekdays => t_in(lang, "tasks.repeat.weekdays"),
+        Rule::WeeklyOn(days) => {
+            let days: Vec<SharedString> = days.into_iter().map(weekday).collect();
+            tf_in(
+                lang,
+                "tasks.repeat.weekly_on",
+                &[("days", &days.join(", "))],
+            )
+        }
+        Rule::MonthlyOn(day) => on_day(counted("month", 1), day),
+        Rule::MonthsOn { every, day } => on_day(counted("month", every), day),
+    };
+    match recurrence.when_done {
+        true => tf_in(lang, "tasks.repeat.when_done", &[("rule", &rule)]),
+        false => rule,
+    }
+}
+
+/// Separa da descrição as palavras `#tag` que são tags da tarefa.
+pub(crate) fn split_tags<'a>(description: &'a str, tags: &[String]) -> (String, Vec<&'a str>) {
+    let tagged = |word: &str| {
+        word.strip_prefix('#')
+            .is_some_and(|tag| tags.iter().any(|known| known == tag))
+    };
+    let words: Vec<&str> = description.split_whitespace().collect();
+    let text = words.iter().filter(|word| !tagged(word)).copied();
+    let found = words.iter().filter(|word| tagged(word)).copied().collect();
+    (text.collect::<Vec<_>>().join(" "), found)
 }
 
 /// A data curta: "sáb., 12 dez", "Sat, Dec 12".
@@ -214,11 +276,23 @@ mod tests {
     }
 
     #[core::prelude::v1::test]
+    fn repeat_rules_are_written_in_each_language() {
+        assert_eq!(repeat_label(Lang::PtBr, "every 3 months"), "a cada 3 meses");
+        assert_eq!(repeat_label(Lang::PtBr, "every day"), "todo dia");
+        assert_eq!(
+            repeat_label(Lang::En, "every week on Monday when done"),
+            "every week on Mon, when done"
+        );
+        assert_eq!(repeat_label(Lang::PtBr, "whenever"), "whenever");
+    }
+
+    #[core::prelude::v1::test]
     fn due_dates_are_written_in_natural_language() {
         let today = Date::constant(2026, 12, 15);
         let due = |date| due_label(Lang::PtBr, date, today).to_string();
         assert_eq!(due(Date::constant(2026, 12, 14)), "ontem");
         assert_eq!(due(today), "hoje");
+        assert_eq!(due(Date::constant(2026, 12, 16)), "qua., 16 dez");
         assert_eq!(due(Date::constant(2026, 12, 12)), "sáb., 12 dez");
         assert_eq!(
             due_label(Lang::En, Date::constant(2026, 12, 17), today),

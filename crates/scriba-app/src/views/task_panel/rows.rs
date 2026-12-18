@@ -13,18 +13,6 @@ use gpui_kit::component::StyledExt as _;
 const ROW_GROUP: &str = "task-row";
 use crate::workspace::{PreviewAt, with_preview};
 
-/// A tag da linha vai à parte, em cinza; a descrição fica sem ela.
-fn split_tags(task: &Task) -> (String, Vec<&str>) {
-    let tagged = |word: &str| {
-        word.strip_prefix('#')
-            .is_some_and(|tag| task.tags.iter().any(|known| known == tag))
-    };
-    let words: Vec<&str> = task.description.split_whitespace().collect();
-    let text = words.iter().filter(|word| !tagged(word)).copied();
-    let tags = words.iter().filter(|word| tagged(word)).copied().collect();
-    (text.collect::<Vec<_>>().join(" "), tags)
-}
-
 /// O caminho da nota sem a extensão, com as pastas separadas por " / ".
 fn note_path(task: &Task) -> String {
     let path = task.path.with_extension("");
@@ -108,7 +96,7 @@ impl TaskPanel {
             .due
             .or(task.fields.scheduled)
             .map(|date| labels::due_label(lang, date, self.today));
-        let (description, tags) = split_tags(task);
+        let (description, tags) = labels::split_tags(&task.description, &task.tags);
         // Os botões agem sobre a tarefa desta linha, sem abri-la.
         let button = |name: &'static str,
                       icon: IconName,
@@ -274,7 +262,7 @@ impl TaskPanel {
                         .text_size(zoomed(cx, TEXT_SMALL))
                         .text_color(muted)
                         .child(Icon::new(IconName::Repeat).size(zoomed(cx, 13.)))
-                        .child(rule),
+                        .child(labels::repeat_label(crate::i18n::language(), &rule)),
                 )
             })
             .when(blocked, |row| {

@@ -53,7 +53,7 @@ use crate::theme::metrics::{DUE_COLUMN, NOTE_COLUMN, TASK_ROW_HEIGHT as ROW_HEIG
 use crate::views::header::{caption, filter_tab, header, pill, title_row};
 
 const FILTERS: [(Filter, &str); 6] = [
-    (Filter::All, "tasks.filter.all"),
+    (Filter::Open, "tasks.filter.all"),
     (Filter::Today, "tasks.filter.today"),
     (Filter::Upcoming, "tasks.filter.upcoming"),
     (Filter::Overdue, "tasks.filter.overdue"),
@@ -187,7 +187,7 @@ impl TaskPanel {
             vault: context.vault.clone(),
             services,
             focus,
-            filter: Filter::All,
+            filter: Filter::Open,
             group_by: GroupBy::Date,
             text,
             tag,

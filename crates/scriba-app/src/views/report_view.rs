@@ -2,6 +2,7 @@
 //! e tag, gráfico dos últimos períodos e exportação em CSV. A tela fica em
 //! [`render`].
 
+use super::task_panel::labels::split_tags;
 mod chart;
 mod render;
 mod tables;
@@ -267,10 +268,14 @@ impl ReportView {
         let Some(total) = self.selected_totals(&tz) else {
             return Default::default();
         };
+        // Sem as tags, como no canvas.
         let task = |id: &str| -> SharedString {
             self.metadata
                 .get(id)
-                .map_or_else(|| id.to_owned(), |meta| meta.description.clone())
+                .map_or_else(
+                    || id.to_owned(),
+                    |meta| split_tags(&meta.description, &meta.tags).0,
+                )
                 .into()
         };
         // Só o nome da nota, como no canvas; a pasta fica no CSV.

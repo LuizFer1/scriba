@@ -93,11 +93,11 @@ struct Runtime {
 
 impl Global for Runtime {}
 
-/// `h:mm:ss`.
+/// `hh:mm:ss`.
 pub fn clock(seconds: i64) -> String {
     let seconds = seconds.max(0);
     format!(
-        "{}:{:02}:{:02}",
+        "{:02}:{:02}:{:02}",
         seconds / 3600,
         seconds / 60 % 60,
         seconds % 60
@@ -113,11 +113,7 @@ pub fn countdown_clock(seconds: i64) -> String {
 /// `2h 05m`, para totais.
 pub fn short_duration(seconds: i64) -> String {
     let minutes = seconds.max(0) / 60;
-    if minutes >= 60 {
-        format!("{}h {:02}m", minutes / 60, minutes % 60)
-    } else {
-        format!("{minutes}m")
-    }
+    format!("{}h {:02}m", minutes / 60, minutes % 60)
 }
 
 /// Um aviso discreto dentro da janela.
