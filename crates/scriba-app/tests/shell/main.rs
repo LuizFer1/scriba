@@ -30,6 +30,7 @@ mod exclusion;
 mod export;
 mod external;
 mod folds;
+mod launch;
 mod links;
 mod mcp_process;
 mod mentions;
@@ -137,10 +138,18 @@ fn launch(cx: &mut TestAppContext, path: PathBuf) -> (Shell, &mut VisualTestCont
 }
 
 fn launch_request(cx: &mut TestAppContext, request: Request) -> (Shell, &mut VisualTestContext) {
+    launch_with(cx, pt_br_settings(), request)
+}
+
+fn launch_with(
+    cx: &mut TestAppContext,
+    settings: Settings,
+    request: Request,
+) -> (Shell, &mut VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        app::init(cx, settings, None);
     });
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();

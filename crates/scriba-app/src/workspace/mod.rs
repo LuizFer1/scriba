@@ -252,13 +252,18 @@ impl Workspace {
         let this = Self::new(window, cx);
         // Depois que a janela existir: um erro precisa dela para ser mostrado.
         cx.defer_in(window, move |this, window, cx| {
+            // Abrir um arquivo não cai no último vault: se o arquivo não abriu
+            // (caminho errado, pergunta do `.obsidian/` pendente), a janela fica
+            // sem vault, com o aviso, em vez de parecer que ele abriu ali.
+            let named = matches!(launch.request, Some(Request::Open(_)));
             match launch.request {
                 Some(Request::Open(path)) => this.open_external(&path, window, cx),
                 Some(Request::Run(external)) => this.run_external(external, window, cx),
                 Some(Request::Changed(paths)) => this.external_changed(paths, window, cx),
                 Some(Request::Activate) | None => {}
             }
-            if this.fs(cx).is_none()
+            if !named
+                && this.fs(cx).is_none()
                 && let Some(last) = app::settings(cx).last_vault.clone()
                 && last.is_dir()
             {
