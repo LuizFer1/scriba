@@ -20,8 +20,8 @@ use crate::settings::{
     LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, PropertiesView,
 };
 use crate::theme::metrics::{
-    H2_TEXT, RADIUS_LG, RADIUS_SM, SETTINGS_ASIDE_TOP, SETTINGS_SELECT, SPACE_2, SPACE_2P5,
-    SPACE_6, TASK_CHECKBOX, TEXT_CAPTION,
+    FINE_BORDER, H2_TEXT, PREVIEW_TASK_LIFT, RADIUS_LG, RADIUS_SM, SETTINGS_ASIDE_TOP,
+    SETTINGS_SELECT, SPACE_2, SPACE_2P5, SPACE_6, TASK_CHECKBOX, TEXT_CAPTION,
 };
 
 const INDENT_WITH: [(&str, &str); 2] = [
@@ -352,14 +352,18 @@ fn aside(cx: &App) -> Div {
                 .gap(zoomed(cx, SPACE_2P5))
                 .child(
                     div()
-                        .mt(zoomed(cx, 4.))
                         .size(zoomed(cx, TASK_CHECKBOX))
                         .flex_none()
                         .rounded(px(RADIUS_SM))
-                        .border(zoomed(cx, 1.5))
+                        .border(zoomed(cx, FINE_BORDER))
                         .border_color(muted),
                 )
-                .child(t("settings.preview.task")),
+                // Como no canvas: a caixa no alto da linha e o texto um pouco acima.
+                .child(
+                    div()
+                        .mt(-zoomed(cx, PREVIEW_TASK_LIFT))
+                        .child(t("settings.preview.task")),
+                ),
         );
     div()
         .v_flex()

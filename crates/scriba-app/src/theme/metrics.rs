@@ -341,6 +341,8 @@ pub const PREVIEW_CHIP: f32 = 18.;
 pub const PREVIEW_CHIP_WIDE: f32 = 64.;
 pub const PREVIEW_CHIP_NARROW: f32 = 48.;
 pub const PREVIEW_BUTTON: (f32, f32) = (96., 26.);
+/// Na prévia do Editor, o texto da tarefa sobe um pouco em relação à caixa.
+pub const PREVIEW_TASK_LIFT: f32 = 3.;
 /// "Onde a cor aparece": folga entre as amostras, a faixa e o item selecionado.
 pub const USAGE_GAP: f32 = 18.;
 pub const USAGE_PAD_Y: f32 = 14.;
