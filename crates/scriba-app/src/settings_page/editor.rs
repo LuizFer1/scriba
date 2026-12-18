@@ -131,7 +131,7 @@ fn font_row(
 /// A altura da linha com uma casa e a vírgula do idioma ("1,6").
 fn line_height(value: f32) -> SharedString {
     let text = format!("{:.1}", (value * 10.).round() / 10.);
-    tf("settings.unit.decimal", &[("value", &text)])
+    text.replace('.', &t("settings.decimal_separator")).into()
 }
 
 fn clamp(value: f32, range: &std::ops::RangeInclusive<f32>) -> f32 {

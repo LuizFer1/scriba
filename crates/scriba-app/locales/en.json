@@ -1106,7 +1106,6 @@
   "settings.ui_font.help": "Used in menus, tabs and panels.",
   "settings.ui_font_size.help": "Menu and panel text, leaving notes unchanged.",
   "settings.unit.px": "{value} px",
-  "settings.unit.decimal": "{value}",
   "settings.group.fonts": "Fonts",
   "settings.group.spacing": "Size and spacing",
   "settings.group.modes": "Modes and properties",
@@ -1189,5 +1188,6 @@
   "update.source.github": "GitHub Releases",
   "update.schedule": "Checks",
   "update.schedule.auto": "at startup and every 6 hours",
-  "update.schedule.manual": "only when you ask"
+  "update.schedule.manual": "only when you ask",
+  "settings.decimal_separator": "."
 }
