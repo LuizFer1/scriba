@@ -19,8 +19,8 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
         ],
     );
     let panel = h.panel();
-    // todas, hoje, próximas, vencidas, sem data, feitas
-    assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [7, 1, 1, 1, 3, 1]);
+    // abertas (sem a feita), hoje, próximas, vencidas, sem data, feitas
+    assert_eq!(h.cx.read(|cx| panel.read(cx).counts()), [6, 1, 1, 1, 3, 1]);
 
     // Com tarefas em todos os filtros, todo contador aparece.
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
@@ -38,11 +38,11 @@ fn the_panel_filters_counts_and_searches(cx: &mut TestAppContext) {
 
     h.cx.update(|_, cx| {
         panel.update(cx, |panel, cx| {
-            panel.set_filter(Filter::All, cx);
+            panel.set_filter(Filter::Open, cx);
             panel.set_group_by(GroupBy::Note, cx);
         });
     });
-    assert_eq!(h.visible().len(), 7);
+    assert_eq!(h.visible().len(), 6);
     assert_eq!(h.visible()[0], "Atrasada #obra");
 
     // Uma nota criada por fora entra sozinha.
@@ -428,7 +428,7 @@ fn putting_a_note_with_a_new_task_bumps_the_scan_revision(cx: &mut TestAppContex
 fn a_filter_with_no_tasks_shows_no_count(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("a.md", "- [ ] Só uma\n")]);
     let panel = h.panel();
-    // todas, hoje, próximas, vencidas, sem data, feitas
+    // abertas (sem a feita), hoje, próximas, vencidas, sem data, feitas
     let badges = h.cx.read(|cx| panel.read(cx).filter_badges());
     assert_eq!(badges, [Some(1), None, None, None, Some(1), None]);
 }

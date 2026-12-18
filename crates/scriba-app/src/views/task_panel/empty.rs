@@ -207,7 +207,7 @@ impl TaskPanel {
         }
         t(match self.filter {
             _ if self.is_filtered(cx) => "tasks.empty.search",
-            Filter::All => "tasks.empty.all",
+            Filter::All | Filter::Open => "tasks.empty.all",
             Filter::Today => "tasks.empty.today",
             Filter::Upcoming => "tasks.empty.upcoming",
             Filter::Overdue => "tasks.empty.overdue",

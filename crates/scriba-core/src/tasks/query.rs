@@ -47,6 +47,8 @@ pub enum Filter {
     /// Tudo, inclusive concluídas e canceladas.
     #[default]
     All,
+    /// Só as abertas: sem concluídas nem canceladas.
+    Open,
     Today,
     Upcoming,
     Overdue,
@@ -58,6 +60,7 @@ impl Filter {
     fn accepts(self, bucket: DateBucket) -> bool {
         match self {
             Self::All => true,
+            Self::Open => !matches!(bucket, DateBucket::Done | DateBucket::Cancelled),
             Self::Today => bucket == DateBucket::Today,
             Self::Upcoming => bucket == DateBucket::Upcoming,
             Self::Overdue => bucket == DateBucket::Overdue,
@@ -240,6 +243,7 @@ mod tests {
         assert_eq!(run(Filter::NoDate, "", ""), ["solta AÇÃO", "já começada"]);
         assert_eq!(run(Filter::Done, "", ""), ["feita"]);
         assert_eq!(run(Filter::All, "", "").len(), 11);
+        assert_eq!(run(Filter::Open, "", "").len(), 9);
     }
 
     #[test]
