@@ -1,4 +1,4 @@
-//! As quebras por tarefa, nota e tag, e o bloco do período sem registro.
+//! As quebras por tarefa, nota e tag, e o bloco do perÃ­odo sem registro.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
@@ -7,14 +7,14 @@ use gpui_kit::*;
 
 use super::chart::{card, card_title};
 use super::render::range_title;
-use super::{Bar, Entry, ReportView};
+use super::{Bar, Entry, ReportView, has_data};
 use crate::app::zoomed;
 use crate::i18n::{language, t};
 use crate::keycaps::keys;
 use crate::theme::metrics::{
     EMPTY_ACTION_ROW, EMPTY_COLUMN_WIDTH, RADIUS_MD, RECENT_ROW, REPORT_EMPTY_TOP, SHARE_BAR,
-    SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION,
-    TEXT_LARGE, TEXT_SMALL, TEXT_TITLE,
+    SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE,
+    TEXT_SMALL, TEXT_TITLE,
 };
 use crate::views::short_duration;
 use crate::workspace::run_command;
@@ -23,7 +23,7 @@ use crate::workspace::run_command;
 const COLUMNS: [f32; 4] = [0.46, 0.26, 0.17, 0.11];
 
 impl ReportView {
-    /// As três quebras lado a lado.
+    /// As trÃªs quebras lado a lado.
     pub(super) fn tables(&self, total: i64, tables: [Vec<Entry>; 3], cx: &App) -> Div {
         let [by_task, by_note, by_tag] = tables;
         div()
@@ -35,8 +35,8 @@ impl ReportView {
             .child(self.table("tag", &by_tag, total, cx))
     }
 
-    /// Uma quebra: título, cabeçalho e uma linha por item, com a barra de
-    /// proporção cinza, o tempo e a parte do total.
+    /// Uma quebra: tÃ­tulo, cabeÃ§alho e uma linha por item, com a barra de
+    /// proporÃ§Ã£o cinza, o tempo e a parte do total.
     fn table(&self, kind: &str, entries: &[Entry], total: i64, cx: &App) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -106,7 +106,7 @@ impl ReportView {
                     .child(
                         div()
                             .flex()
-                            .pb(zoomed(cx, SPACE_2))
+                            .pb(zoomed(cx, SPACE_3))
                             .child(heading(0, &format!("report.col.{kind}")))
                             .child(cell(1))
                             .child(heading(2, "report.col.time"))
@@ -116,8 +116,8 @@ impl ReportView {
             )
     }
 
-    /// Sem registro no período: como o tempo entra no relatório, os três
-    /// caminhos e, havendo histórico, o último período com registro.
+    /// Sem registro no perÃ­odo: como o tempo entra no relatÃ³rio, os trÃªs
+    /// caminhos e, havendo histÃ³rico, o Ãºltimo perÃ­odo com registro.
     pub(super) fn empty(&self, bars: &[Bar], cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = cx.theme();
         let (muted, secondary, hover) = (
@@ -161,7 +161,10 @@ impl ReportView {
             .v_flex()
             .w(zoomed(cx, EMPTY_COLUMN_WIDTH))
             .mx_auto()
-            .pt(zoomed(cx, REPORT_EMPTY_TOP))
+            // Com histÃ³rico o grÃ¡fico fica acima, e o bloco sobe.
+            .when(!has_data(bars), |block| {
+                block.pt(zoomed(cx, REPORT_EMPTY_TOP))
+            })
             .gap(zoomed(cx, SPACE_1P5))
             .child(
                 div()

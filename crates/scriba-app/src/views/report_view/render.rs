@@ -25,7 +25,7 @@ use crate::workspace::chrome::{icon_button, segmented};
 pub(super) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -> SharedString {
     let month = |date: Date| t_in(lang, &format!("calendar.month.{}", date.month()));
     let suffix = if year { "" } else { ".short" };
-    let day = |date: Date| {
+    let dated = |date: Date, suffix: &str| {
         tf_in(
             lang,
             &format!("report.date{suffix}"),
@@ -36,6 +36,7 @@ pub(super) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -
             ],
         )
     };
+    let day = |date: Date| dated(date, suffix);
     let end = last_day(period, start);
     match period {
         Period::Day => day(start),
@@ -57,11 +58,14 @@ pub(super) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -
                 ("year", &end.year().to_string()),
             ],
         ),
-        Period::Week => tf_in(
-            lang,
-            "report.range",
-            &[("from", &day(start)), ("to", &day(end))],
-        ),
+        // O ano só no fim, salvo quando a semana vira o ano.
+        Period::Week => {
+            let from = match start.year() == end.year() {
+                true => dated(start, ".short"),
+                false => day(start),
+            };
+            tf_in(lang, "report.range", &[("from", &from), ("to", &day(end))])
+        }
     }
 }
 
@@ -214,7 +218,9 @@ impl Render for ReportView {
             .iter()
             .filter(|(_, seconds)| *seconds > 0)
             .count();
-        let charted = has_data(&bars) && seconds != 0;
+        // Com histórico o gráfico fica, mesmo num período vazio: só as
+        // tabelas dão lugar ao bloco vazio (notas do canvas).
+        let charted = has_data(&bars);
         let week = self.period == Period::Week;
         let body = div()
             .v_flex()
@@ -289,6 +295,10 @@ mod tests {
         assert_eq!(
             title(Lang::PtBr, Period::Week, Date::constant(2026, 12, 28)),
             "28 de dezembro de 2026 a 3 de janeiro de 2027"
+        );
+        assert_eq!(
+            title(Lang::PtBr, Period::Week, Date::constant(2026, 11, 30)),
+            "30 de novembro a 6 de dezembro de 2026"
         );
         assert_eq!(title(Lang::PtBr, Period::Month, start), "dezembro de 2026");
         assert_eq!(

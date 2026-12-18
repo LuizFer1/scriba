@@ -140,6 +140,8 @@ pub const REPORT_STAT_GAP: f32 = 56.;
 pub const REPORT_EMPTY_TOP: f32 = 110.;
 /// O gráfico: altura, largura da barra e a coluna do eixo.
 pub const CHART_HEIGHT: f32 = 240.;
+/// Altura reservada ao tooltip no topo do gráfico (o canvas o põe a 196 de 240).
+pub const CHART_TOOLTIP: f32 = 44.;
 pub const CHART_BAR: f32 = 40.;
 pub const CHART_AXIS: f32 = 44.;
 /// O cartão dos dias: largura, linha, rótulo, barra e tempo.

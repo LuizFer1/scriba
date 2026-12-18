@@ -12,9 +12,9 @@ use super::{Bar, ReportView};
 use crate::app::zoomed;
 use crate::i18n::{language, t, t_in, tf};
 use crate::theme::metrics::{
-    CHART_AXIS, CHART_BAR, CHART_HEIGHT, DAY_BAR, DAY_LABEL, DAY_ROW, DAY_TIME, DAYS_CARD,
-    RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY,
-    TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
+    CHART_AXIS, CHART_BAR, CHART_HEIGHT, CHART_TOOLTIP, DAY_BAR, DAY_LABEL, DAY_ROW, DAY_TIME,
+    DAYS_CARD, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
+    TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::views::host;
 use crate::views::short_duration;
@@ -212,7 +212,11 @@ impl ReportView {
         let theme = cx.theme();
         div()
             .absolute()
-            .bottom(zoomed(cx, length + SPACE_2P5))
+            // Dentro do gráfico, mesmo sobre a barra mais alta.
+            .bottom(zoomed(
+                cx,
+                (length + SPACE_2P5).min(CHART_HEIGHT - CHART_TOOLTIP),
+            ))
             .px(zoomed(cx, SPACE_2P5))
             .py(zoomed(cx, SPACE_2))
             .rounded(px(RADIUS_MD))
