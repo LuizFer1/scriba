@@ -178,11 +178,14 @@ impl TaskPanel {
                     .h_flex()
                     .mt(zoomed(cx, 14.))
                     .gap(zoomed(cx, SPACE_2))
-                    .child(
-                        div()
-                            .debug_selector(|| "tasks-empty-daily".to_owned())
-                            .child(daily),
-                    )
+                    // O avulso não tem nota diária.
+                    .when(!self.vault.read(cx).mode.is_standalone(), |this| {
+                        this.child(
+                            div()
+                                .debug_selector(|| "tasks-empty-daily".to_owned())
+                                .child(daily),
+                        )
+                    })
                     .child(
                         div()
                             .debug_selector(|| "tasks-empty-new".to_owned())

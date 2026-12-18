@@ -18,6 +18,8 @@ use crate::theme::metrics::*;
 /// Quantas notas recentes a lista mostra.
 const SHOWN: usize = 5;
 
+const DAILY: &str = "note.daily";
+
 const ACTIONS: [(&str, IconName, &str, &str); 4] = [
     ("empty-new", IconName::FilePlus, "note.new", "cmd.note_new"),
     (
@@ -26,12 +28,7 @@ const ACTIONS: [(&str, IconName, &str, &str); 4] = [
         "note.quick_open",
         "cmd.quick_open",
     ),
-    (
-        "empty-daily",
-        IconName::CalendarDays,
-        "note.daily",
-        "cmd.daily",
-    ),
+    ("empty-daily", IconName::CalendarDays, DAILY, "cmd.daily"),
     (
         "empty-palette",
         IconName::Command,
@@ -176,8 +173,11 @@ impl Workspace {
     }
 
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
+        // O avulso não tem nota diária.
+        let standalone = self.vault.read(cx).mode.is_standalone();
         let actions: Vec<AnyElement> = ACTIONS
             .into_iter()
+            .filter(|(_, _, command, _)| !(standalone && *command == DAILY))
             .map(|action| self.render_action(action, cx))
             .collect();
         let recent = self.render_recent(cx);

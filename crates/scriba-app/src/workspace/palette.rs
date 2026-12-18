@@ -303,11 +303,14 @@ impl Palette {
 
 impl Workspace {
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // O avulso não tem nota diária: o comando nem aparece.
+        let standalone = self.vault.read(cx).mode.is_standalone();
         let commands = cx.global::<Commands>();
         let entries = commands
             .registry
             .iter()
             .filter(|command| command.id != "palette.open")
+            .filter(|command| !(standalone && command.id == "note.daily"))
             .map(|command| Entry::Command {
                 id: command.id,
                 title: t(command.title_key),
