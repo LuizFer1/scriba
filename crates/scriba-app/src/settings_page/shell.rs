@@ -36,6 +36,8 @@ pub(super) fn render(
     window: &mut Window,
     cx: &mut Context<SettingsView>,
 ) -> impl IntoElement + use<> {
+    // Uma rolagem por página: cada uma abre no topo.
+    let scroll = ElementId::from(page.as_ref().map_or("settings-page", |page| page.title_key));
     let page = match page {
         Some(page) => page_view(page, window, cx).into_any_element(),
         None => no_results(cx).into_any_element(),
@@ -52,7 +54,7 @@ pub(super) fn render(
         .child(sidebar(search, menu, cx))
         .child(
             div()
-                .id("settings-page")
+                .id(scroll)
                 .flex_1()
                 .min_w_0()
                 .h_full()
