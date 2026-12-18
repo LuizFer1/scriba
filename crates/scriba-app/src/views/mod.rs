@@ -178,9 +178,11 @@ pub fn announce(alerts: Vec<Alert>, cx: &mut App) {
         return;
     }
     for alert in alerts {
+        // Dentro do app o aviso diz também os focos do dia, como no desenho.
         if alert.tag == "pomodoro" {
-            let (title, body) = (alert.title.clone(), alert.body.clone());
-            cx.defer(move |cx| alarm_notice::show_phase(title, body, cx));
+            let title = alert.title.clone();
+            let body = cx.global::<Services>().timers.read(cx).next_today();
+            cx.defer(move |cx| alarm_notice::show_phase(title, body.to_string(), cx));
         }
         cx.show_system_notification(SystemNotification {
             tag: alert.tag.into(),

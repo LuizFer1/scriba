@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::Context;
+use gpui_kit::{Context, SharedString};
 use jiff::{Timestamp, Zoned};
 use scriba_core::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
 use scriba_core::time::timelog::{Session, append_session};
@@ -160,11 +160,8 @@ impl Timers {
             tag: "pomodoro".into(),
             title: tf("pomodoro.finished", &[("phase", &phase_name(phase))]).into(),
             body: tf(
-                "pomodoro.next_today",
-                &[
-                    ("phase", &phase_name(self.pomodoro.phase())),
-                    ("count", &self.pomodoro.completed_cycles().to_string()),
-                ],
+                "pomodoro.next",
+                &[("phase", &phase_name(self.pomodoro.phase()))],
             )
             .into(),
         });
@@ -173,6 +170,17 @@ impl Timers {
         self.save(cx);
         cx.notify();
         alert
+    }
+
+    /// O corpo do aviso de fase dentro do app: a próxima fase e os focos do dia.
+    pub fn next_today(&self) -> SharedString {
+        tf(
+            "pomodoro.next_today",
+            &[
+                ("phase", &phase_name(self.pomodoro.phase())),
+                ("count", &self.pomodoro.completed_cycles().to_string()),
+            ],
+        )
     }
 
     pub fn pomodoro(&self) -> &Pomodoro {

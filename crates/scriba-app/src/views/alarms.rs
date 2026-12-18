@@ -67,7 +67,7 @@ fn notification(tag: String, title: String, body: SharedString) -> SystemNotific
     }
 }
 
-/// Texto de um aviso: quando era e por que apareceu.
+/// Texto de um aviso: quando era, por que apareceu e quantos se perderam antes.
 pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
     let when = when_label(firing.key.occurrence, now);
     let key = if firing.missed {
@@ -77,13 +77,18 @@ pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
     } else {
         "alarm.body.now"
     };
-    tf(
+    let body = tf(
         key,
         &[
             ("when", &when),
             ("minutes", &firing.key.minutes_before.to_string()),
         ],
-    )
+    );
+    if firing.earlier_missed == 0 {
+        return body;
+    }
+    let count = firing.earlier_missed.to_string();
+    format!("{body} {}", tf("alarm.earlier", &[("count", &count)])).into()
 }
 
 /// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.

@@ -51,14 +51,7 @@ impl TimersPanel {
                     });
                 }))
             };
-        let mut body = describe(&firing, &host::now(cx)).to_string();
-        if firing.earlier_missed > 0 {
-            body.push(' ');
-            body.push_str(&tf(
-                "alarm.earlier",
-                &[("count", &firing.earlier_missed.to_string())],
-            ));
-        }
+        let body = describe(&firing, &host::now(cx));
         let (icon, accent, border) = if missed {
             (IconName::Bell, theme.warning, theme.input)
         } else {
