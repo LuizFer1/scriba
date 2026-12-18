@@ -48,7 +48,7 @@ fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Con
             start_tracking(workspace, &key, window, cx);
         }
         _ if running.is_some() => stop_tracking(window, cx),
-        _ => notice(window, cx, "time.error.no_task"),
+        _ => warn(window, cx, "time.error.no_task"),
     }
 }
 

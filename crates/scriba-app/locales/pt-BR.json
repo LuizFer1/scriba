@@ -718,7 +718,6 @@
   "alarm.indicator.one": "{count} alarme",
   "alarm.indicator.other": "{count} alarmes",
   "alarm.remind": "Criar lembrete para esta tarefa",
-  "alarm.none": "Nenhum alarme. O próximo aparece aqui.",
   "alarm.quiet": "Nada pedindo atenção.",
   "alarm.next": "Próximo: {when}",
   "alarm.snooze5": "Adiar 5 min",

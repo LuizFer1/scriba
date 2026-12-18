@@ -34,8 +34,9 @@ pub use tray::tray_model;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::component::WindowExt as _;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _};
 use gpui_kit::*;
 
 use crate::app::{self, AppState};
@@ -119,6 +120,12 @@ pub fn short_duration(seconds: i64) -> String {
 /// Um aviso discreto dentro da janela.
 pub fn notice(window: &mut Window, cx: &mut App, key: &str) {
     window.push_notification(Notification::new().message(t(key)), cx);
+}
+
+/// Um aviso que pede uma ação, com o círculo de alerta.
+pub fn warn(window: &mut Window, cx: &mut App, key: &str) {
+    let icon = Icon::new(IconName::CircleAlert).text_color(cx.theme().warning);
+    window.push_notification(Notification::new().message(t(key)).icon(icon), cx);
 }
 
 /// A descrição de uma tarefa pelo `id`.
