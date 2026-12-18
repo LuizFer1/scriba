@@ -18,6 +18,12 @@ impl Workspace {
         self.right_open
     }
 
+    /// O painel direito aparece: aberto e fora do modo avulso, que o canvas
+    /// desenha sem ele.
+    pub(super) fn shows_right(&self, cx: &App) -> bool {
+        self.right_open && !self.vault.read(cx).mode.is_standalone()
+    }
+
     /// Quantos painéis de abas há.
     pub fn pane_count(&self) -> usize {
         self.panes.panes().len()

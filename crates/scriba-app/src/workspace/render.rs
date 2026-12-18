@@ -179,7 +179,7 @@ impl Workspace {
 
     fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let left = self.view(self.left_view, window, cx);
-        let right = self.right_open.then(|| self.render_right(window, cx));
+        let right = self.shows_right(cx).then(|| self.render_right(window, cx));
         let main = self.render_main(right, window, cx);
         let rail = self.render_rail(cx).into_any_element();
         let sidebar = cx.theme().sidebar;

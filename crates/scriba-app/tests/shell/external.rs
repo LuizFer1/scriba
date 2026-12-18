@@ -362,6 +362,17 @@ fn a_standalone_note_shows_its_folder_and_keeps_history_in_the_header(cx: &mut T
     let back = cx.debug_bounds("header-back").expect("voltar no cabeçalho");
     let header = cx.debug_bounds("pane-header").unwrap();
     assert!(header.contains(&back.center()));
+    // O seletor de modo é o compacto do canvas do avulso.
+    let mode = cx.debug_bounds("header-mode-live").unwrap();
+    assert_eq!(mode.size.height, gpui_kit::px(18.));
+}
+
+#[gpui_kit::test]
+fn a_standalone_note_has_no_right_panel(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = standalone(cx, &[("a.md", "")]);
+    on_shell(&shell, cx, |shell, _, cx| shell.toggle_right_sidebar(cx));
+    settle(cx);
+    assert!(cx.debug_bounds("right-outline").is_none());
 }
 
 #[gpui_kit::test]
