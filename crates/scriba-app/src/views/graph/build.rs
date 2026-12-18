@@ -9,7 +9,7 @@ impl GraphView {
             let placeholder = t(key);
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
         };
-        let text = input("graph.search", cx);
+        let text = input("graph.search.notes", cx);
         let tag = input("graph.tag", cx);
         let folder = input("graph.folder", cx);
         let on_input = |this: &mut Self,
@@ -78,7 +78,7 @@ impl GraphView {
             text,
             tag,
             folder,
-            panel: false,
+            panel: true,
             ghosts: true,
             tags: false,
             properties: true,

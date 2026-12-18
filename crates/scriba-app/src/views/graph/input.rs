@@ -262,6 +262,10 @@ impl GraphView {
     ) {
         let at = self.local_point(event.position);
         match self.drag.take() {
+            // A caixa do cartão marca a tarefa; o resto abre a linha.
+            Some(Drag::Node {
+                node, moved: false, ..
+            }) if self.on_check(node, at) => self.toggle(node, window, cx),
             Some(Drag::Node {
                 node, moved: false, ..
             }) => self.open(node, window, cx),

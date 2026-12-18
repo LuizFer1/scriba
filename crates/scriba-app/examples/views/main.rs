@@ -78,6 +78,48 @@ fn hold(
     });
 }
 
+/// O ponteiro levado a `at`, sem botão: o que estiver ali fica sob ele.
+fn hover(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut AsyncApp) {
+    let _ = window.update(cx, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let event = MouseMoveEvent {
+            position: at,
+            pressed_button: None,
+            modifiers: Modifiers::none(),
+        };
+        window.dispatch_event(PlatformInput::MouseMove(event), cx);
+    });
+}
+
+/// O ponteiro sobre o primeiro nó que `pick` aceita, sem a prévia da nota,
+/// que o canvas não desenha.
+async fn hover_node(
+    window: AnyWindowHandle,
+    workspace: &Entity<Workspace>,
+    graph: &Entity<GraphView>,
+    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    cx: &mut AsyncApp,
+) {
+    if let Some(at) = node_where(graph, pick, cx) {
+        hover(window, at, cx);
+        pause(cx, 800).await;
+        cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.end_preview(cx)));
+    }
+}
+
+/// Onde está, na janela, o primeiro nó que `pick` aceita.
+fn node_where(
+    graph: &Entity<GraphView>,
+    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    cx: &mut AsyncApp,
+) -> Option<Point<Pixels>> {
+    cx.update(|cx| {
+        let graph = graph.read(cx);
+        let node = graph.data().nodes.iter().position(pick)?;
+        graph.node_on_screen(node)
+    })
+}
+
 /// Dois nós para um arrasto com Shift: um que fecharia um ciclo (`cycle`) ou
 /// um que pode virar dependência.
 fn link_ends(
@@ -157,10 +199,21 @@ async fn play(
                 }
             });
         }
-        "graph" => open(views::GRAPH_VIEW, cx),
-        "graph-color" | "graph-tags" => {
+        "graph" | "graph-color" | "graph-tags" => {
+            // Com uma nota aberta, que o grafo mostra como a atual.
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Projetos/Scriba.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+            pause(cx, 600).await;
             open(views::GRAPH_VIEW, cx);
             pause(cx, 600).await;
+            if scene == "graph" {
+                return;
+            }
             let Some(graph) = graph.borrow().clone() else {
                 return;
             };
@@ -173,6 +226,12 @@ async fn play(
                     }
                 });
             });
+            if scene == "graph-tags" {
+                // A dica da nota sob o ponteiro.
+                pause(cx, 2500).await;
+                let pick = |node: &scriba_app::views::graph_model::Node| node.label == "Casa nova";
+                hover_node(window, &workspace, &graph, pick, cx).await;
+            }
             if scene == "graph-color" {
                 // Fixa o nó mais ligado, para o marcador aparecer.
                 pause(cx, 2500).await;
@@ -187,15 +246,7 @@ async fn play(
                     pause(cx, 400).await;
                     press(window, "down enter", cx);
                     // O ponteiro sai do nó, para o destaque não encobrir as cores.
-                    let _ = window.update(cx, |_, window, cx| {
-                        window.draw(cx).clear(cx);
-                        let away = MouseMoveEvent {
-                            position: point(px(400.), px(300.)),
-                            pressed_button: None,
-                            modifiers: Modifiers::none(),
-                        };
-                        window.dispatch_event(PlatformInput::MouseMove(away), cx);
-                    });
+                    hover(window, point(px(400.), px(300.)), cx);
                 }
             }
         }
@@ -234,6 +285,22 @@ async fn play(
             open(views::GRAPH_VIEW, cx);
             pause(cx, 600).await;
             press(window, "t", cx);
+            // Sob o ponteiro, a tarefa bloqueada diz pelo que espera.
+            pause(cx, 1500).await;
+            let Some(graph) = graph.borrow().clone() else {
+                return;
+            };
+            let blocked = |node: &scriba_app::views::graph_model::Node| {
+                matches!(
+                    node.kind,
+                    NodeKind::Task {
+                        blocked: true,
+                        done: false,
+                        cycle: false
+                    }
+                )
+            };
+            hover_node(window, &workspace, &graph, blocked, cx).await;
         }
         "properties" => {
             let _ = window.update(cx, |_, window, cx| {

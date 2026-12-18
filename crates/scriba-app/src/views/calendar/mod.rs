@@ -31,7 +31,7 @@ use crate::app::AppState;
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
-use chip::check_box;
+pub(crate) use chip::check_box;
 
 mod chip;
 mod day_panel;

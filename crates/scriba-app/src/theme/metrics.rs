@@ -110,6 +110,32 @@ pub const STEPPER_BUTTON: f32 = 30.;
 pub const STEPPER_VALUE: f32 = 72.;
 pub const REMINDER_CHIP: f32 = 24.;
 
+/// O grafo: a barra de 52 px com o segmento de 24, campos de 32 (busca e
+/// filtros), o painel de 300 px a 16 px da borda com linhas de 34 ("Cor por"
+/// com 38, legenda com 28), o controle de zoom de 34 e o cartão de tarefa.
+pub const GRAPH_TOOLBAR: f32 = 52.;
+pub const GRAPH_SEGMENT: f32 = 24.;
+pub const GRAPH_FIELD: f32 = 32.;
+pub const GRAPH_SEARCH: f32 = 240.;
+pub const GRAPH_FILTER: f32 = 150.;
+pub const GRAPH_INSET: f32 = 16.;
+pub const GRAPH_PANEL: f32 = 300.;
+pub const GRAPH_PANEL_ROW: f32 = 34.;
+pub const GRAPH_COLOR_ROW: f32 = 38.;
+pub const GRAPH_LEGEND_ROW: f32 = 28.;
+pub const GRAPH_LEGEND_MARK: f32 = 22.;
+pub const GRAPH_CORNER: f32 = 34.;
+pub const GRAPH_ZOOM_VALUE: f32 = 48.;
+/// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
+pub const GRAPH_CARD: [f32; 2] = [220., 56.];
+pub const GRAPH_CARD_CHECK: f32 = 17.;
+pub const GRAPH_CARD_PADDING: f32 = 14.;
+pub const GRAPH_CARD_TEXT: f32 = 15.;
+pub const GRAPH_WAITING_GAP: f32 = 30.;
+/// Distância entre colunas e linhas dos cartões no arranjo inicial.
+pub const GRAPH_COLUMN: f32 = 360.;
+pub const GRAPH_ROW: f32 = 100.;
+
 /// O texto do editor no canvas. As medidas da nota abaixo valem para ele e
 /// acompanham o tamanho que o usuário escolher.
 pub const CANVAS_TEXT: f32 = 17.;

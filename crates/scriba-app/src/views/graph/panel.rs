@@ -1,230 +1,279 @@
-//! Painel de exibição (opções e legenda) e o controle de zoom no canto.
+//! O painel fixo no alto à direita ("Exibição" nas notas, "Legenda" nas
+//! tarefas), o controle de zoom e a contagem nos cantos de baixo.
 
 use super::*;
-use crate::theme::metrics::TextCaption as _;
-use gpui_kit::component::switch::Switch;
+use crate::app::zoomed;
+use crate::theme::metrics::{
+    GRAPH_COLOR_ROW, GRAPH_CORNER, GRAPH_INSET, GRAPH_PANEL, GRAPH_PANEL_ROW, GRAPH_ZOOM_VALUE,
+    RADIUS_LG, SMALL_ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_4, TEXT_BODY,
+    TEXT_SMALL,
+};
+use crate::workspace::chrome::{icon_button, segmented, switch};
+
+/// O que um clique no painel muda na vista.
+type Change = fn(&mut GraphView, &mut Context<GraphView>);
 
 impl GraphView {
-    /// Uma opção de exibição: interruptor com o rótulo por inteiro.
+    /// Uma opção de exibição: o rótulo inteiro e o interruptor; a linha toda
+    /// é o clique.
     fn option(
         &self,
         id: &'static str,
         key: &str,
         on: bool,
-        change: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        change: Change,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let view = cx.entity().downgrade();
-        div().debug_selector(move || id.to_owned()).child(
-            Switch::new(id)
-                .checked(on)
-                .label(t(key))
-                .on_click(move |_, _, cx| {
-                    view.update(cx, |this, cx| change(this, cx)).ok();
-                }),
-        )
+        let theme = cx.theme();
+        h_flex()
+            .id(id)
+            .debug_selector(move || id.to_owned())
+            .h(zoomed(cx, GRAPH_PANEL_ROW))
+            .gap(zoomed(cx, SPACE_2P5))
+            .text_size(zoomed(cx, TEXT_BODY))
+            .text_color(if on {
+                theme.foreground
+            } else {
+                theme.secondary_foreground
+            })
+            .cursor_pointer()
+            .child(div().flex_1().child(t(key)))
+            .child(switch(on, cx))
+            .on_click(cx.listener(move |this, _, _, cx| change(this, cx)))
     }
 
-    fn segments<const N: usize>(
-        &self,
-        id: &'static str,
-        selected: usize,
-        labels: [(&'static str, SharedString); N],
-        pick: impl Fn(&mut Self, usize, &mut Context<Self>) + 'static,
-        cx: &Context<Self>,
-    ) -> TabBar {
-        let view = cx.entity().downgrade();
-        labels.into_iter().fold(
-            TabBar::new(id)
-                .segmented()
-                .xsmall()
-                .selected_index(selected)
-                .on_click(move |index, _, cx| {
-                    view.update(cx, |this, cx| pick(this, *index, cx)).ok();
-                }),
-            |bar, (tab_id, label)| {
-                bar.child(
-                    Tab::new()
-                        .debug_selector(move || tab_id.to_owned())
-                        .label(label),
-                )
-            },
-        )
+    fn divider(cx: &App) -> Div {
+        div()
+            .h(px(1.))
+            .my(zoomed(cx, SPACE_1P5))
+            .bg(cx.theme().border)
     }
 
-    pub(super) fn display_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.panel {
-            return None;
-        }
-        let muted = cx.theme().muted_foreground;
-        let caption = |key: &str| div().text_caption().text_color(muted).child(t(key));
-        let mut panel = v_flex()
-            .debug_selector(|| "graph-panel".into())
+    /// Uma linha de rótulo e controle ("Cor por", "Profundidade").
+    fn labelled(key: &str, height: f32, control: impl IntoElement, cx: &App) -> Div {
+        h_flex()
+            .h(zoomed(cx, height))
+            .gap(zoomed(cx, SPACE_2P5))
+            .text_size(zoomed(cx, TEXT_BODY))
+            .text_color(cx.theme().secondary_foreground)
+            .child(div().flex_1().child(t(key)))
+            .child(control)
+    }
+
+    pub(super) fn display_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let title = match self.mode {
+            Mode::Notes => "graph.display",
+            Mode::Tasks => "graph.legend",
+        };
+        let chevron = if self.panel {
+            IconName::ChevronUp
+        } else {
+            IconName::ChevronDown
+        };
+        let header = h_flex()
+            .id("graph-display")
+            .debug_selector(|| "graph-display".into())
+            .gap(zoomed(cx, SPACE_2))
+            .when(self.panel, |header| header.mb(zoomed(cx, SPACE_1)))
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t(title)),
+            )
+            .child(
+                h_flex()
+                    .size(zoomed(cx, 22.))
+                    .justify_center()
+                    .text_color(theme.muted_foreground)
+                    .child(Icon::new(chevron).size(zoomed(cx, 14.))),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.panel = !this.panel;
+                cx.notify();
+            }));
+        let panel = v_flex()
             .absolute()
-            .top_2()
-            .right_2()
-            .w(px(280.))
-            .gap_2()
-            .p_3()
-            .rounded(cx.theme().radius)
+            .top(zoomed(cx, GRAPH_INSET))
+            .right(zoomed(cx, GRAPH_INSET))
+            .w(zoomed(cx, GRAPH_PANEL))
+            .py(px(14.))
+            .px(zoomed(cx, SPACE_4))
+            .gap(zoomed(cx, SPACE_1))
+            .rounded(zoomed(cx, RADIUS_LG))
             .border_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().popover)
+            .border_color(theme.input)
+            .bg(theme.popover)
             // O painel não é do grafo: cliques nele não chegam aos nós.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .max_h_full()
-            .overflow_hidden();
-        panel = match self.mode {
-            Mode::Notes => {
-                const COLORS: [ColorBy; 3] = [ColorBy::None, ColorBy::Folder, ColorBy::Tag];
-                let colors = self.segments(
-                    "graph-color",
-                    COLORS
-                        .iter()
-                        .position(|&by| by == self.color_by)
-                        .unwrap_or(0),
-                    [
-                        ("graph-color-none", t("graph.color.none")),
-                        ("graph-color-folder", t("graph.color.folder")),
-                        ("graph-color-tag", t("graph.color.tag")),
-                    ],
-                    |this, index, cx| this.set_color_by(COLORS[index.min(2)], cx),
+            .overflow_hidden()
+            .child(header);
+        if !self.panel {
+            return panel;
+        }
+        match self.mode {
+            Mode::Notes => self.notes_options(panel, cx),
+            Mode::Tasks => panel
+                .child(self.task_legend(cx))
+                .child(Self::divider(cx))
+                .child(self.option(
+                    "graph-done",
+                    "graph.done",
+                    self.done,
+                    |this, cx| {
+                        this.done = !this.done;
+                        this.invalidate(cx);
+                    },
                     cx,
-                );
-                let hops = self.segments(
-                    "graph-hops",
-                    self.hops.clamp(1, 3) - 1,
-                    [
-                        ("graph-hops-1", "1".into()),
-                        ("graph-hops-2", "2".into()),
-                        ("graph-hops-3", "3".into()),
-                    ],
-                    |this, index, cx| this.set_local(true, index + 1, cx),
-                    cx,
-                );
-                panel
-                    .child(self.option(
-                        "graph-ghosts",
-                        "graph.ghosts",
-                        self.ghosts,
-                        |this, cx| {
-                            this.ghosts = !this.ghosts;
-                            this.invalidate(cx);
-                        },
-                        cx,
-                    ))
-                    .child(self.option(
-                        "graph-tags",
-                        "graph.tags",
-                        self.tags,
-                        |this, cx| this.set_tags(!this.tags, cx),
-                        cx,
-                    ))
-                    .child(self.option(
-                        "graph-properties",
-                        "graph.properties",
-                        self.properties,
-                        |this, cx| {
-                            this.properties = !this.properties;
-                            this.invalidate(cx);
-                        },
-                        cx,
-                    ))
-                    .child(self.option(
-                        "graph-local",
-                        "graph.local",
-                        self.local,
-                        |this, cx| this.set_local(!this.local, this.hops, cx),
-                        cx,
-                    ))
-                    .children(
-                        self.local
-                            .then(|| h_flex().gap_2().child(caption("graph.depth")).child(hops)),
-                    )
-                    .child(h_flex().gap_2().child(caption("graph.color")).child(colors))
-            }
-            Mode::Tasks => panel.child(self.option(
-                "graph-done",
-                "graph.done",
-                self.done,
+                )),
+        }
+    }
+
+    fn notes_options(&self, panel: Div, cx: &mut Context<Self>) -> Div {
+        let view = cx.entity().downgrade();
+        const COLORS: [ColorBy; 3] = [ColorBy::None, ColorBy::Folder, ColorBy::Tag];
+        let colors = segmented(
+            "graph-color",
+            vec![
+                ("graph-color-none".into(), t("graph.color.none")),
+                ("graph-color-folder".into(), t("graph.color.folder")),
+                ("graph-color-tag".into(), t("graph.color.tag")),
+            ],
+            COLORS.iter().position(|&by| by == self.color_by),
+            {
+                let view = view.clone();
+                move |index, _, cx| {
+                    let by = COLORS[index.min(2)];
+                    view.update(cx, |this, cx| this.set_color_by(by, cx)).ok();
+                }
+            },
+            cx,
+        );
+        // A profundidade só vale no modo local; fora dele, diz como ligar.
+        let depth = if self.local {
+            segmented(
+                "graph-hops",
+                (1..=3)
+                    .map(|hops| (format!("graph-hops-{hops}"), hops.to_string().into()))
+                    .collect(),
+                Some(self.hops.clamp(1, 3) - 1),
+                move |index, _, cx| {
+                    view.update(cx, |this, cx| this.set_local(true, index + 1, cx))
+                        .ok();
+                },
+                cx,
+            )
+            .into_any_element()
+        } else {
+            div()
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .child(t("graph.depth.off"))
+                .into_any_element()
+        };
+        panel
+            .debug_selector(|| "graph-panel".into())
+            .child(self.option(
+                "graph-ghosts",
+                "graph.ghosts",
+                self.ghosts,
                 |this, cx| {
-                    this.done = !this.done;
+                    this.ghosts = !this.ghosts;
                     this.invalidate(cx);
                 },
                 cx,
-            )),
-        };
-        // Nas tarefas a legenda é fixa, fora do painel.
-        let legend = (self.mode == Mode::Notes)
-            .then(|| self.legend(cx))
-            .flatten();
-        Some(panel.children(legend).into_any_element())
+            ))
+            .child(self.option(
+                "graph-tags",
+                "graph.tags",
+                self.tags,
+                |this, cx| this.set_tags(!this.tags, cx),
+                cx,
+            ))
+            .child(self.option(
+                "graph-properties",
+                "graph.properties",
+                self.properties,
+                |this, cx| {
+                    this.properties = !this.properties;
+                    this.invalidate(cx);
+                },
+                cx,
+            ))
+            .child(self.option(
+                "graph-local",
+                "graph.local",
+                self.local,
+                |this, cx| this.set_local(!this.local, this.hops, cx),
+                cx,
+            ))
+            .child(
+                Self::labelled("graph.depth", GRAPH_PANEL_ROW, depth, cx)
+                    .when(!self.local, |row| {
+                        row.text_color(cx.theme().muted_foreground)
+                    }),
+            )
+            .child(Self::divider(cx))
+            .child(Self::labelled("graph.color", GRAPH_COLOR_ROW, colors, cx))
+            .child(Self::divider(cx))
+            .child(self.shapes_legend(cx))
+            .children(self.group_legend(cx))
     }
 
-    /// A legenda das tarefas, sempre à vista no canto de baixo à esquerda.
-    pub(super) fn fixed_legend(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.mode != Mode::Tasks {
-            return None;
-        }
-        let legend = self.legend(cx)?;
-        let theme = cx.theme();
-        Some(
-            div()
-                .absolute()
-                .left_2()
-                .bottom_2()
-                .p_2()
-                .rounded(theme.radius)
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.background.opacity(0.9))
-                .child(legend)
-                .into_any_element(),
-        )
-    }
-
-    /// Zoom e a contagem "nós · ligações", no canto de baixo.
+    /// "− 100% +", no canto de baixo à direita.
     pub(super) fn zoom_corner(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let counts = tf(
-            "graph.counts",
-            &[
-                ("nodes", &self.data.nodes.len().to_string()),
-                ("edges", &self.data.edges.len().to_string()),
-            ],
-        );
         let step = |id: &'static str, icon: IconName, factor: f32, cx: &mut Context<Self>| {
-            Button::new(id)
+            icon_button(id, icon, SMALL_ICON_BUTTON, 14., false, cx)
                 .debug_selector(move || id.to_owned())
-                .ghost()
-                .xsmall()
-                .icon(icon)
                 .on_click(cx.listener(move |this, _, _, cx| this.zoom(factor, None, cx)))
         };
+        let percent = format!("{}%", (self.camera.zoom * 100.).round());
         h_flex()
             .absolute()
-            .right_2()
-            .bottom_2()
+            .right(zoomed(cx, GRAPH_INSET))
+            .bottom(zoomed(cx, GRAPH_INSET))
             // O canto não é do grafo: cliques nele não chegam aos nós.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .gap_1()
-            .items_center()
-            .px_2()
-            .py_1()
-            .rounded(theme.radius)
+            .h(zoomed(cx, GRAPH_CORNER))
+            .px(zoomed(cx, SPACE_1))
+            .gap(px(2.))
+            .rounded(zoomed(cx, RADIUS_LG))
             .border_1()
-            .border_color(theme.border)
-            .bg(theme.background.opacity(0.9))
+            .border_color(theme.input)
+            .bg(theme.popover)
+            .child(step("graph-zoom-out", IconName::Minus, 0.8, cx))
             .child(
                 div()
-                    .text_caption()
-                    .text_color(theme.muted_foreground)
-                    .child(counts),
+                    .w(zoomed(cx, GRAPH_ZOOM_VALUE))
+                    .text_center()
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .child(percent),
             )
-            .child(step("graph-zoom-out", IconName::Minus, 0.8, cx))
             .child(step("graph-zoom-in", IconName::Plus, 1.25, cx))
+    }
+
+    /// "nós · ligações", no canto de baixo à esquerda.
+    pub(super) fn counts(&self, cx: &App) -> impl IntoElement {
+        div()
+            .debug_selector(|| "graph-counts".into())
+            .absolute()
+            .left(zoomed(cx, GRAPH_INSET))
+            .bottom(zoomed(cx, GRAPH_INSET))
+            .text_size(zoomed(cx, TEXT_SMALL))
+            .text_color(cx.theme().secondary_foreground)
+            .child(tf(
+                "graph.counts",
+                &[
+                    ("nodes", &self.data.nodes.len().to_string()),
+                    ("edges", &self.data.edges.len().to_string()),
+                ],
+            ))
     }
 }

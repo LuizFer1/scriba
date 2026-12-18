@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::cards::{card_curve, curve_point, in_card};
 use super::{EdgeStyle, GraphData};
 
 /// Pan e zoom: `center` é o ponto do layout no meio da área.
@@ -56,7 +57,7 @@ impl Camera {
         self.center[1] += fixed[1] - moved[1];
     }
 
-    /// Enquadra todos os pontos, sem ampliar além de 1,5.
+    /// Enquadra todos os pontos, sem ampliar além de 100%.
     pub fn fit(points: &[[f32; 2]], size: [f32; 2]) -> Self {
         let mut low = [f32::MAX; 2];
         let mut high = [f32::MIN; 2];
@@ -74,7 +75,7 @@ impl Camera {
             [0, 1].map(|axis| (size[axis] - margin).max(50.) / (high[axis] - low[axis]).max(1.));
         Self {
             center: [(low[0] + high[0]) / 2., (low[1] + high[1]) / 2.],
-            zoom: zoom[0].min(zoom[1]).clamp(MIN_ZOOM, 1.5),
+            zoom: zoom[0].min(zoom[1]).clamp(MIN_ZOOM, 1.),
         }
     }
 }
@@ -87,7 +88,12 @@ pub fn hit(data: &GraphData, positions: &[[f32; 2]], world: [f32; 2], slack: f32
         .enumerate()
         .filter_map(|(i, p)| {
             let distance = (p[0] - world[0]).hypot(p[1] - world[1]);
-            (distance <= data.radius(i) + slack).then_some((i, distance))
+            let over = if data.is_card(i) {
+                in_card(*p, world, slack)
+            } else {
+                distance <= data.radius(i) + slack
+            };
+            over.then_some((i, distance))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
@@ -107,16 +113,32 @@ pub fn edge_hit(
         .filter_map(|(i, edge)| {
             let a = positions.get(edge.from as usize)?;
             let b = positions.get(edge.to as usize)?;
-            let along = [b[0] - a[0], b[1] - a[1]];
-            let length = along[0] * along[0] + along[1] * along[1];
-            let at = ((world[0] - a[0]) * along[0] + (world[1] - a[1]) * along[1])
-                / length.max(f32::EPSILON);
-            let at = at.clamp(0., 1.);
-            let distance = (a[0] + along[0] * at - world[0]).hypot(a[1] + along[1] * at - world[1]);
+            // A curva desenhada, em pedaços retos.
+            let curve = card_curve(*a, *b, edge.cycle);
+            let points: Vec<[f32; 2]> = (0..=SEGMENTS)
+                .map(|step| curve_point(&curve, step as f32 / SEGMENTS as f32))
+                .collect();
+            let distance = points
+                .windows(2)
+                .map(|pair| to_segment(world, pair[0], pair[1]))
+                .fold(f32::MAX, f32::min);
             (distance <= slack).then_some((i, distance))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
+}
+
+/// Em quantos pedaços retos a curva de uma dependência é testada.
+const SEGMENTS: usize = 16;
+
+/// Distância de `world` ao segmento de `a` a `b`.
+fn to_segment(world: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let along = [b[0] - a[0], b[1] - a[1]];
+    let length = along[0] * along[0] + along[1] * along[1];
+    let at =
+        ((world[0] - a[0]) * along[0] + (world[1] - a[1]) * along[1]) / length.max(f32::EPSILON);
+    let at = at.clamp(0., 1.);
+    (a[0] + along[0] * at - world[0]).hypot(a[1] + along[1] * at - world[1])
 }
 
 /// Deste zoom para cima os rótulos valem para quase todos os nós.

@@ -99,7 +99,7 @@ impl GraphData {
 
     /// Raio do nó, nas unidades do layout.
     pub fn radius(&self, node: usize) -> f32 {
-        (5. + (self.degree(node) as f32).sqrt() * 1.5).min(16.)
+        (3. + (self.degree(node) as f32).sqrt() * 2.).clamp(4., 11.)
     }
 
     pub fn find(&self, key: &str) -> Option<usize> {
@@ -619,6 +619,8 @@ pub fn rewired(old: &GraphData, new: &GraphData, matched: &[Option<usize>]) -> b
     before != after
 }
 
+mod cards;
+pub use cards::{HALF_CARD, card_curve, curve_point, layered};
 mod space;
 pub use space::{
     Camera, LABEL_ZOOM, MAX_ZOOM, MIN_ZOOM, Positions, Saved, edge_hit, hit, label_budget,

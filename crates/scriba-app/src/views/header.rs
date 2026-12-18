@@ -95,9 +95,21 @@ pub(crate) fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &Ap
         .ghost()
         .h(zoomed(cx, BUTTON_HEIGHT - 2.))
         .px(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_BODY))
         .text_color(cx.theme().secondary_foreground)
         .child(label)
+}
+
+/// `text_button` com o ícone antes do rótulo ("Reorganizar").
+pub(crate) fn icon_text_button(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: SharedString,
+    cx: &App,
+) -> Button {
+    let icon = Icon::new(icon).size(zoomed(cx, 15.));
+    text_button(id, label, cx).icon(icon)
 }
 
 /// A contagem de uma aba, em pílula; `alert` a pinta na cor de perigo.

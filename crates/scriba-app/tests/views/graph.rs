@@ -1,5 +1,6 @@
 use super::*;
 use scriba_app::views::graph::{LinkPreview, Mode as GraphMode};
+use scriba_app::views::graph_model::EdgeStyle;
 
 const LINKED: &[(&str, &str)] = &[
     ("Casa.md", "# Casa\n\n[[Obra]] e [[Sumida]] #lar\n"),
@@ -22,7 +23,6 @@ fn the_notes_graph_filters_goes_local_and_opens_a_note(cx: &mut TestAppContext) 
     assert!(h.cx.read(|cx| graph.read(cx).is_idle()));
     assert_eq!(h.cx.read(|cx| graph.read(cx).data().edges.len()), 3);
 
-    h.click("graph-display");
     h.click("graph-ghosts");
     assert_eq!(h.nodes(), ["Casa", "Obra", "Orçamento", "Solta"]);
 
@@ -150,7 +150,6 @@ fn the_graph_shortcuts_work_while_the_graph_has_focus(cx: &mut TestAppContext) {
     assert!(!local(&mut h));
 
     // Um clique num botão ou numa parte vazia da barra ou do rodapé.
-    h.click("graph-display");
     h.click("graph-ghosts");
     h.keys("l");
     assert!(local(&mut h), "depois de um botão");
@@ -305,7 +304,6 @@ fn the_tags_and_properties_toggles_change_what_connects_the_notes(cx: &mut TestA
     h.graph();
     // Propriedades ligadas e tags desligadas por padrão.
     assert_eq!((h.nodes().len(), edges(&mut h)), (2, 1));
-    h.click("graph-display");
     h.click("graph-tags");
     assert_eq!((h.nodes().len(), edges(&mut h)), (3, 2));
     h.click("graph-properties");
@@ -401,9 +399,16 @@ fn dragging_one_task_onto_another_writes_the_dependency(cx: &mut TestAppContext)
     assert_eq!((h.read("a.md"), h.read("b.md")), (a.clone(), b.clone()));
 
     // O menu da aresta remove a dependência; o id fica na outra nota.
-    let (from, to) = (h.node("pintar"), h.node("lixar"));
-    let middle = point((from.x + to.x) / 2., (from.y + to.y) / 2.);
-    h.menu(middle, 1);
+    let depends = h.cx.read(|cx| {
+        let view = graph.read(cx);
+        let data = view.data();
+        let edge = data
+            .edges
+            .iter()
+            .position(|edge| edge.style == EdgeStyle::Depends);
+        edge.and_then(|edge| view.edge_middle(edge))
+    });
+    h.menu(depends.expect("dependência"), 1);
     let plain = "# A\r\n\r\n- [ ] pintar\r\n  - [ ] comprar tinta\r\n";
     assert_eq!(
         (h.read("a.md"), h.read("b.md")),
@@ -483,7 +488,6 @@ fn a_filter_that_hides_everything_offers_to_clear_it(cx: &mut TestAppContext) {
     let mut h = open(cx, LINKED);
     h.graph();
     let all = h.nodes();
-    assert!(h.cx.debug_bounds("graph-clear-filters").is_none());
     h.click("graph-field-search");
     h.type_text("nada disso");
     assert!(h.nodes().is_empty());
@@ -602,9 +606,11 @@ fn leaving_the_area_from_a_node_cancels_the_pending_preview(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn the_display_panel_is_closed_and_the_zoom_corner_does_not_open_nodes(cx: &mut TestAppContext) {
+fn the_display_panel_collapses_and_the_zoom_corner_does_not_open_nodes(cx: &mut TestAppContext) {
     let mut h = open(cx, LINKED);
     let graph = h.graph();
+    assert!(h.cx.debug_bounds("graph-ghosts").is_some());
+    h.click("graph-display");
     assert!(h.cx.debug_bounds("graph-ghosts").is_none());
     h.click("graph-display");
     assert!(h.cx.debug_bounds("graph-ghosts").is_some());
@@ -632,4 +638,21 @@ fn the_tasks_graph_keeps_its_legend_without_opening_the_panel(cx: &mut TestAppCo
     h.click("graph-tasks");
     assert!(h.cx.debug_bounds("graph-legend").is_some());
     assert!(h.cx.debug_bounds("graph-panel").is_none());
+}
+
+#[gpui_kit::test]
+fn the_box_on_a_task_card_checks_the_task(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] pintar\n")]);
+    let graph = h.graph();
+    h.click("graph-tasks");
+    settle(h.cx);
+    let center = h.node("pintar");
+    let zoom = h.cx.read(|cx| graph.read(cx).camera().zoom);
+    // A caixa fica a 14 px da borda esquerda do cartão de 220.
+    let check = point(center.x - px((110. - 14. - 8.) * zoom), center.y);
+    h.cx.simulate_click(check, Modifiers::none());
+    settle(h.cx);
+    assert!(h.read("a.md").starts_with("- [x] pintar"));
+    let open = h.cx.read(|cx| h.shell.read(cx).active_path());
+    assert!(open.is_none_or(|path| path.as_str() != "a.md"));
 }

@@ -12,7 +12,7 @@ use crate::theme::metrics::{
 const BAND_BLEED: f32 = 9.;
 
 /// A caixa de marcar de uma tarefa, de `size` px; vencida fica na cor de perigo.
-pub(super) fn check_box(size: f32, done: bool, overdue: bool, cx: &App) -> Div {
+pub(crate) fn check_box(size: f32, done: bool, overdue: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let edge = if overdue {
         theme.danger

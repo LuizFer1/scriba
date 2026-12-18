@@ -1,170 +1,218 @@
-//! Barra de ferramentas, legenda e rodapé.
+//! Barra de ferramentas, legendas e rodapé.
 
 use super::*;
+use crate::app::zoomed;
 use crate::keycaps::hints_bar;
-use crate::theme::metrics::{HINTS_BAR_INSET, SPACE_2, TextCaption as _};
+use crate::theme::metrics::{
+    GRAPH_CARD_CHECK, GRAPH_FIELD, GRAPH_FILTER, GRAPH_INSET, GRAPH_LEGEND_MARK, GRAPH_LEGEND_ROW,
+    GRAPH_SEARCH, GRAPH_SEGMENT, GRAPH_TOOLBAR, HINTS_BAR_INSET, ICON_BUTTON, SEGMENT_TEXT,
+    SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_SMALL,
+};
+use crate::views::calendar::check_box;
+use crate::views::header::icon_text_button;
+use crate::workspace::chrome::{icon_button, segmented_sized};
+use crate::workspace::views::field;
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let primary = cx.theme().primary;
-        let muted = cx.theme().muted_foreground;
-        // Ligado tem contorno: só o fundo mal se distingue no tema escuro.
-        let toggle = |id: &'static str, key: &str, on: bool| {
-            Button::new(id)
-                .debug_selector(move || id.to_owned())
-                .ghost()
-                .xsmall()
-                .label(t(key))
-                .selected(on)
-                .border_1()
-                .border_color(if on {
-                    primary.opacity(0.7)
-                } else {
-                    transparent_black()
-                })
-        };
-        let field = |id: &'static str, input: &Entity<InputState>, width: f32, icon: IconName| {
+        let view = cx.entity().downgrade();
+        let filter = |id: &'static str, input: &Entity<InputState>, width: f32, icon: IconName| {
             div()
                 .debug_selector(move || id.to_owned())
-                .w(px(width))
-                .child(
-                    Input::new(input)
-                        .xsmall()
-                        .prefix(Icon::new(icon).xsmall().text_color(muted))
-                        .cleanable(true),
-                )
+                .flex_none()
+                .w(zoomed(cx, width))
+                .child(field(input, icon, GRAPH_FIELD, cx).cleanable(true))
         };
-        let tab = |id: &'static str, label: SharedString| {
-            Tab::new()
-                .debug_selector(move || id.to_owned())
-                .label(label)
-        };
-        let view = cx.entity().downgrade();
-
-        let modes = TabBar::new("graph-mode")
-            .segmented()
-            .xsmall()
-            .selected_index(usize::from(self.mode == Mode::Tasks))
-            .child(tab("graph-notes", t("graph.mode.notes")))
-            .child(tab("graph-tasks", t("graph.mode.tasks")))
-            .on_click({
-                let view = view.clone();
-                move |index, _, cx| {
-                    let mode = [Mode::Notes, Mode::Tasks][(*index).min(1)];
-                    view.update(cx, |this, cx| this.set_mode(mode, cx)).ok();
-                }
-            });
-        let bar = h_flex()
-            .flex_wrap()
-            .gap_1()
-            .px_3()
-            .py_1p5()
+        let modes = segmented_sized(
+            "graph-mode",
+            vec![
+                ("graph-notes".into(), t("graph.mode.notes")),
+                ("graph-tasks".into(), t("graph.mode.tasks")),
+            ],
+            Some(usize::from(self.mode == Mode::Tasks)),
+            move |index, _, cx| {
+                let mode = [Mode::Notes, Mode::Tasks][index.min(1)];
+                view.update(cx, |this, cx| this.set_mode(mode, cx)).ok();
+            },
+            (GRAPH_SEGMENT, SEGMENT_TEXT),
+            cx,
+        );
+        let filtered = self.has_filter(cx);
+        h_flex()
+            .flex_none()
+            .h(zoomed(cx, GRAPH_TOOLBAR))
+            .px(zoomed(cx, GRAPH_INSET))
+            .gap(zoomed(cx, SPACE_2P5))
             .border_b_1()
             .border_color(cx.theme().border)
-            .child(div().flex_none().child(modes))
-            .child(div().w_2())
-            .child(field(
+            .child(modes)
+            .child(div().w(zoomed(cx, SPACE_1P5)))
+            .child(filter(
                 "graph-field-search",
                 &self.text,
-                170.,
+                GRAPH_SEARCH,
                 IconName::Search,
             ))
-            .child(field("graph-field-tag", &self.tag, 120., IconName::Tag))
-            .child(field(
+            .child(filter(
+                "graph-field-tag",
+                &self.tag,
+                GRAPH_FILTER,
+                IconName::Tag,
+            ))
+            .child(filter(
                 "graph-field-folder",
                 &self.folder,
-                120.,
+                GRAPH_FILTER,
                 IconName::Folder,
-            ));
-        bar.child(div().flex_1())
+            ))
             .child(
-                toggle("graph-display", "graph.display", self.panel).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.panel = !this.panel;
-                        cx.notify();
-                    },
-                )),
+                crate::views::header::text_button(
+                    "graph-clear-filters",
+                    t("graph.clear_filters"),
+                    cx,
+                )
+                .debug_selector(|| "graph-clear-filters".into())
+                .when(!filtered, |button| button.opacity(0.45))
+                .on_click(cx.listener(|this, _, window, cx| this.clear_filters(window, cx))),
             )
-            .children(self.pinned.contains(&true).then(|| {
-                Button::new("graph-release")
+            .child(div().flex_1())
+            .children((self.mode == Mode::Tasks).then(|| {
+                icon_text_button("graph-release", IconName::PinOff, t("graph.release"), cx)
                     .debug_selector(|| "graph-release".into())
-                    .ghost()
-                    .xsmall()
-                    .label(t("graph.release"))
                     .on_click(cx.listener(|this, _, _, cx| this.release_all(cx)))
             }))
             .child(
-                Button::new("graph-reorganize")
-                    .debug_selector(|| "graph-reorganize".into())
-                    .ghost()
-                    .xsmall()
-                    .label(t("graph.reorganize"))
-                    .on_click(cx.listener(|this, _, _, cx| this.reorganize(cx))),
+                icon_text_button(
+                    "graph-reorganize",
+                    IconName::RefreshCw,
+                    t("graph.reorganize"),
+                    cx,
+                )
+                .debug_selector(|| "graph-reorganize".into())
+                .on_click(cx.listener(|this, _, _, cx| this.reorganize(cx))),
             )
             .child(
-                Button::new("graph-fit")
+                icon_text_button("graph-fit", IconName::Scan, t("graph.fit"), cx)
                     .debug_selector(|| "graph-fit".into())
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Maximize)
-                    .tooltip(t("graph.fit"))
                     .on_click(cx.listener(|this, _, _, cx| this.refilter(cx))),
+            )
+            .child(
+                icon_button(
+                    "graph-fullscreen",
+                    IconName::Maximize,
+                    ICON_BUTTON,
+                    16.,
+                    false,
+                    cx,
+                )
+                .tooltip(t("graph.fullscreen"))
+                .on_click(|_, window, _| window.toggle_fullscreen()),
             )
     }
 
-    /// A legenda do painel: os grupos das notas, ou os desenhos das tarefas.
-    pub(super) fn legend(&self, cx: &App) -> Option<AnyElement> {
-        if self.data.nodes.is_empty() {
-            return None;
-        }
+    /// Uma linha de legenda: o desenho numa coluna de 22 px e o texto.
+    fn legend_row(mark: impl IntoElement, text: SharedString, cx: &App) -> Div {
+        h_flex()
+            .min_h(zoomed(cx, GRAPH_LEGEND_ROW))
+            .py(px(3.))
+            .gap(zoomed(cx, SPACE_2P5))
+            .text_size(zoomed(cx, TEXT_SMALL))
+            .text_color(cx.theme().secondary_foreground)
+            .child(
+                h_flex()
+                    .flex_none()
+                    .justify_center()
+                    .w(zoomed(cx, GRAPH_LEGEND_MARK))
+                    .child(mark),
+            )
+            .child(div().flex_1().min_w_0().child(text))
+    }
+
+    /// Os desenhos do grafo de notas: nota atual, nota, tag e nota que falta.
+    pub(super) fn shapes_legend(&self, cx: &App) -> impl IntoElement {
         let theme = cx.theme();
-        let panel = v_flex()
-            .debug_selector(|| "graph-legend".into())
-            .gap_0p5()
-            .pt_2()
-            .border_t_1()
-            .border_color(theme.border)
-            .text_caption()
-            .text_color(theme.muted_foreground);
-        let row = |mark: AnyElement, text: SharedString| {
-            h_flex()
-                .gap_1p5()
-                .child(mark)
-                .child(div().truncate().child(text))
-        };
-        if self.mode == Mode::Tasks {
-            let (ink, danger) = (theme.muted_foreground, theme.danger);
-            let rows = [
-                (Sample::Depends, "graph.legend.depends"),
-                (Sample::Subtask, "graph.legend.subtask"),
-                (Sample::Blocked, "graph.legend.blocked"),
-                (Sample::Cycle, "graph.legend.cycle"),
-                (Sample::Done, "graph.legend.done"),
-            ];
-            return Some(
-                panel
-                    .children(rows.map(|(sample, key)| row(sample.draw(ink, danger), t(key))))
-                    .into_any_element(),
-            );
-        }
-        if self.data.groups.is_empty() {
+        let dot = |size: f32, color: Hsla| div().size(px(size)).rounded_full().bg(color);
+        let tag = diamond_sample(theme.secondary_foreground);
+        let ghost = div()
+            .size(px(10.))
+            .rounded_full()
+            .border_1()
+            .border_dashed()
+            .border_color(theme.muted_foreground);
+        v_flex()
+            .debug_selector(|| "graph-shapes".into())
+            .child(Self::legend_row(
+                dot(12., theme.ring),
+                t("graph.legend.current"),
+                cx,
+            ))
+            .child(Self::legend_row(
+                dot(10., note_ink(theme, false)),
+                t("graph.legend.note"),
+                cx,
+            ))
+            .child(Self::legend_row(tag, t("graph.legend.tag"), cx))
+            .child(Self::legend_row(ghost, t("graph.legend.ghost"), cx))
+    }
+
+    /// As cores dos grupos, quando o grafo é colorido por pasta ou tag.
+    pub(super) fn group_legend(&self, cx: &App) -> Option<AnyElement> {
+        if self.data.nodes.is_empty() || self.data.groups.is_empty() {
             return None;
         }
-        let colors = group_colors(theme);
+        let colors = group_colors(cx.theme());
         let hidden = self.data.groups.len().saturating_sub(LEGEND_LIMIT);
         Some(
-            panel
+            v_flex()
+                .debug_selector(|| "graph-legend".into())
                 .children(self.data.groups.iter().take(LEGEND_LIMIT).map(|name| {
                     let swatch = div()
-                        .size_2()
-                        .flex_none()
+                        .size(px(10.))
                         .rounded_full()
                         .bg(colors[stable_slot(name, GROUP_COLORS)]);
-                    row(swatch.into_any_element(), name.clone().into())
+                    Self::legend_row(swatch, name.clone().into(), cx)
                 }))
-                .children((hidden > 0).then(|| SharedString::from(format!("+{hidden}"))))
+                .children(
+                    (hidden > 0).then(|| {
+                        Self::legend_row(div(), SharedString::from(format!("+{hidden}")), cx)
+                    }),
+                )
                 .into_any_element(),
         )
+    }
+
+    /// A legenda das tarefas: as duas setas, cadeado, ciclo e concluída.
+    pub(super) fn task_legend(&self, cx: &App) -> impl IntoElement {
+        let theme = cx.theme();
+        let icon = |name: IconName, color: Hsla| Icon::new(name).size(px(14.)).text_color(color);
+        let ink = theme.muted_foreground;
+        v_flex()
+            .debug_selector(|| "graph-legend".into())
+            .child(Self::legend_row(
+                arrow_sample(false, ink),
+                t("graph.legend.depends"),
+                cx,
+            ))
+            .child(Self::legend_row(
+                arrow_sample(true, ink),
+                t("graph.legend.subtask"),
+                cx,
+            ))
+            .child(Self::legend_row(
+                icon(IconName::Lock, theme.warning),
+                t("graph.legend.blocked"),
+                cx,
+            ))
+            .child(Self::legend_row(
+                icon(IconName::RefreshCw, theme.danger),
+                t("graph.legend.cycle"),
+                cx,
+            ))
+            .child(Self::legend_row(
+                check_box(GRAPH_CARD_CHECK, true, false, cx),
+                t("graph.legend.done"),
+                cx,
+            ))
     }
 
     pub(super) fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -197,7 +245,7 @@ impl GraphView {
                 .into_any_element(),
             // Nas tarefas, a frase começa pela tecla que liga as duas.
             None => h_flex()
-                .gap(crate::app::zoomed(cx, SPACE_2))
+                .gap(zoomed(cx, SPACE_2))
                 .min_w_0()
                 .when(self.mode == Mode::Tasks, |this| {
                     this.child(crate::keycaps::footer_keys(["Shift"], cx))

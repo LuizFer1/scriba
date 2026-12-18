@@ -407,3 +407,41 @@ fn an_excluded_task_still_blocks_in_the_task_graph() {
         }
     );
 }
+
+#[test]
+fn task_cards_start_in_columns_without_overlapping() {
+    let tasks = parse_note(
+        Path::new("a.md"),
+        "- [ ] escrever [id:: e]\n- [ ] revisar [id:: r] [dependsOn:: e]\n- [ ] site\n  - [ ] página\n- [ ] ovo [id:: o] [dependsOn:: g]\n- [ ] galinha [id:: g] [dependsOn:: o]\n- [ ] solta\n",
+    );
+    let data = task_graph(
+        &tasks,
+        &Filter {
+            done: true,
+            ..Filter::default()
+        },
+    );
+    let spots = layered(&data);
+    let at = |label: &str| {
+        let node = data
+            .nodes
+            .iter()
+            .position(|node| node.label == label)
+            .unwrap();
+        spots[node]
+    };
+    // O que vem antes à esquerda, na mesma linha; a subtarefa à direita e abaixo.
+    assert!(at("escrever")[0] < at("revisar")[0]);
+    assert_eq!(at("escrever")[1], at("revisar")[1]);
+    assert!(at("site")[0] < at("página")[0] && at("site")[1] < at("página")[1]);
+    // Os dois do ciclo, lado a lado; o solto, embaixo de todos.
+    assert_eq!(at("ovo")[1], at("galinha")[1]);
+    assert_ne!(at("ovo")[0], at("galinha")[0]);
+    assert!(spots.iter().all(|spot| spot[1] <= at("solta")[1]));
+    for (i, a) in spots.iter().enumerate() {
+        for b in &spots[i + 1..] {
+            let apart = (0..2).any(|axis| (a[axis] - b[axis]).abs() >= 2. * HALF_CARD[axis]);
+            assert!(apart, "{a:?} cobre {b:?}");
+        }
+    }
+}
