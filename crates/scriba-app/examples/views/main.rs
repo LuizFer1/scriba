@@ -9,7 +9,7 @@
 //! Cenas: `tasks`, `report`, `report-sessions`, `timers`, `calendar`, `week`, `event`,
 //! `event-new`,
 //! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
-//! `alarm-dialog`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
+//! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
@@ -208,6 +208,14 @@ async fn play(
             let _ = window.update(cx, |_, window, cx| {
                 let path = "Eventos/Planejamento da semana.md";
                 if let Ok(path) = VaultPath::new(path) {
+                    open_event_dialog(Target::Existing(path), window, cx);
+                }
+            });
+        }
+        // Um alarme diário no formulário de evento, com o aviso de série.
+        "alarm-edit" => {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Eventos/Ligar para o dentista.md") {
                     open_event_dialog(Target::Existing(path), window, cx);
                 }
             });
@@ -478,6 +486,7 @@ fn main() {
             _ if plain => Ok(()),
             "timers" | "alarm-notice" | "pomodoro-end" => due_alarm(&vault),
             "timers-missed" => due_alarm(&vault).and_then(|()| missed_alarm(&vault)),
+            "alarm-edit" => missed_alarm(&vault),
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
             "query-blocks" | "base" | "base-embed" => demo_queries(&vault),

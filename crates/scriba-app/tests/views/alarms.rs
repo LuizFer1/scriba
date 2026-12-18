@@ -145,6 +145,21 @@ fn a_bad_time_is_shown_under_the_time_field_and_creates_nothing(cx: &mut TestApp
     assert!(text.contains("start: 2026-03-20T09:30"), "{text}");
 }
 
+#[gpui_kit::test]
+fn a_bad_date_marks_the_date_and_the_name_hint_leaves_once_typed(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[]);
+    open_new_alarm(&mut h);
+    assert!(has(&mut h, "alarm-hint"));
+    h.type_text("Ligar");
+    assert!(!has(&mut h, "alarm-hint"));
+    h.keys("tab");
+    h.keys("ctrl-a");
+    h.type_text("32/13/2026");
+    h.keys("enter");
+    assert!(has(&mut h, "alarm-error-date"));
+    assert!(!h.vault.path().join("Eventos").exists());
+}
+
 fn open_edit(h: &mut Harness) -> Entity<EventForm> {
     let path = VaultPath::new("Eventos/Remédio.md").unwrap();
     let form =
