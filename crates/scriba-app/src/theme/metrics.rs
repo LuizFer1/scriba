@@ -322,6 +322,32 @@ pub const SETTINGS_FIELD: f32 = 300.;
 pub const SETTINGS_CONTROL: f32 = 32.;
 /// Aparência: miniatura do tema, o rádio, a amostra de cor e a vaga dela, e a prévia.
 pub const THEME_THUMB: f32 = 104.;
+/// As janelas em miniatura dos cartões de tema: linhas, título, folgas da
+/// barra lateral e o anel do botão de escolha.
+pub const MINI_BAR: f32 = 4.;
+pub const MINI_TITLE: f32 = 6.;
+pub const MINI_SIDE_GAP: f32 = 5.;
+pub const MINI_SIDE_PAD: f32 = 7.;
+pub const RADIO_RING: f32 = 5.;
+pub const FINE_BORDER: f32 = 1.5;
+/// A prévia de Aparência: linhas, título, item ativo, folgas, as duas
+/// etiquetas e o botão.
+pub const PREVIEW_BAR: f32 = 5.;
+pub const PREVIEW_TITLE: f32 = 8.;
+pub const PREVIEW_SIDE_GAP: f32 = 9.;
+pub const PREVIEW_ROW: f32 = 20.;
+pub const PREVIEW_PAD_X: f32 = 22.;
+pub const PREVIEW_CHIP: f32 = 18.;
+pub const PREVIEW_CHIP_WIDE: f32 = 64.;
+pub const PREVIEW_CHIP_NARROW: f32 = 48.;
+pub const PREVIEW_BUTTON: (f32, f32) = (96., 26.);
+/// "Onde a cor aparece": folga entre as amostras, a faixa e o item selecionado.
+pub const USAGE_GAP: f32 = 18.;
+pub const USAGE_PAD_Y: f32 = 14.;
+pub const USAGE_ITEM: f32 = 30.;
+pub const USAGE_ITEM_GAP: f32 = 7.;
+/// A folga lateral dos botões de texto das configurações.
+pub const SETTINGS_BUTTON_PAD: f32 = 14.;
 pub const THEME_RADIO: f32 = 16.;
 pub const ACCENT_SWATCH: f32 = 32.;
 /// O anel em volta da cor escolhida, fora do círculo.
@@ -346,6 +372,8 @@ pub const KEYBOARD_COLUMN_GAP: f32 = 48.;
 pub const KEYBOARD_GROUP_TOP: f32 = 18.;
 /// Texto de ajuda das linhas de opção.
 pub const HELP_LINE_HEIGHT: f32 = 1.45;
+/// As etiquetas de código em linha ("YYYY", "DD"), justas como no canvas.
+pub const CHIP_LINE_HEIGHT: f32 = 1.2;
 /// O título de um cartão de estado.
 pub const TEXT_HEADING: f32 = 17.;
 

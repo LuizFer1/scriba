@@ -11,9 +11,13 @@ use crate::app::{self, zoomed};
 use crate::i18n::t;
 use crate::settings::ThemeChoice;
 use crate::theme::metrics::{
-    ACCENT_RING, ACCENT_SLOT, ACCENT_SWATCH, APPEARANCE_PREVIEW, FOCUS_SAMPLE, RADIUS_LG,
-    RADIUS_MD, RADIUS_SM, SETTINGS_CONTROL, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    SPACE_4, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, THEME_RADIO, THEME_THUMB,
+    ACCENT_RING, ACCENT_SLOT, ACCENT_SWATCH, APPEARANCE_PREVIEW, FINE_BORDER, FOCUS_SAMPLE,
+    MINI_BAR, MINI_SIDE_GAP, MINI_SIDE_PAD, MINI_TITLE, PREVIEW_BAR, PREVIEW_BUTTON, PREVIEW_CHIP,
+    PREVIEW_CHIP_NARROW, PREVIEW_CHIP_WIDE, PREVIEW_PAD_X, PREVIEW_ROW, PREVIEW_SIDE_GAP,
+    PREVIEW_TITLE, RADIO_RING, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_BUTTON_PAD,
+    SETTINGS_CONTROL, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TASK_CHECKBOX,
+    TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, THEME_RADIO, THEME_THUMB, USAGE_GAP, USAGE_ITEM,
+    USAGE_ITEM_GAP, USAGE_PAD_Y,
 };
 use crate::theme::{self, Preview};
 use crate::workspace::chrome::switch;
@@ -57,7 +61,7 @@ pub(super) fn chosen_accent(cx: &App) -> Option<usize> {
     }
 }
 
-/// Uma linha de 4 px (6 px no título) com `width` da largura disponível.
+/// Uma linha de `height` px com `width` da largura disponível.
 fn bar(height: f32, width: f32, color: Hsla, cx: &App) -> Div {
     div()
         .h(zoomed(cx, height))
@@ -81,15 +85,15 @@ fn thumbnail(colors: &Preview, accent: Hsla, cx: &App) -> Div {
                 .v_flex()
                 .h_full()
                 .w(relative(0.26))
-                .gap(zoomed(cx, 5.))
+                .gap(zoomed(cx, MINI_SIDE_GAP))
                 .py(zoomed(cx, SPACE_2P5))
-                .px(zoomed(cx, 7.))
+                .px(zoomed(cx, MINI_SIDE_PAD))
                 .bg(colors.sidebar)
                 .border_r_1()
                 .border_color(colors.border)
-                .child(bar(4., 0.8, side, cx))
-                .child(bar(4., 0.6, side, cx))
-                .child(bar(4., 0.7, accent, cx)),
+                .child(bar(MINI_BAR, 0.8, side, cx))
+                .child(bar(MINI_BAR, 0.6, side, cx))
+                .child(bar(MINI_BAR, 0.7, accent, cx)),
         )
         .child(
             div()
@@ -97,9 +101,9 @@ fn thumbnail(colors: &Preview, accent: Hsla, cx: &App) -> Div {
                 .flex_1()
                 .gap(zoomed(cx, SPACE_1P5))
                 .p(zoomed(cx, SPACE_3))
-                .child(bar(6., 0.55, colors.text, cx))
-                .child(bar(4., 0.9, text, cx))
-                .child(bar(4., 0.75, text, cx)),
+                .child(bar(MINI_TITLE, 0.55, colors.text, cx))
+                .child(bar(MINI_BAR, 0.9, text, cx))
+                .child(bar(MINI_BAR, 0.75, text, cx)),
         )
 }
 
@@ -147,9 +151,9 @@ fn radio(on: bool, cx: &App) -> Div {
     let size = zoomed(cx, THEME_RADIO);
     div().size(size).flex_none().rounded_full().map(|this| {
         if on {
-            this.border(zoomed(cx, 5.)).border_color(theme.ring)
+            this.border(zoomed(cx, RADIO_RING)).border_color(theme.ring)
         } else {
-            this.border(zoomed(cx, 1.5))
+            this.border(zoomed(cx, FINE_BORDER))
                 .border_color(theme.muted_foreground)
         }
     })
@@ -323,7 +327,7 @@ fn usage(cx: &App) -> Div {
         .h_flex()
         .h(zoomed(cx, SETTINGS_CONTROL))
         .gap(zoomed(cx, SPACE_2))
-        .px(zoomed(cx, 14.))
+        .px(zoomed(cx, SETTINGS_BUTTON_PAD))
         .rounded(px(RADIUS_MD))
         .bg(theme.primary)
         .text_color(theme.primary_foreground)
@@ -342,8 +346,8 @@ fn usage(cx: &App) -> Div {
         .child(Icon::new(IconName::Check).size(zoomed(cx, 12.)));
     let selected = div()
         .h_flex()
-        .h(zoomed(cx, 30.))
-        .gap(zoomed(cx, 7.))
+        .h(zoomed(cx, USAGE_ITEM))
+        .gap(zoomed(cx, USAGE_ITEM_GAP))
         .px(zoomed(cx, SPACE_2P5))
         .rounded(px(RADIUS_MD))
         .bg(theme.accent)
@@ -370,8 +374,8 @@ fn usage(cx: &App) -> Div {
     div()
         .h_flex()
         .flex_wrap()
-        .gap(zoomed(cx, 18.))
-        .py(zoomed(cx, 14.))
+        .gap(zoomed(cx, USAGE_GAP))
+        .py(zoomed(cx, USAGE_PAD_Y))
         .px(zoomed(cx, SPACE_4))
         .child(
             div()
@@ -409,25 +413,25 @@ pub(super) fn window_preview(cx: &App) -> Div {
                 .h_full()
                 .w(relative(0.28))
                 .flex_none()
-                .gap(zoomed(cx, 9.))
+                .gap(zoomed(cx, PREVIEW_SIDE_GAP))
                 .py(zoomed(cx, SPACE_4))
                 .px(zoomed(cx, SPACE_3))
                 .bg(theme.sidebar)
                 .border_r_1()
                 .border_color(theme.border)
-                .child(bar(5., 0.7, side, cx))
-                .child(bar(5., 0.55, side, cx))
+                .child(bar(PREVIEW_BAR, 0.7, side, cx))
+                .child(bar(PREVIEW_BAR, 0.55, side, cx))
                 .child(
                     div()
                         .h_flex()
-                        .h(zoomed(cx, 20.))
+                        .h(zoomed(cx, PREVIEW_ROW))
                         .px(zoomed(cx, SPACE_1P5))
                         .rounded(px(RADIUS_SM))
                         .bg(soft)
-                        .child(bar(5., 0.7, theme.link, cx)),
+                        .child(bar(PREVIEW_BAR, 0.7, theme.link, cx)),
                 )
-                .child(bar(5., 0.62, side, cx))
-                .child(bar(5., 0.48, side, cx)),
+                .child(bar(PREVIEW_BAR, 0.62, side, cx))
+                .child(bar(PREVIEW_BAR, 0.48, side, cx)),
         )
         .child(
             div()
@@ -435,11 +439,11 @@ pub(super) fn window_preview(cx: &App) -> Div {
                 .flex_1()
                 .h_full()
                 .gap(zoomed(cx, SPACE_2P5))
-                .py(zoomed(cx, 20.))
-                .px(zoomed(cx, 22.))
-                .child(bar(8., 0.45, theme.foreground, cx))
-                .child(bar(5., 0.92, text, cx))
-                .child(bar(5., 0.8, text, cx))
+                .py(zoomed(cx, PREVIEW_ROW))
+                .px(zoomed(cx, PREVIEW_PAD_X))
+                .child(bar(PREVIEW_TITLE, 0.45, theme.foreground, cx))
+                .child(bar(PREVIEW_BAR, 0.92, text, cx))
+                .child(bar(PREVIEW_BAR, 0.8, text, cx))
                 .child(
                     div()
                         .h_flex()
@@ -447,8 +451,8 @@ pub(super) fn window_preview(cx: &App) -> Div {
                         .mt(zoomed(cx, SPACE_1))
                         .child(
                             div()
-                                .h(zoomed(cx, 18.))
-                                .w(zoomed(cx, 64.))
+                                .h(zoomed(cx, PREVIEW_CHIP))
+                                .w(zoomed(cx, PREVIEW_CHIP_WIDE))
                                 .rounded_full()
                                 .bg(soft)
                                 .border_1()
@@ -456,21 +460,21 @@ pub(super) fn window_preview(cx: &App) -> Div {
                         )
                         .child(
                             div()
-                                .h(zoomed(cx, 18.))
-                                .w(zoomed(cx, 48.))
+                                .h(zoomed(cx, PREVIEW_CHIP))
+                                .w(zoomed(cx, PREVIEW_CHIP_NARROW))
                                 .rounded_full()
                                 .border_1()
                                 .border_color(theme.input),
                         ),
                 )
-                .child(bar(5., 0.86, text, cx))
-                .child(bar(5., 0.6, text, cx))
+                .child(bar(PREVIEW_BAR, 0.86, text, cx))
+                .child(bar(PREVIEW_BAR, 0.6, text, cx))
                 .child(div().flex_1())
                 .child(
                     div()
                         .self_end()
-                        .h(zoomed(cx, 26.))
-                        .w(zoomed(cx, 96.))
+                        .h(zoomed(cx, PREVIEW_BUTTON.1))
+                        .w(zoomed(cx, PREVIEW_BUTTON.0))
                         .rounded(px(RADIUS_MD))
                         .bg(theme.primary),
                 ),

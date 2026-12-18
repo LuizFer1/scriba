@@ -13,10 +13,10 @@ use gpui_kit::*;
 
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    HELP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_CONTROL, SETTINGS_ROW,
-    SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_0P5, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    SPACE_4, SPACE_6, STEPPER_BUTTON, STEPPER_VALUE, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE,
-    TEXT_SMALL,
+    HELP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_BUTTON_PAD, SETTINGS_CONTROL,
+    SETTINGS_ROW, SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_0P5, SPACE_1P5, SPACE_2,
+    SPACE_2P5, SPACE_3, SPACE_4, SPACE_6, STEPPER_BUTTON, STEPPER_VALUE, TEXT_BODY, TEXT_CAPTION,
+    TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::chrome::{icon_button, switch};
 
@@ -290,7 +290,7 @@ pub(super) fn button(
         .text_size(zoomed(cx, TEXT_BODY));
     let base = if outline {
         base.outline()
-            .px(zoomed(cx, 14.))
+            .px(zoomed(cx, SETTINGS_BUTTON_PAD))
             .bg(theme.popover)
             .border_color(theme.input)
             .text_color(theme.foreground)

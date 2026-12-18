@@ -15,8 +15,8 @@ use super::{Vault, parts};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::theme::metrics::{
-    RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_TOP, SETTINGS_CONTROL, SETTINGS_FIELD, SPACE_1P5, SPACE_2,
-    SPACE_2P5, SPACE_3, SPACE_4, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
+    CHIP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_TOP, SETTINGS_CONTROL, SETTINGS_FIELD,
+    SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
 use crate::workspace::chrome::icon_button;
 use crate::workspace::daily::now;
@@ -219,6 +219,7 @@ fn name_row(vault: &Vault) -> Row {
                 .border_1()
                 .border_color(theme.border)
                 .text_color(theme.secondary_foreground)
+                .line_height(relative(CHIP_LINE_HEIGHT))
         };
         div()
             .v_flex()
