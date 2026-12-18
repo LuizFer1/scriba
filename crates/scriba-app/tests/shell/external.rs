@@ -352,6 +352,19 @@ fn a_standalone_note_sees_only_its_folder(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_standalone_note_shows_its_folder_and_keeps_history_in_the_header(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = standalone(cx, &[("a.md", ""), ("b.md", "")]);
+    assert!(cx.debug_bounds("tree-standalone-folder").is_some());
+    assert!(
+        cx.debug_bounds("header-favorite").is_none(),
+        "sem favoritos"
+    );
+    let back = cx.debug_bounds("header-back").expect("voltar no cabeçalho");
+    let header = cx.debug_bounds("pane-header").unwrap();
+    assert!(header.contains(&back.center()));
+}
+
+#[gpui_kit::test]
 fn renaming_a_neighbour_updates_links_in_a_standalone_note(cx: &mut TestAppContext) {
     let (dir, shell, cx) = standalone(cx, &[("a.md", "[[b]]"), ("b.md", "")]);
     rename(&shell, cx, "b.md", "c", false);

@@ -3,6 +3,7 @@
 
 use crate::theme::metrics::TextCaption as _;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
@@ -473,12 +474,39 @@ fn section_label(text: SharedString, cx: &App) -> Div {
         .child(text)
 }
 
+/// No modo avulso, a pasta do arquivo acima das notas, em mono.
+fn folder_row(root: &Path, cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .debug_selector(|| "tree-standalone-folder".to_owned())
+        .h_flex()
+        .gap(app::zoomed(cx, TREE_ICON_GAP))
+        .px(app::zoomed(cx, SPACE_2P5))
+        .pt(app::zoomed(cx, SPACE_2))
+        .pb(app::zoomed(cx, SPACE_1P5))
+        .text_caption()
+        .text_color(theme.muted_foreground)
+        .child(Icon::new(IconName::FolderOpen).size(app::zoomed(cx, 14.)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .font_family(theme.mono_font_family.clone())
+                .child(root.display().to_string()),
+        )
+}
+
 impl Render for FileTree {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vault = self.vault.read(cx);
         let rows = visible_rows(&vault.tree, &vault.expanded);
         let active = vault.active.clone();
         let standalone = vault.mode.is_standalone();
+        let folder = vault
+            .fs
+            .as_ref()
+            .filter(|_| standalone)
+            .map(|fs| fs.root().to_owned());
         let favorites = self.render_favorites(active.as_ref(), cx);
 
         let new_note = self.workspace.clone();
@@ -533,18 +561,22 @@ impl Render for FileTree {
                     }),
                 )
             })
-            .child(
-                icon_button(
-                    "tree-collapse",
-                    IconName::ChevronsDownUp,
-                    ICON_BUTTON,
-                    16.,
-                    false,
-                    cx,
+            // O modo avulso não tem subpastas: só "Nova nota".
+            .when(!standalone, |this| {
+                this.child(
+                    icon_button(
+                        "tree-collapse",
+                        IconName::ChevronsDownUp,
+                        ICON_BUTTON,
+                        16.,
+                        false,
+                        cx,
+                    )
+                    .tooltip(t("sidebar.collapse_all"))
+                    .on_click(cx.listener(|this, _, _, cx| this.collapse_all(cx))),
                 )
-                .tooltip(t("sidebar.collapse_all"))
-                .on_click(cx.listener(|this, _, _, cx| this.collapse_all(cx))),
-            );
+            });
+        let folder = folder.map(|root| folder_row(&root, cx));
 
         let empty = rows.is_empty();
         // A linha a mais, vazia, é onde se abre o menu da raiz do vault.
@@ -617,6 +649,7 @@ impl Render for FileTree {
                     .px(app::zoomed(cx, SPACE_1P5))
                     // 1 px entre rótulos, favoritos e árvore, como no canvas.
                     .gap_px()
+                    .children(folder)
                     .children(favorites)
                     .children(label)
                     .child(

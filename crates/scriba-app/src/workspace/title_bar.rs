@@ -24,8 +24,8 @@ use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
-    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5,
-    TextCaption as _, WINDOW_BUTTON_WIDTH,
+    COMMAND_FIELD_HEIGHT, COMMAND_FIELD_WIDTH, ICON_BUTTON, RADIUS_MD, SMALL_ICON_BUTTON, SPACE_1,
+    SPACE_1P5, SPACE_2, SPACE_2P5, TextCaption as _, WINDOW_BUTTON_WIDTH,
 };
 
 /// Ícone dos botões da barra.
@@ -35,6 +35,9 @@ const BAR_GAP: f32 = 4.;
 
 /// Ícone dos botões da janela.
 const WINDOW_ICON: f32 = 15.;
+
+/// O ícone de "Arquivo avulso" e a seta de "Voltar para".
+const STANDALONE_ICON: f32 = 14.;
 
 /// No Windows os botões da janela são nossos, na largura do canvas: os do kit
 /// têm a largura fixa da barra dele.
@@ -139,12 +142,18 @@ impl Workspace {
             .map(folder_name);
         let theme = cx.theme();
         let (bar, border) = (theme.title_bar, theme.border);
+        let (muted, secondary) = (theme.muted_foreground, theme.secondary_foreground);
+        let (surface, input) = (theme.popover, theme.input);
         let left = div()
             .h_flex()
             .flex_1()
             .min_w_0()
             .pl(app::zoomed(cx, SPACE_2))
-            .gap(app::zoomed(cx, SPACE_1))
+            // O canvas do modo avulso afasta um pouco mais o rótulo e o botão.
+            .gap(app::zoomed(
+                cx,
+                if standalone { SPACE_1P5 } else { SPACE_1 },
+            ))
             .when(has_vault, |this| {
                 this.child(
                     control().child(
@@ -163,9 +172,16 @@ impl Workspace {
             })
             .child(match name {
                 Some(_) if standalone => div()
-                    .px(app::zoomed(cx, SPACE_2))
+                    .h_flex()
+                    .gap(app::zoomed(cx, SPACE_1P5))
+                    .px(app::zoomed(cx, SPACE_1P5))
                     .text_sm()
                     .font_semibold()
+                    .child(
+                        Icon::new(IconName::FileText)
+                            .size(app::zoomed(cx, STANDALONE_ICON))
+                            .text_color(muted),
+                    )
                     .child(t("titlebar.standalone"))
                     .into_any_element(),
                 Some(name) => self.vault_switcher(name, cx),
@@ -181,16 +197,32 @@ impl Workspace {
                         .debug_selector(|| "back-to-vault".to_owned())
                         .child(
                             Button::new("back-to-vault")
-                                .ghost()
-                                .xsmall()
-                                .label(tf("titlebar.back_to", &[("vault", &previous)]))
+                                .outline()
+                                .h(app::zoomed(cx, SMALL_ICON_BUTTON))
+                                .px(app::zoomed(cx, SPACE_2P5))
+                                .rounded(px(RADIUS_MD))
+                                .bg(surface)
+                                .border_color(input)
+                                .text_sm()
+                                .child(
+                                    div()
+                                        .h_flex()
+                                        .gap(app::zoomed(cx, SPACE_1P5))
+                                        .child(
+                                            Icon::new(IconName::ArrowLeft)
+                                                .size(app::zoomed(cx, STANDALONE_ICON))
+                                                .text_color(secondary),
+                                        )
+                                        .child(tf("titlebar.back_to", &[("vault", &previous)])),
+                                )
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.back_to_vault(window, cx)
                                 })),
                         ),
                 )
             })
-            .when(has_vault, |this| {
+            // No modo avulso voltar e avançar ficam no cabeçalho da nota.
+            .when(has_vault && !standalone, |this| {
                 this.child(
                     div()
                         .w(px(1.))
@@ -198,8 +230,11 @@ impl Workspace {
                         .mx(app::zoomed(cx, SPACE_1))
                         .bg(border),
                 )
-                .child(self.nav_button(Nav::Back, cx))
-                .child(self.nav_button(Nav::Forward, cx))
+                .children(self.nav_buttons(
+                    self.panes.active_pane(),
+                    (ICON_BUTTON, ICON),
+                    cx,
+                ))
             });
         let right = div()
             .h_flex()
@@ -337,8 +372,23 @@ impl Workspace {
     }
 
     /// Voltar ou avançar no painel ativo; o clique direito lista o histórico.
-    fn nav_button(&self, kind: Nav, cx: &mut Context<Self>) -> AnyElement {
-        let pane = self.panes.active_pane();
+    /// Voltar e avançar no histórico do painel, com o botão e o ícone neste tamanho.
+    pub(super) fn nav_buttons(
+        &self,
+        pane: usize,
+        size: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> [AnyElement; 2] {
+        [Nav::Back, Nav::Forward].map(|kind| self.nav_button(kind, pane, size, cx))
+    }
+
+    fn nav_button(
+        &self,
+        kind: Nav,
+        pane: usize,
+        (button, icon_size): (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let history = self.panes.panes().get(pane).map(|state| &state.history);
         let (enabled, entries) = match (kind, history) {
             (Nav::Back, Some(history)) => (history.can_back(), history.back_entries()),
@@ -368,7 +418,7 @@ impl Workspace {
                 })
             })
             .child(
-                icon_button(id, icon, ICON_BUTTON, ICON, false, cx)
+                icon_button(id, icon, button, icon_size, false, cx)
                     .tooltip(t(tip))
                     .disabled(!enabled)
                     .when(!enabled, |this| this.text_color(off))

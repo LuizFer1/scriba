@@ -13,7 +13,11 @@ use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
-use crate::theme::metrics::{ICON_BUTTON, SPACE_2, SPACE_3, SPACE_5};
+use crate::theme::metrics::{ICON_BUTTON, SPACE_0P5, SPACE_1P5, SPACE_2, SPACE_3, SPACE_5};
+
+/// Voltar e avançar no cabeçalho do modo avulso: botão e ícone.
+const SMALL_NAV: f32 = 24.;
+const NAV_ICON: f32 = 15.;
 use scriba_core::vault::VaultPath;
 
 fn mode_slug(mode: NoteMode) -> &'static str {
@@ -59,12 +63,29 @@ impl Workspace {
         let current = note.view.read(cx).mode();
         let path = note.path.clone();
         let favorite = self.store.read(cx).is_favorite(&path);
-        let crumbs = Self::path_crumbs(&path, cx);
+        // No modo avulso o caminho começa na pasta do arquivo, voltar e avançar
+        // vêm para cá (a barra de título não os tem) e não há favoritos.
+        let vault = self.vault.read(cx);
+        let folder = vault.name().filter(|_| vault.mode.is_standalone());
+        let standalone = folder.is_some();
+        let nav = standalone.then(|| self.nav_buttons(pane, (SMALL_NAV, NAV_ICON), cx));
+        let mut crumbs = Self::path_crumbs(&path, cx);
+        if let Some(folder) = folder {
+            let chevron = Icon::new(IconName::ChevronRight).size(app::zoomed(cx, 12.));
+            crumbs.splice(
+                0..0,
+                [
+                    div().flex_none().child(folder).into_any_element(),
+                    chevron.into_any_element(),
+                ],
+            );
+        }
         let modes = Self::mode_switch(current, pane, cx);
-        let star = Self::favorite_button(favorite, pane, cx);
+        let star = (!standalone).then(|| Self::favorite_button(favorite, pane, cx));
         let more = Self::more_menu(pane, cx);
         let theme = cx.theme();
         let (muted, border) = (theme.muted_foreground, theme.border);
+        let left = if standalone { SPACE_2 } else { SPACE_5 };
 
         Some(
             div()
@@ -73,13 +94,21 @@ impl Workspace {
                 .flex_none()
                 .w_full()
                 .h(app::zoomed(cx, HEADER_HEIGHT))
-                .pl(app::zoomed(cx, SPACE_5))
+                .pl(app::zoomed(cx, left))
                 .pr(app::zoomed(cx, SPACE_3))
                 .gap(app::zoomed(cx, SPACE_2))
                 .border_b_1()
                 .border_color(border)
                 .text_sm()
                 .text_color(muted)
+                .children(nav.map(|nav| {
+                    div()
+                        .h_flex()
+                        .flex_none()
+                        .gap(app::zoomed(cx, SPACE_0P5))
+                        .mr(app::zoomed(cx, SPACE_1P5))
+                        .children(nav)
+                }))
                 .child(
                     div()
                         .h_flex()
@@ -89,7 +118,7 @@ impl Workspace {
                         .children(crumbs),
                 )
                 .child(modes)
-                .child(star)
+                .children(star)
                 .child(more)
                 .into_any_element(),
         )
