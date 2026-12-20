@@ -1,17 +1,84 @@
-# Scriba
+<img alt="Scriba mostrando uma nota Resumo da semana em Live preview, com a árvore de arquivos à esquerda" src="docs/readme/nota-criada-por-agente.png" width="100%">
 
-Editor e leitor de Markdown para Windows e Linux, escrito em Rust com GPUI. Junta notas, tarefas, rastreio de tempo, pomodoro, alarmes, calendário e grafo num só aplicativo, trabalhando sobre uma pasta de arquivos `.md` compatível com vaults do Obsidian.
+<p align="center">
+  <b>Notas em Markdown, rápidas e locais. E a sua IA só entra se você deixar.</b><br>
+  Editor e leitor com tarefas, cronômetro, calendário e grafo, sobre uma pasta de arquivos <code>.md</code>.<br>
+  Escrito em Rust com GPUI, para Windows e Linux, sem navegador embutido.
+</p>
 
-**Estado:** versão 0.2.1, com a interface redesenhada, o servidor MCP para agentes de IA e a associação de arquivos `.md`. O projeto segue em desenvolvimento. Baixe as versões publicadas na [página de releases](../../releases) ou [compile a partir do código](#compilar-a-partir-do-código).
+<p align="center">
+  <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Última versão" src="https://img.shields.io/github/v/release/LuizFer1/scriba?label=vers%C3%A3o&labelColor=232326&color=e8590c"></a>
+  <img alt="Windows 10 e 11, x64, e Linux x86_64" src="https://img.shields.io/badge/Windows_10%2F11_%7C_Linux-x64-3d3d44?labelColor=232326">
+  <img alt="Compatível com vaults do Obsidian" src="https://img.shields.io/badge/vaults-compat%C3%ADvel_com_Obsidian-3d3d44?labelColor=232326">
+  <img alt="Servidor MCP para agentes de IA" src="https://img.shields.io/badge/MCP-incluso-3d3d44?labelColor=232326">
+  <a href="LICENSE"><img alt="Licença Apache-2.0" src="https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-3d3d44?labelColor=232326"></a>
+</p>
 
-A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md).
+<p align="center">
+  <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <br>
+  <sub>Feito por uma pessoa só. Versão 0.2.1, em desenvolvimento ativo.</sub>
+</p>
 
-## Requisitos
+> [!WARNING]
+> **O Windows pode mostrar "O Windows protegeu o computador" ao abrir o instalador.** O Scriba ainda não tem certificado de código, então o SmartScreen não conhece o arquivo. Clique em *Mais informações* e depois em *Executar assim mesmo*. No Windows 11 com o Smart App Control ativo o programa não abre: veja [os detalhes](#o-executável-não-tem-certificado-de-código). Baixe o Scriba só da [página de releases](https://github.com/LuizFer1/scriba/releases) deste repositório, onde cada arquivo traz a sua assinatura (`.sig`).
 
-- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
-- GPU compatível (DirectX no Windows, Vulkan no Linux).
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Seus arquivos, sem formato próprio</b><br>
+      Uma nota é um <code>.md</code> numa pasta, compatível com vaults do Obsidian. Sem conta, sem nuvem e sem
+      importar nada: abra a pasta que você já tem.
+    </td>
+    <td width="33%" valign="top">
+      <b>IA sob as suas regras</b><br>
+      O servidor MCP deixa um agente buscar, ler e escrever nas notas. Por padrão o acesso está
+      <b>desligado</b>, e você escolhe <code>read</code> ou <code>write</code> vault a vault.
+    </td>
+    <td width="33%" valign="top">
+      <b>Tudo num só app</b><br>
+      Tarefas com subtarefas, cronômetro por tarefa, pomodoro, calendário com eventos que se repetem, relatório
+      de tempo e grafo. Sem montar plugins.
+    </td>
+  </tr>
+</table>
+
+## Veja funcionando
+
+**Um agente de IA escreve no seu vault.** O Claude Code lê as tarefas do projeto e cria a nota, que aparece no Scriba na hora. O Scriba e o agente são os reais; o painel do terminal é desenhado a partir da saída verdadeira do agente (ferramentas chamadas e respostas).
+
+<img alt="Gravação: o Claude Code usa o servidor MCP do Scriba para listar tarefas e criar a nota Resumo da semana, que aparece no Scriba" src="docs/readme/demo-mcp.gif" width="100%">
+
+**Tarefas, tempo e calendário no mesmo lugar.** Cronômetro por tarefa, calendário com eventos e relatório da semana.
+
+<img alt="Gravação: lista de tarefas com cronômetro, calendário do mês e relatório de tempo da semana" src="docs/readme/demo-tudo-num-app.gif" width="100%">
+
+<table>
+  <tr>
+    <td width="33%"><img alt="Tarefas agrupadas por data, com prioridade, prazo e tempo registrado" src="docs/readme/tarefas.png"></td>
+    <td width="33%"><img alt="Calendário do mês com eventos e tarefas com prazo, e o painel do dia" src="docs/readme/calendario.png"></td>
+    <td width="33%"><img alt="Relatório de tempo da semana, com total, média por dia e horas por dia" src="docs/readme/relatorio-de-tempo.png"></td>
+  </tr>
+</table>
+
+<sub>As imagens usam um vault de demonstração, com notas fictícias.</sub>
 
 ## O que tem
+
+- **Notas.** Live preview e Leitura, com título editável, propriedades do frontmatter em bloco e links `[[...]]` clicáveis.
+- **Tarefas.** Checkbox em qualquer nota, com prazo, prioridade, recorrência e subtarefas. As abas são Todas, Hoje, Próximas, Atrasadas, Sem data e Feitas.
+- **Tempo.** Pomodoro, cronômetros, alarmes e um cronômetro na linha de cada tarefa. O relatório mostra o tempo por dia, tarefa, nota e tag.
+- **Calendário.** Visões de mês, semana e dia. Eventos são notas, com repetição e lembretes.
+- **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
+- **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
+- **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
+- **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
+- **Agentes de IA.** O servidor MCP, com acesso por vault.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
+
+<details>
+<summary><b>Todos os recursos, em detalhe</b></summary>
 
 - **Notas:** o editor tem Live preview e Leitura. O primeiro título `#` da nota é o título dela e pode ser editado ali mesmo. As propriedades do frontmatter aparecem num bloco editável, e os links `[[...]]` são clicáveis.
 - **Navegação:**
@@ -37,6 +104,8 @@ A especificação completa, com as decisões tomadas, as fases previstas e os ri
 - **Arquivo avulso:** um `.md` fora de um vault abre só com a nota e a árvore da pasta. Não há painel direito nem notas diárias. Abrir um arquivo nunca troca para o último vault usado.
 
 A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ainda não estavam iguais ao design.
+
+</details>
 
 ## Consultas e Bases
 
@@ -97,6 +166,11 @@ Claude Desktop (`claude_desktop_config.json`):
 ```
 
 **Ligar o acesso por vault.** Por padrão nenhum vault fica acessível: toda chamada devolve "Acesso de agentes desligado". Em *Configurações*, na seção do vault, escolha *Acesso de agentes*: `read` (buscar e ler) ou `write` (criar, editar, mover e apagar para a lixeira, até 1 MiB por chamada). A escolha fica no `settings.json` global, fora do vault, e o agente não consegue mudá-la. `scriba mcp --vault <nome ou caminho>` fixa um vault. Detalhes em [Spec.md](Spec.md) (D53).
+
+## Requisitos
+
+- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
+- GPU compatível (DirectX no Windows, Vulkan no Linux).
 
 ## Instalar
 
@@ -174,6 +248,10 @@ sh packaging/linux/package.sh
 ```
 
 Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o release pelo GitHub Actions; como a chave de assinatura é criada está em [packaging/KEYS.md](packaging/KEYS.md).
+
+## Status
+
+O Scriba está na versão 0.2.1, com a interface redesenhada, o servidor MCP e a associação de arquivos `.md`, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
