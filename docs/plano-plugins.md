@@ -82,13 +82,13 @@ Apresentadas em 2026-12-22, sem objeção do usuário.
 | `graph` | Grafo | mapa de notas, tags e tarefas | – | `tasks` | completo |
 | `bases` | Bases | arquivos `.base` e blocos `base` | – | – | completo |
 | `tasks` | Tarefas | painel, chips, recorrência, blocos `tasks`, `scriba task add` | – | `daily` | completo |
-| `calendar` | Calendário e eventos | mês, semana, dia, eventos | – | `tasks` | completo |
+| `calendar` | Calendário e eventos | mês, semana, dia, eventos | – | `tasks`, `tracking` | completo |
 | `tracking` | Tempo por tarefa | cronômetro na tarefa, relatório com gráficos | `tasks` | – | completo |
 | `timers` | Timers | pomodoro, cronômetros, alarmes | – | `calendar`, `tasks`, `tracking` | completo |
 | `agents` | Agentes de IA | servidor MCP e acesso por vault | – | ferramentas de outros plugins | completo |
 
 - **Precisa de:** ligar este plugin liga o outro, e desligar o outro pede confirmação e desliga este.
-- **Usa, se ligado:** funciona sozinho e ganha algo quando o outro está ligado. O Calendário sem Tarefas mostra só os eventos. `scriba task add` sem Diárias exige o nome da nota, porque hoje o padrão é a nota do dia.
+- **Usa, se ligado:** funciona sozinho e ganha algo quando o outro está ligado. O Calendário sem Tarefas mostra só os eventos, e sem Tempo por tarefa o painel do dia não lista sessões. `scriba task add` sem Diárias exige o nome da nota, porque hoje o padrão é a nota do dia.
 - **Perfil:** em qual das duas escolhas da primeira abertura o plugin já vem ligado. "Completo" inclui os de "notas".
 - `agents` ligado não dá acesso a nenhum vault. O acesso continua desligado por padrão e escolhido vault a vault (D53).
 
@@ -129,7 +129,7 @@ flowchart TD
 - A lógica fica num crate sem GPUI para `cargo test -p scriba-features` continuar rápido e para o MCP não carregar a interface. Isso pesa nesta máquina, que reinicia sob builds grandes.
 - Os sete plugins pequenos dividem um crate. Um crate para cada um só aumentaria o tempo de ligação dos testes.
 
-Entre plugins, a ordem também é fixa e sem ciclos. `tracking`, `calendar` e `graph` podem usar `tasks`. `timers` pode usar `tasks`, `tracking` e `calendar`. `tasks` não conhece nenhum deles e só usa as notas diárias, pela lógica que está no `scriba-features`.
+Entre plugins, a ordem também é fixa e sem ciclos. `tracking`, `calendar` e `graph` podem usar `tasks`. `calendar` também pode usar `tracking`. `timers` pode usar `tasks`, `tracking` e `calendar`. `tasks` não conhece nenhum deles e só usa as notas diárias, pela lógica que está no `scriba-features`.
 
 ### 4.2 O contrato
 
@@ -222,6 +222,8 @@ Valem as regras R1 a R6, os portões G1 a G9 e V1 a V7 do [plano anterior](plano
 
 **Objetivo.** A base deixa de conhecer as features. Nada muda para quem usa.
 
+**Detalhe.** As tarefas, na ordem, estão em [plano-0.2.2.md](plano-0.2.2.md). Um teste lê os fontes e conta as dependências a cortar: são 112 na 0.2.1.
+
 **Preparação.** O workflow `scriba-versao` lê hoje só o `docs/plano-v0.2.md`; passa a receber o arquivo do plano como argumento.
 
 **Cortes no core**
@@ -251,6 +253,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 | `daily.rs`, `export.rs`, `export_dialog.rs`, `external.rs` e `external_dialog.rs` são métodos do `Workspace` | Funções que recebem o `Workspace`, porque outro crate não pode acrescentar métodos a ele. A parte de `open` e `new` do `external.rs` fica na base |
 | `settings_page/vault.rs` usa `daily_path`, e `settings/export.rs` usa `ExportOptions` | Páginas e opções registradas por Diárias e Exportar |
 | `editor/properties/fields.rs` usa `bases` | A função usada vai para o `frontmatter` |
+| `sidebars.rs` faz `downcast` para os painéis de busca, backlinks e links de saída | Cada painel se registra sozinho |
+| A página "Arquivos" das configurações chama a linha de acesso dos agentes | Linha registrada por Agentes |
 
 **Testes.** Os atuais passam sem mudança de comportamento. Novos: campo genérico sem quem o entenda aparece como texto; o leitor de notas abre cada arquivo uma vez com dois leitores registrados.
 
