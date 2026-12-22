@@ -301,7 +301,7 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 4. Desligar Tempo por tarefa com um cronômetro correndo pergunta antes e encerra a sessão no registro (`deactivate`).
 5. O relógio de um segundo corre só quando algum plugin ligado pede.
 
-**Testes.** GP3 e GP4 para os cinco, mais as combinações Calendário sem Tarefas, Timers sem Calendário e Grafo sem Tarefas.
+**Testes.** GP3 e GP4 para os cinco, mais as combinações Calendário sem Tarefas, Calendário sem Tempo por tarefa, Timers sem Calendário e Grafo sem Tarefas.
 
 **Pronto quando.** Desligar o Grafo tira o botão do trilho e o Ctrl+Shift+G na hora. Com os cinco desligados, o Scriba não lê tarefas nem eventos, não cria bandeja por causa deles e não mantém relógio.
 

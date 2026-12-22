@@ -55,7 +55,7 @@ A base não usa ninguém. Entre as features, só estas relações existem:
 
 ## 3. Mapa das tarefas
 
-A coluna **corta** é o número de linhas que somem da lista de pendências do teste de fronteiras.
+A coluna **corta** conta quantas das 112 linhas de hoje somem da lista de pendências do teste de fronteiras. **Restam** é o que sobra dessas 112. O arquivo tem esse tamanho exato até a Tarefa 10 e no fim da 22; entre as duas ele tem também as linhas de passagem, listadas depois da tabela.
 
 | # | Tarefa | Corta | Restam |
 |---|---|---|---|
@@ -84,6 +84,16 @@ A coluna **corta** é o número de linhas que somem da lista de pendências do t
 | 22 | Pedido de tarefa vindo de fora | 1 | 0 |
 | 23 | Fechamento | – | 0 |
 
+**Linhas de passagem.** `Services` e os métodos do `Workspace` escondem dependências do teste. Quando um corte os tira, a dependência aparece com nome, e fica na lista até a tarefa que a resolve. As previstas pela leitura do código (o nome exato sai do teste):
+
+| Entra na | De | Para | Sai na |
+|---|---|---|---|
+| 11 | `workspace/export.rs` | `views/task_facts` | 21 |
+| 12 | `views/task_panel/` | `views/tracking`, `views/timers` | 13 |
+| 12 | `views/indicators.rs`, `views/tray.rs`, `workspace/status_bar.rs` | `views/tracking`, `views/timers`, `views/alarms`, `views/report_view`, `views/timers_panel` | 14 |
+| 16 | `workspace/export.rs` | os hóspedes de blocos em `views/` | 21 |
+| 19 | `workspace/external.rs` | `views/daily` | 22 |
+
 ---
 
 ## Parte 1 — Preparo e core
@@ -92,12 +102,32 @@ A coluna **corta** é o número de linhas que somem da lista de pendências do t
 
 Sem um "antes" não há como afirmar que as telas ficaram iguais. Guardar o executável, e não as imagens, permite capturar o antes e o depois no mesmo dia, com as mesmas datas na tela.
 
-**Arquivos:** nenhum do repositório. O resultado fica em `target/referencia/`, que o git ignora.
+**Arquivos:** `examples/views/main.rs`. O executável fica em `target-referencia/`, que o git ignora e o `cargo clean` não apaga.
+
+Usar sempre a pasta `target/`, a padrão e a mais recente. Compilar em outra é começar do zero, o que esta máquina aguenta mal.
 
 - [ ] **Passo 1:** conferir que o código é o da 0.2.1: `git diff --stat v0.2.1..HEAD -- crates Cargo.toml Cargo.lock` não mostra nada.
-- [ ] **Passo 2:** `CARGO_BUILD_JOBS=2 cargo build -p scriba-app --example views`
-- [ ] **Passo 3:** copiar `target/debug/examples/views.exe` para `target/referencia/views-0.2.1.exe`.
-- [ ] **Passo 4:** abrir uma cena do executável copiado com `SCRIBA_NO_FOCUS=1` e `-NoNewWindow`, para saber que ele roda sozinho.
+- [ ] **Passo 2:** duas cenas novas, `fields` e `fields-reading`. Nenhuma cena de hoje mostra as etiquetas de prazo dentro do editor, que é o desenho que a Tarefa 6 troca. As duas abrem `Casa.md`, que já tem uma tarefa vencida e uma concluída:
+
+```rust
+"fields" | "fields-reading" => {
+    let reading = scene == "fields-reading";
+    let _ = window.update(cx, |_, window, cx| {
+        if let Ok(path) = VaultPath::new("Casa.md") {
+            workspace.update(cx, |workspace, cx| {
+                workspace.open_note(&path, false, window, cx);
+                if reading {
+                    workspace.set_mode(NoteMode::Reading, window, cx);
+                }
+            });
+        }
+    });
+}
+```
+
+- [ ] **Passo 3:** `CARGO_BUILD_JOBS=2 cargo build -p scriba-app --example views` e commit `Demo scenes for task fields in the editor`.
+- [ ] **Passo 4:** copiar `target/debug/examples/views.exe` para `target-referencia/views-0.2.1.exe`.
+- [ ] **Passo 5:** abrir uma cena do executável copiado com `SCRIBA_NO_FOCUS=1` e `-NoNewWindow`, para saber que ele roda sozinho.
 
 ### Tarefa 1: o workflow aceita outro plano
 
@@ -113,7 +143,7 @@ const planFile = (args && args.plan) || 'docs/plano-v0.2.md'
 const tasksFile = args && args.tasks
 ```
 
-- [ ] **Passo 2:** trocar `docs/plano-v0.2.md` por `${planFile}` nas linhas 124, 148 e 223. As linhas 3 e 4 (`meta`) são literais: escrever "uma versão do plano do Scriba" e `args: { version, plan?, tasks? }`. Na linha 34, manter `docs/plano-v0.2.md §5.1`, onde as regras moram.
+- [ ] **Passo 2:** trocar `docs/plano-v0.2.md` por `${planFile}` nas linhas 124, 148 e 223. As linhas 3 e 4 (`meta`) são literais: escrever "uma versão do plano do Scriba" e `args: { version, plan?, tasks?, skip?, planOnly? }`. Na linha 34, manter `docs/plano-v0.2.md §5.1`, onde as regras moram.
 - [ ] **Passo 3:** citar `docs/obsidian-recomendacoes.md` (linhas 124 e 223) só quando `planFile` for o padrão.
 - [ ] **Passo 4:** com `tasksFile`, o prompt de Planejar passa a ser:
 
@@ -124,10 +154,17 @@ Em goal, escreva "Siga a Tarefa N de ${tasksFile}" e o resumo dela; o implementa
 behaviorChange é false em todas, salvo se a tarefa disser o contrário.`
 ```
 
-- [ ] **Passo 5:** em `RULES`, R4 passa a dizer "lógica sem GPUI em `scriba-core` ou `scriba-features`, interface em `scriba-app`". Em `BUILD_RULES`, "prefira `cargo test -p scriba-core` ou `-p scriba-features`".
-- [ ] **Passo 6:** trocar `Claude Sonnet 5.5` pelo modelo que estiver codificando, nas três ocorrências da linha `Co-Authored-By`.
-- [ ] **Passo 7:** conferir: `grep -n 'plano-v0.2' .claude/workflows/scriba-versao.js` mostra só o valor padrão e a citação da §5.1.
-- [ ] **Passo 8:** commit `Version workflow takes the plan file and a ready task list`.
+- [ ] **Passo 5:** poder parar depois de Planejar, para a conferência da Tarefa 4. Logo depois do `log` com a lista de tarefas:
+
+```js
+if (args.planOnly) return { version, baseRev, plan }
+```
+
+- [ ] **Passo 6:** com `tasksFile`, os prompts de revisar e de revisão final citam também esse arquivo, para o revisor conhecer as linhas de passagem da §3.
+- [ ] **Passo 7:** em `RULES`, R4 passa a dizer "lógica sem GPUI em `scriba-core` ou `scriba-features`, interface em `scriba-app`". Em `BUILD_RULES`, "prefira `cargo test -p scriba-core` ou `-p scriba-features`".
+- [ ] **Passo 8:** trocar `Claude Sonnet 5.5` pelo modelo que estiver codificando, nas três ocorrências da linha `Co-Authored-By`.
+- [ ] **Passo 9:** conferir: `grep -n 'plano-v0.2' .claude/workflows/scriba-versao.js` mostra só o valor padrão e a citação da §5.1.
+- [ ] **Passo 10:** commit `Version workflow takes the plan file and a ready task list`.
 
 ### Tarefa 2: dividir `event_dialog/form.rs`
 
@@ -162,14 +199,21 @@ mod boundaries_tests;
 - [ ] **Passo 4:** rodar de novo. Esperado: passa.
 - [ ] **Passo 5:** commit `Test that keeps the base from knowing the features`.
 
-**Como usar nas tarefas seguintes.** Depois do corte, o teste falha com "apague da lista, já cortadas": apague exatamente essas linhas. Se falhar com "dependência nova", o corte criou outra. Linha nova só entra na lista se a tarefa disser. Arquivo criado ou movido entra em `OWNERS` no mesmo commit.
+**Como usar nas tarefas seguintes.** Depois do corte, o teste falha com "apague da lista, já cortadas": apague exatamente essas linhas. Se falhar com "dependência nova", há dois casos. Se o mesmo commit tirou o que a escondia (`Services`, um método do `Workspace`, um arquivo que mudou de lugar), ela entra na lista e o commit diz em que tarefa sai. Se não, o corte criou uma dependência de verdade: refaça o corte. Arquivo criado ou movido entra em `OWNERS` no mesmo commit.
 
 ### Tarefa 4: conferência seca do workflow
 
 Só se a execução for pelo `scriba-versao`.
 
-- [ ] **Passo 1:** rodar com `{ version: "0.2.2", plan: "docs/plano-plugins.md", tasks: "docs/plano-0.2.2.md", skip: ["0", "1", "2", "3", "4", "23"] }` e parar depois da fase Planejar.
+- [ ] **Passo 1:** rodar só a fase Planejar:
+
+```js
+{ version: "0.2.2", plan: "docs/plano-plugins.md", tasks: "docs/plano-0.2.2.md",
+  skip: ["0", "1", "2", "3", "4", "23"], planOnly: true }
+```
+
 - [ ] **Passo 2:** conferir que vieram as tarefas 5 a 22, na ordem, sem junção.
+- [ ] **Passo 3:** a execução de verdade é a mesma chamada sem `planOnly`. A 23 fica fora porque pede um revisor de telas e o ok do usuário.
 
 ### Tarefa 5: datas e ids na base
 
@@ -197,7 +241,7 @@ A base passa a reconhecer `[nome:: valor]` sem saber o que é um prazo. **Quem f
 - Criar: `editor/inline_fields.rs`, `views/task_panel/inline_fields.rs`
 - Testes: `tests/editor/{media.rs, typing.rs}`, `examples/live_preview.rs`
 
-- [ ] **Passo 1:** teste novo em `preview/tests.rs`: com a lista vazia, `- [ ] pagar [due:: 2026-12-15]` não tem campo e o `DisplayText` mostra o texto como escrito.
+- [ ] **Passo 1:** em `preview/tests.rs`, as chamadas a `inline_fields` passam os nomes escritos por extenso (`&["due", "priority", "dependsOn", "id"]`), e não `FieldKey::NAMES`, que sai deste crate na Tarefa 8. Teste novo: com a lista vazia, `- [ ] pagar [due:: 2026-12-15]` não tem campo e o `DisplayText` mostra o texto como escrito.
 - [ ] **Passo 2:** no core:
 
 ```rust
@@ -211,6 +255,8 @@ pub struct InlineField {
 /// `names`: os campos que alguém sabe mostrar, sem diferenciar maiúsculas.
 pub fn inline_fields(source: &str, unit: &Unit, names: &[&str]) -> Vec<InlineField>;
 ```
+
+O comentário de `display.rs:47` cita `crate::tasks`: reescrever sem o caminho, senão o Passo 1 da Tarefa 8 acusa.
 
 Em `tasks/model.rs`, `FieldKey` ganha `pub const NAMES: [&'static str; 11]` e `pub fn named(name: &str) -> Option<Self>`, sem diferenciar maiúsculas.
 
@@ -333,7 +379,7 @@ grep -rlE 'scriba_core::(tasks|time|graph|bases|export)\b' --include=*.rs crates
 - [ ] **Passo 5:** em `boundaries_tests.rs`, a parte que procura `scriba_core::` com nome de `LOGIC` sai, junto com a constante. Fica a que procura `scriba_features::`. As 7 linhas que ainda apontam para `scriba_core::` passam a `-> scriba_features` e viram 6, porque `views/vault_scan.rs` tinha duas. Regravar pela saída do teste e conferir no diff que só essas mudaram.
 - [ ] **Passo 6:** `T-core`, `T-features`, `CARGO_BUILD_JOBS=2 cargo test -p scriba-mcp`, `C-app`.
 - [ ] **Passo 7:** `git log --follow --oneline -3 crates/scriba-features/src/tasks/write.rs` mostra commits anteriores à mudança.
-- [ ] **Passo 8:** commit `Feature logic moves to the scriba-features crate`.
+- [ ] **Passo 8:** commit `Feature logic moves to the scriba-features crate`, com o `Cargo.lock` junto: o `release.yml` compila com `--locked`.
 
 ---
 
@@ -435,7 +481,7 @@ pub fn events(scan: &VaultScan) -> impl Iterator<Item = (&VaultPath, &Event)>;
 As pastas excluídas só escondem tarefas; eventos e ids seguem valendo, como hoje.
 
 - [ ] **Passo 5:** `C-app`, `T-app views`, `T-app shell`, `T-core`.
-- [ ] **Passo 6:** apagar 1 linha da lista e commit `Notes are read once and handed to registered readers`.
+- [ ] **Passo 6:** apagar 1 linha da lista, acrescentar a de passagem de `workspace/export.rs` (§3) e commit `Notes are read once and handed to registered readers`.
 
 ### Tarefa 12: um serviço por feature
 
@@ -459,6 +505,8 @@ pub struct Service {
     /// A cada segundo enquanto algo corre; `true` a cada 30.
     pub tick: fn(&Zoned, bool, &mut App),
     pub running: fn(&App) -> bool,
+    /// O computador voltou da suspensão; vem depois do `tick` de todos.
+    pub woke: fn(&mut App),
     pub quit: fn(&mut App),
 }
 
@@ -477,6 +525,11 @@ pub fn last_note(cx: &App) -> Option<VaultPath>;
 Vão para lá `Runtime`, `ensure_ticking`, `switch_vault`, `sync_excluded`, `sync_scan`, `should_close`, `connect` e `settings_changed`.
 
 - [ ] **Passo 2: a ordem importa.** Registrar `alarms`, depois `timers`, depois `tracking`: é a ordem de `switch_vault` e de `tick` hoje. `timers.load` vira o `start` de Timers e continua antes do primeiro `vault_changed`. A pergunta da sessão inacabada fica no `vault_changed` de Tempo, com `cx.defer`. A gravação dos timers no batimento passa a vir antes do batimento do rastreio; os dois não dependem um do outro.
+
+  Ao voltar da suspensão, `on_system_wake` fica em `runtime.rs`: chama `tick(agora, false)` de todos e depois `woke` de todos. Só `alarms` preenche `woke`, com `check`, como hoje.
+
+  O observador da leitura das notas faz hoje duas coisas, que se separam: `alarms::register` observa `vault_scan::shared(cx)` e chama `refresh`; `runtime.rs` observa a mesma leitura e refaz a bandeja, que mostra o título da tarefa em curso. A bandeja não mostra alarmes, então a ordem entre os dois não importa.
+
 - [ ] **Passo 3:** cada feature tem o seu acesso, no lugar de `cx.global::<Services>()`:
 
 | Hoje | Passa a ser |
@@ -486,7 +539,7 @@ Vão para lá `Runtime`, `ensure_ticking`, `switch_vault`, `sync_excluded`, `syn
 | `.timers` | `timers::shared(cx)` |
 | `.alarms` | `alarms::shared(cx)` |
 
-- [ ] **Passo 4:** as funções soltas de `views/mod.rs` vão para o dono: `start_tracking`, `stop_tracking` e `task_title` para `tracking.rs`; `announce` para `timers.rs`. `register_commands` e `register_view_specs` se dividem num `pub fn register(cx)` por feature. `views/mod.rs` só chama os `register`, na ordem de hoje.
+- [ ] **Passo 4:** as funções soltas de `views/mod.rs` vão para o dono: `start_tracking`, `stop_tracking` e `task_title` para `tracking.rs`; `announce` para `timers.rs`. `register_commands` e `register_view_specs` se dividem num `pub fn register(cx)` por feature. `views/mod.rs` só chama os `register`, na ordem de hoje. Os comandos continuam adiados num único `cx.defer`, com um só `shell::rebind(cx)` no fim, depois de todas as features.
 - [ ] **Passo 5: a ordem dos comandos.** A paleta e a página de atalhos listam pela ordem de registro. Os comandos de `views/commands.rs` intercalam features (`tasks.open`, `time.toggle`, `calendar.open`, `graph.open`...). Acrescentar ao `CommandRegistry`:
 
 ```rust
@@ -499,7 +552,7 @@ Antes de mexer, um teste em `tests/shell/commands.rs` grava a lista completa de 
 - [ ] **Passo 6:** as constantes `TASKS_VIEW`, `REPORT_VIEW`, `TIMERS_VIEW`, `CALENDAR_VIEW` e `GRAPH_VIEW` vão para a feature dona. `views/mod.rs` as reexporta para os testes; nenhum arquivo de `src/` usa a reexportação.
 - [ ] **Passo 7:** `tests/views/main.rs` passa a ter um `struct Services` próprio, montado pelos quatro `shared(cx)`. Os outros testes não mudam de forma.
 - [ ] **Passo 8:** `C-app`, `T-app views`, `T-app shell`, `T-core`.
-- [ ] **Passo 9:** apagar 21 linhas da lista. Entram, **só até a Tarefa 13**, as dependências de `views/task_panel/` em `tracking` e `timers`, que antes estavam escondidas atrás de `Services`. Commit `Each feature keeps its own service`.
+- [ ] **Passo 9:** apagar 21 linhas da lista e acrescentar as de passagem (§3): as de `views/task_panel/`, que saem na Tarefa 13, e as de `indicators.rs`, `tray.rs` e `status_bar.rs`, que saem na 14. Commit `Each feature keeps its own service`.
 
 ### Tarefa 13: ações da linha de tarefa
 
@@ -560,7 +613,7 @@ pub fn register_task_time(cx: &mut App, time: TaskTime);
 - [ ] **Passo 3:** quem registra. Tempo: iniciar e parar, com `order` 0, tecla `S` e `TaskTime`. Timers: "focar" (`order` 10, ícone `Clock`, dica `pomodoro.link`) e "lembrar" (`Dates`, ícone `Bell`, dica `alarm.remind`).
 - [ ] **Passo 4:** manter: a dica embaixo do botão, a caixa laranja de parar, a tecla na dica, os `debug_selector`, e escolher a tarefa da linha ao iniciar.
 - [ ] **Passo 5:** `C-app`, `T-app views`, `T-core`.
-- [ ] **Passo 6:** apagar a linha de `timers_panel` e as que a Tarefa 12 deixou entrar. Restam 55. Commit `Time and timers add their own actions to a task`.
+- [ ] **Passo 6:** apagar a linha de `timers_panel` e as de passagem de `views/task_panel/`. Commit `Time and timers add their own actions to a task`.
 
 ### Tarefa 14: bandeja e barra de status
 
@@ -610,7 +663,7 @@ Tarefas registra as abertas (com o `downcast` para `TaskPanel` do lado dela) e T
 
 - [ ] **Passo 4:** `views/indicators.rs` fica só com `indicator`, `time_text`, `indicator_button` e `chip`. `handle_response` e `show_alarms` vão para `alarm_notice.rs`: hoje toda notificação do sistema é de Timers.
 - [ ] **Passo 5:** `C-app`, `T-app views`, `T-app shell`, `T-core`.
-- [ ] **Passo 6:** apagar 14 linhas da lista e commit `Tray and status bar take registered items`.
+- [ ] **Passo 6:** apagar 14 linhas da lista, mais as de passagem da Tarefa 12, e commit `Tray and status bar take registered items`.
 
 A contagem de backlinks fica na barra por enquanto: usa só o índice, que é da base. Ela sai na 0.2.3, com o plugin Backlinks.
 
@@ -706,7 +759,7 @@ Dois usos reais, Busca e Tarefas, justificam a peça comum (R1). Quando um cache
 - [ ] **Passo 5:** `exporters` já nasce aqui e passa a ser usado na Tarefa 21. Índice não pronto devolve `BlockResult::Unavailable(t("export.unavailable"))`, como hoje.
 - [ ] **Passo 6:** nos testes, `shell.query_blocks()` vira `shell.block_host::<QueryBlocks>()`, `shown_tasks` passa para `TaskBlocks` e `base_blocks()` vira `block_host::<BaseBlocks>()`.
 - [ ] **Passo 7:** `C-app`, `T-app shell`, `T-app views`, `T-core`.
-- [ ] **Passo 8:** apagar 14 linhas da lista. As de `workspace/export.rs` mudam de destino (`views/query_blocks`) até a Tarefa 21. Commit `Code blocks are drawn by registered hosts`.
+- [ ] **Passo 8:** apagar 14 linhas da lista. As de `workspace/export.rs` mudam de destino (linhas de passagem, §3) até a Tarefa 21. Commit `Code blocks are drawn by registered hosts`.
 
 ### Tarefa 17: registro de tipos de arquivo
 
@@ -774,7 +827,7 @@ pub fn file_kinds(cx: &App) -> FileKinds;
 - [ ] **Passo 3:** no core, `VaultPath::is_base` sai e entra `has_extension(&self, extension: &str) -> bool`, sem diferenciar maiúsculas. `Vault::find_note(name, others: &[&str])` recebe as outras extensões que valem. `external.rs` passa as registradas. `cli.rs:186` roda antes do GPUI e passa `&[views::base::EXTENSION]`.
 - [ ] **Passo 4:** os comandos `base.new`, `base.toggle_source` e `base.focus_table` saem de `list.rs` para `views::base::register`, com `register_after`. O teste de ordem da Tarefa 12 confere.
 - [ ] **Passo 5:** ficam `pub` no `Workspace`: `fs`, `report`, `current_folder`, `expand`, `refresh_tree`, `focus_active`.
-- [ ] **Passo 6:** testes: `active_base()` vira `active_custom::<BaseView>()`. Um teste novo registra um tipo de mentira (`.xyz`) e confere ícone, abertura, renomear e embed, sem nada de Bases.
+- [ ] **Passo 6:** testes: `active_base()` vira `active_custom::<BaseView>()`. Um teste novo, em `tests/shell/file_kinds.rs` (os módulos que já existem estão perto das 800 linhas), registra um tipo de mentira (`.xyz`) e confere ícone, abertura, renomear e embed, sem nada de Bases.
 - [ ] **Passo 7:** conferir que não sobrou nada: `grep -rnE 'is_base|BaseView|"\.base"' crates/scriba-app/src/workspace crates/scriba-core/src` mostra só testes.
 - [ ] **Passo 8:** `T-core`, `C-app`, `T-app shell`, `T-app views`.
 - [ ] **Passo 9:** apagar 1 linha da lista e commit `File kinds other than notes are registered`.
@@ -877,7 +930,7 @@ pub fn register_vault_row(cx: &mut App, row: fn(PathBuf) -> Row);
 - [ ] **Passo 5:** ficam `pub`: `embed_source`, `Workspace::read_note` e `Workspace::fs`.
 - [ ] **Passo 6:** comparar byte a byte: exportar em HTML, antes e depois, uma nota do vault de demonstração com `query`, `tasks`, `base`, imagem e embed. `cmp` não mostra diferença.
 - [ ] **Passo 7:** `C-app`, `T-app shell`, `T-core`.
-- [ ] **Passo 8:** apagar 9 linhas da lista (e as que a Tarefa 16 renomeou) e commit `Export asks the registered blocks for their results`.
+- [ ] **Passo 8:** apagar 9 linhas da lista (e as de passagem das Tarefas 11 e 16) e commit `Export asks the registered blocks for their results`.
 
 ### Tarefa 22: pedido de tarefa vindo de fora
 
@@ -916,7 +969,7 @@ pub fn register_task_request(
   - O teste passa sem lista de pendências.
   - `cargo tree -p scriba-core` não mostra `saphyr` nem `scriba-features`.
   - `git diff bb78620.. -- '**/Cargo.toml' Cargo.toml` não traz crate externo novo.
-- [ ] **Passo 3: telas.** Um agente **que não escreveu o código** recompila o exemplo `views`, abre cada cena no executável de referência (Tarefa 0) e no novo, no mesmo dia, nos temas claro e escuro, e compara os pares. Janela fora da tela, sem foco, por `PrintWindow`. Cenas: `tasks`, `tasks-timer`, `report`, `report-sessions`, `timers`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`, `calendar`, `week`, `event`, `event-new`, `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`, `graph-tasks`, `query-blocks`, `base`, `base-embed`. Mais a paleta sem busca e as sete páginas de configurações.
+- [ ] **Passo 3: telas.** Um agente **que não escreveu o código** recompila o exemplo `views`, abre cada cena no executável de referência (Tarefa 0) e no novo, no mesmo dia, nos temas claro e escuro, e compara os pares. Janela fora da tela, sem foco, por `PrintWindow`. Cenas: `tasks`, `tasks-timer`, `report`, `report-sessions`, `timers`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`, `calendar`, `week`, `event`, `event-new`, `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`, `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`. Mais a paleta sem busca e as sete páginas de configurações.
 - [ ] **Passo 4: desempenho (G8).** Digitar numa nota de 1 MB, buscar e abrir um vault de 10 mil notas, em release, contra os números da 0.2.1. O ponto a olhar é a leitura das notas, que passou a guardar um `Box` por leitor.
 - [ ] **Passo 5: revisão.** `/code-review` sobre `git diff bb78620..` (G7).
 - [ ] **Passo 6: documentos.** Spec D41, D49 (R4), D50, D51 e D53: onde diz que essa lógica mora no `scriba-core`, passa a `scriba-features`. O README não muda, porque nada muda para quem usa.
