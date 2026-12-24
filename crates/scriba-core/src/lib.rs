@@ -19,3 +19,6 @@ pub mod time;
 pub mod update;
 pub mod uri;
 pub mod vault;
+
+#[cfg(test)]
+mod boundaries_tests;
