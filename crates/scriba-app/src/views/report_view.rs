@@ -20,7 +20,7 @@ use scriba_features::time::Stamp;
 use scriba_features::time::reports::{
     Period, PeriodTotals, TaskMeta, Tasks, period_start, to_csv, totals,
 };
-use scriba_features::time::timelog::{Session, read_range};
+use scriba_features::time::timelog::{self, Session, read_range};
 
 use super::report_sessions::{self, SessionEditor};
 use super::tracking::{self, Tracker};
@@ -28,14 +28,14 @@ use super::vault_scan::{self, VaultScan};
 use super::{host, task_facts};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 pub const REPORT_VIEW: &str = "report";
 
-/// A vista e o Esc do painel de sessão.
+/// A vista, o Esc do painel de sessão e a barra de status.
 pub(super) fn register(cx: &mut App) {
     register_view(
         cx,
@@ -53,6 +53,18 @@ pub(super) fn register(cx: &mut App) {
         },
     );
     report_sessions::bind_keys(cx);
+    host::register_view_status(cx, REPORT_VIEW, time_log_status);
+}
+
+/// Na barra de status: onde fica o registro de tempo.
+fn time_log_status(_: &AnyView, _: &App) -> Option<AnyElement> {
+    let folder = timelog::time_dir().to_string_lossy().replace('\\', "/");
+    Some(
+        div()
+            .debug_selector(|| "status-time-log".to_owned())
+            .child(tf("status.time_log", &[("path", &folder)]))
+            .into_any_element(),
+    )
 }
 
 pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {

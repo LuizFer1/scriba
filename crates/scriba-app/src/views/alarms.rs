@@ -19,7 +19,7 @@ use scriba_features::time::events::{Event, EventKind};
 
 use super::event_dialog::{create_event_note, file_name};
 use super::runtime::{self, Service};
-use super::{event_facts, host, timers, vault_scan};
+use super::{alarm_notice, event_facts, host, timers, vault_scan};
 use crate::i18n::{t, tf};
 use crate::ui::time::when_label;
 use crate::workspace::Workspace;
@@ -59,6 +59,7 @@ pub fn shared(cx: &App) -> Entity<Alarms> {
 pub(super) fn register(cx: &mut App) {
     let alarms = cx.new(|_| Alarms::default());
     cx.set_global(Shared(alarms));
+    cx.on_system_notification_response(alarm_notice::handle_response);
     cx.observe(&vault_scan::shared(cx), |_, cx| {
         shared(cx).update(cx, |alarms, cx| alarms.refresh(cx));
     })
@@ -206,7 +207,7 @@ impl Alarms {
         }
         // O que ficou pendente aparece ao abrir (D46).
         if first && !self.pending(&now).is_empty() {
-            cx.defer(super::tray::show_alarms);
+            cx.defer(alarm_notice::show_alarms);
         }
         self.sleep(&now, cx);
         cx.notify();
@@ -242,7 +243,7 @@ impl Alarms {
         ));
         // Adiado: o aviso mexe na janela, que pode estar em atualização.
         let (tag, key) = (format!("alarm:{index}"), firing.key.clone());
-        cx.defer(move |cx| super::alarm_notice::show_alarm(tag, key, title, body.into(), cx));
+        cx.defer(move |cx| alarm_notice::show_alarm(tag, key, title, body.into(), cx));
     }
 
     /// A chave de uma etiqueta `alarm:N`.
@@ -260,7 +261,7 @@ impl Alarms {
     fn close_notice(&self, key: &Key, cx: &mut Context<Self>) {
         if let Some(tag) = self.tag_of(key) {
             cx.dismiss_system_notification(&tag).detach();
-            cx.defer(move |cx| super::alarm_notice::close(tag, cx));
+            cx.defer(move |cx| alarm_notice::close(tag, cx));
         }
     }
 

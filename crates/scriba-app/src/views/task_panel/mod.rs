@@ -84,7 +84,8 @@ const PRIORITIES: [(Option<Priority>, &str); 6] = [
     (Some(Priority::Highest), "tasks.priority.highest"),
 ];
 
-/// O leitor de tarefas, a vista, os campos no editor e os atalhos.
+/// O leitor de tarefas, a vista, os campos no editor, os atalhos e a barra de
+/// status.
 pub(super) fn register(cx: &mut App) {
     vault_scan::register_reader(cx, task_facts::reader());
     register_view(
@@ -100,6 +101,24 @@ pub(super) fn register(cx: &mut App) {
     );
     crate::editor::register_inline_fields(cx, inline_fields::INLINE_FIELDS);
     bind_keys(cx);
+    host::register_view_status(cx, TASKS_VIEW, open_tasks_status);
+}
+
+/// Na barra de status: as tarefas abertas, as mesmas do título da vista.
+fn open_tasks_status(view: &AnyView, cx: &App) -> Option<AnyElement> {
+    let panel = view.clone().downcast::<TaskPanel>().ok()?;
+    let open = panel.read(cx).counts()[0];
+    let key = if open == 1 {
+        "status.open_task"
+    } else {
+        "status.open_tasks"
+    };
+    Some(
+        div()
+            .debug_selector(move || format!("status-open-tasks-{open}"))
+            .child(tf(key, &[("count", &open.to_string())]))
+            .into_any_element(),
+    )
 }
 
 pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {

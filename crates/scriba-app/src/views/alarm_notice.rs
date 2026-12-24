@@ -16,7 +16,8 @@ use scriba_features::time::alarms::{Key, Snooze};
 
 use super::alarms;
 use super::host;
-use super::timers_panel::text_button;
+use super::timers_panel::{TIMERS_VIEW, text_button};
+use super::tray::show_view;
 use crate::app::zoomed;
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
@@ -185,6 +186,23 @@ pub(super) fn show_phase(title: String, body: String, cx: &mut App) {
         cx.update(|cx| close(tag, cx));
     })
     .detach();
+}
+
+/// Abre os timers na janela como ela está, sem trazê-la à frente.
+pub(super) fn show_alarms(cx: &mut App) {
+    host::with_workspace(cx, |workspace, window, cx| {
+        workspace.open_view(TIMERS_VIEW, window, cx);
+    });
+}
+
+/// O clique numa notificação do sistema; hoje todas são dos timers.
+pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
+    let key = alarms::shared(cx).read(cx).key_of(&response.tag);
+    let action = response.action_id.as_deref().and_then(act_of);
+    match (key, action) {
+        (Some(key), Some(action)) => act(action, &key, cx),
+        _ => show_view(cx, TIMERS_VIEW),
+    }
 }
 
 /// Os avisos abertos, empilhados no canto inferior direito da janela.

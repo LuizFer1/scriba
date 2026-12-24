@@ -36,11 +36,6 @@ pub fn shared(cx: &App) -> Entity<Timers> {
     cx.global::<Shared>().0.clone()
 }
 
-/// O mesmo, ou `None` sem as vistas registradas.
-pub fn try_shared(cx: &App) -> Option<Entity<Timers>> {
-    cx.try_global::<Shared>().map(|shared| shared.0.clone())
-}
-
 /// O serviço do pomodoro, das contagens e do cronômetro avulso.
 pub(super) fn register(cx: &mut App) {
     let timers = cx.new(|_| Timers::default());

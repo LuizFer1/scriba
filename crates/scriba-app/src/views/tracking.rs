@@ -15,11 +15,11 @@ use scriba_features::time::timelog::{
 };
 
 use super::edit::{self, TaskKey};
-use super::host::{self, StatusItem};
+use super::host;
 use super::runtime::{self, Service};
 use super::task_panel::labels::split_tags;
 use super::unfinished::ask_unfinished;
-use super::{indicators, task_facts, tracking_task_action, vault_scan};
+use super::{task_facts, tracking_indicator, tracking_task_action, vault_scan};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::ui::notice::{notice, warn};
@@ -114,13 +114,7 @@ pub(super) fn register(cx: &mut App) {
         },
     );
     tracking_task_action::register(cx);
-    host::register_status_item(
-        cx,
-        StatusItem {
-            id: "tracking",
-            render: indicators::tracking_indicator,
-        },
-    );
+    tracking_indicator::register(cx);
 }
 
 pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {

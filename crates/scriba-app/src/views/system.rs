@@ -8,12 +8,7 @@ use auto_launch::AutoLaunchBuilder;
 use gpui_kit::*;
 use gpui_tray::{Icon, Tray};
 
-use super::host::{Effects, TrayCommand, TrayModel};
-
-actions!(
-    scriba_tray,
-    [OpenApp, ToggleTimer, TogglePomodoro, TrayStatus, QuitApp]
-);
+use super::host::{Effects, RunTray, TRAY_OPEN, TRAY_QUIT, TrayModel};
 
 const ICON_SIZE: u32 = 32;
 
@@ -48,20 +43,18 @@ pub(super) struct SystemEffects {
     failed: std::cell::Cell<bool>,
 }
 
+/// A ação do item `id`.
+fn run(id: &'static str) -> RunTray {
+    RunTray { id: id.into() }
+}
+
 fn menu(model: &TrayModel) -> Vec<MenuItem> {
     let mut items = Vec::new();
     for item in &model.items {
-        let label = item.label.clone();
-        let entry = match item.command {
-            TrayCommand::Open => MenuItem::action(label, OpenApp),
-            TrayCommand::ToggleTimer => MenuItem::action(label, ToggleTimer),
-            TrayCommand::TogglePomodoro => MenuItem::action(label, TogglePomodoro),
-            TrayCommand::Status => MenuItem::action(label, TrayStatus),
-            TrayCommand::Quit => {
-                items.push(MenuItem::separator());
-                MenuItem::action(label, QuitApp)
-            }
-        };
+        if item.id == TRAY_QUIT {
+            items.push(MenuItem::separator());
+        }
+        let entry = MenuItem::action(item.label.clone(), run(item.id));
         items.push(entry.disabled(!item.enabled));
     }
     items
@@ -76,7 +69,7 @@ impl SystemEffects {
         let result = Tray::builder()
             .icon(icon)
             .tooltip(self.model.borrow().tooltip.clone())
-            .on_activate(OpenApp)
+            .on_activate(run(TRAY_OPEN))
             .menu(move |_| menu(&model.borrow()))
             .build(cx);
         match result {

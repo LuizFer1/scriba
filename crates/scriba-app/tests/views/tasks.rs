@@ -1,6 +1,5 @@
 use super::*;
 use scriba_app::views::edit::TaskKey;
-use scriba_app::views::host::TrayCommand;
 use scriba_app::views::{event_facts, task_facts};
 use scriba_features::tasks::{Filter, GroupBy};
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
@@ -214,9 +213,11 @@ fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
     // O sinal de vida avança enquanto conta.
     let alive = load_running(h.vault.path()).unwrap().unwrap().last_alive;
     assert!(alive.seconds_since(running.start) >= 30);
-    assert!(h.fake.tray.borrow().items.iter().any(|item| {
-        item.command == TrayCommand::ToggleTimer && item.label.contains("Escrever relatório")
-    }));
+    assert!(
+        h.fake.tray.borrow().items.iter().any(|item| {
+            item.id == "timer.toggle" && item.label.contains("Escrever relatório")
+        })
+    );
 
     h.keys("s");
     assert!(load_running(h.vault.path()).unwrap().is_none());

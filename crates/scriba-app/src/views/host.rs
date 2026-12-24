@@ -14,22 +14,36 @@ use super::system::SystemEffects;
 use crate::app;
 use crate::workspace::Workspace;
 
-/// Um item do menu da bandeja.
+/// Os itens que a base põe no menu da bandeja.
+pub const TRAY_OPEN: &str = "app.open";
+pub const TRAY_QUIT: &str = "app.quit";
+
+/// Um item que uma feature põe no menu da bandeja.
+#[derive(Clone, Copy)]
+pub struct TrayEntry {
+    pub id: &'static str,
+    /// "Abrir" é 0 e "Sair" é 100.
+    pub order: u8,
+    /// O rótulo de agora e se dá para clicar.
+    pub label: fn(&App) -> (SharedString, bool),
+    pub run: fn(&mut App),
+    /// O que acrescentar à dica do ícone.
+    pub tooltip: fn(&App) -> Option<SharedString>,
+}
+
+/// Um item do menu da bandeja, como está agora.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrayItem {
-    pub command: TrayCommand,
+    pub id: &'static str,
     pub label: String,
     pub enabled: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrayCommand {
-    Open,
-    ToggleTimer,
-    TogglePomodoro,
-    /// Só informa; não faz nada.
-    Status,
-    Quit,
+/// A única ação da bandeja: leva o id do item, como `RunCommand`.
+#[derive(Clone, PartialEq, Default, Debug, gpui_kit::Action)]
+#[action(namespace = scriba_tray, no_json)]
+pub struct RunTray {
+    pub id: SharedString,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,8 +78,13 @@ impl Effects for NoEffects {}
 #[derive(Clone, Copy)]
 pub struct StatusItem {
     pub id: &'static str,
+    /// Posição na barra, da esquerda para a direita.
+    pub order: u8,
     pub render: fn(&mut Window, &mut App) -> Option<AnyElement>,
 }
+
+/// O que a barra diz à direita com uma vista em foco.
+type ViewStatus = fn(&AnyView, &App) -> Option<AnyElement>;
 
 struct Host {
     clock: Rc<dyn Fn() -> Zoned>,
@@ -73,6 +92,8 @@ struct Host {
     state_dir: Option<PathBuf>,
     live: bool,
     status: Vec<StatusItem>,
+    view_status: Vec<(&'static str, ViewStatus)>,
+    tray: Vec<TrayEntry>,
     workspace: Option<WeakEntity<Workspace>>,
     window: Option<AnyWindowHandle>,
 }
@@ -96,6 +117,8 @@ pub(super) fn init(cx: &mut App) {
         state_dir: dir.map(|dir| dir.join("state")),
         live,
         status: Vec::new(),
+        view_status: Vec::new(),
+        tray: Vec::new(),
         workspace: None,
         window: None,
     });
@@ -178,10 +201,11 @@ pub fn register_status_item(cx: &mut App, item: StatusItem) {
     let status = &mut cx.global_mut::<Host>().status;
     if !status.iter().any(|known| known.id == item.id) {
         status.push(item);
+        status.sort_by_key(|item| item.order);
     }
 }
 
-/// Os indicadores ativos, na ordem de registro; o shell os desenha na barra de
+/// Os indicadores ativos, na ordem de `order`; o shell os desenha na barra de
 /// status.
 pub fn render_status_items(window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let items = cx.global::<Host>().status.clone();
@@ -189,6 +213,35 @@ pub fn render_status_items(window: &mut Window, cx: &mut App) -> Vec<AnyElement>
         .into_iter()
         .filter_map(|item| (item.render)(window, cx))
         .collect()
+}
+
+/// Registra o que a barra diz à direita com a vista `id` em foco, no lugar da
+/// contagem de notas.
+pub fn register_view_status(cx: &mut App, id: &'static str, render: ViewStatus) {
+    let status = &mut cx.global_mut::<Host>().view_status;
+    if !status.iter().any(|(known, _)| *known == id) {
+        status.push((id, render));
+    }
+}
+
+/// O texto registrado para a vista `id`.
+pub fn render_view_status(id: &str, view: &AnyView, cx: &App) -> Option<AnyElement> {
+    let status = &cx.global::<Host>().view_status;
+    let (_, render) = status.iter().find(|(known, _)| *known == id)?;
+    render(view, cx)
+}
+
+pub fn register_tray_entry(cx: &mut App, entry: TrayEntry) {
+    let tray = &mut cx.global_mut::<Host>().tray;
+    if !tray.iter().any(|known| known.id == entry.id) {
+        tray.push(entry);
+        tray.sort_by_key(|entry| entry.order);
+    }
+}
+
+/// Os itens registrados, na ordem do menu.
+pub fn tray_entries(cx: &App) -> Vec<TrayEntry> {
+    cx.global::<Host>().tray.clone()
 }
 
 pub(super) fn set_main_window(

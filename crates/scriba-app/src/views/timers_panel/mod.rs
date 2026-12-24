@@ -10,10 +10,9 @@ use gpui_kit::*;
 use scriba_features::time::pomodoro::PomodoroConfig;
 
 use super::alarms::Alarms;
-use super::host::{self, StatusItem};
+use super::host;
 use super::timers::{self, Alert, Timers, announce};
-use super::tray::toggle_pomodoro;
-use super::{indicators, vault_scan};
+use super::vault_scan;
 use crate::app::zoomed;
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
@@ -27,15 +26,18 @@ use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view}
 
 mod alarms;
 mod counters;
+mod indicators;
 mod new_alarm;
 mod pomodoro;
 mod task_actions;
+mod tray;
 
 pub use new_alarm::new_alarm_dialog;
+use tray::toggle_pomodoro;
 
 pub const TIMERS_VIEW: &str = "pomodoro";
 
-/// A vista e os indicadores de pomodoro, contagem e alarmes.
+/// A vista, os indicadores, a bandeja e as ações de tarefa dos timers.
 pub(super) fn register(cx: &mut App) {
     register_view(
         cx,
@@ -48,16 +50,8 @@ pub(super) fn register(cx: &mut App) {
             build: |context, window, cx| cx.new(|cx| TimersPanel::new(context, window, cx)).into(),
         },
     );
-    for (id, render) in [
-        (
-            "pomodoro",
-            indicators::pomodoro_indicator as fn(&mut Window, &mut App) -> Option<AnyElement>,
-        ),
-        ("countdown", indicators::countdown_indicator),
-        ("alarms", indicators::alarm_indicator),
-    ] {
-        host::register_status_item(cx, StatusItem { id, render });
-    }
+    indicators::register(cx);
+    tray::register(cx);
     task_actions::register(cx);
 }
 

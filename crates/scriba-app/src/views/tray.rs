@@ -1,125 +1,66 @@
-//! Bandeja do sistema e respostas às notificações.
+//! O menu da bandeja: "Abrir", "Sair" e o que as features registram.
 
 use gpui_kit::*;
-use scriba_features::time::pomodoro::Status;
 
-use super::host::{self, TrayCommand, TrayItem, TrayModel};
-use super::timers::{self, announce, phase_name};
-use super::timers_panel::TIMERS_VIEW;
-use super::tracking::{self, stop_tracking, task_title};
-use super::{alarm_notice, alarms, system};
-use crate::i18n::{t, tf};
+use super::host::{self, RunTray, TrayEntry, TrayItem, TrayModel};
+use crate::i18n::t;
 
-/// Liga o menu da bandeja e os cliques nas notificações.
+/// Liga o menu da bandeja e registra "Abrir" e "Sair".
 pub(super) fn register(cx: &mut App) {
-    cx.on_system_notification_response(handle_response);
-    // Adiados: a ação pode chegar com a janela já em atualização.
-    cx.on_action(|_: &system::OpenApp, cx| cx.defer(host::show_main_window));
-    cx.on_action(|_: &system::ToggleTimer, cx| cx.defer(toggle_timer));
-    cx.on_action(|_: &system::TogglePomodoro, cx| cx.defer(toggle_pomodoro));
-    cx.on_action(|_: &system::TrayStatus, _| {});
-    cx.on_action(|_: &system::QuitApp, cx| cx.defer(host::quit));
+    let entries = [
+        TrayEntry {
+            id: host::TRAY_OPEN,
+            order: 0,
+            label: |_| (t("time.tray.open"), true),
+            run: host::show_main_window,
+            tooltip: |_| None,
+        },
+        TrayEntry {
+            id: host::TRAY_QUIT,
+            order: 100,
+            label: |_| (t("time.tray.quit"), true),
+            run: host::quit,
+            tooltip: |_| None,
+        },
+    ];
+    for entry in entries {
+        host::register_tray_entry(cx, entry);
+    }
+    cx.on_action(|action: &RunTray, cx| {
+        let entry = host::tray_entries(cx)
+            .into_iter()
+            .find(|entry| entry.id == action.id.as_ref());
+        // Adiado: a ação pode chegar com a janela já em atualização.
+        if let Some(entry) = entry {
+            cx.defer(entry.run);
+        }
+    });
 }
 
-pub(super) fn show_view(cx: &mut App, id: &'static str) {
+/// Traz a janela de volta, com a vista `id` à mostra.
+pub fn show_view(cx: &mut App, id: &'static str) {
     host::show_main_window(cx);
     host::with_workspace(cx, |workspace, window, cx| {
         workspace.open_view(id, window, cx);
     });
 }
 
-pub(super) fn show_alarms(cx: &mut App) {
-    host::with_workspace(cx, |workspace, window, cx| {
-        workspace.open_view(TIMERS_VIEW, window, cx);
-    });
-}
-
-/// Bandeja e comandos: cronômetro da tarefa se há uma, senão o avulso.
-fn toggle_timer(cx: &mut App) {
-    if tracking::shared(cx).read(cx).running().is_some() {
-        host::with_workspace(cx, |_, window, cx| stop_tracking(window, cx));
-    } else {
-        timers::shared(cx).update(cx, |timers, cx| timers.toggle_stopwatch(cx));
-    }
-}
-
-pub(super) fn toggle_pomodoro(cx: &mut App) {
-    let alert = timers::shared(cx).update(cx, |timers, cx| {
-        if timers.pomodoro().status() == Status::Running {
-            timers.pause(cx)
-        } else {
-            timers.start(cx)
-        }
-    });
-    announce(alert.into_iter().collect(), cx);
-}
-
 /// O que a bandeja mostra agora.
 pub fn tray_model(cx: &App) -> TrayModel {
-    let tracker = tracking::shared(cx);
-    let tracker = tracker.read(cx);
-    let timers = timers::shared(cx);
-    let timers = timers.read(cx);
-    let pomodoro = timers.pomodoro();
-    let now = host::now(cx);
-    // Em minutos: o menu não pode ser remontado a cada segundo.
-    let minutes = (pomodoro.remaining_seconds(&now) + 59) / 60;
-    let phase = phase_name(pomodoro.phase());
-    let state: SharedString = match pomodoro.status() {
-        Status::Idle => t("pomodoro.tray.idle"),
-        Status::Running => tf(
-            "pomodoro.tray.running",
-            &[("phase", &phase), ("minutes", &minutes.to_string())],
-        ),
-        Status::Paused => tf("pomodoro.tray.paused", &[("phase", &phase)]),
-    };
-    let timer = if let Some(task) = tracker.running_task() {
-        let title = task_title(cx, task).unwrap_or_else(|| task.to_owned());
-        tf("time.tray.stop_task", &[("task", &title)])
-    } else if timers.stopwatch().is_running() {
-        t("time.tray.pause_stopwatch")
-    } else {
-        t("time.tray.start_stopwatch")
-    };
-    let item = |command, label: SharedString, enabled| TrayItem {
-        command,
-        label: label.into(),
-        enabled,
-    };
-    let tooltip = if pomodoro.status() == Status::Idle {
-        "Scriba".to_owned()
-    } else {
-        format!("Scriba — {state}")
-    };
-    TrayModel {
-        tooltip,
-        items: vec![
-            item(TrayCommand::Open, t("time.tray.open"), true),
-            item(TrayCommand::ToggleTimer, timer, true),
-            item(TrayCommand::Status, state, false),
-            item(
-                TrayCommand::TogglePomodoro,
-                t(match pomodoro.status() {
-                    Status::Idle => "pomodoro.start",
-                    Status::Running => "pomodoro.pause",
-                    Status::Paused => "pomodoro.resume",
-                }),
-                true,
-            ),
-            item(TrayCommand::Quit, t("time.tray.quit"), true),
-        ],
-    }
-}
-
-fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
-    let alarms = alarms::shared(cx);
-    let Some(key) = alarms.read(cx).key_of(&response.tag) else {
-        show_view(cx, TIMERS_VIEW);
-        return;
-    };
-    let Some(action) = response.action_id.as_deref().and_then(alarm_notice::act_of) else {
-        show_view(cx, TIMERS_VIEW);
-        return;
-    };
-    alarm_notice::act(action, &key, cx);
+    let mut tooltip = "Scriba".to_owned();
+    let items = host::tray_entries(cx)
+        .into_iter()
+        .map(|entry| {
+            if let Some(more) = (entry.tooltip)(cx) {
+                tooltip = format!("{tooltip} — {more}");
+            }
+            let (label, enabled) = (entry.label)(cx);
+            TrayItem {
+                id: entry.id,
+                label: label.into(),
+                enabled,
+            }
+        })
+        .collect();
+    TrayModel { tooltip, items }
 }
