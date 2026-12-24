@@ -56,6 +56,7 @@ pub fn register(cx: &mut App) {
     graph::register(cx);
     report_view::register(cx);
     alarms::register(cx);
+    alarm_notice::register(cx);
     timers::register(cx);
     tracking::register(cx);
     timers_panel::register(cx);

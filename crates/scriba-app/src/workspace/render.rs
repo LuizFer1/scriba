@@ -251,6 +251,6 @@ impl Render for Workspace {
             .child(body)
             .children(status)
             .children(self.render_preview(cx))
-            .children(crate::views::alarm_notice::render(cx))
+            .children(super::overlay::render(cx))
     }
 }

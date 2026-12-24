@@ -27,6 +27,7 @@ use crate::theme::metrics::{
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
     TEXT_LARGE, TEXT_SMALL, TIMER_BUTTON, TIMER_SMALL_BUTTON,
 };
+use crate::workspace::overlay::register_overlay;
 
 /// Quanto o aviso de fim de fase fica na tela.
 const PHASE_SECONDS: u64 = 6;
@@ -63,6 +64,11 @@ struct Open(Vec<Notice>);
 
 impl Global for Open {}
 
+/// Põe os avisos por cima da janela.
+pub(super) fn register(cx: &mut App) {
+    register_overlay(cx, render);
+}
+
 /// Adiar e dispensar o primeiro alarme, e fechar os avisos.
 pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
     let notice: [(&str, Handler); 4] = [
@@ -89,7 +95,14 @@ pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
         id: "alarm.close_notice",
         title_key: "alarm.cmd.close_notice",
         default_keys: &["escape"],
-        run: |_, window, cx| close_all(window, cx),
+        run: |_, window, cx| {
+            // Sem aviso aberto, o Esc é de quem vier depois.
+            if is_open(cx) {
+                close_all(window, cx);
+            } else {
+                cx.propagate();
+            }
+        },
     });
 }
 
@@ -206,7 +219,7 @@ pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App
 }
 
 /// Os avisos abertos, empilhados no canto inferior direito da janela.
-pub fn render(cx: &App) -> Option<AnyElement> {
+fn render(cx: &App) -> Option<AnyElement> {
     let open = cx.try_global::<Open>().filter(|open| !open.0.is_empty())?;
     Some(
         div()

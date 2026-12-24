@@ -212,3 +212,24 @@ fn a_firing_alarm_rises_to_the_top_and_folds_the_pomodoro(cx: &mut TestAppContex
     h.click("pomodoro-expand");
     assert!(has(&mut h, "pomodoro-card"));
 }
+
+#[gpui_kit::test]
+fn escape_without_a_notice_still_reaches_who_comes_next(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "x\n"), ("b.md", "y\n")]);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        let a = VaultPath::new("a.md").unwrap();
+        let b = VaultPath::new("b.md").unwrap();
+        shell.update(cx, |shell, cx| {
+            shell.open_note(&a, false, window, cx);
+            let link = Bounds::new(point(px(100.), px(100.)), gpui_kit::size(px(60.), px(16.)));
+            shell.preview_note(&b, None, link, cx);
+        });
+    });
+    settle(h.cx);
+    h.cx.executor().advance_clock(Duration::from_millis(600));
+    settle(h.cx);
+    assert!(h.cx.read(|cx| shell.read(cx).preview_visible()));
+    h.keys("escape");
+    assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
+}

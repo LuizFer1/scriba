@@ -30,6 +30,7 @@ mod navigation;
 pub mod note_view;
 mod obsidian_prompt;
 mod opening;
+pub mod overlay;
 pub(crate) mod palette;
 pub mod pane_header;
 pub mod panels;
@@ -501,11 +502,6 @@ impl Workspace {
     fn run_command(&mut self, action: &RunCommand, window: &mut Window, cx: &mut Context<Self>) {
         // Um atalho que o usuário trocou: a tecla segue para quem vier depois.
         if action.generation != cx.global::<shell::Commands>().generation {
-            cx.propagate();
-            return;
-        }
-        // Esc só fecha o aviso de alarme se há um; senão segue para o foco.
-        if action.id == "alarm.close_notice" && !crate::views::alarm_notice::is_open(cx) {
             cx.propagate();
             return;
         }

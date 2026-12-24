@@ -12,7 +12,6 @@ workspace/export.rs [export] -> workspace/query_blocks [search]
 workspace/export.rs [export] -> workspace/query_blocks/run [search]
 workspace/export_dialog.rs [export] -> impl Workspace
 workspace/external.rs [base] -> scriba_features
-workspace/mod.rs [base] -> views/alarm_notice [timers]
 workspace/mod.rs [base] -> workspace/base_blocks/BaseBlocks [bases]
 workspace/mod.rs [base] -> workspace/daily/until_tomorrow [daily]
 workspace/mod.rs [base] -> workspace/export/PdfBrowser [export]
@@ -26,7 +25,6 @@ workspace/query_blocks/tasks.rs [tasks] -> workspace/query_blocks/QueryBlocks [s
 workspace/query_blocks/tasks.rs [tasks] -> workspace/query_blocks/SHOWN [search]
 workspace/query_blocks/tasks.rs [tasks] -> workspace/query_blocks/focus [search]
 workspace/query_blocks/tasks.rs [tasks] -> workspace/query_blocks/focus/Actions [search]
-workspace/render.rs [base] -> views/alarm_notice [timers]
 workspace/sidebars.rs [base] -> workspace/views/backlinks [backlinks]
 workspace/sidebars.rs [base] -> workspace/views/outgoing [outgoing]
 workspace/sidebars.rs [base] -> workspace/views/search [search]
