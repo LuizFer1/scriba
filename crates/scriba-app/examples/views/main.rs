@@ -10,7 +10,7 @@
 //! `event-new`,
 //! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
 //! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
-//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
+//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
@@ -33,6 +33,7 @@ use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_app::views::timers_panel::new_alarm_dialog;
 use scriba_app::views::{self, Services, host};
 use scriba_app::workspace::Workspace;
+use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
 
@@ -341,6 +342,20 @@ async fn play(
                 if let Ok(path) = VaultPath::new("Ata.md") {
                     workspace.update(cx, |workspace, cx| {
                         workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
+        // As etiquetas de prazo dentro do editor, uma vencida e uma concluída.
+        "fields" | "fields-reading" => {
+            let reading = scene == "fields-reading";
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Casa.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                        if reading {
+                            workspace.set_mode(NoteMode::Reading, window, cx);
+                        }
                     });
                 }
             });
