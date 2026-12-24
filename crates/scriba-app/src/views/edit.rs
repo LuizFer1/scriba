@@ -6,8 +6,9 @@ use std::path::Path;
 
 use gpui_kit::{Context, Window};
 use jiff::civil::Date;
+use scriba_core::ids::new_id;
 use scriba_core::tasks::{
-    FieldEdit, LineEdit, Task, TaskError, add_dependency, apply_edits, new_id, parse_note,
+    FieldEdit, LineEdit, Task, TaskError, add_dependency, apply_edits, parse_note,
     remove_dependency, set_description, set_fields, toggle_status,
 };
 use scriba_core::vault::VaultPath;

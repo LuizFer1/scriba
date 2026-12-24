@@ -2,38 +2,10 @@
 
 use jiff::civil::DateTime;
 
+use crate::dates::format_date;
 use crate::vault::{VaultConfig, VaultPath};
 
 const DATE: &str = "YYYY-MM-DD";
-
-/// Troca `YYYY`, `YY`, `MM`, `DD`, `HH`, `mm` e `ss` por `when`; o resto fica
-/// como está.
-pub fn format_date(format: &str, when: DateTime) -> String {
-    let tokens: [(&str, String); 7] = [
-        ("YYYY", format!("{:04}", when.year())),
-        ("YY", format!("{:02}", when.year().rem_euclid(100))),
-        ("MM", format!("{:02}", when.month())),
-        ("DD", format!("{:02}", when.day())),
-        ("HH", format!("{:02}", when.hour())),
-        ("mm", format!("{:02}", when.minute())),
-        ("ss", format!("{:02}", when.second())),
-    ];
-    let mut out = String::new();
-    let mut rest = format;
-    while let Some(next) = rest.chars().next() {
-        match tokens.iter().find(|(token, _)| rest.starts_with(token)) {
-            Some((token, value)) => {
-                out.push_str(value);
-                rest = &rest[token.len()..];
-            }
-            None => {
-                out.push(next);
-                rest = &rest[next.len_utf8()..];
-            }
-        }
-    }
-    out
-}
 
 /// Preenche `{{date}}`, `{{time}}`, `{{title}}`, `{{date:FORMATO}}` e
 /// `{{time:FORMATO}}` (sem formato valem `date_format` e `time_format`); outras
@@ -146,17 +118,6 @@ mod tests {
     use super::*;
 
     const FORMATS: (&str, &str) = ("YYYY-MM-DD", "HH:mm");
-
-    #[test]
-    fn date_formats_replace_known_tokens_only() {
-        let when = datetime(2026, 3, 7, 9, 5, 2, 0);
-        assert_eq!(
-            format_date("YYYY-MM-DD HH:mm:ss", when),
-            "2026-03-07 09:05:02"
-        );
-        assert_eq!(format_date("DD.MM.YY ção %Q", when), "07.03.26 ção %Q");
-        assert_eq!(format_date("", when), "");
-    }
 
     #[test]
     fn templates_fill_the_variables() {

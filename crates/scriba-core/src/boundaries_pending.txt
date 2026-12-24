@@ -60,7 +60,6 @@ views/unfinished.rs [tracking] -> views/short_duration [app]
 views/unfinished.rs [tracking] -> views/task_title [app]
 views/vault_scan.rs [base] -> scriba_core::tasks
 views/vault_scan.rs [base] -> scriba_core::time
-workspace/attachments.rs [base] -> scriba_core::time
 workspace/attachments.rs [base] -> workspace/daily [daily]
 workspace/daily.rs [daily] -> impl Workspace
 workspace/export.rs [export] -> impl Workspace

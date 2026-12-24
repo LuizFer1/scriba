@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::model::{LineEdit, Task, TaskError};
-use super::write::{FieldEdit, new_id, set_fields};
+use super::write::{FieldEdit, set_fields};
+use crate::ids::new_id;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeKind {

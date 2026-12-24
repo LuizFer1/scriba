@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Value;
-use crate::time::events::When;
+use crate::dates::When;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

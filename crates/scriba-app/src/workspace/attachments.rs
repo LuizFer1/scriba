@@ -6,8 +6,8 @@ use std::path::Path;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
+use scriba_core::dates::format_date;
 use scriba_core::links::LinkStyle;
-use scriba_core::time::format_date;
 use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
 use super::Workspace;

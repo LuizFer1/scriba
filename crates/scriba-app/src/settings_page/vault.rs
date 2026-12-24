@@ -6,7 +6,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::time::{daily_path, format_date};
+use scriba_core::dates::format_date;
+use scriba_core::time::daily_path;
 use scriba_core::vault::VaultPath;
 
 use super::files::VAULT_CONFIG;

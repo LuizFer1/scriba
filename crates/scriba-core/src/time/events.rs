@@ -31,6 +31,7 @@ use jiff::tz::TimeZone;
 use jiff::{Span, ToSpan, Zoned};
 
 use super::TimeError;
+use crate::dates::When;
 use crate::frontmatter::parse_bool;
 use crate::frontmatter::{self, Value};
 
@@ -48,61 +49,6 @@ impl EventKind {
         match self {
             Self::Event => "event",
             Self::Alarm => "alarm",
-        }
-    }
-}
-
-/// Uma data ou uma data com hora, como escrita no arquivo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum When {
-    Date(Date),
-    /// Precisão de segundos.
-    DateTime(DateTime),
-}
-
-impl When {
-    /// `AAAA-MM-DD` ou `AAAA-MM-DD(T| )HH:MM[:SS]`, sem deslocamento.
-    pub fn parse(text: &str) -> Option<Self> {
-        let date = Date::strptime("%Y-%m-%d", text.get(..10)?).ok()?;
-        if text.len() == 10 {
-            return Some(Self::Date(date));
-        }
-        if !matches!(text.as_bytes()[10], b'T' | b' ') {
-            return None;
-        }
-        let clock = text.get(11..)?;
-        let format = match clock.len() {
-            5 => "%H:%M",
-            8 => "%H:%M:%S",
-            _ => return None,
-        };
-        let time = Time::strptime(format, clock).ok()?;
-        Some(Self::DateTime(date.to_datetime(time)))
-    }
-
-    pub fn date(self) -> Date {
-        match self {
-            Self::Date(date) => date,
-            Self::DateTime(datetime) => datetime.date(),
-        }
-    }
-
-    fn datetime(self) -> DateTime {
-        match self {
-            Self::Date(date) => date.to_datetime(Time::midnight()),
-            Self::DateTime(datetime) => datetime,
-        }
-    }
-}
-
-impl fmt::Display for When {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Date(date) => write!(f, "{}", date.strftime("%Y-%m-%d")),
-            Self::DateTime(dt) if dt.second() == 0 => {
-                write!(f, "{}", dt.strftime("%Y-%m-%dT%H:%M"))
-            }
-            Self::DateTime(dt) => write!(f, "{}", dt.strftime("%Y-%m-%dT%H:%M:%S")),
         }
     }
 }

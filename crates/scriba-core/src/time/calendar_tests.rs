@@ -1,8 +1,9 @@
 use jiff::civil::{date, time};
 
 use super::*;
+use crate::dates::When;
 use crate::time::TimeError;
-use crate::time::events::{Event, EventKind, Repeat, When};
+use crate::time::events::{Event, EventKind, Repeat};
 
 #[test]
 fn month_grid_has_only_the_needed_weeks() {

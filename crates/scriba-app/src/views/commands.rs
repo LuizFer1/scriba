@@ -88,7 +88,7 @@ pub(super) fn register_commands(cx: &mut App) {
         run: |_, window, cx| {
             // O diálogo lê a janela, que agora está em atualização.
             window.defer(cx, |window, cx| {
-                let day = scriba_core::time::events::When::Date(host::today(cx));
+                let day = scriba_core::dates::When::Date(host::today(cx));
                 let event = scriba_core::time::events::Event::new(day);
                 event_dialog::open_event_dialog(event_dialog::Target::New(event), window, cx);
             });

@@ -28,6 +28,4 @@ pub use query::{
     DateBucket, Filter, Group, GroupBy, GroupKey, Query, bucket, group, select, sort_tasks,
 };
 pub use recurrence::{Recurrence, Rule};
-pub use write::{
-    FieldEdit, StatusChange, new_id, set_description, set_fields, set_status, toggle_status,
-};
+pub use write::{FieldEdit, StatusChange, set_description, set_fields, set_status, toggle_status};

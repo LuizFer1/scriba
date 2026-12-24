@@ -11,8 +11,9 @@ use gpui_kit::{
 };
 use jiff::civil::DateTime;
 use jiff::{Timestamp, Zoned};
+use scriba_core::dates::When;
 use scriba_core::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
-use scriba_core::time::events::{Event, EventKind, When};
+use scriba_core::time::events::{Event, EventKind};
 use scriba_core::vault::VaultPath;
 
 use super::{Services, host};

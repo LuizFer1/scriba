@@ -3,8 +3,9 @@
 
 use jiff::ToSpan as _;
 use jiff::civil::{Date, DateTime, Time};
+use scriba_core::dates::When;
 use scriba_core::time::calendar::WeekStart;
-use scriba_core::time::events::{Event, EventKind, Frequency, Repeat, When};
+use scriba_core::time::events::{Event, EventKind, Frequency, Repeat};
 use serde_json::Value;
 
 /// De quantos em quantos minutos se arrasta.

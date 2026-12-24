@@ -19,7 +19,7 @@ mod state;
 pub mod timelog;
 pub mod timers;
 
-pub use daily::{DailyError, DailyPlan, daily_note, daily_path, expand, format_date};
+pub use daily::{DailyError, DailyPlan, daily_note, daily_path, expand};
 
 /// Erro da camada de tempo. A interface é quem traduz para o usuário.
 #[derive(Debug)]

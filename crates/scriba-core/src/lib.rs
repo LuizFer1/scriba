@@ -3,9 +3,11 @@
 pub mod atomic;
 pub mod bases;
 pub mod cache;
+pub mod dates;
 pub mod export;
 pub mod frontmatter;
 pub mod graph;
+pub mod ids;
 pub mod index;
 pub mod lenient;
 pub mod links;
