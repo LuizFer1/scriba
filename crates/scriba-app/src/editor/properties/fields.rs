@@ -7,7 +7,6 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::DatePickerEvent;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::*;
-use scriba_core::bases;
 use scriba_core::frontmatter::{self, Property, PropertyType, Value};
 use scriba_core::preview::UnitKind;
 
@@ -186,7 +185,7 @@ impl MarkdownEditor {
         } else {
             text == field.original
         };
-        match bases::input_value(ty, &text) {
+        match frontmatter::input_value(ty, &text) {
             None => self.reset_field(index, window, cx),
             Some(value) if !unchanged => self.set_property(&key, Some(value), cx),
             Some(_) => {}

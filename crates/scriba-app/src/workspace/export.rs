@@ -8,8 +8,9 @@ use std::time::Duration;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{App, AsyncWindowContext, Global, WeakEntity, Window};
-use scriba_core::bases::{Row, parse, run as run_base};
-use scriba_core::export::{BlockResult, Embedded, Host, ImageData, TaskLine, image_mime, to_html};
+use scriba_core::bases::{Row, parse, run as run_base, sources};
+use scriba_core::blocks::{BlockResult, TaskLine};
+use scriba_core::export::{Embedded, Host, ImageData, image_mime, to_html};
 use scriba_core::export::{PdfError, find_browser, print_to_pdf};
 use scriba_core::tasks::{Status, Task};
 use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
@@ -52,7 +53,7 @@ impl NoteExportHost<'_> {
 
     fn base(&self, body: &str) -> BlockResult {
         let rows = self.rows.get_or_init(|| {
-            let sources = self.data.base_sources();
+            let sources = sources(&self.data);
             sources
                 .map(|(path, note, meta)| Row::from_note(path, note, meta))
                 .collect()

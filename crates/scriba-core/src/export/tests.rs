@@ -1,4 +1,5 @@
 use super::*;
+use crate::blocks::TaskLine;
 
 fn root() -> VaultPath {
     VaultPath::new("raiz.md").unwrap()

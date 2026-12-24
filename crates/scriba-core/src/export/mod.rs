@@ -14,8 +14,8 @@ mod tests;
 pub use css::{PageSetup, Paper};
 pub use data_uri::image_mime;
 pub use pdf::{PdfError, find_browser, print_args, print_to_pdf};
-pub use results::{BlockResult, TaskLine};
 
+use crate::blocks::BlockResult;
 use crate::vault::VaultPath;
 
 /// Escolhas de uma exportação.

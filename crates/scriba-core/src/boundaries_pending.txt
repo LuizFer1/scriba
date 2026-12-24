@@ -1,4 +1,3 @@
-editor/properties/fields.rs [base] -> scriba_core::bases
 settings/export.rs [base] -> scriba_core::export
 settings_page.rs [base] -> settings_page/agents/open_vault [agents]
 settings_page.rs [base] -> settings_page/vault/page [daily]

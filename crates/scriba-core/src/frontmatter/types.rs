@@ -65,6 +65,24 @@ fn scalar_type(text: &str) -> PropertyType {
     .unwrap_or(PropertyType::Text)
 }
 
+/// O valor de uma propriedade a partir do texto digitado, na forma canônica
+/// do tipo; `None` se o texto não serve a ele. Na lista, os itens vêm
+/// separados por vírgula.
+pub fn input_value(ty: PropertyType, input: &str) -> Option<Value> {
+    match ty {
+        PropertyType::List => Some(Value::List(
+            input
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )),
+        PropertyType::Text => Some(Value::Scalar(input.to_owned())),
+        _ => format(ty, input).map(Value::Scalar),
+    }
+}
+
 /// Se o valor serve ao tipo. Um escalar serve à lista (lista de um item).
 pub fn check(ty: PropertyType, value: &Value) -> bool {
     match (ty, value) {

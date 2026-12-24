@@ -19,7 +19,7 @@ use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEven
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::bases::{BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run};
+use scriba_core::bases::{BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run, sources};
 
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
@@ -322,7 +322,7 @@ impl BaseView {
         self.names = base.views.iter().map(|view| view.name.clone()).collect();
         self.chosen = self.chosen.min(self.names.len().saturating_sub(1));
         let chosen = self.chosen;
-        let rows = self.cache.rows(index.data().base_sources());
+        let rows = self.cache.rows(sources(&index.data()));
         let declared = base.views.get(chosen).map(|view| view.summaries.clone());
         self.table.update(cx, |table, _| {
             table

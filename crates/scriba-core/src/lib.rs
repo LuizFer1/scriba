@@ -2,6 +2,7 @@
 
 pub mod atomic;
 pub mod bases;
+pub mod blocks;
 pub mod cache;
 pub mod dates;
 pub mod export;

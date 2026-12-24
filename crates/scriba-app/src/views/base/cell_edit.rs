@@ -7,8 +7,8 @@ use gpui_kit::component::date_picker::DatePickerEvent;
 use gpui_kit::component::input::{Input, InputEvent};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::*;
-use scriba_core::bases::{BaseValue, input_value, write_cell};
-use scriba_core::frontmatter::{self, PropertyType, Value};
+use scriba_core::bases::{BaseValue, write_cell};
+use scriba_core::frontmatter::{self, PropertyType, Value, input_value};
 use scriba_core::vault::VaultPath;
 
 use super::BaseView;

@@ -1,24 +1,6 @@
 //! Gravar uma célula de uma base no frontmatter da nota.
 
-use crate::frontmatter::{self, PropertyType, Value};
-
-/// O valor de uma propriedade a partir do texto digitado, na forma canônica
-/// do tipo; `None` se o texto não serve a ele. Na lista, os itens vêm
-/// separados por vírgula.
-pub fn input_value(ty: PropertyType, input: &str) -> Option<Value> {
-    match ty {
-        PropertyType::List => Some(Value::List(
-            input
-                .split(',')
-                .map(str::trim)
-                .filter(|item| !item.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        )),
-        PropertyType::Text => Some(Value::Scalar(input.to_owned())),
-        _ => frontmatter::format(ty, input).map(Value::Scalar),
-    }
-}
+use crate::frontmatter::{self, PropertyType, input_value};
 
 /// A nota com a chave gravada; só as linhas da chave mudam (o bloco é criado
 /// numa nota sem frontmatter). `None` para `file.*`, `formula.*`, chave vazia
