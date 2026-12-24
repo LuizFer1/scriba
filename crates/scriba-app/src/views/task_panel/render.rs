@@ -1,5 +1,6 @@
 //! Desenho do painel de tarefas: filtros, busca, lista e atalhos.
 
+use super::extend::RunKey;
 use super::*;
 use crate::app::zoomed;
 use crate::keycaps::{footer_hints, hints_bar};
@@ -11,13 +12,12 @@ use crate::workspace::chrome::segmented;
 use crate::workspace::field;
 
 /// Teclas do rodapé e o que cada uma faz.
-const SHORTCUTS: [(&[&str], &str); 6] = [
+const SHORTCUTS: [(&[&str], &str); 5] = [
     (&["↑", "↓"], "tasks.key.select"),
     (&["key.space"], "tasks.key.done"),
     (&["Enter"], "tasks.key.open"),
     (&["E"], "tasks.key.edit"),
     (&["D"], "tasks.key.dates"),
-    (&["S"], "tasks.key.timer"),
 ];
 
 impl Render for TaskPanel {
@@ -92,9 +92,12 @@ impl Render for TaskPanel {
                                     this.edit_dates(&task, window, cx);
                                 }
                             }))
-                            .on_action(cx.listener(|this, _: &ToggleTracking, window, cx| {
-                                if let Some(task) = this.selected_task() {
-                                    this.toggle_tracking(&task, window, cx);
+                            .on_action(cx.listener(|this, run: &RunKey, window, cx| {
+                                let action = extend::registered(cx)
+                                    .into_iter()
+                                    .find(|action| action.id == run.id);
+                                if let Some((action, task)) = action.zip(this.selected_task()) {
+                                    this.run_action(action, &task, None, window, cx);
                                 }
                             }))
                             .on_action(cx.listener(|this, _: &Cancel, window, cx| {
@@ -202,8 +205,12 @@ impl TaskPanel {
         }
     }
 
-    /// Atalhos do rodapé, desenhados como teclas.
+    /// Atalhos do rodapé, desenhados como teclas; os das ações vêm no fim.
     fn render_footer(&self, cx: &App) -> Div {
-        hints_bar(TASK_HINTS_INSET, cx).child(footer_hints(&SHORTCUTS, cx))
+        let extra = extend::registered(cx)
+            .into_iter()
+            .filter_map(|action| action.key.map(|key| key.hint));
+        let hints: Vec<_> = SHORTCUTS.into_iter().chain(extra).collect();
+        hints_bar(TASK_HINTS_INSET, cx).child(footer_hints(&hints, cx))
     }
 }

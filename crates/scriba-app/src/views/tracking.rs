@@ -19,7 +19,7 @@ use super::host::{self, StatusItem};
 use super::runtime::{self, Service};
 use super::task_panel::labels::split_tags;
 use super::unfinished::ask_unfinished;
-use super::{indicators, task_facts, vault_scan};
+use super::{indicators, task_facts, tracking_task_action, vault_scan};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::ui::notice::{notice, warn};
@@ -113,6 +113,7 @@ pub(super) fn register(cx: &mut App) {
             ..Service::IDLE
         },
     );
+    tracking_task_action::register(cx);
     host::register_status_item(
         cx,
         StatusItem {

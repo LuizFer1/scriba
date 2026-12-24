@@ -51,6 +51,7 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/timers.rs", "timers"),
     ("views/timers_panel/", "timers"),
     ("views/tracking.rs", "tracking"),
+    ("views/tracking_task_action.rs", "tracking"),
     ("views/tray.rs", "base"),
     ("views/unfinished.rs", "tracking"),
     ("views/vault_scan.rs", "base"),

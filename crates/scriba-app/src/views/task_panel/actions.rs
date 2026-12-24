@@ -1,5 +1,7 @@
-//! Ações do painel de tarefas: aplicar mudanças, renomear, abrir e cronometrar.
+//! Ações do painel de tarefas: aplicar mudanças, renomear, abrir e
+//! rodar as ações de outras features.
 
+use super::extend::{Target, TaskAction};
 use super::*;
 
 impl TaskPanel {
@@ -92,55 +94,28 @@ impl TaskPanel {
         cx.notify();
     }
 
-    /// Abre o diálogo de alarme avulso com o título e o dia da tarefa.
-    pub(super) fn remind(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = &self.dates else {
-            return;
-        };
-        let date = picked(&editor.due, cx).or_else(|| picked(&editor.scheduled, cx));
-        let title = editor.task.description.clone();
-        super::super::timers_panel::new_alarm_dialog(title, date, window, cx);
-    }
-
-    pub(super) fn toggle_tracking(
+    /// Executa a ação de outra feature sobre a tarefa.
+    pub(super) fn run_action(
         &mut self,
+        action: TaskAction,
         task: &Task,
+        date: Option<Date>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let running = self.tracker.read(cx).running_task().map(str::to_owned);
-        if running.is_some() && task.fields.id == running {
-            return stop_tracking(window, cx);
-        }
         let Some(key) = TaskKey::of(task) else {
             return;
         };
-        self.selected = Some(key.clone());
-        self.workspace
-            .update(cx, |workspace, cx| {
-                start_tracking(workspace, &key, window, cx)
-            })
-            .ok();
-    }
-
-    pub(super) fn focus_on(&mut self, task: &Task, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(key) = TaskKey::of(task) else {
-            return;
-        };
-        let result = self.workspace.update(cx, |workspace, cx| {
-            edit::ensure_id(workspace, &key, window, cx)
-        });
-        match result {
-            Ok(Ok((id, key))) => {
-                let note = Some(key.path.as_str().to_owned());
-                let alert = self
-                    .timers
-                    .update(cx, |timers, cx| timers.set_task(Some(id), note, cx));
-                timers::announce(alert.into_iter().collect(), cx);
-                notice(window, cx, "pomodoro.linked_notice");
-            }
-            Ok(Err(error)) => notice(window, cx, error.key()),
-            Err(_) => {}
+        // Uma ação com tecla age sobre a escolhida: ao começar, a linha é escolhida.
+        if action.key.is_some() && !(action.look)(task, cx).running {
+            self.selected = Some(key.clone());
         }
+        let target = Target {
+            workspace: self.workspace.clone(),
+            key,
+            task: task.clone(),
+            date,
+        };
+        (action.run)(&target, window, cx);
     }
 }

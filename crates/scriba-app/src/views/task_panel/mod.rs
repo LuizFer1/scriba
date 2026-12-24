@@ -1,5 +1,5 @@
 //! Painel de tarefas do vault (D36): filtros, busca, agrupamento, edição na
-//! linha e das datas, e o cronômetro de cada tarefa.
+//! linha e das datas, e o que outras features registram em [`extend`].
 
 use crate::theme::metrics::TextCaption as _;
 
@@ -19,8 +19,6 @@ use scriba_features::tasks::{
 };
 
 use super::edit::{self, TaskChange, TaskKey};
-use super::timers::{self, Timers};
-use super::tracking::{self, Tracker, start_tracking, stop_tracking};
 use super::vault_scan::{self, VaultScan};
 use super::{host, task_facts};
 use crate::commands::shell::Handler;
@@ -34,6 +32,7 @@ use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, re
 mod actions;
 mod dates;
 mod empty;
+pub mod extend;
 pub(crate) mod inline_fields;
 pub(crate) mod labels;
 mod render;
@@ -48,7 +47,6 @@ actions!(
         OpenTask,
         EditDescription,
         EditDates,
-        ToggleTracking,
         Cancel,
         SaveDates
     ]
@@ -122,7 +120,6 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("e", EditDescription, Some(LIST)),
         KeyBinding::new("f2", EditDescription, Some(LIST)),
         KeyBinding::new("d", EditDates, Some(LIST)),
-        KeyBinding::new("s", ToggleTracking, Some(LIST)),
         // O foco continua na lista quando o editor de datas abre.
         KeyBinding::new("escape", Cancel, Some(LIST)),
         KeyBinding::new("ctrl-enter", SaveDates, Some(LIST)),
@@ -167,8 +164,6 @@ pub struct TaskPanel {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
     scan: Entity<VaultScan>,
-    tracker: Entity<Tracker>,
-    timers: Entity<Timers>,
     focus: FocusHandle,
     filter: Filter,
     group_by: GroupBy,
@@ -199,8 +194,6 @@ fn same_place(a: &TaskKey, task: &Task) -> bool {
 impl TaskPanel {
     pub fn new(context: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scan = vault_scan::shared(cx);
-        let tracker = tracking::shared(cx);
-        let timers = timers::shared(cx);
         let text =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("tasks.search.placeholder")));
         let tag = cx.new(|cx| InputState::new(window, cx).placeholder(t("tasks.tag.placeholder")));
@@ -213,22 +206,20 @@ impl TaskPanel {
                 this.rebuild(cx);
             }
         };
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.subscribe_in(&text, window, on_input),
             cx.subscribe_in(&tag, window, on_input),
             cx.observe(&scan, |this, _, cx| this.rebuild(cx)),
-            cx.observe(&tracker, |_, _, cx| cx.notify()),
-            cx.observe(&timers, |_, _, cx| cx.notify()),
             cx.observe(&context.vault, |_, _, cx| cx.notify()),
         ];
+        let actions = extend::registered(cx);
+        subscriptions.extend(actions.iter().map(|action| (action.watch)(cx)));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut panel = Self {
             workspace: context.workspace.clone(),
             vault: context.vault.clone(),
             scan,
-            tracker,
-            timers,
             focus,
             filter: Filter::Open,
             group_by: GroupBy::Date,

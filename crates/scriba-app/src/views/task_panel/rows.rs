@@ -1,5 +1,6 @@
 //! Linhas da lista de tarefas.
 
+use super::extend::{Look, Place, TaskAction};
 use super::*;
 use crate::app::zoomed;
 use crate::keycaps::keys;
@@ -68,23 +69,19 @@ impl TaskPanel {
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let secondary = cx.theme().secondary_foreground;
-        let foreground = cx.theme().foreground;
-        let selected_bg = crate::theme::selected(cx);
         let ring = cx.theme().ring;
         let selected = self
             .selected
             .as_ref()
             .is_some_and(|key| same_place(key, task));
         let done = !task.status.is_open();
-        let tracker = self.tracker.read(cx);
-        let tracking =
-            task.fields.id.is_some() && task.fields.id.as_deref() == tracker.running_task();
-        let total = task.fields.id.as_deref().map_or(0, |id| tracker.total(id));
-        let session = if tracking {
-            tracker.elapsed(&host::now(cx))
-        } else {
-            0
-        };
+        let actions: Vec<(TaskAction, Look)> = extend::registered(cx)
+            .into_iter()
+            .filter(|action| action.place == Place::Row)
+            .map(|action| (action, (action.look)(task, cx)))
+            .collect();
+        let running = actions.iter().any(|(_, look)| look.running);
+        let (total, session) = extend::task_time(task, cx);
         let rename = self
             .renaming
             .as_ref()
@@ -103,31 +100,6 @@ impl TaskPanel {
             .or(task.fields.scheduled)
             .map(|date| labels::due_label(lang, date, self.today));
         let (description, tags) = labels::split_tags(&task.description, &task.tags);
-        // Os botões agem sobre a tarefa desta linha, sem abri-la.
-        let button = |name: &'static str,
-                      icon: IconName,
-                      tooltip: Option<&str>,
-                      act: fn(&mut Self, &Task, &mut Window, &mut Context<Self>),
-                      cx: &mut Context<Self>| {
-            let task = task.clone();
-            let plain = ButtonCustomVariant::new(cx)
-                .foreground(secondary)
-                .hover(selected_bg)
-                .hover_foreground(foreground)
-                .active(selected_bg);
-            Button::new((name, index))
-                .custom(plain)
-                .size(zoomed(cx, ROW_BUTTON))
-                .px_0()
-                .child(Icon::new(icon).size(zoomed(cx, 13.)))
-                .when_some(tooltip, |button, tooltip| button.tooltip(t(tooltip)))
-                // Embaixo, como no desenho: em cima cobre a linha anterior.
-                .tooltip_placement(Placement::Bottom)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    act(this, &task, window, cx);
-                }))
-        };
         let toggle = {
             let task = task.clone();
             cx.listener(move |this: &mut Self, _: &bool, window, cx| {
@@ -144,57 +116,37 @@ impl TaskPanel {
                 this.open_task(&task, window, cx);
             })
         };
-        // Iniciar ou parar vem primeiro; parar fica numa caixa laranja.
-        let track = if tracking {
-            // A cor de base pinta o fundo a 20%: 0,8 dá os 16% do canvas.
-            let running = ButtonCustomVariant::new(cx)
-                .color(ring.opacity(0.8))
-                .foreground(cx.theme().link)
-                .hover(ring.opacity(0.24))
-                .active(ring.opacity(0.24));
-            button("stop", IconName::Square, None, Self::toggle_tracking, cx).custom(running)
-        } else {
-            button("play", IconName::Play, None, Self::toggle_tracking, cx)
-        };
-        let tip = t(if tracking { "time.stop" } else { "time.start" });
-        // A dica com a tecla em caixa, como no desenho e no rodapé da lista.
-        let track = div()
-            .id(("track", index))
-            .tooltip(move |window, cx| key_tip(tip.clone(), "S", window, cx))
-            .child(track);
+        // As das outras features vêm primeiro.
+        let extra: Vec<AnyElement> = actions
+            .into_iter()
+            .map(|(action, look)| Self::action_button(index, task, action, look, cx))
+            .collect();
         // As ações aparecem na linha em curso, na escolhida ou sob o ponteiro.
         let actions = h_flex()
             .w(zoomed(cx, TASK_ACTIONS_COLUMN))
             .flex_none()
             .justify_end()
             .gap(px(2.))
-            .when(!selected && !tracking, |actions| {
+            .when(!selected && !running, |actions| {
                 actions
                     .invisible()
                     .group_hover(ROW_GROUP, |style| style.visible())
             })
-            .child(track)
-            .child(button(
-                "focus",
-                IconName::Clock,
-                Some("pomodoro.link"),
-                Self::focus_on,
-                cx,
-            ))
-            .child(button(
-                "dates",
-                IconName::CalendarCog,
-                Some("tasks.dates.title"),
-                Self::edit_dates,
-                cx,
-            ))
-            .child(button(
-                "rename",
-                IconName::Pencil,
-                Some("tasks.rename"),
-                Self::rename,
-                cx,
-            ));
+            .children(extra)
+            .child(
+                Self::row_button(
+                    ("dates", index),
+                    IconName::CalendarCog,
+                    task,
+                    Self::edit_dates,
+                    cx,
+                )
+                .tooltip(t("tasks.dates.title")),
+            )
+            .child(
+                Self::row_button(("rename", index), IconName::Pencil, task, Self::rename, cx)
+                    .tooltip(t("tasks.rename")),
+            );
         // O total gravado em cinza; na linha em curso, também a sessão em laranja.
         let time = h_flex()
             .w(zoomed(cx, TASK_TIME_COLUMN))
@@ -204,7 +156,7 @@ impl TaskPanel {
             .gap(zoomed(cx, SPACE_2))
             .text_color(muted)
             .map(|cell| {
-                if tracking {
+                if running {
                     cell.when(total > 0, |cell| {
                         let total = short_duration(total);
                         cell.child(
@@ -241,8 +193,8 @@ impl TaskPanel {
                     .border_1()
                     .border_color(cx.theme().input)
             })
-            // A linha cronometrada, como no canvas do cronômetro.
-            .when(tracking, |row| {
+            // A linha em curso, como no canvas do cronômetro.
+            .when(running, |row| {
                 row.bg(ring.opacity(0.16))
                     .border_1()
                     .border_color(ring.opacity(0.45))
@@ -275,7 +227,7 @@ impl TaskPanel {
                     .min_w_0()
                     .truncate()
                     .text_size(zoomed(cx, TEXT_LARGE))
-                    .when(tracking, |text| text.font_semibold())
+                    .when(running, |text| text.font_semibold())
                     .when(done, |text| text.line_through().text_color(muted))
                     .child(description)
                     .into_any_element(),
@@ -340,17 +292,85 @@ impl TaskPanel {
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
     }
+
+    /// Um botão da linha, que age sobre a tarefa dela sem abri-la.
+    fn row_button(
+        id: (&'static str, usize),
+        icon: IconName,
+        task: &Task,
+        act: impl Fn(&mut Self, &Task, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let task = task.clone();
+        let selected_bg = crate::theme::selected(cx);
+        let plain = ButtonCustomVariant::new(cx)
+            .foreground(cx.theme().secondary_foreground)
+            .hover(selected_bg)
+            .hover_foreground(cx.theme().foreground)
+            .active(selected_bg);
+        Button::new(id)
+            .custom(plain)
+            .size(zoomed(cx, ROW_BUTTON))
+            .px_0()
+            .child(Icon::new(icon).size(zoomed(cx, 13.)))
+            // Embaixo, como no desenho: em cima cobre a linha anterior.
+            .tooltip_placement(Placement::Bottom)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                act(this, &task, window, cx);
+            }))
+    }
+
+    /// O botão de uma ação de outra feature; em curso, numa caixa laranja.
+    fn action_button(
+        index: usize,
+        task: &Task,
+        action: TaskAction,
+        look: Look,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let act =
+            move |this: &mut Self, task: &Task, window: &mut Window, cx: &mut Context<Self>| {
+                this.run_action(action, task, None, window, cx);
+            };
+        let mut button = Self::row_button((action.id, index), look.icon, task, act, cx);
+        if look.running {
+            let ring = cx.theme().ring;
+            // A cor de base pinta o fundo a 20%: 0,8 dá os 16% do canvas.
+            let orange = ButtonCustomVariant::new(cx)
+                .color(ring.opacity(0.8))
+                .foreground(cx.theme().link)
+                .hover(ring.opacity(0.24))
+                .active(ring.opacity(0.24));
+            button = button.custom(orange);
+        }
+        let Some((shown, _)) = action.key.map(|key| key.hint) else {
+            return button.tooltip(t(look.tooltip)).into_any_element();
+        };
+        // A dica com a tecla em caixa, como no desenho e no rodapé da lista.
+        let tip = t(look.tooltip);
+        div()
+            .id((action.id, index))
+            .tooltip(move |window, cx| key_tip(tip.clone(), shown, window, cx))
+            .child(button)
+            .into_any_element()
+    }
 }
 
 /// Uma dica com o texto e a tecla em caixa, no tom das dicas do desenho.
-fn key_tip(text: SharedString, key: &'static str, window: &mut Window, cx: &mut App) -> AnyView {
+fn key_tip(
+    text: SharedString,
+    shown: &'static [&'static str],
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyView {
     let theme = cx.theme();
     let (background, border) = (theme.accent, theme.input);
     Tooltip::element(move |_, cx| {
         h_flex()
             .gap(zoomed(cx, SPACE_2))
             .child(text.clone())
-            .child(keys([key], cx))
+            .child(keys(shown.iter().copied(), cx))
     })
     .h(zoomed(cx, TASK_TOOLTIP_HEIGHT))
     .pl(zoomed(cx, SPACE_2P5))

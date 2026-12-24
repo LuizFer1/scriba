@@ -27,6 +27,7 @@ pub mod task_panel;
 pub mod timers;
 pub mod timers_panel;
 pub mod tracking;
+mod tracking_task_action;
 mod tray;
 mod unfinished;
 pub mod vault_scan;

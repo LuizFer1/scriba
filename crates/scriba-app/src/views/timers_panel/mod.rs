@@ -29,6 +29,7 @@ mod alarms;
 mod counters;
 mod new_alarm;
 mod pomodoro;
+mod task_actions;
 
 pub use new_alarm::new_alarm_dialog;
 
@@ -57,6 +58,7 @@ pub(super) fn register(cx: &mut App) {
     ] {
         host::register_status_item(cx, StatusItem { id, render });
     }
+    task_actions::register(cx);
 }
 
 pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {

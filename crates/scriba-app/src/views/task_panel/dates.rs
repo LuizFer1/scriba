@@ -1,5 +1,6 @@
 //! Editor das datas de uma tarefa.
 
+use super::extend::Place;
 use super::*;
 
 impl TaskPanel {
@@ -126,6 +127,27 @@ impl TaskPanel {
                     .child(button)
             })
             .collect::<Vec<_>>();
+        let actions = extend::registered(cx)
+            .into_iter()
+            .filter(|action| action.place == Place::Dates)
+            .map(|action| {
+                let look = (action.look)(&editor.task, cx);
+                Button::new(action.id)
+                    .small()
+                    .ghost()
+                    .icon(look.icon)
+                    .tooltip(t(look.tooltip))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let Some(editor) = &this.dates else {
+                            return;
+                        };
+                        let date =
+                            picked(&editor.due, cx).or_else(|| picked(&editor.scheduled, cx));
+                        let task = editor.task.clone();
+                        this.run_action(action, &task, date, window, cx);
+                    }))
+            })
+            .collect::<Vec<_>>();
         v_flex()
             .key_context(EDITOR)
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.close_dates(window, cx)))
@@ -185,14 +207,7 @@ impl TaskPanel {
                 h_flex()
                     .gap_2()
                     .justify_end()
-                    .child(
-                        Button::new("dates-remind")
-                            .small()
-                            .ghost()
-                            .icon(IconName::Bell)
-                            .tooltip(t("alarm.remind"))
-                            .on_click(cx.listener(|this, _, window, cx| this.remind(window, cx))),
-                    )
+                    .children(actions)
                     .child(div().flex_1())
                     .child(
                         Button::new("dates-cancel")
