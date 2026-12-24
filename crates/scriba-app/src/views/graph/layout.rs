@@ -123,7 +123,7 @@ impl GraphView {
         let unfiltered = !self.has_filter(cx);
         let complete = match self.mode {
             Mode::Notes => self.ghosts && !self.local && self.index.read(cx).is_ready(),
-            Mode::Tasks => self.done && self.services.scan.read(cx).is_ready(),
+            Mode::Tasks => self.done && self.scan.read(cx).is_ready(),
         };
         !self.stale && unfiltered && complete
     }
@@ -141,9 +141,7 @@ impl GraphView {
                 notes_graph(&data.links, &filter, local)
             }
             Mode::Tasks => {
-                let tasks: Vec<_> = task_facts::tasks(self.services.scan.read(cx))
-                    .cloned()
-                    .collect();
+                let tasks: Vec<_> = task_facts::tasks(self.scan.read(cx)).cloned().collect();
                 task_graph(&tasks, &filter)
             }
         }

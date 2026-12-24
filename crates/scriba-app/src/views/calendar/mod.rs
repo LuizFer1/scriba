@@ -27,12 +27,16 @@ use super::calendar_model::{
 };
 use super::edit::{self, TaskChange, TaskKey};
 use super::event_dialog::{Target, change_event, open_event_dialog};
-use super::{Services, event_facts, host, task_facts};
+use super::tracking::{self, Tracker};
+use super::vault_scan::{self, VaultScan};
+use super::{event_facts, host, task_facts};
 use crate::app::AppState;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 mod chip;
 mod day_panel;
@@ -70,12 +74,52 @@ actions!(
     ]
 );
 
+pub const CALENDAR_VIEW: &str = "calendar";
+
 const CONTEXT: &str = "Calendar";
 pub(crate) use crate::theme::metrics::HOUR_HEIGHT;
 /// Itens mostrados numa célula do mês antes do "+n".
 const MONTH_ITEMS: usize = 3;
 /// A que hora a grade abre.
 const FIRST_HOUR: f32 = 7.;
+
+/// O leitor de eventos, a vista e os atalhos.
+pub(super) fn register(cx: &mut App) {
+    vault_scan::register_reader(cx, event_facts::reader());
+    register_view(
+        cx,
+        ViewSpec {
+            id: CALENDAR_VIEW,
+            title_key: "calendar.title",
+            icon: IconName::CalendarDays,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| CalendarView::new(context, window, cx)).into(),
+        },
+    );
+    bind_keys(cx);
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register(Command {
+        id: "calendar.open",
+        title_key: "calendar.cmd.open",
+        default_keys: &[],
+        run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
+    });
+    registry.register(Command {
+        id: "calendar.new",
+        title_key: "calendar.cmd.new",
+        default_keys: &[],
+        run: |_, window, cx| {
+            // O diálogo lê a janela, que agora está em atualização.
+            window.defer(cx, |window, cx| {
+                let event = Event::new(When::Date(host::today(cx)));
+                open_event_dialog(Target::New(event), window, cx);
+            });
+        },
+    });
+}
 
 pub fn bind_keys(cx: &mut App) {
     let key = Some(CONTEXT);
@@ -200,7 +244,8 @@ impl Drag {
 }
 
 pub struct CalendarView {
-    services: Services,
+    scan: Entity<VaultScan>,
+    tracker: Entity<Tracker>,
     workspace: WeakEntity<Workspace>,
     mode: Mode,
     cursor: Date,
@@ -248,16 +293,18 @@ fn weekday_name(date: Date) -> SharedString {
 
 impl CalendarView {
     pub fn new(context: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
+        let scan = vault_scan::shared(cx);
+        let tracker = tracking::shared(cx);
         let subscriptions = vec![
-            cx.observe(&services.scan, |this, _, cx| this.refresh(cx)),
+            cx.observe(&scan, |this, _, cx| this.refresh(cx)),
             cx.observe_global::<AppState>(|this, cx| this.refresh(cx)),
         ];
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut view = Self {
             workspace: context.workspace.clone(),
-            services,
+            scan,
+            tracker,
             mode: Mode::Month,
             cursor: host::today(cx),
             entry: None,
@@ -336,7 +383,7 @@ impl CalendarView {
         self.week_start = week_start(host::setting(cx, "week_start").as_ref());
         self.hour24 = hour24(host::setting(cx, "time_format").as_ref());
         let (from, to) = self.range();
-        let scan = self.services.scan.read(cx);
+        let scan = self.scan.read(cx);
         let mut events = Vec::new();
         let mut repeats = HashMap::new();
         for (path, event) in event_facts::events(scan) {

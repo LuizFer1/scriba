@@ -232,8 +232,7 @@ impl ReportView {
             Ok(()) => {
                 self.editor = None;
                 let today = host::today(cx);
-                self.services
-                    .tracker
+                self.tracker
                     .update(cx, |tracker, cx| tracker.reload(today, cx));
                 cx.notify();
             }

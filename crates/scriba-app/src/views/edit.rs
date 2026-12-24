@@ -13,7 +13,7 @@ use scriba_features::tasks::{
     remove_dependency, set_description, set_fields, toggle_status,
 };
 
-use super::{Services, host, task_facts};
+use super::{host, task_facts, vault_scan};
 use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
 use crate::workspace::tabs::Tab;
@@ -167,7 +167,7 @@ fn write_task(
         )
         .map_err(EditError::File)?;
     if let Some(text) = written {
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         scan.update(cx, |scan, cx| scan.put(&key.path, &text, cx));
     }
     outcome
@@ -183,7 +183,7 @@ pub fn link_tasks(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Result<Option<(TaskKey, TaskKey)>, EditError> {
-    let scan = cx.global::<Services>().scan.clone();
+    let scan = vault_scan::shared(cx);
     // Um `id` novo só é seguro conhecendo todos os do vault.
     if !scan.read(cx).is_ready() {
         return Err(EditError::NotReady);
@@ -340,7 +340,7 @@ pub fn ensure_id(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Result<(String, TaskKey), EditError> {
-    let scan = cx.global::<Services>().scan.clone();
+    let scan = vault_scan::shared(cx);
     // Um `id` novo só é seguro conhecendo todos os do vault.
     if !scan.read(cx).is_ready() {
         return Err(EditError::NotReady);

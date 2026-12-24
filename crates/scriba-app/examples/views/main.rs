@@ -31,7 +31,7 @@ use scriba_app::views::event_dialog::{Target, open_event_dialog};
 use scriba_app::views::graph::GraphView;
 use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_app::views::timers_panel::new_alarm_dialog;
-use scriba_app::views::{self, Services, host};
+use scriba_app::views::{self, host, timers};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::update::{Checked, Version};
@@ -392,7 +392,7 @@ async fn play(
             open(views::TIMERS_VIEW, cx);
             let paused = scene == "timers-paused";
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| {
                     let note = Some("Trabalho/Relatório trimestral.md".to_owned());
                     timers.set_task(Some("vendas".into()), note, cx);
@@ -406,7 +406,7 @@ async fn play(
                 // Pausa depois de contar um pouco, para os tempos ficarem guardados.
                 pause(cx, 2500).await;
                 cx.update(|cx| {
-                    let timers = cx.global::<Services>().timers.clone();
+                    let timers = timers::shared(cx);
                     timers.update(cx, |timers, cx| {
                         timers.pause(cx);
                         timers.toggle_countdown(0, cx);
@@ -420,14 +420,14 @@ async fn play(
         // aviso; a pausa curta começa como quem clica em Iniciar.
         "pomodoro-end" => {
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| timers.start(cx));
                 let ahead = jiff::SignedDuration::from_secs(25 * 60 + 1);
                 host::set_clock(cx, move || &jiff::Zoned::now() + ahead);
             });
             pause(cx, 1500).await;
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| timers.start(cx));
             });
         }

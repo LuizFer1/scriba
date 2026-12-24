@@ -28,7 +28,6 @@ impl TimersPanel {
         let theme = cx.theme();
         let (foreground, secondary) = (theme.foreground, theme.secondary_foreground);
         let countdowns: Vec<(CountdownStatus, i64, Option<String>)> = self
-            .services
             .timers
             .read(cx)
             .countdowns()
@@ -77,8 +76,7 @@ impl TimersPanel {
                             cx,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.services
-                                .timers
+                            this.timers
                                 .update(cx, |timers, cx| timers.toggle_countdown(index, cx));
                         })),
                     )
@@ -91,8 +89,7 @@ impl TimersPanel {
                             cx,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.services
-                                .timers
+                            this.timers
                                 .update(cx, |timers, cx| timers.remove_countdown(index, cx));
                         })),
                     )
@@ -139,7 +136,7 @@ impl TimersPanel {
     pub(super) fn render_stopwatch(&self, cx: &mut Context<Self>) -> Div {
         let now = host::now(cx).timestamp();
         let theme = cx.theme();
-        let stopwatch = self.services.timers.read(cx).stopwatch();
+        let stopwatch = self.timers.read(cx).stopwatch();
         let running = stopwatch.is_running();
         let seconds = stopwatch.elapsed_seconds(now);
         let paused = !running && seconds > 0;
@@ -164,8 +161,7 @@ impl TimersPanel {
             .child(
                 row_button("stopwatch-toggle", pause_icon(running), tooltip, true, cx).on_click(
                     cx.listener(|this, _, _, cx| {
-                        this.services
-                            .timers
+                        this.timers
                             .update(cx, |timers, cx| timers.toggle_stopwatch(cx));
                     }),
                 ),
@@ -179,8 +175,7 @@ impl TimersPanel {
                     cx,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.services
-                        .timers
+                    this.timers
                         .update(cx, |timers, cx| timers.reset_stopwatch(cx));
                 })),
             );

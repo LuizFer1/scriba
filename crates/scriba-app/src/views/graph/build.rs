@@ -4,7 +4,7 @@ use super::*;
 
 impl GraphView {
     pub fn new(context: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
+        let scan = vault_scan::shared(cx);
         let mut input = |key: &str, cx: &mut Context<Self>| {
             let placeholder = t(key);
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
@@ -31,7 +31,7 @@ impl GraphView {
                 }
             }),
             cx.observe(&context.store, |this, _, cx| this.invalidate(cx)),
-            cx.observe(&services.scan, |this, _, cx| {
+            cx.observe(&scan, |this, _, cx| {
                 if this.mode == Mode::Tasks {
                     this.invalidate(cx);
                 }
@@ -73,7 +73,7 @@ impl GraphView {
             vault: context.vault.clone(),
             index: context.index.clone(),
             store: context.store.clone(),
-            services,
+            scan,
             mode: Mode::Notes,
             text,
             tag,
@@ -92,7 +92,7 @@ impl GraphView {
                 .read(cx)
                 .active
                 .clone()
-                .or_else(|| crate::views::last_note(cx)),
+                .or_else(|| crate::views::runtime::last_note(cx)),
             data: Arc::default(),
             positions: Arc::default(),
             pinned: Vec::new(),

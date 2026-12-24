@@ -176,7 +176,7 @@ fn the_plain_stopwatch_shows_in_the_status_bar(cx: &mut TestAppContext) {
     };
     let toggle = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
-            let timers = cx.global::<Services>().timers.clone();
+            let timers = timers::shared(cx);
             timers.update(cx, |timers, cx| timers.toggle_stopwatch(cx));
         });
         settle(cx);
@@ -191,7 +191,7 @@ fn the_plain_stopwatch_shows_in_the_status_bar(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("status-stopwatch").is_some(), "pausado");
 
     cx.update(|_, cx| {
-        let timers = cx.global::<Services>().timers.clone();
+        let timers = timers::shared(cx);
         timers.update(cx, |timers, cx| timers.reset_stopwatch(cx));
     });
     settle(cx);

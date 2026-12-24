@@ -10,8 +10,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_features::time::Stamp;
 
-use super::tracking::Resume;
-use super::{Services, host, task_title};
+use super::tracking::{self, Resume, task_title};
+use super::{host, vault_scan};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keys;
@@ -48,7 +48,7 @@ struct UnfinishedForm {
 /// Pergunta o que fazer com a sessão que ficou aberta: nunca se encerra no
 /// horário de agora sem perguntar.
 pub fn ask_unfinished(cx: &mut App) {
-    let tracker = cx.global::<Services>().tracker.clone();
+    let tracker = tracking::shared(cx);
     let Some(running) = tracker.read(cx).unfinished().cloned() else {
         return;
     };
@@ -101,7 +101,7 @@ pub fn ask_unfinished(cx: &mut App) {
     );
     let dates = ranges(&intro, [since.as_str(), alive.as_str()]);
     host::with_workspace(cx, move |_, window, cx| {
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         let form = cx.new(|cx| {
             cx.observe(&scan, |_, _, cx| cx.notify()).detach();
             UnfinishedForm {
@@ -154,7 +154,7 @@ fn ranges<'a>(text: &str, parts: impl IntoIterator<Item = &'a str>) -> Vec<Range
 }
 
 pub fn resolve_unfinished(choice: Resume, window: &mut Window, cx: &mut App) {
-    let tracker = cx.global::<Services>().tracker.clone();
+    let tracker = tracking::shared(cx);
     let now = host::now(cx);
     if let Err(error) = tracker.update(cx, |tracker, cx| tracker.resolve(choice, &now, cx)) {
         notice(window, cx, error.key());

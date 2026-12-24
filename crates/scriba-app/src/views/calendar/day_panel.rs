@@ -43,7 +43,7 @@ impl CalendarView {
         if self.day_info.as_ref().is_some_and(|info| info.date == date) {
             return;
         }
-        let root = self.services.tracker.read(cx).root().map(Path::to_owned);
+        let root = self.tracker.read(cx).root().map(Path::to_owned);
         self.day_job = Some(cx.spawn(async move |this, cx| {
             let read = cx.background_spawn(async move {
                 root.and_then(|root| read_range(&root, date, date).ok())
@@ -71,7 +71,7 @@ impl CalendarView {
 
     /// A linha de baixo de um evento: a repetição, ou o fim e o lembrete.
     fn event_detail(&self, path: &VaultPath, item: &Item, cx: &App) -> Option<SharedString> {
-        let scan = self.services.scan.read(cx);
+        let scan = self.scan.read(cx);
         let (_, event) = event_facts::events(scan).find(|(known, _)| *known == path)?;
         if let Some(repeat) = &event.repeat {
             let mut rule = *repeat;

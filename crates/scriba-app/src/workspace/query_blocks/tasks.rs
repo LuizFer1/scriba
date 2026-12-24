@@ -19,11 +19,10 @@ use super::{CACHED, Entry, QueryBlocks, SHOWN, focus};
 use crate::editor::CodeBlock;
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
-use crate::views::Services;
 use crate::views::edit::{self, TaskChange, TaskKey};
 use crate::views::task_facts;
 use crate::views::task_panel::labels::group_title;
-use crate::views::vault_scan::VaultScan;
+use crate::views::vault_scan::{self, VaultScan};
 
 pub(in crate::workspace) struct Group {
     /// `None` quando o bloco não agrupa.
@@ -81,9 +80,7 @@ impl TaskResults {
         cx: &mut Context<QueryBlocks>,
         subscriptions: &mut Vec<Subscription>,
     ) -> Self {
-        let scan = cx
-            .try_global::<Services>()
-            .map(|services| services.scan.clone());
+        let scan = vault_scan::try_shared(cx);
         if let Some(scan) = &scan {
             subscriptions.push(cx.observe(scan, |this, scan, cx| {
                 let revision = scan.read(cx).revision();

@@ -254,7 +254,7 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
                 line: task.line,
                 raw: task.raw,
             };
-            scriba_app::views::start_tracking(shell, &key, window, cx);
+            scriba_app::views::tracking::start_tracking(shell, &key, window, cx);
         });
     });
     settle(h.cx);

@@ -2,9 +2,9 @@
 //! aplicativo, fora do vault, e sobrevive a reinícios; só as sessões de foco
 //! vão para o registro de tempo do vault.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use gpui_kit::{Context, SharedString};
+use gpui_kit::{App, AppContext as _, Context, Entity, Global, SharedString, SystemNotification};
 use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
 use scriba_features::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
@@ -12,7 +12,8 @@ use scriba_features::time::timelog::{Session, append_session};
 use scriba_features::time::timers::{Countdown, CountdownStatus, Stopwatch};
 use serde_json::{Value, json};
 
-use super::{Services, host};
+use super::runtime::{self, Service};
+use super::{alarm_notice, host, tracking};
 use crate::i18n::{t, tf};
 
 const STATE_FILE: &str = "timers.json";
@@ -24,6 +25,74 @@ pub struct Alert {
     pub tag: String,
     pub title: String,
     pub body: String,
+}
+
+/// Os timers do aplicativo.
+struct Shared(Entity<Timers>);
+
+impl Global for Shared {}
+
+pub fn shared(cx: &App) -> Entity<Timers> {
+    cx.global::<Shared>().0.clone()
+}
+
+/// O mesmo, ou `None` sem as vistas registradas.
+pub fn try_shared(cx: &App) -> Option<Entity<Timers>> {
+    cx.try_global::<Shared>().map(|shared| shared.0.clone())
+}
+
+/// O serviço do pomodoro, das contagens e do cronômetro avulso.
+pub(super) fn register(cx: &mut App) {
+    let timers = cx.new(|_| Timers::default());
+    cx.observe(&timers, |_, cx| runtime::timing_changed(cx))
+        .detach();
+    cx.set_global(Shared(timers));
+    runtime::register_service(
+        cx,
+        Service {
+            start: |cx| shared(cx).update(cx, |timers, cx| timers.load(cx)),
+            vault_changed: |root, cx| {
+                let root = root.map(Path::to_path_buf);
+                shared(cx).update(cx, |timers, cx| timers.set_root(root, cx));
+            },
+            tick: |now, heartbeat, cx| {
+                let timers = shared(cx);
+                let alerts = timers.update(cx, |timers, cx| timers.tick(now, cx));
+                announce(alerts, cx);
+                if heartbeat {
+                    timers.read(cx).save(cx);
+                }
+            },
+            running: |cx| shared(cx).read(cx).anything_running(),
+            quit: |cx| shared(cx).read(cx).save(cx),
+            ..Service::IDLE
+        },
+    );
+}
+
+/// Mostra os avisos do sistema e toca o som.
+pub fn announce(alerts: Vec<Alert>, cx: &mut App) {
+    if alerts.is_empty() {
+        return;
+    }
+    for alert in alerts {
+        // Dentro do app o aviso diz também os focos do dia, como no desenho.
+        if alert.tag == "pomodoro" {
+            let title = alert.title.clone();
+            let today = host::today(cx);
+            let body = shared(cx).read(cx).next_today(today);
+            cx.defer(move |cx| alarm_notice::show_phase(title, body.to_string(), cx));
+        }
+        cx.show_system_notification(SystemNotification {
+            tag: alert.tag.into(),
+            title: alert.title.into(),
+            body: alert.body.into(),
+            actions: Vec::new(),
+        });
+    }
+    if shared(cx).read(cx).sound() {
+        host::effects(cx).play_sound();
+    }
 }
 
 pub struct Timers {
@@ -117,7 +186,7 @@ impl Timers {
         cx.notify();
     }
 
-    pub fn save(&self, cx: &gpui_kit::App) {
+    pub fn save(&self, cx: &App) {
         let state = json!({
             "alive": host::now(cx).timestamp().to_string(),
             "pomodoro": self.pomodoro.to_text(),
@@ -157,7 +226,7 @@ impl Timers {
         if self.unlogged.len() < before {
             // O que foi registrado entra nos totais e nos relatórios.
             cx.defer(|cx| {
-                let tracker = cx.global::<Services>().tracker.clone();
+                let tracker = tracking::shared(cx);
                 let today = host::today(cx);
                 tracker.update(cx, |tracker, cx| tracker.reload(today, cx));
             });

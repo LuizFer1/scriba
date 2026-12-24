@@ -19,8 +19,9 @@ use crate::theme::metrics::{
     TEXT_SMALL, TIMER_CARD_PADDING, TIMER_CLOCK, TIMER_FIELD_ROW, TIMER_PROGRESS, TIMER_STEP_VALUE,
 };
 use crate::ui::time::countdown_clock;
+use crate::views::host;
 use crate::views::timers::{Timers, phase_name};
-use crate::views::{host, task_title};
+use crate::views::tracking::task_title;
 
 const STEPS: [(&str, Setting); 4] = [
     ("pomodoro.config.focus", Setting::Focus),
@@ -32,7 +33,7 @@ const STEPS: [(&str, Setting); 4] = [
 impl TimersPanel {
     /// O título da seção, com os focos do dia à direita.
     pub(super) fn pomodoro_section(&self, cx: &App) -> Div {
-        let cycles = self.services.timers.read(cx).pomodoro().completed_cycles();
+        let cycles = self.timers.read(cx).pomodoro().completed_cycles();
         let form = if cycles == 1 { "one" } else { "other" };
         let cycles = tf(
             &format!("pomodoro.cycles.{form}"),
@@ -45,7 +46,7 @@ impl TimersPanel {
         let now = host::now(cx);
         let theme = cx.theme();
         let (muted, secondary) = (theme.muted_foreground, theme.secondary_foreground);
-        let timers = self.services.timers.read(cx);
+        let timers = self.timers.read(cx);
         let pomodoro = timers.pomodoro();
         let status = pomodoro.status();
         let (running, idle) = (status == Status::Running, status == Status::Idle);
@@ -199,7 +200,7 @@ impl TimersPanel {
             theme.foreground,
             theme.border,
         );
-        let timers = self.services.timers.read(cx);
+        let timers = self.timers.read(cx);
         let (config, sound) = (timers.pomodoro().config(), timers.sound());
         let rows = STEPS
             .into_iter()
@@ -261,8 +262,7 @@ impl TimersPanel {
                             .checked(sound)
                             .on_click(cx.listener(move |this, checked: &bool, _, cx| {
                                 let sound = *checked;
-                                this.services
-                                    .timers
+                                this.timers
                                     .update(cx, |timers, cx| timers.configure(config, sound, cx));
                             })),
                     ),
@@ -274,7 +274,7 @@ impl TimersPanel {
     pub(super) fn render_pomodoro_row(&self, cx: &mut Context<Self>) -> Div {
         let now = host::now(cx);
         let theme = cx.theme();
-        let pomodoro = self.services.timers.read(cx).pomodoro();
+        let pomodoro = self.timers.read(cx).pomodoro();
         let status = pomodoro.status();
         let running = status == Status::Running;
         let (icon, tooltip) = if running {

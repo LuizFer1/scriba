@@ -16,7 +16,7 @@ use gpui_kit::component::StyledExt as _;
 impl TaskPanel {
     /// Estado vazio no início da coluna, onde a lista começaria.
     pub(super) fn render_empty(&self, cx: &App) -> Div {
-        let scan = self.services.scan.read(cx);
+        let scan = self.scan.read(cx);
         let fresh = self.vault.read(cx).fs.is_some()
             && scan.is_ready()
             && !self.is_filtered(cx)
@@ -205,7 +205,7 @@ impl TaskPanel {
         if self.vault.read(cx).fs.is_none() {
             return t("tasks.empty.no_vault");
         }
-        if !self.services.scan.read(cx).is_ready() {
+        if !self.scan.read(cx).is_ready() {
             return t("tasks.loading");
         }
         t(match self.filter {

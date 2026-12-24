@@ -108,12 +108,7 @@ impl TaskPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let running = self
-            .services
-            .tracker
-            .read(cx)
-            .running_task()
-            .map(str::to_owned);
+        let running = self.tracker.read(cx).running_task().map(str::to_owned);
         if running.is_some() && task.fields.id == running {
             return stop_tracking(window, cx);
         }
@@ -139,10 +134,9 @@ impl TaskPanel {
             Ok(Ok((id, key))) => {
                 let note = Some(key.path.as_str().to_owned());
                 let alert = self
-                    .services
                     .timers
                     .update(cx, |timers, cx| timers.set_task(Some(id), note, cx));
-                super::super::announce(alert.into_iter().collect(), cx);
+                timers::announce(alert.into_iter().collect(), cx);
                 notice(window, cx, "pomodoro.linked_notice");
             }
             Ok(Err(error)) => notice(window, cx, error.key()),

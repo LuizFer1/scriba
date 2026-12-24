@@ -17,7 +17,8 @@ use scriba_app::views::host::{self, Effects, TrayModel};
 use scriba_app::views::task_panel::TaskPanel;
 use scriba_app::views::timers_panel::TimersPanel;
 use scriba_app::views::{
-    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW,
+    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, TASKS_VIEW, TIMERS_VIEW, timers, tracking,
+    vault_scan,
 };
 use scriba_app::workspace::Workspace;
 use scriba_core::vault::VaultPath;
@@ -31,6 +32,14 @@ use tempfile::TempDir;
 
 /// Quinta-feira.
 const TODAY: &str = "2026-03-12";
+
+/// Os serviços de todas as features, para os testes chegarem a eles.
+struct Services {
+    scan: Entity<vault_scan::VaultScan>,
+    tracker: Entity<tracking::Tracker>,
+    timers: Entity<timers::Timers>,
+    alarms: Entity<views::alarms::Alarms>,
+}
 
 #[derive(Default)]
 struct Fake {
@@ -306,7 +315,12 @@ impl Harness<'_> {
     }
 
     fn services(&mut self) -> Services {
-        self.cx.update(|_, cx| cx.global::<Services>().clone())
+        self.cx.update(|_, cx| Services {
+            scan: vault_scan::shared(cx),
+            tracker: tracking::shared(cx),
+            timers: timers::shared(cx),
+            alarms: views::alarms::shared(cx),
+        })
     }
 
     fn sessions(&self) -> Vec<scriba_features::time::timelog::Session> {

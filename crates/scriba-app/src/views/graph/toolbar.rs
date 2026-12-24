@@ -282,7 +282,7 @@ impl GraphView {
         }
         let ready = match self.mode {
             Mode::Notes => self.index.read(cx).is_ready(),
-            Mode::Tasks => self.services.scan.read(cx).is_ready(),
+            Mode::Tasks => self.scan.read(cx).is_ready(),
         };
         if !ready {
             return Some(t("graph.loading"));

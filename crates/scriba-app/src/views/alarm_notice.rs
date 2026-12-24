@@ -14,10 +14,12 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_features::time::alarms::{Key, Snooze};
 
-use super::Services;
+use super::alarms;
 use super::host;
 use super::timers_panel::text_button;
 use crate::app::zoomed;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, NOTICE_GAP, NOTICE_ICON, NOTICE_INSET, NOTICE_LIFT, NOTICE_WIDTH,
@@ -60,6 +62,36 @@ struct Open(Vec<Notice>);
 
 impl Global for Open {}
 
+/// Adiar e dispensar o primeiro alarme, e fechar os avisos.
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    let notice: [(&str, Handler); 4] = [
+        ("alarm.snooze5", |_, _, cx| {
+            act_on_first(Act::Snooze(Snooze::Five), cx)
+        }),
+        ("alarm.snooze10", |_, _, cx| {
+            act_on_first(Act::Snooze(Snooze::Ten), cx)
+        }),
+        ("alarm.snooze15", |_, _, cx| {
+            act_on_first(Act::Snooze(Snooze::Fifteen), cx)
+        }),
+        ("alarm.dismiss", |_, _, cx| act_on_first(Act::Dismiss, cx)),
+    ];
+    for (id, run) in notice {
+        registry.register(Command {
+            id,
+            title_key: id,
+            default_keys: &[],
+            run,
+        });
+    }
+    registry.register(Command {
+        id: "alarm.close_notice",
+        title_key: "alarm.cmd.close_notice",
+        default_keys: &["escape"],
+        run: |_, window, cx| close_all(window, cx),
+    });
+}
+
 /// Redesenha a janela principal depois de mudar os avisos.
 fn refresh(cx: &mut App) {
     host::with_workspace(cx, |_, _, cx| cx.notify());
@@ -86,7 +118,7 @@ pub(super) fn act_of(id: &str) -> Option<Act> {
 
 /// Aplica a ação ao alarme; quem fecha os avisos é o próprio `Alarms`.
 pub(super) fn act(action: Act, key: &Key, cx: &mut App) {
-    let alarms = cx.global::<Services>().alarms.clone();
+    let alarms = alarms::shared(cx);
     alarms.update(cx, |alarms, cx| match action {
         Act::Snooze(snooze) => alarms.snooze(key, snooze, cx),
         Act::Dismiss => alarms.dismiss(key, cx),
@@ -102,13 +134,7 @@ pub(super) fn close(tag: String, cx: &mut App) {
 /// Aplica a ação ao primeiro alarme pendente (comandos e atalhos).
 pub(super) fn act_on_first(action: Act, cx: &mut App) {
     let now = host::now(cx);
-    let first = cx
-        .global::<Services>()
-        .alarms
-        .read(cx)
-        .pending(&now)
-        .into_iter()
-        .next();
+    let first = alarms::shared(cx).read(cx).pending(&now).into_iter().next();
     if let Some(firing) = first {
         act(action, &firing.key, cx);
     }

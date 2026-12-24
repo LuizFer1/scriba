@@ -5,13 +5,25 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{AppContext as _, Context, Task as Job};
+use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task as Job, Window};
 use jiff::Zoned;
 use jiff::civil::{Date, date};
+use scriba_features::tasks::parse_note;
 use scriba_features::time::Stamp;
 use scriba_features::time::timelog::{
     RunningSession, Session, append_session, clear_running, load_running, read_range, save_running,
 };
+
+use super::edit::{self, TaskKey};
+use super::host::{self, StatusItem};
+use super::runtime::{self, Service};
+use super::task_panel::labels::split_tags;
+use super::unfinished::ask_unfinished;
+use super::{indicators, task_facts, vault_scan};
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
+use crate::ui::notice::{notice, warn};
+use crate::workspace::Workspace;
 
 /// Antes disto não há registro do Scriba.
 const FIRST_DAY: Date = date(2000, 1, 1);
@@ -56,6 +68,143 @@ pub struct Tracker {
     /// Muda quando o registro muda; quem o mostra relê.
     revision: u64,
     job: Option<Job<()>>,
+}
+
+/// O cronômetro por tarefa do aplicativo.
+struct Shared(Entity<Tracker>);
+
+impl Global for Shared {}
+
+pub fn shared(cx: &App) -> Entity<Tracker> {
+    cx.global::<Shared>().0.clone()
+}
+
+/// O serviço do cronômetro por tarefa e o indicador dele.
+pub(super) fn register(cx: &mut App) {
+    let tracker = cx.new(|_| Tracker::default());
+    cx.observe(&tracker, |_, cx| runtime::timing_changed(cx))
+        .detach();
+    cx.set_global(Shared(tracker));
+    runtime::register_service(
+        cx,
+        Service {
+            vault_changed: |root, cx| {
+                let tracker = shared(cx);
+                let root = root.map(Path::to_path_buf);
+                let now = host::now(cx);
+                tracker.update(cx, |tracker, cx| tracker.set_root(root, &now, cx));
+                if tracker.read(cx).unfinished().is_some() {
+                    cx.defer(ask_unfinished);
+                }
+            },
+            tick: |now, heartbeat, cx| {
+                shared(cx).update(cx, |tracker, cx| {
+                    if heartbeat {
+                        tracker.heartbeat(now);
+                    }
+                    cx.notify();
+                });
+            },
+            running: |cx| shared(cx).read(cx).running().is_some(),
+            quit: |cx| {
+                let now = host::now(cx);
+                shared(cx).update(cx, |tracker, _| tracker.heartbeat(&now));
+            },
+            ..Service::IDLE
+        },
+    );
+    host::register_status_item(
+        cx,
+        StatusItem {
+            id: "tracking",
+            render: indicators::tracking_indicator,
+        },
+    );
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register(Command {
+        id: "time.toggle",
+        title_key: "time.cmd.toggle",
+        default_keys: &["ctrl-shift-s"],
+        run: toggle_at_cursor,
+    });
+}
+
+/// A descrição de uma tarefa pelo `id`, sem as tags, como no relatório.
+pub fn task_title(cx: &App, id: &str) -> Option<String> {
+    let scan = vault_scan::shared(cx);
+    task_facts::tasks(scan.read(cx))
+        .find(|task| task.fields.id.as_deref() == Some(id))
+        .map(|task| split_tags(&task.description, &task.tags).0)
+}
+
+/// Começa a contar na tarefa, dando a ela um `id` se ainda não tem.
+pub fn start_tracking(
+    workspace: &mut Workspace,
+    key: &TaskKey,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let tracker = shared(cx);
+    // Antes de mexer na nota: não dar `id` se não for contar.
+    if tracker.read(cx).unfinished().is_some() {
+        notice(window, cx, "time.error.unfinished");
+        return;
+    }
+    match edit::ensure_id(workspace, key, window, cx) {
+        Ok((id, key)) => {
+            let now = host::now(cx);
+            let note = Some(key.path.as_str().to_owned());
+            if let Err(error) = tracker.update(cx, |tracker, cx| tracker.start(id, note, &now, cx))
+            {
+                notice(window, cx, error.key());
+            }
+        }
+        Err(error) => notice(window, cx, error.key()),
+    }
+}
+
+pub fn stop_tracking(window: &mut Window, cx: &mut App) {
+    let tracker = shared(cx);
+    let now = host::now(cx);
+    if let Err(error) = tracker.update(cx, |tracker, cx| tracker.stop(&now, cx)) {
+        notice(window, cx, error.key());
+    }
+}
+
+/// Liga ou desliga o cronômetro na tarefa da linha do cursor.
+fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    let found = workspace.active_path().and_then(|path| {
+        let editor = workspace.active_editor(cx)?;
+        let editor = editor.read(cx);
+        let text = editor.text();
+        let cursor = editor.cursor().min(text.len());
+        let line = text.as_bytes()[..cursor]
+            .iter()
+            .filter(|byte| **byte == b'\n')
+            .count()
+            + 1;
+        let task = parse_note(Path::new(path.as_str()), text)
+            .into_iter()
+            .find(|task| task.line == line)?;
+        Some((
+            TaskKey {
+                path,
+                line,
+                raw: task.raw,
+            },
+            task.fields.id,
+        ))
+    });
+    let running = shared(cx).read(cx).running_task().map(str::to_owned);
+    match found {
+        Some((key, id)) if running.is_none() || id != running => {
+            start_tracking(workspace, &key, window, cx);
+        }
+        _ if running.is_some() => stop_tracking(window, cx),
+        _ => warn(window, cx, "time.error.no_task"),
+    }
 }
 
 fn seconds(session: &Session) -> i64 {

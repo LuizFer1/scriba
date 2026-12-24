@@ -7,10 +7,13 @@ use gpui_kit::*;
 use scriba_features::time::pomodoro::Status;
 use scriba_features::time::timers::CountdownStatus;
 
-use super::host;
-use super::timers::phase_name;
+use super::task_panel::TASKS_VIEW;
+use super::timers::{self, phase_name};
+use super::timers_panel::TIMERS_VIEW;
+use super::tracking::{self, stop_tracking, task_title};
 use super::tray::{show_view, toggle_pomodoro};
-use super::*;
+use super::unfinished::ask_unfinished;
+use super::{alarms, host};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::theme::metrics::{
@@ -91,7 +94,8 @@ fn pause_icon(running: bool) -> IconName {
 }
 
 pub(super) fn tracking_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let tracker = cx.global::<Services>().tracker.read(cx);
+    let tracker = tracking::shared(cx);
+    let tracker = tracker.read(cx);
     if tracker.unfinished().is_some() {
         let warning = cx.theme().warning;
         return Some(
@@ -126,7 +130,8 @@ pub(super) fn tracking_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
 
 pub(super) fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let now = host::now(cx);
-    let timers = cx.global::<Services>().timers.read(cx);
+    let timers = timers::shared(cx);
+    let timers = timers.read(cx);
     let pomodoro = timers.pomodoro();
     let status = pomodoro.status();
     if status == Status::Idle {
@@ -153,7 +158,7 @@ pub(super) fn pomodoro_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElem
 
 pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let now = host::now(cx).timestamp();
-    let timers = cx.global::<Services>().timers.clone();
+    let timers = timers::shared(cx);
     let (index, remaining, running) = timers
         .read(cx)
         .countdowns()
@@ -202,7 +207,7 @@ pub(super) fn countdown_indicator(_: &mut Window, cx: &mut App) -> Option<AnyEle
 
 pub(super) fn alarm_indicator(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let now = host::now(cx);
-    let count = cx.global::<Services>().alarms.read(cx).pending(&now).len();
+    let count = alarms::shared(cx).read(cx).pending(&now).len();
     if count == 0 {
         return None;
     }

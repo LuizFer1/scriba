@@ -45,12 +45,17 @@ use super::graph_model::{
     notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
-use super::{Services, task_facts};
+use super::task_facts;
+use super::vault_scan::{self, VaultScan};
+use crate::commands::CommandRegistry;
+use crate::commands::shell::Handler;
 use crate::i18n::{t, tf, tn};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
+
+pub const GRAPH_VIEW: &str = "graph";
 
 pub const KEY_CONTEXT: &str = "Graph";
 /// A vista toda, com a barra de filtros: só o Escape vale aqui.
@@ -73,6 +78,36 @@ actions!(
         FocusGraph
     ]
 );
+
+/// A vista e os atalhos.
+pub(super) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: GRAPH_VIEW,
+            title_key: "graph.title",
+            icon: IconName::Network,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| GraphView::new(context, window, cx)).into(),
+        },
+    );
+    bind_keys(cx);
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    // Antes de "novo evento", que já está registrado.
+    registry.register_after(
+        "calendar.open",
+        // `Command` sozinho é o do layout, abaixo.
+        crate::commands::Command {
+            id: "graph.open",
+            title_key: "graph.cmd.open",
+            default_keys: &["ctrl-shift-g"],
+            run: |workspace, window, cx| workspace.open_view(GRAPH_VIEW, window, cx),
+        },
+    );
+}
 
 pub fn bind_keys(cx: &mut App) {
     let context = Some(KEY_CONTEXT);
@@ -200,7 +235,7 @@ pub struct GraphView {
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,
     store: Entity<VaultStore>,
-    services: Services,
+    scan: Entity<VaultScan>,
     mode: Mode,
     text: Entity<InputState>,
     tag: Entity<InputState>,

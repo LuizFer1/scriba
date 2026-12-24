@@ -4,7 +4,7 @@ use gpui_kit::Context;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
 
-use super::Services;
+use super::vault_scan;
 use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
 
@@ -63,7 +63,7 @@ pub fn create_event_note(
     workspace
         .index()
         .update(cx, |index, cx| index.note_saved(&path, &content, cx));
-    let scan = cx.global::<Services>().scan.clone();
+    let scan = vault_scan::shared(cx);
     scan.update(cx, |scan, cx| scan.put(&path, &content, cx));
     Ok(path)
 }

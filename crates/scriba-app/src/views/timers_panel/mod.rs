@@ -9,16 +9,21 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as
 use gpui_kit::*;
 use scriba_features::time::pomodoro::PomodoroConfig;
 
-use super::timers::{Alert, Timers};
-use super::{Services, announce, host};
+use super::alarms::Alarms;
+use super::host::{self, StatusItem};
+use super::timers::{self, Alert, Timers, announce};
+use super::tray::toggle_pomodoro;
+use super::{indicators, vault_scan};
 use crate::app::zoomed;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY, TEXT_CAPTION,
     TIMER_BUTTON, TIMER_ROW, TIMER_SECTION, TIMER_SMALL_BUTTON,
 };
 use crate::ui::notice::notice;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 mod alarms;
 mod counters;
@@ -26,6 +31,54 @@ mod new_alarm;
 mod pomodoro;
 
 pub use new_alarm::new_alarm_dialog;
+
+pub const TIMERS_VIEW: &str = "pomodoro";
+
+/// A vista e os indicadores de pomodoro, contagem e alarmes.
+pub(super) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: TIMERS_VIEW,
+            title_key: "pomodoro.title",
+            icon: IconName::Timer,
+            placement: Placement::Right,
+            rail: true,
+            build: |context, window, cx| cx.new(|cx| TimersPanel::new(context, window, cx)).into(),
+        },
+    );
+    for (id, render) in [
+        (
+            "pomodoro",
+            indicators::pomodoro_indicator as fn(&mut Window, &mut App) -> Option<AnyElement>,
+        ),
+        ("countdown", indicators::countdown_indicator),
+        ("alarms", indicators::alarm_indicator),
+    ] {
+        host::register_status_item(cx, StatusItem { id, render });
+    }
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register(Command {
+        id: "pomodoro.open",
+        title_key: "pomodoro.cmd.open",
+        default_keys: &[],
+        run: |workspace, window, cx| workspace.open_view(TIMERS_VIEW, window, cx),
+    });
+    registry.register(Command {
+        id: "pomodoro.toggle",
+        title_key: "pomodoro.cmd.toggle",
+        default_keys: &[],
+        run: |_, _, cx| cx.defer(toggle_pomodoro),
+    });
+    registry.register(Command {
+        id: "alarm.new",
+        title_key: "alarm.cmd.new",
+        default_keys: &[],
+        run: |_, window, cx| new_alarm_dialog(String::new(), None, window, cx),
+    });
+}
 
 #[derive(Clone, Copy)]
 enum Setting {
@@ -36,7 +89,8 @@ enum Setting {
 }
 
 pub struct TimersPanel {
-    services: Services,
+    timers: Entity<Timers>,
+    alarms: Entity<Alarms>,
     minutes: Entity<InputState>,
     label: Entity<InputState>,
     settings_open: bool,
@@ -47,18 +101,20 @@ pub struct TimersPanel {
 
 impl TimersPanel {
     pub fn new(_: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
+        let timers = timers::shared(cx);
+        let alarms = super::alarms::shared(cx);
         let minutes =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.minutes")));
         let label =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.label")));
         let subscriptions = vec![
-            cx.observe(&services.timers, |_, _, cx| cx.notify()),
-            cx.observe(&services.alarms, |_, _, cx| cx.notify()),
-            cx.observe(&services.scan, |_, _, cx| cx.notify()),
+            cx.observe(&timers, |_, _, cx| cx.notify()),
+            cx.observe(&alarms, |_, _, cx| cx.notify()),
+            cx.observe(&vault_scan::shared(cx), |_, _, cx| cx.notify()),
         ];
         Self {
-            services,
+            timers,
+            alarms,
             minutes,
             label,
             settings_open: false,
@@ -72,12 +128,12 @@ impl TimersPanel {
         act: impl FnOnce(&mut Timers, &mut Context<Timers>) -> Option<Alert>,
         cx: &mut Context<Self>,
     ) {
-        let alert = self.services.timers.update(cx, act);
+        let alert = self.timers.update(cx, act);
         announce(alert.into_iter().collect(), cx);
     }
 
     fn adjust(&mut self, setting: Setting, delta: i32, cx: &mut Context<Self>) {
-        let timers = self.services.timers.read(cx);
+        let timers = self.timers.read(cx);
         let mut config: PomodoroConfig = timers.pomodoro().config();
         let sound = timers.sound();
         let value = match setting {
@@ -87,8 +143,7 @@ impl TimersPanel {
             Setting::LongEvery => &mut config.long_break_every,
         };
         *value = value.saturating_add_signed(delta);
-        self.services
-            .timers
+        self.timers
             .update(cx, |timers, cx| timers.configure(config, sound, cx));
     }
 
@@ -106,7 +161,7 @@ impl TimersPanel {
         };
         let label = self.label.read(cx).value().trim().to_owned();
         let label = (!label.is_empty()).then_some(label);
-        self.services.timers.update(cx, |timers, cx| {
+        self.timers.update(cx, |timers, cx| {
             timers.add_countdown(minutes * 60, label, cx);
         });
         for input in [&self.minutes, &self.label] {
@@ -248,7 +303,7 @@ fn small_field(state: &Entity<InputState>, cx: &App) -> Input {
 impl Render for TimersPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = host::now(cx);
-        let attention = !self.services.alarms.read(cx).pending(&now).is_empty();
+        let attention = !self.alarms.read(cx).pending(&now).is_empty();
         // O próximo alarme recolhe o pomodoro de novo.
         self.pomodoro_open &= attention;
         let pomodoro = if attention && !self.pomodoro_open {

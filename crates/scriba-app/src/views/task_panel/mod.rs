@@ -19,12 +19,17 @@ use scriba_features::tasks::{
 };
 
 use super::edit::{self, TaskChange, TaskKey};
-use super::{Services, host, start_tracking, stop_tracking, task_facts};
+use super::timers::{self, Timers};
+use super::tracking::{self, Tracker, start_tracking, stop_tracking};
+use super::vault_scan::{self, VaultScan};
+use super::{host, task_facts};
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::ui::time::{clock, short_duration};
 use crate::workspace::Workspace;
-use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 
 mod actions;
 mod dates;
@@ -48,6 +53,8 @@ actions!(
         SaveDates
     ]
 );
+
+pub const TASKS_VIEW: &str = "tasks";
 
 const LIST: &str = "TaskList";
 const EDITING: &str = "TaskEditing";
@@ -79,7 +86,34 @@ const PRIORITIES: [(Option<Priority>, &str); 6] = [
     (Some(Priority::Highest), "tasks.priority.highest"),
 ];
 
-pub(super) fn bind_keys(cx: &mut App) {
+/// O leitor de tarefas, a vista, os campos no editor e os atalhos.
+pub(super) fn register(cx: &mut App) {
+    vault_scan::register_reader(cx, task_facts::reader());
+    register_view(
+        cx,
+        ViewSpec {
+            id: TASKS_VIEW,
+            title_key: "tasks.title",
+            icon: IconName::ListChecks,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| TaskPanel::new(context, window, cx)).into(),
+        },
+    );
+    crate::editor::register_inline_fields(cx, inline_fields::INLINE_FIELDS);
+    bind_keys(cx);
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register(Command {
+        id: "tasks.open",
+        title_key: "tasks.cmd.open",
+        default_keys: &["ctrl-shift-t"],
+        run: |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
+    });
+}
+
+fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", SelectPrevious, Some(LIST)),
         KeyBinding::new("down", SelectNext, Some(LIST)),
@@ -132,7 +166,9 @@ struct Rename {
 pub struct TaskPanel {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
-    services: Services,
+    scan: Entity<VaultScan>,
+    tracker: Entity<Tracker>,
+    timers: Entity<Timers>,
     focus: FocusHandle,
     filter: Filter,
     group_by: GroupBy,
@@ -162,7 +198,9 @@ fn same_place(a: &TaskKey, task: &Task) -> bool {
 
 impl TaskPanel {
     pub fn new(context: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
+        let scan = vault_scan::shared(cx);
+        let tracker = tracking::shared(cx);
+        let timers = timers::shared(cx);
         let text =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("tasks.search.placeholder")));
         let tag = cx.new(|cx| InputState::new(window, cx).placeholder(t("tasks.tag.placeholder")));
@@ -178,9 +216,9 @@ impl TaskPanel {
         let subscriptions = vec![
             cx.subscribe_in(&text, window, on_input),
             cx.subscribe_in(&tag, window, on_input),
-            cx.observe(&services.scan, |this, _, cx| this.rebuild(cx)),
-            cx.observe(&services.tracker, |_, _, cx| cx.notify()),
-            cx.observe(&services.timers, |_, _, cx| cx.notify()),
+            cx.observe(&scan, |this, _, cx| this.rebuild(cx)),
+            cx.observe(&tracker, |_, _, cx| cx.notify()),
+            cx.observe(&timers, |_, _, cx| cx.notify()),
             cx.observe(&context.vault, |_, _, cx| cx.notify()),
         ];
         let focus = cx.focus_handle();
@@ -188,7 +226,9 @@ impl TaskPanel {
         let mut panel = Self {
             workspace: context.workspace.clone(),
             vault: context.vault.clone(),
-            services,
+            scan,
+            tracker,
+            timers,
             focus,
             filter: Filter::Open,
             group_by: GroupBy::Date,
@@ -219,7 +259,7 @@ impl TaskPanel {
     /// Refaz as linhas e as contagens.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         self.today = host::today(cx);
-        let scan = self.services.scan.read(cx);
+        let scan = self.scan.read(cx);
         let all: Vec<Task> = task_facts::tasks(scan).cloned().collect();
         // Bloqueio vem de todas as tarefas; só as exibidas entram no painel.
         let blocks = build_graph(&all).blocked;

@@ -46,7 +46,7 @@ impl TimersPanel {
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let key = key.clone();
-                    this.services.alarms.update(cx, |alarms, cx| match snooze {
+                    this.alarms.update(cx, |alarms, cx| match snooze {
                         Some(snooze) => alarms.snooze(&key, snooze, cx),
                         None => alarms.dismiss(&key, cx),
                     });
@@ -110,7 +110,7 @@ impl TimersPanel {
 
     pub(super) fn render_alarms(&self, cx: &mut Context<Self>) -> Div {
         let now = host::now(cx);
-        let alarms: &alarms::Alarms = self.services.alarms.read(cx);
+        let alarms: &alarms::Alarms = self.alarms.read(cx);
         // O que toca agora vem antes do que se perdeu.
         let mut pending = alarms.pending(&now);
         pending.sort_by_key(|firing| firing.missed);

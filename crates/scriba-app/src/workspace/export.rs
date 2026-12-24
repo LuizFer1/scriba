@@ -25,10 +25,9 @@ use crate::app;
 use crate::i18n::{t, tf};
 use crate::theme;
 use crate::ui::notice::notice;
-use crate::views::Services;
 use crate::views::base::{cell_text, describe};
-use crate::views::task_facts;
 use crate::views::task_panel::labels::group_title;
+use crate::views::{task_facts, vault_scan};
 
 /// Responde ao core com o vault de agora; cada bloco sai como o editor o mostraria.
 struct NoteExportHost<'a> {
@@ -126,7 +125,8 @@ impl Host for NoteExportHost<'_> {
 
 /// As tarefas do instantâneo atual, fora das pastas excluídas.
 fn task_snapshot(cx: &App) -> Option<Vec<Task>> {
-    let scan = cx.try_global::<Services>()?.scan.read(cx);
+    let scan = vault_scan::try_shared(cx)?;
+    let scan = scan.read(cx);
     scan.is_ready()
         .then(|| task_facts::shown_tasks(scan).cloned().collect())
 }

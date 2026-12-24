@@ -7,7 +7,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use gpui_kit::{
-    Context, SharedString, SystemNotification, SystemNotificationAction, Task as Job, Window,
+    App, AppContext as _, Context, Entity, Global, SharedString, SystemNotification,
+    SystemNotificationAction, Task as Job, Window,
 };
 use jiff::civil::DateTime;
 use jiff::{Timestamp, Zoned};
@@ -17,7 +18,8 @@ use scriba_features::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
 use scriba_features::time::events::{Event, EventKind};
 
 use super::event_dialog::{create_event_note, file_name};
-use super::{Services, event_facts, host};
+use super::runtime::{self, Service};
+use super::{event_facts, host, timers, vault_scan};
 use crate::i18n::{t, tf};
 use crate::ui::time::when_label;
 use crate::workspace::Workspace;
@@ -42,6 +44,35 @@ pub struct Alarms {
     /// Chaves dos avisos enviados; a posição é o número da etiqueta.
     keys: Vec<Key>,
     wake: Option<Job<()>>,
+}
+
+/// Os alarmes do aplicativo.
+struct Shared(Entity<Alarms>);
+
+impl Global for Shared {}
+
+pub fn shared(cx: &App) -> Entity<Alarms> {
+    cx.global::<Shared>().0.clone()
+}
+
+/// O serviço dos alarmes, relidos a cada mudança das notas.
+pub(super) fn register(cx: &mut App) {
+    let alarms = cx.new(|_| Alarms::default());
+    cx.set_global(Shared(alarms));
+    cx.observe(&vault_scan::shared(cx), |_, cx| {
+        shared(cx).update(cx, |alarms, cx| alarms.refresh(cx));
+    })
+    .detach();
+    runtime::register_service(
+        cx,
+        Service {
+            vault_changed: |root, cx| {
+                shared(cx).update(cx, |alarms, cx| alarms.set_root(root, cx));
+            },
+            woke: |cx| shared(cx).update(cx, |alarms, cx| alarms.check(cx)),
+            ..Service::IDLE
+        },
+    );
 }
 
 /// Nome de um alarme: o da nota, sem a extensão.
@@ -113,7 +144,7 @@ impl Alarms {
         cx.notify();
     }
 
-    fn save(&self, cx: &gpui_kit::App) {
+    fn save(&self, cx: &App) {
         if let Some(file) = &self.file {
             host::write_state(cx, file, &self.state.to_text());
         }
@@ -132,7 +163,7 @@ impl Alarms {
 
     /// Relê os alarmes das notas e confere.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         let scan = scan.read(cx);
         // Conferir sem ter lido o vault perderia o que venceu com o app fechado.
         if !scan.is_ready() {
@@ -150,7 +181,7 @@ impl Alarms {
 
     /// Confere o que venceu, avisa e marca a próxima hora de acordar.
     pub fn check(&mut self, cx: &mut Context<Self>) {
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         if self.file.is_none() || !self.loaded || !scan.read(cx).is_ready() {
             return;
         }
@@ -169,7 +200,7 @@ impl Alarms {
         // app fechado não seria reconhecido como perdido.
         self.save(cx);
         if (!check.due.is_empty() || !check.missed.is_empty())
-            && cx.global::<Services>().timers.read(cx).sound()
+            && timers::shared(cx).read(cx).sound()
         {
             host::effects(cx).play_sound();
         }

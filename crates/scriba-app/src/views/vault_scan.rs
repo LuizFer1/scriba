@@ -18,11 +18,13 @@ type Meta = (Option<SystemTime>, u64);
 /// O que um leitor tirou de uma nota.
 type Fact = Box<dyn Any + Send>;
 
+type Read = dyn Fn(&VaultPath, &str) -> Fact + Send + Sync;
+
 /// Um leitor registrado: recebe cada nota lida e guarda o que quiser dela.
 #[derive(Clone)]
 pub struct NoteReader {
     kind: TypeId,
-    read: Arc<dyn Fn(&VaultPath, &str) -> Fact + Send + Sync>,
+    read: Arc<Read>,
 }
 
 impl NoteReader {
@@ -228,4 +230,9 @@ pub fn register_reader(cx: &mut App, reader: NoteReader) {
 /// A leitura do aplicativo, a mesma para todas as vistas.
 pub fn shared(cx: &App) -> Entity<VaultScan> {
     cx.global::<Shared>().0.clone()
+}
+
+/// O mesmo, ou `None` antes do primeiro leitor.
+pub fn try_shared(cx: &App) -> Option<Entity<VaultScan>> {
+    cx.try_global::<Shared>().map(|shared| shared.0.clone())
 }

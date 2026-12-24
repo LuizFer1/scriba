@@ -342,3 +342,130 @@ fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) 
         }
     });
 }
+
+/// A paleta e a página de atalhos listam os comandos na ordem de registro.
+#[gpui_kit::test]
+fn commands_keep_their_order(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        app::init(cx, pt_br_settings(), None);
+    });
+    // Os das features chegam adiados: só na volta seguinte estão todos.
+    cx.update(|cx| {
+        let ids: Vec<&str> = cx
+            .global::<Commands>()
+            .registry
+            .iter()
+            .map(|command| command.id)
+            .collect();
+        assert_eq!(ids, ORDER);
+    });
+}
+
+const ORDER: [&str; 105] = [
+    "note.new",
+    "base.new",
+    "folder.new",
+    "vault.open",
+    "vault.close",
+    "vault.back",
+    "workspace.save",
+    "workspace.load",
+    "workspace.delete",
+    "note.quick_open",
+    "tab.close",
+    "nav.back",
+    "nav.forward",
+    "tab.next",
+    "tab.previous",
+    "tab.pin",
+    "tab.close_others",
+    "tab.close_right",
+    "tab.split",
+    "file.save",
+    "view.toggle_sidebar",
+    "view.toggle_right_sidebar",
+    "view.theme_toggle",
+    "settings.open_folder",
+    "theme.create_example",
+    "view.theme_light",
+    "view.theme_dark",
+    "view.theme_system",
+    "view.zoom_in",
+    "view.zoom_out",
+    "view.zoom_reset",
+    "editor.mode_cycle",
+    "editor.mode_live",
+    "editor.mode_source",
+    "editor.mode_reading",
+    "base.toggle_source",
+    "base.focus_table",
+    "query.focus_results",
+    "palette.open",
+    "settings.open",
+    "note.rename",
+    "note.delete",
+    "note.reveal",
+    "note.move",
+    "note.copy_path",
+    "note.export_html",
+    "note.export_pdf",
+    "note.extract",
+    "note.merge",
+    "view.search",
+    "view.tags",
+    "view.backlinks",
+    "view.outgoing",
+    "view.outline",
+    "note.daily",
+    "template.insert",
+    "note.favorite",
+    "update.check",
+    "update.restart",
+    "app.quit",
+    "format.bold",
+    "format.italic",
+    "format.strikethrough",
+    "format.highlight",
+    "format.comment",
+    "format.code",
+    "format.link",
+    "format.heading1",
+    "format.heading2",
+    "format.heading3",
+    "format.heading4",
+    "format.heading5",
+    "format.heading6",
+    "editor.paste_plain",
+    "editor.move_item_up",
+    "editor.move_item_down",
+    "editor.copy_code_block",
+    "editor.find",
+    "editor.replace",
+    "editor.fold_all",
+    "editor.unfold_all",
+    "properties.add",
+    "editor.fold_toggle",
+    "format.heading_none",
+    "format.bullet_list",
+    "format.numbered_list",
+    "format.task_list",
+    "format.quote",
+    "format.code_block",
+    "tasks.open",
+    "time.toggle",
+    "calendar.open",
+    "graph.open",
+    "calendar.new",
+    "report.open",
+    "report.session_add",
+    "report.session_close",
+    "pomodoro.open",
+    "pomodoro.toggle",
+    "alarm.new",
+    "alarm.snooze5",
+    "alarm.snooze10",
+    "alarm.snooze15",
+    "alarm.dismiss",
+    "alarm.close_notice",
+];

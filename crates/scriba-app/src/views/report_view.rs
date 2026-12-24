@@ -11,6 +11,7 @@ mod tables;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -21,12 +22,62 @@ use scriba_features::time::reports::{
 };
 use scriba_features::time::timelog::{Session, read_range};
 
-use super::report_sessions::SessionEditor;
-use super::{Services, host, task_facts};
+use super::report_sessions::{self, SessionEditor};
+use super::tracking::{self, Tracker};
+use super::vault_scan::{self, VaultScan};
+use super::{host, task_facts};
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+
+pub const REPORT_VIEW: &str = "report";
+
+/// A vista e o Esc do painel de sessão.
+pub(super) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: REPORT_VIEW,
+            title_key: "report.title",
+            icon: IconName::ChartColumn,
+            placement: Placement::Main,
+            rail: false,
+            build: |context, window, cx| {
+                let view = cx.new(|cx| ReportView::new(context, window, cx));
+                report_sessions::remember(&view, cx);
+                view.into()
+            },
+        },
+    );
+    report_sessions::bind_keys(cx);
+}
+
+pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register(Command {
+        id: "report.open",
+        title_key: "report.cmd.open",
+        default_keys: &[],
+        run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
+    });
+    registry.register(Command {
+        id: "report.session_add",
+        title_key: "report.cmd.session_add",
+        default_keys: &[],
+        run: |workspace, window, cx| {
+            workspace.open_view(REPORT_VIEW, window, cx);
+            window.defer(cx, report_sessions::add_in_current);
+        },
+    });
+    registry.register(Command {
+        id: "report.session_close",
+        title_key: "report.cmd.session_close",
+        default_keys: &[],
+        run: |_, _, cx| report_sessions::close_in_current(cx),
+    });
+}
 
 pub(super) const PERIODS: [(Period, &str); 3] = [
     (Period::Day, "report.period.day"),
@@ -110,7 +161,8 @@ pub(super) struct Bar {
 }
 
 pub struct ReportView {
-    pub(super) services: Services,
+    scan: Entity<VaultScan>,
+    pub(super) tracker: Entity<Tracker>,
     pub(super) workspace: WeakEntity<Workspace>,
     pub(super) period: Period,
     /// Primeiro dia do período escolhido.
@@ -131,11 +183,12 @@ pub struct ReportView {
 
 impl ReportView {
     pub fn new(context: &PanelContext, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        let services = cx.global::<Services>().clone();
+        let scan = vault_scan::shared(cx);
+        let tracker = tracking::shared(cx);
         let subscriptions = vec![
-            cx.observe(&services.scan, |this, _, cx| this.describe(cx)),
+            cx.observe(&scan, |this, _, cx| this.describe(cx)),
             // O relógio de uma sessão não muda o registro; encerrá-la, sim.
-            cx.observe(&services.tracker, |this, tracker, cx| {
+            cx.observe(&tracker, |this, tracker, cx| {
                 let revision = tracker.read(cx).revision();
                 if revision != this.revision {
                     this.revision = revision;
@@ -143,11 +196,12 @@ impl ReportView {
                 }
             }),
         ];
-        let revision = services.tracker.read(cx).revision();
+        let revision = tracker.read(cx).revision();
         let mut view = Self {
             workspace: context.workspace.clone(),
             revision,
-            services,
+            scan,
+            tracker,
             period: Period::Week,
             start: period_start(host::today(cx), Period::Week),
             sessions: Vec::new(),
@@ -164,7 +218,7 @@ impl ReportView {
     }
 
     fn describe(&mut self, cx: &mut Context<Self>) {
-        self.metadata = task_facts::tasks(self.services.scan.read(cx))
+        self.metadata = task_facts::tasks(self.scan.read(cx))
             .filter_map(|task| {
                 Some((
                     task.fields.id.clone()?,
@@ -180,11 +234,7 @@ impl ReportView {
     }
 
     pub(super) fn root(&self, cx: &App) -> Option<PathBuf> {
-        self.services
-            .tracker
-            .read(cx)
-            .root()
-            .map(std::path::Path::to_owned)
+        self.tracker.read(cx).root().map(std::path::Path::to_owned)
     }
 
     /// Relê o registro, fora da thread da interface.

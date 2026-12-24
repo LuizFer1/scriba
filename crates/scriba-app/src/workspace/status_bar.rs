@@ -24,8 +24,10 @@ use crate::settings::bars::Bar;
 use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
 use crate::ui::time::clock;
 use crate::views::indicators::{indicator, indicator_button, time_text};
-use crate::views::task_panel::TaskPanel;
-use crate::views::{REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW, host};
+use crate::views::report_view::REPORT_VIEW;
+use crate::views::task_panel::{TASKS_VIEW, TaskPanel};
+use crate::views::timers_panel::TIMERS_VIEW;
+use crate::views::{host, timers};
 
 /// Os itens da barra de estado: id e chave do nome.
 pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [
@@ -42,7 +44,7 @@ impl Workspace {
     /// O cronômetro avulso (D18), que não está entre os indicadores das vistas:
     /// aparece enquanto corre ou guarda um tempo.
     pub(super) fn render_stopwatch_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let timers = cx.try_global::<Services>()?.timers.clone();
+        let timers = timers::try_shared(cx)?;
         let now = host::now(cx).timestamp();
         let stopwatch = timers.read(cx).stopwatch();
         let running = stopwatch.is_running();

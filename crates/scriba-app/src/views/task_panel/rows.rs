@@ -76,7 +76,7 @@ impl TaskPanel {
             .as_ref()
             .is_some_and(|key| same_place(key, task));
         let done = !task.status.is_open();
-        let tracker = self.services.tracker.read(cx);
+        let tracker = self.tracker.read(cx);
         let tracking =
             task.fields.id.is_some() && task.fields.id.as_deref() == tracker.running_task();
         let total = task.fields.id.as_deref().map_or(0, |id| tracker.total(id));

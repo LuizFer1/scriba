@@ -57,10 +57,24 @@ impl Keymap {
 impl<H> CommandRegistry<H> {
     /// Registra um comando; um id repetido é recusado.
     pub fn register(&mut self, command: Command<H>) -> bool {
+        self.insert(self.commands.len(), command)
+    }
+
+    /// Registra depois de `anchor`; sem ele, no fim.
+    pub fn register_after(&mut self, anchor: &str, command: Command<H>) -> bool {
+        let at = self
+            .commands
+            .iter()
+            .position(|known| known.id == anchor)
+            .map_or(self.commands.len(), |ix| ix + 1);
+        self.insert(at, command)
+    }
+
+    fn insert(&mut self, at: usize, command: Command<H>) -> bool {
         if self.get(command.id).is_some() {
             return false;
         }
-        self.commands.push(command);
+        self.commands.insert(at, command);
         true
     }
 
@@ -216,6 +230,32 @@ mod tests {
         assert_eq!(registry.get("note.new").map(|command| command.run), Some(1));
         assert_eq!(registry.iter().count(), 4);
         assert!(registry.get("nope").is_none());
+    }
+
+    #[test]
+    fn a_command_can_be_registered_after_another() {
+        let mut registry = registry();
+        let command = |id| Command {
+            id,
+            title_key: "x",
+            default_keys: &[],
+            run: 0,
+        };
+        assert!(registry.register_after("note.new", command("note.move")));
+        assert!(registry.register_after("nope", command("app.quit")));
+        assert!(!registry.register_after("note.new", command("tab.close")));
+        let ids: Vec<_> = registry.iter().map(|command| command.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "note.new",
+                "note.move",
+                "palette.open",
+                "tab.close",
+                "vault.open",
+                "app.quit"
+            ]
+        );
     }
 
     #[test]

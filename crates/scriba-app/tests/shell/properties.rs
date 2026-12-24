@@ -12,7 +12,7 @@ const MEETING: &str =
 /// Os dias, no índice do vault, em que começa cada evento.
 fn event_days(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         event_facts::events(scan.read(cx))
             .map(|(_, event)| match event.start {
                 When::Date(day) => day.to_string(),

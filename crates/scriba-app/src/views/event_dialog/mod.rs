@@ -7,7 +7,7 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
 
-use super::{Services, host};
+use super::{host, vault_scan};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 
@@ -53,7 +53,7 @@ pub fn change_event(
         .map_err(|_| "calendar.error.write")?;
     if let Some(text) = written {
         // No salvamento manual o arquivo não muda ainda; as vistas, sim.
-        let scan = cx.global::<Services>().scan.clone();
+        let scan = vault_scan::shared(cx);
         scan.update(cx, |scan, cx| scan.put(path, &text, cx));
     }
     outcome

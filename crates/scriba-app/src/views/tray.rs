@@ -3,11 +3,23 @@
 use gpui_kit::*;
 use scriba_features::time::pomodoro::Status;
 
-use super::alarm_notice;
 use super::host::{self, TrayCommand, TrayItem, TrayModel};
-use super::timers::phase_name;
-use super::*;
+use super::timers::{self, announce, phase_name};
+use super::timers_panel::TIMERS_VIEW;
+use super::tracking::{self, stop_tracking, task_title};
+use super::{alarm_notice, alarms, system};
 use crate::i18n::{t, tf};
+
+/// Liga o menu da bandeja e os cliques nas notificações.
+pub(super) fn register(cx: &mut App) {
+    cx.on_system_notification_response(handle_response);
+    // Adiados: a ação pode chegar com a janela já em atualização.
+    cx.on_action(|_: &system::OpenApp, cx| cx.defer(host::show_main_window));
+    cx.on_action(|_: &system::ToggleTimer, cx| cx.defer(toggle_timer));
+    cx.on_action(|_: &system::TogglePomodoro, cx| cx.defer(toggle_pomodoro));
+    cx.on_action(|_: &system::TrayStatus, _| {});
+    cx.on_action(|_: &system::QuitApp, cx| cx.defer(host::quit));
+}
 
 pub(super) fn show_view(cx: &mut App, id: &'static str) {
     host::show_main_window(cx);
@@ -23,20 +35,16 @@ pub(super) fn show_alarms(cx: &mut App) {
 }
 
 /// Bandeja e comandos: cronômetro da tarefa se há uma, senão o avulso.
-pub(super) fn toggle_timer(cx: &mut App) {
-    let services = cx.global::<Services>().clone();
-    if services.tracker.read(cx).running().is_some() {
+fn toggle_timer(cx: &mut App) {
+    if tracking::shared(cx).read(cx).running().is_some() {
         host::with_workspace(cx, |_, window, cx| stop_tracking(window, cx));
     } else {
-        services
-            .timers
-            .update(cx, |timers, cx| timers.toggle_stopwatch(cx));
+        timers::shared(cx).update(cx, |timers, cx| timers.toggle_stopwatch(cx));
     }
 }
 
 pub(super) fn toggle_pomodoro(cx: &mut App) {
-    let timers = cx.global::<Services>().timers.clone();
-    let alert = timers.update(cx, |timers, cx| {
+    let alert = timers::shared(cx).update(cx, |timers, cx| {
         if timers.pomodoro().status() == Status::Running {
             timers.pause(cx)
         } else {
@@ -48,9 +56,10 @@ pub(super) fn toggle_pomodoro(cx: &mut App) {
 
 /// O que a bandeja mostra agora.
 pub fn tray_model(cx: &App) -> TrayModel {
-    let services = cx.global::<Services>();
-    let tracker = services.tracker.read(cx);
-    let timers = services.timers.read(cx);
+    let tracker = tracking::shared(cx);
+    let tracker = tracker.read(cx);
+    let timers = timers::shared(cx);
+    let timers = timers.read(cx);
     let pomodoro = timers.pomodoro();
     let now = host::now(cx);
     // Em minutos: o menu não pode ser remontado a cada segundo.
@@ -102,19 +111,8 @@ pub fn tray_model(cx: &App) -> TrayModel {
     }
 }
 
-pub(super) fn refresh_tray(cx: &mut App) {
-    let model = tray_model(cx);
-    let available = host::effects(cx).tray(&model, cx);
-    cx.global_mut::<Runtime>().tray = available;
-}
-
-pub(super) fn anything_running(cx: &App) -> bool {
-    let services = cx.global::<Services>();
-    services.timers.read(cx).anything_running() || services.tracker.read(cx).running().is_some()
-}
-
-pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
-    let alarms = cx.global::<Services>().alarms.clone();
+fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
+    let alarms = alarms::shared(cx);
     let Some(key) = alarms.read(cx).key_of(&response.tag) else {
         show_view(cx, TIMERS_VIEW);
         return;
