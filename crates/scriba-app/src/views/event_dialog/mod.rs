@@ -11,7 +11,9 @@ use super::{Services, host};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 
+mod create;
 mod form;
+pub use create::{create_event_note, file_name};
 pub use form::EventForm;
 
 /// Muda a nota de um evento a partir do texto atual dela (aba ou arquivo).
