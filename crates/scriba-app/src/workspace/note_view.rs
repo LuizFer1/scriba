@@ -9,7 +9,7 @@ use super::file_tree::DraggedEntry;
 use super::inline_title::{InlineTitle, InlineTitleEvent};
 use crate::editor::{
     EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
-    MarkdownEditorEvent, PropertiesDisplay,
+    MarkdownEditorEvent, PropertiesDisplay, registered_inline_fields,
 };
 use crate::i18n::t;
 use crate::settings;
@@ -147,7 +147,8 @@ fn editor_options(chosen: &settings::EditorAppearance) -> EditorOptions {
 }
 
 /// Um editor com o modo, a aparência e os textos do aplicativo.
-/// Aparência, idioma e data de hoje do editor, no estado atual das opções.
+/// Aparência, idioma, etiquetas e data de hoje do editor, no estado atual das
+/// opções.
 pub(super) fn configure_editor(
     editor: &mut MarkdownEditor,
     appearance: &settings::EditorAppearance,
@@ -157,6 +158,7 @@ pub(super) fn configure_editor(
     editor.set_appearance(editor_appearance(appearance, zoom), cx);
     editor.set_options(editor_options(appearance), cx);
     editor.set_labels(editor_labels(), cx);
+    editor.set_inline_fields(registered_inline_fields(cx), cx);
     editor.set_today(today(), cx);
 }
 
@@ -224,22 +226,6 @@ impl EventEmitter<NoteViewEvent> for NoteView {}
 /// Os textos do editor no idioma atual.
 fn editor_labels() -> EditorLabels {
     EditorLabels {
-        due: t("editor.due"),
-        scheduled: t("editor.scheduled"),
-        start: t("editor.start"),
-        created: t("editor.created"),
-        completion: t("editor.completion"),
-        cancelled: t("editor.cancelled"),
-        repeat: t("editor.repeat"),
-        priority: t("editor.priority"),
-        id: t("editor.id"),
-        depends_on: t("editor.depends_on"),
-        on_completion: t("editor.on_completion"),
-        priority_lowest: t("editor.priority_lowest"),
-        priority_low: t("editor.priority_low"),
-        priority_medium: t("editor.priority_medium"),
-        priority_high: t("editor.priority_high"),
-        priority_highest: t("editor.priority_highest"),
         find: t("editor.find"),
         replace: t("editor.replace"),
         previous: t("editor.previous"),

@@ -1,6 +1,5 @@
 use super::units::{ListMarker, Unit};
 use super::{Block, Image, InlineStyle, OBJECT, Role, Segment};
-use crate::tasks::FieldKey;
 use std::ops::Range;
 
 /// Trecho do texto exibido com um único estilo.
@@ -38,14 +37,14 @@ enum MappingKind {
 pub struct InlineField {
     /// Com os colchetes ou parênteses.
     pub range: Range<usize>,
-    pub key: FieldKey,
-    /// A chave como escrita.
+    /// O nome como escrito.
     pub name: String,
     pub value: String,
 }
 
-/// O campo que começa em `at`, com as regras de [`crate::tasks`].
-fn inline_field(text: &str, at: usize) -> Option<InlineField> {
+/// O campo de um dos `names` que começa em `at`, com as regras do formato de
+/// tarefas.
+fn inline_field(text: &str, at: usize, names: &[&str]) -> Option<InlineField> {
     // `[[…]]` é wikilink e a barra invertida deixa o colchete literal.
     if text[..at].ends_with(['[', '\\']) {
         return None;
@@ -58,9 +57,9 @@ fn inline_field(text: &str, at: usize) -> Option<InlineField> {
     };
     let (name, after) = text[at + 1..].split_once("::")?;
     let name = name.trim();
-    let key = FieldKey::ALL
-        .into_iter()
-        .find(|key| key.name().eq_ignore_ascii_case(name))?;
+    if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+        return None;
+    }
     let value_at = text.len() - after.len();
     let mut depth = 0usize;
     for (ix, byte) in after.bytes().enumerate() {
@@ -70,7 +69,6 @@ fn inline_field(text: &str, at: usize) -> Option<InlineField> {
             if depth == 0 {
                 return Some(InlineField {
                     range: at..value_at + ix + 1,
-                    key,
                     name: name.to_owned(),
                     value: after[..ix].trim().to_owned(),
                 });
@@ -82,8 +80,9 @@ fn inline_field(text: &str, at: usize) -> Option<InlineField> {
 }
 
 /// Os campos de uma tarefa, em ordem. Fora de tarefas e dentro de código não
-/// há campos.
-pub fn inline_fields(source: &str, unit: &Unit) -> Vec<InlineField> {
+/// há campos. `names`: os campos que alguém sabe mostrar, sem diferenciar
+/// maiúsculas.
+pub fn inline_fields(source: &str, unit: &Unit, names: &[&str]) -> Vec<InlineField> {
     if !matches!(unit.marker, Some(ListMarker::Task { .. })) {
         return Vec::new();
     }
@@ -98,7 +97,7 @@ pub fn inline_fields(source: &str, unit: &Unit) -> Vec<InlineField> {
                 && !segment.style.code
                 && !segment.style.comment
         });
-        match visible.then(|| inline_field(text, at)).flatten() {
+        match visible.then(|| inline_field(text, at, names)).flatten() {
             Some(field) => {
                 at = field.range.end;
                 fields.push(field);

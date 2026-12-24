@@ -17,7 +17,11 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
-use scriba_app::editor::{EditorLabels, EditorMode, MarkdownEditor, MarkdownEditorEvent};
+use scriba_app::editor::{
+    Chip, ChipContext, EditorLabels, EditorMode, InlineFields, MarkdownEditor, MarkdownEditorEvent,
+};
+use scriba_core::preview::{self, InlineField};
+use scriba_core::tasks::FieldKey;
 
 struct Options {
     path: PathBuf,
@@ -77,15 +81,6 @@ impl Render for Host {
 /// No app os textos vêm das traduções; aqui bastam estes.
 fn labels() -> EditorLabels {
     EditorLabels {
-        due: "prazo".into(),
-        scheduled: "agendada".into(),
-        start: "início".into(),
-        completion: "concluída".into(),
-        repeat: "repete".into(),
-        priority: "prioridade".into(),
-        id: "id".into(),
-        depends_on: "depende de".into(),
-        priority_high: "alta".into(),
         find: "Buscar".into(),
         replace: "Substituir por".into(),
         previous: "Anterior".into(),
@@ -95,6 +90,30 @@ fn labels() -> EditorLabels {
         replace_all: "Todas".into(),
         close: "Fechar".into(),
         ..EditorLabels::default()
+    }
+}
+
+/// No app quem mostra os campos são as tarefas; aqui bastam estas etiquetas.
+fn chip(field: &InlineField, context: &ChipContext) -> Chip {
+    let key = FieldKey::named(&field.name);
+    let label = match key {
+        Some(FieldKey::Due) => "prazo",
+        Some(FieldKey::Scheduled) => "agendada",
+        Some(FieldKey::Start) => "início",
+        Some(FieldKey::Completion) => "concluída",
+        Some(FieldKey::Repeat) => "repete",
+        Some(FieldKey::Priority) => "prioridade",
+        Some(FieldKey::Id) => "id",
+        Some(FieldKey::DependsOn) => "depende de",
+        _ => &field.name,
+    };
+    let high = key == Some(FieldKey::Priority) && field.value.eq_ignore_ascii_case("high");
+    let value = if high { "alta" } else { &field.value };
+    Chip {
+        text: format!("{label} {value}").trim().replace(' ', "\u{a0}"),
+        alert: key == Some(FieldKey::Due)
+            && !context.done
+            && preview::is_past(&field.value, context.today),
     }
 }
 
@@ -206,6 +225,11 @@ fn main() {
                     });
                     editor.set_mode(options.mode, cx);
                     editor.set_labels(labels(), cx);
+                    let fields = InlineFields {
+                        names: &FieldKey::NAMES,
+                        chip,
+                    };
+                    editor.set_inline_fields(Some(fields), cx);
                     if let Some(today) = options.today.clone() {
                         editor.set_today(today, cx);
                     }

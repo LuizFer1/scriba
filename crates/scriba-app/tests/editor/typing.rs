@@ -285,7 +285,10 @@ fn a_task_comment_is_hidden_in_reading_next_to_a_chip(cx: &mut TestAppContext) {
         cx,
         "ini\n\n- [ ] pagar %%conta 1234%% [due:: 2026-12-20]\n\nfim\n",
     );
-    editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
+    editor.update(cx, |editor, cx| {
+        editor.set_inline_fields(Some(FIELDS), cx);
+        editor.set_mode(EditorMode::Reading, cx);
+    });
     settle(cx);
     let reading = editor.read_with(cx, |editor, _| editor.displayed_texts());
     assert!(

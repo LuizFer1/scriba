@@ -27,6 +27,7 @@ mod fold;
 mod format;
 mod found;
 mod indent;
+mod inline_fields;
 mod input;
 mod keys;
 mod labels;
@@ -60,6 +61,8 @@ pub use complete::CompletionItem;
 use find::FindBar;
 use fold::Folds;
 pub use format::Format;
+pub(crate) use inline_fields::registered_inline_fields;
+pub use inline_fields::{Chip, ChipContext, InlineFields, register_inline_fields};
 pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
@@ -233,6 +236,7 @@ pub struct MarkdownEditor {
     /// Vista desenhada no topo da primeira unidade, rolando com a nota.
     header: Option<AnyView>,
     labels: EditorLabels,
+    inline_fields: Option<InlineFields>,
     /// Data de hoje, `AAAA-MM-DD`, para destacar prazos vencidos.
     today: SharedString,
     focus_handle: FocusHandle,
@@ -331,6 +335,7 @@ impl MarkdownEditor {
             options: EditorOptions::default(),
             header: None,
             labels: EditorLabels::default(),
+            inline_fields: None,
             today: SharedString::default(),
             focus_handle: cx.focus_handle(),
             list,

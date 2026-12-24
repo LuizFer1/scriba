@@ -1,5 +1,14 @@
 use super::*;
 
+fn long_due(field: &InlineField, context: &ChipContext) -> Chip {
+    let mut chip = written(field, context);
+    if field.name == "due" {
+        chip.text = format!("prazo\u{a0}para\u{a0}entregar\u{a0}{}", field.value);
+        chip.alert = !context.done && scriba_core::preview::is_past(&field.value, context.today);
+    }
+    chip
+}
+
 #[gpui_kit::test]
 fn task_fields_show_as_chips_outside_the_task_line(cx: &mut TestAppContext) {
     let source =
@@ -8,6 +17,7 @@ fn task_fields_show_as_chips_outside_the_task_line(cx: &mut TestAppContext) {
     let field = source.find("[due").expect("campo");
     let after = source.find(" [priority").expect("campo");
     let end = source.find("fim").expect("fim");
+    editor.update(cx, |editor, cx| editor.set_inline_fields(Some(FIELDS), cx));
     place(&editor, cx, "cursor");
 
     let width = |editor: &Editor, cx: &mut VisualTestContext| {
@@ -16,11 +26,11 @@ fn task_fields_show_as_chips_outside_the_task_line(cx: &mut TestAppContext) {
     let chip = width(&editor, cx);
     // Os rótulos vêm do app.
     editor.update(cx, |editor, cx| {
-        let labels = EditorLabels {
-            due: "prazo para entregar".into(),
-            ..EditorLabels::default()
+        let fields = InlineFields {
+            chip: long_due,
+            ..FIELDS
         };
-        editor.set_labels(labels, cx);
+        editor.set_inline_fields(Some(fields), cx);
         editor.set_today("2026-12-10", cx);
     });
     settle(cx);

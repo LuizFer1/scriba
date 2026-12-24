@@ -200,9 +200,7 @@ fn inline_field(body: &str, at: usize) -> Option<FieldSpan> {
     };
     let (name, after) = body[at + 1..].split_once("::")?;
     let name = name.trim();
-    let key = FieldKey::ALL
-        .into_iter()
-        .find(|k| k.name().eq_ignore_ascii_case(name))?;
+    let key = FieldKey::named(name)?;
     let value_at = body.len() - after.len();
     let mut depth = 0usize;
     for (i, &b) in after.as_bytes().iter().enumerate() {

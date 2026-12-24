@@ -9,7 +9,6 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::preview::{self, Block, DisplayText, ListMarker, Unit, UnitKind};
-use scriba_core::tasks::FieldKey;
 use scriba_core::vault::VaultPath;
 
 mod callout;
@@ -25,7 +24,7 @@ mod title;
 pub(super) use title::leading_title;
 
 use super::properties::properties;
-use super::{EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
+use super::{ChipContext, EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
 use crate::theme::metrics::{CANVAS_TEXT, CARET_WIDTH, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
 
@@ -138,37 +137,38 @@ impl MarkdownEditor {
             let display = DisplayText::for_unit_revealed_from(source, unit, from);
             return (display, Vec::new());
         }
-        let fields = if revealed || self.mode == EditorMode::Source {
-            Vec::new()
-        } else {
-            preview::inline_fields(source, unit)
-        };
-        if fields.is_empty() {
+        let shown = self
+            .inline_fields
+            .filter(|_| !revealed && self.mode != EditorMode::Source);
+        let fields = shown.map_or_else(Vec::new, |shown| {
+            preview::inline_fields(source, unit, shown.names)
+        });
+        let Some(shown) = shown.filter(|_| !fields.is_empty()) else {
             let display = if self.reading() && !revealed {
                 DisplayText::for_unit_reading(source, unit)
             } else {
                 DisplayText::for_unit(source, unit, revealed)
             };
             return (display, Vec::new());
-        }
-        let done = matches!(unit.marker, Some(ListMarker::Task { done: true, .. }));
-        let labels: Vec<_> = fields
+        };
+        let context = ChipContext {
+            done: matches!(unit.marker, Some(ListMarker::Task { done: true, .. })),
+            today: &self.today,
+        };
+        let (labels, alerts): (Vec<_>, Vec<_>) = fields
             .iter()
             .map(|field| {
-                let label = self.labels.chip(field.key, &field.name, &field.value);
-                (field.range.clone(), label)
+                let chip = (shown.chip)(field, &context);
+                ((field.range.clone(), chip.text), chip.alert)
             })
-            .collect();
+            .unzip();
         let display = DisplayText::for_unit_with_chips(source, unit, &labels, self.reading());
-        let chips = fields
+        let chips = labels
             .iter()
-            .map(|field| {
-                let overdue = field.key == FieldKey::Due
-                    && !done
-                    && preview::is_past(&field.value, &self.today);
-                let range =
-                    display.to_display(field.range.start)..display.to_display(field.range.end);
-                (range, overdue)
+            .zip(alerts)
+            .map(|((field, _), alert)| {
+                let range = display.to_display(field.start)..display.to_display(field.end);
+                (range, alert)
             })
             .collect();
         (display, chips)

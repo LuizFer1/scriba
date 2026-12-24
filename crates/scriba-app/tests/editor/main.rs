@@ -10,12 +10,26 @@ use gpui_kit::{
     Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use scriba_app::editor::{
-    EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
-    MarkdownEditorEvent,
+    Chip, ChipContext, EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format,
+    InlineFields, MarkdownEditor, MarkdownEditorEvent,
 };
+use scriba_core::preview::InlineField;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 type Editor = Entity<MarkdownEditor>;
+
+/// Etiquetas com o nome e o valor como escritos, no lugar das do app.
+const FIELDS: InlineFields = InlineFields {
+    names: &["due", "priority", "id"],
+    chip: written,
+};
+
+fn written(field: &InlineField, _: &ChipContext) -> Chip {
+    Chip {
+        text: format!("{}\u{a0}{}", field.name, field.value),
+        alert: false,
+    }
+}
 
 const FIXTURE: &str = "---\ntitle: x\n---\n\n# Título com ção\n\nTexto com **negrito**, *itálico*, ~~riscado~~, `código`, [link](http://x.y) e [[Nota|apelido]].\nsegunda linha 👍🏽\n\n- um\n- [ ] tarefa\n- [x] feita\n  - filha\n1. numerada\n\n> citação\n> segue\n>\n> - na citação\n\n```rust\nfn main() {}\n\n```\n\n| a | b |\n|---|:-:|\n| 1 | **2** |\n\n![img](nao-existe.png)\n\n![[outra]]\n\n[ref]: http://z\n\n---\n\tfim sem quebra   ";
 

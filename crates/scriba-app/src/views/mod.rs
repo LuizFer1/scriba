@@ -392,6 +392,7 @@ pub fn register(cx: &mut App) {
     };
     cx.set_global(services.clone());
     register_view_specs(cx);
+    crate::editor::register_inline_fields(cx, task_panel::inline_fields::INLINE_FIELDS);
     task_panel::bind_keys(cx);
     calendar::bind_keys(cx);
     report_sessions::bind_keys(cx);

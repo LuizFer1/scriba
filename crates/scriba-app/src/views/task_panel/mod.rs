@@ -27,6 +27,7 @@ use crate::workspace::panels::{PanelContext, VaultModel};
 mod actions;
 mod dates;
 mod empty;
+pub(crate) mod inline_fields;
 pub(crate) mod labels;
 mod render;
 mod rows;

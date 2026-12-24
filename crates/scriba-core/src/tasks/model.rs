@@ -133,8 +133,26 @@ impl FieldKey {
         Self::OnCompletion,
     ];
 
+    /// As chaves gravadas no arquivo, para quem precisa reconhecer os campos.
+    pub const NAMES: [&'static str; 11] = {
+        let mut names = [""; 11];
+        let mut at = 0;
+        while at < names.len() {
+            names[at] = Self::ALL[at].name();
+            at += 1;
+        }
+        names
+    };
+
+    /// O campo de um nome escrito, sem diferenciar maiúsculas.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|key| key.name().eq_ignore_ascii_case(name))
+    }
+
     /// Chave gravada no arquivo.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Due => "due",
             Self::Scheduled => "scheduled",
