@@ -1,8 +1,8 @@
 use super::*;
 use scriba_app::views::edit::TaskKey;
 use scriba_app::views::host::TrayCommand;
-use scriba_core::tasks::{Filter, GroupBy};
-use scriba_core::time::timelog::{RunningSession, load_running, save_running};
+use scriba_features::tasks::{Filter, GroupBy};
+use scriba_features::time::timelog::{RunningSession, load_running, save_running};
 
 const NOTE: &str = "# Casa\r\n\r\n- [ ] Atrasada [due:: 2026-03-01] #obra\r\n- [ ] Para hoje [due:: 2026-03-12]\r\n- [ ] Depois [due:: 2026-04-01] [priority:: high]\r\n- [ ] Sem data ação\r\n- [x] Já feita [completion:: 2026-03-02]\r\n\r\ntexto que fica\r\n";
 
@@ -247,7 +247,7 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
     h.cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let text = shell.read_note(&path, cx).unwrap();
-            let task = scriba_core::tasks::parse_note(Path::new("a.md"), &text).remove(0);
+            let task = scriba_features::tasks::parse_note(Path::new("a.md"), &text).remove(0);
             let key = TaskKey {
                 path: path.clone(),
                 line: task.line,

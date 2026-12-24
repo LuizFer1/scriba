@@ -1,7 +1,7 @@
 //! Blocos `query`, `tasks` e `base` como o resultado que o app calculou.
 
 use super::html::escape;
-use crate::blocks::{BlockResult, TaskLine};
+use scriba_core::blocks::{BlockResult, TaskLine};
 
 /// O HTML do resultado, com todo texto escapado.
 pub(super) fn render(result: &BlockResult) -> String {

@@ -3,9 +3,9 @@ use jiff::tz::TimeZone;
 use jiff::{Span, Zoned};
 
 use super::*;
-use crate::dates::When;
 use crate::time::TimeError;
 use crate::time::events::{Event, EventKind, Repeat};
+use scriba_core::dates::When;
 
 fn tz() -> TimeZone {
     TimeZone::get("America/Sao_Paulo").unwrap()

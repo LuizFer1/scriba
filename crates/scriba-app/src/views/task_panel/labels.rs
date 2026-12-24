@@ -5,7 +5,7 @@ use std::path::Path;
 
 use gpui_kit::*;
 
-use scriba_core::tasks::{DateBucket, GroupKey, Recurrence, Rule, Task, bucket};
+use scriba_features::tasks::{DateBucket, GroupKey, Recurrence, Rule, Task, bucket};
 
 use super::PRIORITIES;
 use crate::i18n::{Lang, t, t_in, tf_in};
@@ -335,7 +335,7 @@ mod tests {
         let today = Date::constant(2026, 12, 15);
         // A agendada sem prazo vem depois na ordem do núcleo e não repete o grupo.
         let note = "- [ ] a [due:: 2026-12-16]\n- [ ] c [due:: 2026-12-18]\n- [ ] d [due:: 2026-12-25]\n- [ ] b [scheduled:: 2026-12-16]\n";
-        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let tasks = scriba_features::tasks::parse_note(std::path::Path::new("n.md"), note);
         let parts = upcoming_parts(Lang::PtBr, today, tasks.iter().collect());
         let shape: Vec<(String, usize)> = parts
             .iter()
@@ -354,7 +354,7 @@ mod tests {
     #[core::prelude::v1::test]
     fn subtasks_follow_their_parent_one_level_in() {
         let note = "- [ ] a\n  - [ ] a1\n- [ ] b\n";
-        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let tasks = scriba_features::tasks::parse_note(std::path::Path::new("n.md"), note);
         // A ordem do núcleo pode separar a filha da mãe.
         let sorted = vec![&tasks[0], &tasks[2], &tasks[1]];
         let shape: Vec<(&str, usize)> = nest(&sorted)
@@ -380,7 +380,7 @@ mod tests {
     #[core::prelude::v1::test]
     fn undated_subtasks_join_their_parents_part() {
         let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] a1\n  - [ ] a2\n- [ ] b\n";
-        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let tasks = scriba_features::tasks::parse_note(std::path::Path::new("n.md"), note);
         let mut parts = vec![
             (SharedString::from("dated"), vec![&tasks[0]], ()),
             (
@@ -403,7 +403,7 @@ mod tests {
     fn undated_subtasks_count_in_their_parents_bucket() {
         let note = "- [ ] a [due:: 2026-12-16]\n  - [ ] a1\n    - [ ] a11\n  \
                     - [ ] a2 [start:: 2026-01-01]\n- [x] b\n  - [ ] b1\n- [ ] c\n";
-        let tasks = scriba_core::tasks::parse_note(std::path::Path::new("n.md"), note);
+        let tasks = scriba_features::tasks::parse_note(std::path::Path::new("n.md"), note);
         let listed: Vec<&Task> = tasks.iter().collect();
         let found = buckets(&listed, Date::constant(2026, 12, 15));
         let of = |index: usize| found[&(tasks[index].path.as_path(), tasks[index].line)];

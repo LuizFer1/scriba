@@ -1,7 +1,7 @@
 //! Bandeja do sistema e respostas às notificações.
 
 use gpui_kit::*;
-use scriba_core::time::pomodoro::Status;
+use scriba_features::time::pomodoro::Status;
 
 use super::alarm_notice;
 use super::host::{self, TrayCommand, TrayItem, TrayModel};

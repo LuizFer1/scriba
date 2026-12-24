@@ -13,7 +13,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _,
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
-use scriba_core::tasks::{
+use scriba_features::tasks::{
     DateBucket, FieldEdit, Filter, GroupBy, GroupKey, Priority, Query, Recurrence, Status, Task,
     build_graph, group, select,
 };

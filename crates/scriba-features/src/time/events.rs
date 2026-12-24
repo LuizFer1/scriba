@@ -31,9 +31,9 @@ use jiff::tz::TimeZone;
 use jiff::{Span, ToSpan, Zoned};
 
 use super::TimeError;
-use crate::dates::When;
-use crate::frontmatter::parse_bool;
-use crate::frontmatter::{self, Value};
+use scriba_core::dates::When;
+use scriba_core::frontmatter::parse_bool;
+use scriba_core::frontmatter::{self, Value};
 
 const MAX_INTERVAL: u32 = 10_000;
 const MAX_OCCURRENCES: usize = 10_000;

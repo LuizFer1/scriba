@@ -1,6 +1,6 @@
 //! As escolhas da exportação para PDF (Decisão 6).
 
-use scriba_core::export::{ExportOptions, PageSetup, Paper};
+use scriba_features::export::{ExportOptions, PageSetup, Paper};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 

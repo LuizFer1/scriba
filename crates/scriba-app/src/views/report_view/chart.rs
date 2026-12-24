@@ -58,9 +58,9 @@ impl ReportView {
     /// O nome do período, para as chaves que mudam com ele.
     pub(super) fn period_key(&self) -> &'static str {
         match self.period {
-            scriba_core::time::reports::Period::Day => "day",
-            scriba_core::time::reports::Period::Week => "week",
-            scriba_core::time::reports::Period::Month => "month",
+            scriba_features::time::reports::Period::Day => "day",
+            scriba_features::time::reports::Period::Week => "week",
+            scriba_features::time::reports::Period::Month => "month",
         }
     }
 

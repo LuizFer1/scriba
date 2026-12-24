@@ -9,9 +9,9 @@ use jiff::civil::DateTime;
 
 use super::expr::{CmpOp, Expr, ExprError, parse_expr};
 use super::model::{Filter, PropertyRef};
-use crate::dates::When;
-use crate::frontmatter::{self, PropertyType, Value, parse_bool};
-use crate::links::NoteData;
+use scriba_core::dates::When;
+use scriba_core::frontmatter::{self, PropertyType, Value, parse_bool};
+use scriba_core::links::NoteData;
 
 /// Valor de uma propriedade, deduzido do frontmatter.
 #[derive(Debug, Clone, PartialEq)]

@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use gpui_kit::{Context, SharedString};
 use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
-use scriba_core::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
-use scriba_core::time::timelog::{Session, append_session};
-use scriba_core::time::timers::{Countdown, CountdownStatus, Stopwatch};
+use scriba_features::time::pomodoro::{Outcome, Phase, Pomodoro, PomodoroConfig, Status};
+use scriba_features::time::timelog::{Session, append_session};
+use scriba_features::time::timers::{Countdown, CountdownStatus, Stopwatch};
 use serde_json::{Value, json};
 
 use super::{Services, host};

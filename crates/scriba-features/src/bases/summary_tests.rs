@@ -2,7 +2,7 @@ use jiff::civil::date;
 
 use super::eval::BaseValue::{self, Bool, Null, Number, Text};
 use super::summary::{SummaryKind, SummaryValue, summarize};
-use crate::dates::When;
+use scriba_core::dates::When;
 
 fn n(x: f64) -> SummaryValue {
     SummaryValue::Number(x)

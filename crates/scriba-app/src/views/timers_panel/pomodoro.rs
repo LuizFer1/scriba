@@ -7,7 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::Zoned;
-use scriba_core::time::pomodoro::{Pomodoro, Status};
+use scriba_features::time::pomodoro::{Pomodoro, Status};
 
 use super::{
     Setting, TimersPanel, counter_row, icon_button, icon_text_button, row_button, section,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::frontmatter::PropertyType as T;
+use scriba_core::frontmatter::PropertyType as T;
 
 #[test]
 fn list_keeps_the_existing_style() {

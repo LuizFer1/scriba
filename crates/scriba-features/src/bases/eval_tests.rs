@@ -1,7 +1,7 @@
 use super::eval::*;
 use super::model::Filter;
-use crate::frontmatter::Value;
-use crate::links::NoteData;
+use scriba_core::frontmatter::Value;
+use scriba_core::links::NoteData;
 
 fn row_with(path: &str, tags: &[&str], fields: &[(&str, Value)]) -> Row {
     let note = NoteData {

@@ -6727,6 +6727,7 @@ dependencies = [
  "notify",
  "raw-window-handle",
  "scriba-core",
+ "scriba-features",
  "scriba-mcp",
  "serde",
  "serde_json",
@@ -6748,7 +6749,6 @@ dependencies = [
  "jiff 0.2.46",
  "pulldown-cmark",
  "rusqlite",
- "saphyr",
  "semver",
  "serde",
  "serde_json",
@@ -6759,11 +6759,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "scriba-features"
+version = "0.2.1"
+dependencies = [
+ "jiff 0.2.46",
+ "pulldown-cmark",
+ "saphyr",
+ "scriba-core",
+ "tempfile",
+]
+
+[[package]]
 name = "scriba-mcp"
 version = "0.2.1"
 dependencies = [
  "jiff 0.2.46",
  "scriba-core",
+ "scriba-features",
  "serde_json",
  "tempfile",
 ]

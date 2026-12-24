@@ -381,7 +381,7 @@ pub fn replace_session_in(
     let bytes = read_if_exists(&path)?.ok_or(TimeError::InvalidValue("session"))?;
     let mut log = LogFile::parse(&String::from_utf8_lossy(&bytes));
     log.replace_session(old, new)?;
-    crate::atomic::write_atomic(&path, log.to_text().as_bytes())?;
+    scriba_core::atomic::write_atomic(&path, log.to_text().as_bytes())?;
     Ok(path)
 }
 

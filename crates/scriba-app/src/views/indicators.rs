@@ -4,8 +4,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
-use scriba_core::time::pomodoro::Status;
-use scriba_core::time::timers::CountdownStatus;
+use scriba_features::time::pomodoro::Status;
+use scriba_features::time::timers::CountdownStatus;
 
 use super::host;
 use super::timers::phase_name;

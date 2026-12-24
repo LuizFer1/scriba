@@ -12,7 +12,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
-use scriba_core::time::alarms::{Key, Snooze};
+use scriba_features::time::alarms::{Key, Snooze};
 
 use super::Services;
 use super::host;

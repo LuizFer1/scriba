@@ -11,7 +11,7 @@ use crate::theme::metrics::{
 use crate::views::header::primary_button;
 use crate::views::report_view::range_title;
 use crate::workspace::chrome::{icon_button, segmented};
-use scriba_core::time::reports::Period;
+use scriba_features::time::reports::Period;
 
 /// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
 const MONTH_HINTS: [(&[&str], &str); 6] = [

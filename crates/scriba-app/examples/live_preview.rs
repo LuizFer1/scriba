@@ -21,7 +21,7 @@ use scriba_app::editor::{
     Chip, ChipContext, EditorLabels, EditorMode, InlineFields, MarkdownEditor, MarkdownEditorEvent,
 };
 use scriba_core::preview::{self, InlineField};
-use scriba_core::tasks::FieldKey;
+use scriba_features::tasks::FieldKey;
 
 struct Options {
     path: PathBuf,

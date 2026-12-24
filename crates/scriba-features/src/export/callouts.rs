@@ -5,7 +5,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, Tag, TagEnd};
 
 use super::html::escape;
-use crate::preview::parse_header;
+use scriba_core::preview::parse_header;
 
 /// Onde o passe está: quais citações abertas são callouts e se o cabeçalho
 /// (primeira linha do primeiro parágrafo) ainda está sendo descartado.

@@ -9,8 +9,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::time::events::Event;
 use scriba_core::vault::VaultPath;
+use scriba_features::time::events::Event;
 
 use super::{Services, host, notice};
 use crate::i18n::t;

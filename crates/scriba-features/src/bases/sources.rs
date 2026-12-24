@@ -3,8 +3,8 @@
 use std::time::SystemTime;
 
 use super::FileMeta;
-use crate::index::{self, IndexData};
-use crate::links::NoteData;
+use scriba_core::index::{self, IndexData};
+use scriba_core::links::NoteData;
 
 /// O mesmo, no formato das bases (hora local).
 fn for_base(meta: index::FileMeta) -> FileMeta {

@@ -5,7 +5,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::TableState;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::*;
-use scriba_core::bases::{PropertyRef, SummaryKind, SummaryValue, ViewResult, summarize};
+use scriba_features::bases::{PropertyRef, SummaryKind, SummaryValue, ViewResult, summarize};
 
 use super::table::{BaseTable, COLUMN_WIDTH};
 use crate::i18n::t;

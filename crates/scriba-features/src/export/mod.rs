@@ -15,8 +15,8 @@ pub use css::{PageSetup, Paper};
 pub use data_uri::image_mime;
 pub use pdf::{PdfError, find_browser, print_args, print_to_pdf};
 
-use crate::blocks::BlockResult;
-use crate::vault::VaultPath;
+use scriba_core::blocks::BlockResult;
+use scriba_core::vault::VaultPath;
 
 /// Escolhas de uma exportação.
 #[derive(Debug, Clone, Default)]

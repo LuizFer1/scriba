@@ -20,9 +20,9 @@ use scriba_app::views::{
     self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW,
 };
 use scriba_app::workspace::Workspace;
-use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{Session, append_session, read_range};
 use scriba_core::vault::VaultPath;
+use scriba_features::time::Stamp;
+use scriba_features::time::timelog::{Session, append_session, read_range};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -309,7 +309,7 @@ impl Harness<'_> {
         self.cx.update(|_, cx| cx.global::<Services>().clone())
     }
 
-    fn sessions(&self) -> Vec<scriba_core::time::timelog::Session> {
+    fn sessions(&self) -> Vec<scriba_features::time::timelog::Session> {
         read_range(self.vault.path(), date(2026, 3, 1), date(2026, 3, 31)).unwrap()
     }
 

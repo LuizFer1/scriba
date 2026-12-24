@@ -19,10 +19,10 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::graph::{Layout, Params, Point as Spot};
 use scriba_core::links::LinkKind;
-use scriba_core::tasks::{Task as TaskData, TaskError, add_dependency};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
+use scriba_features::graph::{Layout, Params, Point as Spot};
+use scriba_features::tasks::{Task as TaskData, TaskError, add_dependency};
 
 mod build;
 mod cards;

@@ -220,7 +220,7 @@ fn editing_the_filter_in_the_text_changes_the_rows(cx: &mut TestAppContext) {
 fn a_late_result_of_an_old_revision_is_dropped(cx: &mut TestAppContext) {
     let mut h = open(cx, &with_base(DOC));
     let view = h.base("x.base");
-    let stale = scriba_core::bases::ViewResult {
+    let stale = scriba_features::bases::ViewResult {
         columns: Vec::new(),
         rows: Vec::new(),
         drawn_as_table: true,
@@ -482,7 +482,7 @@ fn the_hours_column_shows_the_sum_and_the_menu_choice_swaps_it_without_touching_
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "11"]));
     h.cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+            view.choose_summary(1, Some(scriba_features::bases::SummaryKind::Average), cx)
         })
     });
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "5.50"]));
@@ -505,7 +505,7 @@ fn a_menu_choice_survives_an_edit_and_none_removes_the_declared_summary(cx: &mut
     let view = h.base("x.base");
     h.cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+            view.choose_summary(1, Some(scriba_features::bases::SummaryKind::Average), cx)
         })
     });
     h.edit_cell(&view, 1, 1, "10");

@@ -149,7 +149,7 @@ pub(crate) fn scan(body: &str) -> Scan {
     }
     drop_inner_priorities(body, &mut spans);
     let block_id =
-        crate::links::block_id(body).filter(|r| !spans.iter().any(|s| s.range.end > r.start));
+        scriba_core::links::block_id(body).filter(|r| !spans.iter().any(|s| s.range.end > r.start));
     Scan { spans, block_id }
 }
 

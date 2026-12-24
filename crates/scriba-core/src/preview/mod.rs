@@ -113,7 +113,7 @@ mod spans;
 mod table;
 mod units;
 
-pub use blocks::analyze;
+pub use blocks::{analyze, parser_options};
 pub use callouts::{CalloutFold, CalloutHeader, CalloutKind, parse_header};
 pub use code::code_body;
 pub use display::{DisplayRun, DisplayText, InlineField, inline_fields, is_past};

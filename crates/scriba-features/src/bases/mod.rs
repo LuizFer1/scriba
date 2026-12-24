@@ -1,7 +1,7 @@
 //! Arquivos `.base` (Bases): leitura do YAML e modelo da base.
 //!
 //! Só este módulo usa a crate de YAML. O frontmatter das notas segue em
-//! [`crate::frontmatter`].
+//! [`scriba_core::frontmatter`].
 
 mod cell;
 mod eval;

@@ -7,8 +7,8 @@ use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Parser, Tag, TagEnd
 use super::callouts::Callouts;
 use super::embed::{Pending, Scope, is_embed, render};
 use super::results;
-use crate::markup;
-use crate::preview::blocks::parser_options;
+use scriba_core::markup;
+use scriba_core::preview::parser_options;
 
 pub(super) fn escape(text: &str) -> String {
     let mut out = String::new();

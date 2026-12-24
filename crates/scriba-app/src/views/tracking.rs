@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{AppContext as _, Context, Task as Job};
 use jiff::Zoned;
 use jiff::civil::{Date, date};
-use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{
+use scriba_features::time::Stamp;
+use scriba_features::time::timelog::{
     RunningSession, Session, append_session, clear_running, load_running, read_range, save_running,
 };
 

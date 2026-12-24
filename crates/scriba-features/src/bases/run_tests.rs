@@ -2,8 +2,8 @@ use super::eval::{BaseValue, FileMeta, Row};
 use super::model::Direction;
 use super::parse::{BaseErrorKind, parse};
 use super::run::{run, sort_rows};
-use crate::frontmatter::Value;
-use crate::links::NoteData;
+use scriba_core::frontmatter::Value;
+use scriba_core::links::NoteData;
 
 fn row(path: &str, fields: &[(&str, &str)]) -> Row {
     let note = NoteData {

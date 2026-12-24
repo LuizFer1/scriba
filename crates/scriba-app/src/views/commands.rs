@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
-use scriba_core::tasks::parse_note;
+use scriba_features::tasks::parse_note;
 
 use super::alarm_notice::{self, Act};
 use super::edit::TaskKey;
@@ -11,7 +11,7 @@ use crate::commands::Command;
 use crate::commands::shell::{self, Commands};
 use crate::workspace::Workspace;
 use crate::workspace::panels::{Placement, ViewSpec, register_view};
-use scriba_core::time::alarms::Snooze;
+use scriba_features::time::alarms::Snooze;
 
 /// Liga ou desliga o cronômetro na tarefa da linha do cursor.
 fn toggle_at_cursor(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
@@ -89,7 +89,7 @@ pub(super) fn register_commands(cx: &mut App) {
             // O diálogo lê a janela, que agora está em atualização.
             window.defer(cx, |window, cx| {
                 let day = scriba_core::dates::When::Date(host::today(cx));
-                let event = scriba_core::time::events::Event::new(day);
+                let event = scriba_features::time::events::Event::new(day);
                 event_dialog::open_event_dialog(event_dialog::Target::New(event), window, cx);
             });
         },

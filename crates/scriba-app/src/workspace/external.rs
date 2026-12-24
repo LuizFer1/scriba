@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::tasks::append_task;
 use scriba_core::vault::VaultPath;
+use scriba_features::tasks::append_task;
 
 use super::Workspace;
 use super::external_dialog::Confirm;

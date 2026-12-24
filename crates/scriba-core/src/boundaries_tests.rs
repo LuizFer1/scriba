@@ -62,9 +62,6 @@ const USES: &[(&str, &[&str])] = &[
     ("timers", &["tasks", "tracking", "calendar"]),
 ];
 
-/// Módulos com a lógica das features, que a base não pode importar.
-const LOGIC: &[&str] = &["tasks", "time", "graph", "bases", "export"];
-
 fn owner(path: &str) -> &'static str {
     OWNERS
         .iter()
@@ -238,17 +235,9 @@ fn violations(root: &Path) -> BTreeSet<String> {
         if !["base", "app"].contains(&from) && text.contains("impl Workspace {") {
             found.insert(format!("{file} [{from}] -> impl Workspace"));
         }
-        if from == "base" {
-            for (at, key) in text.match_indices("scriba_core::") {
-                for name in names(&text, at + key.len()) {
-                    if LOGIC.contains(&name.as_str()) {
-                        found.insert(format!("{file} [base] -> scriba_core::{name}"));
-                    }
-                }
-            }
-            if text.contains("scriba_features::") {
-                found.insert(format!("{file} [base] -> scriba_features"));
-            }
+        // A lógica das features é o crate `scriba-features`, que a base não usa.
+        if from == "base" && text.contains("scriba_features::") {
+            found.insert(format!("{file} [base] -> scriba_features"));
         }
     }
     found

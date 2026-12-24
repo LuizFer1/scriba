@@ -19,7 +19,9 @@ use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEven
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::bases::{BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run, sources};
+use scriba_features::bases::{
+    BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run, sources,
+};
 
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;

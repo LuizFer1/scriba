@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use scriba_core::links::{LinkIndex, Node as LinkedNode, NodeKind as LinkNode};
-use scriba_core::tasks::{EdgeKind, Task, build_graph};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
+use scriba_features::tasks::{EdgeKind, Task, build_graph};
 
 use super::edit::TaskKey;
 

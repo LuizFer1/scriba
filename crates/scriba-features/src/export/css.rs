@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::preview::CalloutKind;
+use scriba_core::preview::CalloutKind;
 
 /// Tamanho do papel da página impressa.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

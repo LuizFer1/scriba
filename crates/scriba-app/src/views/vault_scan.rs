@@ -6,9 +6,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use gpui_kit::{AppContext as _, Context, Task as Job};
-use scriba_core::tasks::{Task, parse_note};
-use scriba_core::time::events::Event;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
+use scriba_features::tasks::{Task, parse_note};
+use scriba_features::time::events::Event;
 
 use crate::workspace::fs::VaultFs;
 

@@ -15,11 +15,11 @@ use gpui_kit::*;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
-use scriba_core::time::Stamp;
-use scriba_core::time::reports::{
+use scriba_features::time::Stamp;
+use scriba_features::time::reports::{
     Period, PeriodTotals, TaskMeta, Tasks, period_start, to_csv, totals,
 };
-use scriba_core::time::timelog::{Session, read_range};
+use scriba_features::time::timelog::{Session, read_range};
 
 use super::report_sessions::SessionEditor;
 use super::{Services, host, notice};

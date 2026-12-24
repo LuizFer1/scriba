@@ -12,7 +12,7 @@ use gpui_kit::*;
 use std::collections::HashSet;
 
 use scriba_core::text_stats;
-use scriba_core::time::timelog;
+use scriba_features::time::timelog;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;

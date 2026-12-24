@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-app", "crates/scriba-mcp"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-app", "crates/scriba-mcp"]
 
 [workspace.package]
 version = "0.2.1"
@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 scriba-core = { path = "crates/scriba-core" }
+scriba-features = { path = "crates/scriba-features" }
 scriba-mcp = { path = "crates/scriba-mcp" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
@@ -41,5 +42,5 @@ ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "pl
 getrandom = "=0.4.4"
 embed-resource = "=3.0.12"
 image = { version = "=0.25.10", default-features = false, features = ["png", "bmp"] }
-# Leitor de YAML dos arquivos .base (R6, só no scriba-core).
+# Leitor de YAML dos arquivos .base (R6, só no scriba-features).
 saphyr = "=0.4.1"

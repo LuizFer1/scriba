@@ -6,7 +6,7 @@ use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::*;
-use scriba_core::bases::{
+use scriba_features::bases::{
     BaseValue, Direction, PropertyRef, ResultRow, SummaryKind, ViewResult, sort_rows,
 };
 

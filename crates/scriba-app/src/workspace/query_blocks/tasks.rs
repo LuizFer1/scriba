@@ -11,7 +11,9 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
-use scriba_core::tasks::{BlockWarning, GroupKey, Status, Task, group, parse_block, select_block};
+use scriba_features::tasks::{
+    BlockWarning, GroupKey, Status, Task, group, parse_block, select_block,
+};
 
 use super::{CACHED, Entry, QueryBlocks, SHOWN, focus};
 use crate::editor::CodeBlock;

@@ -1,7 +1,7 @@
 //! As propriedades do frontmatter como `<table class="properties">`.
 
 use super::html::escape;
-use crate::frontmatter::{self, Value};
+use scriba_core::frontmatter::{self, Value};
 
 /// A tabela das propriedades; vazia sem frontmatter.
 pub(super) fn table(source: &str) -> String {

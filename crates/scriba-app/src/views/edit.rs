@@ -7,11 +7,11 @@ use std::path::Path;
 use gpui_kit::{Context, Window};
 use jiff::civil::Date;
 use scriba_core::ids::new_id;
-use scriba_core::tasks::{
+use scriba_core::vault::VaultPath;
+use scriba_features::tasks::{
     FieldEdit, LineEdit, Task, TaskError, add_dependency, apply_edits, parse_note,
     remove_dependency, set_description, set_fields, toggle_status,
 };
-use scriba_core::vault::VaultPath;
 
 use super::{Services, host};
 use crate::workspace::Workspace;

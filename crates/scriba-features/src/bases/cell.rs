@@ -1,6 +1,6 @@
 //! Gravar uma célula de uma base no frontmatter da nota.
 
-use crate::frontmatter::{self, PropertyType, input_value};
+use scriba_core::frontmatter::{self, PropertyType, input_value};
 
 /// A nota com a chave gravada; só as linhas da chave mudam (o bloco é criado
 /// numa nota sem frontmatter). `None` para `file.*`, `formula.*`, chave vazia

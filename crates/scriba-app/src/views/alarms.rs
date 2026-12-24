@@ -12,9 +12,9 @@ use gpui_kit::{
 use jiff::civil::DateTime;
 use jiff::{Timestamp, Zoned};
 use scriba_core::dates::When;
-use scriba_core::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
-use scriba_core::time::events::{Event, EventKind};
 use scriba_core::vault::VaultPath;
+use scriba_features::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
+use scriba_features::time::events::{Event, EventKind};
 
 use super::{Services, host};
 use crate::i18n::{t, tf};

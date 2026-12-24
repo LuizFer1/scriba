@@ -1,15 +1,15 @@
 //! Tarefas e nota diária: `list_tasks`, `add_task`, `set_task_status` e
-//! `daily_note`. A lógica mora em `scriba_core::tasks` e `time::daily`.
+//! `daily_note`. A lógica mora em `scriba_features::tasks` e `time::daily`.
 
 use jiff::Zoned;
 use jiff::civil::{Date, DateTime};
 use serde_json::{Value, json};
 
-use scriba_core::tasks::{
+use scriba_core::vault::{Vault, VaultConfig, VaultPath};
+use scriba_features::tasks::{
     self, Filter, LineEdit, Query, Status, Task, append_task, apply_edits, parse_note,
 };
-use scriba_core::time::{DailyPlan, daily_note as plan_daily};
-use scriba_core::vault::{Vault, VaultConfig, VaultPath};
+use scriba_features::time::{DailyPlan, daily_note as plan_daily};
 
 use crate::{Access, Server};
 

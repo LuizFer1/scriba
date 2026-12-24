@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use scriba_core::bases::{FileMeta, Row};
 use scriba_core::links::NoteData;
+use scriba_features::bases::{FileMeta, Row};
 
 #[derive(Default)]
 pub struct RowCache {

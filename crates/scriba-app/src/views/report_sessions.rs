@@ -11,8 +11,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
-use scriba_core::time::timelog::{Kind, Session, add_session, replace_session_in};
-use scriba_core::time::{Stamp, TimeError};
+use scriba_features::time::timelog::{Kind, Session, add_session, replace_session_in};
+use scriba_features::time::{Stamp, TimeError};
 
 use super::event_dialog::{field_error, invalid_border};
 use super::report_view::ReportView;
@@ -207,7 +207,7 @@ impl ReportView {
 
     /// Passa ao dia de hoje e abre o painel de sessão manual.
     pub fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_period(scriba_core::time::reports::Period::Day, cx);
+        self.set_period(scriba_features::time::reports::Period::Day, cx);
         self.open_editor(None, window, cx);
     }
 

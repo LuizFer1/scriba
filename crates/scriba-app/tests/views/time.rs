@@ -235,7 +235,7 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
     settle(h.cx);
     assert_eq!(path.as_str(), "Eventos/Tomar água 2.md");
     assert_eq!(h.read("Eventos/Tomar água.md"), "não sobrescrever\n");
-    let event = scriba_core::time::events::Event::from_note(&h.read(path.as_str()))
+    let event = scriba_features::time::events::Event::from_note(&h.read(path.as_str()))
         .unwrap()
         .unwrap();
     assert_eq!(event.start.to_string(), "2026-03-13T08:30");
@@ -423,18 +423,18 @@ fn the_status_countdown_button_pauses_and_resumes(cx: &mut TestAppContext) {
     };
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Running
+        scriba_features::time::timers::CountdownStatus::Running
     );
     h.wait(5);
     h.click("status-countdown-toggle");
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Paused
+        scriba_features::time::timers::CountdownStatus::Paused
     );
     h.click("status-countdown-toggle");
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Running
+        scriba_features::time::timers::CountdownStatus::Running
     );
 }
 

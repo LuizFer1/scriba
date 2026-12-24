@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use scriba_core::time::timelog::{Session, read_range};
+use scriba_features::time::timelog::{Session, read_range};
 
 use super::*;
 use crate::app::zoomed;

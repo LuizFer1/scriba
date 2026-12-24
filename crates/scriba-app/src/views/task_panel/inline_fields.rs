@@ -1,7 +1,7 @@
 //! Como os campos das tarefas aparecem no editor.
 
 use scriba_core::preview::{self, InlineField};
-use scriba_core::tasks::FieldKey;
+use scriba_features::tasks::FieldKey;
 
 use crate::editor::{Chip, ChipContext, InlineFields};
 use crate::i18n::t;

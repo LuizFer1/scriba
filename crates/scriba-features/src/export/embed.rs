@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use super::data_uri::{image_mime, img_tag};
 use super::{Host, html};
-use crate::links::EMBED_DEPTH;
-use crate::vault::VaultPath;
+use scriba_core::links::EMBED_DEPTH;
+use scriba_core::vault::VaultPath;
 
 /// Onde o passe está: a nota de quem se resolvem os destinos e as notas já
 /// abertas, da raiz até aqui.
@@ -43,7 +43,7 @@ pub(super) fn render(scope: &Scope, pending: Pending, source: &str) -> Event<'st
     let raw = source.get(pending.range.clone()).unwrap_or_default();
     let wiki = matches!(pending.link_type, LinkType::WikiLink { .. });
     let file = pending.dest.split('#').next().unwrap_or_default();
-    let file = crate::links::percent_decode(file);
+    let file = scriba_core::links::percent_decode(file);
     let file = file.as_str();
     if wiki && image_mime(file).is_none() {
         return embed(scope, &pending.dest, raw);

@@ -45,7 +45,7 @@ pub fn infer(key: &str, value: &Value) -> PropertyType {
 }
 
 /// `true`/`false` na grafia que o YAML 1.2 e `time::events` aceitam.
-pub(crate) fn parse_bool(text: &str) -> Option<bool> {
+pub fn parse_bool(text: &str) -> Option<bool> {
     match text {
         "true" | "True" | "TRUE" => Some(true),
         "false" | "False" | "FALSE" => Some(false),

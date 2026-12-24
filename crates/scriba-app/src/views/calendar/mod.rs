@@ -14,12 +14,12 @@ use gpui_kit::*;
 use jiff::ToSpan as _;
 use jiff::civil::{Date, Time, Weekday};
 use scriba_core::dates::When;
-use scriba_core::tasks::Status;
-use scriba_core::time::calendar::{
+use scriba_core::vault::VaultPath;
+use scriba_features::tasks::Status;
+use scriba_features::time::calendar::{
     DatedTask, EntryKind, WeekStart, day_entries, month_grid, week_days,
 };
-use scriba_core::time::events::Event;
-use scriba_core::vault::VaultPath;
+use scriba_features::time::events::Event;
 
 use super::calendar_model::{
     DAY_MINUTES, DEFAULT_LENGTH, columns, format_time, hour24, minute_of, move_event, resize_event,

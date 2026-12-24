@@ -1,6 +1,6 @@
 use scriba_core::links::LinkIndex;
-use scriba_core::tasks::parse_note;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
+use scriba_features::tasks::parse_note;
 
 use super::*;
 

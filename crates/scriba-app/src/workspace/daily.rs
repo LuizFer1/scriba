@@ -7,8 +7,8 @@ use gpui_kit::*;
 use std::time::Duration;
 
 use jiff::civil::{Date, DateTime, Time};
-use scriba_core::time::{DailyError, daily_note, daily_path, expand};
 use scriba_core::vault::VaultPath;
+use scriba_features::time::{DailyError, daily_note, daily_path, expand};
 
 use super::Workspace;
 use super::note_view::NoteMode;

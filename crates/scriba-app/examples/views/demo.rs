@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use jiff::{SignedDuration, ToSpan as _, Zoned};
-use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{Kind, RunningSession, Session, append_session, save_running};
+use scriba_features::time::Stamp;
+use scriba_features::time::timelog::{Kind, RunningSession, Session, append_session, save_running};
 
 /// Um vault com tarefas em volta de hoje e algumas semanas de registro.
 pub fn demo_vault(root: &Path) -> std::io::Result<()> {

@@ -19,7 +19,7 @@ use scriba_app::views::GRAPH_VIEW;
 use scriba_app::views::graph::{GraphView, PanLeft, PanRight, ZoomIn};
 use scriba_app::views::graph_model::{Filter, notes_graph};
 use scriba_app::workspace::Workspace;
-use scriba_core::graph::{Layout, Params};
+use scriba_features::graph::{Layout, Params};
 
 const FRAMES: usize = 180;
 

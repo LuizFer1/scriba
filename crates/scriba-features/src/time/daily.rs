@@ -2,8 +2,8 @@
 
 use jiff::civil::DateTime;
 
-use crate::dates::format_date;
-use crate::vault::{VaultConfig, VaultPath};
+use scriba_core::dates::format_date;
+use scriba_core::vault::{VaultConfig, VaultPath};
 
 const DATE: &str = "YYYY-MM-DD";
 

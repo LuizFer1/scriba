@@ -69,7 +69,7 @@ fn base_new_from_the_palette_creates_the_template_and_opens_it_as_source(cx: &mu
         text,
         format!("views:\n  - type: table\n    name: {view}\n    order: [file.name]\n")
     );
-    assert!(scriba_core::bases::parse(&text).is_ok());
+    assert!(scriba_features::bases::parse(&text).is_ok());
     assert_eq!(active(&shell, cx).as_deref(), Some(name.as_str()));
     assert_eq!(mode(&shell, cx), NoteMode::Source);
     let base = shell.read_with(cx, |shell, cx| {

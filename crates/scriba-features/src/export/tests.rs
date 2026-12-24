@@ -1,5 +1,5 @@
 use super::*;
-use crate::blocks::TaskLine;
+use scriba_core::blocks::TaskLine;
 
 fn root() -> VaultPath {
     VaultPath::new("raiz.md").unwrap()

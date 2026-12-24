@@ -6,7 +6,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::time::alarms::{Firing, Snooze};
+use scriba_features::time::alarms::{Firing, Snooze};
 
 use super::{TimersPanel, icon_text_button, section, text_button};
 use crate::app::zoomed;

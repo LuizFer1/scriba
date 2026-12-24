@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::time::timers::CountdownStatus;
+use scriba_features::time::timers::CountdownStatus;
 
 use super::{TimersPanel, counter_row, paused_tag, row_button, section, small_field, text_button};
 use crate::app::zoomed;

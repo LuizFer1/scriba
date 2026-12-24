@@ -1,4 +1,4 @@
-settings/export.rs [base] -> scriba_core::export
+settings/export.rs [base] -> scriba_features
 settings_page.rs [base] -> settings_page/agents/open_vault [agents]
 settings_page.rs [base] -> settings_page/vault/page [daily]
 settings_page/files.rs [base] -> settings_page/agents [agents]
@@ -15,7 +15,7 @@ views/graph/build.rs [graph] -> views/last_note [app]
 views/graph/cards.rs [graph] -> views/calendar [calendar]
 views/graph/mod.rs [graph] -> views/Services [app]
 views/graph/toolbar.rs [graph] -> views/calendar [calendar]
-views/indicators.rs [base] -> scriba_core::time
+views/indicators.rs [base] -> scriba_features
 views/indicators.rs [base] -> views/ [app]
 views/indicators.rs [base] -> views/timers [timers]
 views/report_sessions.rs [tracking] -> views/event_dialog [calendar]
@@ -44,7 +44,7 @@ views/timers_panel/new_alarm.rs [timers] -> views/done [app]
 views/timers_panel/new_alarm.rs [timers] -> views/notice [app]
 views/timers_panel/pomodoro.rs [timers] -> views/countdown_clock [app]
 views/timers_panel/pomodoro.rs [timers] -> views/task_title [app]
-views/tray.rs [base] -> scriba_core::time
+views/tray.rs [base] -> scriba_features
 views/tray.rs [base] -> views/ [app]
 views/tray.rs [base] -> views/alarm_notice [timers]
 views/tray.rs [base] -> views/alarm_notice/act [timers]
@@ -55,8 +55,7 @@ views/unfinished.rs [tracking] -> views/alarms [timers]
 views/unfinished.rs [tracking] -> views/notice [app]
 views/unfinished.rs [tracking] -> views/short_duration [app]
 views/unfinished.rs [tracking] -> views/task_title [app]
-views/vault_scan.rs [base] -> scriba_core::tasks
-views/vault_scan.rs [base] -> scriba_core::time
+views/vault_scan.rs [base] -> scriba_features
 workspace/attachments.rs [base] -> workspace/daily [daily]
 workspace/daily.rs [daily] -> impl Workspace
 workspace/export.rs [export] -> impl Workspace
@@ -68,7 +67,7 @@ workspace/export.rs [export] -> workspace/query_blocks [search]
 workspace/export.rs [export] -> workspace/query_blocks/run [search]
 workspace/export_dialog.rs [export] -> impl Workspace
 workspace/export_dialog.rs [export] -> views/notice [app]
-workspace/external.rs [base] -> scriba_core::tasks
+workspace/external.rs [base] -> scriba_features
 workspace/mod.rs [base] -> views/alarm_notice [timers]
 workspace/mod.rs [base] -> workspace/base_blocks/BaseBlocks [bases]
 workspace/mod.rs [base] -> workspace/daily/until_tomorrow [daily]
@@ -89,7 +88,7 @@ workspace/render.rs [base] -> views/alarm_notice [timers]
 workspace/sidebars.rs [base] -> workspace/views/backlinks [backlinks]
 workspace/sidebars.rs [base] -> workspace/views/outgoing [outgoing]
 workspace/sidebars.rs [base] -> workspace/views/search [search]
-workspace/status_bar.rs [base] -> scriba_core::time
+workspace/status_bar.rs [base] -> scriba_features
 workspace/status_bar.rs [base] -> views/REPORT_VIEW [app]
 workspace/status_bar.rs [base] -> views/Services [app]
 workspace/status_bar.rs [base] -> views/TASKS_VIEW [app]

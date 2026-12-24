@@ -7,7 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::*;
-use scriba_core::time::pomodoro::PomodoroConfig;
+use scriba_features::time::pomodoro::PomodoroConfig;
 
 use super::timers::{Alert, Timers};
 use super::{Services, announce, host, notice};

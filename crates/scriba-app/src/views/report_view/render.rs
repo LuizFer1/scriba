@@ -5,7 +5,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
-use scriba_core::time::reports::{Period, period_start};
+use scriba_features::time::reports::{Period, period_start};
 
 use super::{PERIODS, ReportView, has_data, last_day};
 use crate::app::zoomed;
