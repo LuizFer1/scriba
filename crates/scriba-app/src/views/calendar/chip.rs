@@ -6,36 +6,11 @@ use crate::app::zoomed;
 use crate::theme::metrics::{
     CAL_CHECK, CAL_DOT, CAL_ITEM, CAL_TODAY, RADIUS_SM, SPACE_1, SPACE_1P5, TEXT_BODY, TEXT_SMALL,
 };
+use crate::ui::check::check_box;
 
 /// O quanto uma faixa de vários dias entra na célula vizinha: o recuo da
 /// célula e a borda entre as duas.
 const BAND_BLEED: f32 = 9.;
-
-/// A caixa de marcar de uma tarefa, de `size` px; vencida fica na cor de perigo.
-pub(crate) fn check_box(size: f32, done: bool, overdue: bool, cx: &App) -> Div {
-    let theme = cx.theme();
-    let edge = if overdue {
-        theme.danger
-    } else {
-        theme.muted_foreground
-    };
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(zoomed(cx, size))
-        .rounded(px(size / 4.))
-        .border(px(1.5))
-        .map(|check| match done {
-            true => check
-                .bg(theme.primary)
-                .border_color(theme.primary)
-                .text_color(theme.primary_foreground)
-                .child(Icon::new(IconName::Check).size(zoomed(cx, size - 3.))),
-            false => check.border_color(edge),
-        })
-}
 
 impl CalendarView {
     /// Um item numa linha de 22 px: evento com ponto e hora, tarefa com caixa,

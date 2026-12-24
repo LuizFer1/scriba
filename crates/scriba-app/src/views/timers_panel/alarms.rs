@@ -15,7 +15,8 @@ use crate::theme::metrics::{
     EMPTY_ICON, RADIUS_LG, RADIUS_MD, SPACE_0P5, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY,
     TEXT_CAPTION, TEXT_SMALL, TIMER_ALARM_BUTTON, TIMER_CARD_PADDING, TIMER_EMPTY_ICON,
 };
-use crate::views::alarms::{self, describe, name_of, when_label};
+use crate::ui::time::when_label;
+use crate::views::alarms::{self, describe, name_of};
 use crate::views::host;
 use crate::workspace::chrome::dashed_outline;
 

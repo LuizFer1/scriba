@@ -27,12 +27,12 @@ use super::calendar_model::{
 };
 use super::edit::{self, TaskChange, TaskKey};
 use super::event_dialog::{Target, change_event, open_event_dialog};
-use super::{Services, host, notice};
+use super::{Services, host};
 use crate::app::AppState;
 use crate::i18n::{t, tf};
+use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
-pub(crate) use chip::check_box;
 
 mod chip;
 mod day_panel;

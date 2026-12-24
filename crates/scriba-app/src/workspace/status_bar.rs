@@ -22,9 +22,10 @@ use crate::app;
 use crate::i18n::{t, tf};
 use crate::settings::bars::Bar;
 use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
+use crate::ui::time::clock;
 use crate::views::indicators::{indicator, indicator_button, time_text};
 use crate::views::task_panel::TaskPanel;
-use crate::views::{REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW, clock, host};
+use crate::views::{REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW, host};
 
 /// Os itens da barra de estado: id e chave do nome.
 pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [

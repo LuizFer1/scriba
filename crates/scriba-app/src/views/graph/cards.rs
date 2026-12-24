@@ -8,7 +8,7 @@ use crate::theme::metrics::{
     GRAPH_TOOLTIP, GRAPH_WAITING_GAP, RADIUS_LG, RADIUS_MD, SPACE_2P5, SPACE_3, TEXT_BODY,
     TEXT_CAPTION, TEXT_SMALL,
 };
-use crate::views::calendar::check_box;
+use crate::ui::check::check_box;
 use crate::views::edit::{TaskChange, edit_task};
 
 /// Abaixo desta largura o cartão é só a caixa, sem texto.

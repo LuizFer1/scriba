@@ -10,13 +10,14 @@ use gpui_kit::*;
 use scriba_features::time::pomodoro::PomodoroConfig;
 
 use super::timers::{Alert, Timers};
-use super::{Services, announce, host, notice};
+use super::{Services, announce, host};
 use crate::app::zoomed;
 use crate::i18n::t;
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY, TEXT_CAPTION,
     TIMER_BUTTON, TIMER_ROW, TIMER_SECTION, TIMER_SMALL_BUTTON,
 };
+use crate::ui::notice::notice;
 use crate::workspace::panels::PanelContext;
 
 mod alarms;

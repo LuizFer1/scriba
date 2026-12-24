@@ -10,9 +10,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_features::time::Stamp;
 
-use super::alarms::{when_at_label, when_label};
 use super::tracking::Resume;
-use super::{Services, host, notice, short_duration, task_title};
+use super::{Services, host, task_title};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keys;
@@ -21,6 +20,9 @@ use crate::theme::metrics::{
     STEPPER_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
     UNFINISHED_DIALOG_TOP, UNFINISHED_DIALOG_WIDTH, UNFINISHED_RADIO,
 };
+use crate::ui::notice::notice;
+use crate::ui::time::short_duration;
+use crate::ui::time::{when_at_label, when_label};
 
 /// Uma escolha: o que ela grava, dito por extenso, e quanto tempo dá.
 struct Choice {

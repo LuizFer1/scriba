@@ -14,10 +14,10 @@ use crate::theme::metrics::{
     ICON_BUTTON, REPORT_HEADER_BOTTOM, REPORT_STAT_GAP, REPORT_TOTAL, SPACE_0P5, SPACE_1P5,
     SPACE_2, SPACE_5, SPACE_8, TEXT_LARGE, TEXT_SMALL, TEXT_TITLE,
 };
+use crate::ui::time::short_duration;
 use crate::views::header::{header, outline_button, text_button, title_row};
 use crate::views::host;
 use crate::views::report_sessions::{CONTEXT, CloseSessions};
-use crate::views::short_duration;
 use crate::workspace::chrome::{icon_button, segmented};
 
 /// O período por extenso: "14 a 20 de dezembro de 2026", "dezembro de 2026";

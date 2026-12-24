@@ -13,7 +13,7 @@ use scriba_features::time::events::{Event, EventKind, Frequency};
 
 mod repeat;
 
-use super::{change_event, field_error, invalid_border, marked};
+use super::change_event;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keys;
@@ -21,6 +21,7 @@ use crate::theme::metrics::{
     DIALOG_FIELD, DIALOG_HEADER, DIALOG_TIME_FIELD, ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2,
     SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, STEPPER_HEIGHT, TEXT_BODY, TEXT_SMALL,
 };
+use crate::ui::field::{field_error, invalid_border, marked};
 use crate::views::alarms::{create_event_note, file_name};
 use crate::views::calendar_model::{FormError, FormValues, hour24};
 use crate::views::host;

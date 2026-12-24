@@ -16,8 +16,8 @@ use crate::theme::metrics::{
     DAYS_CARD, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
     TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
+use crate::ui::time::short_duration;
 use crate::views::host;
-use crate::views::short_duration;
 
 /// O passo do eixo, em horas, para que o topo (múltiplo do passo) tenha no
 /// máximo quatro faixas acima de `max`.

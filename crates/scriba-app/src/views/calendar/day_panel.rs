@@ -12,9 +12,10 @@ use crate::theme::metrics::{
     CAL_PANEL, CAL_PANEL_EVENT, CAL_PANEL_TASK, CAL_PANEL_TIME, CANVAS_LINE_HEIGHT, SPACE_1P5,
     SPACE_2, SPACE_2P5, SPACE_4, SPACE_5, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
+use crate::ui::check::check_box;
+use crate::ui::time::short_duration;
 use crate::views::header::outline_button;
 use crate::views::report_view::clip;
-use crate::views::short_duration;
 use crate::views::task_panel::labels::repeat_label;
 
 /// O que o painel mostra do dia além dos itens: a nota diária e o tempo.

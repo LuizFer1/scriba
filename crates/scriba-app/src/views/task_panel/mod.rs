@@ -19,8 +19,10 @@ use scriba_features::tasks::{
 };
 
 use super::edit::{self, TaskChange, TaskKey};
-use super::{Services, clock, host, notice, short_duration, start_tracking, stop_tracking};
+use super::{Services, host, start_tracking, stop_tracking};
 use crate::i18n::{t, tf};
+use crate::ui::notice::notice;
+use crate::ui::time::{clock, short_duration};
 use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, VaultModel};
 

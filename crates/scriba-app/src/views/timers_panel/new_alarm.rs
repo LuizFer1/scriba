@@ -18,9 +18,10 @@ use crate::theme::metrics::{
     ICON_BUTTON, SPACE_1P5, SPACE_2, SPACE_2P5, STEPPER_HEIGHT, TEXT_BODY, TEXT_CAPTION,
     TEXT_SMALL,
 };
+use crate::ui::field::{field_error, marked};
+use crate::ui::notice::{done, notice};
 use crate::views::alarms::create_alarm;
-use crate::views::event_dialog::{field_error, marked};
-use crate::views::{done, host, notice};
+use crate::views::host;
 use crate::workspace::chrome::icon_button;
 use crate::workspace::views::field;
 

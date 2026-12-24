@@ -18,10 +18,11 @@ use scriba_features::tasks::{
 use super::{CACHED, Entry, QueryBlocks, SHOWN, focus};
 use crate::editor::CodeBlock;
 use crate::i18n::{t, tf};
+use crate::ui::notice::notice;
+use crate::views::Services;
 use crate::views::edit::{self, TaskChange, TaskKey};
 use crate::views::task_panel::labels::group_title;
 use crate::views::vault_scan::VaultScan;
-use crate::views::{Services, notice};
 
 pub(in crate::workspace) struct Group {
     /// `None` quando o bloco não agrupa.

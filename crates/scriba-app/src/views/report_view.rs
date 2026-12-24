@@ -22,8 +22,9 @@ use scriba_features::time::reports::{
 use scriba_features::time::timelog::{Session, read_range};
 
 use super::report_sessions::SessionEditor;
-use super::{Services, host, notice};
+use super::{Services, host};
 use crate::i18n::t;
+use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::PanelContext;
 

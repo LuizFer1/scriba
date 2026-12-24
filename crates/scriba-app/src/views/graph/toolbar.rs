@@ -8,7 +8,7 @@ use crate::theme::metrics::{
     GRAPH_LEGEND_MARK, GRAPH_LEGEND_ROW, GRAPH_SEARCH, GRAPH_SEGMENT, GRAPH_TOOLBAR,
     HINTS_BAR_INSET, ICON_BUTTON, SEGMENT_TEXT, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_SMALL,
 };
-use crate::views::calendar::check_box;
+use crate::ui::check::check_box;
 use crate::views::header::icon_text_button;
 use crate::workspace::chrome::{icon_button, segmented_sized};
 use crate::workspace::views::field;

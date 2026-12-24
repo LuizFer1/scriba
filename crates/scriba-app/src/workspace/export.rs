@@ -24,9 +24,10 @@ use super::query_blocks::tasks::{self as task_blocks, TaskOutcome};
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::theme;
+use crate::ui::notice::notice;
+use crate::views::Services;
 use crate::views::base::{cell_text, describe};
 use crate::views::task_panel::labels::group_title;
-use crate::views::{Services, notice};
 
 /// Responde ao core com o vault de agora; cada bloco sai como o editor o mostraria.
 struct NoteExportHost<'a> {

@@ -16,7 +16,7 @@ use crate::theme::metrics::{
     SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE,
     TEXT_SMALL, TEXT_TITLE,
 };
-use crate::views::short_duration;
+use crate::ui::time::short_duration;
 use crate::workspace::run_command;
 
 /// As colunas das quebras: nome, barra, tempo e parte, como no canvas.

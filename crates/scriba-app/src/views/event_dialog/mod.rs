@@ -1,19 +1,14 @@
 //! Diálogo de evento e as mudanças em notas de evento: criar, editar a série
 //! e abrir a nota. O formulário fica em [`form`].
 
-use crate::theme::metrics::{
-    EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, FIELD_ERROR_ICON, RADIUS_XL, TextCaption as _,
-};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _, h_flex};
-use gpui_kit::prelude::FluentBuilder as _;
+use crate::theme::metrics::{EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, RADIUS_XL};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
 
-use super::{Services, host, notice};
-use crate::i18n::t;
+use super::{Services, host};
+use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 
 mod form;
@@ -67,36 +62,6 @@ pub enum Target {
     /// Um evento que ainda não tem nota.
     New(Event),
     Existing(VaultPath),
-}
-
-/// A mensagem de erro de um campo: ícone e texto em danger.
-pub fn field_error(key: &str, selector: &'static str, cx: &App) -> Div {
-    let danger = cx.theme().danger;
-    h_flex()
-        .debug_selector(move || selector.to_owned())
-        .gap_1()
-        .items_center()
-        .text_color(danger)
-        // O círculo de alerta de 13 px dos erros de campo no desenho.
-        .child(Icon::new(IconName::CircleAlert).size(px(FIELD_ERROR_ICON)))
-        .child(div().text_caption().child(t(key)))
-}
-
-/// A borda danger num campo errado; sem o anel de foco, que a cobriria.
-pub fn marked(input: Input, invalid: bool, cx: &App) -> Input {
-    input.when(invalid, |input| {
-        input.border_color(cx.theme().danger).focus_bordered(false)
-    })
-}
-
-/// A borda danger de um campo com erro.
-pub fn invalid_border(field: Div, invalid: bool, cx: &App) -> Div {
-    field.when(invalid, |field| {
-        field
-            .border_1()
-            .border_color(cx.theme().danger)
-            .rounded_md()
-    })
 }
 
 /// Abre o diálogo. Devolve o formulário, para quem quiser observá-lo.

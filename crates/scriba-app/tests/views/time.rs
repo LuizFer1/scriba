@@ -451,7 +451,7 @@ fn a_week_without_records_draws_no_chart_and_offers_the_commands(cx: &mut TestAp
 
 #[test]
 fn when_label_names_today_tomorrow_yesterday_and_other_days() {
-    use scriba_app::views::alarms::when_label;
+    use scriba_app::ui::time::when_label;
     let now: jiff::Zoned = "2026-12-15T11:18:00[UTC]".parse().unwrap();
     let label = |days: i64| {
         let at = now.checked_add(jiff::Span::new().days(days)).unwrap();

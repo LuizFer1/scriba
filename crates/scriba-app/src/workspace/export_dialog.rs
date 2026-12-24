@@ -18,7 +18,7 @@ use super::export::notice_error;
 use crate::app;
 use crate::i18n::t;
 use crate::settings::PaperChoice;
-use crate::views::notice;
+use crate::ui::notice::notice;
 
 /// O formato que o diálogo exporta; o PDF acrescenta papel, margem e páginas.
 #[derive(Clone, Copy, PartialEq)]

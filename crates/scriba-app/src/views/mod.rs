@@ -35,13 +35,10 @@ pub use tray::tray_model;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _};
 use gpui_kit::*;
 
 use crate::app::{self, AppState};
-use crate::i18n::t;
+use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -94,51 +91,6 @@ struct Runtime {
 }
 
 impl Global for Runtime {}
-
-/// `hh:mm:ss`.
-pub fn clock(seconds: i64) -> String {
-    let seconds = seconds.max(0);
-    format!(
-        "{:02}:{:02}:{:02}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60
-    )
-}
-
-/// `mm:ss`, com os minutos passando de 59.
-pub fn countdown_clock(seconds: i64) -> String {
-    let seconds = seconds.max(0);
-    format!("{:02}:{:02}", seconds / 60, seconds % 60)
-}
-
-/// `2h 05m`, para totais.
-pub fn short_duration(seconds: i64) -> String {
-    let minutes = seconds.max(0) / 60;
-    format!("{}h {:02}m", minutes / 60, minutes % 60)
-}
-
-/// Um aviso discreto dentro da janela.
-pub fn notice(window: &mut Window, cx: &mut App, key: &str) {
-    window.push_notification(Notification::new().message(t(key)), cx);
-}
-
-/// Um aviso que pede uma ação, com o círculo de alerta.
-pub fn warn(window: &mut Window, cx: &mut App, key: &str) {
-    let color = cx.theme().warning;
-    notice_with(IconName::CircleAlert, color, window, cx, key);
-}
-
-/// Um aviso de que deu certo, com o visto verde.
-pub fn done(window: &mut Window, cx: &mut App, key: &str) {
-    let color = cx.theme().success;
-    notice_with(IconName::CircleCheck, color, window, cx, key);
-}
-
-fn notice_with(icon: IconName, color: Hsla, window: &mut Window, cx: &mut App, key: &str) {
-    let icon = Icon::new(icon).text_color(color);
-    window.push_notification(Notification::new().message(t(key)).icon(icon), cx);
-}
 
 /// A descrição de uma tarefa pelo `id`, sem as tags, como no relatório.
 pub fn task_title(cx: &App, id: &str) -> Option<String> {

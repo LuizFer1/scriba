@@ -18,8 +18,9 @@ use crate::theme::metrics::{
     ICON_BUTTON, RADIUS_LG, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_CAPTION,
     TEXT_SMALL, TIMER_CARD_PADDING, TIMER_CLOCK, TIMER_FIELD_ROW, TIMER_PROGRESS, TIMER_STEP_VALUE,
 };
+use crate::ui::time::countdown_clock;
 use crate::views::timers::{Timers, phase_name};
-use crate::views::{countdown_clock, host, task_title};
+use crate::views::{host, task_title};
 
 const STEPS: [(&str, Setting); 4] = [
     ("pomodoro.config.focus", Setting::Focus),

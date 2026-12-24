@@ -18,6 +18,7 @@ use scriba_features::time::events::{Event, EventKind};
 
 use super::{Services, host};
 use crate::i18n::{t, tf};
+use crate::ui::time::when_label;
 use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
 
@@ -90,35 +91,6 @@ pub fn describe(firing: &Firing, now: &Zoned) -> SharedString {
     }
     let count = firing.earlier_missed.to_string();
     format!("{body} {}", tf("alarm.earlier", &[("count", &count)])).into()
-}
-
-/// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.
-pub fn when_label(at: DateTime, now: &Zoned) -> String {
-    natural("time.when", at, now)
-}
-
-/// A mesma data numa frase: "ontem às 17:40".
-pub fn when_at_label(at: DateTime, now: &Zoned) -> String {
-    natural("time.when_at", at, now)
-}
-
-fn natural(prefix: &str, at: DateTime, now: &Zoned) -> String {
-    let day = match (at.date() - now.date()).get_days() {
-        0 => "today",
-        1 => "tomorrow",
-        -1 => "yesterday",
-        _ => "other",
-    };
-    tf(
-        &format!("{prefix}.{day}"),
-        &[
-            ("day", &format!("{:02}", at.day())),
-            ("month", &format!("{:02}", at.month())),
-            ("year", &at.year().to_string()),
-            ("time", &at.strftime("%H:%M").to_string()),
-        ],
-    )
-    .to_string()
 }
 
 impl Alarms {

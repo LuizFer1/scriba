@@ -1,5 +1,6 @@
 //! Comandos da paleta e registro das vistas de funcionalidades.
 
+use crate::ui::notice::warn;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_features::tasks::parse_note;
