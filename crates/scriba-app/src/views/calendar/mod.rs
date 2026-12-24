@@ -27,7 +27,7 @@ use super::calendar_model::{
 };
 use super::edit::{self, TaskChange, TaskKey};
 use super::event_dialog::{Target, change_event, open_event_dialog};
-use super::{Services, host};
+use super::{Services, event_facts, host, task_facts};
 use crate::app::AppState;
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
@@ -339,7 +339,7 @@ impl CalendarView {
         let scan = self.services.scan.read(cx);
         let mut events = Vec::new();
         let mut repeats = HashMap::new();
-        for (path, event) in scan.events() {
+        for (path, event) in event_facts::events(scan) {
             let dragged = self.drag.as_ref().filter(|drag| {
                 matches!(&drag.source, Some(Source::Event(known)) if known == path) && drag.moved()
             });
@@ -355,7 +355,7 @@ impl CalendarView {
         let mut tasks = Vec::new();
         let mut known = Vec::new();
         let today = host::today(cx);
-        for task in scan.shown_tasks() {
+        for task in task_facts::shown_tasks(scan) {
             if task.status == Status::Cancelled {
                 continue;
             }

@@ -21,6 +21,7 @@ use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::views::Services;
 use crate::views::edit::{self, TaskChange, TaskKey};
+use crate::views::task_facts;
 use crate::views::task_panel::labels::group_title;
 use crate::views::vault_scan::VaultScan;
 
@@ -125,7 +126,7 @@ impl QueryBlocks {
         match &self.tasks.snapshot {
             Some((seen, tasks)) if *seen == revision => Some((revision, tasks.clone())),
             _ => {
-                let tasks = Arc::new(scan.shown_tasks().cloned().collect::<Vec<_>>());
+                let tasks = Arc::new(task_facts::shown_tasks(scan).cloned().collect::<Vec<_>>());
                 self.tasks.snapshot = Some((revision, tasks.clone()));
                 Some((revision, tasks))
             }

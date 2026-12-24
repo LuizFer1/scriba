@@ -13,7 +13,7 @@ use scriba_features::tasks::{
     remove_dependency, set_description, set_fields, toggle_status,
 };
 
-use super::{Services, host};
+use super::{Services, host, task_facts};
 use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
 use crate::workspace::tabs::Tab;
@@ -202,9 +202,7 @@ pub fn link_tasks(
     if blocked {
         return Err(EditError::Blocked);
     }
-    let mut tasks: Vec<Task> = scan
-        .read(cx)
-        .tasks()
+    let mut tasks: Vec<Task> = task_facts::tasks(scan.read(cx))
         .filter(|task| {
             notes
                 .iter()
@@ -360,7 +358,7 @@ pub fn ensure_id(
     if let Some(id) = &task.fields.id {
         return Ok((id.clone(), current));
     }
-    let mut ids: HashSet<String> = scan.read(cx).ids();
+    let mut ids: HashSet<String> = task_facts::ids(scan.read(cx));
     ids.extend(tasks.iter().filter_map(|task| task.fields.id.clone()));
     let id = new_id(&ids);
     let applied = write_task(

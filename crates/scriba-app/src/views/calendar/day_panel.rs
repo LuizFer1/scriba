@@ -72,7 +72,7 @@ impl CalendarView {
     /// A linha de baixo de um evento: a repetição, ou o fim e o lembrete.
     fn event_detail(&self, path: &VaultPath, item: &Item, cx: &App) -> Option<SharedString> {
         let scan = self.services.scan.read(cx);
-        let (_, event) = scan.events().find(|(known, _)| *known == path)?;
+        let (_, event) = event_facts::events(scan).find(|(known, _)| *known == path)?;
         if let Some(repeat) = &event.repeat {
             let mut rule = *repeat;
             rule.until = None;

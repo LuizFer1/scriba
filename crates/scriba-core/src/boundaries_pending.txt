@@ -30,12 +30,12 @@ views/tray.rs [base] -> views/alarm_notice/act_of [timers]
 views/tray.rs [base] -> views/timers [timers]
 views/unfinished.rs [tracking] -> views/Services [app]
 views/unfinished.rs [tracking] -> views/task_title [app]
-views/vault_scan.rs [base] -> scriba_features
 workspace/attachments.rs [base] -> workspace/daily [daily]
 workspace/daily.rs [daily] -> impl Workspace
 workspace/export.rs [export] -> impl Workspace
 workspace/export.rs [export] -> views/Services [app]
 workspace/export.rs [export] -> views/base [bases]
+workspace/export.rs [export] -> views/task_facts [tasks]
 workspace/export.rs [export] -> views/task_panel [tasks]
 workspace/export.rs [export] -> workspace/query_blocks [search]
 workspace/export.rs [export] -> workspace/query_blocks/run [search]

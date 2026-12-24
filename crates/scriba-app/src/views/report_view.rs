@@ -22,7 +22,7 @@ use scriba_features::time::reports::{
 use scriba_features::time::timelog::{Session, read_range};
 
 use super::report_sessions::SessionEditor;
-use super::{Services, host};
+use super::{Services, host, task_facts};
 use crate::i18n::t;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
@@ -164,11 +164,7 @@ impl ReportView {
     }
 
     fn describe(&mut self, cx: &mut Context<Self>) {
-        self.metadata = self
-            .services
-            .scan
-            .read(cx)
-            .tasks()
+        self.metadata = task_facts::tasks(self.services.scan.read(cx))
             .filter_map(|task| {
                 Some((
                     task.fields.id.clone()?,

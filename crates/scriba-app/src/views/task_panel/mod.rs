@@ -19,7 +19,7 @@ use scriba_features::tasks::{
 };
 
 use super::edit::{self, TaskChange, TaskKey};
-use super::{Services, host, start_tracking, stop_tracking};
+use super::{Services, host, start_tracking, stop_tracking, task_facts};
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::ui::time::{clock, short_duration};
@@ -220,10 +220,10 @@ impl TaskPanel {
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         self.today = host::today(cx);
         let scan = self.services.scan.read(cx);
-        let all: Vec<Task> = scan.tasks().cloned().collect();
+        let all: Vec<Task> = task_facts::tasks(scan).cloned().collect();
         // Bloqueio vem de todas as tarefas; só as exibidas entram no painel.
         let blocks = build_graph(&all).blocked;
-        let tasks: Vec<Task> = scan.shown_tasks().cloned().collect();
+        let tasks: Vec<Task> = task_facts::shown_tasks(scan).cloned().collect();
         let blocked: std::collections::HashSet<(std::path::PathBuf, usize)> = all
             .iter()
             .zip(blocks)

@@ -1,4 +1,5 @@
 use scriba_app::single_instance::{Action, External, Request};
+use scriba_app::views::task_facts;
 
 use super::*;
 
@@ -317,7 +318,7 @@ fn a_standalone_note_still_feeds_the_task_scan(cx: &mut TestAppContext) {
     wait(cx, 5);
     let (ready, tasks) = cx.update(|_, cx| {
         let scan = cx.global::<Services>().scan.read(cx);
-        (scan.is_ready(), scan.tasks().count())
+        (scan.is_ready(), task_facts::tasks(scan).count())
     });
     assert!(ready);
     assert_eq!(tasks, 1);
@@ -428,7 +429,7 @@ fn switching_a_standalone_folder_to_a_normal_vault_enables_tracking(cx: &mut Tes
     assert!(!tracker_starts(cx));
     switch_mode(&shell, cx, dir.path(), VaultMode::Normal);
     assert!(tracker_starts(cx));
-    let tasks = cx.update(|_, cx| cx.global::<Services>().scan.read(cx).tasks().count());
+    let tasks = cx.update(|_, cx| task_facts::tasks(cx.global::<Services>().scan.read(cx)).count());
     assert_eq!(tasks, 1);
 }
 

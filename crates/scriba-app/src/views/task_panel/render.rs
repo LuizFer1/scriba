@@ -188,7 +188,11 @@ impl TaskPanel {
     /// "12 abertas, 2 atrasadas"; sem tarefas no vault, "nenhuma no vault".
     fn summary(&self, cx: &App) -> SharedString {
         let [open, _, _, overdue, ..] = self.counts;
-        if open == 0 && self.services.scan.read(cx).shown_tasks().next().is_none() {
+        if open == 0
+            && task_facts::shown_tasks(self.services.scan.read(cx))
+                .next()
+                .is_none()
+        {
             return t("tasks.summary.none");
         }
         let count = |key: &str, count: usize| {

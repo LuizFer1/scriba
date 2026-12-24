@@ -38,7 +38,6 @@ use self::draw::{
     GROUP_COLORS, HUB_DEGREE, Paint, arrow_sample, diamond_sample, group_colors, note_ink,
 };
 use self::overlay::{Ink, Overlay};
-use super::Services;
 use super::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
 use super::graph_model::{
     Camera, ColorBy, EdgeStyle, Filter, GraphData, HALF_CARD, NodeKind, NodeSource, Positions,
@@ -46,6 +45,7 @@ use super::graph_model::{
     notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
+use super::{Services, task_facts};
 use crate::i18n::{t, tf, tn};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;

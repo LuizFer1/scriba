@@ -27,6 +27,7 @@ use crate::theme;
 use crate::ui::notice::notice;
 use crate::views::Services;
 use crate::views::base::{cell_text, describe};
+use crate::views::task_facts;
 use crate::views::task_panel::labels::group_title;
 
 /// Responde ao core com o vault de agora; cada bloco sai como o editor o mostraria.
@@ -127,7 +128,7 @@ impl Host for NoteExportHost<'_> {
 fn task_snapshot(cx: &App) -> Option<Vec<Task>> {
     let scan = cx.try_global::<Services>()?.scan.read(cx);
     scan.is_ready()
-        .then(|| scan.shown_tasks().cloned().collect())
+        .then(|| task_facts::shown_tasks(scan).cloned().collect())
 }
 
 impl Workspace {

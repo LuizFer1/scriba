@@ -1,5 +1,6 @@
 use gpui_kit::test::TestWindowExt as _;
 use scriba_app::settings::{DefaultMode, PropertiesView};
+use scriba_app::views::event_facts;
 use scriba_core::dates::When;
 use scriba_core::frontmatter::PropertyType;
 
@@ -12,8 +13,7 @@ const MEETING: &str =
 fn event_days(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
         let scan = cx.global::<Services>().scan.clone();
-        scan.read(cx)
-            .events()
+        event_facts::events(scan.read(cx))
             .map(|(_, event)| match event.start {
                 When::Date(day) => day.to_string(),
                 When::DateTime(at) => at.date().to_string(),

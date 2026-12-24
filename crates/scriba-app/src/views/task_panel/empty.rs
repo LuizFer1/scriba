@@ -20,7 +20,7 @@ impl TaskPanel {
         let fresh = self.vault.read(cx).fs.is_some()
             && scan.is_ready()
             && !self.is_filtered(cx)
-            && scan.shown_tasks().next().is_none();
+            && task_facts::shown_tasks(scan).next().is_none();
         if fresh {
             self.render_welcome(cx)
         } else {

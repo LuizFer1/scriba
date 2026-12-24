@@ -1,6 +1,7 @@
 use super::*;
 use scriba_app::views::edit::TaskKey;
 use scriba_app::views::host::TrayCommand;
+use scriba_app::views::{event_facts, task_facts};
 use scriba_features::tasks::{Filter, GroupBy};
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
 
@@ -417,9 +418,9 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
     let (events, ids, tasks) = h.cx.read(|cx| {
         let scan = services.scan.read(cx);
         (
-            scan.events().count(),
-            scan.ids(),
-            scan.shown_tasks().count(),
+            event_facts::events(scan).count(),
+            task_facts::ids(scan),
+            task_facts::shown_tasks(scan).count(),
         )
     });
     assert_eq!((events, tasks), (1, 0));

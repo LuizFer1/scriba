@@ -1,25 +1,43 @@
-//! Tarefas e eventos de todas as notas do vault, lidos fora da thread da
-//! interface e atualizados só nas notas que mudaram.
+//! Todas as notas do vault, lidas uma vez fora da thread da interface e
+//! relidas só quando mudam. Quem quer algo delas inscreve um [`NoteReader`].
 
+use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::SystemTime;
 
-use gpui_kit::{AppContext as _, Context, Task as Job};
+use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task as Job};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
-use scriba_features::tasks::{Task, parse_note};
-use scriba_features::time::events::Event;
 
 use crate::workspace::fs::VaultFs;
 
 /// O que basta para saber se um arquivo mudou.
 type Meta = (Option<SystemTime>, u64);
 
+/// O que um leitor tirou de uma nota.
+type Fact = Box<dyn Any + Send>;
+
+/// Um leitor registrado: recebe cada nota lida e guarda o que quiser dela.
 #[derive(Clone)]
+pub struct NoteReader {
+    kind: TypeId,
+    read: Arc<dyn Fn(&VaultPath, &str) -> Fact + Send + Sync>,
+}
+
+impl NoteReader {
+    /// `T` identifica o leitor: dois leitores não podem devolver o mesmo tipo.
+    pub fn new<T: Send + 'static>(read: fn(&VaultPath, &str) -> T) -> Self {
+        Self {
+            kind: TypeId::of::<T>(),
+            read: Arc::new(move |path, text| Box::new(read(path, text))),
+        }
+    }
+}
+
 struct NoteData {
     meta: Meta,
-    tasks: Vec<Task>,
-    event: Option<Event>,
+    facts: HashMap<TypeId, Fact>,
 }
 
 fn meta_of(path: &Path) -> Option<Meta> {
@@ -27,17 +45,17 @@ fn meta_of(path: &Path) -> Option<Meta> {
     Some((metadata.modified().ok(), metadata.len()))
 }
 
-fn parse(path: &VaultPath, text: &str, meta: Meta) -> NoteData {
-    NoteData {
-        meta,
-        tasks: parse_note(Path::new(path.as_str()), text),
-        // Um evento ilegível fica de fora; a nota continua como está.
-        event: Event::from_note(text).ok().flatten(),
-    }
+fn parse(readers: &[NoteReader], path: &VaultPath, text: &str, meta: Meta) -> NoteData {
+    let facts = readers
+        .iter()
+        .map(|reader| (reader.kind, (reader.read)(path, text)))
+        .collect();
+    NoteData { meta, facts }
 }
 
 #[derive(Default)]
 pub struct VaultScan {
+    readers: Vec<NoteReader>,
     fs: Option<VaultFs>,
     notes: BTreeMap<VaultPath, NoteData>,
     excluded: ExcludedFolders,
@@ -47,15 +65,24 @@ pub struct VaultScan {
     generation: u64,
     /// Muda quando alguma nota muda; chave de cache de consultas.
     revision: u64,
+    files_read: u64,
     job: Option<Job<()>>,
 }
 
 impl VaultScan {
+    pub fn new(readers: Vec<NoteReader>) -> Self {
+        Self {
+            readers,
+            ..Self::default()
+        }
+    }
+
     /// Troca de vault: esquece tudo.
     pub fn reset(&mut self, fs: Option<VaultFs>, cx: &mut Context<Self>) {
         let generation = self.generation + 1;
         let revision = self.revision + 1;
         *self = Self {
+            readers: std::mem::take(&mut self.readers),
             fs,
             generation,
             revision,
@@ -83,30 +110,23 @@ impl VaultScan {
         }
     }
 
-    /// Todas as tarefas, por nota e por linha: dependências, ids e relatórios
-    /// enxergam também as pastas excluídas.
-    pub fn tasks(&self) -> impl Iterator<Item = &Task> {
-        self.notes.values().flat_map(|note| note.tasks.iter())
-    }
-
-    /// As tarefas que o usuário vê: fora das pastas excluídas.
-    pub fn shown_tasks(&self) -> impl Iterator<Item = &Task> {
+    /// O que o leitor de `T` tirou de cada nota, por caminho.
+    pub fn facts<T: 'static>(&self) -> impl Iterator<Item = (&VaultPath, &T)> {
+        let kind = TypeId::of::<T>();
         self.notes
             .iter()
+            .filter_map(move |(path, note)| Some((path, note.facts.get(&kind)?.downcast_ref()?)))
+    }
+
+    /// O mesmo, sem as notas das pastas excluídas.
+    pub fn shown_facts<T: 'static>(&self) -> impl Iterator<Item = (&VaultPath, &T)> {
+        self.facts()
             .filter(|(path, _)| !self.excluded.contains(path))
-            .flat_map(|(_, note)| note.tasks.iter())
     }
 
-    pub fn events(&self) -> impl Iterator<Item = (&VaultPath, &Event)> {
-        self.notes
-            .iter()
-            .filter_map(|(path, note)| Some((path, note.event.as_ref()?)))
-    }
-
-    pub fn ids(&self) -> HashSet<String> {
-        self.tasks()
-            .filter_map(|task| task.fields.id.clone())
-            .collect()
+    /// Quantos arquivos já foram abertos. Para os testes.
+    pub fn files_read(&self) -> u64 {
+        self.files_read
     }
 
     /// Confere as notas `paths`, que são todas as do vault.
@@ -124,8 +144,10 @@ impl VaultScan {
             .map(|(path, note)| (path.clone(), note.meta))
             .collect();
         let generation = self.generation;
+        let readers = self.readers.clone();
         let work = cx.background_spawn(async move {
             let mut changed = Vec::new();
+            let mut opened = 0;
             let mut present = HashSet::new();
             for path in paths {
                 let Some(meta) = fs.absolute(&path).ok().and_then(|file| meta_of(&file)) else {
@@ -135,26 +157,28 @@ impl VaultScan {
                 if known.get(&path) == Some(&meta) {
                     continue;
                 }
+                opened += 1;
                 match fs.read(&path) {
                     Ok(note) => {
-                        let data = parse(&path, &note.content, meta);
+                        let data = parse(&readers, &path, &note.content, meta);
                         changed.push((path, data));
                     }
-                    // Não é UTF-8, ou sumiu: não há tarefas a mostrar.
+                    // Não é UTF-8, ou sumiu: não há o que mostrar.
                     Err(_) => {
                         present.remove(&path);
                     }
                 }
             }
-            (changed, present)
+            (changed, present, opened)
         });
         self.job = Some(cx.spawn(async move |this, cx| {
-            let (changed, present) = work.await;
+            let (changed, present, opened) = work.await;
             this.update(cx, |this, cx| {
                 if this.generation != generation {
                     return;
                 }
                 this.job = None;
+                this.files_read += opened;
                 let before = this.notes.len();
                 this.notes.retain(|path, _| present.contains(path));
                 let dirty = !this.ready || before != this.notes.len() || !changed.is_empty();
@@ -180,8 +204,28 @@ impl VaultScan {
         };
         let meta = fs.absolute(path).ok().and_then(|file| meta_of(&file));
         let meta = meta.unwrap_or((None, 0));
-        self.notes.insert(path.clone(), parse(path, text, meta));
+        let data = parse(&self.readers, path, text, meta);
+        self.notes.insert(path.clone(), data);
         self.revision += 1;
         cx.notify();
     }
+}
+
+/// A leitura do aplicativo.
+struct Shared(Entity<VaultScan>);
+
+impl Global for Shared {}
+
+/// Inscreve um leitor; só vale antes de o primeiro vault abrir.
+pub fn register_reader(cx: &mut App, reader: NoteReader) {
+    if !cx.has_global::<Shared>() {
+        let scan = cx.new(|_| VaultScan::default());
+        cx.set_global(Shared(scan));
+    }
+    shared(cx).update(cx, |scan, _| scan.readers.push(reader));
+}
+
+/// A leitura do aplicativo, a mesma para todas as vistas.
+pub fn shared(cx: &App) -> Entity<VaultScan> {
+    cx.global::<Shared>().0.clone()
 }

@@ -17,7 +17,7 @@ use scriba_features::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
 use scriba_features::time::events::{Event, EventKind};
 
 use super::event_dialog::{create_event_note, file_name};
-use super::{Services, host};
+use super::{Services, event_facts, host};
 use crate::i18n::{t, tf};
 use crate::ui::time::when_label;
 use crate::workspace::Workspace;
@@ -138,8 +138,7 @@ impl Alarms {
         if !scan.is_ready() {
             return;
         }
-        self.sources = scan
-            .events()
+        self.sources = event_facts::events(scan)
             .map(|(path, event)| Source::Event {
                 id: path.as_str().to_owned(),
                 event: event.clone(),

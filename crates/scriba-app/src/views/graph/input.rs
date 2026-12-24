@@ -59,7 +59,9 @@ impl GraphView {
             Some(node) => {
                 let link = self.mode == Mode::Tasks && event.modifiers.shift;
                 self.link_tasks = if link {
-                    self.services.scan.read(cx).tasks().cloned().collect()
+                    task_facts::tasks(self.services.scan.read(cx))
+                        .cloned()
+                        .collect()
                 } else {
                     Vec::new()
                 };

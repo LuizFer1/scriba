@@ -12,6 +12,7 @@ pub mod calendar_model;
 mod commands;
 pub mod edit;
 pub mod event_dialog;
+pub mod event_facts;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
@@ -21,6 +22,7 @@ pub(crate) mod indicators;
 pub mod report_sessions;
 pub mod report_view;
 mod system;
+pub mod task_facts;
 pub mod task_panel;
 pub mod timers;
 pub mod timers_panel;
@@ -94,10 +96,7 @@ impl Global for Runtime {}
 
 /// A descrição de uma tarefa pelo `id`, sem as tags, como no relatório.
 pub fn task_title(cx: &App, id: &str) -> Option<String> {
-    cx.global::<Services>()
-        .scan
-        .read(cx)
-        .tasks()
+    task_facts::tasks(cx.global::<Services>().scan.read(cx))
         .find(|task| task.fields.id.as_deref() == Some(id))
         .map(|task| task_panel::labels::split_tags(&task.description, &task.tags).0)
 }
@@ -336,8 +335,10 @@ fn settings_changed(cx: &mut App) {
 pub fn register(cx: &mut App) {
     host::init(cx);
     cx.set_global(Runtime::default());
+    vault_scan::register_reader(cx, task_facts::reader());
+    vault_scan::register_reader(cx, event_facts::reader());
     let services = Services {
-        scan: cx.new(|_| VaultScan::default()),
+        scan: vault_scan::shared(cx),
         tracker: cx.new(|_| Tracker::default()),
         timers: cx.new(|_| Timers::default()),
         alarms: cx.new(|_| Alarms::default()),
