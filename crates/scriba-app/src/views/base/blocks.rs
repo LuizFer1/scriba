@@ -38,14 +38,14 @@ pub struct BaseBlocks {
 }
 
 /// Cada nota do vault como uma linha de base.
-pub fn rows(data: &IndexData) -> Vec<Row> {
+fn rows(data: &IndexData) -> Vec<Row> {
     sources(data)
         .map(|(path, note, meta)| Row::from_note(path, note, meta))
         .collect()
 }
 
 /// A tabela do bloco `base`, como o editor a mostraria.
-pub fn export(rows: &[Row], body: &str) -> BlockResult {
+fn export(rows: &[Row], body: &str) -> BlockResult {
     match parse(body).and_then(|base| run(&base, 0, rows)) {
         Ok(view) => BlockResult::Table {
             columns: view

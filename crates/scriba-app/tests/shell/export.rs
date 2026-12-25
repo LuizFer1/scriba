@@ -1,3 +1,5 @@
+use scriba_app::views::export::{PdfBrowser, html_to};
+
 use super::*;
 
 const NOTE: &str = "# Relatório\n\n%%segredo%%\n\nTexto ==realçado== aqui.\n\n![[parte]]\n\n![[foto.png]]\n\n```query\ntag:#x\n```\n\n```tasks\nnot done\n```\n";
@@ -37,7 +39,7 @@ fn export_writes_only_the_destination_with_the_blocks_as_they_are_now(cx: &mut T
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
     let note = scriba_core::vault::VaultPath::new("nota.md").unwrap();
-    let result = shell.read_with(cx, |shell, cx| shell.export_html_to(&note, &dest, cx));
+    let result = shell.read_with(cx, |shell, cx| html_to(shell, &note, &dest, cx));
     assert!(result.is_ok());
     let html = std::fs::read_to_string(&dest).unwrap();
     assert!(html.contains("<mark>"));
@@ -117,7 +119,7 @@ fn cancelling_the_system_dialog_creates_no_file(cx: &mut TestAppContext) {
 }
 
 fn no_browser(cx: &mut VisualTestContext) {
-    cx.update(|_, cx| cx.set_global(scriba_app::workspace::PdfBrowser(None)));
+    cx.update(|_, cx| cx.set_global(PdfBrowser(None)));
 }
 
 #[gpui_kit::test]

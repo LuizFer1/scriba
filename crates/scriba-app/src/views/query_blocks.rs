@@ -71,7 +71,7 @@ fn run(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> Outcome 
 }
 
 /// As notas do bloco `query`, como o editor as mostraria.
-pub fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> BlockResult {
+fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> BlockResult {
     let outcome = run(search, body, excluded);
     let titles = outcome.hits.iter().map(|hit| hit.path.stem().to_owned());
     BlockResult::Notes(titles.collect())

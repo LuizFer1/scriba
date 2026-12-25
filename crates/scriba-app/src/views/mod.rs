@@ -13,6 +13,7 @@ pub mod daily;
 pub mod edit;
 pub mod event_dialog;
 pub mod event_facts;
+pub mod export;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
@@ -94,6 +95,7 @@ fn register_commands(cx: &mut App) {
     outline::register_commands(registry);
     daily::register_commands(registry);
     base::register_commands(registry);
+    export::register_commands(registry);
     task_panel::register_commands(registry);
     tracking::register_commands(registry);
     calendar::register_commands(registry);

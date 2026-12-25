@@ -1,12 +1,2 @@
-settings/export.rs [base] -> scriba_features
-workspace/export.rs [export] -> impl Workspace
-workspace/export.rs [export] -> views/base [bases]
-workspace/export.rs [export] -> views/query_blocks [search]
-workspace/export.rs [export] -> views/task_blocks [tasks]
-workspace/export.rs [export] -> views/task_facts [tasks]
-workspace/export.rs [export] -> views/task_panel [tasks]
-workspace/export_dialog.rs [export] -> impl Workspace
 workspace/external.rs [base] -> scriba_features
 workspace/external.rs [base] -> views/daily [daily]
-workspace/mod.rs [base] -> workspace/export/PdfBrowser [export]
-workspace/mod.rs [base] -> workspace/export_dialog/ExportFormat [export]

@@ -1,6 +1,5 @@
 //! As escolhas da exportação para PDF (Decisão 6).
 
-use scriba_features::export::{ExportOptions, PageSetup, Paper};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
@@ -59,26 +58,5 @@ impl ExportSettings {
         self.margin_mm = self
             .margin_mm
             .clamp(*MARGIN_MM_RANGE.start(), *MARGIN_MM_RANGE.end());
-    }
-
-    pub fn page_setup(&self) -> PageSetup {
-        PageSetup {
-            paper: match self.paper {
-                PaperChoice::A4 => Paper::A4,
-                PaperChoice::Letter => Paper::Letter,
-            },
-            margin_mm: self.margin_mm,
-            page_numbers: self.page_numbers,
-        }
-    }
-
-    /// As opções do core para a nota `title`; o tema (`tokens`) vem de quem exporta.
-    pub fn options(&self, title: &str) -> ExportOptions {
-        ExportOptions {
-            title: self.title.then(|| title.to_owned()),
-            include_frontmatter: self.include_frontmatter,
-            page: self.page_setup(),
-            ..ExportOptions::default()
-        }
     }
 }

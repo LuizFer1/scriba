@@ -61,7 +61,7 @@ pub(crate) fn install_resolvers(
 
 /// O que um embed de `target` mostra, visto de `location`: a nota, uma seção ou
 /// o que o tipo do arquivo disser.
-pub(crate) fn embed_source(
+pub fn embed_source(
     data: &IndexData,
     vault: &Vault,
     kinds: &FileKinds,

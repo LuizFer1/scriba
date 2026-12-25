@@ -5,6 +5,7 @@ use gpui_kit::{
     AnyView, App, Context, IntoElement, Render, Styled as _, Window, div,
     prelude::InteractiveElement as _,
 };
+use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::{FileKind, FileView, file_kinds, register_file_kind};
 
 use super::*;
@@ -90,7 +91,7 @@ fn an_embed_shows_what_the_kind_says(cx: &mut TestAppContext) {
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
     let note = vault_path("nota.md");
-    let result = shell.read_with(cx, |shell, cx| shell.export_html_to(&note, &dest, cx));
+    let result = shell.read_with(cx, |shell, cx| html_to(shell, &note, &dest, cx));
     assert!(result.is_ok());
     let html = std::fs::read_to_string(&dest).unwrap();
     assert!(html.contains("embutido: conteúdo"), "{html}");

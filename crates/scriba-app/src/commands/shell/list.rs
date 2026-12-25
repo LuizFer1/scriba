@@ -12,9 +12,9 @@ use crate::i18n::{t, tf};
 use crate::settings::ThemeChoice;
 use crate::theme::tokens;
 use crate::update;
+use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
 use crate::workspace::palette::WorkspaceAction;
-use crate::workspace::{ExportFormat, Workspace};
 
 pub(super) fn command(
     id: &'static str,
@@ -246,18 +246,6 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             "cmd.note_copy_path",
             &[],
             |w, window, cx| w.copy_active_path(window, cx),
-        ),
-        command(
-            "note.export_html",
-            "cmd.note_export_html",
-            &[],
-            |w, window, cx| w.open_export_dialog(ExportFormat::Html, window, cx),
-        ),
-        command(
-            "note.export_pdf",
-            "cmd.note_export_pdf",
-            &[],
-            |w, window, cx| w.open_export_dialog(ExportFormat::Pdf, window, cx),
         ),
         command("note.extract", "cmd.note_extract", &[], |w, window, cx| {
             w.extract_selection(window, cx)

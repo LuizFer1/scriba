@@ -420,9 +420,6 @@ fn export_margin_is_clamped_and_converts() {
     settings.export.margin_mm = 1;
     settings.sanitize();
     assert_eq!(settings.export.margin_mm, 5);
-    let options = settings.export.options("Nota");
-    assert_eq!(options.title.as_deref(), Some("Nota"));
-    assert_eq!(options.page.margin_mm, 5);
 }
 
 #[test]

@@ -33,16 +33,16 @@ const SHOWN: usize = 50;
 /// Corpos guardados; passando disso o cache recomeça.
 const CACHED: usize = 100;
 
-pub(crate) struct Group {
+struct Group {
     /// `None` quando o bloco não agrupa.
-    pub(crate) key: Option<GroupKey>,
-    pub(crate) tasks: Vec<Task>,
+    key: Option<GroupKey>,
+    tasks: Vec<Task>,
 }
 
-pub(crate) struct TaskOutcome {
+struct TaskOutcome {
     warnings: Vec<BlockWarning>,
     /// No máximo [`SHOWN`] tarefas, somando os grupos.
-    pub(crate) groups: Vec<Group>,
+    groups: Vec<Group>,
     more: usize,
 }
 
@@ -67,11 +67,11 @@ pub struct TaskBlocks {
     _subscriptions: Vec<Subscription>,
 }
 
-pub(crate) fn today() -> Date {
+fn today() -> Date {
     jiff::Zoned::now().date()
 }
 
-pub(crate) fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
+fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
     let block = parse_block(body, today);
     let mut found = select_block(snapshot, &block);
     let more = found.len().saturating_sub(SHOWN);
