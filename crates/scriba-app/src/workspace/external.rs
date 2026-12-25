@@ -16,6 +16,7 @@ use super::index::Scope;
 use super::panels::VaultMode;
 use crate::i18n::{t, tf};
 use crate::single_instance::{Action, External};
+use crate::views::daily;
 
 impl Workspace {
     /// O servidor MCP gravou estes arquivos: segue o caminho do vigia, então uma
@@ -229,7 +230,7 @@ impl Workspace {
     ) {
         let path = match note {
             Some(path) => path,
-            None => match self.ensure_daily_note(window, cx) {
+            None => match daily::ensure_today(self, window, cx) {
                 Some((path, _)) => path,
                 None => return,
             },

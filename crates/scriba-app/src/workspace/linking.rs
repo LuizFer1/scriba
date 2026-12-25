@@ -472,7 +472,7 @@ impl Workspace {
     }
 
     /// Cria a nota (e as pastas que faltarem) com `content`.
-    pub(crate) fn create_with(
+    pub fn create_with(
         &mut self,
         path: &VaultPath,
         content: &str,

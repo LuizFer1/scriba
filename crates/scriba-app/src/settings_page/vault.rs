@@ -20,7 +20,7 @@ use crate::theme::metrics::{
     SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
 use crate::workspace::chrome::icon_button;
-use crate::workspace::daily::now;
+use crate::workspace::clock::now;
 use crate::workspace::store::VaultConfig;
 
 /// Os códigos que o nome da nota diária aceita.

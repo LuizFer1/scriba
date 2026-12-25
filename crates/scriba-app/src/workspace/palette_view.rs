@@ -210,7 +210,7 @@ impl Palette {
                         .into_any_element(),
                 ],
             ),
-            Entry::Template(path) => (
+            Entry::File(path) => (
                 PALETTE_NOTE_ROW,
                 vec![
                     icon(IconName::FileText, PALETTE_NOTE_ICON),
@@ -376,7 +376,7 @@ impl Render for Palette {
         let empty_text = match self.source {
             Source::Commands(_) => t("palette.empty"),
             Source::Notes(..) => t("quickopen.empty"),
-            Source::Templates(_) => t("template.empty"),
+            Source::Files(ref pick) => t(pick.empty),
             Source::Folders(_) => t("move.empty"),
             Source::Workspaces(..) => t("workspace.empty"),
         };

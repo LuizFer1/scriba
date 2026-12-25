@@ -1,4 +1,5 @@
 use scriba_app::single_instance::{Action, External, Request};
+use scriba_app::views::daily;
 use scriba_app::views::task_blocks::TaskBlocks;
 use scriba_app::views::task_facts;
 
@@ -390,7 +391,7 @@ fn renaming_a_neighbour_updates_links_in_a_standalone_note(cx: &mut TestAppConte
 fn a_standalone_note_refuses_the_daily_note(cx: &mut TestAppContext) {
     let (dir, shell, cx) = standalone(cx, &[("a.md", "")]);
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.open_daily_note(window, cx)
+        daily::open_today(shell, window, cx)
     });
     assert_eq!(tabs(&shell, cx), ["a.md"]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);

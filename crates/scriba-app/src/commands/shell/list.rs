@@ -265,18 +265,6 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("note.merge", "cmd.note_merge", &[], |w, window, cx| {
             w.open_merge(window, cx)
         }),
-        command(
-            "note.daily",
-            "cmd.daily",
-            &["ctrl-shift-d"],
-            |w, window, cx| w.open_daily_note(window, cx),
-        ),
-        command(
-            "template.insert",
-            "cmd.template_insert",
-            &[],
-            |w, window, cx| w.open_templates(window, cx),
-        ),
         command("note.favorite", "cmd.favorite", &[], |w, _, cx| {
             w.toggle_active_favorite(cx)
         }),

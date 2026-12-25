@@ -9,6 +9,7 @@ pub mod alarms;
 pub mod base;
 pub mod calendar;
 pub mod calendar_model;
+pub mod daily;
 pub mod edit;
 pub mod event_dialog;
 pub mod event_facts;
@@ -90,6 +91,7 @@ fn register_commands(cx: &mut App) {
     backlinks::register_commands(registry);
     outgoing::register_commands(registry);
     outline::register_commands(registry);
+    daily::register_commands(registry);
     base::register_commands(registry);
     task_panel::register_commands(registry);
     tracking::register_commands(registry);

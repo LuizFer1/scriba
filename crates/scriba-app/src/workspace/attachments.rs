@@ -11,7 +11,7 @@ use scriba_core::links::LinkStyle;
 use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
 use super::Workspace;
-use super::daily::now;
+use super::clock::now;
 use super::fs::FsError;
 use super::linking::link_to;
 use super::note_view::{Dropped, NoteView};

@@ -59,7 +59,8 @@ enum Entry {
     Note(VaultPath, Vec<Range<usize>>),
     /// A nota que a busca pede e ainda não existe.
     Create(VaultPath),
-    Template(VaultPath),
+    /// Um arquivo de uma [`FilePick`].
+    File(VaultPath),
     /// Destino de `note.move`; `None` é a raiz do vault.
     Folder(Option<VaultPath>, SharedString),
     Workspace(String),
@@ -82,6 +83,15 @@ enum Pick {
     MergeFrom(VaultPath),
 }
 
+/// Uma lista de arquivos para escolher um, com o que fazer com o escolhido.
+pub struct FilePick {
+    pub files: Vec<VaultPath>,
+    /// Chaves de tradução do campo vazio e da lista sem resultados.
+    pub placeholder: &'static str,
+    pub empty: &'static str,
+    pub run: fn(&mut Workspace, &VaultPath, &mut Window, &mut Context<Workspace>),
+}
+
 /// O que escolher um workspace faz.
 #[derive(Clone, Copy)]
 pub enum WorkspaceAction {
@@ -92,7 +102,7 @@ pub enum WorkspaceAction {
 enum Source {
     Commands(Vec<Entry>),
     Notes(Vec<VaultPath>, Pick),
-    Templates(Vec<VaultPath>),
+    Files(FilePick),
     /// Só `Entry::Folder`, no mesmo critério de busca dos comandos.
     Folders(Vec<Entry>),
     /// Só `Entry::Workspace`, no mesmo critério de busca dos comandos.
@@ -172,11 +182,11 @@ impl Palette {
                         .collect(),
                 ),
             ],
-            Source::Templates(files) => vec![(
+            Source::Files(pick) => vec![(
                 None,
-                match_files(query, files, NOTE_LIMIT)
+                match_files(query, &pick.files, NOTE_LIMIT)
                     .into_iter()
-                    .map(|found| Entry::Template(found.path))
+                    .map(|found| Entry::File(found.path))
                     .collect(),
             )],
         };
@@ -270,6 +280,10 @@ impl Palette {
             Source::Notes(_, Pick::MergeFrom(from)) => Some(from.clone()),
             _ => None,
         };
+        let run_file = match &self.source {
+            Source::Files(pick) => Some(pick.run),
+            _ => None,
+        };
         window.close_dialog(cx);
         // Depois do fechamento, que devolve o foco a quem o tinha.
         window.defer(cx, move |window, cx| {
@@ -285,7 +299,11 @@ impl Palette {
                             this.open_note(&path, false, window, cx);
                         }
                     }
-                    Entry::Template(path) => this.insert_template(&path, window, cx),
+                    Entry::File(path) => {
+                        if let Some(run) = run_file {
+                            run(this, &path, window, cx);
+                        }
+                    }
                     Entry::Workspace(name) => match workspace_action {
                         Some(WorkspaceAction::Delete) => this.delete_workspace(&name, cx),
                         _ => this.load_workspace(name, window, cx),
@@ -360,13 +378,9 @@ impl Workspace {
         self.show_palette(Source::Notes(notes, Pick::MergeFrom(current)), window, cx);
     }
 
-    /// Escolher um modelo para inserir na nota em foco.
-    pub fn open_templates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_note().is_none() {
-            return;
-        }
-        let templates = self.templates(cx);
-        self.show_palette(Source::Templates(templates), window, cx);
+    /// Escolher um arquivo de uma lista dada por quem chama.
+    pub fn pick_file(&mut self, pick: FilePick, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_palette(Source::Files(pick), window, cx);
     }
 
     /// Escolher a pasta para onde levar a nota em foco (a raiz inclusive).
@@ -403,7 +417,7 @@ impl Workspace {
             Source::Commands(_) => "palette.placeholder",
             Source::Notes(_, Pick::Open) => "quickopen.placeholder",
             Source::Notes(_, Pick::MergeFrom(_)) => "merge.placeholder",
-            Source::Templates(_) => "template.placeholder",
+            Source::Files(ref pick) => pick.placeholder,
             Source::Folders(_) => "move.placeholder",
             Source::Workspaces(..) => "workspace.placeholder",
         };

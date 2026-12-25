@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use scriba_features::time::daily_path;
 use scriba_features::time::timelog::{Session, read_range};
 
 use super::*;
@@ -24,6 +25,15 @@ pub(super) struct DayInfo {
     note: Option<VaultPath>,
     seconds: i64,
     sessions: usize,
+}
+
+/// A nota diária de `date`, quando ela já existe.
+fn daily_note_on(workspace: &Workspace, date: Date, cx: &App) -> Option<VaultPath> {
+    let fs = workspace.fs(cx)?;
+    let config = workspace.store().read(cx).config();
+    let when = date.to_datetime(Time::midnight());
+    let path = daily_path(&config.daily_folder, &config.daily_format, when)?;
+    fs.modified(&path).is_some().then_some(path)
 }
 
 /// O título de uma seção do painel.
@@ -56,7 +66,7 @@ impl CalendarView {
                 let note = this
                     .workspace
                     .upgrade()
-                    .and_then(|workspace| workspace.read(cx).daily_note_on(date, cx));
+                    .and_then(|workspace| daily_note_on(workspace.read(cx), date, cx));
                 this.day_info = Some(DayInfo {
                     date,
                     note,

@@ -1,0 +1,151 @@
+//! Notas diárias e modelos. A pasta, o formato do nome e o modelo são do vault
+//! ([`crate::workspace::store::VaultConfig`]).
+
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::notification::Notification;
+use gpui_kit::*;
+use scriba_core::vault::VaultPath;
+use scriba_features::time::{DailyError, daily_note, expand};
+
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
+use crate::i18n::{t, tf};
+use crate::workspace::clock::now;
+use crate::workspace::note_view::NoteMode;
+use crate::workspace::{FilePick, Workspace};
+
+/// Depois do último painel registrado, na ordem da paleta e dos atalhos.
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "view.outline",
+        Command {
+            id: "note.daily",
+            title_key: "cmd.daily",
+            default_keys: &["ctrl-shift-d"],
+            run: open_today,
+        },
+    );
+    registry.register_after(
+        "note.daily",
+        Command {
+            id: "template.insert",
+            title_key: "cmd.template_insert",
+            default_keys: &[],
+            run: pick_template,
+        },
+    );
+}
+
+/// Abre a nota de hoje, criando-a do modelo se ainda não existe.
+pub fn open_today(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    let Some((path, cursor)) = ensure_today(workspace, window, cx) else {
+        return;
+    };
+    workspace.open_note(&path, false, window, cx);
+    if let Some(at) = cursor {
+        workspace.reveal_in_active(at..at, window, cx);
+    }
+}
+
+/// Garante a nota de hoje, criando-a do modelo se falta. Devolve o caminho e
+/// o cursor do modelo (só quando criou), ou `None` se não deu.
+pub fn ensure_today(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Option<(VaultPath, Option<usize>)> {
+    let Some(fs) = workspace.fs(cx) else {
+        workspace.pick_vault(window, cx);
+        return None;
+    };
+    if workspace.vault().read(cx).mode.is_standalone() {
+        workspace.toast_error(t("daily.standalone"), window, cx);
+        return None;
+    }
+    let config = workspace.store().read(cx).config().clone();
+    let read = |path: &VaultPath| fs.read(path).ok().map(|note| note.content);
+    let plan = match daily_note(&config, now(), read) {
+        Ok(plan) => plan,
+        Err(DailyError::BadFormat(format)) => {
+            workspace.toast_error(tf("daily.bad_format", &[("format", &format)]), window, cx);
+            return None;
+        }
+    };
+    if fs.read(&plan.path).is_ok() {
+        return Some((plan.path, None));
+    }
+    if let Some(name) = &plan.missing_template {
+        let message = tf("daily.missing_template", &[("name", name)]);
+        window.push_notification(Notification::warning(message), cx);
+    }
+    let created = workspace.create_with(&plan.path, &plan.content, window, cx);
+    created.then_some((plan.path, plan.cursor))
+}
+
+/// Os modelos disponíveis: as notas da pasta configurada.
+fn templates(workspace: &Workspace, cx: &App) -> Vec<VaultPath> {
+    let folder = workspace.store().read(cx).config().templates_folder.clone();
+    let folder = folder.trim().trim_matches(['/', '\\']).to_lowercase();
+    let inside = format!("{folder}/");
+    workspace
+        .vault()
+        .read(cx)
+        .notes()
+        .into_iter()
+        .filter(|note| !folder.is_empty() && note.as_str().to_lowercase().starts_with(&inside))
+        .collect()
+}
+
+/// Insere o modelo no cursor da nota em foco.
+pub fn insert_template(
+    workspace: &mut Workspace,
+    template: &VaultPath,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let Some(fs) = workspace.fs(cx) else { return };
+    let Some((view, path)) = workspace.active_view().zip(workspace.active_path()) else {
+        return;
+    };
+    let title = path.stem();
+    if view.read(cx).mode() == NoteMode::Reading {
+        window.push_notification(Notification::info(t("template.reading")), cx);
+        return;
+    }
+    let config = workspace.store().read(cx).config().clone();
+    let formats = (config.date_format.as_str(), config.time_format.as_str());
+    match fs.read(template) {
+        Ok(note) => {
+            let template = note.content.replace("\r\n", "\n");
+            let (mut text, mut cursor) = expand(&template, title, now(), formats);
+            // Os fins de linha da nota que recebe; a posição vale no texto final.
+            if view.read(cx).text(cx).contains("\r\n") {
+                let lines = |end: usize| text[..end].matches('\n').count();
+                cursor = cursor.map(|at| at + lines(at));
+                text = text.replace('\n', "\r\n");
+            }
+            let editor = view.read(cx).editor().clone();
+            let start = editor.read(cx).selection().start;
+            view.update(cx, |view, cx| view.insert(&text, window, cx));
+            match cursor {
+                Some(at) => workspace.reveal_in_active(start + at..start + at, window, cx),
+                None => workspace.focus_active(window, cx),
+            }
+        }
+        Err(error) => workspace.report(error, window, cx),
+    }
+}
+
+/// Escolher um modelo para inserir na nota em foco.
+pub fn pick_template(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    if workspace.active_path().is_none() {
+        return;
+    }
+    let pick = FilePick {
+        files: templates(workspace, cx),
+        placeholder: "template.placeholder",
+        empty: "template.empty",
+        run: insert_template,
+    };
+    workspace.pick_file(pick, window, cx);
+}

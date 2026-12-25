@@ -7,7 +7,7 @@ mod block_complete;
 pub mod block_focus;
 pub mod blocks;
 pub(crate) mod chrome;
-pub mod daily;
+pub mod clock;
 mod dialogs;
 pub mod document;
 mod export;
@@ -79,6 +79,7 @@ use blocks::{BlockContext, BlockHost};
 use file_kinds::file_kinds;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
+pub use palette::FilePick;
 use panels::{PanelContext, Placement, VaultMode, VaultModel, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;
@@ -244,7 +245,7 @@ impl Workspace {
             bounds_task: None,
             _midnight: cx.spawn(async move |this, cx| {
                 loop {
-                    let wait = daily::until_tomorrow(&jiff::Zoned::now());
+                    let wait = clock::until_tomorrow(&jiff::Zoned::now());
                     cx.background_executor().timer(wait).await;
                     if this.update(cx, |this, cx| this.refresh_today(cx)).is_err() {
                         break;
@@ -297,8 +298,13 @@ impl Workspace {
         self.vault.read(cx).fs.clone()
     }
 
-    pub(crate) fn toast_error(&self, message: SharedString, window: &mut Window, cx: &mut App) {
+    pub fn toast_error(&self, message: SharedString, window: &mut Window, cx: &mut App) {
         window.push_notification(Notification::error(message).title(t("error.title")), cx);
+    }
+
+    /// A vista da nota em foco.
+    pub fn active_view(&self) -> Option<Entity<note_view::NoteView>> {
+        self.active_note().map(|note| note.view.clone())
     }
 
     pub fn report(&self, error: FsError, window: &mut Window, cx: &mut App) {
