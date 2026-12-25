@@ -144,20 +144,20 @@ pub struct Plugin {
     /// Em qual escolha da primeira abertura já vem ligado; `New` chega desligado.
     pub profile: Profile,
     pub locales: Locales,
-    pub activate: fn(&mut Registrar, &mut App),
+    pub register: fn(&mut Registrar),
     /// Só para quem tem algo a encerrar: um cronômetro correndo, uma gravação.
     pub deactivate: Option<fn(&mut App)>,
 }
 ```
 
-O `activate` recebe um `Registrar`, por onde o plugin entrega tudo o que acrescenta. Cada item fica marcado com o dono. Desligar é chamar o `deactivate`, se houver, apagar os itens daquele dono e soltar as assinaturas e entidades dele.
+O `register` recebe um `Registrar`, por onde o plugin entrega tudo o que acrescenta. Cada item fica marcado com o dono, e quem lê os registros pula os donos desligados. Nada é apagado nem registrado de novo ao ligar e desligar, então a ordem dos comandos, do trilho e das abas não depende da ordem em que a pessoa mexeu nas chaves. O que a janela já montou (vistas, blocos, abas de arquivo) ela desfaz ou refaz quando vê a preferência mudar.
 
-Duas consequências para o código atual, que tornam a PL8 a decisão mais cara da modularização:
+Consequências para o código:
 
-- As assinaturas hoje soltas com `.detach()` passam a ficar guardadas no `Registrar`.
-- O GPUI não desfaz um `cx.on_action` nem um atalho. As ações de timer e pomodoro passam a conferir se o plugin está ligado, e os atalhos usam a "geração" que já existe em `commands/shell`.
+- Um painel ou bloco desligado é solto da janela, e com ele as assinaturas que guardava. O que vive no aplicativo inteiro (serviços, relógio, avisos) para pelo `deactivate`, a partir da 0.2.4.
+- O GPUI não desfaz um `cx.on_action` nem um atalho. Os atalhos usam a "geração" que já existe em `commands/shell`; as ações de timer e pomodoro passam a conferir se o plugin está ligado.
 
-Os registros passam a usar `SharedString` e `Rc<dyn Fn>` em vez de `&'static str` e `fn`. Os plugins da comunidade só são conhecidos em execução, e trocar isso junto com o contrato evita mexer duas vezes nos mesmos lugares.
+Os ids continuam `&'static str`. Os plugins da comunidade só são conhecidos em execução, mas o id deles pode ser guardado uma vez e viver até o fim do processo, o que dispensa trocar o tipo em todos os registros.
 
 ### 4.3 Pontos de extensão
 
@@ -265,6 +265,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 ### 0.2.3 — O contrato e os primeiros plugins
 
 **Objetivo.** Existe uma página de plugins, e os primeiros seis já ligam e desligam.
+
+**Detalhe.** As tarefas, na ordem, estão em [plano-0.2.3.md](plano-0.2.3.md).
 
 **Itens**
 
