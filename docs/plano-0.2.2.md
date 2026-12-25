@@ -964,16 +964,16 @@ pub fn register_task_request(
 
 ## Tarefa 23: fechamento
 
-- [ ] **Passo 1: código.** Um de cada vez: `cargo fmt --check`, `CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=2 cargo test --workspace`.
-- [ ] **Passo 2: fronteiras.**
+- [x] **Passo 1: código.** Um de cada vez: `cargo fmt --check`, `CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=2 cargo test --workspace`.
+- [x] **Passo 2: fronteiras.**
   - O teste passa sem lista de pendências.
   - `cargo tree -p scriba-core` não mostra `saphyr` nem `scriba-features`.
   - `git diff bb78620.. -- '**/Cargo.toml' Cargo.toml` não traz crate externo novo.
-- [ ] **Passo 3: telas.** Um agente **que não escreveu o código** recompila o exemplo `views`, abre cada cena no executável de referência (Tarefa 0) e no novo, no mesmo dia, nos temas claro e escuro, e compara os pares. Janela fora da tela, sem foco, por `PrintWindow`. Cenas: `tasks`, `tasks-timer`, `report`, `report-sessions`, `timers`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`, `calendar`, `week`, `event`, `event-new`, `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`, `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`. Mais a paleta sem busca e as sete páginas de configurações.
-- [ ] **Passo 4: desempenho (G8).** Digitar numa nota de 1 MB, buscar e abrir um vault de 10 mil notas, em release, contra os números da 0.2.1. O ponto a olhar é a leitura das notas, que passou a guardar um `Box` por leitor.
-- [ ] **Passo 5: revisão.** `/code-review` sobre `git diff bb78620..` (G7).
-- [ ] **Passo 6: documentos.** Spec D41, D49 (R4), D50, D51 e D53: onde diz que essa lógica mora no `scriba-core`, passa a `scriba-features`. O README não muda, porque nada muda para quem usa.
-- [ ] **Passo 7: versão.** `0.2.2` em `[workspace.package]`, `cargo update --workspace`, commit `Version 0.2.2`.
+- [x] **Passo 3: telas.** Um agente **que não escreveu o código** recompila o exemplo `views`, abre cada cena no executável de referência (Tarefa 0) e no novo, no mesmo dia, nos temas claro e escuro, e compara os pares. Janela fora da tela, sem foco, por `PrintWindow`. Cenas: `tasks`, `tasks-timer`, `report`, `report-sessions`, `timers`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`, `calendar`, `week`, `event`, `event-new`, `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`, `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`. Mais a paleta sem busca e as sete páginas de configurações.
+- [x] **Passo 4: desempenho (G8).** Digitar numa nota de 1 MB, buscar e abrir um vault de 10 mil notas, em release, contra os números da 0.2.1. O ponto a olhar é a leitura das notas, que passou a guardar um `Box` por leitor.
+- [x] **Passo 5: revisão.** `/code-review` sobre `git diff bb78620..` (G7).
+- [x] **Passo 6: documentos.** Spec D41, D49 (R4), D50, D51 e D53: onde diz que essa lógica mora no `scriba-core`, passa a `scriba-features`. O README não muda, porque nada muda para quem usa.
+- [x] **Passo 7: versão.** `0.2.2` em `[workspace.package]`, `cargo update --workspace`, commit `Version 0.2.2`.
 - [ ] **Passo 8: push, CI verde em Windows e Ubuntu, tag `v0.2.2`.** Só depois do ok do usuário para esta versão.
 
 ## 4. Riscos
