@@ -64,7 +64,7 @@ pub fn register(cx: &mut App) {
     timers_panel::register(cx);
     query_blocks::register(cx);
     task_blocks::register(cx);
-    base::blocks::register(cx);
+    base::register(cx);
     crate::workspace::palette::bind_keys(cx);
     tray::register(cx);
     // Os comandos do shell são registrados depois desta função.
@@ -78,6 +78,7 @@ fn register_commands(cx: &mut App) {
     }
     let registry = &mut cx.global_mut::<Commands>().registry;
     // A paleta e a página de atalhos listam nesta ordem.
+    base::register_commands(registry);
     task_panel::register_commands(registry);
     tracking::register_commands(registry);
     calendar::register_commands(registry);

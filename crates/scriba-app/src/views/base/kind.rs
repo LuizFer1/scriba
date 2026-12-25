@@ -1,0 +1,128 @@
+//! O `.base` como tipo de arquivo: a aba mostra a tabela, um embed vira um
+//! bloco `base`, e os comandos de Bases.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::*;
+
+use super::{BaseView, blocks};
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
+use crate::i18n::t;
+use crate::workspace::Workspace;
+use crate::workspace::file_kinds::{FileKind, FileView, register_file_kind};
+use crate::workspace::note_view::NoteView;
+use crate::workspace::panels::PanelContext;
+
+pub const EXTENSION: &str = "base";
+
+pub fn register(cx: &mut App) {
+    register_file_kind(
+        cx,
+        FileKind {
+            extension: EXTENSION,
+            icon: IconName::Table,
+            open,
+            embed,
+        },
+    );
+    blocks::register(cx);
+}
+
+/// A paleta e a página de atalhos listam cada um junto dos seus vizinhos.
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    let command = |id, title_key, run: Handler| Command {
+        id,
+        title_key,
+        default_keys: &[],
+        run,
+    };
+    registry.register_after("note.new", command("base.new", "cmd.base_new", create));
+    registry.register_after(
+        "editor.mode_reading",
+        command(
+            "base.toggle_source",
+            "cmd.base_toggle_source",
+            Workspace::toggle_file_source,
+        ),
+    );
+    registry.register_after(
+        "base.toggle_source",
+        command(
+            "base.focus_table",
+            "cmd.base_focus_table",
+            |w, window, cx| w.focus_active(window, cx),
+        ),
+    );
+}
+
+/// Cria `Sem título.base` (com número se já existir) na pasta da nota em foco,
+/// com uma visão de tabela, e abre a aba em texto.
+pub fn create(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    let Some(fs) = workspace.fs(cx) else {
+        return workspace.pick_vault(window, cx);
+    };
+    let folder = workspace.current_folder();
+    let name = fs.free_name(
+        folder.as_ref(),
+        &t("note.untitled"),
+        &format!(".{EXTENSION}"),
+    );
+    let model = format!(
+        "views:\n  - type: table\n    name: {}\n    order: [file.name]\n",
+        t("base.default_view")
+    );
+    match fs.create_with_extension(folder.as_ref(), &name, EXTENSION, &model) {
+        Ok(path) => {
+            workspace.refresh_tree(cx);
+            if let Some(folder) = &folder {
+                workspace.expand(folder, cx);
+            }
+            workspace.open_note(&path, false, window, cx);
+            workspace.toggle_file_source(window, cx);
+        }
+        Err(error) => workspace.report(error, window, cx),
+    }
+}
+
+fn open(
+    note: &Entity<NoteView>,
+    context: &PanelContext,
+    window: &mut Window,
+    cx: &mut App,
+) -> Box<dyn FileView> {
+    let (note, index) = (note.clone(), context.index.clone());
+    let (workspace, store) = (context.workspace.clone(), context.store.clone());
+    Box::new(cx.new(|cx| BaseView::new(note, index, workspace, store, window, cx)))
+}
+
+/// A tabela sai do bloco `base`, sem interação (T12). O fragmento (a vista, no
+/// Obsidian) é ignorado: o embed mostra a base inteira.
+fn embed(content: &str) -> String {
+    let ticks = content
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0)
+        .max(2)
+        + 1;
+    let fence = "`".repeat(ticks);
+    format!("{fence}base\n{}\n{fence}", content.trim_end())
+}
+
+impl FileView for Entity<BaseView> {
+    fn view(&self) -> AnyView {
+        self.clone().into()
+    }
+
+    fn shows_text(&self, cx: &App) -> bool {
+        self.read(cx).shows_text()
+    }
+
+    fn toggle_source(&self, cx: &mut App) {
+        self.update(cx, |base, cx| base.toggle_source(cx));
+    }
+
+    fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.update(cx, |base, cx| base.focus_table(window, cx));
+    }
+}

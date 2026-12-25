@@ -9,12 +9,12 @@ use super::tabs::OpenNote;
 use crate::app;
 
 impl Workspace {
-    /// A nota em foco, salvo se uma base mostra a tabela no lugar do editor.
+    /// A nota em foco, salvo se a vista do tipo dela ocupa o lugar do editor.
     pub(super) fn editable_note(&self, cx: &App) -> Option<&OpenNote> {
         let note = self.active_note()?;
-        note.base
+        note.custom
             .as_ref()
-            .is_none_or(|base| base.read(cx).shows_text())
+            .is_none_or(|custom| custom.shows_text(cx))
             .then_some(note)
     }
 

@@ -7,6 +7,7 @@ use gpui_kit::*;
 use scriba_core::vault::{Marker, VaultPath, known_vault, marked_root};
 
 use super::Workspace;
+use super::file_kinds::file_kinds;
 use super::fs::VaultFs;
 use super::obsidian_prompt::standalone_remembered;
 use super::panels::VaultMode;
@@ -39,10 +40,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let standalone = self.vault.read(cx).mode.is_standalone();
+        let kinds = file_kinds(cx);
         let note = self
             .fs(cx)
             .and_then(|fs| relative_canonical(&fs, path))
-            .filter(|note| note.is_note() || note.is_base())
+            .filter(|note| note.is_note() || kinds.of(note).is_some())
             .filter(|note| !standalone || note.parent().is_none());
         match note {
             Some(note) => {

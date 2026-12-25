@@ -9,7 +9,7 @@ use scriba_core::blocks::BlockResult;
 use scriba_core::vault::VaultPath;
 use scriba_features::bases::{Row, parse, run, sources};
 
-use super::{BaseView, cell_text, describe};
+use super::{BaseView, EXTENSION, cell_text, describe};
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::workspace::Workspace;
 use crate::workspace::blocks::{
@@ -114,7 +114,8 @@ impl BaseBlocks {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = (tab, block.body.clone());
-        if block.origin.as_ref().is_some_and(VaultPath::is_base) {
+        let whole_file = |path: &VaultPath| path.has_extension(EXTENSION);
+        if block.origin.as_ref().is_some_and(whole_file) {
             // O `.base` mudou: a tabela do corpo antigo não é mais desenhada.
             // Só vale para `.base`, cujo corpo é o arquivo inteiro; uma nota
             // embutida pode ter vários blocos, e os de corpo antigo ficam até

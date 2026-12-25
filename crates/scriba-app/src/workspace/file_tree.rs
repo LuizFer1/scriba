@@ -14,6 +14,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::chrome::icon_button;
+use super::file_kinds::file_kinds;
 use super::fs::Node;
 use super::panels::{PanelContext, VaultModel};
 use super::store::VaultStore;
@@ -294,8 +295,7 @@ impl FileTree {
         let icon = match (row.is_dir, row.expanded) {
             (true, true) => IconName::FolderOpen,
             (true, false) => IconName::Folder,
-            (false, _) if row.path.is_base() => IconName::Table,
-            (false, _) => IconName::FileText,
+            (false, _) => file_kinds(cx).icon(&row.path),
         };
         let count = (row.is_dir && row.notes > 0).then(|| {
             div()

@@ -14,6 +14,7 @@ use scriba_core::vault::VaultPath;
 
 use super::api::bind_property_types;
 use super::document::Document;
+use super::file_kinds::{FileView, file_kinds};
 use super::fs::FsError;
 use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
@@ -23,7 +24,6 @@ use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
 use crate::i18n::{t, tf};
-use crate::views::base::BaseView;
 
 /// Espera sem digitação antes de gravar sozinho.
 pub(crate) const AUTOSAVE_DELAY: Duration = Duration::from_secs(1);
@@ -45,8 +45,8 @@ pub(crate) struct OpenNote {
     pub location: Rc<RefCell<VaultPath>>,
     pub document: Document,
     pub view: Entity<NoteView>,
-    /// A tabela de um `.base`; o `view` é o texto dela.
-    pub base: Option<Entity<BaseView>>,
+    /// A vista própria de um tipo registrado; o `view` é o texto dela.
+    pub custom: Option<Box<dyn FileView>>,
     /// A cópia de conflito não pôde ser gravada: o disco não pode ser sobrescrito.
     pub blocked: bool,
     /// A última gravação falhou.
@@ -77,11 +77,10 @@ impl Tab {
         }
     }
 
-    /// O ícone da aba: o da vista, ou o de nota (ou de base).
+    /// O ícone da aba: o da vista, ou o do arquivo.
     pub fn icon(&self, cx: &App) -> IconName {
         match &self.content {
-            Content::Note(note) if note.path.is_base() => IconName::Table,
-            Content::Note(_) => IconName::FileText,
+            Content::Note(note) => file_kinds(cx).icon(&note.path),
             Content::View(id) => cx
                 .global::<ViewRegistry>()
                 .get(id)
@@ -151,20 +150,6 @@ impl Workspace {
         self.active_note().map(|note| note.document.text())
     }
 
-    /// A tabela da base em foco, se a aba for de um `.base`.
-    pub fn active_base(&self) -> Option<Entity<BaseView>> {
-        self.active_note()?.base.clone()
-    }
-
-    /// Alterna a base em foco entre a tabela e o texto.
-    pub fn toggle_base_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(base) = self.active_base() else {
-            return;
-        };
-        base.update(cx, |base, cx| base.toggle_source(cx));
-        self.focus_active(window, cx);
-    }
-
     /// O editor da nota em foco.
     pub fn active_editor(&self, cx: &App) -> Option<Entity<MarkdownEditor>> {
         let view = self.editable_note(cx)?.view.clone();
@@ -230,8 +215,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
-        // Um `.base` não é Markdown: só faz sentido como texto.
-        let mode = if path.is_base() {
+        // Só a nota é Markdown: os outros tipos só fazem sentido como texto.
+        let kind = file_kinds(cx).of(path);
+        let mode = if kind.is_some() {
             NoteMode::Source
         } else {
             mode
@@ -248,11 +234,7 @@ impl Workspace {
             .get(path.as_str())
             .to_vec();
         view.update(cx, |view, cx| view.restore_folds(&folded, cx));
-        let base = path.is_base().then(|| {
-            let (note, index) = (view.clone(), self.index.clone());
-            let (workspace, store) = (cx.entity().downgrade(), self.store.clone());
-            cx.new(|cx| BaseView::new(note, index, workspace, store, window, cx))
-        });
+        let custom = kind.map(|kind| (kind.open)(&view, &self.panel_context(cx), window, cx));
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
@@ -283,7 +265,7 @@ impl Workspace {
                 path: path.clone(),
                 document,
                 view,
-                base,
+                custom,
                 blocked: false,
                 failed: false,
                 save: None,
@@ -396,12 +378,12 @@ impl Workspace {
     // ----- Estado que segue as abas -----
 
     /// Leva o foco do teclado para a nota ou a vista visível, ou para a janela.
-    pub(crate) fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
         if let Some(view) = self.editable_note(cx).map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.focus(window, cx));
-        } else if let Some(base) = self.active_base() {
-            base.update(cx, |base, cx| base.focus_table(window, cx));
+        } else if let Some(custom) = self.active_note().and_then(|note| note.custom.as_ref()) {
+            custom.focus(window, cx);
         } else if let Some(Content::View(id)) = self.panes.active().map(|tab| &tab.content)
             && let Some(focus) = self.view_focus.get(id)
         {
@@ -517,8 +499,10 @@ impl Workspace {
     }
 
     pub fn set_mode(&mut self, mode: NoteMode, window: &mut Window, cx: &mut Context<Self>) {
-        // Um .base não é Markdown: fica sempre em Fonte.
-        if mode != NoteMode::Source && self.active_path().is_some_and(|path| path.is_base()) {
+        // Os tipos registrados não são Markdown: ficam sempre em Fonte.
+        let kinds = file_kinds(cx);
+        let typed = |path| kinds.of(&path).is_some();
+        if mode != NoteMode::Source && self.active_path().is_some_and(typed) {
             return;
         }
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {

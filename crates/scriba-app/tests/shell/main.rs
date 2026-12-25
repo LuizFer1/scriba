@@ -31,6 +31,7 @@ mod complete;
 mod exclusion;
 mod export;
 mod external;
+mod file_kinds;
 mod folds;
 mod launch;
 mod links;

@@ -17,6 +17,7 @@ use scriba_features::tasks::{Status, Task};
 
 use super::Workspace;
 use super::blocks::unavailable;
+use super::file_kinds::{FileKinds, file_kinds};
 use super::fs::FsError;
 use super::index::IndexData;
 use super::linking::embed_source;
@@ -33,6 +34,7 @@ use crate::views::{query_blocks, task_facts};
 struct NoteExportHost<'a> {
     data: Ref<'a, IndexData>,
     vault: &'a Vault,
+    kinds: FileKinds,
     ready: bool,
     excluded: ExcludedFolders,
     /// `None` antes da primeira leitura das tarefas.
@@ -72,7 +74,7 @@ fn task_groups(outcome: TaskOutcome) -> Vec<(Option<String>, Vec<TaskLine>)> {
 
 impl Host for NoteExportHost<'_> {
     fn embed(&self, target: &str, from: &VaultPath) -> Option<Embedded> {
-        let source = embed_source(&self.data, self.vault, from, target)?;
+        let source = embed_source(&self.data, self.vault, &self.kinds, from, target)?;
         Some(Embedded {
             text: source.text,
             origin: source.origin,
@@ -111,6 +113,7 @@ impl Workspace {
         let host = NoteExportHost {
             data: index.data(),
             vault: fs.vault(),
+            kinds: file_kinds(cx),
             ready: index.is_ready(),
             excluded: ExcludedFolders::new(&config.excluded_folders),
             tasks: task_facts::ready_tasks(cx),

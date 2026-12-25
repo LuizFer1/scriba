@@ -10,6 +10,7 @@ use scriba_features::tasks::append_task;
 
 use super::Workspace;
 use super::external_dialog::Confirm;
+use super::file_kinds::file_kinds;
 use super::fs::{FsError, VaultFs};
 use super::index::Scope;
 use super::panels::VaultMode;
@@ -95,7 +96,7 @@ impl Workspace {
         if VaultPath::new(target).is_err() {
             return self.warn_not_found(target, window, cx);
         }
-        match fs.vault().find_note(target) {
+        match fs.vault().find_note(target, &file_kinds(cx).extensions()) {
             Ok(Some(note)) => match line {
                 Some(line) => self.open_line(&note, line as usize, None, window, cx),
                 None => self.open_note(&note, false, window, cx),
@@ -182,7 +183,7 @@ impl Workspace {
         };
         let target = match note.as_deref() {
             None => None,
-            Some(name) => match fs.vault().find_note(name) {
+            Some(name) => match fs.vault().find_note(name, &file_kinds(cx).extensions()) {
                 Ok(Some(found)) if found.is_note() => Some(found),
                 _ => return self.warn_not_found(name, window, cx),
             },

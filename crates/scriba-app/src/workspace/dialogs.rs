@@ -13,6 +13,7 @@ use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
+use super::file_kinds::file_kinds;
 use super::index::Scope;
 use super::tabs::{Tab, Then};
 use super::{Workspace, cause};
@@ -109,11 +110,11 @@ impl Workspace {
     }
 
     /// A pasta onde algo novo é criado quando não se escolheu uma.
-    fn current_folder(&self) -> Option<VaultPath> {
+    pub fn current_folder(&self) -> Option<VaultPath> {
         self.active_path().and_then(|path| path.parent())
     }
 
-    pub(super) fn expand(&mut self, folder: &VaultPath, cx: &mut Context<Self>) {
+    pub fn expand(&mut self, folder: &VaultPath, cx: &mut Context<Self>) {
         self.vault.update(cx, |vault, cx| {
             let mut current = Some(folder.clone());
             while let Some(path) = current {
@@ -122,31 +123,6 @@ impl Workspace {
             }
             cx.notify();
         });
-    }
-
-    /// Cria `Sem título.base` (com número se já existir) na pasta da nota em
-    /// foco, com uma visão de tabela, e abre a aba em texto.
-    pub fn new_base(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(fs) = self.fs(cx) else {
-            return self.pick_vault(window, cx);
-        };
-        let folder = self.current_folder();
-        let name = fs.free_name(folder.as_ref(), &t("note.untitled"), ".base");
-        let model = format!(
-            "views:\n  - type: table\n    name: {}\n    order: [file.name]\n",
-            t("base.default_view")
-        );
-        match fs.create_base(folder.as_ref(), &name, &model) {
-            Ok(path) => {
-                self.refresh_tree(cx);
-                if let Some(folder) = &folder {
-                    self.expand(folder, cx);
-                }
-                self.open_note(&path, false, window, cx);
-                self.toggle_base_source(window, cx);
-            }
-            Err(error) => self.report(error, window, cx),
-        }
     }
 
     pub fn prompt_new_note(
@@ -240,7 +216,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(fs) = self.fs(cx) else { return true };
-        match fs.rename_target(path, name, is_dir) {
+        match fs.rename_target(path, name, is_dir, &file_kinds(cx).extensions()) {
             Ok(target) => self.move_entry(path.clone(), target, window, cx),
             Err(error) => {
                 self.report(error, window, cx);

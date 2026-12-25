@@ -14,6 +14,7 @@ use scriba_core::vault::{Vault, VaultPath};
 
 use super::Workspace;
 use super::block_complete::BlockRequests;
+use super::file_kinds::{FileKinds, file_kinds};
 use super::index::IndexData;
 use super::link_complete::completer;
 use super::link_target::{Destination, destination};
@@ -39,6 +40,7 @@ pub(crate) fn install_resolvers(
     ready: bool,
     cx: &mut App,
 ) {
+    let kinds = file_kinds(cx);
     editor.update(cx, |editor, cx| {
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
@@ -51,17 +53,18 @@ pub(crate) fn install_resolvers(
             Some(full)
         });
         editor.set_embed_resolver(move |target| {
-            embed_source(&data.borrow(), &vault, &location.borrow(), target)
+            embed_source(&data.borrow(), &vault, &kinds, &location.borrow(), target)
         });
         cx.notify();
     });
 }
 
 /// O que um embed de `target` mostra, visto de `location`: a nota, uma seção ou
-/// a base inteira.
+/// o que o tipo do arquivo disser.
 pub(crate) fn embed_source(
     data: &IndexData,
     vault: &Vault,
+    kinds: &FileKinds,
     location: &VaultPath,
     target: &str,
 ) -> Option<EmbedSource> {
@@ -73,20 +76,10 @@ pub(crate) fn embed_source(
     } else {
         data.resolve_any(location, &file)?
     };
-    if found.is_base() {
-        // A tabela sai do bloco `base`, sem interação (T12). O fragmento
-        // (a vista, no Obsidian) é ignorado: o embed mostra a base inteira.
+    if let Some(kind) = kinds.of(&found) {
         let content = data.embedded(vault, &found)?;
-        let ticks = content
-            .split(|c| c != '`')
-            .map(str::len)
-            .max()
-            .unwrap_or(0)
-            .max(2)
-            + 1;
-        let fence = "`".repeat(ticks);
         return Some(EmbedSource {
-            text: format!("{fence}base\n{}\n{fence}", content.trim_end()),
+            text: (kind.embed)(&content),
             origin: Some(found),
         });
     }
@@ -241,7 +234,7 @@ impl Workspace {
         };
         let found = index.data().links.resolve(&source, &file, kind);
         match found {
-            Some(found) if found.is_note() || found.is_base() => {
+            Some(found) if found.is_note() || file_kinds(cx).of(&found).is_some() => {
                 self.navigate(found, fragment, new_tab, window, cx);
             }
             Some(found) => {

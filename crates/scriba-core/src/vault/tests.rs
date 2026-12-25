@@ -60,8 +60,8 @@ fn normalizes_paths() {
     assert_eq!(p("a.md").parent(), None);
     assert!(p("a.MD").is_note());
     assert!(!p("a.png").is_note());
-    assert!(p("x.BASE").is_base());
-    assert!(!p("x.md").is_base() && !p("base").is_base());
+    assert!(p("x.BASE").has_extension("base"));
+    assert!(!p("x.md").has_extension("base") && !p("base").has_extension("base"));
 }
 
 #[test]
@@ -478,7 +478,7 @@ fn find_note_resolves_like_a_wikilink() {
     for path in ["Ideia.md", "pasta/Plano.md", "a/b/Dup.md", "Dup.md"] {
         put(&dir, path, b"x");
     }
-    let found = |name: &str| vault.find_note(name).unwrap();
+    let found = |name: &str| vault.find_note(name, &["base"]).unwrap();
     assert_eq!(found("Ideia"), Some(p("Ideia.md")));
     assert_eq!(found("Plano"), Some(p("pasta/Plano.md")));
     assert_eq!(found("pasta/Plano"), Some(p("pasta/Plano.md")));
@@ -551,8 +551,8 @@ fn a_flat_vault_ignores_subfolders() {
         .collect();
     assert_eq!(files, ["a.md", "b.md"]);
     assert_eq!(flat.tree().unwrap().len(), 2);
-    assert_eq!(flat.find_note("c").unwrap(), None);
-    assert_eq!(flat.find_note("b").unwrap(), Some(p("b.md")));
+    assert_eq!(flat.find_note("c", &["base"]).unwrap(), None);
+    assert_eq!(flat.find_note("b", &["base"]).unwrap(), Some(p("b.md")));
     assert!(matches!(
         flat.create_note(&p("sub/d.md"), "d"),
         Err(VaultError::InvalidPath(_))
@@ -564,5 +564,8 @@ fn a_flat_vault_ignores_subfolders() {
     assert!(flat.create_note(&p("e.md"), "e").is_ok());
 
     let normal = Vault::open(dir.path()).unwrap();
-    assert_eq!(normal.find_note("c").unwrap(), Some(p("sub/c.md")));
+    assert_eq!(
+        normal.find_note("c", &["base"]).unwrap(),
+        Some(p("sub/c.md"))
+    );
 }

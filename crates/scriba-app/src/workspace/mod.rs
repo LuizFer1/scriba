@@ -17,6 +17,7 @@ pub use export_dialog::ExportFormat;
 mod empty_pane;
 mod external;
 mod external_dialog;
+pub mod file_kinds;
 mod file_tree;
 pub mod fs;
 pub mod history;
@@ -75,6 +76,7 @@ use crate::single_instance::Request;
 use crate::update;
 use block_focus::BlockFocus;
 use blocks::{BlockContext, BlockHost};
+use file_kinds::file_kinds;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
 use panels::{PanelContext, Placement, VaultMode, VaultModel, ViewSpec, register_view};
@@ -292,7 +294,7 @@ impl Workspace {
         &self.store
     }
 
-    fn fs(&self, cx: &App) -> Option<VaultFs> {
+    pub fn fs(&self, cx: &App) -> Option<VaultFs> {
         self.vault.read(cx).fs.clone()
     }
 
@@ -300,7 +302,7 @@ impl Workspace {
         window.push_notification(Notification::error(message).title(t("error.title")), cx);
     }
 
-    fn report(&self, error: FsError, window: &mut Window, cx: &mut App) {
+    pub fn report(&self, error: FsError, window: &mut Window, cx: &mut App) {
         let message = match error {
             FsError::NameEmpty | FsError::NameInvalid | FsError::Exists => cause(error),
             error => tf("error.io", &[("error", &cause(error))]),
@@ -359,8 +361,9 @@ impl Workspace {
     ) -> bool {
         // A ordem da árvore vem da configuração do vault; o store só abre depois da listagem.
         let sort = store::saved_tree_sort(root);
+        let extensions = file_kinds(cx).extensions();
         let Some((fs, tree)) = VaultFs::open_as(root, mode)
-            .and_then(|fs| fs.tree(sort).map(|tree| (fs, tree)))
+            .and_then(|fs| fs.tree(sort, &extensions).map(|tree| (fs, tree)))
             .ok()
         else {
             let message = tf("error.vault", &[("path", &root.display().to_string())]);
@@ -485,10 +488,10 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn refresh_tree(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh_tree(&mut self, cx: &mut Context<Self>) {
         let Some(fs) = self.fs(cx) else { return };
         // Uma falha passageira mantém a árvore que já se mostrava.
-        if let Ok(tree) = fs.tree(self.tree_sort) {
+        if let Ok(tree) = fs.tree(self.tree_sort, &file_kinds(cx).extensions()) {
             self.vault.update(cx, |vault, cx| {
                 if vault.tree != tree {
                     vault.tree = tree;

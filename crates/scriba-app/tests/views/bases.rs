@@ -27,7 +27,7 @@ impl Harness<'_> {
         settle(self.cx);
         let shell = self.shell.clone();
         self.cx
-            .read(|cx| shell.read(cx).active_base())
+            .read(|cx| shell.read(cx).active_custom::<BaseView>())
             .expect("aba de base")
     }
 
@@ -99,7 +99,7 @@ fn the_toggle_switches_between_table_and_text_and_the_file_is_untouched(cx: &mut
     let toggle = |h: &mut Harness| {
         let shell = h.shell.clone();
         h.cx.update(|window, cx| {
-            shell.update(cx, |shell, cx| shell.toggle_base_source(window, cx));
+            shell.update(cx, |shell, cx| shell.toggle_file_source(window, cx));
         });
         settle(h.cx);
     };

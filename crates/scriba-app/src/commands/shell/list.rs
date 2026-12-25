@@ -35,9 +35,6 @@ pub(super) fn all() -> Vec<Command<Handler>> {
         command("note.new", "cmd.note_new", &["ctrl-n"], |w, window, cx| {
             w.prompt_new_note(None, window, cx)
         }),
-        command("base.new", "cmd.base_new", &[], |w, window, cx| {
-            w.new_base(window, cx)
-        }),
         command("folder.new", "cmd.folder_new", &[], |w, window, cx| {
             w.prompt_new_folder(None, window, cx)
         }),
@@ -210,18 +207,6 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             "cmd.mode_reading",
             &[],
             |w, window, cx| w.set_mode(NoteMode::Reading, window, cx),
-        ),
-        command(
-            "base.toggle_source",
-            "cmd.base_toggle_source",
-            &[],
-            |w, window, cx| w.toggle_base_source(window, cx),
-        ),
-        command(
-            "base.focus_table",
-            "cmd.base_focus_table",
-            &[],
-            |w, window, cx| w.focus_active(window, cx),
         ),
         command(
             "query.focus_results",

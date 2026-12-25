@@ -111,20 +111,22 @@ impl VaultFs {
         &self.vault
     }
 
-    /// Pastas, notas e arquivos .base, pastas primeiro, cada nível na ordem `sort`.
-    pub fn tree(&self, sort: TreeSort) -> Result<Vec<Node>, FsError> {
-        fn convert(entries: Vec<scriba_core::vault::Entry>) -> Vec<Node> {
+    /// Pastas, notas e arquivos das `extensions`, pastas primeiro, cada nível
+    /// na ordem `sort`.
+    pub fn tree(&self, sort: TreeSort, extensions: &[&str]) -> Result<Vec<Node>, FsError> {
+        fn convert(entries: Vec<scriba_core::vault::Entry>, extensions: &[&str]) -> Vec<Node> {
+            let shown = |path: &VaultPath| extensions.iter().any(|e| path.has_extension(e));
             entries
                 .into_iter()
-                .filter(|entry| entry.kind != EntryKind::File || entry.path.is_base())
+                .filter(|entry| entry.kind != EntryKind::File || shown(&entry.path))
                 .map(|entry| Node {
                     is_dir: entry.kind == EntryKind::Folder,
                     path: entry.path,
-                    children: convert(entry.children),
+                    children: convert(entry.children, extensions),
                 })
                 .collect()
         }
-        Ok(convert(self.vault.tree_sorted(sort)?))
+        Ok(convert(self.vault.tree_sorted(sort)?, extensions))
     }
 
     /// O caminho relativo de um arquivo do vault, se ele aparece na árvore.
@@ -224,14 +226,15 @@ impl VaultFs {
         )?)
     }
 
-    /// Cria `name.base` em `folder` com `content`, sem sobrescrever.
-    pub fn create_base(
+    /// Cria `name.extension` em `folder` com `content`, sem sobrescrever.
+    pub fn create_with_extension(
         &self,
         folder: Option<&VaultPath>,
         name: &str,
+        extension: &str,
         content: &str,
     ) -> Result<VaultPath, FsError> {
-        let file = with_extension(typed_name(name)?, "base");
+        let file = with_extension(typed_name(name)?, extension);
         self.create_file(&VaultPath::child(folder, &file)?, content.as_bytes())
     }
 
@@ -255,20 +258,22 @@ impl VaultFs {
         Ok(self.vault.create_folder(&path)?)
     }
 
-    /// Para onde leva renomear `path` no mesmo lugar. Notas continuam `.md`.
+    /// Para onde leva renomear `path` no mesmo lugar. Notas continuam `.md`, e
+    /// os arquivos das `extensions` mantêm a deles.
     pub fn rename_target(
         &self,
         path: &VaultPath,
         new_name: &str,
         is_dir: bool,
+        extensions: &[&str],
     ) -> Result<VaultPath, FsError> {
         let name = typed_name(new_name)?;
         let name = if is_dir {
             name.to_owned()
         } else if path.is_note() {
             with_note_extension(name)
-        } else if path.is_base() {
-            with_extension(name, "base")
+        } else if let Some(extension) = extensions.iter().find(|e| path.has_extension(e)) {
+            with_extension(name, extension)
         } else {
             name.to_owned()
         };
@@ -331,7 +336,7 @@ mod tests {
         ] {
             std::fs::write(dir.path().join(file), "x").unwrap();
         }
-        let tree = fs.tree(TreeSort::Name).unwrap();
+        let tree = fs.tree(TreeSort::Name, &["base"]).unwrap();
         let labels: Vec<_> = tree.iter().map(Node::label).collect();
         assert_eq!(labels, ["Alfa", "zeta", "b", "x.base"]);
         assert_eq!(tree[0].children[0].path, path("Alfa/ç.md"));
@@ -367,7 +372,7 @@ mod tests {
                 "{name}"
             );
         }
-        assert!(fs.tree(TreeSort::Name).unwrap().is_empty());
+        assert!(fs.tree(TreeSort::Name, &["base"]).unwrap().is_empty());
     }
 
     #[test]
@@ -397,7 +402,7 @@ mod tests {
         let a = fs.create_note(None, "a").unwrap();
         fs.create_note(None, "b").unwrap();
         let rename = |from: &VaultPath, name: &str, is_dir| {
-            let target = fs.rename_target(from, name, is_dir)?;
+            let target = fs.rename_target(from, name, is_dir, &["base"])?;
             fs.can_move(from, &target)?;
             fs.move_to(from, &target)
         };
