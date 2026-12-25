@@ -99,16 +99,24 @@ pub fn ensure_today(
 
 /// Os modelos disponíveis: as notas da pasta configurada.
 fn templates(workspace: &Workspace, cx: &App) -> Vec<VaultPath> {
-    let folder = workspace.store().read(cx).config().templates_folder.clone();
-    let folder = folder.trim().trim_matches(['/', '\\']).to_lowercase();
-    let inside = format!("{folder}/");
-    workspace
-        .vault()
-        .read(cx)
-        .notes()
-        .into_iter()
-        .filter(|note| !folder.is_empty() && note.as_str().to_lowercase().starts_with(&inside))
+    let folder = folder_prefix(&workspace.store().read(cx).config().templates_folder);
+    let notes = workspace.vault().read(cx).notes().into_iter();
+    notes
+        .filter(|note| !folder.is_empty() && is_inside(note, &folder))
         .collect()
+}
+
+/// A pasta como o usuário a digitou, pronta para [`is_inside`]; vazia é a raiz.
+fn folder_prefix(typed: &str) -> String {
+    let folder = typed.trim().replace('\\', "/").to_lowercase();
+    match folder.trim_matches('/') {
+        "" => String::new(),
+        folder => format!("{folder}/"),
+    }
+}
+
+fn is_inside(note: &VaultPath, prefix: &str) -> bool {
+    note.as_str().to_lowercase().starts_with(prefix)
 }
 
 /// Insere o modelo no cursor da nota em foco.

@@ -10,6 +10,7 @@ use scriba_core::dates::format_date;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::daily_path;
 
+use super::{folder_prefix, is_inside};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::settings_page::model::{Page, Row, Section, keywords};
@@ -24,6 +25,29 @@ use crate::workspace::store::VaultConfig;
 
 /// Os códigos que o nome da nota diária aceita.
 const TOKENS: [&str; 7] = ["YYYY", "YY", "MM", "DD", "HH", "mm", "ss"];
+
+/// Os códigos que `format` usa, na ordem em que aparecem e sem repetir.
+fn tokens_in(format: &str) -> Vec<&'static str> {
+    let mut found: Vec<(usize, &str)> = Vec::new();
+    for token in TOKENS {
+        for (at, _) in format.match_indices(token) {
+            // "YY" dentro de "YYYY" não conta à parte.
+            let covered =
+                |(start, used): &(usize, &str)| (*start..start + used.len()).contains(&at);
+            if !found.iter().any(covered) {
+                found.push((at, token));
+            }
+        }
+    }
+    found.sort();
+    let mut seen = Vec::new();
+    for (_, token) in found {
+        if !seen.contains(&token) {
+            seen.push(token);
+        }
+    }
+    seen
+}
 
 type Get = fn(&VaultConfig) -> &str;
 type Set = fn(&mut VaultConfig, String);
@@ -99,15 +123,13 @@ fn chooser(key: &'static str, vault: &Vault, set: Set, pick: Pick, cx: &App) -> 
     let config = vault.store().read(cx).config();
     let choices: Vec<(String, SharedString)> = match pick {
         Pick::Template => {
-            let folder = config.templates_folder.trim_matches('/').to_owned();
+            let folder = folder_prefix(&config.templates_folder);
             vault
                 .model()
                 .read(cx)
                 .notes()
                 .into_iter()
-                .filter(|path| {
-                    folder.is_empty() || path.as_str().starts_with(&format!("{folder}/"))
-                })
+                .filter(|path| is_inside(path, &folder))
                 .map(|path| {
                     let value = path.as_str().trim_end_matches(".md").to_owned();
                     (value.clone(), value.into())
@@ -423,25 +445,9 @@ fn today(vault: &Vault, cx: &App) -> Div {
     } else {
         config.daily_format.trim()
     };
-    let mut parts_used: Vec<(usize, &str)> = Vec::new();
-    for token in TOKENS {
-        let mut from = 0;
-        while let Some(at) = format[from..].find(token).map(|at| at + from) {
-            // "YY" dentro de "YYYY" não conta à parte.
-            if !parts_used
-                .iter()
-                .any(|(start, used)| at >= *start && at < start + used.len())
-            {
-                parts_used.push((at, token));
-            }
-            from = at + token.len();
-        }
-    }
-    parts_used.sort();
-    parts_used.dedup_by_key(|(_, token)| *token);
-    let mut rows: Vec<(AnyElement, AnyElement)> = parts_used
+    let mut rows: Vec<(AnyElement, AnyElement)> = tokens_in(format)
         .into_iter()
-        .map(|(_, token)| {
+        .map(|token| {
             (
                 parts::chip(token, cx).into_any_element(),
                 div().child(format_date(token, when)).into_any_element(),
@@ -475,3 +481,7 @@ fn today(vault: &Vault, cx: &App) -> Div {
         .child(parts::summary(Some(t("settings.daily.name")), rows, cx))
         .child(parts::caption(note, cx))
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;
