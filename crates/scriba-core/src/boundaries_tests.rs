@@ -196,6 +196,12 @@ fn cited(file: &str, text: &str, modules: &BTreeSet<String>) -> BTreeSet<String>
             }
         }
     }
+    // Módulo de um arquivo só na raiz: `crate::mcp_host`.
+    for (at, key) in text.match_indices("crate::") {
+        let at = at + key.len();
+        let is_file = |name: &String| modules.contains(&format!("{name}.rs"));
+        found.extend(names(&text, at).into_iter().filter(is_file));
+    }
     found
 }
 
@@ -228,6 +234,11 @@ fn violations(root: &Path) -> BTreeSet<String> {
             let Some(target) = target else {
                 continue;
             };
+            // O `app.rs` ainda guarda as preferências e o zoom, que todos usam;
+            // ele se divide na 0.2.3.
+            if target == "app.rs" {
+                continue;
+            }
             if !allowed(from, owner(&target)) {
                 found.insert(format!("{file} [{from}] -> {path} [{}]", owner(&target)));
             }

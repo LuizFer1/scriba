@@ -30,7 +30,7 @@ function sectionOf(version) {
 
 const CODER = { model: 'sonnet', effort: 'low' }
 // Tarefas que mexem em muitos arquivos de uma vez pedem mais esforço de quem codifica.
-const coderFor = id => ((args.hard || []).includes(id) ? { ...CODER, effort: 'high' } : CODER)
+const coderFor = id => ((args.hard || []).map(String).includes(String(id)) ? { ...CODER, effort: 'high' } : CODER)
 const REVIEWER = { model: 'opus', effort: 'high' }
 const MAX_ROUNDS = 3
 
