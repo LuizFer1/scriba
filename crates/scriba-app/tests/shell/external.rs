@@ -1,4 +1,5 @@
 use scriba_app::single_instance::{Action, External, Request};
+use scriba_app::views::task_blocks::TaskBlocks;
 use scriba_app::views::task_facts;
 
 use super::*;
@@ -154,7 +155,8 @@ fn task_action(text: &str, note: Option<&str>, due: Option<&str>) -> Action {
 fn open_tasks(shell: &Shell, cx: &mut VisualTestContext) -> Vec<String> {
     shell.read_with(cx, |shell, cx| {
         shell
-            .query_blocks()
+            .block_host::<TaskBlocks>()
+            .expect("blocos tasks")
             .read(cx)
             .shown_tasks("not done\n")
             .unwrap_or_default()

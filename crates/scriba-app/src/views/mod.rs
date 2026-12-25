@@ -18,10 +18,12 @@ pub mod graph_raster;
 pub(crate) mod header;
 pub mod host;
 pub mod indicators;
+pub mod query_blocks;
 pub mod report_sessions;
 pub mod report_view;
 pub mod runtime;
 mod system;
+pub mod task_blocks;
 pub mod task_facts;
 pub mod task_panel;
 pub mod timers;
@@ -60,6 +62,9 @@ pub fn register(cx: &mut App) {
     timers::register(cx);
     tracking::register(cx);
     timers_panel::register(cx);
+    query_blocks::register(cx);
+    task_blocks::register(cx);
+    base::blocks::register(cx);
     crate::workspace::palette::bind_keys(cx);
     tray::register(cx);
     // Os comandos do shell são registrados depois desta função.

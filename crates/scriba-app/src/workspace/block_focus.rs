@@ -1,31 +1,57 @@
 //! O teclado nos resultados dos blocos: cada item é uma parada de foco; Enter
-//! abre a nota, Espaço marca a tarefa, as setas andam entre os itens e Esc
+//! abre a nota, Espaço marca o item, as setas andam entre os itens e Esc
 //! devolve o foco ao editor.
 
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use super::QueryBlocks;
-use crate::views::edit::TaskKey;
+use super::Workspace;
 
 /// Quanto o pedido de foco espera o desenho de um item.
 const EXPIRY: Duration = Duration::from_millis(500);
 
+/// Marca ou desmarca o item.
+pub type Toggle = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// O que Enter e Espaço fazem num item.
 #[derive(Clone, Default)]
-pub(super) struct Actions {
+pub struct RowActions {
     /// A nota e a linha que Enter abre.
     pub open: Option<(VaultPath, usize)>,
-    /// A tarefa que Espaço marca.
-    pub toggle: Option<TaskKey>,
+    /// O que Espaço faz.
+    pub toggle: Option<Toggle>,
 }
 
 /// A identidade de um item: a linguagem do bloco, o corpo e a posição.
-pub(super) type RowId = (&'static str, String, usize);
+pub type RowId = (&'static str, String, usize);
 
-impl QueryBlocks {
+/// O ouvinte de teclas de um item.
+pub type RowKeys = Box<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>;
+
+/// Um por janela, comum a todos os blocos.
+pub struct BlockFocus {
+    workspace: WeakEntity<Workspace>,
+    /// Os focos dos itens já desenhados.
+    focus: HashMap<RowId, FocusHandle>,
+    /// Falta dar o foco ao primeiro item que o editor desenhar.
+    focus_pending: bool,
+    focus_expiry: Option<Task<()>>,
+}
+
+impl BlockFocus {
+    pub(super) fn new(workspace: WeakEntity<Workspace>) -> Self {
+        Self {
+            workspace,
+            focus: HashMap::new(),
+            focus_pending: false,
+            focus_expiry: None,
+        }
+    }
+
     /// Leva o foco ao primeiro item que for desenhado, no bloco que estiver à
     /// vista; o editor é refeito para o desenho acontecer.
     pub fn focus_results(&mut self, cx: &mut Context<Self>) {
@@ -38,13 +64,25 @@ impl QueryBlocks {
         cx.notify();
     }
 
-    /// O foco do item `id`; o primeiro item desenhado o recebe se foi pedido.
-    pub(super) fn row_focus(
+    /// Esquece os focos dos blocos `language`, cujo cache recomeçou.
+    pub fn forget(&mut self, language: &str) {
+        self.focus.retain(|id, _| id.0 != language);
+    }
+
+    /// O foco e as teclas do item `id`.
+    pub fn row(
         &mut self,
         id: RowId,
+        actions: RowActions,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> FocusHandle {
+    ) -> (FocusHandle, RowKeys) {
+        let focus = self.row_focus(id.clone(), window, cx);
+        (focus, self.row_keys(id, actions, cx))
+    }
+
+    /// O foco do item `id`; o primeiro item desenhado o recebe se foi pedido.
+    fn row_focus(&mut self, id: RowId, window: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
         let first = id.2 == 0;
         let handle = match self.focus.get(&id) {
             Some(handle) => handle.clone(),
@@ -62,13 +100,8 @@ impl QueryBlocks {
     }
 
     /// As teclas de um item.
-    pub(super) fn row_keys(
-        &self,
-        id: RowId,
-        actions: Actions,
-        cx: &mut Context<Self>,
-    ) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
-        cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+    fn row_keys(&self, id: RowId, actions: RowActions, cx: &mut Context<Self>) -> RowKeys {
+        Box::new(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
             let handled = match event.keystroke.key.as_str() {
                 "enter" => this.open_row(&actions, window, cx),
                 "space" => this.toggle_row(&actions, window, cx),
@@ -80,10 +113,15 @@ impl QueryBlocks {
             if handled {
                 cx.stop_propagation();
             }
-        })
+        }))
     }
 
-    fn open_row(&mut self, actions: &Actions, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn open_row(
+        &mut self,
+        actions: &RowActions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some((path, line)) = &actions.open else {
             return false;
         };
@@ -93,16 +131,11 @@ impl QueryBlocks {
         opened.is_ok()
     }
 
-    fn toggle_row(
-        &mut self,
-        actions: &Actions,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(key) = &actions.toggle else {
+    fn toggle_row(&mut self, actions: &RowActions, window: &mut Window, cx: &mut App) -> bool {
+        let Some(toggle) = &actions.toggle else {
             return false;
         };
-        self.toggle_task(key, window, cx);
+        toggle(window, cx);
         true
     }
 

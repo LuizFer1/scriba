@@ -5,6 +5,7 @@
 //! linhas saem do índice na thread da interface; filtrar e ordenar roda no
 //! segundo plano.
 
+pub mod blocks;
 mod cell_edit;
 mod rows;
 mod summary;

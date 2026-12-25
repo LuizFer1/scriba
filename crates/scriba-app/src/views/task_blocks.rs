@@ -11,46 +11,67 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
+use scriba_core::blocks::{BlockResult, TaskLine};
 use scriba_features::tasks::{
     BlockWarning, GroupKey, Status, Task, group, parse_block, select_block,
 };
 
-use super::{CACHED, Entry, QueryBlocks, SHOWN, focus};
-use crate::editor::CodeBlock;
+use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::views::edit::{self, TaskChange, TaskKey};
 use crate::views::task_facts;
 use crate::views::task_panel::labels::group_title;
 use crate::views::vault_scan::{self, VaultScan};
+use crate::workspace::Workspace;
+use crate::workspace::block_focus::{BlockFocus, RowActions, Toggle};
+use crate::workspace::blocks::{
+    BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
+};
 
-pub(in crate::workspace) struct Group {
+const SHOWN: usize = 50;
+/// Corpos guardados; passando disso o cache recomeça.
+const CACHED: usize = 100;
+
+pub(crate) struct Group {
     /// `None` quando o bloco não agrupa.
-    pub(in crate::workspace) key: Option<GroupKey>,
-    pub(in crate::workspace) tasks: Vec<Task>,
+    pub(crate) key: Option<GroupKey>,
+    pub(crate) tasks: Vec<Task>,
 }
 
-pub(in crate::workspace) struct TaskOutcome {
+pub(crate) struct TaskOutcome {
     warnings: Vec<BlockWarning>,
     /// No máximo [`SHOWN`] tarefas, somando os grupos.
-    pub(in crate::workspace) groups: Vec<Group>,
+    pub(crate) groups: Vec<Group>,
     more: usize,
 }
 
-pub(super) struct TaskResults {
+struct Entry {
+    outcome: Option<Rc<TaskOutcome>>,
+    /// A revisão do scan que a consulta (pronta ou em andamento) enxergou.
+    revision: u64,
+    _task: gpui_kit::Task<()>,
+}
+
+/// Um por janela; o desenho de cada bloco `tasks` de cada editor sai daqui.
+pub struct TaskBlocks {
+    workspace: WeakEntity<Workspace>,
+    focus: Entity<BlockFocus>,
     scan: Option<Entity<VaultScan>>,
-    cache: HashMap<String, Entry<TaskOutcome>>,
+    cache: HashMap<String, Entry>,
     snapshot: Option<(u64, Arc<Vec<Task>>)>,
+    excluded: Vec<String>,
     seen: u64,
     /// O dia das consultas no cache: "hoje" e "amanhã" mudam à meia-noite.
     day: Option<Date>,
+    _subscriptions: Vec<Subscription>,
 }
 
-pub(in crate::workspace) fn today() -> Date {
+pub(crate) fn today() -> Date {
     jiff::Zoned::now().date()
 }
 
-pub(in crate::workspace) fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
+pub(crate) fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
     let block = parse_block(body, today);
     let mut found = select_block(snapshot, &block);
     let more = found.len().saturating_sub(SHOWN);
@@ -75,56 +96,80 @@ pub(in crate::workspace) fn run(snapshot: &[Task], body: &str, today: Date) -> T
     }
 }
 
-impl TaskResults {
-    pub(super) fn new(
-        cx: &mut Context<QueryBlocks>,
-        subscriptions: &mut Vec<Subscription>,
-    ) -> Self {
+pub fn register(cx: &mut App) {
+    register_blocks(cx, |context, cx| {
+        Box::new(cx.new(|cx| TaskBlocks::new(context, cx)))
+    });
+}
+
+/// Alterna a tarefa na nota dela, avisando se não der.
+fn toggle(workspace: &WeakEntity<Workspace>, key: &TaskKey, window: &mut Window, cx: &mut App) {
+    let result = workspace.update(cx, |workspace, cx| {
+        edit::edit_task(workspace, key, &TaskChange::Toggle, window, cx)
+    });
+    if let Ok(Err(error)) = result {
+        notice(window, cx, error.key());
+    }
+}
+
+impl TaskBlocks {
+    fn new(context: &BlockContext, cx: &mut Context<Self>) -> Self {
+        let mut subscriptions = vec![
+            cx.observe(&context.panel.store, |this, store, cx| {
+                let excluded = &store.read(cx).config().excluded_folders;
+                if *excluded != this.excluded {
+                    this.excluded = excluded.clone();
+                    this.cache.clear();
+                    this.snapshot = None;
+                    this.focus.update(cx, |focus, _| focus.forget("tasks"));
+                    cx.notify();
+                }
+            }),
+            // Um pedido de foco só é atendido pelo desenho de um item.
+            cx.observe(&context.focus, |_, _, cx| cx.notify()),
+        ];
         let scan = vault_scan::try_shared(cx);
         if let Some(scan) = &scan {
             subscriptions.push(cx.observe(scan, |this, scan, cx| {
                 let revision = scan.read(cx).revision();
-                if revision != this.tasks.seen {
-                    this.tasks.seen = revision;
+                if revision != this.seen {
+                    this.seen = revision;
                     cx.notify();
                 }
             }));
         }
         Self {
+            workspace: context.panel.workspace.clone(),
+            focus: context.focus.clone(),
             scan,
             cache: HashMap::new(),
             snapshot: None,
+            excluded: Vec::new(),
             seen: 0,
             day: None,
+            _subscriptions: subscriptions,
         }
     }
 
-    pub(super) fn clear(&mut self) {
-        self.cache.clear();
-        self.snapshot = None;
-    }
-}
-
-impl QueryBlocks {
     /// As descrições das tarefas mostradas para `body`, na ordem do desenho.
     pub fn shown_tasks(&self, body: &str) -> Option<Vec<String>> {
-        let outcome = self.tasks.cache.get(body)?.outcome.as_ref()?;
+        let outcome = self.cache.get(body)?.outcome.as_ref()?;
         let tasks = outcome.groups.iter().flat_map(|group| &group.tasks);
         Some(tasks.map(|task| task.description.clone()).collect())
     }
 
     /// O instantâneo da revisão atual do scan, ou `None` antes da primeira leitura.
     fn snapshot(&mut self, cx: &App) -> Option<(u64, Arc<Vec<Task>>)> {
-        let scan = self.tasks.scan.as_ref()?.read(cx);
+        let scan = self.scan.as_ref()?.read(cx);
         if !scan.is_ready() {
             return None;
         }
         let revision = scan.revision();
-        match &self.tasks.snapshot {
+        match &self.snapshot {
             Some((seen, tasks)) if *seen == revision => Some((revision, tasks.clone())),
             _ => {
                 let tasks = Arc::new(task_facts::shown_tasks(scan).cloned().collect::<Vec<_>>());
-                self.tasks.snapshot = Some((revision, tasks.clone()));
+                self.snapshot = Some((revision, tasks.clone()));
                 Some((revision, tasks))
             }
         }
@@ -140,26 +185,18 @@ impl QueryBlocks {
         cx: &mut Context<Self>,
     ) {
         let today = today();
-        if self.tasks.day != Some(today) {
-            self.tasks.day = Some(today);
-            self.tasks.cache.clear();
+        if self.day != Some(today) {
+            self.day = Some(today);
+            self.cache.clear();
         }
-        if self
-            .tasks
-            .cache
-            .get(body)
-            .is_some_and(|e| e.revision == revision)
-        {
+        if self.cache.get(body).is_some_and(|e| e.revision == revision) {
             return;
         }
-        if self.tasks.cache.len() >= CACHED {
-            self.tasks.cache.clear();
+        if self.cache.len() >= CACHED {
+            self.cache.clear();
+            self.focus.update(cx, |focus, _| focus.forget("tasks"));
         }
-        let previous = self
-            .tasks
-            .cache
-            .remove(body)
-            .and_then(|entry| entry.outcome);
+        let previous = self.cache.remove(body).and_then(|entry| entry.outcome);
         let key = body.to_owned();
         let owned = key.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -168,7 +205,7 @@ impl QueryBlocks {
                 .spawn(async move { run(&tasks, &owned, today) })
                 .await;
             this.update(cx, |this, cx| {
-                if let Some(entry) = this.tasks.cache.get_mut(&key) {
+                if let Some(entry) = this.cache.get_mut(&key) {
                     entry.outcome = Some(Rc::new(outcome));
                 }
                 cx.notify();
@@ -180,10 +217,10 @@ impl QueryBlocks {
             revision,
             _task: task,
         };
-        self.tasks.cache.insert(body.to_owned(), entry);
+        self.cache.insert(body.to_owned(), entry);
     }
 
-    pub(super) fn tasks_view(
+    fn view(
         &mut self,
         block: &CodeBlock,
         window: &mut Window,
@@ -195,12 +232,7 @@ impl QueryBlocks {
             return status("query.indexing");
         };
         self.request_tasks(&block.body, revision, tasks, cx);
-        let Some(outcome) = self
-            .tasks
-            .cache
-            .get(&block.body)
-            .and_then(|e| e.outcome.clone())
-        else {
+        let Some(outcome) = self.cache.get(&block.body).and_then(|e| e.outcome.clone()) else {
             return status("query.loading");
         };
         let color = cx.theme().warning;
@@ -265,22 +297,26 @@ impl QueryBlocks {
         let interactive = block.interactive;
         let key = TaskKey::of(task);
         let id = ("tasks", block.body.clone(), index);
-        let focus = self.row_focus(id.clone(), window, cx);
-        let actions = focus::Actions {
+        let toggle = key.clone().map(|key| {
+            let workspace = self.workspace.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| toggle(&workspace, &key, window, cx))
+                as Toggle
+        });
+        let actions = RowActions {
             open: key.as_ref().map(|key| (key.path.clone(), key.line)),
-            toggle: key.clone(),
+            toggle: toggle.clone(),
         };
-        let keys = self.row_keys(id, actions, cx);
+        let (focus, keys) = self
+            .focus
+            .update(cx, |focus, cx| focus.row(id, actions, window, cx));
         let ring = cx.theme().ring;
         let done = task.status == Status::Done;
         let hover = cx.theme().accent;
         let check = Checkbox::new(("query-task-check", index))
             .xsmall()
             .checked(done)
-            .when_some(key.clone().filter(|_| interactive), |check, key| {
-                check.on_click(cx.listener(move |this, _: &bool, window, cx| {
-                    this.toggle_task(&key, window, cx);
-                }))
+            .when_some(toggle.filter(|_| interactive), |check, toggle| {
+                check.on_click(move |_: &bool, window, cx| toggle(window, cx))
             });
         let workspace = self.workspace.clone();
         let text = div()
@@ -324,18 +360,43 @@ impl QueryBlocks {
             .child(text)
             .into_any_element()
     }
+}
 
-    pub(super) fn toggle_task(
-        &mut self,
-        key: &TaskKey,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let result = self.workspace.update(cx, |workspace, cx| {
-            edit::edit_task(workspace, key, &TaskChange::Toggle, window, cx)
+/// Os grupos como o desenho os mostra, para exportar.
+fn task_groups(outcome: TaskOutcome) -> Vec<(Option<String>, Vec<TaskLine>)> {
+    let line = |task: Task| TaskLine {
+        done: task.status == Status::Done,
+        text: task.description,
+    };
+    let groups = outcome.groups.into_iter();
+    groups
+        .map(|group| {
+            let title = group.key.as_ref().map(|key| group_title(key).to_string());
+            (title, group.tasks.into_iter().map(line).collect())
+        })
+        .collect()
+}
+
+impl BlockHost for Entity<TaskBlocks> {
+    /// O editor se refaz quando um resultado chega.
+    fn install(&self, _: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
+        editor.update(cx, |editor, cx| {
+            set_renderer(editor, "tasks", self, TaskBlocks::view);
+            cx.observe(self, |editor, _, cx| editor.refresh_code_views(cx))
+                .detach();
         });
-        if let Ok(Err(error)) = result {
-            notice(window, cx, error.key());
-        }
+    }
+
+    fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
+        let snapshot = task_facts::ready_tasks(cx);
+        let tasks = move |body: &str| match &snapshot {
+            Some(tasks) => BlockResult::Tasks(task_groups(run(tasks, body, today()))),
+            None => unavailable(),
+        };
+        vec![("tasks", Box::new(tasks))]
+    }
+
+    fn entity(&self) -> AnyEntity {
+        self.clone().into_any()
     }
 }

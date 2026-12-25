@@ -2,6 +2,8 @@
 
 use super::*;
 use scriba_app::views::base::BaseView;
+use scriba_app::views::base::blocks::BaseBlocks;
+use scriba_app::workspace::Workspace;
 
 const DOC: &str = "filters:\n  and:\n    - file.inFolder(\"Projetos\")\nviews:\n  - type: table\n    name: Ativos\n    order:\n      - file.name\n      - status\n      - prazo\n      - horas\n";
 
@@ -520,6 +522,10 @@ fn note_with_block() -> String {
     format!("Texto antes.\n\n```base\n{DOC}```\n\nTexto depois.\n")
 }
 
+fn base_blocks(shell: &Workspace) -> Entity<BaseBlocks> {
+    shell.block_host::<BaseBlocks>().expect("blocos base")
+}
+
 impl Harness<'_> {
     /// Abre `path` e devolve a tabela do bloco `base` da nota, com a aba dela.
     fn block(&mut self, path: &str) -> (u64, Entity<BaseView>) {
@@ -532,14 +538,14 @@ impl Harness<'_> {
         self.cx.read(|cx| {
             let shell = self.shell.read(cx);
             let tab = shell.active_tab_id().expect("aba");
-            let view = shell.base_blocks().read(cx).view(tab, DOC);
+            let view = base_blocks(shell).read(cx).view(tab, DOC);
             (tab, view.expect("tabela do bloco"))
         })
     }
 
     fn block_count(&mut self) -> usize {
         self.cx
-            .read(|cx| self.shell.read(cx).base_blocks().read(cx).len())
+            .read(|cx| base_blocks(self.shell.read(cx)).read(cx).len())
     }
 }
 
@@ -620,7 +626,7 @@ impl Harness<'_> {
         self.cx.read(|cx| {
             let shell = self.shell.read(cx);
             let tab = shell.active_tab_id()?;
-            shell.base_blocks().read(cx).view(tab, body)
+            base_blocks(shell).read(cx).view(tab, body)
         })
     }
 }

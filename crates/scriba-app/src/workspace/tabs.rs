@@ -19,7 +19,6 @@ use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
 use super::panels::ViewRegistry;
 use super::{Workspace, cause};
-use super::{base_blocks, query_blocks};
 use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
@@ -166,16 +165,6 @@ impl Workspace {
         self.focus_active(window, cx);
     }
 
-    /// Leva o foco do teclado ao primeiro resultado de um bloco de consulta da
-    /// nota em foco.
-    pub fn focus_query_results(&mut self, cx: &mut Context<Self>) {
-        self.query_blocks
-            .update(cx, |blocks, cx| blocks.focus_results(cx));
-        if let Some(editor) = self.active_editor(cx) {
-            editor.update(cx, |editor, cx| editor.refresh_code_views(cx));
-        }
-    }
-
     /// O editor da nota em foco.
     pub fn active_editor(&self, cx: &App) -> Option<Entity<MarkdownEditor>> {
         let view = self.editable_note(cx)?.view.clone();
@@ -284,8 +273,9 @@ impl Workspace {
             ready,
             cx,
         );
-        query_blocks::install(&self.query_blocks, &editor, cx);
-        base_blocks::install(&self.base_blocks, id, &editor, cx);
+        for host in &self.blocks {
+            host.install(id, &editor, cx);
+        }
         self.panes.push(Tab {
             id,
             content: Content::Note(OpenNote {
@@ -452,8 +442,9 @@ impl Workspace {
         // O editor de origem deixa de existir na tela sem avisar que o mouse saiu.
         self.end_preview(cx);
         let open = self.tab_ids();
-        self.base_blocks
-            .update(cx, |blocks, _| blocks.keep_tabs(&open));
+        for host in &self.blocks {
+            host.keep_tabs(&open, cx);
+        }
         let active = self.active_path();
         if let Some(view) = self.active_note().map(|note| note.view.clone()) {
             view.update(cx, |view, cx| view.refresh_today(cx));

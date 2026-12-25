@@ -3,8 +3,9 @@
 mod api;
 mod attachments;
 mod bar_menu;
-pub mod base_blocks;
 mod block_complete;
+pub mod block_focus;
+pub mod blocks;
 pub(crate) mod chrome;
 pub mod daily;
 mod dialogs;
@@ -35,7 +36,6 @@ pub(crate) mod palette;
 pub mod pane_header;
 pub mod panels;
 pub mod panes;
-pub mod query_blocks;
 mod rail;
 mod refactor;
 mod render;
@@ -73,9 +73,11 @@ use crate::commands::shell::{self, RunCommand};
 use crate::i18n::{t, tf};
 use crate::single_instance::Request;
 use crate::update;
+use block_focus::BlockFocus;
+use blocks::{BlockContext, BlockHost};
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
-use panels::{Placement, VaultMode, VaultModel, ViewSpec, register_view};
+use panels::{PanelContext, Placement, VaultMode, VaultModel, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;
 use tabs::Tab;
@@ -105,8 +107,10 @@ pub struct Workspace {
     resolver_epoch: u64,
     /// Os `^id` que as sugestões de bloco abertas gravariam.
     block_requests: block_complete::BlockRequests,
-    query_blocks: Entity<query_blocks::QueryBlocks>,
-    base_blocks: Entity<base_blocks::BaseBlocks>,
+    /// Quem desenha os blocos de código registrados.
+    blocks: Vec<Box<dyn BlockHost>>,
+    /// O foco do teclado entre os itens dos blocos.
+    block_focus: Entity<BlockFocus>,
     preview: hover_preview::HoverPreview,
     tree_sort: TreeSort,
     store: Entity<VaultStore>,
@@ -156,14 +160,17 @@ impl Workspace {
         let store = cx.new(|_| VaultStore::default());
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let query_blocks = {
-            let (workspace, index, store) = (cx.weak_entity(), index.clone(), store.clone());
-            cx.new(|cx| query_blocks::QueryBlocks::new(workspace, index, store, cx))
+        let owner = cx.weak_entity();
+        let context = BlockContext {
+            panel: PanelContext {
+                workspace: owner.clone(),
+                vault: vault.clone(),
+                index: index.clone(),
+                store: store.clone(),
+            },
+            focus: cx.new(|_| BlockFocus::new(owner)),
         };
-        let base_blocks = {
-            let (workspace, index, store) = (cx.weak_entity(), index.clone(), store.clone());
-            cx.new(|_| base_blocks::BaseBlocks::new(workspace, index, store))
-        };
+        let blocks = blocks::hosts(&context, cx);
 
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -215,8 +222,8 @@ impl Workspace {
             index,
             resolver_epoch: 0,
             block_requests: Default::default(),
-            query_blocks,
-            base_blocks,
+            blocks,
+            block_focus: context.focus,
             preview: Default::default(),
             tree_sort: TreeSort::default(),
             store,
@@ -275,14 +282,6 @@ impl Workspace {
     }
     pub fn vault(&self) -> &Entity<VaultModel> {
         &self.vault
-    }
-
-    pub fn query_blocks(&self) -> &Entity<query_blocks::QueryBlocks> {
-        &self.query_blocks
-    }
-
-    pub fn base_blocks(&self) -> &Entity<base_blocks::BaseBlocks> {
-        &self.base_blocks
     }
 
     pub fn index(&self) -> &Entity<VaultIndex> {

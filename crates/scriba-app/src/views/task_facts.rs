@@ -3,9 +3,10 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use gpui_kit::App;
 use scriba_features::tasks::{Task, parse_note};
 
-use super::vault_scan::{NoteReader, VaultScan};
+use super::vault_scan::{self, NoteReader, VaultScan};
 
 /// As tarefas de uma nota, por linha.
 pub struct NoteTasks(Vec<Task>);
@@ -24,6 +25,14 @@ pub fn tasks(scan: &VaultScan) -> impl Iterator<Item = &Task> {
 pub fn shown_tasks(scan: &VaultScan) -> impl Iterator<Item = &Task> {
     scan.shown_facts::<NoteTasks>()
         .flat_map(|(_, note)| &note.0)
+}
+
+/// As tarefas que o usuário vê agora; `None` antes da primeira leitura.
+pub fn ready_tasks(cx: &App) -> Option<Vec<Task>> {
+    let scan = vault_scan::try_shared(cx)?;
+    let scan = scan.read(cx);
+    scan.is_ready()
+        .then(|| shown_tasks(scan).cloned().collect())
 }
 
 pub fn ids(scan: &VaultScan) -> HashSet<String> {

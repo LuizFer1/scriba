@@ -10,24 +10,24 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::{App, AsyncWindowContext, Global, WeakEntity, Window};
 use scriba_core::blocks::{BlockResult, TaskLine};
 use scriba_core::vault::{ExcludedFolders, Vault, VaultPath};
-use scriba_features::bases::{Row, parse, run as run_base, sources};
+use scriba_features::bases::Row;
 use scriba_features::export::{Embedded, Host, ImageData, image_mime, to_html};
 use scriba_features::export::{PdfError, find_browser, print_to_pdf};
 use scriba_features::tasks::{Status, Task};
 
 use super::Workspace;
+use super::blocks::unavailable;
 use super::fs::FsError;
 use super::index::IndexData;
 use super::linking::embed_source;
-use super::query_blocks;
-use super::query_blocks::tasks::{self as task_blocks, TaskOutcome};
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::theme;
 use crate::ui::notice::notice;
-use crate::views::base::{cell_text, describe};
+use crate::views::base::blocks as base_blocks;
+use crate::views::task_blocks::{self, TaskOutcome};
 use crate::views::task_panel::labels::group_title;
-use crate::views::{task_facts, vault_scan};
+use crate::views::{query_blocks, task_facts};
 
 /// Responde ao core com o vault de agora; cada bloco sai como o editor o mostraria.
 struct NoteExportHost<'a> {
@@ -42,9 +42,7 @@ struct NoteExportHost<'a> {
 
 impl NoteExportHost<'_> {
     fn query(&self, body: &str) -> BlockResult {
-        let outcome = query_blocks::run(&self.data.search, body, &self.excluded);
-        let titles = outcome.hits.iter().map(|hit| hit.path.stem().to_owned());
-        BlockResult::Notes(titles.collect())
+        query_blocks::export(&self.data.search, body, &self.excluded)
     }
 
     fn tasks(&self, tasks: &[Task], body: &str) -> BlockResult {
@@ -53,27 +51,8 @@ impl NoteExportHost<'_> {
     }
 
     fn base(&self, body: &str) -> BlockResult {
-        let rows = self.rows.get_or_init(|| {
-            let sources = sources(&self.data);
-            sources
-                .map(|(path, note, meta)| Row::from_note(path, note, meta))
-                .collect()
-        });
-        match parse(body).and_then(|base| run_base(&base, 0, rows)) {
-            Ok(view) => BlockResult::Table {
-                columns: view
-                    .columns
-                    .into_iter()
-                    .map(|column| column.label)
-                    .collect(),
-                rows: view
-                    .rows
-                    .iter()
-                    .map(|row| row.cells.iter().map(cell_text).collect())
-                    .collect(),
-            },
-            Err(error) => BlockResult::Unavailable(describe(&error)),
-        }
+        let rows = self.rows.get_or_init(|| base_blocks::rows(&self.data));
+        base_blocks::export(rows, body)
     }
 }
 
@@ -117,18 +96,8 @@ impl Host for NoteExportHost<'_> {
             "base" => self.ready.then(|| self.base(body)),
             _ => return None,
         };
-        Some(
-            answer.unwrap_or_else(|| BlockResult::Unavailable(t("export.unavailable").to_string())),
-        )
+        Some(answer.unwrap_or_else(unavailable))
     }
-}
-
-/// As tarefas do instantâneo atual, fora das pastas excluídas.
-fn task_snapshot(cx: &App) -> Option<Vec<Task>> {
-    let scan = vault_scan::try_shared(cx)?;
-    let scan = scan.read(cx);
-    scan.is_ready()
-        .then(|| task_facts::shown_tasks(scan).cloned().collect())
 }
 
 impl Workspace {
@@ -144,7 +113,7 @@ impl Workspace {
             vault: fs.vault(),
             ready: index.is_ready(),
             excluded: ExcludedFolders::new(&config.excluded_folders),
-            tasks: task_snapshot(cx),
+            tasks: task_facts::ready_tasks(cx),
             rows: OnceCell::new(),
         };
         let mut options = app::settings(cx).export.options(note.stem());

@@ -1,17 +1,22 @@
 //! Blocos ```` ```base ```` dentro de uma nota: cada um é uma tabela viva, uma
 //! `BaseView` por (aba, corpo), descartada quando o bloco ou a aba some.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use gpui_kit::*;
+use scriba_core::blocks::BlockResult;
 use scriba_core::vault::VaultPath;
+use scriba_features::bases::{Row, parse, run, sources};
 
-use super::Workspace;
-use super::index::VaultIndex;
-use super::store::VaultStore;
+use super::{BaseView, cell_text, describe};
 use crate::editor::{CodeBlock, MarkdownEditor};
-use crate::views::base::BaseView;
+use crate::workspace::Workspace;
+use crate::workspace::blocks::{
+    BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
+};
+use crate::workspace::index::{IndexData, VaultIndex};
+use crate::workspace::store::VaultStore;
 
 /// A altura da tabela dentro do texto.
 const HEIGHT: f32 = 320.0;
@@ -32,16 +37,45 @@ pub struct BaseBlocks {
     views: HashMap<(u64, String), Entry>,
 }
 
+/// Cada nota do vault como uma linha de base.
+pub fn rows(data: &IndexData) -> Vec<Row> {
+    sources(data)
+        .map(|(path, note, meta)| Row::from_note(path, note, meta))
+        .collect()
+}
+
+/// A tabela do bloco `base`, como o editor a mostraria.
+pub fn export(rows: &[Row], body: &str) -> BlockResult {
+    match parse(body).and_then(|base| run(&base, 0, rows)) {
+        Ok(view) => BlockResult::Table {
+            columns: view
+                .columns
+                .into_iter()
+                .map(|column| column.label)
+                .collect(),
+            rows: view
+                .rows
+                .iter()
+                .map(|row| row.cells.iter().map(cell_text).collect())
+                .collect(),
+        },
+        Err(error) => BlockResult::Unavailable(describe(&error)),
+    }
+}
+
+pub fn register(cx: &mut App) {
+    register_blocks(cx, |context, cx| {
+        Box::new(cx.new(|_| BaseBlocks::new(context)))
+    });
+}
+
 impl BaseBlocks {
-    pub fn new(
-        workspace: WeakEntity<Workspace>,
-        index: Entity<VaultIndex>,
-        store: Entity<VaultStore>,
-    ) -> Self {
+    fn new(context: &BlockContext) -> Self {
+        let panel = &context.panel;
         Self {
-            workspace,
-            index,
-            store,
+            workspace: panel.workspace.clone(),
+            index: panel.index.clone(),
+            store: panel.store.clone(),
             views: HashMap::new(),
         }
     }
@@ -110,20 +144,37 @@ impl BaseBlocks {
     }
 }
 
-/// Liga o desenho dos blocos `base` do editor da aba `tab`.
-pub(crate) fn install(
-    blocks: &Entity<BaseBlocks>,
-    tab: u64,
-    editor: &Entity<MarkdownEditor>,
-    cx: &mut App,
-) {
-    let source = blocks.clone();
-    editor.update(cx, |editor, _| {
-        let renderer = Rc::new(
-            move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
-                source.update(cx, |blocks, cx| blocks.table(tab, block, window, cx))
-            },
-        );
-        editor.set_code_renderer("base", renderer);
-    });
+impl BlockHost for Entity<BaseBlocks> {
+    fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
+        editor.update(cx, |editor, _| {
+            set_renderer(editor, "base", self, move |blocks, block, window, cx| {
+                blocks.table(tab, block, window, cx)
+            });
+        });
+    }
+
+    fn keep_tabs(&self, tabs: &[u64], cx: &mut App) {
+        self.update(cx, |blocks, _| blocks.keep_tabs(tabs));
+    }
+
+    fn text_changed(&self, tab: u64, text: &str, cx: &mut App) {
+        self.update(cx, |blocks, _| blocks.keep_blocks(tab, text));
+    }
+
+    fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
+        let index = self.read(cx).index.read(cx);
+        let cache = OnceCell::new();
+        let base = move |body: &str| {
+            if index.is_ready() {
+                export(cache.get_or_init(|| rows(&index.data())), body)
+            } else {
+                unavailable()
+            }
+        };
+        vec![("base", Box::new(base))]
+    }
+
+    fn entity(&self) -> AnyEntity {
+        self.clone().into_any()
+    }
 }

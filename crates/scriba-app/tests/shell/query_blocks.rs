@@ -1,3 +1,6 @@
+use scriba_app::views::query_blocks::QueryBlocks;
+use scriba_app::views::task_blocks::TaskBlocks;
+
 use super::*;
 
 const BLOCK: &str = "tag:#x -y";
@@ -18,7 +21,10 @@ fn dir_with(block: &str) -> TempDir {
 fn shown(shell: &Shell, cx: &mut VisualTestContext, body: &str) -> Option<Vec<String>> {
     // O corpo chega ao renderizador com a quebra de linha antes da cerca.
     let body = format!("{body}\n");
-    shell.read_with(cx, |shell, cx| shell.query_blocks().read(cx).shown(&body))
+    shell.read_with(cx, |shell, cx| {
+        let blocks = shell.block_host::<QueryBlocks>().expect("blocos query");
+        blocks.read(cx).shown(&body)
+    })
 }
 
 fn reading(shell: &Shell, cx: &mut VisualTestContext) {
@@ -98,7 +104,8 @@ fn tasks_dir(block: &str) -> TempDir {
 fn shown_tasks(shell: &Shell, cx: &mut VisualTestContext, body: &str) -> Option<Vec<String>> {
     let body = format!("{body}\n");
     shell.read_with(cx, |shell, cx| {
-        shell.query_blocks().read(cx).shown_tasks(&body)
+        let blocks = shell.block_host::<TaskBlocks>().expect("blocos tasks");
+        blocks.read(cx).shown_tasks(&body)
     })
 }
 

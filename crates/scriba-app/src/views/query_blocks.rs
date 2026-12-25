@@ -8,31 +8,33 @@ use std::rc::Rc;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::search::{SearchHit, block_query};
+use scriba_core::blocks::BlockResult;
+use scriba_core::search::{SearchHit, SearchIndex, block_query};
 use scriba_core::vault::ExcludedFolders;
 
-use super::Workspace;
-use super::index::VaultIndex;
-use super::store::VaultStore;
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
-
-mod focus;
-pub(super) mod tasks;
+use crate::workspace::Workspace;
+use crate::workspace::block_focus::{BlockFocus, RowActions};
+use crate::workspace::blocks::{
+    BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
+};
+use crate::workspace::index::VaultIndex;
+use crate::workspace::store::VaultStore;
 
 const SHOWN: usize = 50;
 /// Corpos guardados; passando disso o cache recomeça.
 const CACHED: usize = 100;
 
-pub(super) struct Outcome {
+struct Outcome {
     warnings: Vec<String>,
     /// Até [`SHOWN`] notas.
-    pub(super) hits: Vec<SearchHit>,
+    hits: Vec<SearchHit>,
     more: usize,
 }
 
-struct Entry<T = Outcome> {
-    outcome: Option<Rc<T>>,
+struct Entry {
+    outcome: Option<Rc<Outcome>>,
     /// A revisão do índice que a consulta (pronta ou em andamento) enxergou.
     revision: u64,
     _task: Task<()>,
@@ -48,23 +50,15 @@ enum State {
 pub struct QueryBlocks {
     workspace: WeakEntity<Workspace>,
     index: Entity<VaultIndex>,
+    store: Entity<VaultStore>,
+    focus: Entity<BlockFocus>,
     cache: HashMap<String, Entry>,
-    tasks: tasks::TaskResults,
     excluded: Vec<String>,
     seen: u64,
-    /// Os focos dos itens já desenhados.
-    focus: HashMap<focus::RowId, FocusHandle>,
-    /// Falta dar o foco ao primeiro item que o editor desenhar.
-    focus_pending: bool,
-    focus_expiry: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
-pub(super) fn run(
-    search: &scriba_core::search::SearchIndex,
-    body: &str,
-    excluded: &ExcludedFolders,
-) -> Outcome {
+fn run(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> Outcome {
     let block = block_query(body);
     let mut hits = search.search(&block.query, usize::MAX, |path| !excluded.contains(path));
     let more = hits.len().saturating_sub(SHOWN);
@@ -76,14 +70,24 @@ pub(super) fn run(
     }
 }
 
+/// As notas do bloco `query`, como o editor as mostraria.
+pub fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> BlockResult {
+    let outcome = run(search, body, excluded);
+    let titles = outcome.hits.iter().map(|hit| hit.path.stem().to_owned());
+    BlockResult::Notes(titles.collect())
+}
+
+pub fn register(cx: &mut App) {
+    register_blocks(cx, |context, cx| {
+        Box::new(cx.new(|cx| QueryBlocks::new(context, cx)))
+    });
+}
+
 impl QueryBlocks {
-    pub fn new(
-        workspace: WeakEntity<Workspace>,
-        index: Entity<VaultIndex>,
-        store: Entity<VaultStore>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let mut subscriptions = vec![
+    fn new(context: &BlockContext, cx: &mut Context<Self>) -> Self {
+        let panel = &context.panel;
+        let (index, store) = (panel.index.clone(), panel.store.clone());
+        let subscriptions = vec![
             cx.observe(&index, |this, index, cx| {
                 let revision = index.read(cx).revision();
                 if revision != this.seen {
@@ -96,25 +100,27 @@ impl QueryBlocks {
                 if *excluded != this.excluded {
                     this.excluded = excluded.clone();
                     this.cache.clear();
-                    this.tasks.clear();
-                    this.focus.clear();
+                    this.forget_focus(cx);
                     cx.notify();
                 }
             }),
+            // Um pedido de foco só é atendido pelo desenho de um item.
+            cx.observe(&context.focus, |_, _, cx| cx.notify()),
         ];
-        let tasks = tasks::TaskResults::new(cx, &mut subscriptions);
         Self {
-            workspace,
+            workspace: panel.workspace.clone(),
             index,
+            store,
+            focus: context.focus.clone(),
             cache: HashMap::new(),
-            tasks,
             excluded: Vec::new(),
             seen: 0,
-            focus: HashMap::new(),
-            focus_pending: false,
-            focus_expiry: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    fn forget_focus(&self, cx: &mut Context<Self>) {
+        self.focus.update(cx, |focus, _| focus.forget("query"));
     }
 
     /// Os caminhos das notas mostradas para `body`, se a consulta já terminou.
@@ -138,7 +144,7 @@ impl QueryBlocks {
         }
         if self.cache.len() >= CACHED {
             self.cache.clear();
-            self.focus.clear();
+            self.forget_focus(cx);
         }
         let previous = self.cache.remove(body).and_then(|entry| entry.outcome);
         let search = self.index.read(cx).data().search.clone();
@@ -243,12 +249,13 @@ impl QueryBlocks {
     ) -> AnyElement {
         let interactive = block.interactive;
         let id = ("query", block.body.clone(), index);
-        let focus = self.row_focus(id.clone(), window, cx);
-        let actions = focus::Actions {
+        let actions = RowActions {
             open: Some((hit.path.clone(), hit.line)),
             toggle: None,
         };
-        let keys = self.row_keys(id, actions, cx);
+        let (focus, keys) = self
+            .focus
+            .update(cx, |focus, cx| focus.row(id, actions, window, cx));
         let theme = cx.theme();
         let (hover, ring) = (theme.accent, theme.ring);
         let (path, line) = (hit.path.clone(), hit.line);
@@ -291,25 +298,32 @@ impl QueryBlocks {
     }
 }
 
-/// Liga o desenho dos blocos `query` ao editor, que se refaz quando um
-/// resultado chega.
-pub(crate) fn install(blocks: &Entity<QueryBlocks>, editor: &Entity<MarkdownEditor>, cx: &mut App) {
-    let source = blocks.clone();
-    editor.update(cx, |editor, cx| {
-        let renderer = Rc::new(
-            move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
-                source.update(cx, |blocks, cx| blocks.view(block, window, cx))
-            },
-        );
-        editor.set_code_renderer("query", renderer);
-        let source = blocks.clone();
-        let renderer = Rc::new(
-            move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
-                source.update(cx, |blocks, cx| blocks.tasks_view(block, window, cx))
-            },
-        );
-        editor.set_code_renderer("tasks", renderer);
-        cx.observe(blocks, |editor, _, cx| editor.refresh_code_views(cx))
-            .detach();
-    });
+impl BlockHost for Entity<QueryBlocks> {
+    /// O editor se refaz quando um resultado chega.
+    fn install(&self, _: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
+        editor.update(cx, |editor, cx| {
+            set_renderer(editor, "query", self, QueryBlocks::view);
+            cx.observe(self, |editor, _, cx| editor.refresh_code_views(cx))
+                .detach();
+        });
+    }
+
+    fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
+        let blocks = self.read(cx);
+        let index = blocks.index.read(cx);
+        let config = blocks.store.read(cx).config();
+        let excluded = ExcludedFolders::new(&config.excluded_folders);
+        let query = move |body: &str| {
+            if index.is_ready() {
+                export(&index.data().search, body, &excluded)
+            } else {
+                unavailable()
+            }
+        };
+        vec![("query", Box::new(query))]
+    }
+
+    fn entity(&self) -> AnyEntity {
+        self.clone().into_any()
+    }
 }

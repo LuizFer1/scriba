@@ -62,8 +62,9 @@ impl Workspace {
                 return;
             };
             let text = view.read(cx).text(cx);
-            self.base_blocks
-                .update(cx, |blocks, _| blocks.keep_blocks(id, &text));
+            for host in &self.blocks {
+                host.text_changed(id, &text, cx);
+            }
             if let Some(note) = self.note_mut(id) {
                 note.document.set_text(text);
             }
