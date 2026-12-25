@@ -10,7 +10,7 @@
 
 **De onde vem:** [plano de plugins](plano-plugins.md), §4 e §6 (0.2.3). Valem as regras R1 a R6 e os portões G1 a G9 e V1 a V7 do [plano 0.2](plano-v0.2.md), §5, e os portões GP1 a GP6 do plano de plugins, §5.
 
-> **O que foi conferido.** Compilei e rodei uma sonda com o `Registrar` (Tarefa 1) e com `keep_absent` (Tarefa 4). **O resto do código deste plano é assinatura e lista de lugares a mexer, e não foi compilado.** Se o compilador discordar de uma assinatura, vale o compilador, e a mudança é anotada no commit.
+> **O que foi conferido.** Compilei e rodei uma sonda com o `Registrar` (Tarefa 1a) e com `keep_absent` (Tarefa 4). **O resto do código deste plano é assinatura e lista de lugares a mexer, e não foi compilado.** Se o compilador discordar de uma assinatura, vale o compilador, e a mudança é anotada no commit.
 
 ---
 
@@ -18,7 +18,7 @@
 
 1. **Com tudo ligado, nada muda:** textos, atalhos, ordem dos comandos na paleta, ordem do trilho, das abas da direita e da barra de status, arquivos gravados.
 2. **Testes existentes** só mudam importações, a preparação e o jeito de chegar a um objeto. Uma asserção que precise mudar é sinal de erro: pare e relate.
-3. **Mudança de comportamento e mudança de lugar não andam no mesmo commit.** As Tarefas 5 a 10 só movem.
+3. **Mudança de comportamento e mudança de lugar não andam no mesmo commit.** As Tarefas 6a a 10 não mudam comportamento.
 4. **Os ids continuam `&'static str`.** O plano geral previa `SharedString` agora. Os ids da comunidade podem ser guardados uma vez e viver até o fim do processo, então a troca não paga o custo e sai.
 5. **Nada do contrato antes do primeiro uso (R1).** `needs`, `uses`, `profile` e `deactivate` entram na 0.2.4 e na 0.2.5. Título, resumo e ícone entram com a página (Tarefa 12). Serviços, bandeja, leitores de notas, avisos e páginas de configurações ganham dono na 0.2.4, com o primeiro plugin que os usa.
 6. **O que ainda não é plugin** (tarefas, tempo, calendário, grafo, timers, diárias, exportar, agentes) se registra pela mesma porta com o dono `BASE`, que está sempre ligado.
@@ -31,7 +31,7 @@
 | `T-core` | `cargo test -p scriba-core` (inclui o teste de fronteiras) |
 | `C-app` | `cargo check -p scriba-app --all-targets` |
 | `T-app X` | `cargo test -p scriba-app --test X` |
-| `T-shell` | `cargo test -p scriba-shell` (a partir da Tarefa 6) |
+| `T-shell` | `cargo test -p scriba-shell` (a partir da Tarefa 7b) |
 
 Toda tarefa termina com `cargo fmt`, os comandos listados nela e um commit.
 
@@ -52,17 +52,24 @@ O comando `query.focus_results` fica na base: serve a qualquer bloco com resulta
 
 | # | Tarefa | Tipo |
 |---|---|---|
-| 1 | Contrato, donos de vistas e comandos | comportamento |
+| 1a | Contrato e donos das vistas | comportamento |
+| 1b | Donos dos comandos e a nova ordem de partida | comportamento |
 | 2 | Donos de blocos e tipos de arquivo | comportamento |
 | 3 | A base para de citar os painéis pelo nome | refatoração |
 | 4 | As barras guardam o lugar do que está desligado | comportamento |
-| 5 | Ligar e desligar com a janela aberta | comportamento |
-| 6 | Separar o que é da base do que é plugin | só move |
-| 7 | Crate `scriba-shell` | só move |
-| 8 | Testes do shell sem nenhum plugin | só move |
+| 5a | Ligar e desligar com a janela aberta: vistas, comandos e barras | comportamento |
+| 5b | Ligar e desligar com a janela aberta: blocos e arquivos | comportamento |
+| 6a | Painéis de notas e agentes saem da pasta da base | só move |
+| 6b | A partida recebe a lista de plugins | refatoração |
+| 6c | Tipos locais para os hóspedes | refatoração |
+| 7a | Testes dos textos leem os arquivos pelo caminho | só move |
+| 7b | Crate `scriba-shell` | só move |
+| 8a | Apoio comum dos testes no `scriba-shell` | só move |
+| 8b | Testes do shell sem nenhum plugin | só move |
 | 9 | Crate `scriba-plugin-notes` | só move |
 | 10 | Crate `scriba-plugin-bases` | só move |
-| 11 | Idiomas por crate | comportamento igual |
+| 11a | Tabelas de textos que aceitam outros crates | comportamento igual |
+| 11b | Cada crate traz os seus textos | comportamento igual |
 | 12 | Página Plugins | **espera a aprovação do canvas** |
 | 13 | Arquivo e atalho de plugin desligado | **espera a aprovação do canvas** |
 | 14 | Fechamento | feita à parte |
@@ -71,13 +78,13 @@ O comando `query.focus_results` fica na base: serve a qualquer bloco com resulta
 
 ## Parte 1 — Donos e chave
 
-### Tarefa 1: contrato, donos de vistas e comandos
+### Tarefa 1a: contrato e donos das vistas
 
-Com `"plugins": {"search": false}` no `settings.json`, o Scriba abre sem o painel de busca, sem o comando e com o atalho livre. Muda o comportamento só para quem tem essa chave.
+Com `"plugins": {"search": false}` no `settings.json`, o Scriba abre sem o painel de busca. Muda o comportamento só para quem tem essa chave.
 
 **Arquivos**
 - Criar: `crates/scriba-app/src/plugins.rs`, `crates/scriba-app/tests/shell/plugins.rs`
-- Mudar: `src/lib.rs`, `src/app.rs`, `src/settings/mod.rs`, `src/commands/mod.rs`, `src/commands/shell/mod.rs`, `src/commands/shell/list.rs`, `src/workspace/panels.rs`, `src/workspace/{rail,sidebars,tabs}.rs`, `src/views/mod.rs`, os `register` e `register_commands` de todas as features, `tests/shell/{main,bars,commands}.rs`
+- Mudar: `src/lib.rs`, `src/settings/{mod,tests}.rs`, `src/workspace/{panels,rail,sidebars,tabs,render,mod}.rs`, `src/settings_page.rs`, `src/views/mod.rs`, os `register` que registram vista, `tests/shell/{main,bars,commands}.rs`
 
 - [ ] **Passo 1: a preferência.** Em `Settings`, junto de `keybindings`:
 
@@ -157,7 +164,41 @@ pub fn views(cx: &App, placement: Placement) -> Vec<ViewSpec>;
 
   Leitores a trocar: `rail.rs:25` (o `views` de lá some), `sidebars.rs:43,83,106`, `tabs.rs:74,85`, `render.rs:31` e, nos testes, `bars.rs:16-19,91` e `commands.rs:14`. O exemplo no comentário do topo de `panels.rs` acompanha.
 
-- [ ] **Passo 4: comandos.** `CommandRegistry` guarda o dono de cada comando e o conjunto dos desligados:
+- [ ] **Passo 4: a lista de plugins**, em `views/mod.rs`:
+
+```rust
+/// Na ordem em que se registram, que é a das vistas.
+const PLUGINS: [Plugin; 7] = [
+    Plugin { id: "search", register: register_search },
+    Plugin { id: "tags", register: tags::register },
+    Plugin { id: "outline", register: outline::register },
+    Plugin { id: "backlinks", register: backlinks::register },
+    Plugin { id: "outgoing", register: outgoing::register },
+    Plugin { id: BASE, register: waiting },
+    Plugin { id: "bases", register: base::register },
+];
+```
+
+  - `register_search` chama `search::register` e `query_blocks::register`.
+  - `waiting` traz tudo o que ainda não é plugin: as chamadas `register` de `task_panel` até `task_request` e `daily`, na ordem de hoje.
+  - As funções que registram vista recebem `&mut Registrar`. As outras (`register_service`, `register_reader`, `register_tray_entry`…) continuam com `&mut App`: o `Registrar` vira `App` sozinho.
+  - `views::register` fica: `runtime::init`, o laço sobre `PLUGINS`, `palette::bind_keys`, `tray::register`, o `cx.defer(register_commands)` de hoje (que sai na 1b) e `runtime::register`.
+- [ ] **Passo 5: testes.** Primeiro os que falham, em `tests/shell/plugins.rs`:
+  - `a_view_of_a_plugin_that_is_off_at_start_is_not_there`: com `search` desligado, `rail-search` não aparece e as outras vistas ficam na mesma ordem.
+  - `an_unknown_plugin_in_the_settings_changes_nothing`: `{"nada": false}` abre igual.
+  - Em `settings/tests.rs`: um valor de tipo errado em `plugins` não descarta o arquivo.
+
+**Rodar:** `cargo test -p scriba-app --lib settings`, `T-app shell`, `T-app views`, `T-core`.
+**Commit:** `Views know which plugin brought them`
+
+### Tarefa 1b: donos dos comandos e a nova ordem de partida
+
+Com um plugin desligado ao abrir, os comandos dele não existem e o atalho fica livre.
+
+**Arquivos**
+- Mudar: `src/commands/mod.rs`, `src/commands/shell/{mod,list}.rs`, `src/app.rs`, `src/views/mod.rs`, os `register_commands` de todas as features, `tests/shell/plugins.rs`
+
+- [ ] **Passo 1: comandos.** `CommandRegistry` guarda o dono de cada comando e o conjunto dos desligados:
 
 ```rust
 pub struct CommandRegistry<H> {
@@ -177,7 +218,7 @@ pub fn refresh(&mut self, is_on: impl Fn(&str) -> bool);
   - Em `keymap`, a personalização de um comando desligado não vai para `rejected`, não gera atalho e não toma a tecla de ninguém. Ela continua no `settings.json`.
   - Em `commands/shell/mod.rs`, para as features: `register_command(cx: &mut Registrar, command: Command<Handler>) -> bool` e `register_command_after(cx: &mut Registrar, anchor: &str, command: Command<Handler>) -> bool`.
 
-- [ ] **Passo 5: ordem de partida.** `commands::shell::init` se divide: `init(cx)` só cria o registro com os comandos da base; `start(cx)` chama `refresh`, monta os atalhos, cria o `MarkdownEditor` que já existe hoje, liga as teclas e avisa os recusados. `rebind` também chama `refresh`. Em `app::init`:
+- [ ] **Passo 2: ordem de partida.** `commands::shell::init` se divide: `init(cx)` só cria o registro com os comandos da base; `start(cx)` chama `refresh`, monta os atalhos, cria o `MarkdownEditor` que já existe hoje, liga as teclas e avisa os recusados. `rebind` também chama `refresh`. Em `app::init`:
 
 ```rust
     workspace::register_views(&mut Registrar::new(BASE, cx));
@@ -190,37 +231,17 @@ pub fn refresh(&mut self, is_on: impl Fn(&str) -> bool);
 
   O `cx.defer(register_commands)` e o `has_global::<Commands>` de `views/mod.rs` somem.
 
-- [ ] **Passo 6: a lista de plugins**, em `views/mod.rs`:
-
-```rust
-/// Na ordem em que se registram, que é a das vistas.
-const PLUGINS: [Plugin; 7] = [
-    Plugin { id: "search", register: register_search },
-    Plugin { id: "tags", register: tags::register },
-    Plugin { id: "outline", register: outline::register },
-    Plugin { id: "backlinks", register: backlinks::register },
-    Plugin { id: "outgoing", register: outgoing::register },
-    Plugin { id: BASE, register: waiting },
-    Plugin { id: "bases", register: base::register },
-];
-```
-
-  - `register_search` chama `search::register` e `query_blocks::register`.
-  - `waiting` traz tudo o que ainda não é plugin, na ordem de hoje: as chamadas `register` de `task_panel` até `task_request` e `daily`, sem as que viraram plugin, e depois os `register_commands` na ordem de hoje (`daily`, `export`, `task_panel`, `tracking`, `calendar`, `graph`, `report_view`, `timers_panel`, `alarm_notice`).
-  - Nos seis plugins, `register_commands` entra no próprio `register`.
-  - As funções que registram vista ou comando recebem `&mut Registrar`. As outras (`register_service`, `register_reader`, `register_tray_entry`…) continuam com `&mut App`: o `Registrar` vira `App` sozinho.
+- [ ] **Passo 3: quem registra.**
+  - Nos seis plugins, `register_commands` entra no próprio `register`. `waiting` chama os outros depois dos `register`, na ordem de hoje: `daily`, `export`, `task_panel`, `tracking`, `calendar`, `graph`, `report_view`, `timers_panel`, `alarm_notice`.
   - Âncoras: Estrutura passa de `view.outgoing` para `view.tags`. Como ela se registra antes de Backlinks, que também entra depois de `view.tags`, o resultado é o de hoje: `search, tags, backlinks, outgoing, outline`.
-  - `views::register` fica: `runtime::init`, o laço sobre `PLUGINS`, `palette::bind_keys`, `tray::register`, `runtime::register`.
-
-- [ ] **Passo 7: testes.** Primeiro os que falham, em `tests/shell/plugins.rs`:
+- [ ] **Passo 4: testes.** Primeiro os que falham, em `tests/shell/plugins.rs`:
   - `a_plugin_that_is_off_at_start_brings_nothing`: com `search` desligado, `rail-search` não aparece, `view.search` não está no registro, e a ordem dos outros comandos é a `ORDER` sem ele.
   - `the_shortcut_of_a_plugin_that_is_off_is_free_and_remembered`: com `keybindings = {"view.search": "ctrl-w"}` e `search` desligado, `tab.close` volta a ter `ctrl-w`, `keymap.rejected` está vazio e a personalização continua nas configurações.
-  - `an_unknown_plugin_in_the_settings_changes_nothing`: `{"nada": false}` abre igual.
   - Em `commands/mod.rs`, um teste de `refresh` com um dono desligado e religado: `iter` volta à mesma ordem.
   - `commands_keep_their_order` passa sem mudar a lista `ORDER`.
 
 **Rodar:** `cargo test -p scriba-app --lib commands`, `T-app shell`, `T-app views`, `T-app hooks`, `T-core`.
-**Commit:** `Views and commands know which plugin brought them`
+**Commit:** `Commands know which plugin brought them`
 
 ### Tarefa 2: donos de blocos e tipos de arquivo
 
@@ -288,7 +309,7 @@ pub(crate) fn status_items(cx: &App) -> Vec<(&'static str, &'static str)>;
 - [ ] **Passo 2:** a contagem de backlinks (hoje em `render_status`, com `backlinks_key`) vai para `views/backlinks/status.rs`, registrada por `backlinks::register`. O seletor `status-backlinks-N`, o ícone, o clique e os textos não mudam.
 - [ ] **Passo 3: trilho.** Em `rail.rs`, o caso `spec.id == "search"` vira geral: se existe o comando `view.<id>`, o botão o roda; senão, `open_view`.
 - [ ] **Passo 4: painel direito vazio.** `shows_right` passa a exigir ao menos uma vista à direita. Sem nenhuma, o botão da barra de título não aparece e `toggle_right_sidebar` não faz nada.
-- [ ] **Passo 5: teste** `the_right_panel_shows_what_is_left`, em `tests/shell/plugins.rs`: com `outline`, `backlinks` e `outgoing` desligados, o painel direito abre em Timers, que ainda não desliga. O caso sem nenhuma vista à direita é testado na Tarefa 8, com zero plugins.
+- [ ] **Passo 5: teste** `the_right_panel_shows_what_is_left`, em `tests/shell/plugins.rs`: com `outline`, `backlinks` e `outgoing` desligados, o painel direito abre em Timers, que ainda não desliga. O caso sem nenhuma vista à direita é testado na Tarefa 8b, com zero plugins.
 
 **Rodar:** `T-app shell`, `T-core`.
 **Commit:** `Status bar and rail stop naming the panels`
@@ -323,7 +344,7 @@ impl Bar {
 ```
 
   `registered` vem de `workspace::rail_items(cx)` e `workspace::status_items(cx)`, que passam a devolver `Vec<BarItem>`. Para isso, `panels.rs` ganha uma leitura que inclui os desligados.
-- [ ] **Passo 2:** em `change`, a lista de partida é a gravada ou, sem ela, `arrange(None, registrados)`. O resultado é `keep_absent(&saved, &shown, edit(&shown, id))`:
+- [ ] **Passo 2:** em `change`, a lista de partida é a gravada ou, sem ela, a que o **método** `Bar::arrange(None, registrados)` dá. A função livre `arrange` não serve: ela traz `reading_time`, desligado por padrão, que `keep_absent` guardaria como item ausente e que passaria a aparecer na barra. O resultado é `keep_absent(&saved, &shown, edit(&shown, id))`:
 
 ```rust
 /// `edited` no lugar do que estava à vista em `saved`; o resto (o item de um
@@ -345,16 +366,16 @@ fn keep_absent(saved: &[String], shown: &[&str], edited: Vec<String>) -> Vec<Str
 }
 ```
 
-- [ ] **Passo 3: testes.** Em `bars.rs`, com `saved = [a, X, b, c]` e `X` fora de vista: trocar `a` e `b` dá `[b, X, a, c]`; tirar `a` dá `[X, b, c]`; tirar `c` dá `[a, X, b]`; acrescentar `d` dá `[a, X, b, c, d]`. Em `plugins.rs`, `hiding_an_icon_keeps_the_place_of_a_plugin_that_is_off`: com `search` desligado e sem lista gravada, esconder `tasks` pelo menu grava uma lista que ainda traz `search` logo depois de `files`.
+- [ ] **Passo 3: testes.** Em `bars.rs`, com `saved = [a, X, b, c]` e `X` fora de vista: trocar `a` e `b` dá `[b, X, a, c]`; tirar `a` dá `[X, b, c]`; tirar `c` dá `[a, X, b]`; acrescentar `d` dá `[a, X, b, c, d]`. Em `plugins.rs`, `hiding_an_icon_keeps_the_place_of_a_plugin_that_is_off`: com `search` desligado e sem lista gravada, esconder `tasks` pelo menu grava uma lista que ainda traz `search` logo depois de `files`. E `hiding_a_status_item_does_not_bring_reading_time`: sem lista gravada, esconder `words` não faz `status-reading` aparecer.
 
 **Rodar:** `cargo test -p scriba-app --lib bars`, `T-app shell`.
 **Commit:** `Bars keep the place of plugins that are off`
 
-### Tarefa 5: ligar e desligar com a janela aberta
+### Tarefa 5a: ligar e desligar com a janela aberta: vistas, comandos e barras
 
 **Arquivos**
 - Criar: `src/workspace/plugins.rs`
-- Mudar: `src/plugins.rs`, `src/workspace/{mod,session,sidebars,tabs,block_focus}.rs`, `src/editor/{config,resources}.rs`, `tests/shell/plugins.rs`
+- Mudar: `src/plugins.rs`, `src/workspace/{mod,session,sidebars}.rs`, `tests/shell/plugins.rs`
 
 - [ ] **Passo 1: a chave**, em `src/plugins.rs`:
 
@@ -369,16 +390,27 @@ pub fn set_on(cx: &mut App, id: &str, on: bool) {
 ```
 
 - [ ] **Passo 2: a janela percebe.** `Workspace` guarda `plugins: BTreeMap<String, bool>`, a cópia da preferência que ele já aplicou. `settings_changed` compara com a atual e, se mudou, guarda a nova e chama `plugins_changed`.
-- [ ] **Passo 3: `plugins_changed`**, em `workspace/plugins.rs`, nesta ordem e uma função por passo:
-  1. **Vistas:** fecha as abas `Content::View(id)` cuja vista saiu (`drop_tabs`); tira de `views` e `view_focus` as que saíram, o que solta as entidades e as assinaturas delas; `left_view` que saiu vira `"files"`; `right_view` que saiu vira a primeira vista da direita, ou `None`.
-  2. **Blocos:** `self.blocks = blocks::hosts(&contexto, cx)`. O `BlockContext` sai de uma função usada também em `new`. Para cada nota aberta, o editor esquece os desenhos (`MarkdownEditor::clear_code_renderers`, novo), cada hóspede se instala de novo e `refresh_code_views` redesenha. O `BlockFocus` esquece os itens guardados.
-  3. **Arquivos:** nas abas de um tipo registrado, se `opener` e `custom` discordam, cria ou solta a vista própria. O `NoteView` e o `Document` da aba não são trocados: texto por salvar continua por salvar.
-  4. `after_tab_change`. O foco só muda se estava numa vista que saiu.
-- [ ] **Passo 4: testes do GP3**, em `tests/shell/plugins.rs`. Um vault com `nota.md` (com um bloco `query` e um `base`), `outra.md` que cita `nota.md`, e `x.base`; `nota.md` e `x.base` abertas; os seis plugins numa tabela com as vistas, os comandos e os itens de cada um.
-  - `each_plugin_leaves_and_comes_back`: para cada um, guarda comandos, atalhos, vistas e itens de status; desliga e confere que saíram só os dele, na mesma ordem; religa e confere que tudo é igual ao começo; todos os arquivos do vault ficam iguais byte a byte.
-  - `turning_search_off_frees_its_panel_and_its_blocks`: com o painel de busca aberto, a barra vai para os arquivos, `rail-search` some, o bloco `query` vira código e o `base` continua tabela.
-  - `turning_bases_off_keeps_unsaved_text`: `x.base` com texto alterado e salvamento manual; desligar mostra o texto alterado, a aba continua por salvar; religar mostra a tabela.
+- [ ] **Passo 3: `plugins_changed`**, em `workspace/plugins.rs`, uma função por parte. Nesta tarefa, as vistas: fecha as abas `Content::View(id)` cuja vista saiu (`drop_tabs`); tira de `views` e `view_focus` as que saíram, o que solta as entidades e as assinaturas delas; `left_view` que saiu vira `"files"`; `right_view` que saiu vira a primeira vista da direita, ou `None`. No fim, `after_tab_change`. O foco só muda se estava numa vista que saiu.
+- [ ] **Passo 4: testes**, em `tests/shell/plugins.rs`:
   - `turning_the_open_right_panel_off_shows_the_next_one`.
+  - `turning_search_off_and_on_frees_and_returns_its_panel`: com o painel de busca aberto, a barra vai para os arquivos, `rail-search` e o atalho somem, e religar os traz de volta na mesma ordem.
+  - `the_note_keeps_the_focus_when_another_view_leaves`.
+  - Se o arquivo de testes passar de 600 linhas, dividi-lo em módulos do mesmo binário (R3).
+
+**Rodar:** `T-app shell`, `T-core`.
+**Commit:** `Panels turn on and off with the window open`
+
+### Tarefa 5b: ligar e desligar com a janela aberta: blocos e arquivos
+
+**Arquivos**
+- Mudar: `src/workspace/{plugins,mod,block_focus,tabs}.rs`, `src/editor/{config,resources}.rs`, `tests/shell/plugins.rs`
+
+- [ ] **Passo 1: blocos.** `self.blocks = blocks::hosts(&contexto, cx)`. O `BlockContext` sai de uma função usada também em `new`. Para cada nota aberta, o editor esquece os desenhos (`MarkdownEditor::clear_code_renderers`, novo), cada hóspede se instala de novo e `refresh_code_views` redesenha. O `BlockFocus` esquece os itens guardados.
+- [ ] **Passo 2: arquivos.** Nas abas de um tipo registrado, se `opener` e `custom` discordam, cria ou solta a vista própria. O `NoteView` e o `Document` da aba não são trocados: texto por salvar continua por salvar.
+- [ ] **Passo 3: testes do GP3**, em `tests/shell/plugins.rs`. Um vault com `nota.md` (com um bloco `query` e um `base`), `outra.md` que cita `nota.md`, e `x.base`; `nota.md` e `x.base` abertas; os seis plugins numa tabela com as vistas, os comandos e os itens de cada um.
+  - `each_plugin_leaves_and_comes_back`: para cada um, guarda comandos, atalhos, vistas e itens de status; desliga e confere que saíram só os dele, na mesma ordem; religa e confere que tudo é igual ao começo; todos os arquivos do vault ficam iguais byte a byte.
+  - `turning_search_off_turns_its_blocks_into_code`: o bloco `query` vira código e o `base` continua tabela; religar redesenha o `query`.
+  - `turning_bases_off_keeps_unsaved_text`: `x.base` com texto alterado e salvamento manual; desligar mostra o texto alterado, a aba continua por salvar; religar mostra a tabela.
   - `a_window_opened_with_a_plugin_off_can_turn_it_on`: abre com `bases` desligado e `x.base` aberta; ligar mostra a tabela.
 
 **Rodar:** `T-app shell`, `T-app views`, `T-app editor`, `T-core`.
@@ -388,54 +420,99 @@ pub fn set_on(cx: &mut App, id: &str, on: bool) {
 
 ## Parte 2 — Crates
 
-### Tarefa 6: separar o que é da base do que é plugin
+As Tarefas 6a a 6c preparam a mudança de crate sem sair do `scriba-app`.
 
-Prepara a mudança de crate sem sair do `scriba-app`.
+### Tarefa 6a: painéis de notas e agentes saem da pasta da base
 
 **Arquivos**
 - Mover: `src/workspace/views/{search/,tags.rs,outline.rs,backlinks.rs,backlinks/,outgoing.rs}` e `src/views/query_blocks.rs` para `src/views/notes/`; `src/workspace/views/mod.rs` para `src/workspace/panel_parts.rs`; `src/settings_page/agents.rs` para `src/views/agents.rs`
-- Mudar: `src/{app,lib,main,cli}.rs`, `src/single_instance.rs`, `src/views/mod.rs`, `src/views/{task_blocks,base/blocks,base/kind}.rs`, `crates/scriba-core/src/boundaries_tests.rs`, `examples/`, `tests/`
+- Mudar: `src/views/mod.rs`, `src/settings_page.rs`, `src/app.rs`, as importações, `crates/scriba-core/src/boundaries_tests.rs`
 
 - [ ] **Passo 1: peças comuns.** O que hoje está em `workspace/views/mod.rs` (cabeçalho, campo, rótulo, estado vazio, linha, prévia, botões de comando) vira `workspace::panel_parts`, com tudo `pub`: os cinco painéis vão usar de outro crate.
-- [ ] **Passo 2: `app.rs` sem plugins.**
+- [ ] **Passo 2: agentes** se registram no fim de `waiting`.
+- [ ] **Passo 3: fronteiras.** Dono novo dos caminhos movidos. A pasta `src/workspace/views` não existe mais, e só caminhos, importações e visibilidade mudam.
+
+**Rodar:** `T-core`, `C-app`, `T-app shell`, `T-app views`.
+**Commit:** `Note panels leave the base folder`
+
+### Tarefa 6b: a partida recebe a lista de plugins
+
+**Arquivos**
+- Mudar: `src/{app,lib,main,cli}.rs`, `src/single_instance.rs`, `src/views/mod.rs`, `src/settings_page/keyboard.rs`, `crates/scriba-core/src/boundaries_tests.rs`, `examples/`, `tests/`
+
+- [ ] **Passo 1: `app.rs` sem plugins.**
   - `init(cx, settings, dir, plugins: &[Plugin])` faz o laço sobre a lista, no lugar de `views::register`; `runtime::init`, `palette::bind_keys`, `tray::register` e `runtime::register` são chamados por ele.
   - `run(launch, plugins: &'static [Plugin]) -> Result<(), TooLarge>`, com `pub struct TooLarge;` em `single_instance.rs`. O `main.rs` o converte em `CliError::TooLarge`. Assim `app.rs` deixa de usar `cli`.
   - Em `lib.rs`, `pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>)` chama `app::init` com `views::PLUGINS`. Testes e exemplos trocam `app::init(` por `scriba_app::init(`; o teste em `settings_page/keyboard.rs` usa `app::init` com `&[]`.
-- [ ] **Passo 3: tipos locais para os `impl`.** Fora do crate de um trait não se escreve `impl BlockHost for Entity<X>`: `Entity` também é de fora. Cada um ganha um tipo próprio, `struct Host(Entity<QueryBlocks>);`, e o `impl` passa para ele. São quatro: `views/base/blocks.rs`, `views/base/kind.rs`, `views/query_blocks.rs` e `views/task_blocks.rs`.
-- [ ] **Passo 4: teste de fronteiras.** Dono novo dos caminhos movidos; `app.rs` passa a ser `base`, e a exceção para ele em `violations` é apagada; regra nova ao lado da de `impl Workspace {`: nenhum arquivo de feature tem ` for Entity<`.
+- [ ] **Passo 2: fronteiras.** `app.rs` passa a ser `base`, e a exceção para ele em `violations` é apagada.
 
-**Rodar:** `T-core`, `C-app`, `T-app shell`, `T-app views`, `T-app update`, `T-app hooks`.
+**Rodar:** `T-core`, `C-app`, `cargo test -p scriba-app --lib`, `T-app shell`, `T-app update`, `T-app hooks`.
 **Commit:** `App start receives the plugin list`
 
-### Tarefa 7: crate `scriba-shell`
+### Tarefa 6c: tipos locais para os hóspedes
 
 **Arquivos**
-- Criar: `crates/scriba-shell/{Cargo.toml,src/lib.rs}`, `crates/scriba-app/tests/locales.rs`
+- Mudar: `src/views/base/{blocks,kind}.rs`, `src/views/notes/query_blocks.rs`, `src/views/task_blocks.rs`, `crates/scriba-core/src/boundaries_tests.rs`
+
+- [ ] **Passo 1: tipos locais para os `impl`.** Fora do crate de um trait não se escreve `impl BlockHost for Entity<X>`: `Entity` também é de fora. Cada um ganha um tipo próprio, `struct Host(Entity<QueryBlocks>);`, e o `impl` passa para ele. São quatro: `views/base/blocks.rs`, `views/base/kind.rs`, `views/notes/query_blocks.rs` e `views/task_blocks.rs`.
+  `entity()` e `view()` continuam a devolver a entidade de dentro, para `block_host::<T>()` e `active_custom::<T>()` acharem o tipo.
+- [ ] **Passo 2: fronteiras.** Regra nova ao lado da de `impl Workspace {`: nenhum arquivo de feature tem ` for Entity<`. Ela falha antes do passo 1 e passa depois.
+
+**Rodar:** `T-core`, `T-app shell`, `T-app views`.
+**Commit:** `Block and file hosts are local types`
+
+### Tarefa 7a: testes dos textos leem os arquivos pelo caminho
+
+**Arquivos**
+- Criar: `crates/scriba-app/tests/locales.rs`
+- Mudar: `src/i18n/mod.rs`
+
+- [ ] **Passo 1:** os três testes de `i18n/mod.rs` que leem as tabelas e os fontes (`both_languages_have_the_same_keys`, `no_text_is_empty_and_placeholders_match`, `every_key_used_in_the_sources_exists`) vão para `tests/locales.rs`, que lê os JSON e os fontes pelo caminho. A lista de crates é uma constante; por ora, só o `scriba-app`.
+- [ ] **Passo 2:** pôr de propósito uma chave inexistente num fonte, ver o teste falhar e desfazer.
+
+**Rodar:** `T-app locales`, `cargo test -p scriba-app --lib i18n`.
+**Commit:** `Locale tests read the files by path`
+
+### Tarefa 7b: crate `scriba-shell`
+
+**Arquivos**
+- Criar: `crates/scriba-shell/{Cargo.toml,src/lib.rs}`
 - Mover para `crates/scriba-shell/`: `locales/` e, de `src/`, `app.rs`, `commands/`, `editor/`, `i18n/`, `keycaps.rs`, `plugins.rs`, `property_field.rs`, `settings/`, `settings_page/`, `settings_page.rs`, `single_instance.rs`, `theme/`, `ui/`, `update.rs`, `workspace/`, `views/{header,host,indicators,runtime,system,tray,vault_scan}.rs`
 - Mudar: `Cargo.toml`, `crates/scriba-app/{Cargo.toml,src/lib.rs,src/views/mod.rs}`, `crates/scriba-core/src/boundaries_tests.rs`, `.claude/workflows/scriba-versao.js`
 
 - [ ] **Passo 1:** `git mv` de tudo, sem editar conteúdo além do necessário para compilar. Os caminhos de `include_str!` e `include_bytes!` continuam valendo, porque a profundidade é a mesma.
-- [ ] **Passo 2: dependências.** `scriba-shell` depende de `scriba-core` e do que os arquivos movidos usam. O `scriba-app` fica só com o que ainda usa. Nenhum crate externo novo no `Cargo.lock`.
+- [ ] **Passo 2: dependências.** `scriba-shell` depende de `scriba-core` e do que os arquivos movidos usam. O `scriba-app` fica só com o que ainda usa. Nenhum crate externo novo no `Cargo.lock`, que entra no commit: os pacotes compilam com `--locked`. O crate novo usa `version.workspace = true`, porque `update.rs` lê `CARGO_PKG_VERSION`, e leva os recursos do `windows-sys` que os arquivos movidos usam. Vale também para os crates das Tarefas 9 e 10.
 - [ ] **Passo 3: caminhos.** `scriba-app/src/lib.rs` reexporta os módulos (`pub use scriba_shell::{app, commands, editor, i18n, keycaps, plugins, property_field, settings, settings_page, single_instance, theme, ui, update, workspace};`) e `views/mod.rs` reexporta `header, host, indicators, runtime, tray, vault_scan`, `park_offscreen` e `tray_model`. As features que esperam não mudam uma linha.
 - [ ] **Passo 4: visibilidade.** Um `pub(crate)` ou `pub(super)` só vira `pub` onde o compilador reclamar. Nada de trocar em massa.
-- [ ] **Passo 5: textos.** Os três testes de `i18n/mod.rs` que leem as tabelas e os fontes (`both_languages_have_the_same_keys`, `no_text_is_empty_and_placeholders_match`, `every_key_used_in_the_sources_exists`) vão para `scriba-app/tests/locales.rs`, que lê os arquivos dos crates pelo caminho. A lista de crates é uma constante: por ora, `scriba-shell` e `scriba-app` contra o único par de JSON.
-- [ ] **Passo 6: fronteiras.** `violations` roda sobre `scriba-app/src`; os donos `base` que saíram somem da tabela. Teste novo `the_shell_depends_on_no_feature` (GP1): lê `crates/scriba-shell/Cargo.toml` e recusa `scriba-features`, `scriba-mcp`, `scriba-app` e qualquer `scriba-plugin-`.
+- [ ] **Passo 5: fronteiras.** `violations` roda sobre `scriba-app/src`; os donos `base` que saíram somem da tabela. Teste novo `the_shell_depends_on_no_feature` (GP1): lê `crates/scriba-shell/Cargo.toml` e recusa `scriba-features`, `scriba-mcp`, `scriba-app` e qualquer `scriba-plugin-`.
+- [ ] **Passo 6:** `tests/locales.rs` ganha o `scriba-shell` na lista de crates.
 - [ ] **Passo 7:** no workflow, a R4 passa a dizer "interface em scriba-shell, no crate do plugin ou em scriba-app".
 
 **Rodar:** `T-core`, `T-shell`, `cargo test -p scriba-app`. Conferir com `git diff -M --stat HEAD~1` que quase tudo é renomeação.
 **Commit:** `Window, editor and settings become scriba-shell`
 
-### Tarefa 8: testes do shell sem nenhum plugin
+### Tarefa 8a: apoio comum dos testes no `scriba-shell`
 
 **Arquivos**
-- Criar: `crates/scriba-shell/src/testing.rs`, `crates/scriba-shell/tests/shell/{main,zero_plugins}.rs`
-- Mover para `crates/scriba-shell/tests/`: `editor/`, `update.rs` e os arquivos de `tests/shell/` que passam com zero plugins
-- Mudar: `crates/scriba-shell/Cargo.toml`, `crates/scriba-app/{Cargo.toml,tests/shell/main.rs}`
+- Criar: `crates/scriba-shell/src/testing.rs`
+- Mudar: `crates/scriba-shell/{Cargo.toml,src/lib.rs}`, `crates/scriba-app/{Cargo.toml,tests/shell/main.rs}`
 
 - [ ] **Passo 1: apoio.** O recurso `test-support` do `scriba-shell` liga `gpui-kit/test-support` e o módulo `testing`, com as funções gerais de hoje em `tests/shell/main.rs` (`settle`, `keys`, `type_text`, `vault`, `open_note`, `tabs`, `active`, `content`, `on_shell`…). `open` e `launch_with` recebem quem inicia o aplicativo: `init: fn(&mut App, Settings, Option<PathBuf>)`. O `scriba-app` passa `scriba_app::init`.
 - [ ] **Passo 2:** o próprio `scriba-shell` se lista em `[dev-dependencies]` com o recurso ligado, para os testes de integração o verem. Não use `required-features`: o `cargo test --workspace` pularia os testes calado.
-- [ ] **Passo 3: quem se muda.** Um arquivo de `tests/shell/` vai para o `scriba-shell` se passa lá com `&[]` e **sem mudar asserção**. Os que falham ficam no `scriba-app`. O número total de testes do workspace não pode cair: anote antes e depois no commit.
-- [ ] **Passo 4: GP2**, em `zero_plugins.rs`: abre um vault, edita, renomeia e grava uma nota; o trilho tem só arquivos e configurações; o painel direito não aparece, o botão dele não está na barra de título e `view.toggle_right_sidebar` não muda nada; um bloco `query` é código; a paleta abre.
+- [ ] **Passo 3:** `cargo tree -p scriba-app -e normal,features` não mostra `test-support` no build normal.
+
+**Rodar:** `T-app shell`, `cargo check -p scriba-shell --all-targets`.
+**Commit:** `Shell offers the shared test helpers`
+
+### Tarefa 8b: testes do shell sem nenhum plugin
+
+**Arquivos**
+- Criar: `crates/scriba-shell/tests/shell/{main,zero_plugins}.rs`
+- Mover para `crates/scriba-shell/tests/`: `editor/`, `update.rs` e os arquivos de `tests/shell/` que passam com zero plugins
+- Mudar: `crates/scriba-app/tests/shell/main.rs`
+
+- [ ] **Passo 1: quem se muda.** Um arquivo de `tests/shell/` vai para o `scriba-shell` se passa lá com `&[]` e **sem mudar asserção**. Os que falham ficam no `scriba-app`. O número total de testes do workspace não pode cair: anote antes e depois no commit.
+- [ ] **Passo 2: GP2**, em `zero_plugins.rs`: abre um vault, edita, renomeia e grava uma nota; o trilho tem só arquivos e configurações; o painel direito não aparece, o botão dele não está na barra de título e `view.toggle_right_sidebar` não muda nada; um bloco `query` é código; a paleta abre.
 
 **Rodar:** `T-shell`, `T-app shell`.
 **Commit:** `Shell tests run without any plugin`
@@ -468,11 +545,10 @@ Prepara a mudança de crate sem sair do `scriba-app`.
 **Rodar:** `cargo test -p scriba-plugin-bases`, `T-core`, `cargo test -p scriba-app`.
 **Commit:** `Bases gets its crate`
 
-### Tarefa 11: idiomas por crate
+### Tarefa 11a: tabelas de textos que aceitam outros crates
 
 **Arquivos**
-- Criar: `locales/{pt-BR,en}.json` em `crates/scriba-app`, `crates/plugins/notes` e `crates/plugins/bases`
-- Mudar: `crates/scriba-shell/src/{i18n/mod.rs,plugins.rs,app.rs}`, `crates/scriba-shell/locales/*.json`, `crates/scriba-app/{src/main.rs,src/lib.rs,src/views/mod.rs,tests/locales.rs}`
+- Mudar: `crates/scriba-shell/src/i18n/mod.rs`
 
 - [ ] **Passo 1: tabelas em execução**, em `i18n/mod.rs`:
 
@@ -489,10 +565,21 @@ pub fn add(locales: Locales);
 ```
 
   As tabelas ficam num `RwLock` que já nasce com as do shell e guarda `SharedString`, para `t` só clonar. Um cadeado envenenado é usado assim mesmo (`PoisonError::into_inner`), sem `unwrap`.
-- [ ] **Passo 2:** `Plugin` ganha `pub locales: Locales`, e o laço de `app::init` chama `i18n::add` antes de `register`. Os cinco de `notes` dividem o mesmo par.
-- [ ] **Passo 3:** o `main.rs` chama `i18n::add` com os textos do `scriba-app` antes de ler os argumentos: a linha de comando e o MCP os usam sem abrir janela.
-- [ ] **Passo 4: dividir o JSON** com um script, que não entra no repositório. Uma chave vai para o plugin se só ele a usa, contando as montadas em execução: `right_panel.tab.<id>`, `settings.keyboard.area.<área>`, `status.item.<id>` e os pares `.one` e `.other`. Vai para o `scriba-app` se só ele a usa. O resto fica no shell. A ordem das chaves em cada arquivo é a de hoje.
-- [ ] **Passo 5: `tests/locales.rs`** passa a conferir, para cada crate: as mesmas chaves e os mesmos `{nomes}` nos dois idiomas; toda chave escrita nos fontes existe no JSON do próprio crate ou no do shell; nenhuma chave se repete entre crates. E, no total, a soma das chaves é a de antes da divisão (1.209 por idioma).
+- [ ] **Passo 2: testes** em `i18n/mod.rs`: uma chave acrescentada aparece nos dois idiomas; repetir `add` não muda nada; as do shell continuam lá; uma chave ausente ainda mostra a si mesma.
+
+**Rodar:** `cargo test -p scriba-shell --lib i18n`, `T-app locales`.
+**Commit:** `Text tables accept other crates`
+
+### Tarefa 11b: cada crate traz os seus textos
+
+**Arquivos**
+- Criar: `locales/{pt-BR,en}.json` em `crates/scriba-app`, `crates/plugins/notes` e `crates/plugins/bases`
+- Mudar: `crates/scriba-shell/{src/plugins.rs,src/app.rs,locales/*.json}`, `crates/scriba-app/{src/main.rs,src/lib.rs,src/cli_tests.rs,src/views/mod.rs,tests/locales.rs}`, os `Plugin` de `notes` e `bases`
+
+- [ ] **Passo 1:** `Plugin` ganha `pub locales: Locales`, e o laço de `app::init` chama `i18n::add` antes de `register`. Os cinco de `notes` dividem o mesmo par, e o dono `BASE` de `waiting` traz os do `scriba-app`.
+- [ ] **Passo 2:** o `main.rs` chama `i18n::add` com os textos do `scriba-app` antes de ler os argumentos: a linha de comando e o MCP os usam sem abrir janela. O mesmo na preparação de testes e exemplos que usam textos antes de `init`; `cli_tests.rs`, por exemplo, afirma que a mensagem de `CliError::TooLarge` não começa com `cli.`.
+- [ ] **Passo 3: dividir o JSON** com um script, que não entra no repositório. Uma chave vai para o plugin se só ele a usa, contando as montadas em execução: `right_panel.tab.<id>`, `settings.keyboard.area.<área>`, `status.item.<id>` e os pares `.one` e `.other`. Vai para o `scriba-app` se só ele a usa. O resto fica no shell. A ordem das chaves em cada arquivo é a de hoje.
+- [ ] **Passo 4: `tests/locales.rs`** passa a conferir, para cada crate: as mesmas chaves e os mesmos `{nomes}` nos dois idiomas; toda chave escrita nos fontes existe no JSON do próprio crate ou no do shell; nenhuma chave se repete entre crates. E, no total, a soma das chaves é a de antes da divisão (1.209 por idioma).
 
 **Rodar:** `T-shell`, `cargo test -p scriba-plugin-notes`, `cargo test -p scriba-plugin-bases`, `cargo test -p scriba-app`.
 **Commit:** `Each crate brings its own texts`
@@ -524,7 +611,7 @@ Artboard `Plugins-estados`.
 ## Tarefa 14: fechamento
 
 - [ ] **Código:** `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`.
-- [ ] **GP1:** `cargo tree -p scriba-shell -e normal` não mostra `scriba-features`, `scriba-mcp` nem `scriba-plugin-`. **GP2** e **GP3:** testes das Tarefas 5 e 8. **GP4:** não se aplica, porque nenhum dos seis usa outro.
+- [ ] **GP1:** `cargo tree -p scriba-shell -e normal` não mostra `scriba-features`, `scriba-mcp` nem `scriba-plugin-`. **GP2** e **GP3:** testes das Tarefas 5b e 8b. **GP4:** não se aplica, porque nenhum dos seis usa outro.
 - [ ] **Telas (GP6):** um agente que não escreveu o código compara com a 0.2.2, com tudo ligado, as mesmas cenas do fechamento da 0.2.2, nos dois temas. As telas novas são comparadas com o canvas.
 - [ ] **Desempenho (GP5):** abrir, buscar e digitar no vault de 10 mil notas, em release, com os seis ligados e com os seis desligados, contra os números da 0.2.2.
 - [ ] **Revisão (G7):** `/code-review` sobre `git diff dd67a88..`.
@@ -537,8 +624,8 @@ Artboard `Plugins-estados`.
 | Risco | O que fazer |
 |---|---|
 | Algo do plugin sobrevive ao desligamento (assinatura, foco, bloco desenhado) | O GP3 desliga e religa com uma nota que tem blocos, um `.base` e o painel abertos. Soltar a entidade solta as assinaturas dela |
-| A Tarefa 7 move cerca de 36 mil linhas | Só `git mv` e visibilidade. O revisor confere com `git diff -M` que os arquivos são os mesmos |
-| Testes somem na mudança de crate | Contagem antes e depois em cada commit das Tarefas 7 a 10 |
+| A Tarefa 7b move cerca de 36 mil linhas | Só `git mv` e visibilidade. O revisor confere com `git diff -M` que os arquivos são os mesmos |
+| Testes somem na mudança de crate | Contagem antes e depois em cada commit das Tarefas 7a a 10 |
 | Uma chave de texto montada em execução fica no crate errado | Aparece igual para quem usa, porque as tabelas se somam. O teste do shell com zero plugins e a comparação das telas pegam o resto |
 | Mais crates, mais tempo de ligação dos testes | Medir `cargo test --workspace` antes e depois; se passar de 25% a mais, juntar os testes de integração de cada crate num binário só |
 
