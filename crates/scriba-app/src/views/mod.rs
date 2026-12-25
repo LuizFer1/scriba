@@ -28,6 +28,7 @@ mod system;
 pub mod task_blocks;
 pub mod task_facts;
 pub mod task_panel;
+mod task_request;
 pub mod timers;
 pub mod timers_panel;
 pub mod tracking;
@@ -72,6 +73,7 @@ pub fn register(cx: &mut App) {
     timers_panel::register(cx);
     query_blocks::register(cx);
     task_blocks::register(cx);
+    task_request::register(cx);
     base::register(cx);
     daily::register(cx);
     crate::workspace::palette::bind_keys(cx);

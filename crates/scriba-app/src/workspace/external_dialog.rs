@@ -1,4 +1,4 @@
-//! A confirmação de uma nota que um link pede para criar.
+//! A confirmação do que um link pede para gravar.
 
 use std::path::Path;
 
@@ -12,7 +12,7 @@ use super::Workspace;
 use crate::i18n::t;
 
 /// O que a confirmação de um pedido de link mostra, só para leitura.
-pub(super) struct Confirm {
+pub struct Confirm {
     pub title: &'static str,
     pub warning: &'static str,
     pub rows: Vec<(&'static str, String)>,
@@ -50,7 +50,7 @@ impl Workspace {
 
     /// Mostra o pedido e só cumpre `accept` se o usuário aceitar. Não há
     /// "não perguntar de novo": cada link pergunta.
-    pub(super) fn confirm_external(
+    pub fn confirm_external(
         &mut self,
         confirm: Confirm,
         accept: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,

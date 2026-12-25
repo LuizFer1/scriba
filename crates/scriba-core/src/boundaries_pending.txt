@@ -1,2 +1,0 @@
-workspace/external.rs [base] -> scriba_features
-workspace/external.rs [base] -> views/daily [daily]

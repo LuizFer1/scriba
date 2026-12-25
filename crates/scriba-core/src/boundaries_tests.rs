@@ -44,6 +44,7 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/task_blocks.rs", "tasks"),
     ("views/task_facts.rs", "tasks"),
     ("views/task_panel/", "tasks"),
+    ("views/task_request.rs", "tasks"),
     ("views/timers.rs", "timers"),
     ("views/timers_panel/", "timers"),
     ("views/tracking.rs", "tracking"),
@@ -244,21 +245,10 @@ fn violations(root: &Path) -> BTreeSet<String> {
     found
 }
 
-/// O que ainda falta cortar. A lista só diminui: cada corte apaga as suas linhas.
 #[test]
 fn base_does_not_know_the_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scriba-app/src");
     assert!(root.join("workspace/mod.rs").is_file(), "{root:?}");
     let found = violations(&root);
-    let pending: BTreeSet<String> = include_str!("boundaries_pending.txt")
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    let new: Vec<_> = found.difference(&pending).collect();
-    let solved: Vec<_> = pending.difference(&found).collect();
-    assert!(new.is_empty(), "dependência nova:\n{new:#?}");
-    assert!(
-        solved.is_empty(),
-        "apague da lista, já cortadas:\n{solved:#?}"
-    );
+    assert!(found.is_empty(), "dependência proibida:\n{found:#?}");
 }
