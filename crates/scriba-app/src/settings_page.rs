@@ -10,12 +10,12 @@ mod files_links;
 mod keyboard;
 mod keyboard_view;
 mod md_files;
-mod model;
-mod parts;
+pub(crate) mod model;
+pub(crate) mod parts;
+pub(crate) mod registry;
 mod shell;
 mod theme_cards;
 mod update_panel;
-mod vault;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -32,13 +32,9 @@ use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 use keyboard::KeyboardEditor;
 use model::Page;
+use registry::Group;
 
-/// As páginas de cada grupo do menu, na ordem de `SettingsView::pages`.
-const MENU: [(&str, usize); 3] = [
-    ("settings.section.general", 3),
-    ("settings.section.vault", 2),
-    ("settings.section.app", 2),
-];
+pub(crate) use files::VAULT_CONFIG;
 
 pub fn register(cx: &mut App) {
     register_view(
@@ -67,6 +63,16 @@ pub(crate) struct Vault {
     store: Entity<VaultStore>,
     model: Entity<VaultModel>,
     index: Entity<VaultIndex>,
+}
+
+impl Vault {
+    pub(crate) fn store(&self) -> &Entity<VaultStore> {
+        &self.store
+    }
+
+    pub(crate) fn model(&self) -> &Entity<VaultModel> {
+        &self.model
+    }
 }
 
 pub struct SettingsView {
@@ -148,17 +154,30 @@ impl SettingsView {
             .collect()
     }
 
+    /// As da base, que dependem do estado desta vista, e as registradas, na
+    /// ordem do menu.
     fn pages(&self, cx: &App) -> Vec<Page> {
-        let open = agents::open_vault(&self.vault.store, cx);
-        vec![
-            appearance::page(&self.fonts),
-            editor::page(&self.fonts),
-            files::page(open, &self.vault),
-            vault::page(&self.vault),
-            files_links::page(&self.vault.store, &self.excluded_text),
-            update_panel::page(cx),
-            keyboard::page(&self.keyboard),
-        ]
+        let base = [
+            (Group::General, 0, appearance::page(&self.fonts)),
+            (Group::General, 10, editor::page(&self.fonts)),
+            (Group::General, 20, files::page(&self.vault, cx)),
+            (
+                Group::Vault,
+                10,
+                files_links::page(&self.vault.store, &self.excluded_text),
+            ),
+            (Group::App, 0, update_panel::page(cx)),
+            (Group::App, 10, keyboard::page(&self.keyboard)),
+        ];
+        let registered = registry::pages(cx)
+            .iter()
+            .map(|one| (one.group, one.order, (one.build)(&self.vault, cx)));
+        let mut pages: Vec<_> = base.into_iter().chain(registered).collect();
+        pages.sort_by_key(|(group, order, _)| (*group, *order));
+        pages
+            .into_iter()
+            .map(|(group, _, page)| page.group(group))
+            .collect()
     }
 }
 
@@ -204,6 +223,7 @@ impl Render for SettingsView {
             .enumerate()
             .map(|(position, (index, page))| shell::Entry {
                 index: *index,
+                group: page.group,
                 title_key: page.title_key,
                 icon: page.icon,
                 dot: page.dot,

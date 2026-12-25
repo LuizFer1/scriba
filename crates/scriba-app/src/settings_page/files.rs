@@ -7,19 +7,19 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::*;
 
-use super::agents::access_row;
 use super::md_files::md_files_row;
 use super::model::{Page, Row, Section, keywords};
-use super::{Vault, parts};
+use super::{Vault, parts, registry};
 use crate::app::{self, zoomed};
 use crate::commands::display_keys;
 use crate::commands::shell::{Commands, RunCommand};
 use crate::i18n::{t, tn};
 use crate::settings::Settings;
 use crate::theme::metrics::{SETTINGS_ASIDE_TOP, SPACE_2, TEXT_SMALL};
+use crate::workspace::store::VaultStore;
 
 /// O arquivo das opções por vault, relativo ao vault.
-pub(super) const VAULT_CONFIG: &str = ".scriba/config.json";
+pub(crate) const VAULT_CONFIG: &str = ".scriba/config.json";
 
 fn switch_row(
     key: &'static str,
@@ -38,7 +38,17 @@ fn switch_row(
     })
 }
 
-pub(super) fn page(open: Option<PathBuf>, vault: &Vault) -> Page {
+/// O vault aberto que grava `.scriba/`; o avulso e a janela vazia não contam.
+fn open_vault(store: &Entity<VaultStore>, cx: &App) -> Option<PathBuf> {
+    let store = store.read(cx);
+    store
+        .root()
+        .filter(|_| store.is_persisted())
+        .map(Path::to_owned)
+}
+
+pub(super) fn page(vault: &Vault, cx: &App) -> Page {
+    let open = open_vault(&vault.store, cx);
     let mut sections = vec![
         Section::card(
             "settings.group.save",
@@ -70,7 +80,9 @@ pub(super) fn page(open: Option<PathBuf>, vault: &Vault) -> Page {
     if let Some(root) = open.clone() {
         sections.push(Section::card(
             "settings.vault_open",
-            vec![vault_row(root.clone(), vault), access_row(root)],
+            std::iter::once(vault_row(root.clone(), vault))
+                .chain(registry::vault_rows(cx).iter().map(|row| row(root.clone())))
+                .collect(),
         ));
     }
     sections.push(Section::card("settings.section.app", vec![md_files_row()]));
@@ -225,4 +237,24 @@ fn aside(open: Option<&Path>, vault: &Vault, cx: &App) -> Div {
             ],
             cx,
         ))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::AppContext as _;
+
+    use super::open_vault;
+    use crate::workspace::store::VaultStore;
+
+    #[gpui_kit::test]
+    fn only_a_persisted_open_vault_has_the_row(cx: &mut gpui_kit::TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        let store = cx.new(|_| VaultStore::default());
+        assert_eq!(cx.update(|cx| open_vault(&store, cx)), None);
+        for persist in [false, true] {
+            store.update(cx, |store, cx| store.open(root.path(), persist, cx));
+            let found = cx.update(|cx| open_vault(&store, cx));
+            assert_eq!(found.is_some(), persist);
+        }
+    }
 }

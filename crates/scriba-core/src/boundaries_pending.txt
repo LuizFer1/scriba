@@ -1,7 +1,4 @@
 settings/export.rs [base] -> scriba_features
-settings_page.rs [base] -> settings_page/agents/open_vault [agents]
-settings_page.rs [base] -> settings_page/vault/page [daily]
-settings_page/files.rs [base] -> settings_page/agents [agents]
 workspace/export.rs [export] -> impl Workspace
 workspace/export.rs [export] -> views/base [bases]
 workspace/export.rs [export] -> views/query_blocks [search]

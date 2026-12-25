@@ -13,7 +13,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("main.rs", "app"),
     ("mcp_host.rs", "agents"),
     ("settings_page/agents.rs", "agents"),
-    ("settings_page/vault.rs", "daily"),
     ("workspace/export.rs", "export"),
     ("workspace/export_dialog.rs", "export"),
     ("workspace/views/backlinks.rs", "backlinks"),

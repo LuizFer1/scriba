@@ -1,6 +1,8 @@
 //! Notas diárias e modelos. A pasta, o formato do nome e o modelo são do vault
 //! ([`crate::workspace::store::VaultConfig`]).
 
+mod settings;
+
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
@@ -10,9 +12,22 @@ use scriba_features::time::{DailyError, daily_note, expand};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
+use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use crate::workspace::clock::now;
 use crate::workspace::note_view::NoteMode;
 use crate::workspace::{FilePick, Workspace};
+
+/// Inscreve a página "Diárias e modelos".
+pub(crate) fn register(cx: &mut App) {
+    register_settings_page(
+        cx,
+        SettingsPage {
+            group: Group::Vault,
+            order: 0,
+            build: settings::page,
+        },
+    );
+}
 
 /// Depois do último painel registrado, na ordem da paleta e dos atalhos.
 pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {

@@ -5,6 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, IntoElement, SharedString, Window};
 use scriba_core::search::fold_text;
 
+use super::registry::Group;
 use crate::i18n::{Lang, language, t, t_in};
 
 /// Desenha uma parte da página quando ela está aberta.
@@ -16,13 +17,13 @@ pub(super) fn build<E: IntoElement>(
     Box::new(move |window, cx| draw(window, cx).into_any_element())
 }
 
-pub(super) struct Row {
+pub(crate) struct Row {
     words: Vec<SharedString>,
     pub(super) build: Build,
 }
 
 impl Row {
-    pub(super) fn new<E: IntoElement>(
+    pub(crate) fn new<E: IntoElement>(
         words: Vec<SharedString>,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {
@@ -33,7 +34,7 @@ impl Row {
     }
 
     /// A linha padrão: rótulo, ajuda e o controle à direita.
-    pub(super) fn option<E: IntoElement>(
+    pub(crate) fn option<E: IntoElement>(
         title_key: &'static str,
         help_key: Option<&'static str>,
         control: impl FnOnce(&mut Window, &mut App) -> E + 'static,
@@ -46,7 +47,7 @@ impl Row {
     }
 }
 
-pub(super) struct Section {
+pub(crate) struct Section {
     pub(super) title_key: Option<&'static str>,
     /// O que vai ao lado do título ("definido em theme.json").
     pub(super) badge: Option<Build>,
@@ -56,7 +57,7 @@ pub(super) struct Section {
 }
 
 impl Section {
-    pub(super) fn card(title_key: &'static str, rows: Vec<Row>) -> Self {
+    pub(crate) fn card(title_key: &'static str, rows: Vec<Row>) -> Self {
         Self {
             title_key: Some(title_key),
             badge: None,
@@ -83,9 +84,11 @@ impl Section {
     }
 }
 
-pub(super) struct Page {
+pub(crate) struct Page {
     pub(super) title_key: &'static str,
     pub(super) icon: IconName,
+    /// O grupo do menu; quem monta o menu preenche.
+    pub(super) group: Group,
     /// O ponto de "atualização pronta" no menu.
     pub(super) dot: bool,
     /// Sob o título, antes das seções (o aviso de escopo, a barra dos atalhos).
@@ -98,10 +101,11 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn new(title_key: &'static str, icon: IconName, sections: Vec<Section>) -> Self {
+    pub(crate) fn new(title_key: &'static str, icon: IconName, sections: Vec<Section>) -> Self {
         Self {
             title_key,
             icon,
+            group: Group::General,
             dot: false,
             lead: None,
             sections,
@@ -115,12 +119,17 @@ impl Page {
         self
     }
 
+    pub(super) fn group(mut self, group: Group) -> Self {
+        self.group = group;
+        self
+    }
+
     pub(super) fn dot(mut self, dot: bool) -> Self {
         self.dot = dot;
         self
     }
 
-    pub(super) fn lead<E: IntoElement>(
+    pub(crate) fn lead<E: IntoElement>(
         mut self,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {
@@ -128,7 +137,7 @@ impl Page {
         self
     }
 
-    pub(super) fn aside<E: IntoElement>(
+    pub(crate) fn aside<E: IntoElement>(
         mut self,
         top: f32,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
@@ -174,7 +183,7 @@ fn keywords_in(current: Lang, title_key: &str, help_key: Option<&str>) -> Vec<Sh
         .collect()
 }
 
-pub(super) fn keywords(title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
+pub(crate) fn keywords(title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
     keywords_in(language(), title_key, help_key)
 }
 

@@ -72,6 +72,7 @@ pub fn register(cx: &mut App) {
     query_blocks::register(cx);
     task_blocks::register(cx);
     base::register(cx);
+    daily::register(cx);
     crate::workspace::palette::bind_keys(cx);
     tray::register(cx);
     // Os comandos do shell são registrados depois desta função.

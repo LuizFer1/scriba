@@ -8,7 +8,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::model::{Page, Section};
-use super::{MENU, SettingsView, parts};
+use super::registry::Group;
+use super::{SettingsView, parts};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::theme::metrics::{
@@ -23,6 +24,7 @@ use crate::workspace::views::field;
 /// Uma página no menu.
 pub(super) struct Entry {
     pub index: usize,
+    pub group: Group,
     pub title_key: &'static str,
     pub icon: IconName,
     pub dot: bool,
@@ -76,17 +78,14 @@ fn sidebar(search: &Entity<InputState>, menu: Vec<Entry>, cx: &mut Context<Setti
             .child(t(key))
     };
     let mut groups = Vec::new();
-    let mut start = 0;
-    for (key, count) in MENU {
-        let range = start..start + count;
-        start += count;
+    for group in Group::ALL {
         let items: Vec<_> = menu
             .iter()
-            .filter(|entry| range.contains(&entry.index))
+            .filter(|entry| entry.group == group)
             .map(|entry| item(entry, cx).into_any_element())
             .collect();
         if !items.is_empty() {
-            groups.push(heading(key, cx).into_any_element());
+            groups.push(heading(group.title_key(), cx).into_any_element());
             groups.extend(items);
         }
     }

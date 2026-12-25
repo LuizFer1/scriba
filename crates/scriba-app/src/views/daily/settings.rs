@@ -10,11 +10,10 @@ use scriba_core::dates::format_date;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::daily_path;
 
-use super::files::VAULT_CONFIG;
-use super::model::{Page, Row, Section, keywords};
-use super::{Vault, parts};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
+use crate::settings_page::model::{Page, Row, Section, keywords};
+use crate::settings_page::{VAULT_CONFIG, Vault, parts};
 use crate::theme::metrics::{
     CHIP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_TOP, SETTINGS_CONTROL, SETTINGS_FIELD,
     SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
@@ -49,7 +48,7 @@ fn field(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let store = vault.store.clone();
+    let store = vault.store().clone();
     let value: SharedString = get(store.read(cx).config()).to_owned().into();
     let write = store.clone();
     let state = parts::text_state(
@@ -97,12 +96,12 @@ fn field(
 /// O "⋯": a lista das pastas do vault, ou das notas da pasta de modelos.
 fn chooser(key: &'static str, vault: &Vault, set: Set, pick: Pick, cx: &App) -> impl IntoElement {
     use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-    let config = vault.store.read(cx).config();
+    let config = vault.store().read(cx).config();
     let choices: Vec<(String, SharedString)> = match pick {
         Pick::Template => {
             let folder = config.templates_folder.trim_matches('/').to_owned();
             vault
-                .model
+                .model()
                 .read(cx)
                 .notes()
                 .into_iter()
@@ -118,7 +117,7 @@ fn chooser(key: &'static str, vault: &Vault, set: Set, pick: Pick, cx: &App) -> 
         _ => std::iter::once((String::new(), t("settings.vault.root")))
             .chain(
                 vault
-                    .model
+                    .model()
                     .read(cx)
                     .folders()
                     .into_iter()
@@ -131,7 +130,7 @@ fn chooser(key: &'static str, vault: &Vault, set: Set, pick: Pick, cx: &App) -> 
             )
             .collect(),
     };
-    let store = vault.store.clone();
+    let store = vault.store().clone();
     icon_button(
         SharedString::from(format!("{key}-pick")),
         IconName::Ellipsis,
@@ -209,7 +208,7 @@ fn name_row(vault: &Vault) -> Row {
             window,
             cx,
         );
-        let help = parts::help(today_help(vault.store.read(cx).config(), cx), cx);
+        let help = parts::help(today_help(vault.store().read(cx).config(), cx), cx);
         let theme = cx.theme();
         let tag = |token: &str| {
             parts::mono(token.to_owned(), TEXT_CAPTION, cx)
@@ -249,7 +248,7 @@ fn name_row(vault: &Vault) -> Row {
 /// O aviso de escopo: estas opções ficam no `config.json` do vault aberto.
 fn scope(vault: &Vault, cx: &App) -> Option<Div> {
     let name = vault
-        .store
+        .store()
         .read(cx)
         .root()?
         .file_name()?
@@ -297,7 +296,7 @@ fn scope(vault: &Vault, cx: &App) -> Option<Div> {
     )
 }
 
-pub(super) fn page(vault: &Vault) -> Page {
+pub(super) fn page(vault: &Vault, _: &App) -> Page {
     let daily = Section::card(
         "settings.group.daily",
         vec![
@@ -376,7 +375,7 @@ fn folder_label(folder: &str) -> Option<String> {
 
 /// A nota de hoje na árvore do vault e como o nome dela se forma.
 fn today(vault: &Vault, cx: &App) -> Div {
-    let config = vault.store.read(cx).config().clone();
+    let config = vault.store().read(cx).config().clone();
     let theme = cx.theme();
     let when = now();
     let path = daily_path(&config.daily_folder, &config.daily_format, when);
