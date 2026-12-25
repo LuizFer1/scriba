@@ -13,11 +13,39 @@ use scriba_core::search::mentioned_notes;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{PreviewAt, command_button, empty_state, header, hint, row, with_preview};
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
+
+pub(crate) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: "outgoing",
+            title_key: "view.outgoing",
+            icon: IconName::Link,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, _, cx| cx.new(|cx| Outgoing::new(context, cx)).into(),
+        },
+    );
+}
+
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "view.backlinks",
+        Command {
+            id: "view.outgoing",
+            title_key: "cmd.outgoing",
+            default_keys: &[],
+            run: |w, window, cx| w.open_view("outgoing", window, cx),
+        },
+    );
+}
 
 /// Limite de notas citadas: o painel não é virtualizado.
 const LIMIT: usize = 200;
@@ -33,7 +61,7 @@ struct Cited {
     text: String,
 }
 
-pub(crate) struct Outgoing {
+pub struct Outgoing {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,

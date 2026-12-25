@@ -1,11 +1,12 @@
-//! As vistas de conhecimento (v0.2): backlinks, outline, tags e busca. Entram
-//! pela mesma porta que qualquer outra vista ([`super::panels`]).
+//! Os painéis laterais de conhecimento e as peças comuns a eles. Cada painel se
+//! registra por conta própria, pela mesma porta que qualquer outra vista
+//! ([`super::panels`]).
 
-pub(crate) mod backlinks;
-pub(crate) mod outgoing;
-mod outline;
+pub mod backlinks;
+pub mod outgoing;
+pub(crate) mod outline;
 pub(crate) mod search;
-mod tags;
+pub(crate) mod tags;
 
 use crate::app::zoomed;
 use crate::theme::metrics::*;
@@ -23,61 +24,6 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 pub(crate) use super::hover_preview::PreviewAt;
-use super::panels::{Placement, ViewSpec, register_view};
-
-pub(crate) fn register(cx: &mut App) {
-    let views = [
-        ViewSpec {
-            id: "search",
-            title_key: "view.search",
-            icon: IconName::Search,
-            placement: Placement::Left,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| search::SearchView::new(context, window, cx))
-                    .into()
-            },
-        },
-        ViewSpec {
-            id: "tags",
-            title_key: "view.tags",
-            icon: IconName::Tag,
-            placement: Placement::Left,
-            rail: false,
-            build: |context, window, cx| cx.new(|cx| tags::Tags::new(context, window, cx)).into(),
-        },
-        ViewSpec {
-            id: "outline",
-            title_key: "view.outline",
-            icon: IconName::ListTree,
-            placement: Placement::Right,
-            rail: false,
-            build: |context, window, cx| {
-                cx.new(|cx| outline::Outline::new(context, window, cx))
-                    .into()
-            },
-        },
-        ViewSpec {
-            id: "backlinks",
-            title_key: "view.backlinks",
-            icon: IconName::Link,
-            placement: Placement::Right,
-            rail: false,
-            build: |context, _, cx| cx.new(|cx| backlinks::Backlinks::new(context, cx)).into(),
-        },
-        ViewSpec {
-            id: "outgoing",
-            title_key: "view.outgoing",
-            icon: IconName::Link,
-            placement: Placement::Right,
-            rail: false,
-            build: |context, _, cx| cx.new(|cx| outgoing::Outgoing::new(context, cx)).into(),
-        },
-    ];
-    for view in views {
-        register_view(cx, view);
-    }
-}
 
 /// Cabeçalho de uma vista da barra lateral; os botões vêm depois, como filhos.
 pub(crate) fn header(title: SharedString, cx: &App) -> Div {

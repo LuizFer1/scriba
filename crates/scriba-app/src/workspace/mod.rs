@@ -53,7 +53,7 @@ mod tab_menu;
 pub(crate) mod tabs;
 mod title_bar;
 mod update_notice;
-pub(crate) mod views;
+pub mod views;
 pub(crate) use render::shortcut;
 pub(crate) use views::{empty_state, field, primary_command, run_command};
 pub mod watcher;
@@ -100,7 +100,6 @@ pub fn register_views(cx: &mut App) {
             },
         },
     );
-    views::register(cx);
 }
 
 pub struct Workspace {

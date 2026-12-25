@@ -15,12 +15,40 @@ use scriba_core::vault::VaultPath;
 
 use super::{command_button, empty_state, field, header};
 use crate::app::zoomed;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
 use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::chrome::icon_button;
 use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+
+pub(crate) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: "tags",
+            title_key: "view.tags",
+            icon: IconName::Tag,
+            placement: Placement::Left,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| Tags::new(context, window, cx)).into(),
+        },
+    );
+}
+
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "view.search",
+        Command {
+            id: "view.tags",
+            title_key: "cmd.tags",
+            default_keys: &[],
+            run: |w, window, cx| w.open_view("tags", window, cx),
+        },
+    );
+}
 
 /// Notas mostradas por vez sob uma tag aberta.
 const STEP: usize = 5;

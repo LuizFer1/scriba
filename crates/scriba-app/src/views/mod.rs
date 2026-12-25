@@ -47,12 +47,18 @@ pub use unfinished::{ask_unfinished, resolve_unfinished};
 use gpui_kit::*;
 
 use crate::commands::shell::{self, Commands};
+use crate::workspace::views::{backlinks, outgoing, outline, search, tags};
 
 /// Registra as vistas de funcionalidades. Chamado na inicialização, depois das
 /// vistas do próprio shell.
 pub fn register(cx: &mut App) {
     runtime::init(cx);
     // Vistas, serviços e indicadores ficam na ordem destas chamadas.
+    search::register(cx);
+    tags::register(cx);
+    outline::register(cx);
+    backlinks::register(cx);
+    outgoing::register(cx);
     task_panel::register(cx);
     calendar::register(cx);
     graph::register(cx);
@@ -78,6 +84,12 @@ fn register_commands(cx: &mut App) {
     }
     let registry = &mut cx.global_mut::<Commands>().registry;
     // A paleta e a página de atalhos listam nesta ordem.
+    // Cada painel entra depois do anterior, a partir de "note.merge".
+    search::register_commands(registry);
+    tags::register_commands(registry);
+    backlinks::register_commands(registry);
+    outgoing::register_commands(registry);
+    outline::register_commands(registry);
     base::register_commands(registry);
     task_panel::register_commands(registry);
     tracking::register_commands(registry);

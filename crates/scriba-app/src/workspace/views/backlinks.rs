@@ -13,13 +13,41 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{PreviewAt, command_button, empty_state, highlighted, label, row, with_preview};
 use crate::app::zoomed;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
 use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
 use crate::workspace::linking::{Unresolved, unresolved_targets};
-use crate::workspace::panels::{PanelContext, VaultModel};
+use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
+
+pub(crate) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: "backlinks",
+            title_key: "view.backlinks",
+            icon: IconName::Link,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, _, cx| cx.new(|cx| Backlinks::new(context, cx)).into(),
+        },
+    );
+}
+
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "view.tags",
+        Command {
+            id: "view.backlinks",
+            title_key: "cmd.backlinks",
+            default_keys: &[],
+            run: |w, window, cx| w.open_view("backlinks", window, cx),
+        },
+    );
+}
 
 /// Limite de linhas desenhadas: o painel não é virtualizado.
 const LIMIT: usize = 200;
@@ -40,7 +68,7 @@ fn mark_in(content: Option<&str>, range: &Range<usize>, context: &str) -> Option
     Some(at..at + raw.len())
 }
 
-pub(crate) struct Backlinks {
+pub struct Backlinks {
     workspace: WeakEntity<Workspace>,
     vault: Entity<VaultModel>,
     index: Entity<VaultIndex>,

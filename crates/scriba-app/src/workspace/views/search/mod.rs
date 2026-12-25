@@ -7,17 +7,46 @@ mod render;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use scriba_core::search::{LineHit, SearchHit};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
 use crate::settings::remember_search;
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
+
+pub(crate) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: "search",
+            title_key: "view.search",
+            icon: IconName::Search,
+            placement: Placement::Left,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| SearchView::new(context, window, cx)).into(),
+        },
+    );
+}
+
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "note.merge",
+        Command {
+            id: "view.search",
+            title_key: "cmd.search",
+            default_keys: &["ctrl-shift-f"],
+            run: open,
+        },
+    );
+}
 
 const LIMIT: usize = 100;
 /// Espera sem digitar antes de buscar.
@@ -44,6 +73,20 @@ impl Group {
     /// Os trechos mostrados: as linhas ou, sem elas, o do achado.
     fn snippets(&self) -> usize {
         self.lines.len().max(1)
+    }
+}
+
+/// Abre a busca no vault com o cursor no campo.
+fn open(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.open_view("search", window, cx);
+    let view = workspace
+        .view("search", window, cx)
+        .and_then(|view| view.downcast::<SearchView>().ok());
+    if let Some(view) = view {
+        // Depois do desenho que põe o campo na tela.
+        window.defer(cx, move |window, cx| {
+            view.update(cx, |view, cx| view.focus_input(window, cx));
+        });
     }
 }
 

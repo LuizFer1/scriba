@@ -266,24 +266,6 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             w.open_merge(window, cx)
         }),
         command(
-            "view.search",
-            "cmd.search",
-            &["ctrl-shift-f"],
-            |w, window, cx| w.open_search(window, cx),
-        ),
-        command("view.tags", "cmd.tags", &[], |w, window, cx| {
-            w.open_view("tags", window, cx)
-        }),
-        command("view.backlinks", "cmd.backlinks", &[], |w, window, cx| {
-            w.open_view("backlinks", window, cx)
-        }),
-        command("view.outgoing", "cmd.outgoing", &[], |w, window, cx| {
-            w.open_view("outgoing", window, cx)
-        }),
-        command("view.outline", "cmd.outline", &[], |w, window, cx| {
-            w.open_view("outline", window, cx)
-        }),
-        command(
             "note.daily",
             "cmd.daily",
             &["ctrl-shift-d"],

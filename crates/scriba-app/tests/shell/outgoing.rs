@@ -1,4 +1,5 @@
 use super::*;
+use scriba_app::workspace::views::outgoing::Outgoing;
 
 const NOTES: [(&str, &str); 3] = [
     (
@@ -10,7 +11,10 @@ const NOTES: [(&str, &str); 3] = [
 ];
 
 fn counts(shell: &Shell, cx: &mut VisualTestContext) -> (usize, usize, usize) {
-    cx.update(|_, cx| shell.read(cx).outgoing_counts(cx))
+    cx.update(|_, cx| {
+        let panel = shell.read(cx).panel::<Outgoing>("outgoing");
+        panel.map_or((0, 0, 0), |panel| panel.read(cx).counts())
+    })
 }
 
 fn open_panel<'a>(

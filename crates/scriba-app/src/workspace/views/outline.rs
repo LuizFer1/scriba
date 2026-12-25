@@ -7,14 +7,42 @@ use scriba_core::vault::VaultPath;
 
 use super::{empty_state, row};
 use crate::app::zoomed;
+use crate::commands::shell::Handler;
+use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
 use crate::theme::metrics::{
     OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
 };
 use crate::workspace::Workspace;
-use crate::workspace::panels::PanelContext;
+use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 use gpui_kit::assets::IconName;
 use scriba_core::links::heading;
+
+pub(crate) fn register(cx: &mut App) {
+    register_view(
+        cx,
+        ViewSpec {
+            id: "outline",
+            title_key: "view.outline",
+            icon: IconName::ListTree,
+            placement: Placement::Right,
+            rail: false,
+            build: |context, window, cx| cx.new(|cx| Outline::new(context, window, cx)).into(),
+        },
+    );
+}
+
+pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+    registry.register_after(
+        "view.outgoing",
+        Command {
+            id: "view.outline",
+            title_key: "cmd.outline",
+            default_keys: &[],
+            run: |w, window, cx| w.open_view("outline", window, cx),
+        },
+    );
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct Title {

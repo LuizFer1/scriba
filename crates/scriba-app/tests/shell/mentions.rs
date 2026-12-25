@@ -1,4 +1,5 @@
 use super::*;
+use scriba_app::workspace::views::backlinks::Backlinks;
 use scriba_core::links::LinkStyle;
 
 const NOTES: [(&str, &str); 3] = [
@@ -8,7 +9,10 @@ const NOTES: [(&str, &str); 3] = [
 ];
 
 fn counts(shell: &Shell, cx: &mut VisualTestContext) -> usize {
-    cx.update(|_, cx| shell.read(cx).unlinked_mention_count(cx))
+    cx.update(|_, cx| {
+        let panel = shell.read(cx).panel::<Backlinks>("backlinks");
+        panel.map_or(0, |panel| panel.read(cx).mention_count())
+    })
 }
 
 fn open_section<'a>(

@@ -4,8 +4,8 @@ use scriba_core::vault::VaultPath;
 use crate::settings::VaultSession;
 use crate::theme::metrics::RIGHT_PANEL_AUTO_WIDTH;
 
+use super::Workspace;
 use super::panels::{PanelContext, Placement, ViewRegistry};
-use super::{Workspace, views};
 
 /// A primeira vista do painel direito, a que ele mostra sem escolha.
 fn first_right(cx: &App) -> Option<&'static str> {
@@ -96,6 +96,11 @@ impl Workspace {
         Some(view)
     }
 
+    /// A vista `id` já construída, se for um `T`.
+    pub fn panel<T: 'static>(&self, id: &str) -> Option<Entity<T>> {
+        self.views.get(id)?.clone().downcast::<T>().ok()
+    }
+
     /// Mostra uma vista registrada, onde quer que ela more.
     pub fn open_view(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(spec) = cx.global::<ViewRegistry>().get(id) else {
@@ -146,35 +151,6 @@ impl Workspace {
         self.right_auto = false;
         self.remember_session(cx);
         cx.notify();
-    }
-
-    /// Menções sem link calculadas pelo painel de backlinks (para os testes).
-    pub fn unlinked_mention_count(&self, cx: &App) -> usize {
-        let view = self.views.get("backlinks");
-        let view =
-            view.and_then(|view| view.clone().downcast::<views::backlinks::Backlinks>().ok());
-        view.map_or(0, |view| view.read(cx).mention_count())
-    }
-
-    /// Resolvidos, sem destino e menções do painel de links de saída (para os testes).
-    pub fn outgoing_counts(&self, cx: &App) -> (usize, usize, usize) {
-        let view = self.views.get("outgoing");
-        let view = view.and_then(|view| view.clone().downcast::<views::outgoing::Outgoing>().ok());
-        view.map_or((0, 0, 0), |view| view.read(cx).counts())
-    }
-
-    /// Abre a busca no vault com o cursor no campo.
-    pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_view("search", window, cx);
-        let view = self
-            .view("search", window, cx)
-            .and_then(|view| view.downcast::<views::search::SearchView>().ok());
-        if let Some(view) = view {
-            // Depois do desenho que põe o campo na tela.
-            window.defer(cx, move |window, cx| {
-                view.update(cx, |view, cx| view.focus_input(window, cx));
-            });
-        }
     }
 
     /// Põe ou tira a nota dos favoritos do vault.
