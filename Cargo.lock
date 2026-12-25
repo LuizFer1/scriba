@@ -6714,7 +6714,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-channel",
  "auto-launch",
@@ -6741,7 +6741,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -6760,7 +6760,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-features"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jiff 0.2.46",
  "pulldown-cmark",
@@ -6771,7 +6771,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-mcp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jiff 0.2.46",
  "scriba-core",
