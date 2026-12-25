@@ -21,8 +21,7 @@ use crate::theme::metrics::{
     UNFINISHED_DIALOG_TOP, UNFINISHED_DIALOG_WIDTH, UNFINISHED_RADIO,
 };
 use crate::ui::notice::notice;
-use crate::ui::time::short_duration;
-use crate::ui::time::{when_at_label, when_label};
+use crate::ui::time::{short_duration, when_at_label, when_label};
 
 /// Uma escolha: o que ela grava, dito por extenso, e quanto tempo dá.
 struct Choice {

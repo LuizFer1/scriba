@@ -106,4 +106,5 @@ fn register_commands(cx: &mut App) {
     timers_panel::register_commands(registry);
     alarm_notice::register_commands(registry);
     shell::rebind(cx);
+    shell::warn_rejected(cx);
 }

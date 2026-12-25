@@ -49,9 +49,6 @@ pub fn init(cx: &mut App) {
         registry.register(command);
     }
     let keymap = registry.keymap(&app::settings(cx).keybindings);
-    for (command, keys) in &keymap.rejected {
-        eprintln!("scriba: atalho ignorado: {command} = \"{keys}\"");
-    }
     cx.set_global(Commands {
         registry,
         keymap,
@@ -74,6 +71,14 @@ pub fn rebind(cx: &mut App) {
     commands.keymap = commands.registry.keymap(&overrides);
     commands.generation += 1;
     bind(cx);
+}
+
+/// Avisa os atalhos personalizados que não valem. Só faz sentido com todos os
+/// comandos registrados: antes disso, o de uma feature pareceria inválido.
+pub fn warn_rejected(cx: &App) {
+    for (command, keys) in &cx.global::<Commands>().keymap.rejected {
+        eprintln!("scriba: atalho ignorado: {command} = \"{keys}\"");
+    }
 }
 
 /// Onde o atalho do comando vale: os de formatação só com o foco no texto, os
