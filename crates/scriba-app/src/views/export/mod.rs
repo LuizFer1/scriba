@@ -8,6 +8,7 @@ mod options;
 use std::cell::Ref;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
@@ -141,6 +142,13 @@ fn notice_error(window: &mut Window, cx: &mut App, message: &str) {
     );
 }
 
+/// Uma pasta temporária por exportação: duas ao mesmo tempo não se misturam.
+fn temp_folder() -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("scriba-export-{}-{number}", std::process::id()))
+}
+
 /// Grava o HTML numa pasta temporária fora do vault, imprime em `dest` e apaga a pasta.
 async fn export_pdf(
     this: WeakEntity<Workspace>,
@@ -149,7 +157,7 @@ async fn export_pdf(
     browser: PathBuf,
     cx: &mut AsyncWindowContext,
 ) {
-    let folder = std::env::temp_dir().join(format!("scriba-export-{}", std::process::id()));
+    let folder = temp_folder();
     let html = folder.join("nota.html");
     let written = std::fs::create_dir_all(&folder).is_ok()
         && cx
