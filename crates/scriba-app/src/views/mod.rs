@@ -1,14 +1,12 @@
-//! As diárias, a exportação, o acesso de agentes e [`PLUGINS`], o que o shell
-//! registra ao iniciar.
+//! O acesso de agentes e [`PLUGINS`], o que o shell registra ao iniciar.
 
 pub mod agents;
-pub mod daily;
-pub mod export;
 
 pub use scriba_shell::views::{host, park_offscreen, runtime, tray_model, vault_scan};
 
 pub use scriba_plugin_calendar::calendar::CALENDAR_VIEW;
 pub use scriba_plugin_graph::graph::GRAPH_VIEW;
+pub use scriba_plugin_notes::{daily, export};
 pub use scriba_plugin_tasks::task_panel::TASKS_VIEW;
 pub use scriba_plugin_timers::timers_panel::TIMERS_VIEW;
 pub use scriba_plugin_tracking::report_view::REPORT_VIEW;

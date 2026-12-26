@@ -14,11 +14,11 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use super::{export_pdf, html_to, notice_error, pdf_browser};
-use crate::app;
-use crate::i18n::t;
-use crate::settings::PaperChoice;
-use crate::ui::notice::notice;
-use crate::workspace::Workspace;
+use scriba_shell::app;
+use scriba_shell::i18n::t;
+use scriba_shell::settings::PaperChoice;
+use scriba_shell::ui::notice::notice;
+use scriba_shell::workspace::Workspace;
 
 /// O formato que o diálogo exporta; o PDF acrescenta papel, margem e páginas.
 #[derive(Clone, Copy, PartialEq)]

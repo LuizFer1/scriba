@@ -1,5 +1,5 @@
 //! Notas diárias e modelos. A pasta, o formato do nome e o modelo são do vault
-//! ([`crate::workspace::store::VaultConfig`]).
+//! ([`scriba_shell::workspace::store::VaultConfig`]).
 
 mod settings;
 
@@ -10,16 +10,16 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::{DailyError, daily_note, expand};
 
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf};
-use crate::plugins::{Plugin, Registrar};
-use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
-use crate::settings_page::vault_field::{folder_prefix, is_inside};
-use crate::workspace::clock::now;
-use crate::workspace::external::register_default_note;
-use crate::workspace::note_view::NoteMode;
-use crate::workspace::{FilePick, Workspace};
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::{Plugin, Registrar};
+use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settings_page};
+use scriba_shell::settings_page::vault_field::{folder_prefix, is_inside};
+use scriba_shell::workspace::clock::now;
+use scriba_shell::workspace::external::register_default_note;
+use scriba_shell::workspace::note_view::NoteMode;
+use scriba_shell::workspace::{FilePick, Workspace};
 
 pub const PLUGIN: Plugin = Plugin {
     id: "daily",

@@ -7,17 +7,17 @@ use gpui_kit::*;
 use scriba_core::dates::format_date;
 use scriba_features::time::daily_path;
 
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::settings_page::model::{Page, Row, Section, keywords};
-use crate::settings_page::vault_field::{Get, Pick, Set, field, field_row};
-use crate::settings_page::{VAULT_CONFIG, Vault, parts};
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::settings_page::model::{Page, Row, Section, keywords};
+use scriba_shell::settings_page::vault_field::{Get, Pick, Set, field, field_row};
+use scriba_shell::settings_page::{VAULT_CONFIG, Vault, parts};
+use scriba_shell::theme::metrics::{
     CHIP_LINE_HEIGHT, RADIUS_LG, SETTINGS_ASIDE_TOP, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
     SPACE_4, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
-use crate::workspace::clock::now;
-use crate::workspace::store::VaultConfig;
+use scriba_shell::workspace::clock::now;
+use scriba_shell::workspace::store::VaultConfig;
 
 /// Os códigos que o nome da nota diária aceita.
 const TOKENS: [&str; 7] = ["YYYY", "YY", "MM", "DD", "HH", "mm", "ss"];

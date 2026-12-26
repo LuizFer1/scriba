@@ -2,7 +2,7 @@
 
 use scriba_features::export::{ExportOptions, PageSetup, Paper};
 
-use crate::settings::{ExportSettings, PaperChoice};
+use scriba_shell::settings::{ExportSettings, PaperChoice};
 
 fn page_setup(settings: &ExportSettings) -> PageSetup {
     PageSetup {

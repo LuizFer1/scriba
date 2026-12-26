@@ -1,8 +1,11 @@
-//! Os painéis laterais de conhecimento e o bloco `query`. Cada painel se
-//! registra por conta própria, pela mesma porta que qualquer outra vista
-//! ([`scriba_shell::workspace::panels`]), e é um plugin separado.
+//! Os painéis laterais de conhecimento, o bloco `query`, as diárias e a
+//! exportação. Cada painel se registra por conta própria, pela mesma porta que
+//! qualquer outra vista ([`scriba_shell::workspace::panels`]), e é um plugin
+//! separado, como as diárias e a exportação.
 
 pub mod backlinks;
+pub mod daily;
+pub mod export;
 pub mod outgoing;
 mod outline;
 pub mod query_blocks;
@@ -13,7 +16,7 @@ use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
 use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar};
 
-/// Os cinco plugins dividem um crate e os textos dele.
+/// Os sete plugins dividem um crate e os textos dele.
 const LOCALES: Locales = Locales {
     pt_br: include_str!("../locales/pt-BR.json"),
     en: include_str!("../locales/en.json"),

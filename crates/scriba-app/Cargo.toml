@@ -16,7 +16,6 @@ path = "src/main.rs"
 
 [dependencies]
 scriba-core.workspace = true
-scriba-features.workspace = true
 scriba-mcp.workspace = true
 scriba-plugin-bases.workspace = true
 scriba-plugin-calendar.workspace = true
@@ -39,6 +38,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 embed-resource.workspace = true
 
 [dev-dependencies]
+scriba-features.workspace = true
 scriba-shell = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }

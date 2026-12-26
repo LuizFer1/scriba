@@ -13,16 +13,16 @@ const OWNERS: &[(&str, &str)] = &[
     ("mcp_host.rs", "agents"),
     ("views/", "app"),
     ("views/agents.rs", "agents"),
-    ("views/daily/", "daily"),
-    ("views/export/", "export"),
 ];
 
-/// De quem é cada caminho de `plugins/notes/src`: cinco plugins num crate só,
+/// De quem é cada caminho de `plugins/notes/src`: sete plugins num crate só,
 /// então o compilador não impede um de importar o outro.
 const NOTES_OWNERS: &[(&str, &str)] = &[
     ("lib.rs", "app"),
     ("backlinks.rs", "backlinks"),
     ("backlinks/", "backlinks"),
+    ("daily/", "daily"),
+    ("export/", "export"),
     ("outgoing.rs", "outgoing"),
     ("outline.rs", "outline"),
     ("query_blocks.rs", "search"),

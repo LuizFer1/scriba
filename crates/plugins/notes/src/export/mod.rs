@@ -19,20 +19,20 @@ use scriba_core::vault::{Vault, VaultPath};
 use scriba_features::export::{Embedded, Host, ImageData, image_mime, to_html};
 use scriba_features::export::{PdfError, find_browser, print_to_pdf};
 
-use crate::app;
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf};
-use crate::plugins::{Plugin, Registrar};
-use crate::theme;
-use crate::ui::notice::notice;
-use crate::workspace::Workspace;
-use crate::workspace::blocks::BlockExporter;
-use crate::workspace::file_kinds::{FileKinds, file_kinds};
-use crate::workspace::fs::FsError;
-use crate::workspace::index::IndexData;
-use crate::workspace::linking::embed_source;
 use dialog::{ExportFormat, open_dialog};
+use scriba_shell::app;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::{Plugin, Registrar};
+use scriba_shell::theme;
+use scriba_shell::ui::notice::notice;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::blocks::BlockExporter;
+use scriba_shell::workspace::file_kinds::{FileKinds, file_kinds};
+use scriba_shell::workspace::fs::FsError;
+use scriba_shell::workspace::index::IndexData;
+use scriba_shell::workspace::linking::embed_source;
 
 pub const PLUGIN: Plugin = Plugin {
     id: "export",

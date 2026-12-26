@@ -6822,6 +6822,7 @@ version = "0.2.4"
 dependencies = [
  "gpui-kit",
  "scriba-core",
+ "scriba-features",
  "scriba-shell",
  "tempfile",
 ]
