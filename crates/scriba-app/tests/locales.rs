@@ -17,6 +17,7 @@ const CRATES: &[&str] = &[
     "plugins/graph",
     "plugins/tracking",
     "plugins/calendar",
+    "plugins/timers",
 ];
 
 /// Quantas chaves há em cada idioma, somando os crates.

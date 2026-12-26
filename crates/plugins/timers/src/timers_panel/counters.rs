@@ -8,11 +8,11 @@ use gpui_kit::*;
 use scriba_features::time::timers::CountdownStatus;
 
 use super::{TimersPanel, counter_row, paused_tag, row_button, section, small_field, text_button};
-use crate::app::zoomed;
-use crate::i18n::t;
-use crate::theme::metrics::{SPACE_1, SPACE_1P5, TIMER_BUTTON, TIMER_MINUTES_FIELD};
-use crate::ui::time::{clock, countdown_clock};
-use crate::views::host;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::t;
+use scriba_shell::theme::metrics::{SPACE_1, SPACE_1P5, TIMER_BUTTON, TIMER_MINUTES_FIELD};
+use scriba_shell::ui::time::{clock, countdown_clock};
+use scriba_shell::views::host;
 
 fn pause_icon(running: bool) -> IconName {
     if running {

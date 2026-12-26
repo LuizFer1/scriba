@@ -12,17 +12,17 @@ use scriba_features::time::pomodoro::{Pomodoro, Status};
 use super::{
     Setting, TimersPanel, counter_row, icon_button, icon_text_button, row_button, section,
 };
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::plugins::is_on;
-use crate::theme::metrics::{
+use crate::timers::{Timers, phase_name};
+use scriba_plugin_tracking::tracking::task_title;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::is_on;
+use scriba_shell::theme::metrics::{
     ICON_BUTTON, RADIUS_LG, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_CAPTION,
     TEXT_SMALL, TIMER_CARD_PADDING, TIMER_CLOCK, TIMER_FIELD_ROW, TIMER_PROGRESS, TIMER_STEP_VALUE,
 };
-use crate::ui::time::countdown_clock;
-use crate::views::host;
-use crate::views::timers::{Timers, phase_name};
-use scriba_plugin_tracking::tracking::task_title;
+use scriba_shell::ui::time::countdown_clock;
+use scriba_shell::views::host;
 
 const STEPS: [(&str, Setting); 4] = [
     ("pomodoro.config.focus", Setting::Focus),
@@ -349,7 +349,7 @@ fn progress_bar(fraction: f32, running: bool, cx: &App) -> Div {
         .h(zoomed(cx, TIMER_PROGRESS))
         .w_full()
         .rounded(radius)
-        .bg(crate::theme::selected(cx))
+        .bg(scriba_shell::theme::selected(cx))
         .child(
             div()
                 .h_full()

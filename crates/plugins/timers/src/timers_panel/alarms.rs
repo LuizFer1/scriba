@@ -9,16 +9,16 @@ use gpui_kit::*;
 use scriba_features::time::alarms::{Firing, Snooze};
 
 use super::{TimersPanel, icon_text_button, section, text_button};
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::theme::metrics::{
+use crate::alarms::{self, describe, name_of};
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::theme::metrics::{
     EMPTY_ICON, RADIUS_LG, RADIUS_MD, SPACE_0P5, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY,
     TEXT_CAPTION, TEXT_SMALL, TIMER_ALARM_BUTTON, TIMER_CARD_PADDING, TIMER_EMPTY_ICON,
 };
-use crate::ui::time::when_label;
-use crate::views::alarms::{self, describe, name_of};
-use crate::views::host;
-use crate::workspace::chrome::dashed_outline;
+use scriba_shell::ui::time::when_label;
+use scriba_shell::views::host;
+use scriba_shell::workspace::chrome::dashed_outline;
 
 use super::new_alarm_dialog;
 

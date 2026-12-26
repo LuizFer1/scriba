@@ -27,8 +27,7 @@ use scriba_app::app;
 use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
 use scriba_app::settings_page::SettingsView;
 use scriba_app::update;
-use scriba_app::views::timers_panel::new_alarm_dialog;
-use scriba_app::views::{self, host, timers};
+use scriba_app::views::{self, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::update::{Checked, Version};
@@ -36,6 +35,8 @@ use scriba_core::vault::VaultPath;
 use scriba_plugin_calendar::event_dialog::{Target, open_event_dialog};
 use scriba_plugin_graph::graph::GraphView;
 use scriba_plugin_graph::graph_model::{ColorBy, EdgeStyle, NodeKind};
+use scriba_plugin_timers::timers;
+use scriba_plugin_timers::timers_panel::new_alarm_dialog;
 
 mod demo;
 use demo::*;

@@ -12,11 +12,12 @@ use scriba_features::time::timelog::{Session, append_session};
 use scriba_features::time::timers::{Countdown, CountdownStatus, Stopwatch};
 use serde_json::{Value, json};
 
-use super::runtime::{self, Service};
-use super::{alarm_notice, host};
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
+use crate::alarm_notice;
 use scriba_plugin_tracking::tracking;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::views::host;
+use scriba_shell::views::runtime::{self, Service};
 
 const STATE_FILE: &str = "timers.json";
 const SETTING: &str = "pomodoro";

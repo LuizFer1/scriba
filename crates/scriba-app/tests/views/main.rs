@@ -12,9 +12,8 @@ use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::host::{self, Effects, TrayModel};
-use scriba_app::views::timers_panel::TimersPanel;
 use scriba_app::views::{
-    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, TASKS_VIEW, TIMERS_VIEW, timers, vault_scan,
+    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, TASKS_VIEW, TIMERS_VIEW, vault_scan,
 };
 use scriba_app::workspace::Workspace;
 use scriba_core::vault::VaultPath;
@@ -23,6 +22,8 @@ use scriba_features::time::timelog::{Session, append_session, read_range};
 use scriba_plugin_calendar::calendar::CalendarView;
 use scriba_plugin_graph::graph::GraphView;
 use scriba_plugin_tasks::task_panel::TaskPanel;
+use scriba_plugin_timers::timers;
+use scriba_plugin_timers::timers_panel::TimersPanel;
 use scriba_plugin_tracking::tracking;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -38,7 +39,7 @@ struct Services {
     scan: Entity<vault_scan::VaultScan>,
     tracker: Entity<tracking::Tracker>,
     timers: Entity<timers::Timers>,
-    alarms: Entity<views::alarms::Alarms>,
+    alarms: Entity<scriba_plugin_timers::alarms::Alarms>,
 }
 
 #[derive(Default)]
@@ -323,7 +324,7 @@ impl Harness<'_> {
             scan: vault_scan::shared(cx),
             tracker: tracking::shared(cx),
             timers: timers::shared(cx),
-            alarms: views::alarms::shared(cx),
+            alarms: scriba_plugin_timers::alarms::shared(cx),
         })
     }
 

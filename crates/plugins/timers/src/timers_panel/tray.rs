@@ -3,11 +3,11 @@
 use gpui_kit::*;
 use scriba_features::time::pomodoro::Status;
 
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::views::host::{self, TrayEntry};
-use crate::views::timers::{self, announce, phase_name};
+use crate::timers::{self, announce, phase_name};
 use scriba_plugin_tracking::tracking::{self, stop_tracking, task_title};
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::views::host::{self, TrayEntry};
 
 pub(super) fn register(cx: &mut Registrar) {
     let entries = [

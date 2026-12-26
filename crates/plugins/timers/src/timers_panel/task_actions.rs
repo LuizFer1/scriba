@@ -5,11 +5,11 @@ use gpui_kit::*;
 use scriba_features::tasks::Task;
 
 use super::new_alarm_dialog;
-use crate::plugins::Registrar;
-use crate::ui::notice::notice;
-use crate::views::timers;
+use crate::timers;
 use scriba_plugin_tasks::edit;
 use scriba_plugin_tasks::task_panel::extend::{self, Look, Place, Target, TaskAction};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::ui::notice::notice;
 
 pub(super) fn register(cx: &mut Registrar) {
     extend::register_task_action(

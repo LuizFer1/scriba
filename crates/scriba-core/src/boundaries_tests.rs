@@ -13,12 +13,8 @@ const OWNERS: &[(&str, &str)] = &[
     ("mcp_host.rs", "agents"),
     ("views/", "app"),
     ("views/agents.rs", "agents"),
-    ("views/alarm_notice.rs", "timers"),
-    ("views/alarms.rs", "timers"),
     ("views/daily/", "daily"),
     ("views/export/", "export"),
-    ("views/timers.rs", "timers"),
-    ("views/timers_panel/", "timers"),
 ];
 
 /// De quem é cada caminho de `plugins/notes/src`: cinco plugins num crate só,
@@ -35,14 +31,7 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
 ];
 
 /// Vistas do `scriba-shell` que `views` reexporta: são base.
-const SHELL_VIEWS: &[&str] = &[
-    "views/header",
-    "views/host",
-    "views/indicators",
-    "views/runtime",
-    "views/tray",
-    "views/vault_scan",
-];
+const SHELL_VIEWS: &[&str] = &["views/host", "views/runtime", "views/vault_scan"];
 
 /// Pastas cujos módulos se citam como `crate::pasta::modulo`.
 const AREAS: [&str; 3] = ["views", "workspace", "settings_page"];

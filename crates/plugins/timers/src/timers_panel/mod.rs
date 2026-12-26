@@ -8,22 +8,21 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_features::time::pomodoro::PomodoroConfig;
+use scriba_shell::views::{host, vault_scan};
 
-use super::alarms::Alarms;
-use super::host;
-use super::timers::{self, Alert, Timers, announce};
-use super::vault_scan;
-use crate::app::zoomed;
-use crate::commands::Command;
-use crate::commands::shell::register_command;
-use crate::i18n::t;
-use crate::plugins::Registrar;
-use crate::theme::metrics::{
+use crate::alarms::Alarms;
+use crate::timers::{self, Alert, Timers, announce};
+use scriba_shell::app::zoomed;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command;
+use scriba_shell::i18n::t;
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::{
     CANVAS_LINE_HEIGHT, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY, TEXT_CAPTION,
     TIMER_BUTTON, TIMER_ROW, TIMER_SECTION, TIMER_SMALL_BUTTON,
 };
-use crate::ui::notice::notice;
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use scriba_shell::ui::notice::notice;
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 mod alarms;
 mod counters;
@@ -108,7 +107,7 @@ pub struct TimersPanel {
 impl TimersPanel {
     pub fn new(_: &PanelContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let timers = timers::shared(cx);
-        let alarms = super::alarms::shared(cx);
+        let alarms = crate::alarms::shared(cx);
         let minutes =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("pomodoro.countdown.minutes")));
         let label =

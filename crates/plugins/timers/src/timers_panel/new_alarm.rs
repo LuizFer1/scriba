@@ -11,19 +11,19 @@ use jiff::civil::{Date, Time};
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::theme::metrics::{
+use crate::alarms::create_alarm;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::theme::metrics::{
     ALARM_DIALOG_HEADER, ALARM_DIALOG_RADIUS, ALARM_DIALOG_WIDTH, ALARM_TIME_FIELD, DIALOG_FIELD,
     ICON_BUTTON, SPACE_1P5, SPACE_2, SPACE_2P5, STEPPER_HEIGHT, TEXT_BODY, TEXT_CAPTION,
     TEXT_SMALL,
 };
-use crate::ui::field::{field_error, marked};
-use crate::ui::notice::{done, notice};
-use crate::views::alarms::create_alarm;
-use crate::views::host;
-use crate::workspace::chrome::icon_button;
-use crate::workspace::panel_parts::field;
+use scriba_shell::ui::field::{field_error, marked};
+use scriba_shell::ui::notice::{done, notice};
+use scriba_shell::views::host;
+use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::panel_parts::field;
 
 /// Abre o diálogo de um alarme novo, já com título e dia se conhecidos.
 pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, cx: &mut App) {

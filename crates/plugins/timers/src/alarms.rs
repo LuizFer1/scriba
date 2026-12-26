@@ -19,13 +19,14 @@ use scriba_features::time::events::{Event, EventKind};
 use scriba_plugin_calendar::event_dialog::{create_event_note, file_name};
 use scriba_plugin_calendar::event_facts;
 
-use super::runtime::{self, Service};
-use super::{alarm_notice, host, timers, vault_scan};
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::ui::time::when_label;
-use crate::workspace::Workspace;
-use crate::workspace::fs::FsError;
+use crate::{alarm_notice, timers};
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::ui::time::when_label;
+use scriba_shell::views::runtime::{self, Service};
+use scriba_shell::views::{host, vault_scan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::fs::FsError;
 
 /// Chave da pasta de eventos na configuração do vault.
 /// Teto do sono: o relógio pode mudar enquanto se espera.

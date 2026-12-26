@@ -6727,6 +6727,7 @@ dependencies = [
  "scriba-plugin-graph",
  "scriba-plugin-notes",
  "scriba-plugin-tasks",
+ "scriba-plugin-timers",
  "scriba-plugin-tracking",
  "scriba-shell",
  "serde_json",
@@ -6834,6 +6835,21 @@ dependencies = [
  "scriba-core",
  "scriba-features",
  "scriba-shell",
+]
+
+[[package]]
+name = "scriba-plugin-timers"
+version = "0.2.3"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-calendar",
+ "scriba-plugin-tasks",
+ "scriba-plugin-tracking",
+ "scriba-shell",
+ "serde_json",
 ]
 
 [[package]]

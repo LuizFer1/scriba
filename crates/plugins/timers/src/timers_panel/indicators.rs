@@ -8,15 +8,15 @@ use scriba_features::time::timers::CountdownStatus;
 
 use super::TIMERS_VIEW;
 use super::tray::toggle_pomodoro;
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::theme::metrics::SPACE_1P5;
-use crate::ui::time::{clock, countdown_clock};
-use crate::views::host::{self, StatusItem};
-use crate::views::indicators::{chip, indicator, indicator_button, time_text};
-use crate::views::timers::{self, phase_name};
-use crate::views::tray::show_view;
+use crate::timers::{self, phase_name};
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::SPACE_1P5;
+use scriba_shell::ui::time::{clock, countdown_clock};
+use scriba_shell::views::host::{self, StatusItem};
+use scriba_shell::views::indicators::{chip, indicator, indicator_button, time_text};
+use scriba_shell::views::tray::show_view;
 
 /// O que desenha um indicador.
 type Render = fn(&mut Window, &mut App) -> Option<AnyElement>;
@@ -153,10 +153,7 @@ fn countdown(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
 
 fn alarms(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let now = host::now(cx);
-    let count = crate::views::alarms::shared(cx)
-        .read(cx)
-        .pending(&now)
-        .len();
+    let count = crate::alarms::shared(cx).read(cx).pending(&now).len();
     if count == 0 {
         return None;
     }

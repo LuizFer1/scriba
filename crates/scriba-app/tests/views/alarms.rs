@@ -107,13 +107,13 @@ fn a_plain_toast_does_not_count_as_an_alarm_notice(cx: &mut TestAppContext) {
             gpui_kit::component::notification::Notification::info("x"),
             cx,
         );
-        assert!(!scriba_app::views::alarm_notice::is_open(cx));
+        assert!(!scriba_plugin_timers::alarm_notice::is_open(cx));
     });
 }
 
 fn open_new_alarm(h: &mut Harness) {
     h.cx.update(|window, cx| {
-        scriba_app::views::timers_panel::new_alarm_dialog(
+        scriba_plugin_timers::timers_panel::new_alarm_dialog(
             String::new(),
             Some(date(2026, 3, 20)),
             window,

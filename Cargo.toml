@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers"]
 
 [workspace.package]
 version = "0.2.3"
@@ -20,6 +20,7 @@ scriba-plugin-tasks = { path = "crates/plugins/tasks" }
 scriba-plugin-graph = { path = "crates/plugins/graph" }
 scriba-plugin-tracking = { path = "crates/plugins/tracking" }
 scriba-plugin-calendar = { path = "crates/plugins/calendar" }
+scriba-plugin-timers = { path = "crates/plugins/timers" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
 jiff = "=0.2.46"

@@ -14,21 +14,20 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_features::time::alarms::{Key, Snooze};
 
-use super::alarms;
-use super::host;
-use super::timers_panel::{TIMERS_VIEW, text_button};
-use super::tray::show_view;
-use crate::app::zoomed;
-use crate::commands::Command;
-use crate::commands::shell::{Handler, register_command};
-use crate::i18n::t;
-use crate::plugins::{Registrar, is_on};
-use crate::theme::metrics::{
+use crate::alarms;
+use crate::timers_panel::{TIMERS_VIEW, text_button};
+use scriba_shell::app::zoomed;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::{Handler, register_command};
+use scriba_shell::i18n::t;
+use scriba_shell::plugins::{Registrar, is_on};
+use scriba_shell::theme::metrics::{
     CANVAS_LINE_HEIGHT, NOTICE_GAP, NOTICE_ICON, NOTICE_INSET, NOTICE_LIFT, NOTICE_WIDTH,
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
     TEXT_LARGE, TEXT_SMALL, TIMER_BUTTON, TIMER_SMALL_BUTTON,
 };
-use crate::workspace::overlay::register_overlay;
+use scriba_shell::views::{host, tray::show_view};
+use scriba_shell::workspace::overlay::register_overlay;
 
 /// Quanto o aviso de fim de fase fica na tela.
 const PHASE_SECONDS: u64 = 6;

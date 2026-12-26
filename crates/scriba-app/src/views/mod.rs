@@ -1,76 +1,43 @@
-//! Vistas de funcionalidades (tarefas, tempo, relatórios, pomodoro, alarmes e
-//! bandeja): [`PLUGINS`] é o que o shell registra ao iniciar.
-//!
-//! Os serviços valem para o aplicativo inteiro e se ligam à janela principal
-//! quando ela é criada, sem o shell precisar chamá-los.
+//! O que ainda não é plugin (diárias, exportação e acesso de agentes) e
+//! [`PLUGINS`], o que o shell registra ao iniciar.
 
-mod about;
 pub mod agents;
-pub mod alarm_notice;
-pub mod alarms;
 pub mod daily;
 pub mod export;
-pub mod timers;
-pub mod timers_panel;
 
-pub use scriba_shell::views::{
-    host, indicators, park_offscreen, runtime, tray, tray_model, vault_scan,
-};
+pub use scriba_shell::views::{host, park_offscreen, runtime, tray_model, vault_scan};
 
 pub use scriba_plugin_calendar::calendar::CALENDAR_VIEW;
 pub use scriba_plugin_graph::graph::GRAPH_VIEW;
 pub use scriba_plugin_tasks::task_panel::TASKS_VIEW;
+pub use scriba_plugin_timers::timers_panel::TIMERS_VIEW;
 pub use scriba_plugin_tracking::report_view::REPORT_VIEW;
-pub use timers_panel::TIMERS_VIEW;
 
-use crate::plugins::{About, BASE, Plugin, Registrar};
+use crate::plugins::{BASE, Plugin, Registrar};
 use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_calendar::PLUGIN as CALENDAR;
 use scriba_plugin_graph::PLUGIN as GRAPH;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 use scriba_plugin_tasks::PLUGIN as TASKS;
+use scriba_plugin_timers::PLUGIN as TIMERS;
 use scriba_plugin_tracking::PLUGIN as TRACKING;
 
 /// Na ordem em que se registram, que é a das vistas.
 pub const PLUGINS: [Plugin; 12] = [
-    SEARCH,
-    TAGS,
-    OUTLINE,
-    BACKLINKS,
-    OUTGOING,
-    TASKS,
-    CALENDAR,
-    GRAPH,
-    TRACKING,
-    own("timers", alarms_and_timers, Some(about::TIMERS)),
-    own(BASE, waiting, None),
+    SEARCH, TAGS, OUTLINE, BACKLINKS, OUTGOING, TASKS, CALENDAR, GRAPH, TRACKING, TIMERS, WAITING,
     BASES,
 ];
 
-/// Um dono com os textos deste crate.
-const fn own(id: &'static str, register: fn(&mut Registrar), about: Option<About>) -> Plugin {
-    Plugin {
-        id,
-        locales: crate::LOCALES,
-        register,
-        about,
-        needs: &[],
-        ask: None,
-    }
-}
+/// O que ainda não é plugin, com os textos deste crate.
+const WAITING: Plugin = Plugin {
+    id: BASE,
+    locales: crate::LOCALES,
+    register: waiting,
+    about: None,
+    needs: &[],
+    ask: None,
+};
 
-// Vistas, serviços, indicadores e comandos ficam na ordem destas chamadas.
-
-fn alarms_and_timers(cx: &mut Registrar) {
-    alarms::register(cx);
-    alarm_notice::register(cx);
-    timers::register(cx);
-    timers_panel::register(cx);
-    timers_panel::register_commands(cx);
-    alarm_notice::register_commands(cx);
-}
-
-/// O que ainda não é plugin.
 fn waiting(cx: &mut Registrar) {
     daily::register(cx);
     // A paleta e a página de atalhos listam os comandos na ordem destas chamadas.

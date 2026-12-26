@@ -229,7 +229,7 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
     let at = date(2026, 3, 13).at(8, 30, 0, 0);
     let path = h.cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            views::alarms::create_alarm(shell, "Tomar água", at, window, cx).unwrap()
+            scriba_plugin_timers::alarms::create_alarm(shell, "Tomar água", at, window, cx).unwrap()
         })
     });
     settle(h.cx);
@@ -249,7 +249,7 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
 fn the_new_alarm_dialog_creates_the_note(cx: &mut TestAppContext) {
     let mut h = open(cx, &[]);
     h.cx.update(|window, cx| {
-        scriba_app::views::timers_panel::new_alarm_dialog(
+        scriba_plugin_timers::timers_panel::new_alarm_dialog(
             String::new(),
             Some(date(2026, 3, 20)),
             window,
