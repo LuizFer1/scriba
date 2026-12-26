@@ -1,6 +1,7 @@
 //! O contrato de plugin. Cada contribuição é registrada uma vez, ao iniciar,
 //! com o id de quem a trouxe; quem lê os registros pula os desligados.
 
+use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 
 use gpui_kit::assets::IconName;
@@ -9,6 +10,7 @@ use gpui_kit::{App, Global, SharedString};
 use crate::app;
 use crate::commands::shell;
 use crate::i18n::{Locales, t};
+use crate::settings::Settings;
 
 /// O dono do que não é plugin: está sempre ligado.
 pub const BASE: &str = "base";
@@ -16,6 +18,7 @@ pub const BASE: &str = "base";
 #[derive(Clone, Copy)]
 pub struct Plugin {
     pub id: &'static str,
+    pub profile: Profile,
     /// Os textos do crate que traz o plugin.
     pub locales: Locales,
     pub register: fn(&mut Registrar),
@@ -25,6 +28,15 @@ pub struct Plugin {
     pub needs: &'static [&'static str],
     /// O que perguntar antes de desligar, se algo está em curso.
     pub ask: Option<fn(&App) -> Option<Question>>,
+}
+
+/// Com qual escolha da primeira abertura o plugin já vem ligado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Profile {
+    /// Só notas.
+    Notes,
+    /// Notas, tarefas e tempo, que traz também os de [`Profile::Notes`].
+    Full,
 }
 
 /// Uma pergunta antes de desligar um plugin.
@@ -203,6 +215,37 @@ pub fn turn_off(cx: &mut App, id: &str) {
     set_on(cx, &ids, false);
 }
 
+/// A escolha de cada plugin numa das duas opções da primeira abertura: só notas
+/// ou, com `full`, tudo.
+pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
+    catalogue(cx)
+        .iter()
+        .map(|plugin| {
+            let on = full || plugin.profile == Profile::Notes;
+            (plugin.id.to_owned(), on)
+        })
+        .collect()
+}
+
+/// Grava a escolha da primeira abertura: ligado ou desligado para cada plugin,
+/// e não se pergunta mais. O que fica ligado traz o que precisa; o que `on` não
+/// cita fica ligado.
+pub fn choose(cx: &mut App, on: &BTreeMap<String, bool>) {
+    let wanted = |id: &str| on.get(id).copied().unwrap_or(true);
+    let mut choices: BTreeMap<String, bool> = catalogue(cx)
+        .iter()
+        .map(|plugin| (plugin.id.to_owned(), wanted(plugin.id)))
+        .collect();
+    for plugin in catalogue(cx).iter().filter(|plugin| wanted(plugin.id)) {
+        let needs = required(cx, plugin.id);
+        choices.extend(needs.into_iter().map(|need| (need.to_owned(), true)));
+    }
+    save(cx, |settings| {
+        settings.plugins.extend(choices);
+        settings.choose_plugins = false;
+    });
+}
+
 /// O que perguntar antes de desligar `id`: a pergunta dele ou a de quem vai
 /// junto.
 pub fn question(cx: &App, id: &str) -> Option<Question> {
@@ -210,13 +253,17 @@ pub fn question(cx: &App, id: &str) -> Option<Question> {
     ask(id).or_else(|| needed_by(cx, id).into_iter().find_map(ask))
 }
 
-/// Grava a escolha uma vez só. As janelas se refazem quando veem a preferência
-/// mudar.
 fn set_on(cx: &mut App, ids: &[&str], on: bool) {
-    app::update_settings(cx, |settings| {
+    save(cx, |settings| {
         for id in ids {
             settings.plugins.insert((*id).to_owned(), on);
         }
     });
+}
+
+/// Grava a escolha uma vez só. As janelas se refazem quando veem a preferência
+/// mudar.
+fn save(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    app::update_settings(cx, change);
     shell::rebind(cx);
 }

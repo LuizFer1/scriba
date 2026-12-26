@@ -14,7 +14,7 @@ mod tags;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar};
 
 /// Os sete plugins dividem um crate e os textos dele.
 const LOCALES: Locales = Locales {
@@ -24,6 +24,7 @@ const LOCALES: Locales = Locales {
 
 pub const SEARCH: Plugin = Plugin {
     id: "search",
+    profile: Profile::Notes,
     locales: LOCALES,
     register: register_search,
     about: Some(About {
@@ -49,6 +50,7 @@ pub const SEARCH: Plugin = Plugin {
 };
 pub const TAGS: Plugin = Plugin {
     id: "tags",
+    profile: Profile::Notes,
     locales: LOCALES,
     register: tags::register,
     about: Some(About {
@@ -67,6 +69,7 @@ pub const TAGS: Plugin = Plugin {
 };
 pub const OUTLINE: Plugin = Plugin {
     id: "outline",
+    profile: Profile::Notes,
     locales: LOCALES,
     register: outline::register,
     about: Some(About {
@@ -85,6 +88,7 @@ pub const OUTLINE: Plugin = Plugin {
 };
 pub const BACKLINKS: Plugin = Plugin {
     id: "backlinks",
+    profile: Profile::Notes,
     locales: LOCALES,
     register: backlinks::register,
     about: Some(About {
@@ -110,6 +114,7 @@ pub const BACKLINKS: Plugin = Plugin {
 };
 pub const OUTGOING: Plugin = Plugin {
     id: "outgoing",
+    profile: Profile::Notes,
     locales: LOCALES,
     register: outgoing::register,
     about: Some(About {

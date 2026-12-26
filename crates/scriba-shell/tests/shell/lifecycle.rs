@@ -9,7 +9,7 @@ use gpui_kit::{
 use scriba_core::preview::InlineField;
 use scriba_shell::editor::{Chip, ChipContext, InlineFields, register_inline_fields};
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Registrar, turn_off, turn_on};
+use scriba_shell::plugins::{Plugin, Profile, Registrar, turn_off, turn_on};
 use scriba_shell::settings_page::model::{Page, Row};
 use scriba_shell::settings_page::registry::{
     Group, SettingsPage, register_settings_page, register_vault_row,
@@ -152,6 +152,7 @@ fn probe(cx: &mut Registrar) {
 pub(super) const fn plugin(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
     Plugin {
         id,
+        profile: Profile::Full,
         locales: Locales {
             pt_br: "{}",
             en: "{}",

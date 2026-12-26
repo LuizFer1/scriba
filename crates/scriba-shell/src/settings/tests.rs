@@ -90,9 +90,49 @@ fn a_session_without_history_still_loads() {
 fn a_missing_file_means_defaults_with_autosave_on() {
     let dir = tempfile::tempdir().unwrap();
     let settings = Settings::load(dir.path());
-    assert_eq!(settings, Settings::default());
+    let fresh = Settings {
+        choose_plugins: true,
+        ..Settings::default()
+    };
+    assert_eq!(settings, fresh);
     assert!(settings.autosave);
     assert!(!settings.start_with_system);
+}
+
+#[test]
+fn the_choice_of_plugins_stays_open_after_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut settings = Settings::load(dir.path());
+    settings.remember_vault(Path::new("/notas"), 1);
+    settings.save(dir.path()).unwrap();
+    assert!(Settings::load(dir.path()).choose_plugins);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_asks_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(FILE_NAME)).unwrap();
+    assert!(!Settings::load(dir.path()).choose_plugins);
+}
+
+#[test]
+fn a_file_from_0_2_1_asks_nothing_and_keeps_its_keys() {
+    let written = include_str!("fixtures/settings-0.2.1.json");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), written).unwrap();
+    let settings = Settings::load(dir.path());
+    assert!(!settings.choose_plugins);
+    // Sem escolha gravada, todo plugin vale ligado.
+    assert!(settings.plugins.is_empty());
+    settings.save(dir.path()).unwrap();
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap())
+            .unwrap();
+    let written: Map<String, Value> = serde_json::from_str(written).unwrap();
+    for (key, value) in &written {
+        assert_eq!(saved.get(key), Some(value), "{key}");
+    }
+    assert_eq!(saved.get("choose_plugins"), None);
 }
 
 #[test]

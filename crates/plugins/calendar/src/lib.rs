@@ -9,7 +9,7 @@ pub mod events_folder;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar, With};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar, With};
 
 const LOCALES: Locales = Locales {
     pt_br: include_str!("../locales/pt-BR.json"),
@@ -18,6 +18,7 @@ const LOCALES: Locales = Locales {
 
 pub const PLUGIN: Plugin = Plugin {
     id: "calendar",
+    profile: Profile::Full,
     locales: LOCALES,
     register,
     about: Some(About {

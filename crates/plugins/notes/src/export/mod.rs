@@ -25,7 +25,7 @@ use scriba_shell::app;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar};
 use scriba_shell::theme;
 use scriba_shell::ui::notice::notice;
 use scriba_shell::workspace::Workspace;
@@ -37,6 +37,7 @@ use scriba_shell::workspace::linking::embed_source;
 
 pub const PLUGIN: Plugin = Plugin {
     id: "export",
+    profile: Profile::Notes,
     locales: crate::LOCALES,
     register,
     about: Some(About {

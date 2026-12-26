@@ -13,7 +13,7 @@ use scriba_features::time::{DailyError, daily_note, expand};
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::{self, About, Brings, Plugin, Registrar, With};
+use scriba_shell::plugins::{self, About, Brings, Plugin, Profile, Registrar, With};
 use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use scriba_shell::settings_page::vault_field::{folder_prefix, is_inside};
 use scriba_shell::workspace::clock::now;
@@ -23,6 +23,7 @@ use scriba_shell::workspace::{FilePick, Workspace};
 
 pub const PLUGIN: Plugin = Plugin {
     id: "daily",
+    profile: Profile::Notes,
     locales: crate::LOCALES,
     register,
     about: Some(About {

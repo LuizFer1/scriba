@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -216,6 +217,12 @@ pub struct Settings {
     /// Só o que o usuário escolheu: plugin e se está ligado. Ausente é ligado.
     #[serde(deserialize_with = "lenient_map")]
     pub plugins: BTreeMap<String, bool>,
+    /// Instalação nova, que ainda não disse com quais plugins começar.
+    #[serde(
+        deserialize_with = "lenient",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub choose_plugins: bool,
     /// D5/D30: só guardado por enquanto.
     #[serde(deserialize_with = "lenient")]
     pub run_in_background: bool,
@@ -255,6 +262,7 @@ impl Default for Settings {
             keybindings: BTreeMap::new(),
             yielded_shortcuts: BTreeMap::new(),
             plugins: BTreeMap::new(),
+            choose_plugins: false,
             run_in_background: false,
             start_with_system: false,
             palette: PaletteMemory::default(),
@@ -290,12 +298,19 @@ fn lenient_ui_font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f3
 }
 
 impl Settings {
-    /// Lê as preferências de `dir`. Um arquivo ilegível é copiado para
-    /// `settings.json.bak` antes de se voltar aos padrões.
+    /// Lê as preferências de `dir`. Só sem o arquivo os plugins ficam por
+    /// escolher. Um arquivo ilegível é copiado para `settings.json.bak` antes de
+    /// se voltar aos padrões.
     pub fn load(dir: &Path) -> Settings {
         let path = dir.join(FILE_NAME);
-        let Ok(bytes) = std::fs::read(&path) else {
-            return Settings::default();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return Settings {
+                    choose_plugins: error.kind() == ErrorKind::NotFound,
+                    ..Settings::default()
+                };
+            }
         };
         Self::parse(&bytes).unwrap_or_else(|error| {
             let backup = dir.join(format!("{FILE_NAME}.bak"));

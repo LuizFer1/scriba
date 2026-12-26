@@ -8,7 +8,7 @@ use gpui_kit::assets::IconName;
 
 use crate::app;
 use crate::i18n::t;
-use crate::plugins::{About, Brings, Group, Plugin, Registrar, With};
+use crate::plugins::{About, Brings, Group, Plugin, Profile, Registrar, With};
 use crate::settings::AgentAccess;
 use crate::settings_page::model::Row;
 use crate::settings_page::registry::register_vault_row;
@@ -23,6 +23,7 @@ const CHOICES: [(&str, &str, AgentAccess); 3] = [
 
 pub const PLUGIN: Plugin = Plugin {
     id: "agents",
+    profile: Profile::Full,
     locales: crate::LOCALES,
     register,
     about: Some(About {

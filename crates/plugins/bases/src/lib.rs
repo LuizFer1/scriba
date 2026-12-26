@@ -31,7 +31,7 @@ use scriba_features::bases::{
 use cell_edit::CellEdit;
 use rows::RowCache;
 use scriba_shell::i18n::{Locales, t, tf};
-use scriba_shell::plugins::{About, Brings, Group, Plugin};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile};
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::note_view::NoteView;
@@ -40,6 +40,7 @@ use table::BaseTable;
 
 pub const PLUGIN: Plugin = Plugin {
     id: "bases",
+    profile: Profile::Full,
     locales: Locales {
         pt_br: include_str!("../locales/pt-BR.json"),
         en: include_str!("../locales/en.json"),

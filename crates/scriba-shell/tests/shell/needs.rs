@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use scriba_shell::plugins::{
-    Plugin, Question, chosen, is_on, needed_by, question, turn_off, turn_on,
+    Plugin, Question, choose, chosen, is_on, needed_by, question, turn_off, turn_on,
 };
 
 use super::lifecycle::plugin;
@@ -90,6 +90,17 @@ fn turning_the_top_on_brings_what_it_needs(cx: &mut TestAppContext) {
     assert_eq!(cx.update(|_, cx| turn_on(cx, "high")), ["low", "mid"]);
     assert_eq!(on(cx), ["low", "mid", "high"]);
     assert!(cx.update(|_, cx| turn_on(cx, "high")).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_first_choice_saves_every_plugin_with_what_it_needs(cx: &mut TestAppContext) {
+    let (_dir, cx) = open_chain(cx, &[]);
+    cx.update(|_, cx| app::update_settings(cx, |settings| settings.choose_plugins = true));
+    let picked = choices(&[("low", false), ("high", true)]);
+    cx.update(|_, cx| choose(cx, &picked));
+    let all = [("low", true), ("mid", true), ("high", true)];
+    assert_eq!(saved(cx), choices(&all));
+    assert!(!cx.update(|_, cx| app::settings(cx).choose_plugins));
 }
 
 #[gpui_kit::test]

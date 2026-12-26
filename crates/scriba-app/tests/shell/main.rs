@@ -28,6 +28,7 @@ mod exclusion;
 mod export;
 mod external;
 mod file_kinds;
+mod first_run;
 mod mcp_process;
 mod palette;
 mod pane_header;
