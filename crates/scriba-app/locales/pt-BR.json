@@ -10,6 +10,7 @@
   "template.placeholder": "Escolha um modelo…",
   "template.empty": "Nenhum modelo na pasta de modelos.",
   "plugin.daily.title": "Diárias e modelos",
+  "plugin.export.title": "Exportar",
   "settings.vault": "Diárias e modelos",
   "settings.vault.scope": "Valem só para o vault {vault} e ficam em {file}.",
   "settings.vault.none": "Nenhum",

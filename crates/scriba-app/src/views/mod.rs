@@ -1,4 +1,4 @@
-//! As diárias, o que ainda não é plugin (exportação e acesso de agentes) e
+//! As diárias, a exportação, o que ainda não é plugin (acesso de agentes) e
 //! [`PLUGINS`], o que o shell registra ao iniciar.
 
 pub mod agents;
@@ -23,7 +23,7 @@ use scriba_plugin_timers::PLUGIN as TIMERS;
 use scriba_plugin_tracking::PLUGIN as TRACKING;
 
 /// Na ordem em que se registram, que é a das vistas.
-pub const PLUGINS: [Plugin; 13] = [
+pub const PLUGINS: [Plugin; 14] = [
     SEARCH,
     TAGS,
     OUTLINE,
@@ -35,6 +35,7 @@ pub const PLUGINS: [Plugin; 13] = [
     TRACKING,
     TIMERS,
     daily::PLUGIN,
+    export::PLUGIN,
     WAITING,
     BASES,
 ];
@@ -50,7 +51,5 @@ const WAITING: Plugin = Plugin {
 };
 
 fn waiting(cx: &mut Registrar) {
-    // A paleta e a página de atalhos listam os comandos na ordem destas chamadas.
-    export::register_commands(cx);
     agents::register(cx);
 }

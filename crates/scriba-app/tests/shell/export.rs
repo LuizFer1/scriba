@@ -1,5 +1,6 @@
 use scriba_app::views::export::{PdfBrowser, html_to};
 
+use super::plugins::turn;
 use super::*;
 
 const NOTE: &str = "# Relatório\n\n%%segredo%%\n\nTexto ==realçado== aqui.\n\n![[parte]]\n\n![[foto.png]]\n\n```query\ntag:#x\n```\n\n```tasks\nnot done\n```\n";
@@ -154,4 +155,29 @@ fn pdf_fields_show_only_in_the_pdf_dialog_and_are_remembered(cx: &mut TestAppCon
     assert_eq!(export.paper, scriba_app::settings::PaperChoice::Letter);
     assert!(!export.page_numbers);
     assert_eq!(export.margin_mm, 20);
+}
+
+/// Desligado com o diálogo aberto ou com o destino ainda por escolher, a
+/// exportação termina.
+#[gpui_kit::test]
+fn an_export_under_way_finishes_when_the_plugin_leaves(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = export_ready(cx);
+    let out = tempfile::tempdir().unwrap();
+    for (name, off_before_confirm) in [("dialogo.html", true), ("destino.html", false)] {
+        run_from_palette(cx, "cmd.note_export_html");
+        if off_before_confirm {
+            turn(cx, "export", false);
+            assert!(has_dialog(cx));
+        }
+        click_export(cx, "export-ok");
+        turn(cx, "export", false);
+        let dest = out.path().join(name);
+        let chosen = dest.clone();
+        cx.simulate_new_path_selection(move |_| Some(chosen));
+        settle(cx);
+        let html = std::fs::read_to_string(&dest).unwrap();
+        assert!(html.contains("corpo") && html.trim_end().ends_with("</html>"));
+        turn(cx, "export", true);
+    }
+    assert_eq!(files_in(out.path()), ["destino.html", "dialogo.html"]);
 }

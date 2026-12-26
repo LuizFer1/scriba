@@ -5,6 +5,7 @@ use scriba_app::settings_page::SettingsView;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
+use scriba_app::workspace::pane_header::note_menu;
 use scriba_app::workspace::panels::{ViewSpec, register_view};
 use scriba_plugin_bases::{BaseBlocks, BaseView};
 use scriba_plugin_notes::query_blocks::QueryBlocks;
@@ -342,8 +343,9 @@ type Brings = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const PLUGINS: [Brings; 12] = [
+const PLUGINS: [Brings; 13] = [
     ("daily", &[], &["note.daily", "template.insert"], &[]),
+    ("export", &[], &["note.export_html", "note.export_pdf"], &[]),
     ("search", &["search"], &["view.search"], &[]),
     ("tags", &["tags"], &["view.tags"], &[]),
     ("outline", &["outline"], &["view.outline"], &[]),
@@ -403,6 +405,8 @@ struct Offered {
     shortcuts: Vec<(&'static str, String)>,
     views: Vec<&'static str>,
     status: Vec<&'static str>,
+    /// O menu da nota.
+    menu: Vec<&'static str>,
 }
 
 fn offered(cx: &mut VisualTestContext) -> Offered {
@@ -423,6 +427,7 @@ fn offered(cx: &mut VisualTestContext) -> Offered {
                 .map(|spec| spec.id)
                 .collect(),
             status: Bar::Status.shown(cx),
+            menu: note_menu(cx).into_iter().map(|(id, _)| id).collect(),
         }
     })
 }
@@ -443,6 +448,7 @@ impl Offered {
                 .collect(),
             views: keep(&self.views, views),
             status: keep(&self.status, status),
+            menu: keep(&self.menu, commands),
         }
     }
 }

@@ -23,7 +23,7 @@ use crate::app;
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
+use crate::plugins::{Plugin, Registrar};
 use crate::theme;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
@@ -34,8 +34,18 @@ use crate::workspace::index::IndexData;
 use crate::workspace::linking::embed_source;
 use dialog::{ExportFormat, open_dialog};
 
+pub const PLUGIN: Plugin = Plugin {
+    id: "export",
+    locales: crate::LOCALES,
+    register,
+    // Fora da página Plugins até ela listar os três últimos.
+    about: None,
+    needs: &[],
+    ask: None,
+};
+
 /// Depois de "copiar caminho", na ordem da paleta e dos atalhos.
-pub(crate) fn register_commands(cx: &mut Registrar) {
+fn register(cx: &mut Registrar) {
     register_command_after(
         cx,
         "note.copy_path",

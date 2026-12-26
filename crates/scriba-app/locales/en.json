@@ -10,6 +10,7 @@
   "template.placeholder": "Choose a template…",
   "template.empty": "No templates in the templates folder.",
   "plugin.daily.title": "Daily notes and templates",
+  "plugin.export.title": "Export",
   "settings.vault": "Daily notes and templates",
   "settings.vault.scope": "These apply only to the {vault} vault and live in {file}.",
   "settings.vault.none": "None",
