@@ -194,6 +194,8 @@ Canvas: https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, artboards `Main` e `P
 
 ### Tarefa 6: página Plugins com grupos e relações
 
+> **Como a 0.2.3 deixou a página:** `parts::rich` desenha os trechos entre crases como etiqueta de código; o divisor conta na altura de cada linha (52 na lista, 44 no cartão); sem espaço ao lado, a coluna da direita desce para baixo da lista. As linhas e os cartões novos seguem isso.
+
 **Arquivos**
 - Mudar: `crates/scriba-shell/src/{plugins,settings_page/plugins}.rs`, os `Plugin` dos onze, `locales`, testes
 
