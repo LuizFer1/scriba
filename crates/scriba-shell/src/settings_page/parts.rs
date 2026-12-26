@@ -93,6 +93,7 @@ pub fn option_row(
 ) -> Div {
     div()
         .h_flex()
+        .flex_wrap()
         .min_h(zoomed(cx, SETTINGS_ROW))
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_3))
@@ -101,12 +102,13 @@ pub fn option_row(
             div()
                 .v_flex()
                 .flex_1()
-                .min_w_0()
+                // Abaixo disto, o controle largo desce para outra linha.
+                .min_w(zoomed(cx, 160.))
                 .gap(zoomed(cx, SPACE_0P5))
                 .child(div().text_size(zoomed(cx, TEXT_LARGE)).child(title))
                 .children(help),
         )
-        .child(div().flex_none().child(control))
+        .child(div().flex_none().max_w_full().ml_auto().child(control))
 }
 
 /// Um cartão de resumo: o título e linhas de rótulo e valor.

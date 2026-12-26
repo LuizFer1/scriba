@@ -2,7 +2,7 @@
 
 use crate::app::zoomed;
 use crate::theme::metrics::*;
-use crate::views::header::labeled;
+use crate::views::header::{content, labeled};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -159,11 +159,10 @@ pub fn primary_command(
         .primary()
         .h(zoomed(cx, BUTTON_HEIGHT))
         .px(zoomed(cx, 14.))
-        .gap(zoomed(cx, SPACE_2))
-        .font_semibold()
-        .child(Icon::new(icon).size(zoomed(cx, 15.)));
+        .font_semibold();
+    let label = crate::i18n::t(label);
     let button =
-        labeled(button, crate::i18n::t(label), cx).on_click(run_command(command, workspace));
+        content(button, Some(icon), label, TEXT_BODY, cx).on_click(run_command(command, workspace));
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_2))

@@ -232,15 +232,51 @@ impl KeyboardEditor {
             })
             .ok();
         };
+        let reset = parts::button(
+            "keyboard-reset-all",
+            t("settings.keyboard.reset_all"),
+            Some(IconName::RotateCcw),
+            false,
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.restore_all(cx)));
+        let open_file = parts::button(
+            "open-settings-file",
+            t("settings.keyboard.open_file"),
+            Some(IconName::ExternalLink),
+            false,
+            cx,
+        )
+        .on_click(|_, _, cx| app::open_config_folder(cx));
+        // Na janela estreita, os botões descem e a busca encolhe.
+        let buttons = div()
+            .h_flex()
+            .flex_wrap()
+            .justify_end()
+            .ml_auto()
+            .max_w_full()
+            .gap(zoomed(cx, SPACE_3))
+            .child(div().debug_selector(|| "reset-all".to_owned()).child(reset))
+            .child(
+                div()
+                    .debug_selector(|| "open-file".to_owned())
+                    .child(open_file),
+            );
         div()
             .h_flex()
+            .flex_wrap()
             .mt(zoomed(cx, SPACE_4))
             .gap(zoomed(cx, SPACE_3))
             .child(
-                field(&self.search, IconName::Search, SETTINGS_MENU_ITEM, cx)
+                div()
+                    .debug_selector(|| "keyboard-search".to_owned())
                     .w(zoomed(cx, KEYBOARD_SEARCH))
-                    .flex_none()
-                    .rounded(px(RADIUS_MD)),
+                    .min_w_0()
+                    .child(
+                        field(&self.search, IconName::Search, SETTINGS_MENU_ITEM, cx)
+                            .w_full()
+                            .rounded(px(RADIUS_MD)),
+                    ),
             )
             .child(segmented_sized(
                 "keyboard-filter",
@@ -250,27 +286,7 @@ impl KeyboardEditor {
                 (KEYBOARD_FILTER_SEGMENT, SEGMENT_TEXT),
                 cx,
             ))
-            .child(div().flex_1())
-            .child(
-                parts::button(
-                    "keyboard-reset-all",
-                    t("settings.keyboard.reset_all"),
-                    Some(IconName::RotateCcw),
-                    false,
-                    cx,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.restore_all(cx))),
-            )
-            .child(
-                parts::button(
-                    "open-settings-file",
-                    t("settings.keyboard.open_file"),
-                    Some(IconName::ExternalLink),
-                    false,
-                    cx,
-                )
-                .on_click(|_, _, cx| app::open_config_folder(cx)),
-            )
+            .child(buttons)
     }
 
     fn row(&self, index: usize, shortcut: &Shortcut, cx: &mut Context<Self>) -> Stateful<Div> {

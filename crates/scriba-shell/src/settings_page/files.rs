@@ -146,28 +146,36 @@ fn vault_row(root: PathBuf, vault: &Vault) -> Row {
                 cx,
             )
             .text_color(muted);
+            let reveal = parts::button(
+                "settings-vault-reveal",
+                t("settings.vault.reveal"),
+                Some(IconName::ExternalLink),
+                true,
+                cx,
+            )
+            .on_click(move |_, _, cx| cx.reveal_path(&reveal));
+            let switch = parts::button(
+                "settings-vault-switch",
+                t("settings.vault.switch"),
+                None,
+                true,
+                cx,
+            )
+            .on_click(|_, window, cx| run_command("vault.close", window, cx));
             let buttons = div()
                 .h_flex()
+                .flex_wrap()
+                .justify_end()
                 .gap(zoomed(cx, SPACE_2))
                 .child(
-                    parts::button(
-                        "settings-vault-reveal",
-                        t("settings.vault.reveal"),
-                        Some(IconName::ExternalLink),
-                        true,
-                        cx,
-                    )
-                    .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
+                    div()
+                        .debug_selector(|| "vault-reveal".to_owned())
+                        .child(reveal),
                 )
                 .child(
-                    parts::button(
-                        "settings-vault-switch",
-                        t("settings.vault.switch"),
-                        None,
-                        true,
-                        cx,
-                    )
-                    .on_click(|_, window, cx| run_command("vault.close", window, cx)),
+                    div()
+                        .debug_selector(|| "vault-switch".to_owned())
+                        .child(switch),
                 );
             parts::option_row(
                 name_of(&root).into(),

@@ -4,6 +4,7 @@ use super::disabled_file::click;
 use super::plugins::{turn, with_plugin_off};
 use super::settings_search::{settings_state, shows};
 use super::*;
+use gpui_kit::{px, size};
 
 /// A posição de Atalhos no menu das configurações.
 const KEYBOARD: usize = 7;
@@ -70,4 +71,27 @@ fn the_shortcut_of_a_plugin_that_is_off_is_listed_dimmed(cx: &mut TestAppContext
     assert!(cx.debug_bounds("keyboard-change-view.search").is_some());
     assert!(cx.debug_bounds("keyboard-conflict-view.search").is_none());
     assert_eq!(keys_for(cx, "view.search").as_deref(), Some("ctrl-alt-k"));
+}
+
+/// O idioma é global ao processo, então só o pt-BR, o mais comprido, é medido.
+#[gpui_kit::test]
+fn the_toolbar_fits_the_minimum_window(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, cx) = open_keyboard(cx, &dir);
+    let measure = |cx: &mut VisualTestContext, width: f32| {
+        cx.simulate_resize(size(px(width), px(420.)));
+        settle(cx);
+        ["reset-all", "open-file", "keyboard-search"]
+            .map(|selector| cx.debug_bounds(selector).expect(selector))
+    };
+    let wide = measure(cx, 1900.);
+    let narrow = measure(cx, 640.);
+    assert_eq!(wide[2].size.width, px(360.));
+    for bounds in narrow {
+        assert!(bounds.right() <= px(640.), "{bounds:?}");
+    }
+    // Os botões não encolhem: o texto não é cortado nem quebra.
+    for (wide, narrow) in wide.iter().zip(&narrow).take(2) {
+        assert_eq!(wide.size, narrow.size);
+    }
 }

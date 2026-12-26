@@ -18,6 +18,7 @@ use scriba_shell::app;
 use scriba_shell::i18n::t;
 use scriba_shell::settings::PaperChoice;
 use scriba_shell::ui::notice::notice;
+use scriba_shell::views::header::labeled;
 use scriba_shell::workspace::Workspace;
 
 /// O formato que o diálogo exporta; o PDF acrescenta papel, margem e páginas.
@@ -111,7 +112,7 @@ pub(super) fn open_dialog(
         margin: cx.new(|cx| InputState::new(window, cx).default_value(margin)),
     };
     let owner = cx.weak_entity();
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let fields = choices.clone();
         let (owner, note, choices) = (owner.clone(), note.clone(), choices.clone());
         let confirm = move |window: &mut Window, cx: &mut App| {
@@ -152,15 +153,12 @@ pub(super) fn open_dialog(
             .footer(
                 DialogFooter::new()
                     .child(
-                        Button::new("export-cancel")
-                            .label(t("dialog.cancel"))
+                        labeled(Button::new("export-cancel"), t("dialog.cancel"), cx)
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
                         div().debug_selector(|| "export-ok".to_owned()).child(
-                            Button::new("export-ok")
-                                .primary()
-                                .label(t("export.confirm"))
+                            labeled(Button::new("export-ok").primary(), t("export.confirm"), cx)
                                 .on_click(move |_, window, cx| {
                                     if ok(window, cx) {
                                         window.close_dialog(cx);

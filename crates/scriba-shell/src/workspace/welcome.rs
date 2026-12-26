@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
-use crate::views::header::labeled;
+use crate::views::header::content;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
@@ -123,10 +123,9 @@ impl Workspace {
             .primary()
             .h(zoomed(cx, WELCOME_BUTTON))
             .px(zoomed(cx, 14.))
-            .gap(zoomed(cx, SPACE_2))
-            .font_semibold()
-            .child(Icon::new(IconName::FolderOpen).size(zoomed(cx, 15.)));
-        let open = labeled(open, t("welcome.open_folder"), cx)
+            .font_semibold();
+        let label = t("welcome.open_folder");
+        let open = content(open, Some(IconName::FolderOpen), label, TEXT_BODY, cx)
             .on_click(cx.listener(|this, _, window, cx| this.pick_vault(window, cx)));
         div()
             .v_flex()

@@ -118,6 +118,23 @@ fn the_vault_page_says_which_vault_the_options_belong_to(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn the_vault_buttons_fit_the_minimum_window(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    assert!(shows(&state, cx, FILES));
+    let measure = |cx: &mut VisualTestContext, width: f32| {
+        cx.simulate_resize(size(px(width), px(420.)));
+        settle(cx);
+        ["vault-reveal", "vault-switch"].map(|selector| cx.debug_bounds(selector).expect(selector))
+    };
+    let wide = measure(cx, 1900.);
+    for (wide, narrow) in wide.iter().zip(measure(cx, 640.)) {
+        assert_eq!(wide.size, narrow.size);
+        assert!(narrow.right() <= px(640.), "{narrow:?}");
+    }
+}
+
+#[gpui_kit::test]
 fn the_md_files_section_is_found_by_its_title(cx: &mut TestAppContext) {
     let dir = vault(&[]);
     let (state, cx) = open_settings(cx, &dir);

@@ -104,12 +104,8 @@ pub fn outline_button(
 }
 
 fn sized(button: Button, icon: IconName, label: SharedString, cx: &App) -> Button {
-    let button = button
-        .h(zoomed(cx, BUTTON_HEIGHT))
-        .px(zoomed(cx, 14.))
-        .gap(zoomed(cx, SPACE_2))
-        .child(Icon::new(icon).size(zoomed(cx, 15.)));
-    labeled(button, label, cx)
+    let button = button.h(zoomed(cx, BUTTON_HEIGHT)).px(zoomed(cx, 14.));
+    content(button, Some(icon), label, TEXT_BODY, cx)
 }
 
 /// Botão só de texto, sem caixa ("Esta semana").

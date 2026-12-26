@@ -14,6 +14,7 @@ use super::panels::VaultMode;
 use super::tabs::Then;
 use crate::app;
 use crate::i18n::{t, tf};
+use crate::views::header::labeled;
 use scriba_core::vault::VaultPath;
 
 /// Se o usuário já escolheu abrir esta pasta só como nota.
@@ -43,7 +44,7 @@ impl Workspace {
             &[("note", &name), ("folder", &root.display().to_string())],
         );
         let workspace = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (workspace, path, root) = (workspace.clone(), path.clone(), root.clone());
             let only_note = {
                 let (workspace, path, root) = (workspace.clone(), path.clone(), root.clone());
@@ -71,25 +72,25 @@ impl Workspace {
                 })
                 .footer(
                     DialogFooter::new()
-                        .child(
-                            div().debug_selector(|| "obsidian-note".to_owned()).child(
-                                Button::new("obsidian-note")
-                                    .label(t("obsidian.note"))
-                                    .on_click(move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        only_note(window, cx);
-                                    }),
+                        .child(div().debug_selector(|| "obsidian-note".to_owned()).child(
+                            labeled(Button::new("obsidian-note"), t("obsidian.note"), cx).on_click(
+                                move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    only_note(window, cx);
+                                },
                             ),
-                        )
+                        ))
                         .child(
                             div().debug_selector(|| "obsidian-vault".to_owned()).child(
-                                Button::new("obsidian-vault")
-                                    .primary()
-                                    .label(t("obsidian.vault"))
-                                    .on_click(move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        whole_vault(window, cx);
-                                    }),
+                                labeled(
+                                    Button::new("obsidian-vault").primary(),
+                                    t("obsidian.vault"),
+                                    cx,
+                                )
+                                .on_click(move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    whole_vault(window, cx);
+                                }),
                             ),
                         ),
                 )
