@@ -36,7 +36,7 @@ pub(super) fn with_plugin_off(id: &str) -> Settings {
 }
 
 /// Os botões que aparecem, de cima para baixo.
-fn rail(cx: &mut VisualTestContext) -> Vec<&'static str> {
+pub(super) fn rail(cx: &mut VisualTestContext) -> Vec<&'static str> {
     let mut shown: Vec<(f32, &str)> = RAIL
         .into_iter()
         .filter_map(|name| Some((f32::from(cx.debug_bounds(name)?.origin.y), name)))

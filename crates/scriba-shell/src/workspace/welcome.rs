@@ -1,5 +1,6 @@
-//! A tela de primeira execução, sem vault aberto: o que é e a ação principal à
-//! esquerda, os vaults recentes à direita, e a versão na barra de baixo.
+//! A tela de boas-vindas, sem vault aberto: o que é e a ação principal à
+//! esquerda e os vaults recentes à direita. A moldura, com a versão na barra de
+//! baixo, é a das telas sem vault.
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
@@ -22,10 +23,51 @@ use crate::keycaps::keycaps;
 use crate::theme::metrics::*;
 
 /// O ícone do Scriba, o mesmo do executável.
-static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
+pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     let svg = include_bytes!("../../../../packaging/icon/scriba.svg");
     Arc::new(Image::from_bytes(ImageFormat::Svg, svg.to_vec()))
 });
+
+/// A moldura das telas sem vault: `content` rola a partir de `top`, sobre a
+/// barra com a versão.
+pub(super) fn opening_screen(
+    id: &'static str,
+    top: f32,
+    content: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let version = crate::update::version().to_string();
+    div()
+        .v_flex()
+        .flex_1()
+        .min_h_0()
+        .line_height(relative(CANVAS_LINE_HEIGHT))
+        .child(
+            div()
+                .id(id)
+                .debug_selector(move || id.to_owned())
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .pt(zoomed(cx, top))
+                .child(content),
+        )
+        .child(
+            div()
+                .h_flex()
+                .flex_none()
+                .h(zoomed(cx, STATUS_BAR_HEIGHT))
+                .px(zoomed(cx, SPACE_3))
+                .border_t_1()
+                .border_color(theme.border)
+                .bg(theme.status_bar)
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .text_color(theme.secondary_foreground)
+                .child(tf("welcome.version", &[("version", &version)])),
+        )
+        .into_any_element()
+}
 
 impl Workspace {
     fn render_recent_vault(
@@ -193,44 +235,13 @@ impl Workspace {
                 )
             })
             .children(rows);
-        div()
-            .v_flex()
-            .flex_1()
-            .min_h_0()
-            .line_height(relative(CANVAS_LINE_HEIGHT))
-            .child(
-                div()
-                    .id("welcome")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .pt(zoomed(cx, WELCOME_TOP))
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_start()
-                            .justify_center()
-                            .gap(zoomed(cx, WELCOME_GAP))
-                            .child(intro)
-                            .child(recent),
-                    ),
-            )
-            .child(
-                div()
-                    .h_flex()
-                    .flex_none()
-                    .h(zoomed(cx, STATUS_BAR_HEIGHT))
-                    .px(zoomed(cx, SPACE_3))
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .bg(theme.status_bar)
-                    .text_size(zoomed(cx, TEXT_SMALL))
-                    .text_color(theme.secondary_foreground)
-                    .child(tf(
-                        "welcome.version",
-                        &[("version", &crate::update::version().to_string())],
-                    )),
-            )
-            .into_any_element()
+        let columns = div()
+            .h_flex()
+            .items_start()
+            .justify_center()
+            .gap(zoomed(cx, WELCOME_GAP))
+            .child(intro)
+            .child(recent);
+        opening_screen("welcome", WELCOME_TOP, columns, cx)
     }
 }

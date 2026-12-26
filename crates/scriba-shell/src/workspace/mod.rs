@@ -16,6 +16,7 @@ pub mod external;
 pub mod external_dialog;
 pub mod file_kinds;
 mod file_tree;
+mod first_run;
 pub mod fs;
 pub mod history;
 mod hover_preview;
@@ -134,6 +135,7 @@ pub struct Workspace {
     /// O foco que cada vista tomou ao ser construída, devolvido quando a sua
     /// aba volta a ser a ativa.
     view_focus: HashMap<&'static str, FocusHandle>,
+    first_run: first_run::FirstRun,
     /// A preferência de plugins que a janela já aplicou.
     plugins: BTreeMap<String, bool>,
     /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
@@ -243,6 +245,7 @@ impl Workspace {
             right_view: None,
             views: HashMap::new(),
             view_focus: HashMap::new(),
+            first_run: first_run::FirstRun::new(cx),
             plugins: app::settings(cx).plugins.clone(),
             previous_vault: None,
             watch: None,
@@ -263,7 +266,10 @@ impl Workspace {
     /// A janela inicial: o pedido inicial, o último vault ou a primeira execução.
     pub fn launch(launch: Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
         app::apply_appearance(Some(window), cx);
-        let this = Self::new(window, cx);
+        let mut this = Self::new(window, cx);
+        if !matches!(launch.request, None | Some(Request::Activate)) {
+            this.first_run.postpone();
+        }
         // Depois que a janela existir: um erro precisa dela para ser mostrado.
         cx.defer_in(window, move |this, window, cx| {
             // Abrir um arquivo não cai no último vault: se o arquivo não abriu

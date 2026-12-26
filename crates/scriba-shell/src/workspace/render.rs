@@ -217,7 +217,7 @@ impl Render for Workspace {
         let body = if has_vault {
             self.render_body(window, cx)
         } else {
-            self.render_welcome(cx)
+            self.render_without_vault(window, cx)
         };
         let status = has_vault.then(|| self.render_status(window, cx));
         let theme = cx.theme();

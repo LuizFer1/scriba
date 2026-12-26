@@ -1,7 +1,10 @@
 //! A escolha de plugins da primeira abertura.
 
+use gpui_kit::{Bounds, Pixels, px, size};
 use scriba_app::plugins::{choose, profile};
 
+use super::disabled_file::{click, press_enter};
+use super::plugins::rail;
 use super::*;
 
 /// Como as configurações nascem numa instalação nova.
@@ -57,4 +60,108 @@ fn a_file_asked_for_on_the_first_opening_leaves_the_choice_for_later(cx: &mut Te
     let (shell, cx) = launch_with(cx, fresh(), request);
     assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
     assert!(cx.update(|_, cx| app::settings(cx).choose_plugins));
+}
+
+/// A janela sem vault de uma instalação nova.
+fn first_opening(cx: &mut TestAppContext) -> (Shell, &mut VisualTestContext) {
+    launch_with(cx, fresh(), Request::Activate)
+}
+
+fn shows(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    cx.debug_bounds(selector).is_some()
+}
+
+/// Se a pergunta foi respondida com a escolha de `full`.
+fn answered(cx: &mut VisualTestContext, full: bool) -> bool {
+    cx.update(|_, cx| {
+        let settings = app::settings(cx);
+        !settings.choose_plugins && settings.plugins == profile(cx, full)
+    })
+}
+
+#[gpui_kit::test]
+fn the_question_shows_once(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = first_opening(cx);
+    assert!(shows(cx, "first-run") && !shows(cx, "welcome"));
+
+    click(cx, "first-run-continue");
+    assert!(shows(cx, "welcome") && !shows(cx, "first-run"));
+    assert!(answered(cx, true));
+
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_external(dir.path(), window, cx)
+    });
+    run_from_palette(cx, "cmd.vault_close");
+    assert!(shows(cx, "welcome") && !shows(cx, "first-run"));
+}
+
+#[gpui_kit::test]
+fn notes_only_leaves_the_rail_with_notes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = first_opening(cx);
+    click(cx, "first-run-notes");
+    click(cx, "first-run-continue");
+    assert!(answered(cx, false));
+
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_external(dir.path(), window, cx)
+    });
+    let notes = ["rail-files", "rail-search", "rail-tags", "rail-settings"];
+    assert_eq!(rail(cx), notes);
+}
+
+#[gpui_kit::test]
+fn the_arrows_change_the_choice_and_enter_continues(cx: &mut TestAppContext) {
+    let (_shell, cx) = first_opening(cx);
+    // Duas setas voltam ao começo; a terceira passa a "Só notas".
+    keys(cx, "left right down");
+    assert!(cx.update(|_, cx| app::settings(cx).choose_plugins));
+    keys(cx, "enter");
+    assert!(answered(cx, false));
+    assert!(shows(cx, "welcome"));
+}
+
+#[gpui_kit::test]
+fn tab_goes_through_the_cards_and_the_button(cx: &mut TestAppContext) {
+    let (_shell, cx) = first_opening(cx);
+    // O foco começa no cartão marcado, o segundo.
+    keys(cx, "shift-tab tab tab");
+    press_enter(cx);
+    assert!(answered(cx, true));
+}
+
+#[gpui_kit::test]
+fn enter_on_the_other_card_continues_with_it(cx: &mut TestAppContext) {
+    let (_shell, cx) = first_opening(cx);
+    keys(cx, "shift-tab enter");
+    assert!(answered(cx, false));
+}
+
+#[gpui_kit::test]
+fn a_request_that_fails_does_not_ask_either(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let request = Request::Open(dir.path().join("nada.md"));
+    let (_shell, cx) = launch_with(cx, fresh(), request);
+    assert!(shows(cx, "welcome") && !shows(cx, "first-run"));
+}
+
+#[gpui_kit::test]
+fn the_cards_stack_in_a_narrow_window(cx: &mut TestAppContext) {
+    let (_shell, cx) = first_opening(cx);
+    let cards = |cx: &mut VisualTestContext, width: f32| -> [Bounds<Pixels>; 2] {
+        cx.simulate_resize(size(px(width), px(720.)));
+        settle(cx);
+        ["first-run-notes", "first-run-full"].map(|card| cx.debug_bounds(card).expect(card))
+    };
+    let [notes, full] = cards(cx, 1100.);
+    assert_eq!(notes.top(), full.top());
+    assert_eq!(notes.size, full.size);
+    // Marcar o outro não muda o lugar nem o tamanho.
+    keys(cx, "left");
+    assert_eq!(cards(cx, 1100.), [notes, full]);
+
+    let [notes, full] = cards(cx, 640.);
+    assert_eq!(notes.left(), full.left());
+    assert!(full.top() > notes.bottom(), "{notes:?} {full:?}");
 }

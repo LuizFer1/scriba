@@ -11,16 +11,15 @@ use crate::app::{self, zoomed};
 use crate::i18n::t;
 use crate::settings::ThemeChoice;
 use crate::theme::metrics::{
-    ACCENT_RING, ACCENT_SLOT, ACCENT_SWATCH, APPEARANCE_PREVIEW, FINE_BORDER, FOCUS_SAMPLE,
-    MINI_BAR, MINI_SIDE_GAP, MINI_SIDE_PAD, MINI_TITLE, PREVIEW_BAR, PREVIEW_BUTTON, PREVIEW_CHIP,
+    ACCENT_RING, ACCENT_SLOT, ACCENT_SWATCH, APPEARANCE_PREVIEW, FOCUS_SAMPLE, MINI_BAR,
+    MINI_SIDE_GAP, MINI_SIDE_PAD, MINI_TITLE, PREVIEW_BAR, PREVIEW_BUTTON, PREVIEW_CHIP,
     PREVIEW_CHIP_NARROW, PREVIEW_CHIP_WIDE, PREVIEW_PAD_X, PREVIEW_ROW, PREVIEW_SIDE_GAP,
-    PREVIEW_TITLE, RADIO_RING, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_BUTTON_PAD,
-    SETTINGS_CONTROL, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TASK_CHECKBOX,
-    TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, THEME_RADIO, THEME_THUMB, USAGE_GAP, USAGE_ITEM,
-    USAGE_ITEM_GAP, USAGE_PAD_Y,
+    PREVIEW_TITLE, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_BUTTON_PAD, SETTINGS_CONTROL, SPACE_1,
+    SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION,
+    TEXT_LARGE, THEME_RADIO, THEME_THUMB, USAGE_GAP, USAGE_ITEM, USAGE_ITEM_GAP, USAGE_PAD_Y,
 };
 use crate::theme::{self, Preview};
-use crate::workspace::chrome::switch;
+use crate::workspace::chrome::{choice_frame, radio, switch};
 
 pub(super) const THEMES: [(ThemeChoice, &str, &str); 3] = [
     (
@@ -145,20 +144,6 @@ fn miniature(choice: ThemeChoice, cx: &App) -> Div {
     }
 }
 
-/// O círculo de escolha: cheio na cor de foco quando escolhido.
-fn radio(on: bool, cx: &App) -> Div {
-    let theme = cx.theme();
-    let size = zoomed(cx, THEME_RADIO);
-    div().size(size).flex_none().rounded_full().map(|this| {
-        if on {
-            this.border(zoomed(cx, RADIO_RING)).border_color(theme.ring)
-        } else {
-            this.border(zoomed(cx, FINE_BORDER))
-                .border_color(theme.muted_foreground)
-        }
-    })
-}
-
 /// Os três cartões de tema, lado a lado.
 pub(super) fn theme_cards(cx: &App) -> Div {
     let current = app::settings(cx).appearance.theme;
@@ -175,13 +160,7 @@ pub(super) fn theme_cards(cx: &App) -> Div {
             .rounded(px(RADIUS_LG))
             .bg(theme.sidebar)
             .cursor_pointer()
-            .map(|this| {
-                if on {
-                    this.border_2().border_color(theme.ring)
-                } else {
-                    this.m(px(1.)).border_1().border_color(theme.input)
-                }
-            })
+            .map(|this| choice_frame(this, on, cx))
             .child(miniature(choice, cx))
             .child(
                 div()
@@ -189,7 +168,7 @@ pub(super) fn theme_cards(cx: &App) -> Div {
                     .gap(zoomed(cx, SPACE_2P5))
                     .py(zoomed(cx, SPACE_2P5))
                     .px(zoomed(cx, SPACE_3))
-                    .child(radio(on, cx))
+                    .child(radio(on, THEME_RADIO, cx))
                     .child(
                         div()
                             .v_flex()

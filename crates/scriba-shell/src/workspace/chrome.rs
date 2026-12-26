@@ -9,8 +9,8 @@ use gpui_kit::*;
 
 use crate::app;
 use crate::theme::metrics::{
-    DASH, DASH_GAP, SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS, SEGMENT_TEXT, SWITCH_HEIGHT,
-    SWITCH_KNOB, SWITCH_WIDTH,
+    DASH, DASH_GAP, FINE_BORDER, RADIO_RING, SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS,
+    SEGMENT_TEXT, SWITCH_HEIGHT, SWITCH_KNOB, SWITCH_WIDTH,
 };
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
@@ -36,6 +36,33 @@ pub fn icon_button(
         .when(on, |this| this.bg(background))
         .text_color(color)
         .child(Icon::new(icon).size(app::zoomed(cx, icon_size)))
+}
+
+/// O círculo de uma escolha, de `size` px: anel grosso na cor de foco quando
+/// marcado.
+pub fn radio(on: bool, size: f32, cx: &App) -> Div {
+    let theme = cx.theme();
+    let size = app::zoomed(cx, size);
+    div().size(size).flex_none().rounded_full().map(|this| {
+        if on {
+            this.border(app::zoomed(cx, RADIO_RING))
+                .border_color(theme.ring)
+        } else {
+            this.border(app::zoomed(cx, FINE_BORDER))
+                .border_color(theme.muted_foreground)
+        }
+    })
+}
+
+/// A borda de um cartão de escolha: 2 px na cor de foco quando marcado; senão,
+/// 1 px e a folga que mantém o tamanho.
+pub fn choice_frame<T: Styled>(card: T, on: bool, cx: &App) -> T {
+    let theme = cx.theme();
+    if on {
+        card.border_2().border_color(theme.ring)
+    } else {
+        card.m(px(1.)).border_1().border_color(theme.input)
+    }
 }
 
 /// Controle segmentado: os itens `(seletor, rótulo)` numa caixa de superfície,

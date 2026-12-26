@@ -359,6 +359,42 @@ pub const WELCOME_BUTTON_TOP: f32 = 16.;
 pub const WELCOME_RECENT_ROW: f32 = 56.;
 pub const WELCOME_RECENT_INSET: f32 = 14.;
 
+/// A primeira abertura: a coluna, a distância do topo, a pergunta (texto e
+/// linha), a frase sob ela e o espaço até os cartões.
+pub const FIRST_RUN_WIDTH: f32 = 1040.;
+pub const FIRST_RUN_TOP: f32 = 96.;
+pub const FIRST_RUN_TITLE: f32 = 28.;
+pub const FIRST_RUN_TITLE_LINE: f32 = 34.;
+pub const FIRST_RUN_TEXT: f32 = 16.;
+pub const FIRST_RUN_CARDS_TOP: f32 = 36.;
+/// Os cartões de escolha: o canto, a largura abaixo da qual ficam um sob o
+/// outro, o botão de escolha, o espaço até os textos, a folga de cima e as
+/// entrelinhas do nome e da lista.
+pub const CHOICE_RADIUS: f32 = 10.;
+pub const CHOICE_MIN: f32 = 440.;
+pub const CHOICE_RADIO: f32 = 18.;
+pub const CHOICE_GAP: f32 = 14.;
+pub const CHOICE_PADDING_TOP: f32 = 18.;
+pub const CHOICE_TITLE_LINE: f32 = 20.;
+pub const CHOICE_LIST_LINE_HEIGHT: f32 = 1.55;
+/// A miniatura de um cartão: altura, o trilho (largura, caixa, ícone e canto),
+/// a árvore, o painel do dia, a folga entre linhas, a linha e o título da
+/// nota, e no painel o texto, a folga de cada linha e a caixa da tarefa.
+pub const MINIATURE_HEIGHT: f32 = 216.;
+pub const MINIATURE_STRIP: f32 = 32.;
+pub const MINIATURE_ICON_BOX: f32 = 22.;
+pub const MINIATURE_ICON: f32 = 13.;
+pub const MINIATURE_ICON_RADIUS: f32 = 5.;
+pub const MINIATURE_TREE: f32 = 96.;
+pub const MINIATURE_PANEL: f32 = 176.;
+pub const MINIATURE_GAP: f32 = 9.;
+pub const MINIATURE_LINE: f32 = 6.;
+pub const MINIATURE_HEADING: f32 = 10.;
+pub const MINIATURE_TEXT: f32 = 11.;
+pub const MINIATURE_ROW_GAP: f32 = 7.;
+pub const MINIATURE_CHECK: f32 = 10.;
+pub const MINIATURE_CHECK_RADIUS: f32 = 3.;
+
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
 /// O mínimo dela e da coluna da direita; com menos que isso, uma fica sob a outra.
