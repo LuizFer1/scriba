@@ -8,6 +8,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_features::time::pomodoro::PomodoroConfig;
+use scriba_shell::views::header::labeled;
 use scriba_shell::views::{host, vault_scan};
 
 use crate::alarms::Alarms;
@@ -194,17 +195,16 @@ pub(crate) fn text_button(
     cx: &App,
 ) -> Button {
     let theme = cx.theme();
-    let text = if height < TIMER_BUTTON {
-        TEXT_BODY - 1.
-    } else {
-        TEXT_BODY
-    };
     let button = Button::new(id)
         .h(zoomed(cx, height))
         .px(zoomed(cx, 14.))
-        .gap(zoomed(cx, SPACE_2))
-        .text_size(zoomed(cx, text))
-        .child(label);
+        .gap(zoomed(cx, SPACE_2));
+    // Os botões baixos ficam com o texto menor do kit.
+    let button = if height < TIMER_BUTTON {
+        button.child(label)
+    } else {
+        labeled(button, label, cx)
+    };
     if primary {
         button.primary().font_semibold()
     } else {

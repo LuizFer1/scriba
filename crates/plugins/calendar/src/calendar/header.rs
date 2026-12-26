@@ -8,9 +8,9 @@ use scriba_shell::app::zoomed;
 use scriba_shell::i18n::language;
 use scriba_shell::keycaps::footer_hints;
 use scriba_shell::theme::metrics::{
-    CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, TEXT_BODY, VIEW_TITLE,
+    CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, VIEW_TITLE,
 };
-use scriba_shell::views::header::primary_button;
+use scriba_shell::views::header::{labeled, primary_button};
 use scriba_shell::workspace::chrome::{icon_button, segmented};
 
 /// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
@@ -84,10 +84,9 @@ impl CalendarView {
             .outline()
             .h(zoomed(cx, CAL_TODAY_BUTTON))
             .px(zoomed(cx, 14.))
-            .text_size(zoomed(cx, TEXT_BODY))
             .bg(popover)
             .border_color(input)
-            .child(t("calendar.today"))
+            .map(|button| labeled(button, t("calendar.today"), cx))
             .on_click(cx.listener(|this, _, _, cx| {
                 let today = host::today(cx);
                 this.select_day(today, cx);

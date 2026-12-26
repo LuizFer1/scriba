@@ -126,7 +126,7 @@ fn section(
         .map(|(at, (id, icon, words))| {
             let state = state.clone();
             Row::new(words, move |_, cx| {
-                row(&state, id, icon, cx)
+                row(&state, id, icon, id == selected, cx)
                     // O divisor de cima conta na altura da linha.
                     .when(at > 0, |this| this.h(zoomed(cx, PLUGIN_ROW) - px(1.)))
                     .when(id == selected, |this| this.bg(cx.theme().accent))
@@ -170,7 +170,13 @@ fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div
 }
 
 /// A linha de um plugin: clicar escolhe; o interruptor liga, desliga e escolhe.
-fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) -> Stateful<Div> {
+fn row(
+    state: &Entity<PluginsPage>,
+    id: &'static str,
+    icon: IconName,
+    selected: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let theme = cx.theme();
     let on = is_on(cx, id);
     let (icon_color, name_color) = if on {
@@ -214,13 +220,24 @@ fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) 
                 .text_color(icon_color),
         )
         .child(div().v_flex().flex_1().min_w_0().child(name).child(summary))
-        .children(needs(cx, id).iter().map(|need| needs_label(id, need, cx)))
+        .children(
+            needs(cx, id)
+                .iter()
+                .map(|need| needs_label(id, need, selected, cx)),
+        )
         .child(switch)
         .on_click(move |_, _, cx| pick.update(cx, |this, cx| this.select(id, cx)))
 }
 
-/// A etiqueta de quem não funciona sem outro.
-fn needs_label(id: &'static str, need: &str, cx: &App) -> Div {
+/// A etiqueta de quem não funciona sem outro. Na linha escolhida, que já tem a
+/// cor da etiqueta, ela leva o fundo do cartão.
+fn needs_label(id: &'static str, need: &str, selected: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let background = if selected {
+        theme.sidebar
+    } else {
+        theme.accent
+    };
     div()
         .debug_selector(move || format!("plugin-needs-{id}"))
         .h_flex()
@@ -230,8 +247,8 @@ fn needs_label(id: &'static str, need: &str, cx: &App) -> Div {
         .rounded_full()
         .whitespace_nowrap()
         .text_size(zoomed(cx, TEXT_CAPTION))
-        .bg(cx.theme().accent)
-        .text_color(cx.theme().secondary_foreground)
+        .bg(background)
+        .text_color(theme.secondary_foreground)
         .child(tf("settings.plugins.needs", &[("name", &title(need))]))
 }
 

@@ -2,6 +2,7 @@
 
 use crate::app::zoomed;
 use crate::theme::metrics::*;
+use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -90,14 +91,13 @@ pub fn hint(text: SharedString, cx: &App) -> Div {
 /// Botão secundário dos estados vazios, nas medidas do canvas.
 pub fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
     let theme = cx.theme();
-    Button::new(id)
+    let button = Button::new(id)
         .outline()
         .h(zoomed(cx, BUTTON_HEIGHT))
         .px(zoomed(cx, 14.))
-        .text_size(zoomed(cx, TEXT_BODY))
         .bg(theme.popover)
-        .border_color(theme.input)
-        .child(label)
+        .border_color(theme.input);
+    labeled(button, label, cx)
 }
 
 /// O clique que roda um comando registrado na área de trabalho.
@@ -160,11 +160,10 @@ pub fn primary_command(
         .h(zoomed(cx, BUTTON_HEIGHT))
         .px(zoomed(cx, 14.))
         .gap(zoomed(cx, SPACE_2))
-        .text_size(zoomed(cx, TEXT_BODY))
         .font_semibold()
-        .child(Icon::new(icon).size(zoomed(cx, 15.)))
-        .child(crate::i18n::t(label))
-        .on_click(run_command(command, workspace));
+        .child(Icon::new(icon).size(zoomed(cx, 15.)));
+    let button =
+        labeled(button, crate::i18n::t(label), cx).on_click(run_command(command, workspace));
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_2))

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::app::zoomed;
 use crate::theme::metrics::*;
+use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -514,18 +515,13 @@ fn question_body(id: &'static str, question: &Question, cx: &App) -> Div {
         };
         Some((start..start + strong.len(), style))
     });
-    let cancel = question_button("plugin-ask-cancel", cx)
+    let cancel = question_button("plugin-ask-cancel", t("dialog.cancel"), cx)
         .ghost()
-        .child(
-            div()
-                .text_color(theme.secondary_foreground)
-                .child(t("dialog.cancel")),
-        )
+        .text_color(theme.secondary_foreground)
         .on_click(|_, window, cx| window.close_dialog(cx));
-    let ok = question_button("plugin-ask-ok", cx)
+    let ok = question_button("plugin-ask-ok", question.ok.clone(), cx)
         .primary()
         .font_semibold()
-        .child(question.ok.clone())
         .on_click(move |_, window, cx| {
             window.close_dialog(cx);
             plugins::turn_off(cx, id);
@@ -566,12 +562,12 @@ fn question_body(id: &'static str, question: &Question, cx: &App) -> Div {
         )
 }
 
-fn question_button(id: &'static str, cx: &App) -> Button {
-    Button::new(id)
+fn question_button(id: &'static str, label: SharedString, cx: &App) -> Button {
+    let button = Button::new(id)
         .h(zoomed(cx, BUTTON_HEIGHT))
         .px(zoomed(cx, SPACE_3))
-        .rounded(px(RADIUS_MD))
-        .text_size(zoomed(cx, TEXT_BODY))
+        .rounded(px(RADIUS_MD));
+    labeled(button, label, cx)
 }
 
 /// O aviso de que ligar `id` ligou também o que ele precisa.

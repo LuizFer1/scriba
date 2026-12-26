@@ -56,6 +56,14 @@ pub fn caption(text: SharedString, cx: &App) -> Div {
         .child(text)
 }
 
+/// Põe o rótulo no botão em `TEXT_BODY`: o kit troca o tamanho dado ao
+/// `Button` pelo dele. O nome para o leitor de tela continua o do rótulo.
+pub fn labeled(button: Button, label: SharedString, cx: &App) -> Button {
+    button
+        .accessibility_label(label.clone())
+        .child(div().text_size(zoomed(cx, TEXT_BODY)).child(label))
+}
+
 /// Botão de 32 px com ícone, cheio no destaque ("Abrir a nota de hoje").
 pub fn primary_button(
     id: impl Into<ElementId>,
@@ -80,25 +88,23 @@ pub fn outline_button(
 }
 
 fn sized(button: Button, icon: IconName, label: SharedString, cx: &App) -> Button {
-    button
+    let button = button
         .h(zoomed(cx, BUTTON_HEIGHT))
         .px(zoomed(cx, 14.))
         .gap(zoomed(cx, SPACE_2))
-        .text_size(zoomed(cx, TEXT_BODY))
-        .child(Icon::new(icon).size(zoomed(cx, 15.)))
-        .child(label)
+        .child(Icon::new(icon).size(zoomed(cx, 15.)));
+    labeled(button, label, cx)
 }
 
 /// Botão só de texto, sem caixa ("Esta semana").
 pub fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
-    Button::new(id)
+    let button = Button::new(id)
         .ghost()
         .h(zoomed(cx, BUTTON_HEIGHT - 2.))
         .px(zoomed(cx, SPACE_2P5))
         .gap(zoomed(cx, SPACE_2))
-        .text_size(zoomed(cx, TEXT_BODY))
-        .text_color(cx.theme().secondary_foreground)
-        .child(label)
+        .text_color(cx.theme().secondary_foreground);
+    labeled(button, label, cx)
 }
 
 /// `text_button` com o ícone antes do rótulo ("Reorganizar").

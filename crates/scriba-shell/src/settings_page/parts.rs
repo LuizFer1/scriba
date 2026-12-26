@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -347,8 +348,7 @@ pub(super) fn button(
     let theme = cx.theme();
     let base = Button::new(id)
         .h(zoomed(cx, SETTINGS_CONTROL))
-        .rounded(px(RADIUS_MD))
-        .text_size(zoomed(cx, TEXT_BODY));
+        .rounded(px(RADIUS_MD));
     let base = if outline {
         base.outline()
             .px(zoomed(cx, SETTINGS_BUTTON_PAD))
@@ -360,15 +360,13 @@ pub(super) fn button(
             .px(zoomed(cx, SPACE_2P5))
             .text_color(theme.secondary_foreground)
     };
-    base.child(
-        div()
-            .h_flex()
+    let base = match icon {
+        Some(icon) => base
             .gap(zoomed(cx, SPACE_2))
-            .when_some(icon, |this, icon| {
-                this.child(Icon::new(icon).size(zoomed(cx, 15.)))
-            })
-            .child(label),
-    )
+            .child(Icon::new(icon).size(zoomed(cx, 15.))),
+        None => base,
+    };
+    labeled(base, label, cx)
 }
 
 /// O estado de um campo de texto ligado a uma opção, guardado na janela por

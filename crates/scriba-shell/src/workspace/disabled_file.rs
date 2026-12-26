@@ -1,6 +1,7 @@
 //! O que ocupa o lugar da vista de um arquivo quando o plugin dela está
 //! desligado: um aviso, com o texto a um botão de distância.
 
+use crate::views::header::labeled;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::*;
@@ -80,13 +81,13 @@ impl DisabledFile {
             .primary()
             .h(zoomed(cx, BUTTON_HEIGHT))
             .px(zoomed(cx, SPACE_3))
-            .text_size(zoomed(cx, TEXT_BODY))
             .font_semibold()
-            .track_focus(&self.turn_on)
-            .child(tf("plugin.turn_on", &[("name", &name)]))
-            .on_click(cx.listener(|this, _, window, cx| {
+            .track_focus(&self.turn_on);
+        let turn_on = labeled(turn_on, tf("plugin.turn_on", &[("name", &name)]), cx).on_click(
+            cx.listener(|this, _, window, cx| {
                 switch_plugin(this.owner, true, window, cx);
-            }));
+            }),
+        );
         let show_text = action_button("disabled-file-show-text", t("plugin.show_text"), cx)
             .px(zoomed(cx, SPACE_3))
             .on_click(cx.listener(|this, _, window, cx| this.show_text(window, cx)));

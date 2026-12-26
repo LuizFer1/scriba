@@ -3,9 +3,11 @@
 
 use std::time::SystemTime;
 
+use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::update::RELEASES_URL;
 
@@ -147,9 +149,8 @@ fn status_card(cx: &App) -> Div {
                                 .h(zoomed(cx, UPDATE_BUTTON))
                                 .px(zoomed(cx, SETTINGS_BUTTON_PAD))
                                 .rounded(px(RADIUS_MD))
-                                .text_size(zoomed(cx, TEXT_BODY))
                                 .font_semibold()
-                                .label(t("update.restart"))
+                                .map(|button| labeled(button, t("update.restart"), cx))
                                 .on_click(|_, window, cx| {
                                     run_command("update.restart", window, cx)
                                 }),

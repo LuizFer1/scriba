@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
+use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
@@ -123,14 +124,9 @@ impl Workspace {
             .h(zoomed(cx, WELCOME_BUTTON))
             .px(zoomed(cx, 14.))
             .gap(zoomed(cx, SPACE_2))
-            .child(Icon::new(IconName::FolderOpen).size(zoomed(cx, 15.)))
-            // O botão impõe o próprio tamanho de texto ao rótulo solto.
-            .child(
-                div()
-                    .text_size(zoomed(cx, TEXT_BODY))
-                    .font_semibold()
-                    .child(t("welcome.open_folder")),
-            )
+            .font_semibold()
+            .child(Icon::new(IconName::FolderOpen).size(zoomed(cx, 15.)));
+        let open = labeled(open, t("welcome.open_folder"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.pick_vault(window, cx)));
         div()
             .v_flex()

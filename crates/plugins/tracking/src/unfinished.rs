@@ -9,6 +9,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_features::time::Stamp;
+use scriba_shell::views::header::labeled;
 
 use crate::tracking::{self, Resume, shown_title};
 use scriba_shell::app::zoomed;
@@ -342,9 +343,8 @@ impl Render for UnfinishedForm {
                         .primary()
                         .h(zoomed(cx, STEPPER_HEIGHT))
                         .px(zoomed(cx, 14.))
-                        .text_size(zoomed(cx, TEXT_BODY))
                         .font_semibold()
-                        .child(t("time.unfinished.confirm"))
+                        .map(|button| labeled(button, t("time.unfinished.confirm"), cx))
                         .on_click(cx.listener(|this, _, window, cx| {
                             resolve_unfinished(this.chosen, window, cx);
                             window.close_dialog(cx);

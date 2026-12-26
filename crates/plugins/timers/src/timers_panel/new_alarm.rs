@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, h_fl
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::{Date, Time};
+use scriba_shell::views::header::labeled;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -248,9 +249,8 @@ fn footer(cx: &App) -> Div {
 
 /// Um botão de 32 px do rodapé.
 fn footer_button(button: Button, label: &str, cx: &App) -> Button {
-    button
+    let button = button
         .h(zoomed(cx, STEPPER_HEIGHT))
-        .px(zoomed(cx, SPACE_2P5))
-        .text_size(zoomed(cx, TEXT_BODY))
-        .child(t(label))
+        .px(zoomed(cx, SPACE_2P5));
+    labeled(button, t(label), cx)
 }

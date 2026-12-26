@@ -10,6 +10,7 @@ use gpui_kit::*;
 use jiff::civil::Date;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::{Event, EventKind, Frequency};
+use scriba_shell::views::header::labeled;
 
 mod repeat;
 
@@ -72,11 +73,10 @@ fn input(
 
 /// Um botão de 32 px do rodapé.
 fn footer_button(button: Button, label: SharedString, cx: &App) -> Button {
-    button
+    let button = button
         .h(zoomed(cx, STEPPER_HEIGHT))
-        .px(zoomed(cx, SPACE_2P5))
-        .text_size(zoomed(cx, TEXT_BODY))
-        .child(label)
+        .px(zoomed(cx, SPACE_2P5));
+    labeled(button, label, cx)
 }
 
 pub struct EventForm {
