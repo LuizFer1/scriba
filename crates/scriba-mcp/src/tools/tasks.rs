@@ -19,8 +19,17 @@ use super::{error_result, ok_result};
 
 type Handler = fn(&mut Server, &Value) -> Result<Value, String>;
 
-pub fn definitions() -> Vec<Value> {
+pub fn definitions(daily_on: bool) -> Vec<Value> {
     let note = json!({ "type": "string", "description": "Note path relative to the vault." });
+    // Sem Diárias não há nota padrão: `note` passa a ser obrigatório.
+    let (add, add_required): (_, &[&str]) = if daily_on {
+        (
+            "Add a task to a note (default: today's daily note, created from its template).",
+            &["text"],
+        )
+    } else {
+        ("Add a task to a note.", &["text", "note"])
+    };
     vec![
         tool(
             "list_tasks",
@@ -30,13 +39,13 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "add_task",
-            "Add a task to a note (default: today's daily note, created from its template).",
+            add,
             json!({
                 "text": { "type": "string" },
                 "note": note,
                 "due": { "type": "string", "description": "YYYY-MM-DD." },
             }),
-            &["text"],
+            add_required,
         ),
         tool(
             "set_task_status",
@@ -58,9 +67,13 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-/// Se a ferramenta é do plugin Tarefas; `daily_note` mora aqui mas não é.
-pub fn needs_tasks(name: Option<&str>) -> bool {
-    matches!(name, Some("list_tasks" | "add_task" | "set_task_status"))
+/// O plugin de que a ferramenta precisa e o erro de quando ele está desligado.
+pub fn plugin_of(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "list_tasks" | "add_task" | "set_task_status" => Some(("tasks", "mcp.error.tasks_off")),
+        "daily_note" => Some(("daily", "mcp.error.daily_off")),
+        _ => None,
+    }
 }
 
 /// `None` quando `name` não é uma ferramenta de tarefas.
@@ -73,9 +86,10 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Option<Value> {
         _ => return None,
     };
     // Antes de rodar: `add_task` sem nota já criaria a diária.
-    if needs_tasks(Some(name)) && !server.host.plugin_on("tasks") {
-        let message = server.host.message("mcp.error.tasks_off", &[]);
-        return Some(error_result(&message));
+    if let Some((plugin, off)) = plugin_of(name)
+        && !server.host.plugin_on(plugin)
+    {
+        return Some(error_result(&server.host.message(off, &[])));
     }
     Some(match run(server, args) {
         Ok(value) => ok_result(&value.to_string()),
@@ -230,6 +244,9 @@ fn add_task(server: &mut Server, args: &Value) -> Result<Value, String> {
     let root = server.resolve(args, true)?;
     let due = date_arg(server, args, "due")?;
     let note = match text_arg(args, "note") {
+        "" if !server.host.plugin_on("daily") => {
+            return Err(server.host.message("mcp.error.note_required", &[]));
+        }
         "" => {
             let plan = daily_plan(server, &root, None)?;
             ensure_daily(server, &root, &plan)?;

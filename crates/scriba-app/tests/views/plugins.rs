@@ -181,6 +181,33 @@ fn the_calendar_without_tasks_shows_only_events(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_empty_task_list_without_daily_notes_offers_only_a_new_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "x\n")]);
+    h.panel();
+    assert!(has(&mut h, "tasks-empty-daily"));
+
+    turn(&mut h, "daily", false);
+    assert!(!has(&mut h, "tasks-empty-daily"));
+    assert!(has(&mut h, "tasks-empty-new"));
+
+    turn(&mut h, "daily", true);
+    assert!(has(&mut h, "tasks-empty-daily"));
+}
+
+#[gpui_kit::test]
+fn the_calendar_without_daily_notes_has_no_note_section(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("2026-03-12.md", "x\n")]);
+    h.calendar();
+    assert!(has(&mut h, "cal-panel-note"));
+
+    turn(&mut h, "daily", false);
+    assert!(!has(&mut h, "cal-panel-note"));
+
+    turn(&mut h, "daily", true);
+    assert!(has(&mut h, "cal-panel-note"));
+}
+
+#[gpui_kit::test]
 fn the_calendar_without_tracking_has_no_sessions(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("a.md", "x\n")]);
     let start = start_time();

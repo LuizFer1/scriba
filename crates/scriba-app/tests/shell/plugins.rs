@@ -1,6 +1,7 @@
 use gpui_kit::assets::IconName;
 use scriba_app::plugins::{BASE, Plugin, Registrar, needed_by, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
+use scriba_app::settings_page::SettingsView;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
@@ -10,6 +11,7 @@ use scriba_plugin_notes::query_blocks::QueryBlocks;
 
 use super::bars::{choose, right_click};
 use super::disabled_file::{click, press_enter};
+use super::settings_search::{search, settings_state};
 use super::*;
 
 /// Os botões do trilho com tudo ligado, de cima para baixo.
@@ -340,7 +342,8 @@ type Brings = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const PLUGINS: [Brings; 11] = [
+const PLUGINS: [Brings; 12] = [
+    ("daily", &[], &["note.daily", "template.insert"], &[]),
     ("search", &["search"], &["view.search"], &[]),
     ("tags", &["tags"], &["view.tags"], &[]),
     ("outline", &["outline"], &["view.outline"], &[]),
@@ -454,6 +457,12 @@ fn open_both(shell: &Shell, cx: &mut VisualTestContext) {
     open_note(shell, cx, "nota.md");
 }
 
+/// Se a busca das configurações acha a página das Diárias.
+fn has_daily_page(settings: &Entity<SettingsView>, cx: &mut VisualTestContext) -> bool {
+    search(settings, cx, "templates folder");
+    cx.update(|_, cx| settings.read(cx).shown_page(cx).is_some())
+}
+
 pub(super) fn has_table_tab(shell: &Shell, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.active_custom::<BaseView>().is_some())
 }
@@ -470,6 +479,7 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
     ];
     let dir = vault(&files);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let settings = settings_state(&shell, cx);
     open_both(&shell, cx);
     let start = offered(cx);
     for (id, views, commands, status) in PLUGINS {
@@ -485,6 +495,7 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
             });
         assert_ne!(expected, start, "{id}");
         assert_eq!(offered(cx), expected, "{id} desligado");
+        assert_eq!(has_daily_page(&settings, cx), id != "daily", "{id}");
         let query = cx.debug_bounds("query-hit-0").is_some();
         assert_eq!(query, id != "search", "{id}");
         let tasks = cx.debug_bounds("query-task-0").is_some();
@@ -505,6 +516,7 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
             turn(cx, other, true);
         }
         assert_eq!(offered(cx), start, "{id} religado");
+        assert!(has_daily_page(&settings, cx), "{id}");
         assert!(cx.debug_bounds("query-hit-0").is_some(), "{id}");
         assert!(cx.debug_bounds("base-block").is_some(), "{id}");
         assert!(cx.debug_bounds("query-task-0").is_some(), "{id}");

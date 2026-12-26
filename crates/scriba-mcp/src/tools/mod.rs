@@ -18,12 +18,12 @@ pub fn list(server: &Server) -> Vec<Value> {
     tools.extend(read::definitions());
     tools.extend(write::definitions());
     tools.extend(organize::definitions());
-    let tasks_on = server.host.plugin_on("tasks");
-    tools.extend(
-        tasks::definitions()
-            .into_iter()
-            .filter(|tool| tasks_on || !tasks::needs_tasks(tool["name"].as_str())),
-    );
+    let on = |tool: &Value| {
+        let plugin = tool["name"].as_str().and_then(tasks::plugin_of);
+        plugin.is_none_or(|(id, _)| server.host.plugin_on(id))
+    };
+    let daily_on = server.host.plugin_on("daily");
+    tools.extend(tasks::definitions(daily_on).into_iter().filter(on));
     tools.push(app::definition());
     tools
 }

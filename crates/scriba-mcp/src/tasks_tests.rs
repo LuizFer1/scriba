@@ -16,7 +16,8 @@ struct FakeHost {
     root: PathBuf,
     access: Access,
     opened: Opened,
-    tasks_off: bool,
+    /// Os plugins desligados.
+    off: &'static [&'static str],
 }
 
 impl Host for FakeHost {
@@ -27,7 +28,7 @@ impl Host for FakeHost {
         self.access
     }
     fn plugin_on(&self, id: &str) -> bool {
-        id != "tasks" || !self.tasks_off
+        !self.off.contains(&id)
     }
     fn index_cache(&self, _: &Path) -> Option<PathBuf> {
         None
@@ -52,7 +53,7 @@ fn setup(access: Access) -> (TempDir, Server, Opened) {
         root: dir.path().to_path_buf(),
         access,
         opened: opened.clone(),
-        tasks_off: false,
+        off: &[],
     };
     (dir, Server::new(Box::new(host), None), opened)
 }
@@ -253,19 +254,11 @@ fn without_the_tasks_plugin_its_tools_leave_and_refuse() {
         root: root.to_path_buf(),
         access: Access::Write,
         opened: Opened::default(),
-        tasks_off: true,
+        off: &["tasks"],
     };
     let mut s = Server::new(Box::new(host), None);
-    let mut out = Vec::new();
-    let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
-    serve(list.as_bytes(), &mut out, &mut s).unwrap();
-    let reply: Value = serde_json::from_slice(&out).unwrap();
-    let names: Vec<&str> = reply["result"]["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|tool| tool["name"].as_str())
-        .collect();
+    let tools = tool_list(&mut s);
+    let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(names.contains(&"daily_note"));
     for (tool, args) in [
         ("list_tasks", json!({})),
@@ -285,4 +278,45 @@ fn without_the_tasks_plugin_its_tools_leave_and_refuse() {
         "- [ ] pay rent\n"
     );
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+}
+
+fn tool_list(s: &mut Server) -> Vec<Value> {
+    let mut out = Vec::new();
+    let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    serve(list.as_bytes(), &mut out, s).unwrap();
+    let reply: Value = serde_json::from_slice(&out).unwrap();
+    reply["result"]["tools"].as_array().unwrap().clone()
+}
+
+#[test]
+fn daily_off_takes_the_daily_note_and_asks_add_task_for_a_note() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("a.md"), "").unwrap();
+    let host = FakeHost {
+        root: root.to_path_buf(),
+        access: Access::Write,
+        opened: Opened::default(),
+        off: &["daily"],
+    };
+    let mut s = Server::new(Box::new(host), None);
+
+    let tools = tool_list(&mut s);
+    assert!(tools.iter().all(|t| t["name"] != "daily_note"));
+    let add = tools.iter().find(|t| t["name"] == "add_task").unwrap();
+    assert_eq!(add["inputSchema"]["required"], json!(["text", "note"]));
+
+    let refused = call(&mut s, root, "daily_note", json!({}));
+    assert_eq!(refused, (true, "mcp.error.daily_off".into()));
+    let refused = call(&mut s, root, "add_task", json!({"text": "x"}));
+    assert_eq!(refused, (true, "mcp.error.note_required".into()));
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+
+    ok(
+        &mut s,
+        root,
+        "add_task",
+        json!({"text": "x", "note": "a.md"}),
+    );
+    assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "- [ ] x\n");
 }

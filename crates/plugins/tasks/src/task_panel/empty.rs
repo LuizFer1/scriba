@@ -5,6 +5,7 @@ use super::*;
 use gpui_kit::component::StyledExt as _;
 use scriba_shell::app::zoomed;
 use scriba_shell::keycaps::keycaps;
+use scriba_shell::plugins::is_on;
 use scriba_shell::theme::metrics::{
     EMPTY_COLUMN_WIDTH, EMPTY_ICON, PROPERTY_SMALL_TEXT, RADIUS_LG, SNIPPET_LINE_HEIGHT, SPACE_1,
     SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TASK_CHECKBOX, TASK_EMPTY_ICON_BOX,
@@ -178,14 +179,17 @@ impl TaskPanel {
                     .h_flex()
                     .mt(zoomed(cx, 14.))
                     .gap(zoomed(cx, SPACE_2))
-                    // O avulso não tem nota diária.
-                    .when(!self.vault.read(cx).mode.is_standalone(), |this| {
-                        this.child(
-                            div()
-                                .debug_selector(|| "tasks-empty-daily".to_owned())
-                                .child(daily),
-                        )
-                    })
+                    // Sem Diárias e no avulso não há nota diária.
+                    .when(
+                        is_on(cx, "daily") && !self.vault.read(cx).mode.is_standalone(),
+                        |this| {
+                            this.child(
+                                div()
+                                    .debug_selector(|| "tasks-empty-daily".to_owned())
+                                    .child(daily),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .debug_selector(|| "tasks-empty-new".to_owned())

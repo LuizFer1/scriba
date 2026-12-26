@@ -13,15 +13,25 @@ use scriba_features::time::{DailyError, daily_note, expand};
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
+use crate::plugins::{Plugin, Registrar};
 use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use crate::workspace::clock::now;
 use crate::workspace::external::register_default_note;
 use crate::workspace::note_view::NoteMode;
 use crate::workspace::{FilePick, Workspace};
 
-/// Inscreve a página "Diárias e modelos" e a nota dos pedidos de fora.
-pub(crate) fn register(cx: &mut Registrar) {
+pub const PLUGIN: Plugin = Plugin {
+    id: "daily",
+    locales: crate::LOCALES,
+    register,
+    // Fora da página Plugins até ela listar os três últimos.
+    about: None,
+    needs: &[],
+    ask: None,
+};
+
+/// A nota dos pedidos de fora, a página "Diárias e modelos" e os comandos.
+fn register(cx: &mut Registrar) {
     register_default_note(cx, |workspace, window, cx| {
         ensure_today(workspace, window, cx).map(|(path, _)| path)
     });
@@ -33,10 +43,7 @@ pub(crate) fn register(cx: &mut Registrar) {
             build: settings::page,
         },
     );
-}
-
-/// Depois do último painel registrado, na ordem da paleta e dos atalhos.
-pub(crate) fn register_commands(cx: &mut Registrar) {
+    // Depois do último painel registrado, na ordem da paleta e dos atalhos.
     register_command_after(
         cx,
         "view.outline",

@@ -37,6 +37,8 @@ pub const MESSAGE_KEYS: &[&str] = &[
     "mcp.error.invalid_value",
     "mcp.error.task_changed",
     "mcp.error.tasks_off",
+    "mcp.error.daily_off",
+    "mcp.error.note_required",
     "mcp.error.folder_not_empty",
 ];
 

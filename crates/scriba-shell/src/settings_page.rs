@@ -78,7 +78,9 @@ impl Vault {
 }
 
 pub struct SettingsView {
-    page: usize,
+    /// A chave do título da página escolhida, vazia antes da primeira escolha.
+    /// Não é a posição: desligar um plugin tira páginas do menu.
+    page: &'static str,
     search: Entity<InputState>,
     /// Lidas uma vez: listar as fontes do sistema é caro.
     fonts: Rc<Vec<SharedString>>,
@@ -101,7 +103,7 @@ impl SettingsView {
             cx.new(|cx| InputState::new(window, cx).placeholder(t("settings.search_placeholder")));
         let plugins = cx.new(|cx| PluginsPage::new(window, cx));
         Self {
-            page: 0,
+            page: "",
             fonts: Rc::new(fonts.into_iter().map(SharedString::from).collect()),
             keyboard: cx.new(|cx| KeyboardEditor::new(window, cx)),
             _subscriptions: [
@@ -131,7 +133,9 @@ impl SettingsView {
 
     /// Abre a página de índice `page` (a ordem do menu).
     pub fn select(&mut self, page: usize, cx: &mut Context<Self>) {
-        self.page = page;
+        if let Some(chosen) = self.pages(cx).get(page) {
+            self.page = chosen.title_key;
+        }
         cx.notify();
     }
 
@@ -141,7 +145,7 @@ impl SettingsView {
         let visible = self.visible(cx);
         visible
             .iter()
-            .find(|(index, _)| *index == self.page)
+            .find(|(_, page)| page.title_key == self.page)
             .or(visible.first())
             .map(|(index, _)| *index)
     }
@@ -226,7 +230,7 @@ impl Render for SettingsView {
         let mut visible = self.visible(cx);
         let at = visible
             .iter()
-            .position(|(index, _)| *index == self.page)
+            .position(|(_, page)| page.title_key == self.page)
             .or((!visible.is_empty()).then_some(0));
         let menu = visible
             .iter()

@@ -42,11 +42,11 @@ fn mcp_serves_stdio_without_claiming_the_instance() {
     assert!(!config.path().join("instance.port").exists());
 }
 
-#[test]
-fn mcp_hides_the_task_tools_when_the_plugin_is_off() {
+/// O que `scriba mcp` lista com o plugin `id` desligado nas configurações.
+fn tools_without(id: &str) -> String {
     let config = TempDir::new().unwrap();
     let settings = Settings {
-        plugins: [("tasks".to_owned(), false)].into(),
+        plugins: [(id.to_owned(), false)].into(),
         ..Settings::default()
     };
     settings.save(config.path()).unwrap();
@@ -61,9 +61,25 @@ fn mcp_hides_the_task_tools_when_the_plugin_is_off() {
     let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
     writeln!(child.stdin.take().unwrap(), "{list}").unwrap();
     let output = child.wait_with_output().unwrap();
-    let reply = String::from_utf8(output.stdout).unwrap();
-    assert!(reply.contains("\"daily_note\""), "{reply}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn lists(reply: &str, tool: &str) -> bool {
+    reply.contains(&format!("\"name\":\"{tool}\""))
+}
+
+#[test]
+fn mcp_hides_the_task_tools_when_the_plugin_is_off() {
+    let reply = tools_without("tasks");
+    assert!(lists(&reply, "daily_note"), "{reply}");
     for tool in ["list_tasks", "add_task", "set_task_status"] {
-        assert!(!reply.contains(&format!("\"name\":\"{tool}\"")), "{reply}");
+        assert!(!lists(&reply, tool), "{reply}");
     }
+}
+
+#[test]
+fn mcp_hides_the_daily_note_when_the_plugin_is_off() {
+    let reply = tools_without("daily");
+    assert!(lists(&reply, "add_task"), "{reply}");
+    assert!(!lists(&reply, "daily_note"), "{reply}");
 }

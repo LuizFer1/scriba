@@ -11,6 +11,7 @@ use scriba_plugin_tasks::task_panel::labels::repeat_label;
 use scriba_plugin_tracking::report_view::clip;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::language;
+use scriba_shell::plugins::is_on;
 use scriba_shell::theme::metrics::{
     CAL_PANEL, CAL_PANEL_EVENT, CAL_PANEL_TASK, CAL_PANEL_TIME, CANVAS_LINE_HEIGHT, SPACE_1P5,
     SPACE_2, SPACE_2P5, SPACE_4, SPACE_5, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
@@ -231,10 +232,13 @@ impl CalendarView {
             })
             .collect();
         let info = self.day_info.as_ref().filter(|info| info.date == date);
-        let note = info.and_then(|info| info.note.clone()).map(|path| {
+        // Conferido ao desenhar: ligar e desligar as Diárias não relê o dia.
+        let daily = info.filter(|_| is_on(cx, "daily"));
+        let note = daily.and_then(|info| info.note.clone()).map(|path| {
             let name = path.stem().to_owned();
             h_flex()
                 .id("cal-panel-note")
+                .debug_selector(|| "cal-panel-note".to_owned())
                 .h(zoomed(cx, 34.))
                 .gap(zoomed(cx, SPACE_2))
                 .text_size(zoomed(cx, TEXT_BODY))

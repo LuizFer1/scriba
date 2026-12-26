@@ -50,7 +50,8 @@ impl Host for AppHost {
     }
 
     fn plugin_on(&self, id: &str) -> bool {
-        // Só perguntam por Tarefas, que não precisa de outro: a escolha basta.
+        // Só perguntam por Tarefas e Diárias, que não precisam de outro: a
+        // escolha basta.
         Settings::read(&config_dir()).chosen(id)
     }
 
