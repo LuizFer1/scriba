@@ -100,6 +100,7 @@
   "plugin.calendar.new": "Comando Novo evento",
   "plugin.calendar.with.tasks": "As tarefas com data aparecem no dia",
   "plugin.calendar.with.tracking": "O painel do dia lista o tempo gravado",
+  "plugin.calendar.with.daily": "O painel do dia mostra a nota do dia",
   "plugin.calendar.off": "A vista e os comandos somem na hora. Os eventos continuam nas notas, e os alarmes deles continuam tocando se Timers estiver ligado.",
   "settings.events_folder": "Pasta de eventos",
   "settings.events_folder.help": "Onde ficam os eventos e alarmes novos.",

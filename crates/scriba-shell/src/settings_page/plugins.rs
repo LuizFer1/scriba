@@ -24,9 +24,10 @@ use crate::workspace::panel_parts::field;
 use crate::workspace::{shortcut, switch_plugin};
 
 /// O título de cada grupo da lista.
-const GROUPS: [(Group, &str); 2] = [
+const GROUPS: [(Group, &str); 3] = [
     (Group::Notes, "settings.plugins.notes"),
     (Group::Time, "settings.plugins.time"),
+    (Group::Outside, "settings.plugins.outside"),
 ];
 
 /// Uma linha que passou pelo filtro: o plugin, o ícone e as palavras da busca.

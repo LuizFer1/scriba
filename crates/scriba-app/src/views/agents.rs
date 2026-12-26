@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::App;
+use gpui_kit::assets::IconName;
 
 use crate::app;
 use crate::i18n::t;
-use crate::plugins::{Plugin, Registrar};
+use crate::plugins::{About, Brings, Group, Plugin, Registrar, With};
 use crate::settings::AgentAccess;
 use crate::settings_page::model::Row;
 use crate::settings_page::registry::register_vault_row;
@@ -24,8 +25,33 @@ pub const PLUGIN: Plugin = Plugin {
     id: "agents",
     locales: crate::LOCALES,
     register,
-    // Fora da página Plugins até ela listar os três últimos.
-    about: None,
+    about: Some(About {
+        icon: IconName::Bot,
+        group: Group::Outside,
+        order: 1,
+        brings: &[
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.agents.server",
+                command: None,
+            },
+            Brings {
+                icon: IconName::Folder,
+                key: "plugin.agents.access",
+                command: None,
+            },
+        ],
+        with: &[
+            With {
+                id: "tasks",
+                key: "plugin.agents.with.tasks",
+            },
+            With {
+                id: "daily",
+                key: "plugin.agents.with.daily",
+            },
+        ],
+    }),
     needs: &[],
     ask: None,
 };

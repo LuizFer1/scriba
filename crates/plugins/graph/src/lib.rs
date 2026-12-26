@@ -21,7 +21,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::Network,
         group: Group::Notes,
-        order: 5,
+        order: 6,
         brings: &[Brings {
             icon: IconName::Network,
             key: "plugin.graph.view",

@@ -13,7 +13,7 @@ use scriba_features::time::{DailyError, daily_note, expand};
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::{Plugin, Registrar};
+use scriba_shell::plugins::{self, About, Brings, Plugin, Registrar, With};
 use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use scriba_shell::settings_page::vault_field::{folder_prefix, is_inside};
 use scriba_shell::workspace::clock::now;
@@ -25,8 +25,42 @@ pub const PLUGIN: Plugin = Plugin {
     id: "daily",
     locales: crate::LOCALES,
     register,
-    // Fora da página Plugins até ela listar os três últimos.
-    about: None,
+    about: Some(About {
+        icon: IconName::NotebookText,
+        group: plugins::Group::Notes,
+        order: 5,
+        brings: &[
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.daily.today",
+                command: Some("note.daily"),
+            },
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.daily.insert",
+                command: Some("template.insert"),
+            },
+            Brings {
+                icon: IconName::Settings,
+                key: "plugin.daily.page",
+                command: None,
+            },
+        ],
+        with: &[
+            With {
+                id: "tasks",
+                key: "plugin.daily.with.tasks",
+            },
+            With {
+                id: "calendar",
+                key: "plugin.daily.with.calendar",
+            },
+            With {
+                id: "agents",
+                key: "plugin.daily.with.agents",
+            },
+        ],
+    }),
     needs: &[],
     ask: None,
 };

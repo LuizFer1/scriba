@@ -107,6 +107,8 @@
   "plugin.tasks.with.tracking": "Precisa de Tarefas e desliga junto com ela",
   "plugin.tasks.with.calendar": "Mostra as tarefas com data",
   "plugin.tasks.with.graph": "Mostra as tarefas no mapa",
+  "plugin.tasks.with.daily": "Uma tarefa sem nota vai para a nota do dia",
+  "plugin.tasks.with.agents": "Um agente lista, cria e marca tarefas pelo MCP",
   "plugin.tasks.off": "O painel, os comandos e os atalhos somem na hora. A caixa `- [ ]` continua clicável e os campos aparecem como texto. Nada é apagado das suas notas.",
   "query.tasks_warning": "Instrução não suportada e ignorada: {line}. O resultado pode ser mais largo que no Obsidian.",
   "external.task_title": "Adicionar uma tarefa pedida por um link",

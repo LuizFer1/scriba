@@ -48,7 +48,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::Table2,
         group: Group::Notes,
-        order: 6,
+        order: 7,
         brings: &[
             Brings {
                 icon: IconName::Table2,

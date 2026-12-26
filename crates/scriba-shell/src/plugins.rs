@@ -54,6 +54,7 @@ pub struct About {
 pub enum Group {
     Notes,
     Time,
+    Outside,
 }
 
 /// Uma relação com outro plugin.

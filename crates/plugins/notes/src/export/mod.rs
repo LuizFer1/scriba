@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{App, AsyncWindowContext, Global, WeakEntity, Window};
@@ -24,7 +25,7 @@ use scriba_shell::app;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::{Plugin, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar};
 use scriba_shell::theme;
 use scriba_shell::ui::notice::notice;
 use scriba_shell::workspace::Workspace;
@@ -38,8 +39,24 @@ pub const PLUGIN: Plugin = Plugin {
     id: "export",
     locales: crate::LOCALES,
     register,
-    // Fora da página Plugins até ela listar os três últimos.
-    about: None,
+    about: Some(About {
+        icon: IconName::FileDown,
+        group: Group::Outside,
+        order: 0,
+        brings: &[
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.export.html",
+                command: Some("note.export_html"),
+            },
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.export.pdf",
+                command: Some("note.export_pdf"),
+            },
+        ],
+        with: &[],
+    }),
     needs: &[],
     ask: None,
 };

@@ -48,6 +48,10 @@ pub const PLUGIN: Plugin = Plugin {
         ],
         with: &[
             With {
+                id: "daily",
+                key: "plugin.tasks.with.daily",
+            },
+            With {
                 id: "tracking",
                 key: "plugin.tasks.with.tracking",
             },
@@ -58,6 +62,10 @@ pub const PLUGIN: Plugin = Plugin {
             With {
                 id: "graph",
                 key: "plugin.tasks.with.graph",
+            },
+            With {
+                id: "agents",
+                key: "plugin.tasks.with.agents",
             },
         ],
     }),

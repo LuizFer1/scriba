@@ -107,6 +107,8 @@
   "plugin.tasks.with.tracking": "Needs Tasks and turns off with it",
   "plugin.tasks.with.calendar": "Shows the dated tasks",
   "plugin.tasks.with.graph": "Shows the tasks on the map",
+  "plugin.tasks.with.daily": "A task without a note goes to the note of the day",
+  "plugin.tasks.with.agents": "An agent lists, creates and checks tasks through MCP",
   "plugin.tasks.off": "The panel, commands and shortcuts go away at once. The `- [ ]` box stays clickable and the fields show as text. Nothing is deleted from your notes.",
   "query.tasks_warning": "Unsupported and ignored: {line}. The result may be wider than in Obsidian.",
   "external.task_title": "Add a task requested by a link",

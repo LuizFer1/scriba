@@ -482,6 +482,7 @@
   "settings.plugins.count": "{on} de {total} ligados",
   "settings.plugins.filter": "Filtrar plugins",
   "settings.plugins.notes": "Notas",
+  "settings.plugins.outside": "Para fora do Scriba",
   "settings.plugins.none": "Nenhum plugin com “{query}”.",
   "settings.plugins.off": "Se você desligar",
   "settings.plugins.time": "Tarefas e tempo",

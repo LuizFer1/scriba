@@ -38,6 +38,10 @@ pub const PLUGIN: Plugin = Plugin {
         ],
         with: &[
             With {
+                id: "daily",
+                key: "plugin.calendar.with.daily",
+            },
+            With {
                 id: "tasks",
                 key: "plugin.calendar.with.tasks",
             },

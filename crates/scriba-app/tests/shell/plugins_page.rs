@@ -1,4 +1,4 @@
-//! A página Plugins com os onze: os grupos, a etiqueta de quem precisa de outro
+//! A página Plugins com os catorze: os grupos, a etiqueta de quem precisa de outro
 //! e as relações do cartão.
 
 use scriba_app::plugins::{Group, listed};
@@ -9,22 +9,25 @@ use super::settings_search::open_plugins;
 use super::*;
 
 /// As linhas da página, de cima para baixo.
-const ROWS: [&str; 11] = [
+const ROWS: [&str; 14] = [
     "plugin-row-search",
     "plugin-row-tags",
     "plugin-row-backlinks",
     "plugin-row-outline",
     "plugin-row-outgoing",
+    "plugin-row-daily",
     "plugin-row-graph",
     "plugin-row-bases",
     "plugin-row-tasks",
     "plugin-row-calendar",
     "plugin-row-tracking",
     "plugin-row-timers",
+    "plugin-row-export",
+    "plugin-row-agents",
 ];
 
 #[gpui_kit::test]
-fn the_catalogue_lists_the_eleven_in_their_groups(cx: &mut TestAppContext) {
+fn the_catalogue_lists_the_fourteen_in_their_groups(cx: &mut TestAppContext) {
     let dir = vault(&[]);
     let (_state, cx) = open_plugins(cx, &dir);
     let all: Vec<(&str, Group)> = cx.update(|_, cx| {
@@ -37,32 +40,40 @@ fn the_catalogue_lists_the_eleven_in_their_groups(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(ids, ROWS);
     let groups: Vec<Group> = all.into_iter().map(|(_, group)| group).collect();
-    assert_eq!(groups[..7], [Group::Notes; 7]);
-    assert_eq!(groups[7..], [Group::Time; 4]);
+    assert_eq!(groups[..8], [Group::Notes; 8]);
+    assert_eq!(groups[8..12], [Group::Time; 4]);
+    assert_eq!(groups[12..], [Group::Outside; 2]);
 
     let tops: Vec<f32> = ROWS
         .into_iter()
         .map(|row| f32::from(cx.debug_bounds(row).expect(row).origin.y))
         .collect();
     assert!(tops.is_sorted(), "{tops:?}");
-    // Entre os grupos cabe o título do segundo.
-    assert!(tops[7] - tops[6] > tops[6] - tops[5], "{tops:?}");
+    // Entre dois grupos cabe o título do de baixo.
+    for first in [8, 12] {
+        let gap = tops[first] - tops[first - 1];
+        assert!(gap > tops[first - 1] - tops[first - 2], "{tops:?}");
+    }
+    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
 }
 
 #[gpui_kit::test]
 fn only_who_needs_another_has_the_label(cx: &mut TestAppContext) {
-    const LABELS: [&str; 11] = [
+    const LABELS: [&str; 14] = [
         "plugin-needs-search",
         "plugin-needs-tags",
         "plugin-needs-backlinks",
         "plugin-needs-outline",
         "plugin-needs-outgoing",
+        "plugin-needs-daily",
         "plugin-needs-graph",
         "plugin-needs-bases",
         "plugin-needs-tasks",
         "plugin-needs-calendar",
         "plugin-needs-tracking",
         "plugin-needs-timers",
+        "plugin-needs-export",
+        "plugin-needs-agents",
     ];
     let dir = vault(&[]);
     let (_state, cx) = open_plugins(cx, &dir);
@@ -151,7 +162,7 @@ fn turning_off_what_another_needs_asks_first(cx: &mut TestAppContext) {
     click(cx, "plugin-ask-cancel");
     assert!(!asking(cx));
     assert!(saved(cx).is_empty());
-    assert!(cx.debug_bounds("plugins-count-11-11").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
 
     click(cx, "plugin-switch-tasks");
     cx.simulate_keystrokes("enter");
@@ -180,7 +191,7 @@ fn turning_on_with_what_it_needs_says_so(cx: &mut TestAppContext) {
     click(cx, "plugin-switch-tracking");
     assert!(!asking(cx));
     assert_eq!(notices(cx), 1);
-    assert!(cx.debug_bounds("plugins-count-11-11").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
 
     // Sem nada para ligar junto, não há aviso.
     click(cx, "plugin-switch-graph");

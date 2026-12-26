@@ -100,6 +100,7 @@
   "plugin.calendar.new": "New event command",
   "plugin.calendar.with.tasks": "Dated tasks show on their day",
   "plugin.calendar.with.tracking": "The day panel lists the recorded time",
+  "plugin.calendar.with.daily": "The day panel shows the note of the day",
   "plugin.calendar.off": "The view and commands go away at once. Events stay in your notes, and their alarms keep ringing if Timers is on.",
   "settings.events_folder": "Events folder",
   "settings.events_folder.help": "Where new events and alarms go.",

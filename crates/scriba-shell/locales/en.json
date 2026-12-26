@@ -482,6 +482,7 @@
   "settings.plugins.count": "{on} of {total} on",
   "settings.plugins.filter": "Filter plugins",
   "settings.plugins.notes": "Notes",
+  "settings.plugins.outside": "Beyond Scriba",
   "settings.plugins.none": "No plugin with “{query}”.",
   "settings.plugins.off": "If you turn it off",
   "settings.plugins.time": "Tasks and time",
