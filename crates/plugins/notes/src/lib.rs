@@ -9,8 +9,9 @@ pub mod query_blocks;
 mod search;
 mod tags;
 
+use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Registrar};
+use scriba_shell::plugins::{About, Brings, Plugin, Registrar};
 
 /// Os cinco plugins dividem um crate e os textos dele.
 const LOCALES: Locales = Locales {
@@ -22,26 +23,85 @@ pub const SEARCH: Plugin = Plugin {
     id: "search",
     locales: LOCALES,
     register: register_search,
+    about: Some(About {
+        icon: IconName::Search,
+        order: 0,
+        brings: &[
+            Brings {
+                icon: IconName::PanelLeft,
+                key: "plugin.search.panel",
+                command: Some("view.search"),
+            },
+            Brings {
+                icon: IconName::Code,
+                key: "plugin.search.blocks",
+                command: None,
+            },
+        ],
+    }),
 };
 pub const TAGS: Plugin = Plugin {
     id: "tags",
     locales: LOCALES,
     register: tags::register,
+    about: Some(About {
+        icon: IconName::Tag,
+        order: 1,
+        brings: &[Brings {
+            icon: IconName::PanelLeft,
+            key: "plugin.tags.panel",
+            command: Some("view.tags"),
+        }],
+    }),
 };
 pub const OUTLINE: Plugin = Plugin {
     id: "outline",
     locales: LOCALES,
     register: outline::register,
+    about: Some(About {
+        icon: IconName::ListTree,
+        order: 3,
+        brings: &[Brings {
+            icon: IconName::PanelRight,
+            key: "plugin.outline.panel",
+            command: Some("view.outline"),
+        }],
+    }),
 };
 pub const BACKLINKS: Plugin = Plugin {
     id: "backlinks",
     locales: LOCALES,
     register: backlinks::register,
+    about: Some(About {
+        icon: IconName::Link,
+        order: 2,
+        brings: &[
+            Brings {
+                icon: IconName::PanelRight,
+                key: "plugin.backlinks.panel",
+                command: Some("view.backlinks"),
+            },
+            Brings {
+                icon: IconName::Hash,
+                key: "plugin.backlinks.status",
+                command: None,
+            },
+        ],
+    }),
 };
 pub const OUTGOING: Plugin = Plugin {
     id: "outgoing",
     locales: LOCALES,
     register: outgoing::register,
+    about: Some(About {
+        icon: IconName::ExternalLink,
+        order: 4,
+        brings: &[Brings {
+            icon: IconName::PanelRight,
+            key: "plugin.outgoing.panel",
+            command: Some("view.outgoing"),
+        }],
+    }),
 };
 
 fn register_search(cx: &mut Registrar) {

@@ -3,11 +3,12 @@
 
 use std::ops::{Deref, DerefMut};
 
-use gpui_kit::App;
+use gpui_kit::assets::IconName;
+use gpui_kit::{App, Global, SharedString};
 
 use crate::app;
 use crate::commands::shell;
-use crate::i18n::Locales;
+use crate::i18n::{Locales, t};
 
 /// O dono do que não é plugin: está sempre ligado.
 pub const BASE: &str = "base";
@@ -18,6 +19,52 @@ pub struct Plugin {
     /// Os textos do crate que traz o plugin.
     pub locales: Locales,
     pub register: fn(&mut Registrar),
+    /// `None` é o que ainda não é plugin (o dono [`BASE`]).
+    pub about: Option<About>,
+}
+
+/// Como a página Plugins apresenta um plugin. Os textos saem do id:
+/// `plugin.<id>.title`, `.summary`, `.about` e `.off`.
+#[derive(Clone, Copy)]
+pub struct About {
+    pub icon: IconName,
+    /// Posição na página; a ordem de registro é a das vistas.
+    pub order: u8,
+    pub brings: &'static [Brings],
+}
+
+/// Uma coisa que o plugin acrescenta.
+#[derive(Clone, Copy)]
+pub struct Brings {
+    pub icon: IconName,
+    /// Chave do texto em `locales/`.
+    pub key: &'static str,
+    /// O comando cujo atalho aparece ao lado, se houver um.
+    pub command: Option<&'static str>,
+}
+
+/// O que [`listed`] devolve, guardado ao iniciar.
+struct Catalogue(Vec<(&'static str, About)>);
+
+impl Global for Catalogue {}
+
+pub(crate) fn set_catalogue(cx: &mut App, plugins: &[Plugin]) {
+    let mut list: Vec<_> = plugins
+        .iter()
+        .filter_map(|plugin| Some((plugin.id, plugin.about?)))
+        .collect();
+    list.sort_by_key(|(_, about)| about.order);
+    cx.set_global(Catalogue(list));
+}
+
+/// Os plugins que ligam e desligam, na ordem da página.
+pub fn listed(cx: &App) -> Vec<(&'static str, About)> {
+    cx.global::<Catalogue>().0.clone()
+}
+
+/// O nome do plugin no idioma em uso.
+pub fn title(id: &str) -> SharedString {
+    t(&format!("plugin.{id}.title"))
 }
 
 /// Por onde um plugin entrega o que acrescenta. No resto, é o próprio `App`.

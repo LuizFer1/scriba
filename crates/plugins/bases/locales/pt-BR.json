@@ -29,5 +29,12 @@
   "base.summary_filled": "Preenchidos",
   "base.summary_empty": "Vazios",
   "base.summary_unique": "Únicos",
-  "settings.keyboard.area.base": "Bases"
+  "settings.keyboard.area.base": "Bases",
+  "plugin.bases.title": "Bases",
+  "plugin.bases.summary": "Notas em tabela, com arquivos .base e blocos base",
+  "plugin.bases.about": "Mostra notas em tabela, com filtros, edição de célula e resumos.",
+  "plugin.bases.files": "Arquivos `.base`",
+  "plugin.bases.blocks": "Blocos `base` nas notas",
+  "plugin.bases.new": "Comando Nova base",
+  "plugin.bases.off": "Os comandos somem na hora e os blocos `base` aparecem como código. Um arquivo `.base` continua na árvore e pode ser lido como texto. Nenhum arquivo é alterado."
 }

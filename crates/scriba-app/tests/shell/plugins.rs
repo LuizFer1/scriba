@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use scriba_app::plugins::{Registrar, set_on};
+use scriba_app::plugins::{Registrar, listed, set_on};
 use scriba_app::settings::bars::Bar;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
@@ -524,4 +524,38 @@ fn a_window_opened_with_a_plugin_off_can_turn_it_on(cx: &mut TestAppContext) {
     open_note(&shell, cx, "x.base");
     assert!(has_table_tab(&shell, cx));
     shell.read_with(cx, |shell, cx| assert!(shell.active_editor(cx).is_none()));
+}
+
+#[gpui_kit::test]
+fn the_catalogue_lists_the_six(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    let ids: Vec<&str> = cx.update(|_, cx| listed(cx).into_iter().map(|(id, _)| id).collect());
+    assert_eq!(
+        ids,
+        [
+            "search",
+            "tags",
+            "backlinks",
+            "outline",
+            "outgoing",
+            "bases"
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn every_plugin_has_its_texts(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    for (id, about) in cx.update(|_, cx| listed(cx)) {
+        let own = ["title", "summary", "about", "off"].map(|part| format!("plugin.{id}.{part}"));
+        let brought = about.brings.iter().map(|item| item.key.to_owned());
+        for key in own.into_iter().chain(brought) {
+            for lang in Lang::ALL {
+                let text = t_in(lang, &key);
+                assert!(!text.trim().is_empty() && text.as_ref() != key, "{key}");
+            }
+        }
+    }
 }

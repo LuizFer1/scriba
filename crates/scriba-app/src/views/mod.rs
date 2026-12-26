@@ -57,6 +57,7 @@ pub const PLUGINS: [Plugin; 7] = [
         id: BASE,
         locales: crate::LOCALES,
         register: waiting,
+        about: None,
     },
     BASES,
 ];

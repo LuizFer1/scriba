@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
-use crate::plugins::{BASE, Plugin, Registrar};
+use crate::plugins::{BASE, Plugin, Registrar, set_catalogue};
 use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir, local_dir};
 use crate::single_instance::{self, Claim, Request, TooLarge};
 use crate::workspace::Workspace;
@@ -117,6 +117,7 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>, plugins: &[P
     workspace::register_views(&mut Registrar::new(BASE, cx));
     commands::shell::init(cx);
     crate::views::runtime::init(cx);
+    set_catalogue(cx, plugins);
     for plugin in plugins {
         i18n::add(plugin.locales);
         (plugin.register)(&mut Registrar::new(plugin.id, cx));

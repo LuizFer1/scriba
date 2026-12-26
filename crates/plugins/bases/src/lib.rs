@@ -18,6 +18,7 @@ use table::cell_text;
 use scriba_shell::theme::metrics::TextCaption as _;
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::table::{ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _};
@@ -30,7 +31,7 @@ use scriba_features::bases::{
 use cell_edit::CellEdit;
 use rows::RowCache;
 use scriba_shell::i18n::{Locales, t, tf};
-use scriba_shell::plugins::Plugin;
+use scriba_shell::plugins::{About, Brings, Plugin};
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::note_view::NoteView;
@@ -44,6 +45,27 @@ pub const PLUGIN: Plugin = Plugin {
         en: include_str!("../locales/en.json"),
     },
     register: kind::register,
+    about: Some(About {
+        icon: IconName::Table2,
+        order: 5,
+        brings: &[
+            Brings {
+                icon: IconName::Table2,
+                key: "plugin.bases.files",
+                command: None,
+            },
+            Brings {
+                icon: IconName::Code,
+                key: "plugin.bases.blocks",
+                command: None,
+            },
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.bases.new",
+                command: Some("base.new"),
+            },
+        ],
+    }),
 };
 
 /// A pausa na digitação antes de ler o texto de novo, como a busca do painel.

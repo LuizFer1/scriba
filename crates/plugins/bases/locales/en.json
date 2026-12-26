@@ -29,5 +29,12 @@
   "base.summary_filled": "Filled",
   "base.summary_empty": "Empty",
   "base.summary_unique": "Unique",
-  "settings.keyboard.area.base": "Bases"
+  "settings.keyboard.area.base": "Bases",
+  "plugin.bases.title": "Bases",
+  "plugin.bases.summary": "Notes as a table, with .base files and base blocks",
+  "plugin.bases.about": "Shows notes as a table, with filters, cell editing and summaries.",
+  "plugin.bases.files": "`.base` files",
+  "plugin.bases.blocks": "`base` blocks in notes",
+  "plugin.bases.new": "New base command",
+  "plugin.bases.off": "The commands go away at once and `base` blocks show as code. A `.base` file stays in the tree and can be read as text. No file is changed."
 }
