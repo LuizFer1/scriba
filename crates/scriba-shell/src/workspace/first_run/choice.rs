@@ -30,8 +30,8 @@ impl Workspace {
             .mt(zoomed(cx, FIRST_RUN_CARDS_TOP))
             .child(self.choice_card(false, window, cx))
             .child(self.choice_card(true, window, cx));
-        let column = div().child(heading(cx)).child(cards).child(actions(cx));
-        screen("first-run", column, cx)
+        let column = div().child(heading(cx)).child(cards);
+        screen("first-run", column, actions(cx), cx)
     }
 
     /// Um cartão. A caixa de fora guarda o lugar: marcar não muda o tamanho.
@@ -122,8 +122,6 @@ fn actions(cx: &mut Context<Workspace>) -> Div {
     let link = labeled(link, t("first_run.one_by_one"), cx)
         .on_click(cx.listener(|this, _, window, cx| this.open_one_by_one(window, cx)));
     div()
-        .h_flex()
-        .mt(zoomed(cx, SPACE_8))
         .gap(zoomed(cx, SPACE_5))
         .child(continue_button(cx))
         .child(

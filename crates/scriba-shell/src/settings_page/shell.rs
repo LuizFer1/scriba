@@ -3,6 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Escape, InputState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -15,8 +16,9 @@ use crate::i18n::{t, tf};
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, EMPTY_ICON, EMPTY_ICON_BOX, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_GAP,
     SETTINGS_ASIDE_MIN, SETTINGS_COLUMN, SETTINGS_COLUMN_MIN, SETTINGS_MENU, SETTINGS_MENU_ITEM,
-    SETTINGS_NARROW_WINDOW, SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SPACE_0P5, SPACE_1, SPACE_1P5,
-    SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE, UPDATE_DOT,
+    SETTINGS_NARROW, SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SETTINGS_STRIP_SEARCH, SPACE_0P5, SPACE_1,
+    SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE,
+    UPDATE_DOT,
 };
 use crate::update;
 use crate::workspace::panel_parts::field;
@@ -35,33 +37,100 @@ pub(super) fn render(
     search: &Entity<InputState>,
     menu: Vec<Entry>,
     page: Option<Page>,
+    narrow: bool,
     window: &mut Window,
     cx: &mut Context<SettingsView>,
 ) -> impl IntoElement + use<> {
     // Uma rolagem por página: cada uma abre no topo.
     let scroll = ElementId::from(page.as_ref().map_or("settings-page", |page| page.title_key));
     let page = match page {
-        Some(page) => page_view(page, window, cx).into_any_element(),
+        Some(page) => page_view(page, narrow, window, cx).into_any_element(),
         None => no_results(cx).into_any_element(),
+    };
+    let menu = if narrow {
+        strip(search, menu, cx)
+    } else {
+        sidebar(search, menu, cx)
     };
     let theme = cx.theme();
     div()
-        .h_flex()
-        .items_start()
+        .relative()
+        .flex()
+        .when(narrow, |this| this.flex_col())
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(zoomed(cx, TEXT_LARGE))
         .line_height(relative(CANVAS_LINE_HEIGHT))
-        .child(sidebar(search, menu, cx))
+        .child(width_watch(narrow, cx))
+        .child(menu)
         .child(
             div()
                 .id(scroll)
+                .debug_selector(|| "settings-page".to_owned())
                 .flex_1()
                 .min_w_0()
-                .h_full()
+                .min_h_0()
                 .overflow_y_scroll()
                 .child(page),
+        )
+}
+
+/// Mede a vista e a refaz quando ela passa a ser estreita ou deixa de ser.
+fn width_watch(narrow: bool, cx: &mut Context<SettingsView>) -> impl IntoElement + use<> {
+    let (view, limit) = (cx.weak_entity(), zoomed(cx, SETTINGS_NARROW));
+    canvas(
+        move |bounds, window, cx| {
+            let now = bounds.size.width < limit;
+            if now != narrow {
+                window.defer(cx, move |_, cx| {
+                    view.update(cx, |this, cx| this.set_narrow(now, cx)).ok();
+                });
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
+
+/// O campo de busca do menu; Esc o limpa.
+fn search_field(search: &Entity<InputState>, cx: &App) -> Div {
+    let clear = search.clone();
+    div()
+        .on_action(move |_: &Escape, window, cx| {
+            if clear.read(cx).value().is_empty() {
+                cx.propagate();
+                return;
+            }
+            clear.update(cx, |input, cx| input.set_value("", window, cx));
+        })
+        .child(field(search, IconName::Search, SETTINGS_MENU_ITEM, cx).rounded(px(RADIUS_MD)))
+}
+
+/// O menu de uma vista estreita, sobre a página: a busca e um ícone por página.
+fn strip(search: &Entity<InputState>, menu: Vec<Entry>, cx: &mut Context<SettingsView>) -> Div {
+    let icons: Vec<_> = menu.iter().map(|entry| icon_item(entry, cx)).collect();
+    div()
+        .h_flex()
+        .flex_wrap()
+        .flex_none()
+        .px(zoomed(cx, SPACE_4))
+        .py(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_2))
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .child(
+            search_field(search, cx)
+                .flex_1()
+                .flex_basis(zoomed(cx, SETTINGS_STRIP_SEARCH)),
+        )
+        .child(
+            div()
+                .h_flex()
+                .flex_wrap()
+                .gap(zoomed(cx, SPACE_0P5))
+                .children(icons),
         )
 }
 
@@ -89,7 +158,6 @@ fn sidebar(search: &Entity<InputState>, menu: Vec<Entry>, cx: &mut Context<Setti
             groups.extend(items);
         }
     }
-    let clear = search.clone();
     div()
         .v_flex()
         .flex_none()
@@ -100,19 +168,7 @@ fn sidebar(search: &Entity<InputState>, menu: Vec<Entry>, cx: &mut Context<Setti
         .gap(zoomed(cx, SPACE_0P5))
         .border_r_1()
         .border_color(border)
-        .child(
-            div()
-                .on_action(move |_: &Escape, window, cx| {
-                    if clear.read(cx).value().is_empty() {
-                        cx.propagate();
-                        return;
-                    }
-                    clear.update(cx, |input, cx| input.set_value("", window, cx));
-                })
-                .child(
-                    field(search, IconName::Search, SETTINGS_MENU_ITEM, cx).rounded(px(RADIUS_MD)),
-                ),
-        )
+        .child(search_field(search, cx))
         .child(div().h(zoomed(cx, SPACE_1P5)))
         .children(groups)
         .child(div().flex_1())
@@ -128,44 +184,74 @@ fn sidebar(search: &Entity<InputState>, menu: Vec<Entry>, cx: &mut Context<Setti
         )
 }
 
-fn item(entry: &Entry, cx: &mut Context<SettingsView>) -> Stateful<Div> {
+/// O que é igual nos dois menus: a altura, a cor de fundo, o ícone e o clique.
+fn entry_frame(entry: &Entry, cx: &mut Context<SettingsView>) -> Stateful<Div> {
     let theme = cx.theme();
     let index = entry.index;
-    let (fg, icon) = if entry.active {
-        (theme.foreground, theme.ring)
+    let icon = if entry.active {
+        theme.link
     } else {
-        (theme.secondary_foreground, theme.muted_foreground)
+        theme.muted_foreground
     };
     div()
         .id(("settings-menu", index))
         .debug_selector(move || format!("settings-menu-{index}"))
         .h_flex()
-        .gap(zoomed(cx, SPACE_2P5))
         .h(zoomed(cx, SETTINGS_MENU_ITEM))
-        .px(zoomed(cx, SPACE_2P5))
         .rounded(px(RADIUS_MD))
         .cursor_pointer()
-        .text_color(fg)
         .map(|this| {
+            let fill = theme.accent;
             if entry.active {
-                this.bg(theme.accent).font_semibold()
+                this.bg(fill)
             } else {
-                let hover = theme.accent;
-                this.hover(move |style| style.bg(hover))
+                this.hover(move |style| style.bg(fill))
             }
         })
         .child(Icon::new(entry.icon).size(zoomed(cx, 16.)).text_color(icon))
-        .child(div().flex_1().child(t(entry.title_key)))
-        .when(entry.dot, |this| {
-            this.child(
-                div()
-                    .debug_selector(|| "settings-update-dot".to_owned())
-                    .size(zoomed(cx, UPDATE_DOT))
-                    .rounded_full()
-                    .bg(theme.ring),
-            )
-        })
         .on_click(cx.listener(move |this, _, _, cx| this.select(index, cx)))
+}
+
+/// O ponto de uma atualização pronta.
+fn update_dot(cx: &App) -> Div {
+    div()
+        .debug_selector(|| "settings-update-dot".to_owned())
+        .size(zoomed(cx, UPDATE_DOT))
+        .rounded_full()
+        .bg(cx.theme().ring)
+}
+
+fn item(entry: &Entry, cx: &mut Context<SettingsView>) -> Stateful<Div> {
+    let frame = entry_frame(entry, cx);
+    let theme = cx.theme();
+    let color = if entry.active {
+        theme.foreground
+    } else {
+        theme.secondary_foreground
+    };
+    frame
+        .gap(zoomed(cx, SPACE_2P5))
+        .px(zoomed(cx, SPACE_2P5))
+        .text_color(color)
+        .when(entry.active, |this| this.font_semibold())
+        .child(div().flex_1().child(t(entry.title_key)))
+        .when(entry.dot, |this| this.child(update_dot(cx)))
+}
+
+/// Uma página na faixa: só o ícone, com o nome na dica.
+fn icon_item(entry: &Entry, cx: &mut Context<SettingsView>) -> Stateful<Div> {
+    let title = t(entry.title_key);
+    let corner = zoomed(cx, SPACE_1P5);
+    entry_frame(entry, cx)
+        .relative()
+        .justify_center()
+        .w(zoomed(cx, SETTINGS_MENU_ITEM))
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+        .when(entry.dot, |this| {
+            this.child(update_dot(cx).absolute().top(corner).right(corner))
+        })
 }
 
 fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
@@ -195,7 +281,7 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
         })
 }
 
-fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
+fn page_view(page: Page, narrow: bool, window: &mut Window, cx: &mut App) -> Div {
     let Page {
         title_key,
         header,
@@ -212,8 +298,6 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
         .map(|one| section(one, window, cx))
         .collect();
     let aside = aside.map(|(top, aside)| (top, aside(window, cx)));
-    // Na janela mínima, a margem cheia não deixa o botão mais longo caber.
-    let narrow = window.viewport_size().width < zoomed(cx, SETTINGS_NARROW_WINDOW);
     let side = if narrow { SPACE_4 } else { SETTINGS_PAGE_X };
     div()
         .h_flex()

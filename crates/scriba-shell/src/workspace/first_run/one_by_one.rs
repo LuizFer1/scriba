@@ -61,7 +61,7 @@ impl Workspace {
                 cx,
             ))
             .child(count(on, all.len(), cx).text_size(zoomed(cx, TEXT_BODY)));
-        let content = div().child(heading).child(columns).child(actions(cx));
+        let column = div().child(heading).child(columns);
         // Esc volta, como "Voltar".
         div()
             .v_flex()
@@ -74,7 +74,7 @@ impl Workspace {
                     cx.stop_propagation();
                 }
             }))
-            .child(screen("first-run-plugins", content, cx))
+            .child(screen("first-run-plugins", column, actions(cx), cx))
             .into_any_element()
     }
 }
@@ -121,8 +121,6 @@ fn actions(cx: &mut Context<Workspace>) -> Div {
     let back = labeled(back, t("first_run.back"), cx)
         .on_click(cx.listener(|this, _, window, cx| this.back_to_choice(window, cx)));
     div()
-        .h_flex()
-        .mt(zoomed(cx, SPACE_8))
         .gap(zoomed(cx, SPACE_2))
         .child(continue_button(cx))
         .child(

@@ -18,10 +18,10 @@ use crate::i18n::{t, tf};
 use crate::keycaps::{keycaps, keys};
 use crate::plugins;
 use crate::theme::metrics::{
-    KEYBOARD_BUTTON, KEYBOARD_CAPTURE, KEYBOARD_COLUMN_GAP, KEYBOARD_CONFLICT_ROW,
-    KEYBOARD_FILTER_SEGMENT, KEYBOARD_GROUP_TOP, KEYBOARD_ROW, KEYBOARD_SEARCH, RADIUS_MD,
-    SEGMENT_TEXT, SETTINGS_MENU_ITEM, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
+    KEYBOARD_BUTTON, KEYBOARD_CAPTURE, KEYBOARD_COLUMN_GAP, KEYBOARD_COLUMN_MIN,
+    KEYBOARD_CONFLICT_ROW, KEYBOARD_FILTER_SEGMENT, KEYBOARD_GROUP_TOP, KEYBOARD_ROW,
+    KEYBOARD_SEARCH, RADIUS_MD, SEGMENT_TEXT, SETTINGS_MENU_ITEM, SPACE_0P5, SPACE_1, SPACE_1P5,
+    SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::chrome::segmented_sized;
 use crate::workspace::panel_parts::field;
@@ -577,14 +577,18 @@ impl Render for KeyboardEditor {
             .child(
                 div()
                     .h_flex()
+                    .flex_wrap()
                     .items_start()
                     .mt(zoomed(cx, SPACE_1))
-                    .gap(zoomed(cx, KEYBOARD_COLUMN_GAP))
-                    .children(
-                        columns
-                            .into_iter()
-                            .map(|column| div().v_flex().flex_1().min_w_0().children(column)),
-                    ),
+                    .gap_x(zoomed(cx, KEYBOARD_COLUMN_GAP))
+                    .children(columns.into_iter().map(|column| {
+                        div()
+                            .v_flex()
+                            .flex_1()
+                            .flex_basis(zoomed(cx, KEYBOARD_COLUMN_MIN))
+                            .min_w_0()
+                            .children(column)
+                    })),
             )
     }
 }

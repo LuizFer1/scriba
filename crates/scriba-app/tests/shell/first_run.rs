@@ -195,6 +195,21 @@ fn saved_task_and_time(cx: &mut VisualTestContext) -> [Option<bool>; 2] {
 }
 
 #[gpui_kit::test]
+fn the_buttons_stay_in_sight_in_a_short_window(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-full", cx);
+    let mut at = |height: f32| {
+        cx.simulate_resize(size(px(1100.), px(height)));
+        settle(cx);
+        let button = cx.debug_bounds("first-run-continue").unwrap();
+        assert!(button.bottom() <= px(height), "{height}: {button:?}");
+        button.top()
+    };
+    // Com altura, os botões vêm logo depois da lista, não no pé da janela.
+    assert_eq!(at(1400.), at(1000.));
+    assert!(at(420.) < at(720.));
+}
+
+#[gpui_kit::test]
 fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-notes", cx);
     assert!(shows(cx, "plugins-count-7-14"));

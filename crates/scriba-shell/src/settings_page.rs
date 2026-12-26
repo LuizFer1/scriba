@@ -90,6 +90,8 @@ pub struct SettingsView {
     vault: Vault,
     /// O texto digitado nas pastas excluídas, para não reescrevê-lo enquanto se digita.
     excluded_text: Rc<RefCell<String>>,
+    /// A vista não tem largura para o menu ao lado da página.
+    narrow: bool,
     _subscriptions: [Subscription; 4],
 }
 
@@ -121,6 +123,7 @@ impl SettingsView {
             plugins,
             vault,
             excluded_text: Rc::default(),
+            narrow: false,
         }
     }
 
@@ -129,6 +132,13 @@ impl SettingsView {
         let query = query.to_owned();
         self.search
             .update(cx, |input, cx| input.set_value(query, window, cx));
+        cx.notify();
+    }
+
+    /// A largura desenhada: a barra lateral e o painel direito também tiram
+    /// espaço, então a da janela não serve.
+    fn set_narrow(&mut self, narrow: bool, cx: &mut Context<Self>) {
+        self.narrow = narrow;
         cx.notify();
     }
 
@@ -254,6 +264,6 @@ impl Render for SettingsView {
             })
             .collect();
         let page = at.map(|at| visible.swap_remove(at).1);
-        shell::render(&self.search, menu, page, window, cx)
+        shell::render(&self.search, menu, page, self.narrow, window, cx)
     }
 }

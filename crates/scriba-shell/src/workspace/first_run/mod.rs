@@ -124,16 +124,31 @@ impl Workspace {
     }
 }
 
-/// A moldura das duas telas: a coluna centrada, que rola.
-fn screen(id: &'static str, column: Div, cx: &App) -> AnyElement {
-    let column = column.v_flex().w_full().max_w(zoomed(cx, FIRST_RUN_WIDTH));
-    let content = div()
-        .flex()
-        .justify_center()
-        .px(zoomed(cx, SPACE_6))
-        .pb(zoomed(cx, SPACE_8))
-        .child(column);
-    opening_screen(id, FIRST_RUN_TOP, content, cx)
+/// A moldura das duas telas: a coluna centrada e, sob ela, os botões. Sem
+/// altura para tudo, o espaço de cima encolhe e a coluna rola; os botões ficam
+/// sempre à vista.
+fn screen(id: &'static str, column: Div, actions: Div, cx: &App) -> AnyElement {
+    let centered = |child: Div| {
+        div()
+            .flex()
+            .justify_center()
+            .px(zoomed(cx, SPACE_6))
+            .child(child.w_full().max_w(zoomed(cx, FIRST_RUN_WIDTH)))
+    };
+    let top = div()
+        .h(zoomed(cx, FIRST_RUN_TOP))
+        .min_h(zoomed(cx, SPACE_6))
+        .flex_shrink(1000.);
+    let scroll = div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(centered(column.v_flex()).pb(zoomed(cx, SPACE_4)));
+    let actions = centered(actions.h_flex())
+        .flex_none()
+        .py(zoomed(cx, SPACE_4));
+    opening_screen(div().child(top).child(scroll).child(actions), cx)
 }
 
 /// O título de uma das telas e, sob ele, a frase.

@@ -22,20 +22,17 @@ use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::theme::metrics::*;
 
-/// O ícone do Scriba, o mesmo do executável.
+/// O ícone do Scriba, o mesmo do executável. Com o tamanho em que aparece: o
+/// GPUI reduz a imagem sem suavizar, e o de 256 px ficaria serrilhado.
 pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    let svg = include_bytes!("../../../../packaging/icon/scriba.svg");
-    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.to_vec()))
+    let svg = include_str!("../../../../packaging/icon/scriba.svg");
+    let size = format!(r#"<svg width="{WELCOME_LOGO}" height="{WELCOME_LOGO}" "#);
+    let svg = svg.replacen("<svg ", &size, 1);
+    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
 });
 
-/// A moldura das telas sem vault: `content` rola a partir de `top`, sobre a
-/// barra com a versão.
-pub(super) fn opening_screen(
-    id: &'static str,
-    top: f32,
-    content: impl IntoElement,
-    cx: &App,
-) -> AnyElement {
+/// A moldura das telas sem vault: `content` sobre a barra com a versão.
+pub(super) fn opening_screen(content: Div, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let version = crate::update::version().to_string();
     div()
@@ -43,16 +40,7 @@ pub(super) fn opening_screen(
         .flex_1()
         .min_h_0()
         .line_height(relative(CANVAS_LINE_HEIGHT))
-        .child(
-            div()
-                .id(id)
-                .debug_selector(move || id.to_owned())
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .pt(zoomed(cx, top))
-                .child(content),
-        )
+        .child(content.v_flex().flex_1().min_h_0())
         .child(
             div()
                 .h_flex()
@@ -242,6 +230,14 @@ impl Workspace {
             .gap(zoomed(cx, WELCOME_GAP))
             .child(intro)
             .child(recent);
-        opening_screen("welcome", WELCOME_TOP, columns, cx)
+        let content = div()
+            .id("welcome")
+            .debug_selector(|| "welcome".to_owned())
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .pt(zoomed(cx, WELCOME_TOP))
+            .child(columns);
+        opening_screen(div().child(content), cx)
     }
 }

@@ -407,8 +407,10 @@ pub const SETTINGS_MENU_ITEM: f32 = 34.;
 /// ela começa (a do primeiro título de seção).
 pub const SETTINGS_PAGE_Y: f32 = 32.;
 pub const SETTINGS_PAGE_X: f32 = 48.;
-/// Abaixo desta largura de janela, a margem lateral da página encolhe.
-pub const SETTINGS_NARROW_WINDOW: f32 = 720.;
+/// Abaixo desta largura (a da vista, não a da janela), o menu vai para o topo,
+/// só com ícones, a busca tem este mínimo e a margem da página encolhe.
+pub const SETTINGS_NARROW: f32 = 720.;
+pub const SETTINGS_STRIP_SEARCH: f32 = 160.;
 pub const SETTINGS_ASIDE_GAP: f32 = 56.;
 pub const SETTINGS_ASIDE_TOP: f32 = 58.;
 /// Linha de um cartão de opções e linha de um cartão de resumo.
@@ -493,6 +495,8 @@ pub const KEYBOARD_BUTTON: f32 = 26.;
 pub const KEYBOARD_CAPTURE: f32 = 28.;
 pub const KEYBOARD_FILTER_SEGMENT: f32 = 28.;
 pub const KEYBOARD_COLUMN_GAP: f32 = 48.;
+/// Com menos que isso para cada uma, a segunda coluna vai para baixo.
+pub const KEYBOARD_COLUMN_MIN: f32 = 300.;
 pub const KEYBOARD_GROUP_TOP: f32 = 18.;
 /// Texto de ajuda das linhas de opção.
 pub const HELP_LINE_HEIGHT: f32 = 1.45;
