@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.1, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.3, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -39,7 +39,7 @@
     <td width="33%" valign="top">
       <b>Tudo num só app</b><br>
       Tarefas com subtarefas, cronômetro por tarefa, pomodoro, calendário com eventos que se repetem, relatório
-      de tempo e grafo. Sem montar plugins.
+      de tempo e grafo. Já vem pronto, e dá para desligar o que você não usa.
     </td>
   </tr>
 </table>
@@ -73,6 +73,7 @@
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
+- **Plugins.** Busca, Tags, Backlinks, Estrutura, Links de saída e Bases ligam e desligam na hora, em Configurações. Suas notas não mudam.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
@@ -100,7 +101,7 @@
 - **Configurações:** uma tela própria com busca, dividida em três grupos.
   - Geral: Aparência (tema claro ou escuro e cor de destaque), Editor e Arquivos.
   - Este vault: Diárias e modelos, Arquivos e links.
-  - Aplicativo: Atualizações e Atalhos, onde cada atalho pode ser regravado e os conflitos aparecem.
+  - Aplicativo: Plugins, Atualizações e Atalhos, onde cada atalho pode ser regravado e os conflitos aparecem.
 - **Arquivo avulso:** um `.md` fora de um vault abre só com a nota e a árvore da pasta. Não há painel direito nem notas diárias. Abrir um arquivo nunca troca para o último vault usado.
 
 A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ainda não estavam iguais ao design.

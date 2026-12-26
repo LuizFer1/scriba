@@ -289,6 +289,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Riscos.** Ligar e desligar com a janela aberta (PL8) é onde mais coisa pode escapar. O GP3 existe para isso.
 
+**O que mudou em relação a este plano.** As vistas, os comandos e os blocos têm dono; serviços, bandeja, avisos e páginas de configurações ganham o deles na 0.2.4, junto com os plugins que os usam. "Precisa de" e "usa", na página, também são da 0.2.4. O `settings.json` ganhou `yielded_shortcuts`, que guarda quem ficou com o atalho de um plugin desligado.
+
 ### 0.2.4 — Tarefas, calendário e tempo
 
 **Objetivo.** O grupo mais entrelaçado vira cinco plugins separados.
