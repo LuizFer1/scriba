@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::runtime::{self, Service};
 use super::{alarm_notice, host, tracking};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 
 const STATE_FILE: &str = "timers.json";
 const SETTING: &str = "pomodoro";
@@ -37,7 +38,7 @@ pub fn shared(cx: &App) -> Entity<Timers> {
 }
 
 /// O serviço do pomodoro, das contagens e do cronômetro avulso.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     let timers = cx.new(|_| Timers::default());
     cx.observe(&timers, |_, cx| runtime::timing_changed(cx))
         .detach();

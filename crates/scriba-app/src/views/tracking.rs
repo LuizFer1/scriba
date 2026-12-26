@@ -81,7 +81,7 @@ pub fn shared(cx: &App) -> Entity<Tracker> {
 }
 
 /// O serviço do cronômetro por tarefa e o indicador dele.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     let tracker = cx.new(|_| Tracker::default());
     cx.observe(&tracker, |_, cx| runtime::timing_changed(cx))
         .detach();

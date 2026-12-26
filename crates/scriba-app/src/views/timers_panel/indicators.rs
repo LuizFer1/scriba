@@ -10,6 +10,7 @@ use super::TIMERS_VIEW;
 use super::tray::toggle_pomodoro;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::theme::metrics::SPACE_1P5;
 use crate::ui::time::{clock, countdown_clock};
 use crate::views::host::{self, StatusItem};
@@ -20,7 +21,7 @@ use crate::views::tray::show_view;
 /// O que desenha um indicador.
 type Render = fn(&mut Window, &mut App) -> Option<AnyElement>;
 
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     let items: [(&str, u8, Render); 4] = [
         ("stopwatch", 0, stopwatch),
         ("pomodoro", 20, pomodoro),

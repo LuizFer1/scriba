@@ -18,6 +18,7 @@ mod agent_changes;
 mod complete;
 mod folds;
 mod launch;
+mod lifecycle;
 mod links;
 mod navigation;
 mod paste;

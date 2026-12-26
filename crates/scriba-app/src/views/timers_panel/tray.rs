@@ -4,11 +4,12 @@ use gpui_kit::*;
 use scriba_features::time::pomodoro::Status;
 
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::views::host::{self, TrayEntry};
 use crate::views::timers::{self, announce, phase_name};
 use crate::views::tracking::{self, stop_tracking, task_title};
 
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     let entries = [
         TrayEntry {
             id: "timer.toggle",

@@ -180,9 +180,8 @@ impl SettingsView {
             (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
-        let registered = registry::pages(cx)
-            .iter()
-            .map(|one| (one.group, one.order, (one.build)(&self.vault, cx)));
+        let registered =
+            registry::pages(cx).map(|one| (one.group, one.order, (one.build)(&self.vault, cx)));
         let mut pages: Vec<_> = base.into_iter().chain(registered).collect();
         pages.sort_by_key(|(group, order, _)| (*group, *order));
         pages

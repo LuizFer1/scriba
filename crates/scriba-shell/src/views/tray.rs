@@ -4,9 +4,10 @@ use gpui_kit::*;
 
 use super::host::{self, RunTray, TrayEntry, TrayItem, TrayModel};
 use crate::i18n::t;
+use crate::plugins::Registrar;
 
 /// Liga o menu da bandeja e registra "Abrir" e "Sair".
-pub(crate) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut Registrar) {
     let entries = [
         TrayEntry {
             id: host::TRAY_OPEN,

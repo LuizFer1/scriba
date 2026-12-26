@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::system::SystemEffects;
 use crate::app;
+use crate::plugins::{Registrar, enabled};
 use crate::workspace::Workspace;
 
 /// Os itens que a base põe no menu da bandeja.
@@ -91,9 +92,11 @@ struct Host {
     effects: Rc<dyn Effects>,
     state_dir: Option<PathBuf>,
     live: bool,
-    status: Vec<StatusItem>,
-    view_status: Vec<(&'static str, ViewStatus)>,
-    tray: Vec<TrayEntry>,
+    // Cada lista guarda o dono; quem a lê pula os desligados.
+    status: Vec<(&'static str, StatusItem)>,
+    /// Pelo id da vista.
+    view_status: Vec<(&'static str, (&'static str, ViewStatus))>,
+    tray: Vec<(&'static str, TrayEntry)>,
     workspace: Option<WeakEntity<Workspace>>,
     window: Option<AnyWindowHandle>,
 }
@@ -197,18 +200,19 @@ pub fn set_setting(cx: &mut App, key: &str, value: Value) {
     });
 }
 
-pub fn register_status_item(cx: &mut App, item: StatusItem) {
+pub fn register_status_item(cx: &mut Registrar, item: StatusItem) {
+    let owner = cx.owner();
     let status = &mut cx.global_mut::<Host>().status;
-    if !status.iter().any(|known| known.id == item.id) {
-        status.push(item);
-        status.sort_by_key(|item| item.order);
+    if !status.iter().any(|(_, known)| known.id == item.id) {
+        status.push((owner, item));
+        status.sort_by_key(|(_, item)| item.order);
     }
 }
 
 /// Os indicadores ativos, na ordem de `order`; o shell os desenha na barra de
 /// status.
 pub fn render_status_items(window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
-    let items = cx.global::<Host>().status.clone();
+    let items: Vec<_> = enabled(cx, &cx.global::<Host>().status).collect();
     items
         .into_iter()
         .filter_map(|item| (item.render)(window, cx))
@@ -217,31 +221,33 @@ pub fn render_status_items(window: &mut Window, cx: &mut App) -> Vec<AnyElement>
 
 /// Registra o que a barra diz à direita com a vista `id` em foco, no lugar da
 /// contagem de notas.
-pub fn register_view_status(cx: &mut App, id: &'static str, render: ViewStatus) {
+pub fn register_view_status(cx: &mut Registrar, id: &'static str, render: ViewStatus) {
+    let owner = cx.owner();
     let status = &mut cx.global_mut::<Host>().view_status;
-    if !status.iter().any(|(known, _)| *known == id) {
-        status.push((id, render));
+    if !status.iter().any(|(_, (known, _))| *known == id) {
+        status.push((owner, (id, render)));
     }
 }
 
 /// O texto registrado para a vista `id`.
 pub fn render_view_status(id: &str, view: &AnyView, cx: &App) -> Option<AnyElement> {
-    let status = &cx.global::<Host>().view_status;
-    let (_, render) = status.iter().find(|(known, _)| *known == id)?;
+    let mut status = enabled(cx, &cx.global::<Host>().view_status);
+    let (_, render) = status.find(|(known, _)| *known == id)?;
     render(view, cx)
 }
 
-pub fn register_tray_entry(cx: &mut App, entry: TrayEntry) {
+pub fn register_tray_entry(cx: &mut Registrar, entry: TrayEntry) {
+    let owner = cx.owner();
     let tray = &mut cx.global_mut::<Host>().tray;
-    if !tray.iter().any(|known| known.id == entry.id) {
-        tray.push(entry);
-        tray.sort_by_key(|entry| entry.order);
+    if !tray.iter().any(|(_, known)| known.id == entry.id) {
+        tray.push((owner, entry));
+        tray.sort_by_key(|(_, entry)| entry.order);
     }
 }
 
-/// Os itens registrados, na ordem do menu.
+/// Os itens dos donos ligados, na ordem do menu.
 pub fn tray_entries(cx: &App) -> Vec<TrayEntry> {
-    cx.global::<Host>().tray.clone()
+    enabled(cx, &cx.global::<Host>().tray).collect()
 }
 
 pub(super) fn set_main_window(

@@ -6,6 +6,7 @@ use gpui_kit::{App, Global};
 
 use super::Vault;
 use super::model::{Page, Row};
+use crate::plugins::{Registrar, enabled};
 
 /// Os grupos do menu, na ordem em que aparecem.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,29 +37,40 @@ pub struct SettingsPage {
     pub build: fn(&Vault, &App) -> Page,
 }
 
+type VaultRow = fn(PathBuf) -> Row;
+
+/// Cada página e linha com o dono.
 #[derive(Default)]
 struct Registry {
-    pages: Vec<SettingsPage>,
-    vault_rows: Vec<fn(PathBuf) -> Row>,
+    pages: Vec<(&'static str, SettingsPage)>,
+    vault_rows: Vec<(&'static str, VaultRow)>,
 }
 
 impl Global for Registry {}
 
-pub fn register_settings_page(cx: &mut App, page: SettingsPage) {
-    cx.default_global::<Registry>().pages.push(page);
+pub fn register_settings_page(cx: &mut Registrar, page: SettingsPage) {
+    let owner = cx.owner();
+    cx.default_global::<Registry>().pages.push((owner, page));
 }
 
 /// Uma linha na seção do vault aberto, na página "Arquivos".
-pub fn register_vault_row(cx: &mut App, row: fn(PathBuf) -> Row) {
-    cx.default_global::<Registry>().vault_rows.push(row);
+pub fn register_vault_row(cx: &mut Registrar, row: VaultRow) {
+    let owner = cx.owner();
+    cx.default_global::<Registry>()
+        .vault_rows
+        .push((owner, row));
 }
 
-pub(super) fn pages(cx: &App) -> &[SettingsPage] {
+/// As páginas dos donos ligados.
+pub(super) fn pages(cx: &App) -> impl Iterator<Item = SettingsPage> {
     cx.try_global::<Registry>()
-        .map_or(&[], |registry| &registry.pages)
+        .into_iter()
+        .flat_map(|registry| enabled(cx, &registry.pages))
 }
 
-pub(super) fn vault_rows(cx: &App) -> &[fn(PathBuf) -> Row] {
+/// As linhas dos donos ligados.
+pub(super) fn vault_rows(cx: &App) -> impl Iterator<Item = VaultRow> {
     cx.try_global::<Registry>()
-        .map_or(&[], |registry| &registry.vault_rows)
+        .into_iter()
+        .flat_map(|registry| enabled(cx, &registry.vault_rows))
 }

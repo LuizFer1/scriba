@@ -66,7 +66,7 @@ struct Open(Vec<Notice>);
 impl Global for Open {}
 
 /// Põe os avisos por cima da janela.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     register_overlay(cx, render);
 }
 

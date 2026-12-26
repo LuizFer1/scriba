@@ -123,7 +123,7 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>, plugins: &[P
         (plugin.register)(&mut Registrar::new(plugin.id, cx));
     }
     workspace::palette::bind_keys(cx);
-    crate::views::tray::register(cx);
+    crate::views::tray::register(&mut Registrar::new(BASE, cx));
     crate::views::runtime::register(cx);
     settings_page::register(&mut Registrar::new(BASE, cx));
     commands::shell::start(cx);

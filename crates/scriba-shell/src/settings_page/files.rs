@@ -81,7 +81,7 @@ pub(super) fn page(vault: &Vault, cx: &App) -> Page {
         sections.push(Section::card(
             "settings.vault_open",
             std::iter::once(vault_row(root.clone(), vault))
-                .chain(registry::vault_rows(cx).iter().map(|row| row(root.clone())))
+                .chain(registry::vault_rows(cx).map(|row| row(root.clone())))
                 .collect(),
         ));
     }

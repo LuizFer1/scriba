@@ -7,6 +7,7 @@ use gpui_kit::App;
 
 use crate::app;
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::settings::AgentAccess;
 use crate::settings_page::model::Row;
 use crate::settings_page::registry::register_vault_row;
@@ -20,7 +21,7 @@ const CHOICES: [(&str, &str, AgentAccess); 3] = [
 ];
 
 /// Inscreve a linha no cartão do vault aberto.
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_vault_row(cx, access_row);
 }
 

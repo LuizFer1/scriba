@@ -13,6 +13,7 @@ use super::fs::VaultFs;
 use super::index::Scope;
 use super::panels::VaultMode;
 use crate::i18n::tf;
+use crate::plugins::{Registrar, is_on};
 use crate::single_instance::{Action, External};
 
 /// Uma tarefa pedida por `scriba task add` ou por `scriba://task`.
@@ -26,13 +27,14 @@ pub struct TaskToAdd {
 
 type TaskHandler = fn(&mut Workspace, TaskToAdd, &mut Window, &mut Context<Workspace>);
 
-struct TaskRequest(TaskHandler);
+struct TaskRequest(&'static str, TaskHandler);
 
 impl Global for TaskRequest {}
 
-/// Diz quem cumpre os pedidos de tarefa; sem ninguém, nada é gravado.
-pub fn register_task_request(cx: &mut App, handler: TaskHandler) {
-    cx.set_global(TaskRequest(handler));
+/// Diz quem cumpre os pedidos de tarefa; sem ninguém ligado, nada é gravado.
+pub fn register_task_request(cx: &mut Registrar, handler: TaskHandler) {
+    let owner = cx.owner();
+    cx.set_global(TaskRequest(owner, handler));
 }
 
 impl Workspace {
@@ -102,7 +104,9 @@ impl Workspace {
                     due,
                     from_link,
                 };
-                if let Some(&TaskRequest(handler)) = cx.try_global() {
+                if let Some(&TaskRequest(owner, handler)) = cx.try_global()
+                    && is_on(cx, owner)
+                {
                     handler(self, task, window, cx);
                 }
             }

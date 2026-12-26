@@ -107,6 +107,17 @@ pub fn is_on(cx: &App, owner: &str) -> bool {
             .unwrap_or(true)
 }
 
+/// Do que foi registrado com o dono, só o de quem está ligado, na mesma ordem.
+pub(crate) fn enabled<'a, T: Copy>(
+    cx: &'a App,
+    registered: &'a [(&'static str, T)],
+) -> impl Iterator<Item = T> + 'a {
+    registered
+        .iter()
+        .filter(move |(owner, _)| is_on(cx, owner))
+        .map(|(_, value)| *value)
+}
+
 /// Liga ou desliga um plugin. As janelas se refazem quando veem a preferência mudar.
 pub fn set_on(cx: &mut App, id: &str, on: bool) {
     app::update_settings(cx, |settings| {

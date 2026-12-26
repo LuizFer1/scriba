@@ -5,6 +5,7 @@ use gpui_kit::*;
 use scriba_core::preview::InlineField;
 
 use super::MarkdownEditor;
+use crate::plugins::{Registrar, is_on};
 
 /// Como uma feature mostra os campos `[nome:: valor]` que entende.
 #[derive(Clone, Copy)]
@@ -27,17 +28,20 @@ pub struct Chip {
     pub alert: bool,
 }
 
-struct Registered(InlineFields);
+struct Registered(&'static str, InlineFields);
 
 impl Global for Registered {}
 
 /// Diz como os editores do app mostram os campos.
-pub fn register_inline_fields(cx: &mut App, fields: InlineFields) {
-    cx.set_global(Registered(fields));
+pub fn register_inline_fields(cx: &mut Registrar, fields: InlineFields) {
+    let owner = cx.owner();
+    cx.set_global(Registered(owner, fields));
 }
 
+/// `None` também com o dono desligado.
 pub(crate) fn registered_inline_fields(cx: &App) -> Option<InlineFields> {
-    cx.try_global::<Registered>().map(|registered| registered.0)
+    let &Registered(owner, fields) = cx.try_global()?;
+    is_on(cx, owner).then_some(fields)
 }
 
 impl MarkdownEditor {

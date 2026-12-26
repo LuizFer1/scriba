@@ -7,6 +7,7 @@ use scriba_core::vault::VaultPath;
 use scriba_features::tasks::append_task;
 
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::views::daily;
 use crate::workspace::Workspace;
 use crate::workspace::external::{TaskToAdd, register_task_request};
@@ -14,7 +15,7 @@ use crate::workspace::external_dialog::Confirm;
 use crate::workspace::file_kinds::file_kinds;
 use crate::workspace::fs::FsError;
 
-pub(crate) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut Registrar) {
     register_task_request(cx, task_requested);
 }
 

@@ -11,10 +11,11 @@ use super::tracking::{self, stop_tracking, task_title};
 use super::unfinished::ask_unfinished;
 use crate::app::zoomed;
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::theme::metrics::TEXT_CAPTION;
 use crate::ui::time::clock;
 
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     host::register_status_item(
         cx,
         StatusItem {

@@ -10,7 +10,7 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{host, tray, vault_scan};
 use crate::app::{self, AppState};
-use crate::plugins;
+use crate::plugins::{self, Registrar};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -20,7 +20,8 @@ const TICK: Duration = Duration::from_secs(1);
 /// De quantos em quantos segundos a sessão em andamento dá sinal de vida.
 const HEARTBEAT: u32 = 30;
 
-/// O que uma feature faz enquanto o aplicativo vive.
+/// O que uma feature faz enquanto o aplicativo vive. Desligar o plugin é, para
+/// ela, fechar o Scriba; ligar é abrir.
 #[derive(Clone, Copy)]
 pub struct Service {
     /// A janela principal ficou pronta.
@@ -33,6 +34,9 @@ pub struct Service {
     /// O computador voltou da suspensão; vem depois do `tick` de todos.
     pub woke: fn(&mut App),
     pub quit: fn(&mut App),
+    /// O plugin foi desligado: encerra o que corre. Depois vêm
+    /// `vault_changed(None)` e `quit`.
+    pub off: fn(&mut App),
 }
 
 impl Service {
@@ -44,13 +48,16 @@ impl Service {
         running: |_| false,
         woke: |_| {},
         quit: |_| {},
+        off: |_| {},
     };
 }
 
 #[derive(Default)]
 struct Runtime {
-    /// Na ordem de registro, que é a de cada volta por eles.
-    services: Vec<Service>,
+    /// Cada um com o dono, na ordem de registro, que é a de cada volta por eles.
+    services: Vec<(&'static str, Service)>,
+    /// Os donos com serviços no ar; vazio antes de a janela ficar pronta.
+    on: Vec<&'static str>,
     root: Option<PathBuf>,
     /// Raiz com rastreio e alarmes: `None` no modo avulso. Mudar só o modo também recarrega.
     persist_root: Option<PathBuf>,
@@ -66,8 +73,9 @@ struct Runtime {
 
 impl Global for Runtime {}
 
-pub fn register_service(cx: &mut App, service: Service) {
-    cx.global_mut::<Runtime>().services.push(service);
+pub fn register_service(cx: &mut Registrar, service: Service) {
+    let owner = cx.owner();
+    cx.global_mut::<Runtime>().services.push((owner, service));
 }
 
 /// Algo começou ou parou: liga o relógio e refaz a bandeja.
@@ -81,9 +89,49 @@ pub fn last_note(cx: &App) -> Option<VaultPath> {
     cx.try_global::<Runtime>()?.last_note.clone()
 }
 
-/// Uma cópia, para chamar cada um com o `App` livre.
+/// Uma cópia dos serviços dos donos que `pick` escolhe, para chamar cada um
+/// com o `App` livre.
+fn services_of(cx: &App, pick: impl Fn(&'static str) -> bool) -> Vec<Service> {
+    let services = cx.global::<Runtime>().services.iter();
+    services
+        .filter(|(owner, _)| pick(owner))
+        .map(|(_, service)| *service)
+        .collect()
+}
+
+/// Os que estão no ar.
 fn services(cx: &App) -> Vec<Service> {
-    cx.global::<Runtime>().services.clone()
+    let on = &cx.global::<Runtime>().on;
+    services_of(cx, |owner| on.contains(&owner))
+}
+
+/// Os donos de serviço que estão ligados agora.
+fn owners_on(cx: &App) -> Vec<&'static str> {
+    let services = cx.global::<Runtime>().services.iter();
+    services
+        .map(|(owner, _)| *owner)
+        .filter(|owner| plugins::is_on(cx, owner))
+        .collect()
+}
+
+/// Encerra os serviços de quem saiu e sobe os de quem entrou. Antes de a janela
+/// ficar pronta não há o que mudar: quem sobe os primeiros é `connect`.
+fn sync_services(cx: &mut App) {
+    if cx.global::<Runtime>().index.is_none() {
+        return;
+    }
+    let now = owners_on(cx);
+    let before = std::mem::replace(&mut cx.global_mut::<Runtime>().on, now.clone());
+    for service in services_of(cx, |owner| before.contains(&owner) && !now.contains(&owner)) {
+        (service.off)(cx);
+        (service.vault_changed)(None, cx);
+        (service.quit)(cx);
+    }
+    let root = cx.global::<Runtime>().persist_root.clone();
+    for service in services_of(cx, |owner| now.contains(&owner) && !before.contains(&owner)) {
+        (service.start)(cx);
+        (service.vault_changed)(root.as_deref(), cx);
+    }
 }
 
 fn anything_running(cx: &App) -> bool {
@@ -211,6 +259,7 @@ fn connect(workspace: WeakEntity<Workspace>, window: AnyWindowHandle, cx: &mut A
     let Some(workspace) = workspace.upgrade() else {
         return;
     };
+    cx.global_mut::<Runtime>().on = owners_on(cx);
     for service in services(cx) {
         (service.start)(cx);
     }
@@ -244,6 +293,7 @@ fn settings_changed(cx: &mut App) {
     {
         sync_scan(&index, cx);
     }
+    sync_services(cx);
     let wanted = app::settings(cx).start_with_system;
     if cx.global::<Runtime>().autostart != wanted {
         cx.global_mut::<Runtime>().autostart = wanted;
@@ -251,7 +301,7 @@ fn settings_changed(cx: &mut App) {
             eprintln!("scriba: iniciar com o sistema: {error}");
         }
     }
-    refresh_tray(cx);
+    timing_changed(cx);
 }
 
 /// Prepara o que as features usam para se registrar. Vem antes delas.

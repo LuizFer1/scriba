@@ -19,7 +19,7 @@ use crate::workspace::note_view::NoteMode;
 use crate::workspace::{FilePick, Workspace};
 
 /// Inscreve a página "Diárias e modelos".
-pub(crate) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut Registrar) {
     register_settings_page(
         cx,
         SettingsPage {
