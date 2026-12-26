@@ -12,6 +12,7 @@ use super::panels::{Placement, ViewSpec, views};
 use super::render::shortcut;
 use super::tabs::Content;
 use crate::app;
+use crate::commands::shell::{self, Commands};
 use crate::i18n::t;
 use crate::settings::bars::{Bar, arrange};
 use crate::update;
@@ -119,11 +120,8 @@ impl Workspace {
                         && this.right_view == Some(spec.id)
                     {
                         this.toggle_right_sidebar(cx);
-                    } else if spec.id == "search" {
-                        // Como o atalho: o cursor vai para o campo, não fica na nota.
-                        crate::commands::shell::run(this, "view.search", window, cx);
                     } else {
-                        this.open_view(spec.id, window, cx);
+                        this.show_from_rail(spec.id, window, cx);
                     }
                 })),
             )
@@ -167,6 +165,17 @@ impl Workspace {
                 )
             })
             .into_any_element()
+    }
+
+    /// Com um comando `view.<id>`, o botão faz o que o atalho faz (pode pôr
+    /// o cursor num campo); sem ele, só mostra a vista.
+    fn show_from_rail(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let command = format!("view.{id}");
+        if cx.global::<Commands>().registry.get(&command).is_some() {
+            shell::run(self, &command, window, cx);
+        } else {
+            self.open_view(id, window, cx);
+        }
     }
 
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {

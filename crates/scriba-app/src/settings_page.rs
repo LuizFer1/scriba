@@ -159,7 +159,7 @@ impl SettingsView {
     /// ordem do menu.
     fn pages(&self, cx: &App) -> Vec<Page> {
         let base = [
-            (Group::General, 0, appearance::page(&self.fonts)),
+            (Group::General, 0, appearance::page(&self.fonts, cx)),
             (Group::General, 10, editor::page(&self.fonts)),
             (Group::General, 20, files::page(&self.vault, cx)),
             (

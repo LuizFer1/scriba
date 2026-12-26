@@ -138,3 +138,26 @@ fn blocks_of_a_plugin_that_is_off_are_code(cx: &mut TestAppContext) {
         "{html}"
     );
 }
+
+#[gpui_kit::test]
+fn the_right_panel_shows_what_is_left(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let mut settings = with_plugin_off("outline");
+    for id in ["backlinks", "outgoing"] {
+        settings.plugins.insert(id.to_owned(), false);
+    }
+    let (shell, cx) = open(cx, settings, dir.path());
+    open_note(&shell, cx, "a.md");
+    on_shell(&shell, cx, |shell, _, cx| {
+        if shell.right_open() {
+            shell.toggle_right_sidebar(cx);
+        }
+        shell.toggle_right_sidebar(cx);
+    });
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).open_right_view()),
+        Some("pomodoro")
+    );
+    assert!(cx.debug_bounds("right-pomodoro").is_some());
+    assert!(cx.debug_bounds("right-outline").is_none());
+}

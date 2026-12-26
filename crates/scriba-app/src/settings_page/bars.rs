@@ -12,25 +12,23 @@ use crate::app::zoomed;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, move_down, move_up, toggle};
 use crate::theme::metrics::SETTINGS_SELECT;
-use crate::workspace::{STATUS_ITEMS, rail_items};
+use crate::workspace::{rail_items, status_items};
 
 type Items = Vec<(&'static str, &'static str)>;
 
-pub(super) fn section() -> Section {
+pub(super) fn section(cx: &App) -> Section {
     Section::card(
         "settings.group.bars",
         vec![
-            bar_row(Bar::Ribbon, "settings.ribbon", rail_items),
-            bar_row(Bar::Status, "settings.status_bar", |_| {
-                STATUS_ITEMS.to_vec()
-            }),
+            bar_row(Bar::Ribbon, "settings.ribbon", rail_items, cx),
+            bar_row(Bar::Status, "settings.status_bar", status_items, cx),
         ],
     )
 }
 
-fn bar_row(bar: Bar, title_key: &'static str, items: fn(&App) -> Items) -> Row {
+fn bar_row(bar: Bar, title_key: &'static str, items: fn(&App) -> Items, cx: &App) -> Row {
     let mut words = keywords(title_key, Some("settings.bars.help"));
-    words.extend(STATUS_ITEMS.iter().map(|(_, key)| t(key)));
+    words.extend(status_items(cx).into_iter().map(|(_, key)| t(key)));
     Row::new(words, move |_, cx| {
         let list = bar_list(bar, title_key, items(cx), cx).into_any_element();
         let help = parts::help(t("settings.bars.help"), cx).into_any_element();

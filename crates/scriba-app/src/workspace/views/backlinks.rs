@@ -1,6 +1,8 @@
 //! Quem aponta para a nota em foco e, abaixo, os links do vault que não levam
 //! a lugar nenhum.
 
+mod status;
+
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
@@ -22,6 +24,7 @@ use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
 use crate::workspace::linking::{Unresolved, unresolved_targets};
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
+use crate::workspace::status_items::register_note_status;
 use crate::workspace::store::VaultStore;
 
 pub(crate) fn register(cx: &mut Registrar) {
@@ -46,6 +49,7 @@ pub(crate) fn register(cx: &mut Registrar) {
             run: |w, window, cx| w.open_view("backlinks", window, cx),
         },
     );
+    register_note_status(cx, status::ITEM);
 }
 
 /// Limite de linhas desenhadas: o painel não é virtualizado.

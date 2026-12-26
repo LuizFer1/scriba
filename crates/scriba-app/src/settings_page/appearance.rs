@@ -20,7 +20,7 @@ use crate::theme::metrics::{
 };
 use crate::theme::{self};
 
-pub(super) fn page(fonts: &Rc<Vec<SharedString>>) -> Page {
+pub(super) fn page(fonts: &Rc<Vec<SharedString>>, cx: &App) -> Page {
     let theme_words = THEMES
         .iter()
         .flat_map(|(_, key, help)| keywords(key, Some(help)))
@@ -52,7 +52,7 @@ pub(super) fn page(fonts: &Rc<Vec<SharedString>>) -> Page {
                     .children(defined.then(|| t("settings.theme_file.defined")))
             }),
             Section::card("settings.group.interface", interface_rows(fonts)),
-            bars::section(),
+            bars::section(cx),
         ],
     )
     .aside(SETTINGS_ASIDE_TOP, |_, cx| aside(cx))

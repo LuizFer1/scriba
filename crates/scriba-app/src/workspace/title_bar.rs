@@ -233,28 +233,25 @@ impl Workspace {
                     cx,
                 ))
             });
-        let right =
-            div()
-                .h_flex()
-                .h_full()
-                .flex_1()
-                .justify_end()
-                .when(has_vault && !standalone, |this| {
-                    this.child(
-                        control().child(
-                            icon_button(
-                                "toggle-right-sidebar",
-                                IconName::PanelRight,
-                                ICON_BUTTON,
-                                ICON,
-                                self.right_open,
-                                cx,
-                            )
-                            .tooltip(t("titlebar.toggle_right_sidebar"))
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
-                        ),
-                    )
-                });
+        let right = div().h_flex().h_full().flex_1().justify_end().when(
+            has_vault && !standalone && self.has_right(cx),
+            |this| {
+                this.child(
+                    control().child(
+                        icon_button(
+                            "toggle-right-sidebar",
+                            IconName::PanelRight,
+                            ICON_BUTTON,
+                            ICON,
+                            self.right_open,
+                            cx,
+                        )
+                        .tooltip(t("titlebar.toggle_right_sidebar"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_right_sidebar(cx))),
+                    ),
+                )
+            },
+        );
         let height = app::zoomed(cx, HEADER_HEIGHT);
         let title_bar = TitleBar::new()
             .window_controls(!OWN_CONTROLS)

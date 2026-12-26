@@ -25,10 +25,15 @@ impl Workspace {
         self.right_open
     }
 
-    /// O painel direito aparece: aberto e fora do modo avulso, que o canvas
-    /// desenha sem ele.
+    /// Há alguma vista para o painel direito.
+    pub(super) fn has_right(&self, cx: &App) -> bool {
+        first_right(cx).is_some()
+    }
+
+    /// O painel direito aparece: aberto, com alguma vista e fora do modo
+    /// avulso, que o canvas desenha sem ele.
     pub(super) fn shows_right(&self, cx: &App) -> bool {
-        self.right_open && !self.vault.read(cx).mode.is_standalone()
+        self.right_open && self.has_right(cx) && !self.vault.read(cx).mode.is_standalone()
     }
 
     /// Quantos painéis de abas há.
@@ -141,6 +146,9 @@ impl Workspace {
     }
 
     pub fn toggle_right_sidebar(&mut self, cx: &mut Context<Self>) {
+        if !self.has_right(cx) {
+            return;
+        }
         self.right_open = !self.right_open;
         // Aberto pela barra, guarda a vista que aparece, para a sessão.
         if self.right_open && self.right_view.is_none() {

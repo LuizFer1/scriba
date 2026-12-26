@@ -1,5 +1,5 @@
-//! A barra de estado: indicadores das vistas, salvo, posição, palavras e
-//! backlinks.
+//! A barra de estado: indicadores das vistas, salvo, posição, palavras e o que
+//! os plugins dizem da nota.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -9,30 +9,18 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use std::collections::HashSet;
-
 use scriba_core::text_stats;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
+use super::status_items::{note_status, status_items};
 use super::tabs::Content;
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::settings::bars::Bar;
 use crate::theme::metrics::{SPACE_1P5, SPACE_3, STATUS_BAR_HEIGHT};
 use crate::views::host;
-
-/// Os itens da barra de estado: id e chave do nome.
-pub(crate) const STATUS_ITEMS: [(&str, &str); 7] = [
-    ("saved", "status.item.saved"),
-    ("workspace", "status.item.workspace"),
-    ("indicators", "status.item.indicators"),
-    ("cursor", "status.item.cursor"),
-    ("words", "status.item.words"),
-    ("reading_time", "status.item.reading_time"),
-    ("backlinks", "status.item.backlinks"),
-];
 
 impl Workspace {
     /// À direita, numa vista: o que a feature dela registrou.
@@ -112,29 +100,6 @@ impl Workspace {
                 .debug_selector(|| "status-reading".to_owned())
                 .child(tf("status.reading", &[("count", &minutes.to_string())]))
         });
-        let backlinks = note.and_then(|note| {
-            let data = self.index.read(cx).data();
-            let sources: HashSet<_> = data
-                .links
-                .backlinks(&note.path)
-                .into_iter()
-                .map(|link| link.source.clone())
-                .collect();
-            (!sources.is_empty()).then_some(sources.len())
-        });
-        let backlinks = backlinks.map(|count| {
-            div()
-                .id("status-backlinks")
-                .debug_selector(move || format!("status-backlinks-{count}"))
-                .cursor_pointer()
-                .on_click(
-                    cx.listener(|this, _, window, cx| this.open_view("backlinks", window, cx)),
-                )
-                .h_flex()
-                .gap(app::zoomed(cx, SPACE_1P5))
-                .child(Icon::new(IconName::Link).size(app::zoomed(cx, 14.)))
-                .child(tf(backlinks_key(count), &[("count", &count.to_string())]))
-        });
         let cursor = note
             .and_then(|note| note.view.read(cx).cursor())
             .map(|(line, column)| {
@@ -192,8 +157,18 @@ impl Workspace {
                 .child(text)
                 .into_any_element()
         });
+        let path = note.map(|note| note.path.clone());
+        let note_items: Vec<(&str, Option<AnyElement>)> = path.map_or_else(Vec::new, |path| {
+            let context = self.panel_context(cx);
+            note_status(cx)
+                .into_iter()
+                .map(|item| (item.id, (item.render)(&path, &context, cx)))
+                .collect()
+        });
+        let items = status_items(cx);
         let configured = app::settings(cx).status_bar.clone();
         let left = arranged(
+            &items,
             configured.as_deref(),
             vec![
                 ("saved", saved),
@@ -201,20 +176,18 @@ impl Workspace {
                 ("indicators", indicators.map(IntoElement::into_any_element)),
             ],
         );
-        let right = arranged(
-            configured.as_deref(),
-            vec![
-                ("cursor", cursor),
-                ("words", words.map(IntoElement::into_any_element)),
-                ("reading_time", reading.map(IntoElement::into_any_element)),
-                ("backlinks", backlinks.map(IntoElement::into_any_element)),
-            ],
-        );
+        let mut right = vec![
+            ("cursor", cursor),
+            ("words", words.map(IntoElement::into_any_element)),
+            ("reading_time", reading.map(IntoElement::into_any_element)),
+        ];
+        right.extend(note_items);
+        let right = arranged(&items, configured.as_deref(), right);
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
             .id("status-bar")
-            .context_menu(bar_menu(Bar::Status, STATUS_ITEMS.to_vec(), None))
+            .context_menu(bar_menu(Bar::Status, items, None))
             .h_flex()
             .flex_none()
             .w_full()
@@ -243,6 +216,7 @@ impl Workspace {
 
 /// Os itens de um grupo na ordem configurada; cada grupo mantém o seu lado da barra.
 fn arranged(
+    all: &[(&'static str, &'static str)],
     configured: Option<&[String]>,
     mut items: Vec<(&'static str, Option<AnyElement>)>,
 ) -> Vec<AnyElement> {
@@ -255,20 +229,12 @@ fn arranged(
             Some(
                 div()
                     .id(id)
-                    .context_menu(bar_menu(Bar::Status, STATUS_ITEMS.to_vec(), Some(id)))
+                    .context_menu(bar_menu(Bar::Status, all.to_vec(), Some(id)))
                     .child(element)
                     .into_any_element(),
             )
         })
         .collect()
-}
-
-fn backlinks_key(count: usize) -> &'static str {
-    if count == 1 {
-        "status.backlinks_one"
-    } else {
-        "status.backlinks"
-    }
 }
 
 /// "182 palavras", ou "3 de 182 palavras · 20 caracteres" com seleção.
