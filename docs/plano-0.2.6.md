@@ -48,6 +48,19 @@ Fora do repositório, numa pasta própria, com o mesmo `gpui-kit` do Scriba. É 
 - [ ] Conferir o tamanho do executável antes e depois.
 - [ ] `cargo deny` ou leitura à mão: nenhuma licença copyleft nova.
 
+**Resultado (2026-12-26, `merman` 0.14.0, `gpui-kit` 0.13.0, release).** Passa, com um ponto aberto.
+
+- Os seis do "Pronto quando", mais pizza e mapa mental, saem legíveis e com acentos nos dois temas. O primeiro desenho levou até 34 ms e os seguintes cerca de 1 ms; a imagem, de 3 a 16 ms.
+- 300 nós: 89 ms na primeira vez e 8 ms nas seguintes. Sem guardar as larguras já medidas eram 190 ms, então **o medidor guarda** (texto, família, tamanho, peso).
+- O pedido vem de `renderer.default_svg_request()`. `SvgRequest::default()` pede outro perfil e falha com `MissingCapability(ParitySvg)`. O mesmo acontece com `SvgPipeline::resvg_safe()`: **não passar pipeline**; o perfil compacto já sai sem `foreignObject`.
+- O tema precisa de `"form":{"elevation":"flat"}`. A sombra do `studio` tira fluxo, sequência, classes, estados e ER do perfil compacto.
+- As cores de `data`, `surface.container` e do destaque suave ainda são as do `studio` (azul, verde, marrom): a Tarefa 3 define também esses papéis, conforme o canvas.
+- Erros: o `span` do diagnóstico dá a linha e o trecho, inclusive com CRLF. Tipo inexistente e corpo vazio vêm com o mesmo código (`merman.parse.no_diagram_detected`), sem `span`: a diferença é nossa.
+- 46 crates novos. Licenças: MIT, Apache-2.0 e BSL-1.0, mais três MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`), usados sem alteração, como o `dwrote` e o `option-ext`, que o Scriba já traz.
+- Também desenham: `<br>`, subgrafos, `classDef` e `style`, `%%{init}%%`, ícones, `loop`/`alt`/`autonumber`, gitGraph, journey, timeline, quadrantChart, xychart e C4.
+- **Aberto:** `<b>`/`<i>` no rótulo, texto em Markdown (`` "`**a**`" ``), cabeçalho com `title`, `click` e `look: handDrawn` pedem o recurso `parity-svg` (e `rough-svg` no último). Medir o custo do `parity-svg` e se o SVG dele passa pelo `SvgRenderer`. Se não valer, esses casos mostram o erro "Este recurso do Mermaid ainda não é desenhado", e o `click` é tirado do texto antes de desenhar, porque o Scriba já o ignora (decisão 7).
+- Falta medir o tamanho do executável do Scriba antes e depois.
+
 **Passa se:** os seis ficam legíveis e o custo cabe em G5. **Se não passar:** repetir com o `mermaid-rs-renderer` (MIT) e reescrever as decisões 1 a 3.
 
 ### Tarefa 2: plugin que chega numa atualização
