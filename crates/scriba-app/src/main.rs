@@ -6,10 +6,14 @@ use scriba_app::app::{self, Launch, set_language};
 use scriba_app::cli::{self, CliError, Invocation, KnownVaults};
 use scriba_app::mcp_host::AppHost;
 use scriba_app::settings::{Settings, config_dir};
-use scriba_app::single_instance::Request;
+use scriba_app::single_instance::{Request, TooLarge};
+use scriba_app::views::{PLUGINS, agents};
+use scriba_app::{LOCALES, i18n};
 use scriba_mcp::Server;
 
 fn main() -> ExitCode {
+    // Antes de tudo: a linha de comando e o MCP usam textos sem abrir janela.
+    i18n::add(LOCALES);
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(windows)]
     // O servidor MCP usa a entrada e a saída do processo que o lançou (M1).
@@ -23,6 +27,9 @@ fn main() -> ExitCode {
         Settings::load(&config_dir())
     };
     set_language(settings.appearance.language);
+    // Tarefas, Diárias e Agentes não precisam de outro plugin: a escolha basta.
+    let plugins = settings.clone();
+    let on = move |id: &str| plugins.chosen(id);
     let known = KnownVaults {
         recent: settings.recent_vaults,
         last: settings.last_vault,
@@ -31,7 +38,8 @@ fn main() -> ExitCode {
     let code = match cli::parse(args, &cwd, &known) {
         Ok(Invocation::Help) => print(cli::help()),
         Ok(Invocation::Version) => print(cli::version()),
-        Ok(Invocation::Launch(request)) => start(request),
+        Ok(Invocation::Launch(request)) => start(request, on),
+        Ok(Invocation::Mcp { .. }) if !on(agents::PLUGIN.id) => fail(&CliError::AgentsOff),
         Ok(Invocation::Mcp { vault }) => mcp(vault),
         Err(error) => fail(&error),
     };
@@ -65,19 +73,19 @@ fn fail(error: &CliError) -> u8 {
 }
 
 /// Confere o pedido da linha de comando (o de link vai direto) e abre o aplicativo.
-fn start(request: Option<Request>) -> u8 {
+fn start(request: Option<Request>, on: impl Fn(&str) -> bool) -> u8 {
     #[cfg(windows)]
     announce_running();
     let from_cli = matches!(&request, Some(Request::Run(external)) if !external.from_link);
     if from_cli
         && let Some(request) = &request
-        && let Err(error) = cli::precheck(request)
+        && let Err(error) = cli::precheck(request, on)
     {
         return fail(&error);
     }
-    match app::run(Launch { request }) {
+    match app::run(Launch { request }, &PLUGINS) {
         Ok(()) => cli::EXIT_OK as u8,
-        Err(error) => fail(&error),
+        Err(TooLarge) => fail(&CliError::TooLarge),
     }
 }
 

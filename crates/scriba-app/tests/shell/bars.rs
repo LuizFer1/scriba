@@ -13,10 +13,9 @@ fn the_ribbon_shows_only_the_configured_views(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, with_rail(&["files", "tasks", "calendar"]), dir.path());
     let all: Vec<String> = cx.update(|_, cx| {
-        cx.global::<ViewRegistry>()
-            .placed(Placement::Left)
-            .chain(cx.global::<ViewRegistry>().placed(Placement::Main))
-            .chain(cx.global::<ViewRegistry>().placed(Placement::Right))
+        [Placement::Left, Placement::Main, Placement::Right]
+            .into_iter()
+            .flat_map(|placement| views(cx, placement))
             .map(|spec| spec.id.to_owned())
             .collect()
     });
@@ -68,7 +67,7 @@ fn hiding_a_view_keeps_its_command(cx: &mut TestAppContext) {
     assert!(cx.update(|_, cx| cx.global::<Commands>().registry.get("tasks.open").is_some()));
 }
 
-fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).expect(selector);
     cx.simulate_mouse_down(bounds.center(), MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(bounds.center(), MouseButton::Right, Modifiers::default());
@@ -76,7 +75,7 @@ fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
 }
 
 /// Escolhe o item `n` (0 = primeiro) do menu aberto, pelo teclado.
-fn choose(cx: &mut VisualTestContext, n: usize) {
+pub(super) fn choose(cx: &mut VisualTestContext, n: usize) {
     for _ in 0..=n {
         keys(cx, "down");
     }
@@ -88,11 +87,12 @@ fn hiding_an_icon_from_the_rail_menu_survives_a_restart(cx: &mut TestAppContext)
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, Settings::default(), dir.path());
     let index = cx.update(|_, cx| {
-        let views = cx.global::<ViewRegistry>();
-        let right = views.placed(Placement::Right).filter(|spec| spec.rail);
-        let ids: Vec<&str> = views
-            .placed(Placement::Left)
-            .chain(views.placed(Placement::Main))
+        let right = views(cx, Placement::Right)
+            .into_iter()
+            .filter(|spec| spec.rail);
+        let ids: Vec<&str> = views(cx, Placement::Left)
+            .into_iter()
+            .chain(views(cx, Placement::Main))
             .chain(right)
             .map(|spec| spec.id)
             .collect();
@@ -108,7 +108,7 @@ fn hiding_an_icon_from_the_rail_menu_survives_a_restart(cx: &mut TestAppContext)
             .ribbon
             .is_some_and(|list| !list.iter().any(|id| id == "tasks"))
     );
-    cx.update(|_, cx| app::init(cx, app::settings(cx).clone(), None));
+    cx.update(|_, cx| scriba_app::init(cx, app::settings(cx).clone(), None));
     assert!(cx.update(|_, cx| {
         app::settings(cx)
             .ribbon

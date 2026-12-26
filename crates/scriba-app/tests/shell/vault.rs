@@ -1,3 +1,5 @@
+use scriba_app::views::daily;
+
 use super::*;
 
 #[gpui_kit::test]
@@ -74,7 +76,7 @@ fn a_template_is_inserted_with_the_line_endings_of_the_note(cx: &mut TestAppCont
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_note(&shell, cx, "nota.md");
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.insert_template(&vault_path("Templates/m.md"), window, cx)
+        daily::insert_template(shell, &vault_path("Templates/m.md"), window, cx)
     });
     wait(cx, 2);
     assert_eq!(content(&dir, "nota.md"), "de nota\r\nfim\r\n");
@@ -93,7 +95,7 @@ fn a_template_with_cursor_leaves_the_caret_there(cx: &mut TestAppContext) {
         let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
         editor.update(cx, |editor, cx| editor.select(0..0, cx));
         on_shell(&shell, cx, |shell, window, cx| {
-            shell.insert_template(&vault_path("Templates/m.md"), window, cx)
+            daily::insert_template(shell, &vault_path("Templates/m.md"), window, cx)
         });
         editor.read_with(cx, |editor, _| {
             let caret = editor.selection().start;

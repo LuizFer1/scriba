@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.1, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.5, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -39,7 +39,7 @@
     <td width="33%" valign="top">
       <b>Tudo num só app</b><br>
       Tarefas com subtarefas, cronômetro por tarefa, pomodoro, calendário com eventos que se repetem, relatório
-      de tempo e grafo. Sem montar plugins.
+      de tempo e grafo. Já vem pronto, e dá para desligar o que você não usa.
     </td>
   </tr>
 </table>
@@ -73,6 +73,7 @@
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
+- **Plugins.** A base é a nota; o resto são catorze partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
@@ -100,12 +101,18 @@
 - **Configurações:** uma tela própria com busca, dividida em três grupos.
   - Geral: Aparência (tema claro ou escuro e cor de destaque), Editor e Arquivos.
   - Este vault: Diárias e modelos, Arquivos e links.
-  - Aplicativo: Atualizações e Atalhos, onde cada atalho pode ser regravado e os conflitos aparecem.
+  - Aplicativo: Plugins, Atualizações e Atalhos, onde cada atalho pode ser regravado e os conflitos aparecem.
 - **Arquivo avulso:** um `.md` fora de um vault abre só com a nota e a árvore da pasta. Não há painel direito nem notas diárias. Abrir um arquivo nunca troca para o último vault usado.
 
 A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ainda não estavam iguais ao design.
 
 </details>
+
+## Primeira abertura
+
+Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar cada parte depois, em *Configurações → Plugins*. Quem atualiza de uma versão anterior não vê a pergunta e continua com tudo ligado.
+
+<img alt="Tela Como você quer começar?, com as opções Só notas e Notas, tarefas e tempo, e o link Escolher um a um" src="docs/readme/primeira-abertura.png" width="100%">
 
 ## Consultas e Bases
 
@@ -251,7 +258,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.1, com a interface redesenhada, o servidor MCP e a associação de arquivos `.md`, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.5, em que tudo além da nota é um plugin que liga e desliga, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 

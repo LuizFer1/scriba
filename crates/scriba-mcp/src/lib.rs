@@ -30,6 +30,10 @@ pub use protocol::serve;
 pub trait Host {
     fn known_vaults(&self) -> Vec<PathBuf>;
     fn access(&self, vault: &Path) -> Access;
+    /// Se o plugin está ligado nas configurações do app.
+    fn plugin_on(&self, _id: &str) -> bool {
+        true
+    }
     /// Arquivo do cache do índice do vault, se existir.
     fn index_cache(&self, vault: &Path) -> Option<PathBuf>;
     /// Avisa o app de que o servidor alterou estas notas.

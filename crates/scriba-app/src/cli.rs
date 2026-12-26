@@ -72,6 +72,11 @@ pub enum CliError {
     VaultMissing(PathBuf),
     NoteNotFound(String),
     Lookup(String),
+    /// `task add` com o plugin Tarefas desligado.
+    TaskOff,
+    TaskNeedsNote,
+    /// `mcp` com o plugin Agentes de IA desligado.
+    AgentsOff,
     /// O pedido passa do limite do canal entre instâncias.
     TooLarge,
 }
@@ -105,7 +110,10 @@ impl CliError {
             Self::NoteNotFound(note) => {
                 tf("cli.error.note_not_found", &[("note", note)]).to_string()
             }
+            Self::TaskOff => t("external.task_off").to_string(),
+            Self::TaskNeedsNote => t("external.task_needs_note").to_string(),
             Self::TooLarge => t("cli.error.too_large").to_string(),
+            Self::AgentsOff => t("mcp.error.agents_off").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
     }
@@ -172,18 +180,27 @@ pub fn parse(
     Ok(Invocation::Launch(request))
 }
 
-/// Confere, para a linha de comando, que o vault e a nota do `open` existem.
-pub fn precheck(request: &Request) -> Result<(), CliError> {
+/// Confere, para a linha de comando, que o vault e a nota do `open` existem e
+/// que os plugins ligados cumprem o `task add`: sem Diárias, falta dizer a nota.
+pub fn precheck(request: &Request, on: impl Fn(&str) -> bool) -> Result<(), CliError> {
     let Request::Run(External { vault, action, .. }) = request else {
         return Ok(());
     };
+    if let Action::Task { note, .. } = action {
+        if !on("tasks") {
+            return Err(CliError::TaskOff);
+        }
+        if note.is_none() && !on("daily") {
+            return Err(CliError::TaskNeedsNote);
+        }
+    }
     let opened = Vault::open(vault).map_err(|_| CliError::VaultMissing(vault.clone()))?;
     match action {
         Action::Open {
             target,
             create: false,
             ..
-        } => match opened.find_note(target) {
+        } => match opened.find_note(target, &[scriba_plugin_bases::EXTENSION]) {
             Ok(Some(_)) => Ok(()),
             Ok(None) => Err(CliError::NoteNotFound(target.clone())),
             Err(error) => Err(CliError::Lookup(error.to_string())),

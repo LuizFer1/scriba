@@ -190,7 +190,7 @@ fn open_late<'a>(cx: &'a mut TestAppContext, vault: TempDir, state: TempDir) -> 
     let now = Rc::new(RefCell::new(late));
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        scriba_app::init(cx, Settings::default(), None);
         let clock = now.clone();
         host::set_clock(cx, move || clock.borrow().clone());
         host::set_effects(cx, fake.clone());
@@ -229,13 +229,13 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
     let at = date(2026, 3, 13).at(8, 30, 0, 0);
     let path = h.cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            views::alarms::create_alarm(shell, "Tomar água", at, window, cx).unwrap()
+            scriba_plugin_timers::alarms::create_alarm(shell, "Tomar água", at, window, cx).unwrap()
         })
     });
     settle(h.cx);
     assert_eq!(path.as_str(), "Eventos/Tomar água 2.md");
     assert_eq!(h.read("Eventos/Tomar água.md"), "não sobrescrever\n");
-    let event = scriba_core::time::events::Event::from_note(&h.read(path.as_str()))
+    let event = scriba_features::time::events::Event::from_note(&h.read(path.as_str()))
         .unwrap()
         .unwrap();
     assert_eq!(event.start.to_string(), "2026-03-13T08:30");
@@ -249,7 +249,7 @@ fn a_new_alarm_is_a_note_in_the_events_folder(cx: &mut TestAppContext) {
 fn the_new_alarm_dialog_creates_the_note(cx: &mut TestAppContext) {
     let mut h = open(cx, &[]);
     h.cx.update(|window, cx| {
-        scriba_app::views::timers_panel::new_alarm_dialog(
+        scriba_plugin_timers::timers_panel::new_alarm_dialog(
             String::new(),
             Some(date(2026, 3, 20)),
             window,
@@ -296,10 +296,11 @@ fn the_csv_of_the_period_is_exported(cx: &mut TestAppContext) {
     h.keys("down s");
     h.wait(60);
     h.keys("s");
-    let slot: Rc<RefCell<Option<Entity<views::report_view::ReportView>>>> = Rc::default();
+    let slot: Rc<RefCell<Option<Entity<scriba_plugin_tracking::report_view::ReportView>>>> =
+        Rc::default();
     let out = slot.clone();
     h.cx.update(|_, cx| {
-        cx.observe_new::<views::report_view::ReportView>(move |_, _, cx| {
+        cx.observe_new::<scriba_plugin_tracking::report_view::ReportView>(move |_, _, cx| {
             *out.borrow_mut() = Some(cx.entity());
         })
         .detach();
@@ -423,18 +424,18 @@ fn the_status_countdown_button_pauses_and_resumes(cx: &mut TestAppContext) {
     };
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Running
+        scriba_features::time::timers::CountdownStatus::Running
     );
     h.wait(5);
     h.click("status-countdown-toggle");
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Paused
+        scriba_features::time::timers::CountdownStatus::Paused
     );
     h.click("status-countdown-toggle");
     assert_eq!(
         status(&mut h),
-        scriba_core::time::timers::CountdownStatus::Running
+        scriba_features::time::timers::CountdownStatus::Running
     );
 }
 
@@ -451,7 +452,7 @@ fn a_week_without_records_draws_no_chart_and_offers_the_commands(cx: &mut TestAp
 
 #[test]
 fn when_label_names_today_tomorrow_yesterday_and_other_days() {
-    use scriba_app::views::alarms::when_label;
+    use scriba_app::ui::time::when_label;
     let now: jiff::Zoned = "2026-12-15T11:18:00[UTC]".parse().unwrap();
     let label = |days: i64| {
         let at = now.checked_add(jiff::Span::new().days(days)).unwrap();
@@ -463,4 +464,11 @@ fn when_label_names_today_tomorrow_yesterday_and_other_days() {
     for (i, a) in all.iter().enumerate() {
         assert!(all[i + 1..].iter().all(|b| a != b));
     }
+}
+
+#[test]
+fn a_duration_in_a_sentence_counts_minutes_before_the_first_hour() {
+    use scriba_app::ui::time::spoken_duration;
+    let said = [5, 24 * 60, 3599, 3600, 7500].map(spoken_duration);
+    assert_eq!(said, ["1 min", "24 min", "59 min", "1h 00m", "2h 05m"]);
 }

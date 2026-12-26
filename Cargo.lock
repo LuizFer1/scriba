@@ -6714,33 +6714,31 @@ dependencies = [
 
 [[package]]
 name = "scriba-app"
-version = "0.2.1"
+version = "0.2.5"
 dependencies = [
- "async-channel",
- "auto-launch",
  "embed-resource",
  "gpui-kit",
- "gpui-tray",
- "image",
  "jiff 0.2.46",
- "jiff 1.1.1",
- "notify",
- "raw-window-handle",
  "scriba-core",
+ "scriba-features",
  "scriba-mcp",
- "serde",
+ "scriba-plugin-bases",
+ "scriba-plugin-calendar",
+ "scriba-plugin-graph",
+ "scriba-plugin-notes",
+ "scriba-plugin-tasks",
+ "scriba-plugin-timers",
+ "scriba-plugin-tracking",
+ "scriba-shell",
  "serde_json",
- "sys-locale",
  "tempfile",
  "trash",
- "unicode-segmentation",
- "ureq",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "scriba-core"
-version = "0.2.1"
+version = "0.2.5"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -6748,7 +6746,6 @@ dependencies = [
  "jiff 0.2.46",
  "pulldown-cmark",
  "rusqlite",
- "saphyr",
  "semver",
  "serde",
  "serde_json",
@@ -6759,13 +6756,137 @@ dependencies = [
 ]
 
 [[package]]
+name = "scriba-features"
+version = "0.2.5"
+dependencies = [
+ "jiff 0.2.46",
+ "pulldown-cmark",
+ "saphyr",
+ "scriba-core",
+ "tempfile",
+]
+
+[[package]]
 name = "scriba-mcp"
-version = "0.2.1"
+version = "0.2.5"
 dependencies = [
  "jiff 0.2.46",
  "scriba-core",
+ "scriba-features",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-bases"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "scriba-core",
+ "scriba-features",
+ "scriba-shell",
+ "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-calendar"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-tasks",
+ "scriba-plugin-tracking",
+ "scriba-shell",
+ "serde_json",
+]
+
+[[package]]
+name = "scriba-plugin-graph"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "image",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-tasks",
+ "scriba-shell",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "scriba-plugin-notes"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "scriba-core",
+ "scriba-features",
+ "scriba-shell",
+ "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-tasks"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-shell",
+]
+
+[[package]]
+name = "scriba-plugin-timers"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-calendar",
+ "scriba-plugin-tasks",
+ "scriba-plugin-tracking",
+ "scriba-shell",
+ "serde_json",
+]
+
+[[package]]
+name = "scriba-plugin-tracking"
+version = "0.2.5"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-features",
+ "scriba-plugin-tasks",
+ "scriba-shell",
+]
+
+[[package]]
+name = "scriba-shell"
+version = "0.2.5"
+dependencies = [
+ "async-channel",
+ "auto-launch",
+ "gpui-kit",
+ "gpui-tray",
+ "image",
+ "jiff 0.2.46",
+ "jiff 1.1.1",
+ "notify",
+ "raw-window-handle",
+ "scriba-core",
+ "scriba-shell",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+ "trash",
+ "unicode-segmentation",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

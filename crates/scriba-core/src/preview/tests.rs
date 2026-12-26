@@ -145,9 +145,12 @@ fn check_tiling(source: &str) {
     }
 }
 
+/// Os nomes que os testes dizem conhecer.
+const NAMES: &[&str] = &["due", "priority", "dependsOn", "id"];
+
 fn fields(source: &str) -> Vec<(String, String, String)> {
     let unit = &units(source)[0];
-    inline_fields(source, unit)
+    inline_fields(source, unit, NAMES)
         .into_iter()
         .map(|field| (field.name, field.value, source[field.range].to_owned()))
         .collect()
@@ -178,10 +181,21 @@ fn finds_dataview_fields_in_task_lines() {
 }
 
 #[test]
+fn a_field_nobody_knows_is_shown_as_written() {
+    let source = "- [ ] pagar [due:: 2026-12-15]";
+    let unit = &units(source)[0];
+    assert!(inline_fields(source, unit, &[]).is_empty());
+    assert_eq!(
+        DisplayText::for_unit(source, unit, false).text,
+        "pagar [due:: 2026-12-15]"
+    );
+}
+
+#[test]
 fn chips_replace_fields_and_map_to_their_edges() {
     let source = "- [ ] ação [due:: 2026-12-15] fim";
     let unit = &units(source)[0];
-    let field = inline_fields(source, unit)[0].range.clone();
+    let field = inline_fields(source, unit, NAMES)[0].range.clone();
     let shown = DisplayText::for_unit_with_chips(
         source,
         unit,
@@ -203,7 +217,7 @@ fn chips_replace_fields_and_map_to_their_edges() {
     // Um campo no começo ou no fim da linha também.
     let source = "- [ ] [id:: x]";
     let unit = &units(source)[0];
-    let field = inline_fields(source, unit)[0].range.clone();
+    let field = inline_fields(source, unit, NAMES)[0].range.clone();
     let shown =
         DisplayText::for_unit_with_chips(source, unit, &[(field.clone(), "x".to_owned())], false);
     assert_eq!(shown.text, "x");
@@ -215,14 +229,14 @@ fn chips_replace_fields_and_map_to_their_edges() {
 fn reading_hides_comments_on_lines_with_chips_and_skips_fields_inside_them() {
     let source = "- [ ] pagar %%conta 1234%% [due:: 2026-12-20]";
     let unit = &units(source)[0];
-    let fields = inline_fields(source, unit);
+    let fields = inline_fields(source, unit, NAMES);
     assert_eq!(fields.len(), 1);
     let field = fields[0].range.clone();
     let chips = [(field, "d 20".to_owned())];
     let shown = DisplayText::for_unit_with_chips(source, unit, &chips, true);
     assert_eq!(shown.text, "pagar  d 20");
     let source = "- [ ] a %%[due:: 2026-12-20]%% b";
-    assert!(inline_fields(source, &units(source)[0]).is_empty());
+    assert!(inline_fields(source, &units(source)[0], NAMES).is_empty());
 }
 
 #[test]

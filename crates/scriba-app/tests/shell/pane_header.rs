@@ -134,11 +134,54 @@ fn jumping_two_entries_opens_the_right_note(cx: &mut TestAppContext) {
     assert_eq!(active(&shell, cx).as_deref(), Some("a.md"));
 }
 
+/// O menu ⋯ com tudo ligado.
+fn menu(cx: &mut TestAppContext) -> Vec<(&'static str, &'static str)> {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        scriba_app::init(cx, pt_br_settings(), None);
+        scriba_app::workspace::pane_header::note_menu(cx)
+    })
+}
+
 #[gpui_kit::test]
-fn the_more_menu_has_the_export_item(_cx: &mut TestAppContext) {
-    let item = scriba_app::workspace::pane_header::ACTIONS
-        .iter()
-        .find(|(id, _)| *id == "note.export_html");
+fn the_more_menu_has_the_export_item(cx: &mut TestAppContext) {
+    let menu = menu(cx);
+    let item = menu.iter().find(|(id, _)| *id == "note.export_html");
     let (_, title) = item.expect("export item");
     assert_eq!(*title, "cmd.note_export_html");
+}
+
+#[gpui_kit::test]
+fn the_more_menu_keeps_its_order(cx: &mut TestAppContext) {
+    let ids: Vec<&str> = menu(cx).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        ids,
+        [
+            "note.rename",
+            "note.move",
+            "note.favorite",
+            "note.reveal",
+            "note.copy_path",
+            "note.export_html",
+            "note.export_pdf",
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn the_empty_workspace_actions_keep_their_order(cx: &mut TestAppContext) {
+    let dir = vault(&[("Ideias.md", "")]);
+    let (_shell, cx) = open(cx, Settings::default(), dir.path());
+    let tops = ["empty-new", "empty-open", "empty-daily", "empty-palette"]
+        .map(|row| cx.debug_bounds(row).unwrap().origin.y);
+    assert!(tops.is_sorted_by(|above, below| above < below), "{tops:?}");
+}
+
+#[gpui_kit::test]
+fn the_empty_workspace_daily_action_opens_the_daily_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("Ideias.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    assert_eq!(active(&shell, cx), None);
+    click(cx, "empty-daily");
+    assert!(active(&shell, cx).is_some());
 }

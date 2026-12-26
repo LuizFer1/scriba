@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::{px, size};
 use scriba_app::settings::ThemeChoice;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::theme::ACCENT_PRESETS;
@@ -7,6 +8,7 @@ const APPEARANCE: usize = 0;
 const EDITOR: usize = 1;
 const FILES: usize = 2;
 const VAULT: usize = 3;
+const PLUGINS: usize = 5;
 
 fn open_settings<'a>(
     cx: &'a mut TestAppContext,
@@ -55,6 +57,14 @@ fn a_search_without_results_hides_the_pages(cx: &mut TestAppContext) {
     let (state, cx) = open_settings(cx, &dir);
     search(&state, cx, "zzzxyz");
     assert!(cx.debug_bounds("settings-no-results").is_some());
+}
+
+#[gpui_kit::test]
+fn a_ribbon_item_finds_the_page_that_hides_it(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    search(&state, cx, "calendario");
+    assert!(shows(&state, cx, APPEARANCE));
 }
 
 #[gpui_kit::test]
@@ -114,4 +124,112 @@ fn the_md_files_section_is_found_by_its_title(cx: &mut TestAppContext) {
     search(&state, cx, ".md");
     assert!(shows(&state, cx, FILES));
     assert!(!shows(&state, cx, APPEARANCE));
+}
+
+/// A página Plugins aberta.
+pub(super) fn open_plugins<'a>(
+    cx: &'a mut TestAppContext,
+    dir: &TempDir,
+) -> (Entity<SettingsView>, &'a mut VisualTestContext) {
+    let (state, cx) = open_settings(cx, dir);
+    assert!(shows(&state, cx, PLUGINS));
+    (state, cx)
+}
+
+#[gpui_kit::test]
+fn the_switch_turns_a_plugin_off_and_on(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
+    assert!(cx.debug_bounds("plugin-card-search").is_some());
+
+    click(cx, "plugin-switch-search");
+    assert!(cx.debug_bounds("rail-search").is_none());
+    assert!(cx.debug_bounds("plugins-count-13-14").is_some());
+    assert!(cx.debug_bounds("plugin-off-note").is_none());
+
+    click(cx, "plugin-switch-search");
+    assert!(cx.debug_bounds("rail-search").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
+    assert!(cx.debug_bounds("plugin-off-note").is_some());
+
+    // O interruptor também escolhe, e a linha só escolhe.
+    click(cx, "plugin-switch-tags");
+    assert!(cx.debug_bounds("plugin-card-tags").is_some());
+    assert!(cx.debug_bounds("plugins-count-13-14").is_some());
+    click(cx, "plugin-row-bases");
+    assert!(cx.debug_bounds("plugin-card-bases").is_some());
+    assert!(cx.debug_bounds("plugins-count-13-14").is_some());
+}
+
+#[gpui_kit::test]
+fn the_right_column_keeps_a_readable_width(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    for (width, beside) in [(1900., true), (1500., true), (1200., false)] {
+        cx.simulate_resize(size(px(width), px(900.)));
+        settle(cx);
+        let row = cx.debug_bounds("plugin-row-search").unwrap();
+        let aside = cx.debug_bounds("settings-aside").unwrap();
+        assert!(aside.size.width >= px(280.), "{width}: {aside:?}");
+        assert_eq!(aside.left() >= row.right(), beside, "{width}: {aside:?}");
+        assert!(row.right() <= px(width), "{width}: {row:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_filter_keeps_what_matches(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    click(cx, "plugins-filter");
+    type_text(cx, "saida");
+    assert!(cx.debug_bounds("plugin-row-outgoing").is_some());
+    for hidden in ["plugin-row-search", "plugin-row-bases", "plugins-empty"] {
+        assert!(cx.debug_bounds(hidden).is_none(), "{hidden}");
+    }
+
+    keys(cx, "ctrl-a");
+    type_text(cx, "kanban");
+    assert!(cx.debug_bounds("plugins-empty").is_some());
+    assert!(cx.debug_bounds("plugin-row-outgoing").is_none());
+}
+
+#[gpui_kit::test]
+fn the_settings_search_finds_a_plugin(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    search(&state, cx, "backlinks");
+    assert!(shows(&state, cx, PLUGINS));
+    assert!(cx.debug_bounds("plugin-row-backlinks").is_some());
+    assert!(cx.debug_bounds("plugin-row-search").is_none());
+
+    // Pelo título da página, ela vem inteira.
+    search(&state, cx, "plugins");
+    assert!(shows(&state, cx, PLUGINS));
+    assert!(cx.debug_bounds("plugin-row-search").is_some());
+}
+
+#[gpui_kit::test]
+fn the_filter_and_the_settings_search_work_together(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_plugins(cx, &dir);
+    // Filtro e depois busca: a página continua no menu e diz por que está vazia.
+    click(cx, "plugins-filter");
+    type_text(cx, "kanban");
+    search(&state, cx, "backlinks");
+    assert!(shows(&state, cx, PLUGINS));
+    assert!(cx.debug_bounds("plugins-empty").is_some());
+
+    // Busca e depois filtro: digitar não tira a página.
+    click(cx, "plugins-filter");
+    keys(cx, "ctrl-a");
+    type_text(cx, "tags");
+    assert!(cx.debug_bounds("plugins-filter").is_some());
+    assert!(cx.debug_bounds("plugins-empty").is_some());
+    assert!(cx.debug_bounds("plugin-row-tags").is_none());
+
+    keys(cx, "ctrl-a");
+    type_text(cx, "back");
+    assert!(cx.debug_bounds("plugin-row-backlinks").is_some());
+    assert!(cx.debug_bounds("plugins-empty").is_none());
 }

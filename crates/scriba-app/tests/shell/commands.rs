@@ -1,19 +1,21 @@
+use scriba_app::commands::Command;
+use scriba_app::commands::shell::Handler;
+
 use super::*;
 
 #[gpui_kit::test]
 fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
         let mut titles: Vec<&str> = cx
             .global::<Commands>()
             .registry
             .iter()
             .map(|command| command.title_key)
             .collect();
-        let views = cx.global::<ViewRegistry>();
         for placement in [Placement::Left, Placement::Right, Placement::Main] {
-            titles.extend(views.placed(placement).map(|view| view.title_key));
+            titles.extend(views(cx, placement).iter().map(|view| view.title_key));
         }
         titles.extend(NoteMode::ALL.map(NoteMode::title_key));
         for key in titles {
@@ -30,7 +32,7 @@ fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppCon
 fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
     });
     cx.add_window_view(|_, cx| scriba_app::editor::MarkdownEditor::new("", cx));
     cx.update(|cx| {
@@ -68,7 +70,7 @@ fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
 fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
     });
     cx.update(|cx| {
         let bare: Vec<String> = cx
@@ -221,7 +223,7 @@ fn ctrl_equals_zooms_in_and_survives_a_restart(cx: &mut TestAppContext) {
     keys(cx, "ctrl-0");
     assert_eq!(cx.update(|_, cx| app::settings(cx).appearance.zoom), 1.0);
     cx.update(|_, cx| {
-        app::init(cx, saved, None);
+        scriba_app::init(cx, saved, None);
         let rem = cx.theme().font_size;
         assert_eq!(rem, gpui_kit::px(scriba_app::theme::UI_FONT_SIZE * 1.1));
     });
@@ -332,7 +334,7 @@ fn alt_up_in_a_palette_field_leaves_the_note_alone(cx: &mut TestAppContext) {
 fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
         for command in cx.global::<Commands>().registry.iter() {
             let area = command.id.split('.').next().unwrap();
             let key = format!("settings.keyboard.area.{area}");
@@ -342,3 +344,161 @@ fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) 
         }
     });
 }
+
+/// A paleta e a página de atalhos listam os comandos na ordem de registro.
+#[gpui_kit::test]
+fn commands_keep_their_order(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        scriba_app::init(cx, pt_br_settings(), None);
+    });
+    cx.update(|cx| {
+        let ids: Vec<&str> = cx
+            .global::<Commands>()
+            .registry
+            .iter()
+            .map(|command| command.id)
+            .collect();
+        assert_eq!(ids, ORDER);
+    });
+}
+
+/// O que a base não sabe pelo nome do comando, o registro diz.
+#[gpui_kit::test]
+fn commands_say_where_they_show(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        scriba_app::init(cx, pt_br_settings(), None);
+    });
+    cx.update(|cx| {
+        let registry = &cx.global::<Commands>().registry;
+        let ids = |asks: fn(&Command<Handler>) -> bool| -> Vec<&str> {
+            let asking = registry.iter().filter(|command| asks(command));
+            asking.map(|command| command.id).collect()
+        };
+        assert_eq!(
+            ids(|command| !command.standalone),
+            ["view.toggle_right_sidebar", "note.daily"]
+        );
+        assert_eq!(
+            ids(|command| command.on_empty_pane.is_some()),
+            ["note.daily"]
+        );
+        assert_eq!(
+            ids(|command| command.in_note_menu),
+            ["note.export_html", "note.export_pdf"]
+        );
+        assert_eq!(
+            ids(|command| command.group == Some("editor")),
+            ["view.search", "note.daily"]
+        );
+    });
+}
+
+pub(super) const ORDER: [&str; 105] = [
+    "note.new",
+    "base.new",
+    "folder.new",
+    "vault.open",
+    "vault.close",
+    "vault.back",
+    "workspace.save",
+    "workspace.load",
+    "workspace.delete",
+    "note.quick_open",
+    "tab.close",
+    "nav.back",
+    "nav.forward",
+    "tab.next",
+    "tab.previous",
+    "tab.pin",
+    "tab.close_others",
+    "tab.close_right",
+    "tab.split",
+    "file.save",
+    "view.toggle_sidebar",
+    "view.toggle_right_sidebar",
+    "view.theme_toggle",
+    "settings.open_folder",
+    "theme.create_example",
+    "view.theme_light",
+    "view.theme_dark",
+    "view.theme_system",
+    "view.zoom_in",
+    "view.zoom_out",
+    "view.zoom_reset",
+    "editor.mode_cycle",
+    "editor.mode_live",
+    "editor.mode_source",
+    "editor.mode_reading",
+    "base.toggle_source",
+    "base.focus_table",
+    "query.focus_results",
+    "palette.open",
+    "settings.open",
+    "note.rename",
+    "note.delete",
+    "note.reveal",
+    "note.move",
+    "note.copy_path",
+    "note.export_html",
+    "note.export_pdf",
+    "note.extract",
+    "note.merge",
+    "view.search",
+    "view.tags",
+    "view.backlinks",
+    "view.outgoing",
+    "view.outline",
+    "note.daily",
+    "template.insert",
+    "note.favorite",
+    "update.check",
+    "update.restart",
+    "app.quit",
+    "format.bold",
+    "format.italic",
+    "format.strikethrough",
+    "format.highlight",
+    "format.comment",
+    "format.code",
+    "format.link",
+    "format.heading1",
+    "format.heading2",
+    "format.heading3",
+    "format.heading4",
+    "format.heading5",
+    "format.heading6",
+    "editor.paste_plain",
+    "editor.move_item_up",
+    "editor.move_item_down",
+    "editor.copy_code_block",
+    "editor.find",
+    "editor.replace",
+    "editor.fold_all",
+    "editor.unfold_all",
+    "properties.add",
+    "editor.fold_toggle",
+    "format.heading_none",
+    "format.bullet_list",
+    "format.numbered_list",
+    "format.task_list",
+    "format.quote",
+    "format.code_block",
+    "tasks.open",
+    "time.toggle",
+    "calendar.open",
+    "graph.open",
+    "calendar.new",
+    "report.open",
+    "report.session_add",
+    "report.session_close",
+    "pomodoro.open",
+    "pomodoro.toggle",
+    "alarm.new",
+    "alarm.snooze5",
+    "alarm.snooze10",
+    "alarm.snooze15",
+    "alarm.dismiss",
+    "alarm.close_notice",
+];

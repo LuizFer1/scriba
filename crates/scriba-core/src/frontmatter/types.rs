@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Value;
-use crate::time::events::When;
+use crate::dates::When;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,7 +45,7 @@ pub fn infer(key: &str, value: &Value) -> PropertyType {
 }
 
 /// `true`/`false` na grafia que o YAML 1.2 e `time::events` aceitam.
-pub(crate) fn parse_bool(text: &str) -> Option<bool> {
+pub fn parse_bool(text: &str) -> Option<bool> {
     match text {
         "true" | "True" | "TRUE" => Some(true),
         "false" | "False" | "FALSE" => Some(false),
@@ -63,6 +63,24 @@ fn scalar_type(text: &str) -> PropertyType {
     .into_iter()
     .find(|&ty| format(ty, text).is_some())
     .unwrap_or(PropertyType::Text)
+}
+
+/// O valor de uma propriedade a partir do texto digitado, na forma canônica
+/// do tipo; `None` se o texto não serve a ele. Na lista, os itens vêm
+/// separados por vírgula.
+pub fn input_value(ty: PropertyType, input: &str) -> Option<Value> {
+    match ty {
+        PropertyType::List => Some(Value::List(
+            input
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )),
+        PropertyType::Text => Some(Value::Scalar(input.to_owned())),
+        _ => format(ty, input).map(Value::Scalar),
+    }
 }
 
 /// Se o valor serve ao tipo. Um escalar serve à lista (lista de um item).

@@ -1,7 +1,8 @@
 use gpui_kit::test::TestWindowExt as _;
 use scriba_app::settings::{DefaultMode, PropertiesView};
+use scriba_core::dates::When;
 use scriba_core::frontmatter::PropertyType;
-use scriba_core::time::events::When;
+use scriba_plugin_calendar::event_facts;
 
 use super::*;
 
@@ -11,9 +12,8 @@ const MEETING: &str =
 /// Os dias, no índice do vault, em que começa cada evento.
 fn event_days(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
-        let scan = cx.global::<Services>().scan.clone();
-        scan.read(cx)
-            .events()
+        let scan = vault_scan::shared(cx);
+        event_facts::events(scan.read(cx))
             .map(|(_, event)| match event.start {
                 When::Date(day) => day.to_string(),
                 When::DateTime(at) => at.date().to_string(),

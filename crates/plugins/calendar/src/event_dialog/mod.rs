@@ -1,0 +1,110 @@
+//! Diálogo de evento e as mudanças em notas de evento: criar, editar a série
+//! e abrir a nota. O formulário fica em [`form`].
+
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
+use gpui_kit::*;
+use scriba_core::vault::VaultPath;
+use scriba_features::time::events::Event;
+use scriba_shell::theme::metrics::{EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, RADIUS_XL};
+
+use scriba_shell::ui::notice::notice;
+use scriba_shell::views::{host, vault_scan};
+use scriba_shell::workspace::Workspace;
+
+mod create;
+mod form;
+pub use create::{create_event_note, file_name};
+pub use form::EventForm;
+
+/// Muda a nota de um evento a partir do texto atual dela (aba ou arquivo).
+/// `change` recebe o evento como está agora. Erros são chaves de `locales/`.
+pub fn change_event(
+    workspace: &mut Workspace,
+    path: &VaultPath,
+    change: impl FnOnce(&Event) -> Option<Event>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<(), &'static str> {
+    let mut outcome = Err("calendar.error.unreadable");
+    let mut written = None;
+    workspace
+        .edit_note(
+            path,
+            |source| {
+                let Ok(Some(current)) = Event::from_note(source) else {
+                    return source.to_owned();
+                };
+                match change(&current) {
+                    Some(next) => {
+                        outcome = Ok(());
+                        let text = next.apply_to(source);
+                        written = Some(text.clone());
+                        text
+                    }
+                    None => {
+                        outcome = Err("calendar.error.invalid");
+                        source.to_owned()
+                    }
+                }
+            },
+            window,
+            cx,
+        )
+        .map_err(|_| "calendar.error.write")?;
+    if let Some(text) = written {
+        // No salvamento manual o arquivo não muda ainda; as vistas, sim.
+        let scan = vault_scan::shared(cx);
+        scan.update(cx, |scan, cx| scan.put(path, &text, cx));
+    }
+    outcome
+}
+
+/// O que o diálogo edita.
+pub enum Target {
+    /// Um evento que ainda não tem nota.
+    New(Event),
+    Existing(VaultPath),
+}
+
+/// Abre o diálogo. Devolve o formulário, para quem quiser observá-lo.
+pub fn open_event_dialog(
+    target: Target,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<EventForm>> {
+    let workspace = host::workspace(cx)?.upgrade()?;
+    let (path, base) = match target {
+        Target::New(event) => (None, event),
+        Target::Existing(path) => {
+            let read = workspace.read(cx).read_note(&path, cx);
+            let event = read.ok().and_then(|text| Event::from_note(&text).ok()?);
+            let Some(event) = event else {
+                notice(window, cx, "calendar.error.unreadable");
+                workspace.update(cx, |workspace, cx| {
+                    workspace.open_at(&path, None, window, cx);
+                });
+                return None;
+            };
+            (Some(path), event)
+        }
+    };
+    let form = cx.new(|cx| EventForm::new(path, base, window, cx));
+    let shown = form.clone();
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let (form, submit) = (shown.clone(), shown.clone());
+        let theme = cx.theme();
+        // Cabeçalho, corpo e rodapé são do formulário, com as divisórias do
+        // desenho; a caixa do kit fica sem recuo e sem o botão de fechar.
+        dialog
+            .w(px(EVENT_DIALOG_WIDTH))
+            .margin_top(px(EVENT_DIALOG_TOP))
+            .p_0()
+            .close_button(false)
+            .bg(theme.popover)
+            .border_color(theme.input)
+            .rounded(px(RADIUS_XL))
+            .content(move |content, _, _| content.child(form.clone()))
+            .on_ok(move |_, window, cx| submit.update(cx, |form, cx| form.confirm(window, cx)))
+    });
+    Some(form)
+}

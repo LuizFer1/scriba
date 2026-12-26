@@ -12,7 +12,6 @@ use crate::links::{LinkIndex, LinkKind, blocks};
 use crate::search::SearchIndex;
 use crate::vault::{Vault, VaultPath};
 
-mod bases;
 mod refactor;
 mod scan;
 #[cfg(test)]
@@ -48,6 +47,16 @@ impl FileMeta {
     /// Quando o arquivo mudou por último, se o disco disse.
     pub fn modified(&self) -> Option<SystemTime> {
         self.modified
+    }
+
+    /// Quando o arquivo foi criado, se o disco disse.
+    pub fn created(&self) -> Option<SystemTime> {
+        self.created
+    }
+
+    /// Tamanho em bytes.
+    pub fn size(&self) -> u64 {
+        self.len
     }
 
     /// Do disco; sem ele, só o tamanho `fallback_len` é conhecido.

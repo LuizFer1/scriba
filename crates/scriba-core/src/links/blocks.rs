@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use super::rename::TextEdit;
-use crate::tasks::new_id;
+use crate::ids::new_id;
 
 /// O `^id` no fim da linha, pela regra do Obsidian: `^` seguido só de A-Z, a-z,
 /// 0-9 e hífen, precedido de espaço, tab ou do começo.

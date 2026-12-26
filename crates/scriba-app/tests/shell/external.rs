@@ -1,4 +1,7 @@
 use scriba_app::single_instance::{Action, External, Request};
+use scriba_app::views::daily;
+use scriba_plugin_tasks::task_blocks::TaskBlocks;
+use scriba_plugin_tasks::task_facts;
 
 use super::*;
 
@@ -153,7 +156,8 @@ fn task_action(text: &str, note: Option<&str>, due: Option<&str>) -> Action {
 fn open_tasks(shell: &Shell, cx: &mut VisualTestContext) -> Vec<String> {
     shell.read_with(cx, |shell, cx| {
         shell
-            .query_blocks()
+            .block_host::<TaskBlocks>()
+            .expect("blocos tasks")
             .read(cx)
             .shown_tasks("not done\n")
             .unwrap_or_default()
@@ -293,12 +297,12 @@ fn a_file_outside_a_vault_writes_nothing_but_the_note(cx: &mut TestAppContext) {
     type_text(cx, "texto");
     keys(cx, "ctrl-s");
     cx.update(|_, cx| {
-        let tracker = cx.global::<Services>().tracker.clone();
+        let tracker = tracking::shared(cx);
         let started = tracker.update(cx, |tracker, cx| {
             tracker.start("tarefa".into(), None, &jiff::Zoned::now(), cx)
         });
         assert!(started.is_err());
-        let timers = cx.global::<Services>().timers.clone();
+        let timers = timers::shared(cx);
         timers.update(cx, |timers, cx| {
             timers.start(cx);
             timers.stop(cx);
@@ -316,8 +320,8 @@ fn a_standalone_note_still_feeds_the_task_scan(cx: &mut TestAppContext) {
     let (_dir, _shell, cx) = standalone(cx, &[("a.md", "- [ ] fazer\n")]);
     wait(cx, 5);
     let (ready, tasks) = cx.update(|_, cx| {
-        let scan = cx.global::<Services>().scan.read(cx);
-        (scan.is_ready(), scan.tasks().count())
+        let scan = vault_scan::shared(cx).read(cx);
+        (scan.is_ready(), task_facts::tasks(scan).count())
     });
     assert!(ready);
     assert_eq!(tasks, 1);
@@ -387,7 +391,7 @@ fn renaming_a_neighbour_updates_links_in_a_standalone_note(cx: &mut TestAppConte
 fn a_standalone_note_refuses_the_daily_note(cx: &mut TestAppContext) {
     let (dir, shell, cx) = standalone(cx, &[("a.md", "")]);
     on_shell(&shell, cx, |shell, window, cx| {
-        shell.open_daily_note(window, cx)
+        daily::open_today(shell, window, cx)
     });
     assert_eq!(tabs(&shell, cx), ["a.md"]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -405,7 +409,7 @@ fn a_standalone_note_keeps_the_last_vault(cx: &mut TestAppContext) {
 
 fn tracker_starts(cx: &mut VisualTestContext) -> bool {
     cx.update(|_, cx| {
-        let tracker = cx.global::<Services>().tracker.clone();
+        let tracker = tracking::shared(cx);
         tracker
             .update(cx, |t, cx| {
                 t.start("tarefa".into(), None, &jiff::Zoned::now(), cx)
@@ -428,7 +432,7 @@ fn switching_a_standalone_folder_to_a_normal_vault_enables_tracking(cx: &mut Tes
     assert!(!tracker_starts(cx));
     switch_mode(&shell, cx, dir.path(), VaultMode::Normal);
     assert!(tracker_starts(cx));
-    let tasks = cx.update(|_, cx| cx.global::<Services>().scan.read(cx).tasks().count());
+    let tasks = cx.update(|_, cx| task_facts::tasks(vault_scan::shared(cx).read(cx)).count());
     assert_eq!(tasks, 1);
 }
 

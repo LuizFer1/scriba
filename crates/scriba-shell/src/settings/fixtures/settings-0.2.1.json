@@ -1,0 +1,62 @@
+{
+  "appearance": {
+    "theme": "system",
+    "accent": null,
+    "language": "system",
+    "zoom": 1.0,
+    "ui_font": null,
+    "ui_font_size": 15.0
+  },
+  "editor": {
+    "text_font": null,
+    "code_font": null,
+    "font_size": 16.0,
+    "line_height": 2.0,
+    "max_line_width": 760.0,
+    "hover_preview": true,
+    "line_numbers": false,
+    "auto_pair": true,
+    "inline_title": true,
+    "indent_with": "tab",
+    "indent_size": 4,
+    "default_mode": "live",
+    "properties": "visible"
+  },
+  "export": {
+    "paper": "A4",
+    "margin_mm": 20,
+    "title": true,
+    "page_numbers": true,
+    "include_frontmatter": false
+  },
+  "autosave": true,
+  "auto_update": true,
+  "recent_vaults": [
+    "/notas"
+  ],
+  "vaults_opened": {
+    "/notas": 1798251106
+  },
+  "standalone_folders": [],
+  "last_vault": "/notas",
+  "sessions": {},
+  "window": {
+    "x": 371.0,
+    "y": 36.0,
+    "width": 1100.0,
+    "height": 705.0,
+    "maximized": false
+  },
+  "keybindings": {},
+  "run_in_background": true,
+  "start_with_system": true,
+  "palette": {
+    "pinned": [],
+    "recent": []
+  },
+  "ribbon": null,
+  "status_bar": null,
+  "agent_access": {
+    "/notas": "write"
+  }
+}

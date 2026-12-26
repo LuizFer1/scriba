@@ -145,6 +145,7 @@ fn invalid_due_is_refused() {
 
 #[test]
 fn help_and_version() {
+    crate::i18n::add(crate::LOCALES);
     assert_eq!(run(&["--help"]), Ok(Invocation::Help));
     assert_eq!(run(&["open", "--version"]), Ok(Invocation::Version));
     assert!(version().starts_with("scriba "));
@@ -170,6 +171,7 @@ fn vault_by_name_path_and_last() {
 
 #[test]
 fn unknown_vault_lists_the_known_ones() {
+    crate::i18n::add(crate::LOCALES);
     let error = run(&["open", "a", "--vault", "Outro"]).unwrap_err();
     let known = vec![text("Notas"), text("Trabalho")];
     assert_eq!(
@@ -239,24 +241,36 @@ fn open_request(vault: &Path, target: &str, create: bool) -> Request {
     })
 }
 
+/// Todos os plugins ligados.
+fn all(_: &str) -> bool {
+    true
+}
+
 #[test]
 fn precheck_confirms_vault_and_note() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("Atlas.md"), "x").unwrap();
-    assert_eq!(precheck(&open_request(dir.path(), "atlas", false)), Ok(()));
-    let absent = precheck(&open_request(dir.path(), "Nada", false));
+    assert_eq!(
+        precheck(&open_request(dir.path(), "atlas", false), all),
+        Ok(())
+    );
+    let absent = precheck(&open_request(dir.path(), "Nada", false), all);
     assert_eq!(absent, Err(CliError::NoteNotFound(text("Nada"))));
-    assert_eq!(precheck(&open_request(dir.path(), "Nada", true)), Ok(()));
+    assert_eq!(
+        precheck(&open_request(dir.path(), "Nada", true), all),
+        Ok(())
+    );
     let gone = dir.path().join("sumiu");
     assert_eq!(
-        precheck(&open_request(&gone, "a", true)),
+        precheck(&open_request(&gone, "a", true), all),
         Err(CliError::VaultMissing(gone))
     );
-    assert_eq!(precheck(&Request::Activate), Ok(()));
+    assert_eq!(precheck(&Request::Activate, all), Ok(()));
 }
 
 #[test]
 fn too_large_is_an_error_with_a_real_message() {
+    crate::i18n::add(crate::LOCALES);
     assert_eq!(CliError::TooLarge.exit_code(), EXIT_ERROR);
     assert!(!CliError::TooLarge.message().starts_with("cli."));
 }
@@ -278,4 +292,30 @@ fn mcp_rejects_unknown_options_and_dot_slash_mcp_is_a_file() {
         run(&["./mcp"]),
         Ok(Invocation::Launch(Some(Request::Open(_))))
     ));
+}
+
+#[test]
+fn task_add_is_refused_without_the_plugins_it_uses() {
+    crate::i18n::add(crate::LOCALES);
+    let dir = tempfile::tempdir().unwrap();
+    let request = Request::Run(External {
+        vault: dir.path().to_path_buf(),
+        action: Action::Task {
+            text: "x".to_owned(),
+            note: None,
+            due: None,
+        },
+        from_link: false,
+    });
+    assert_eq!(precheck(&request, all), Ok(()));
+    let cases = [
+        ("tasks", CliError::TaskOff, "external.task_off"),
+        ("daily", CliError::TaskNeedsNote, "external.task_needs_note"),
+    ];
+    for (off, error, key) in cases {
+        assert_eq!(precheck(&request, |id| id != off), Err(error.clone()));
+        assert_eq!(error.exit_code(), EXIT_ERROR);
+        assert_ne!(error.message(), key);
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }

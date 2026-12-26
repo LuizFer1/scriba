@@ -1,8 +1,9 @@
 use super::*;
-use scriba_app::views::edit::TaskKey;
-use scriba_app::views::host::TrayCommand;
-use scriba_core::tasks::{Filter, GroupBy};
-use scriba_core::time::timelog::{RunningSession, load_running, save_running};
+use scriba_features::tasks::{Filter, GroupBy};
+use scriba_features::time::timelog::{RunningSession, load_running, save_running};
+use scriba_plugin_calendar::event_facts;
+use scriba_plugin_tasks::edit::TaskKey;
+use scriba_plugin_tasks::task_facts;
 
 const NOTE: &str = "# Casa\r\n\r\n- [ ] Atrasada [due:: 2026-03-01] #obra\r\n- [ ] Para hoje [due:: 2026-03-12]\r\n- [ ] Depois [due:: 2026-04-01] [priority:: high]\r\n- [ ] Sem data ação\r\n- [x] Já feita [completion:: 2026-03-02]\r\n\r\ntexto que fica\r\n";
 
@@ -213,9 +214,11 @@ fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
     // O sinal de vida avança enquanto conta.
     let alive = load_running(h.vault.path()).unwrap().unwrap().last_alive;
     assert!(alive.seconds_since(running.start) >= 30);
-    assert!(h.fake.tray.borrow().items.iter().any(|item| {
-        item.command == TrayCommand::ToggleTimer && item.label.contains("Escrever relatório")
-    }));
+    assert!(
+        h.fake.tray.borrow().items.iter().any(|item| {
+            item.id == "time.stop_task" && item.label.contains("Escrever relatório")
+        })
+    );
 
     h.keys("s");
     assert!(load_running(h.vault.path()).unwrap().is_none());
@@ -247,13 +250,13 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
     h.cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let text = shell.read_note(&path, cx).unwrap();
-            let task = scriba_core::tasks::parse_note(Path::new("a.md"), &text).remove(0);
+            let task = scriba_features::tasks::parse_note(Path::new("a.md"), &text).remove(0);
             let key = TaskKey {
                 path: path.clone(),
                 line: task.line,
                 raw: task.raw,
             };
-            scriba_app::views::start_tracking(shell, &key, window, cx);
+            scriba_plugin_tracking::tracking::start_tracking(shell, &key, window, cx);
         });
     });
     settle(h.cx);
@@ -351,7 +354,11 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
     assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));
     assert!(h.sessions().is_empty());
     h.cx.update(|window, cx| {
-        views::resolve_unfinished(scriba_app::views::tracking::Resume::Close, window, cx);
+        scriba_plugin_tracking::resolve_unfinished(
+            scriba_plugin_tracking::tracking::Resume::Close,
+            window,
+            cx,
+        );
     });
     settle(h.cx);
     let sessions = h.sessions();
@@ -417,9 +424,9 @@ fn alarms_in_an_excluded_folder_still_ring(cx: &mut TestAppContext) {
     let (events, ids, tasks) = h.cx.read(|cx| {
         let scan = services.scan.read(cx);
         (
-            scan.events().count(),
-            scan.ids(),
-            scan.shown_tasks().count(),
+            event_facts::events(scan).count(),
+            task_facts::ids(scan),
+            task_facts::shown_tasks(scan).count(),
         )
     });
     assert_eq!((events, tasks), (1, 0));

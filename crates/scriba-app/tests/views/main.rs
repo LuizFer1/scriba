@@ -11,18 +11,20 @@ use jiff::tz::TimeZone;
 use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
-use scriba_app::views::calendar::CalendarView;
-use scriba_app::views::graph::GraphView;
 use scriba_app::views::host::{self, Effects, TrayModel};
-use scriba_app::views::task_panel::TaskPanel;
-use scriba_app::views::timers_panel::TimersPanel;
 use scriba_app::views::{
-    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, Services, TASKS_VIEW, TIMERS_VIEW,
+    self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, TASKS_VIEW, TIMERS_VIEW, vault_scan,
 };
 use scriba_app::workspace::Workspace;
-use scriba_core::time::Stamp;
-use scriba_core::time::timelog::{Session, append_session, read_range};
 use scriba_core::vault::VaultPath;
+use scriba_features::time::Stamp;
+use scriba_features::time::timelog::{Session, append_session, read_range};
+use scriba_plugin_calendar::calendar::CalendarView;
+use scriba_plugin_graph::graph::GraphView;
+use scriba_plugin_tasks::task_panel::TaskPanel;
+use scriba_plugin_timers::timers;
+use scriba_plugin_timers::timers_panel::TimersPanel;
+use scriba_plugin_tracking::tracking;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -32,10 +34,19 @@ use tempfile::TempDir;
 /// Quinta-feira.
 const TODAY: &str = "2026-03-12";
 
+/// Os serviços de todas as features, para os testes chegarem a eles.
+struct Services {
+    scan: Entity<vault_scan::VaultScan>,
+    tracker: Entity<tracking::Tracker>,
+    timers: Entity<timers::Timers>,
+    alarms: Entity<scriba_plugin_timers::alarms::Alarms>,
+}
+
 #[derive(Default)]
 struct Fake {
     sounds: Cell<usize>,
     hidden: Cell<usize>,
+    shown: Cell<usize>,
     autostart: Cell<Option<bool>>,
     tray: RefCell<TrayModel>,
     tray_available: Cell<bool>,
@@ -52,6 +63,9 @@ impl Effects for Fake {
     fn hide_window(&self, _: &mut gpui_kit::Window) -> bool {
         self.hidden.set(self.hidden.get() + 1);
         true
+    }
+    fn show_window(&self, _: &mut gpui_kit::Window) {
+        self.shown.set(self.shown.get() + 1);
     }
     fn tray(&self, model: &TrayModel, _: &mut gpui_kit::App) -> bool {
         *self.tray.borrow_mut() = model.clone();
@@ -118,7 +132,7 @@ fn open_in<'a>(
     let graph: Rc<RefCell<Option<Entity<GraphView>>>> = Rc::default();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, settings, None);
+        scriba_app::init(cx, settings, None);
         let clock = now.clone();
         host::set_clock(cx, move || clock.borrow().clone());
         host::set_effects(cx, fake.clone());
@@ -306,10 +320,15 @@ impl Harness<'_> {
     }
 
     fn services(&mut self) -> Services {
-        self.cx.update(|_, cx| cx.global::<Services>().clone())
+        self.cx.update(|_, cx| Services {
+            scan: vault_scan::shared(cx),
+            tracker: tracking::shared(cx),
+            timers: timers::shared(cx),
+            alarms: scriba_plugin_timers::alarms::shared(cx),
+        })
     }
 
-    fn sessions(&self) -> Vec<scriba_core::time::timelog::Session> {
+    fn sessions(&self) -> Vec<scriba_features::time::timelog::Session> {
         read_range(self.vault.path(), date(2026, 3, 1), date(2026, 3, 31)).unwrap()
     }
 
@@ -326,6 +345,8 @@ mod alarms;
 mod bases;
 mod calendar;
 mod graph;
+mod plugins;
 mod report_sessions;
+mod scan;
 mod tasks;
 mod time;

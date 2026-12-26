@@ -1,7 +1,8 @@
 //! Arquivos `.base` abertos como tabela, sobre um vault temporário.
 
 use super::*;
-use scriba_app::views::base::BaseView;
+use scriba_app::workspace::Workspace;
+use scriba_plugin_bases::{BaseBlocks, BaseView};
 
 const DOC: &str = "filters:\n  and:\n    - file.inFolder(\"Projetos\")\nviews:\n  - type: table\n    name: Ativos\n    order:\n      - file.name\n      - status\n      - prazo\n      - horas\n";
 
@@ -25,7 +26,7 @@ impl Harness<'_> {
         settle(self.cx);
         let shell = self.shell.clone();
         self.cx
-            .read(|cx| shell.read(cx).active_base())
+            .read(|cx| shell.read(cx).active_custom::<BaseView>())
             .expect("aba de base")
     }
 
@@ -97,7 +98,7 @@ fn the_toggle_switches_between_table_and_text_and_the_file_is_untouched(cx: &mut
     let toggle = |h: &mut Harness| {
         let shell = h.shell.clone();
         h.cx.update(|window, cx| {
-            shell.update(cx, |shell, cx| shell.toggle_base_source(window, cx));
+            shell.update(cx, |shell, cx| shell.toggle_file_source(window, cx));
         });
         settle(h.cx);
     };
@@ -220,7 +221,7 @@ fn editing_the_filter_in_the_text_changes_the_rows(cx: &mut TestAppContext) {
 fn a_late_result_of_an_old_revision_is_dropped(cx: &mut TestAppContext) {
     let mut h = open(cx, &with_base(DOC));
     let view = h.base("x.base");
-    let stale = scriba_core::bases::ViewResult {
+    let stale = scriba_features::bases::ViewResult {
         columns: Vec::new(),
         rows: Vec::new(),
         drawn_as_table: true,
@@ -482,7 +483,7 @@ fn the_hours_column_shows_the_sum_and_the_menu_choice_swaps_it_without_touching_
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "11"]));
     h.cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+            view.choose_summary(1, Some(scriba_features::bases::SummaryKind::Average), cx)
         })
     });
     h.cx.read(|cx| assert_eq!(view.read(cx).summaries(cx), ["", "5.50"]));
@@ -505,7 +506,7 @@ fn a_menu_choice_survives_an_edit_and_none_removes_the_declared_summary(cx: &mut
     let view = h.base("x.base");
     h.cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.choose_summary(1, Some(scriba_core::bases::SummaryKind::Average), cx)
+            view.choose_summary(1, Some(scriba_features::bases::SummaryKind::Average), cx)
         })
     });
     h.edit_cell(&view, 1, 1, "10");
@@ -520,6 +521,10 @@ fn note_with_block() -> String {
     format!("Texto antes.\n\n```base\n{DOC}```\n\nTexto depois.\n")
 }
 
+fn base_blocks(shell: &Workspace) -> Entity<BaseBlocks> {
+    shell.block_host::<BaseBlocks>().expect("blocos base")
+}
+
 impl Harness<'_> {
     /// Abre `path` e devolve a tabela do bloco `base` da nota, com a aba dela.
     fn block(&mut self, path: &str) -> (u64, Entity<BaseView>) {
@@ -532,14 +537,14 @@ impl Harness<'_> {
         self.cx.read(|cx| {
             let shell = self.shell.read(cx);
             let tab = shell.active_tab_id().expect("aba");
-            let view = shell.base_blocks().read(cx).view(tab, DOC);
+            let view = base_blocks(shell).read(cx).view(tab, DOC);
             (tab, view.expect("tabela do bloco"))
         })
     }
 
     fn block_count(&mut self) -> usize {
         self.cx
-            .read(|cx| self.shell.read(cx).base_blocks().read(cx).len())
+            .read(|cx| base_blocks(self.shell.read(cx)).read(cx).len())
     }
 }
 
@@ -620,7 +625,7 @@ impl Harness<'_> {
         self.cx.read(|cx| {
             let shell = self.shell.read(cx);
             let tab = shell.active_tab_id()?;
-            shell.base_blocks().read(cx).view(tab, body)
+            base_blocks(shell).read(cx).view(tab, body)
         })
     }
 }

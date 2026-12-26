@@ -10,7 +10,7 @@
 //! `event-new`,
 //! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
 //! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
-//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `background`,
+//! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
@@ -27,14 +27,16 @@ use scriba_app::app;
 use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
 use scriba_app::settings_page::SettingsView;
 use scriba_app::update;
-use scriba_app::views::event_dialog::{Target, open_event_dialog};
-use scriba_app::views::graph::GraphView;
-use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
-use scriba_app::views::timers_panel::new_alarm_dialog;
-use scriba_app::views::{self, Services, host};
+use scriba_app::views::{self, host};
 use scriba_app::workspace::Workspace;
+use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
+use scriba_plugin_calendar::event_dialog::{Target, open_event_dialog};
+use scriba_plugin_graph::graph::GraphView;
+use scriba_plugin_graph::graph_model::{ColorBy, EdgeStyle, NodeKind};
+use scriba_plugin_timers::timers;
+use scriba_plugin_timers::timers_panel::new_alarm_dialog;
 
 mod demo;
 use demo::*;
@@ -101,7 +103,7 @@ fn hover(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut AsyncApp) {
 fn hover_node(
     window: AnyWindowHandle,
     graph: &Entity<GraphView>,
-    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    pick: impl Fn(&scriba_plugin_graph::graph_model::Node) -> bool,
     cx: &mut AsyncApp,
 ) {
     if let Some(at) = node_where(graph, pick, cx) {
@@ -112,7 +114,7 @@ fn hover_node(
 /// Onde está, na janela, o primeiro nó que `pick` aceita.
 fn node_where(
     graph: &Entity<GraphView>,
-    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    pick: impl Fn(&scriba_plugin_graph::graph_model::Node) -> bool,
     cx: &mut AsyncApp,
 ) -> Option<Point<Pixels>> {
     cx.update(|cx| {
@@ -186,7 +188,7 @@ async fn play(
             open(views::REPORT_VIEW, cx);
             pause(cx, 400).await;
             let _ = window.update(cx, |_, window, cx| {
-                views::report_sessions::add_in_current(window, cx)
+                scriba_plugin_tracking::report_sessions::add_in_current(window, cx)
             });
         }
         "calendar" => open(views::CALENDAR_VIEW, cx),
@@ -263,7 +265,7 @@ async fn play(
                         |node| data.nodes[node].label.clone(),
                     )
                 });
-                let pick = |node: &scriba_app::views::graph_model::Node| node.label == wanted;
+                let pick = |node: &scriba_plugin_graph::graph_model::Node| node.label == wanted;
                 hover_node(window, &graph, pick, cx);
             }
             if scene == "graph-color" {
@@ -324,7 +326,7 @@ async fn play(
             let Some(graph) = graph.borrow().clone() else {
                 return;
             };
-            let blocked = |node: &scriba_app::views::graph_model::Node| {
+            let blocked = |node: &scriba_plugin_graph::graph_model::Node| {
                 matches!(
                     node.kind,
                     NodeKind::Task {
@@ -341,6 +343,20 @@ async fn play(
                 if let Ok(path) = VaultPath::new("Ata.md") {
                     workspace.update(cx, |workspace, cx| {
                         workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+        }
+        // As etiquetas de prazo dentro do editor, uma vencida e uma concluída.
+        "fields" | "fields-reading" => {
+            let reading = scene == "fields-reading";
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Casa.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                        if reading {
+                            workspace.set_mode(NoteMode::Reading, window, cx);
+                        }
                     });
                 }
             });
@@ -377,7 +393,7 @@ async fn play(
             open(views::TIMERS_VIEW, cx);
             let paused = scene == "timers-paused";
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| {
                     let note = Some("Trabalho/Relatório trimestral.md".to_owned());
                     timers.set_task(Some("vendas".into()), note, cx);
@@ -391,7 +407,7 @@ async fn play(
                 // Pausa depois de contar um pouco, para os tempos ficarem guardados.
                 pause(cx, 2500).await;
                 cx.update(|cx| {
-                    let timers = cx.global::<Services>().timers.clone();
+                    let timers = timers::shared(cx);
                     timers.update(cx, |timers, cx| {
                         timers.pause(cx);
                         timers.toggle_countdown(0, cx);
@@ -405,14 +421,14 @@ async fn play(
         // aviso; a pausa curta começa como quem clica em Iniciar.
         "pomodoro-end" => {
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| timers.start(cx));
                 let ahead = jiff::SignedDuration::from_secs(25 * 60 + 1);
                 host::set_clock(cx, move || &jiff::Zoned::now() + ahead);
             });
             pause(cx, 1500).await;
             cx.update(|cx| {
-                let timers = cx.global::<Services>().timers.clone();
+                let timers = timers::shared(cx);
                 timers.update(cx, |timers, cx| timers.start(cx));
             });
         }
@@ -435,7 +451,7 @@ async fn play(
                     if let Some(settings) =
                         view.and_then(|view| view.downcast::<SettingsView>().ok())
                     {
-                        settings.update(cx, |settings, cx| settings.select(5, cx));
+                        settings.update(cx, |settings, cx| settings.select(6, cx));
                     }
                 });
             });
@@ -522,7 +538,7 @@ fn main() {
             };
             settings.appearance.language = LanguageChoice::PtBr;
             settings.run_in_background = scene == "background";
-            app::init(cx, settings, Some(config.clone()));
+            scriba_app::init(cx, settings, Some(config.clone()));
             if scene == "updates-ready" {
                 let ready = || Ok(Checked::Ready(Version::new(0, 2, 1)));
                 let state_dir = config.join("updates");

@@ -68,14 +68,13 @@ impl VaultPath {
     }
 
     pub fn is_note(&self) -> bool {
-        self.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        self.has_extension("md")
     }
 
-    /// Arquivo `.base` (visão de Bases), aberto como texto.
-    pub fn is_base(&self) -> bool {
+    /// Se a extensão é `extension` (sem o ponto), sem diferenciar maiúsculas.
+    pub fn has_extension(&self, extension: &str) -> bool {
         self.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("base"))
+            .is_some_and(|e| e.eq_ignore_ascii_case(extension))
     }
 
     /// Pasta que contém o caminho; `None` na raiz do vault.

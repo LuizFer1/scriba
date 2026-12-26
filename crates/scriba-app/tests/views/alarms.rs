@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::views::event_dialog::{EventForm, Target, open_event_dialog};
+use scriba_plugin_calendar::event_dialog::{EventForm, Target, open_event_dialog};
 
 const NOTE: (&str, &str) = (
     "Eventos/Remédio.md",
@@ -107,13 +107,13 @@ fn a_plain_toast_does_not_count_as_an_alarm_notice(cx: &mut TestAppContext) {
             gpui_kit::component::notification::Notification::info("x"),
             cx,
         );
-        assert!(!scriba_app::views::alarm_notice::is_open(cx));
+        assert!(!scriba_plugin_timers::alarm_notice::is_open(cx));
     });
 }
 
 fn open_new_alarm(h: &mut Harness) {
     h.cx.update(|window, cx| {
-        scriba_app::views::timers_panel::new_alarm_dialog(
+        scriba_plugin_timers::timers_panel::new_alarm_dialog(
             String::new(),
             Some(date(2026, 3, 20)),
             window,
@@ -211,4 +211,25 @@ fn a_firing_alarm_rises_to_the_top_and_folds_the_pomodoro(cx: &mut TestAppContex
     // A seta abre o cartão inteiro de novo.
     h.click("pomodoro-expand");
     assert!(has(&mut h, "pomodoro-card"));
+}
+
+#[gpui_kit::test]
+fn escape_without_a_notice_still_reaches_who_comes_next(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "x\n"), ("b.md", "y\n")]);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        let a = VaultPath::new("a.md").unwrap();
+        let b = VaultPath::new("b.md").unwrap();
+        shell.update(cx, |shell, cx| {
+            shell.open_note(&a, false, window, cx);
+            let link = Bounds::new(point(px(100.), px(100.)), gpui_kit::size(px(60.), px(16.)));
+            shell.preview_note(&b, None, link, cx);
+        });
+    });
+    settle(h.cx);
+    h.cx.executor().advance_clock(Duration::from_millis(600));
+    settle(h.cx);
+    assert!(h.cx.read(|cx| shell.read(cx).preview_visible()));
+    h.keys("escape");
+    assert!(!h.cx.read(|cx| shell.read(cx).preview_visible()));
 }

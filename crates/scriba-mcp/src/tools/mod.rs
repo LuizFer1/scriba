@@ -13,12 +13,17 @@ use crate::Server;
 use crate::protocol::RpcError;
 
 /// Definições (`name`, `description`, `inputSchema`) das ferramentas.
-pub fn list() -> Vec<Value> {
+pub fn list(server: &Server) -> Vec<Value> {
     let mut tools = vec![vaults::definition()];
     tools.extend(read::definitions());
     tools.extend(write::definitions());
     tools.extend(organize::definitions());
-    tools.extend(tasks::definitions());
+    let on = |tool: &Value| {
+        let plugin = tool["name"].as_str().and_then(tasks::plugin_of);
+        plugin.is_none_or(|(id, _)| server.host.plugin_on(id))
+    };
+    let daily_on = server.host.plugin_on("daily");
+    tools.extend(tasks::definitions(daily_on).into_iter().filter(on));
     tools.push(app::definition());
     tools
 }
@@ -34,6 +39,12 @@ pub fn ok_result(text: &str) -> Value {
 }
 
 pub fn call(server: &mut Server, name: &str, args: &Value) -> Result<Value, RpcError> {
+    // Desligado com o servidor no ar: nem a lista de vaults sai.
+    if !server.host.plugin_on("agents") {
+        return Ok(error_result(
+            &server.host.message("mcp.error.agents_off", &[]),
+        ));
+    }
     if let Some(result) = read::call(server, name, args) {
         return Ok(result);
     }

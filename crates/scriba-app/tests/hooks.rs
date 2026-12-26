@@ -6,9 +6,8 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use jiff::civil::date;
-use scriba_app::app;
 use scriba_app::settings::Settings;
-use scriba_app::views::{self, TASKS_VIEW};
+use scriba_app::views::TASKS_VIEW;
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::vault::VaultPath;
@@ -38,7 +37,7 @@ fn open<'a>(
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        scriba_app::init(cx, Settings::default(), None);
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
     let out = slot.clone();
@@ -195,7 +194,7 @@ fn the_events_folder_of_the_vault_receives_new_alarms(cx: &mut TestAppContext) {
     let created = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let at = date(2026, 3, 13).at(8, 30, 0, 0);
-            views::alarms::create_alarm(shell, "Chá", at, window, cx).unwrap()
+            scriba_plugin_timers::alarms::create_alarm(shell, "Chá", at, window, cx).unwrap()
         })
     });
     settle(cx);
