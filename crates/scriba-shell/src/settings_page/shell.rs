@@ -15,8 +15,8 @@ use crate::i18n::{t, tf};
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, EMPTY_ICON, EMPTY_ICON_BOX, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_GAP,
     SETTINGS_ASIDE_MIN, SETTINGS_COLUMN, SETTINGS_COLUMN_MIN, SETTINGS_MENU, SETTINGS_MENU_ITEM,
-    SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE, UPDATE_DOT,
+    SETTINGS_NARROW_WINDOW, SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SPACE_0P5, SPACE_1, SPACE_1P5,
+    SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE, UPDATE_DOT,
 };
 use crate::update;
 use crate::workspace::panel_parts::field;
@@ -212,11 +212,14 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
         .map(|one| section(one, window, cx))
         .collect();
     let aside = aside.map(|(top, aside)| (top, aside(window, cx)));
+    // Na janela mínima, a margem cheia não deixa o botão mais longo caber.
+    let narrow = window.viewport_size().width < zoomed(cx, SETTINGS_NARROW_WINDOW);
+    let side = if narrow { SPACE_4 } else { SETTINGS_PAGE_X };
     div()
         .h_flex()
         .items_start()
         .flex_wrap()
-        .px(zoomed(cx, SETTINGS_PAGE_X))
+        .px(zoomed(cx, side))
         .py(zoomed(cx, SETTINGS_PAGE_Y))
         .gap_x(zoomed(cx, SETTINGS_ASIDE_GAP))
         .child(

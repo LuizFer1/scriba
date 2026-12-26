@@ -183,6 +183,7 @@ fn vault_row(root: PathBuf, vault: &Vault) -> Row {
                 buttons.into_any_element(),
                 cx,
             )
+            .debug_selector(|| "vault-row".to_owned())
         },
     )
 }

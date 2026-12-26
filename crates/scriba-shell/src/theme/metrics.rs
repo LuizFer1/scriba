@@ -371,6 +371,8 @@ pub const SETTINGS_MENU_ITEM: f32 = 34.;
 /// ela começa (a do primeiro título de seção).
 pub const SETTINGS_PAGE_Y: f32 = 32.;
 pub const SETTINGS_PAGE_X: f32 = 48.;
+/// Abaixo desta largura de janela, a margem lateral da página encolhe.
+pub const SETTINGS_NARROW_WINDOW: f32 = 720.;
 pub const SETTINGS_ASIDE_GAP: f32 = 56.;
 pub const SETTINGS_ASIDE_TOP: f32 = 58.;
 /// Linha de um cartão de opções e linha de um cartão de resumo.
