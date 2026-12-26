@@ -116,7 +116,9 @@ fn heading(cx: &App) -> Div {
 
 /// "Continuar" e o link para escolher plugin a plugin.
 fn actions(cx: &mut Context<Workspace>) -> Div {
-    let link = Button::new("first-run-one-by-one").link();
+    let link = Button::new("first-run-one-by-one")
+        .link()
+        .text_decoration_0();
     let link = labeled(link, t("first_run.one_by_one"), cx)
         .on_click(cx.listener(|this, _, window, cx| this.open_one_by_one(window, cx)));
     div()
