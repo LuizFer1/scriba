@@ -14,6 +14,7 @@ use scriba_core::vault::ExcludedFolders;
 
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::workspace::Workspace;
 use crate::workspace::block_focus::{BlockFocus, RowActions};
 use crate::workspace::blocks::{
@@ -77,7 +78,7 @@ fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> Block
     BlockResult::Notes(titles.collect())
 }
 
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
         Box::new(cx.new(|cx| QueryBlocks::new(context, cx)))
     });

@@ -11,6 +11,7 @@ use scriba_features::bases::{Row, parse, run, sources};
 
 use super::{BaseView, EXTENSION, cell_text, describe};
 use crate::editor::{CodeBlock, MarkdownEditor};
+use crate::plugins::Registrar;
 use crate::workspace::Workspace;
 use crate::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
@@ -63,7 +64,7 @@ fn export(rows: &[Row], body: &str) -> BlockResult {
     }
 }
 
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
         Box::new(cx.new(|_| BaseBlocks::new(context)))
     });

@@ -212,8 +212,8 @@ impl Workspace {
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
         // Só a nota é Markdown: os outros tipos só fazem sentido como texto.
-        let kind = file_kinds(cx).of(path);
-        let mode = if kind.is_some() {
+        let kinds = file_kinds(cx);
+        let mode = if kinds.of(path).is_some() {
             NoteMode::Source
         } else {
             mode
@@ -230,7 +230,9 @@ impl Workspace {
             .get(path.as_str())
             .to_vec();
         view.update(cx, |view, cx| view.restore_folds(&folded, cx));
-        let custom = kind.map(|kind| (kind.open)(&view, &self.panel_context(cx), window, cx));
+        let custom = kinds
+            .opener(path)
+            .map(|kind| (kind.open)(&view, &self.panel_context(cx), window, cx));
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {

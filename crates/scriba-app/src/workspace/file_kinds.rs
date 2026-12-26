@@ -10,6 +10,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::note_view::NoteView;
 use super::panels::PanelContext;
+use crate::plugins::{Registrar, is_on};
 
 /// Um tipo de arquivo, além da nota, que o Scriba sabe abrir.
 #[derive(Clone, Copy)]
@@ -31,37 +32,65 @@ pub trait FileView {
     fn focus(&self, window: &mut Window, cx: &mut App);
 }
 
-/// Os tipos registrados, baratos de clonar e de levar para um resolvedor.
-#[derive(Clone, Default)]
-pub struct FileKinds(Rc<[FileKind]>);
+/// Cada tipo com o plugin que o trouxe.
+#[derive(Default)]
+struct KindRegistry(Vec<(&'static str, FileKind)>);
 
-impl Global for FileKinds {}
+impl Global for KindRegistry {}
+
+/// Os tipos registrados e se o plugin de cada um está ligado; barato de clonar
+/// e de levar para um resolvedor.
+#[derive(Clone, Default)]
+pub struct FileKinds(Rc<[(FileKind, bool)]>);
 
 impl FileKinds {
-    pub fn of(&self, path: &VaultPath) -> Option<FileKind> {
+    fn entry(&self, path: &VaultPath) -> Option<(FileKind, bool)> {
         self.0
             .iter()
-            .find(|kind| path.has_extension(kind.extension))
+            .find(|(kind, _)| path.has_extension(kind.extension))
             .copied()
     }
 
-    pub fn extensions(&self) -> Vec<&'static str> {
-        self.0.iter().map(|kind| kind.extension).collect()
+    /// O tipo registrado de `path`, mesmo com o plugin dele desligado.
+    pub fn of(&self, path: &VaultPath) -> Option<FileKind> {
+        self.entry(path).map(|(kind, _)| kind)
     }
 
-    /// O ícone do arquivo: o do tipo dele, ou o de nota.
+    /// O tipo que abre `path` numa vista própria agora.
+    pub fn opener(&self, path: &VaultPath) -> Option<FileKind> {
+        self.entry(path).filter(|(_, on)| *on).map(|(kind, _)| kind)
+    }
+
+    /// Todas as extensões registradas: um arquivo não some da árvore porque o
+    /// plugin foi desligado.
+    pub fn extensions(&self) -> Vec<&'static str> {
+        self.0.iter().map(|(kind, _)| kind.extension).collect()
+    }
+
+    /// O ícone: o do tipo, o de nota, ou o de arquivo comum se o plugin está
+    /// desligado.
     pub fn icon(&self, path: &VaultPath) -> IconName {
-        self.of(path).map_or(IconName::FileText, |kind| kind.icon)
+        match self.entry(path) {
+            Some((kind, true)) => kind.icon,
+            Some((_, false)) => IconName::File,
+            None => IconName::FileText,
+        }
     }
 }
 
-pub fn register_file_kind(cx: &mut App, kind: FileKind) {
-    let kinds = cx.default_global::<FileKinds>();
-    kinds.0 = kinds.0.iter().copied().chain([kind]).collect();
+pub fn register_file_kind(cx: &mut Registrar, kind: FileKind) {
+    let owner = cx.owner();
+    cx.default_global::<KindRegistry>().0.push((owner, kind));
 }
 
 pub fn file_kinds(cx: &App) -> FileKinds {
-    cx.try_global::<FileKinds>().cloned().unwrap_or_default()
+    let registry = cx.try_global::<KindRegistry>();
+    let kinds = registry.into_iter().flat_map(|registry| &registry.0);
+    FileKinds(
+        kinds
+            .map(|&(owner, kind)| (kind, is_on(cx, owner)))
+            .collect(),
+    )
 }
 
 impl Workspace {

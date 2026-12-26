@@ -12,6 +12,7 @@ use super::block_focus::BlockFocus;
 use super::panels::PanelContext;
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::t;
+use crate::plugins::{Registrar, is_on};
 
 /// O que um hóspede recebe, um por janela.
 #[derive(Clone)]
@@ -39,19 +40,27 @@ pub type BlockExporter<'a> = Box<dyn Fn(&str) -> BlockResult + 'a>;
 
 type Build = fn(&BlockContext, &mut App) -> Box<dyn BlockHost>;
 
+/// Cada hóspede com o plugin que o trouxe.
 #[derive(Default)]
-struct BlockRegistry(Vec<Build>);
+struct BlockRegistry(Vec<(&'static str, Build)>);
 
 impl Global for BlockRegistry {}
 
-pub fn register_blocks(cx: &mut App, build: Build) {
-    cx.default_global::<BlockRegistry>().0.push(build);
+pub fn register_blocks(cx: &mut Registrar, build: Build) {
+    let owner = cx.owner();
+    cx.default_global::<BlockRegistry>().0.push((owner, build));
 }
 
-/// Os hóspedes de uma janela nova, na ordem de registro.
+/// Os hóspedes de uma janela nova, na ordem de registro. Sem o hóspede de um
+/// plugin desligado, os blocos dele aparecem como código.
 pub(super) fn hosts(context: &BlockContext, cx: &mut App) -> Vec<Box<dyn BlockHost>> {
-    let builders = cx.try_global::<BlockRegistry>();
-    let builders = builders.map_or_else(Vec::new, |registry| registry.0.clone());
+    let registry = cx.try_global::<BlockRegistry>();
+    let builders: Vec<Build> = registry
+        .into_iter()
+        .flat_map(|registry| &registry.0)
+        .filter(|(owner, _)| is_on(cx, owner))
+        .map(|(_, build)| *build)
+        .collect();
     builders
         .into_iter()
         .map(|build| build(context, cx))

@@ -18,6 +18,7 @@ use scriba_features::tasks::{
 
 use crate::editor::{CodeBlock, MarkdownEditor};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::ui::notice::notice;
 use crate::views::edit::{self, TaskChange, TaskKey};
 use crate::views::task_facts;
@@ -96,7 +97,7 @@ fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
     }
 }
 
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
         Box::new(cx.new(|cx| TaskBlocks::new(context, cx)))
     });

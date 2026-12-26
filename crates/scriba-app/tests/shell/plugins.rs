@@ -1,3 +1,10 @@
+use gpui_kit::assets::IconName;
+use scriba_app::views::base::BaseView;
+use scriba_app::views::base::blocks::BaseBlocks;
+use scriba_app::views::export::html_to;
+use scriba_app::views::query_blocks::QueryBlocks;
+use scriba_app::workspace::file_kinds::file_kinds;
+
 use super::*;
 
 /// Os botões do trilho com tudo ligado, de cima para baixo.
@@ -80,4 +87,54 @@ fn the_shortcut_of_a_plugin_that_is_off_is_free_and_remembered(cx: &mut TestAppC
     open_note(&shell, cx, "a.md");
     keys(cx, "ctrl-w");
     assert_eq!(tabs(&shell, cx), Vec::<String>::new());
+}
+
+#[gpui_kit::test]
+fn a_base_file_opens_as_text_without_its_plugin(cx: &mut TestAppContext) {
+    const BASE: &str = "views:\n  - type: table\n";
+    let dir = vault(&[("x.base", BASE)]);
+    let (shell, cx) = open(cx, with_plugin_off("bases"), dir.path());
+    let tree = shell.read_with(cx, |shell, cx| shell.vault().read(cx).notes());
+    assert_eq!(tree, [vault_path("x.base")]);
+    let icon = cx.update(|_, cx| file_kinds(cx).icon(&vault_path("x.base")));
+    assert!(icon == IconName::File);
+
+    open_note(&shell, cx, "x.base");
+    shell.read_with(cx, |shell, cx| {
+        assert_eq!(shell.mode(cx), NoteMode::Source);
+        assert!(shell.active_custom::<BaseView>().is_none());
+        assert!(shell.active_editor(cx).is_some());
+    });
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.close_active_tab(window, cx)
+    });
+    assert_eq!(content(&dir, "x.base"), BASE);
+}
+
+#[gpui_kit::test]
+fn blocks_of_a_plugin_that_is_off_are_code(cx: &mut TestAppContext) {
+    let note = "```query\ntag:#x\n```\n\n```base\nviews: []\n```\n";
+    let dir = vault(&[("nota.md", note), ("a.md", "um #x\n")]);
+    let mut settings = with_plugin_off("search");
+    settings.plugins.insert("bases".to_owned(), false);
+    let (shell, cx) = open(cx, settings, dir.path());
+    open_note(&shell, cx, "nota.md");
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("nota.html");
+    let path = vault_path("nota.md");
+    let result = shell.read_with(cx, |shell, cx| {
+        assert!(shell.block_host::<QueryBlocks>().is_none());
+        assert!(shell.block_host::<BaseBlocks>().is_none());
+        html_to(shell, &path, &dest, cx)
+    });
+    assert!(result.is_ok());
+    let html = std::fs::read_to_string(&dest).unwrap();
+    assert!(
+        html.contains("<pre><code class=\"language-query\">tag:#x"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<pre><code class=\"language-base\">views: []"),
+        "{html}"
+    );
 }

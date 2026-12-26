@@ -5,6 +5,7 @@ use gpui_kit::{
     AnyView, App, Context, IntoElement, Render, Styled as _, Window, div,
     prelude::InteractiveElement as _,
 };
+use scriba_app::plugins::{BASE, Registrar};
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::{FileKind, FileView, file_kinds, register_file_kind};
 
@@ -46,7 +47,7 @@ fn open_with_xyz<'a>(
     cx: &'a mut TestAppContext,
     dir: &TempDir,
 ) -> (Shell, &'a mut VisualTestContext) {
-    cx.update(|cx| register_file_kind(cx, XYZ));
+    cx.update(|cx| register_file_kind(&mut Registrar::new(BASE, cx), XYZ));
     open(cx, Settings::default(), dir.path())
 }
 
