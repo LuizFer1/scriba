@@ -508,6 +508,15 @@ pub const CHIP_LINE_HEIGHT: f32 = 1.2;
 /// O título de um cartão de estado.
 pub const TEXT_HEADING: f32 = 17.;
 
+/// Diagramas: até quanto um mais largo que o texto encolhe antes de rolar, o
+/// último desenho bom sob um erro, o texto e o ícone da linha de erro e o dos
+/// avisos de vazio e de espera.
+pub const DIAGRAM_MIN_SCALE: f32 = 0.6;
+pub const DIAGRAM_STALE_OPACITY: f32 = 0.4;
+pub const DIAGRAM_ERROR_TEXT: f32 = 13.;
+pub const DIAGRAM_ERROR_ICON: f32 = 15.;
+pub const DIAGRAM_NOTE_TEXT: f32 = 14.;
+
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;
 #[allow(dead_code)]

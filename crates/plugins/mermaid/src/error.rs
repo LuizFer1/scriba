@@ -60,8 +60,18 @@ fn other(detail: String) -> Failure {
     }
 }
 
-/// A primeira palavra do diagrama, depois do cabeçalho e dos comentários.
 fn unknown(body: &str) -> Failure {
+    // Só comentários também é um diagrama vazio.
+    match first_word(body) {
+        Some(word) => Failure::Unknown {
+            word: word.to_owned(),
+        },
+        None => Failure::Empty,
+    }
+}
+
+/// A primeira palavra do diagrama, depois do cabeçalho e dos comentários.
+pub(crate) fn first_word(body: &str) -> Option<&str> {
     let mut lines = body.lines().map(str::trim).filter(|line| !line.is_empty());
     let mut first = lines.next();
     if first == Some("---") {
@@ -71,13 +81,7 @@ fn unknown(body: &str) -> Failure {
     while first.is_some_and(|line| line.starts_with("%%")) {
         first = lines.next();
     }
-    // Só comentários também é um diagrama vazio.
-    match first.and_then(|line| line.split_whitespace().next()) {
-        Some(word) => Failure::Unknown {
-            word: word.to_owned(),
-        },
-        None => Failure::Empty,
-    }
+    first.and_then(|line| line.split_whitespace().next())
 }
 
 fn syntax(body: &str, start: usize, end: usize, detail: String) -> Failure {

@@ -1,0 +1,465 @@
+//! Os blocos ```` ```mermaid ```` de uma janela: o cache dos desenhos, os
+//! pedidos em segundo plano e o que cada aba está editando.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::*;
+use scriba_shell::app;
+use scriba_shell::editor::{CodeBlock, MarkdownEditor};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::workspace::blocks::{
+    BlockContext, BlockExporter, BlockHost, register_blocks, set_live_renderer,
+};
+
+use crate::diagram::{Font, Measure, draw, natural_size};
+use crate::error::Failure;
+use crate::palette::Palette;
+use crate::view;
+
+/// Desenhos guardados por janela.
+const CACHED: usize = 64;
+/// A pausa na digitação antes de desenhar o bloco em edição.
+const TYPING_PAUSE: Duration = Duration::from_millis(300);
+/// Um desenho mais demorado que isto avisa que está a caminho.
+const SLOW: Duration = Duration::from_millis(200);
+
+/// O corpo do bloco e as cores com que é desenhado.
+type Key = (String, Palette);
+
+struct Picture {
+    svg: ParsedSvg,
+    /// A largura e a altura sem zoom.
+    natural: (f32, f32),
+    image: Arc<RenderImage>,
+    /// Os pixels de tela por pixel natural com que `image` foi gerada.
+    scale: f32,
+}
+
+enum State {
+    Drawing {
+        /// Espera a pausa de quem digita.
+        delayed: bool,
+        slow: bool,
+        _task: Task<()>,
+    },
+    Ready(Box<Picture>),
+    Failed(Failure),
+}
+
+struct Entry {
+    state: State,
+    /// O último quadro em que um bloco o pediu.
+    seen: u64,
+}
+
+/// O bloco que uma aba está editando.
+struct Editing {
+    unit: usize,
+    key: Key,
+    /// O último corpo dele que deu um desenho.
+    good: Option<Key>,
+    /// O erro do último corpo terminado, mantido enquanto o próximo é desenhado.
+    failure: Option<Failure>,
+}
+
+/// O desenho de um bloco, com o tamanho já no zoom.
+pub(crate) struct Visual {
+    pub image: Arc<RenderImage>,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// O que um bloco mostra agora.
+#[derive(Default)]
+pub(crate) struct Shown {
+    pub picture: Option<Visual>,
+    pub failure: Option<Failure>,
+    /// Ainda desenhando depois de [`SLOW`].
+    pub slow: bool,
+}
+
+/// Uma por janela; o desenho de cada bloco `mermaid` de cada editor sai daqui.
+#[derive(Default)]
+pub struct Diagrams {
+    cache: HashMap<Key, Entry>,
+    editing: HashMap<u64, Editing>,
+    /// Conta os quadros em que algum bloco foi desenhado.
+    frame: u64,
+    ticking: bool,
+}
+
+pub fn register(cx: &mut Registrar) {
+    register_blocks(cx, |_: &BlockContext, cx| {
+        Box::new(Host(cx.new(|cx| {
+            cx.on_release(Diagrams::release).detach();
+            Diagrams::default()
+        })))
+    });
+}
+
+/// Do corpo do bloco à imagem, fora da thread da interface.
+fn paint(
+    renderer: &SvgRenderer,
+    body: &str,
+    palette: &Palette,
+    scale: f32,
+) -> Result<Picture, Failure> {
+    let measure = measure(renderer.clone());
+    // A primeira medida carrega as fontes: feita antes, não conta no prazo do
+    // desenho.
+    let font = Font {
+        family: palette.font.clone(),
+        size: 14.,
+        weight: "400".into(),
+        style: "normal".into(),
+    };
+    measure("Ação", &font);
+    let svg = draw(body, palette, &measure)?;
+    let natural =
+        natural_size(&svg).ok_or_else(|| Failure::Other("SVG without a viewBox".into()))?;
+    let svg = renderer
+        .parse_svg(svg.as_bytes())
+        .map_err(|error| Failure::Other(error.to_string()))?;
+    let image = raster(renderer, &svg, natural, scale)?;
+    Ok(Picture {
+        svg,
+        natural,
+        image,
+        scale,
+    })
+}
+
+fn raster(
+    renderer: &SvgRenderer,
+    svg: &ParsedSvg,
+    (width, height): (f32, f32),
+    scale: f32,
+) -> Result<Arc<RenderImage>, Failure> {
+    let device = |side: f32| DevicePixels((side * scale).ceil() as i32);
+    let exact = SvgSize::ExactSize(size(device(width), device(height)));
+    renderer
+        .render_parsed(svg, exact)
+        .map_err(|error| Failure::Other(error.to_string()))
+}
+
+/// O `merman` mede o texto com quem vai desenhá-lo.
+fn measure(renderer: SvgRenderer) -> Measure {
+    Arc::new(move |text, font| {
+        let font = SvgTextFont {
+            family: &font.family,
+            size: font.size,
+            weight: &font.weight,
+            style: &font.style,
+        };
+        renderer.measure_text_width(text, &font).ok().map(f64::from)
+    })
+}
+
+impl Diagrams {
+    /// Quantos desenhos estão guardados. Para os testes.
+    pub fn len(&self) -> usize {
+        self.cache.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cache.is_empty()
+    }
+
+    /// Os corpos que não foram desenhados, e por quê. Para os testes.
+    pub fn failures(&self) -> Vec<(String, Failure)> {
+        self.cache
+            .iter()
+            .filter_map(|((body, _), entry)| match &entry.state {
+                State::Failed(failure) => Some((body.clone(), failure.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// O tamanho natural do desenho pronto de `body`. Para os testes.
+    pub fn natural_size(&self, body: &str) -> Option<(f32, f32)> {
+        self.cache
+            .iter()
+            .filter(|((own, _), _)| own == body)
+            .find_map(|(_, entry)| match &entry.state {
+                State::Ready(picture) => Some(picture.natural),
+                _ => None,
+            })
+    }
+
+    /// O que o bloco da aba `tab` mostra, pedindo o desenho se falta.
+    pub(crate) fn shown(
+        &mut self,
+        tab: u64,
+        block: &CodeBlock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Shown {
+        self.tick(cx);
+        if block.body.trim().is_empty() {
+            return Shown {
+                failure: Some(Failure::Empty),
+                ..Shown::default()
+            };
+        }
+        let key = (block.body.clone(), view::palette(cx));
+        // Dentro de um embed a unidade é a do arquivo embutido, não a da nota.
+        if block.interactive {
+            self.follow(tab, block, &key);
+        }
+        self.request(&key, block.editing, window, cx);
+        let (drawn, failure, slow) = self.pick(tab, block, key);
+        Shown {
+            picture: drawn.and_then(|key| self.picture(&key, window, cx)),
+            failure,
+            slow,
+        }
+    }
+
+    /// De que corpo vem o desenho, o erro a mostrar e se a espera já é longa.
+    fn pick(
+        &mut self,
+        tab: u64,
+        block: &CodeBlock,
+        key: Key,
+    ) -> (Option<Key>, Option<Failure>, bool) {
+        let slot = self
+            .editing
+            .get_mut(&tab)
+            .filter(|slot| block.editing && slot.unit == block.unit);
+        match (self.cache.get(&key).map(|entry| &entry.state), slot) {
+            (Some(State::Ready(_)), slot) => {
+                if let Some(slot) = slot {
+                    slot.good = Some(key.clone());
+                    slot.failure = None;
+                }
+                (Some(key), None, false)
+            }
+            (Some(State::Failed(failure)), slot) => {
+                let good = slot.and_then(|slot| {
+                    slot.failure = Some(failure.clone());
+                    slot.good.clone()
+                });
+                (good, Some(failure.clone()), false)
+            }
+            (Some(State::Drawing { slow, .. }), Some(slot)) => {
+                (slot.good.clone(), slot.failure.clone(), *slow)
+            }
+            // Trocar de tema não apaga o desenho enquanto o novo não chega.
+            (Some(State::Drawing { slow, .. }), None) => {
+                let other = self.cache.iter().find(|((body, _), entry)| {
+                    *body == block.body && matches!(entry.state, State::Ready(_))
+                });
+                (other.map(|(key, _)| key.clone()), None, *slow)
+            }
+            (None, _) => (None, None, false),
+        }
+    }
+
+    /// Acompanha o bloco em edição da aba. O pedido de um corpo que ficou para
+    /// trás é descartado.
+    fn follow(&mut self, tab: u64, block: &CodeBlock, key: &Key) {
+        let same = self
+            .editing
+            .get(&tab)
+            .is_some_and(|slot| slot.unit == block.unit);
+        if !block.editing {
+            if same {
+                self.editing.remove(&tab);
+            }
+            return;
+        }
+        if !same {
+            let slot = Editing {
+                unit: block.unit,
+                key: key.clone(),
+                good: None,
+                failure: None,
+            };
+            self.editing.insert(tab, slot);
+        } else if let Some(slot) = self.editing.get_mut(&tab)
+            && slot.key != *key
+        {
+            let left = std::mem::replace(&mut slot.key, key.clone());
+            let waiting = self.cache.get(&left);
+            if waiting.is_some_and(|entry| matches!(entry.state, State::Drawing { .. })) {
+                self.cache.remove(&left);
+            }
+        }
+    }
+
+    /// Pede o desenho de `key` se ninguém pediu ainda; `delayed` espera a pausa
+    /// na digitação.
+    fn request(&mut self, key: &Key, delayed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let seen = self.frame;
+        if let Some(entry) = self.cache.get_mut(key) {
+            entry.seen = seen;
+            // Fora do bloco ninguém espera a pausa de quem digita.
+            if delayed || !matches!(entry.state, State::Drawing { delayed: true, .. }) {
+                return;
+            }
+        }
+        let scale = window.scale_factor() * app::settings(cx).appearance.zoom;
+        let state = State::Drawing {
+            delayed,
+            slow: false,
+            _task: Self::start(key.clone(), delayed, scale, cx),
+        };
+        self.cache.insert(key.clone(), Entry { state, seen });
+        self.evict(window, cx);
+    }
+
+    fn start(key: Key, delayed: bool, scale: f32, cx: &mut Context<Self>) -> Task<()> {
+        let renderer = cx.svg_renderer();
+        cx.spawn(async move |this, cx| {
+            if delayed {
+                cx.background_executor().timer(TYPING_PAUSE).await;
+            }
+            let waiting = key.clone();
+            let _slow = this.update(cx, |_, cx| {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(SLOW).await;
+                    this.update(cx, |this, cx| this.mark_slow(&waiting, cx))
+                        .ok();
+                })
+            });
+            let (body, palette) = key.clone();
+            let picture = cx
+                .background_executor()
+                .spawn(async move { paint(&renderer, &body, &palette, scale) })
+                .await;
+            this.update(cx, |this, cx| this.finish(&key, picture, cx))
+                .ok();
+        })
+    }
+
+    fn mark_slow(&mut self, key: &Key, cx: &mut Context<Self>) {
+        if let Some(State::Drawing { slow, .. }) =
+            self.cache.get_mut(key).map(|entry| &mut entry.state)
+        {
+            *slow = true;
+            cx.notify();
+        }
+    }
+
+    fn finish(&mut self, key: &Key, picture: Result<Picture, Failure>, cx: &mut Context<Self>) {
+        // Um corpo que saiu do cache já não é mostrado por ninguém.
+        if let Some(entry) = self.cache.get_mut(key) {
+            entry.state =
+                picture.map_or_else(State::Failed, |picture| State::Ready(Box::new(picture)));
+            cx.notify();
+        }
+    }
+
+    /// O desenho pronto de `key`, gerado de novo se o zoom ou o monitor mudaram.
+    fn picture(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Visual> {
+        let zoom = app::settings(cx).appearance.zoom;
+        let scale = window.scale_factor() * zoom;
+        let seen = self.frame;
+        let entry = self.cache.get_mut(key)?;
+        entry.seen = seen;
+        let State::Ready(picture) = &mut entry.state else {
+            return None;
+        };
+        if picture.scale != scale
+            && let Ok(image) = raster(&cx.svg_renderer(), &picture.svg, picture.natural, scale)
+        {
+            cx.drop_image(std::mem::replace(&mut picture.image, image), Some(window));
+            picture.scale = scale;
+        }
+        Some(Visual {
+            image: picture.image.clone(),
+            width: picture.natural.0 * zoom,
+            height: picture.natural.1 * zoom,
+        })
+    }
+
+    /// Avança a contagem depois do quadro em curso.
+    fn tick(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.ticking, true) {
+            return;
+        }
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            this.update(cx, |this, _| {
+                this.frame += 1;
+                this.ticking = false;
+            })
+            .ok();
+        });
+    }
+
+    /// Tira os há mais tempo fora da tela até sobrarem [`CACHED`]. Os do último
+    /// quadro e os de um bloco em edição ficam: sem isso, uma tela com mais
+    /// blocos que o limite os desenharia em círculo.
+    fn evict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while self.cache.len() > CACHED {
+            let held = |key: &Key| {
+                self.editing
+                    .values()
+                    .any(|slot| slot.key == *key || slot.good.as_ref() == Some(key))
+            };
+            let oldest = self
+                .cache
+                .iter()
+                .filter(|(key, entry)| entry.seen + 1 < self.frame && !held(key))
+                .min_by_key(|(_, entry)| entry.seen)
+                .map(|(key, _)| key.clone());
+            let Some(entry) = oldest.and_then(|key| self.cache.remove(&key)) else {
+                break;
+            };
+            if let State::Ready(picture) = entry.state {
+                cx.drop_image(picture.image, Some(window));
+            }
+        }
+    }
+
+    /// Devolve a memória de vídeo quando a janela fecha ou o plugin desliga.
+    fn release(&mut self, cx: &mut App) {
+        for (_, entry) in self.cache.drain() {
+            if let State::Ready(picture) = entry.state {
+                cx.drop_image(picture.image, None);
+            }
+        }
+    }
+}
+
+struct Host(Entity<Diagrams>);
+
+impl BlockHost for Host {
+    /// O editor se refaz quando um desenho chega.
+    fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
+        let clicked = editor.downgrade();
+        editor.update(cx, |editor, cx| {
+            set_live_renderer(
+                editor,
+                "mermaid",
+                &self.0,
+                move |diagrams, block, window, cx| diagrams.view(tab, &clicked, block, window, cx),
+            );
+            cx.observe(&self.0, |editor, _, cx| editor.refresh_code_views(cx))
+                .detach();
+        });
+    }
+
+    fn keep_tabs(&self, tabs: &[u64], cx: &mut App) {
+        self.0.update(cx, |diagrams, _| {
+            diagrams.editing.retain(|tab, _| tabs.contains(tab));
+        });
+    }
+
+    fn exporters<'a>(&self, _: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
+        Vec::new()
+    }
+
+    fn entity(&self) -> AnyEntity {
+        self.0.clone().into_any()
+    }
+}

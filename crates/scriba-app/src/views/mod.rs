@@ -15,13 +15,14 @@ use crate::plugins::Plugin;
 use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_calendar::PLUGIN as CALENDAR;
 use scriba_plugin_graph::PLUGIN as GRAPH;
+use scriba_plugin_mermaid::PLUGIN as MERMAID;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 use scriba_plugin_tasks::PLUGIN as TASKS;
 use scriba_plugin_timers::PLUGIN as TIMERS;
 use scriba_plugin_tracking::PLUGIN as TRACKING;
 
 /// Na ordem em que se registram, que é a das vistas.
-pub const PLUGINS: [Plugin; 14] = [
+pub const PLUGINS: [Plugin; 15] = [
     SEARCH,
     TAGS,
     OUTLINE,
@@ -36,4 +37,5 @@ pub const PLUGINS: [Plugin; 14] = [
     export::PLUGIN,
     agents::PLUGIN,
     BASES,
+    MERMAID,
 ];

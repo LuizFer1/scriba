@@ -72,6 +72,17 @@ fn render(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Fa
     }
 }
 
+/// O tamanho natural do desenho, do `viewBox` da raiz: a largura e a altura
+/// dela podem vir como `100%`.
+pub(crate) fn natural_size(svg: &str) -> Option<(f32, f32)> {
+    let root = svg.get(..tag_end(svg)?)?;
+    let (_, rest) = root.split_once("viewBox=\"")?;
+    let (values, _) = rest.split_once('"')?;
+    let mut sides = values.split_whitespace().skip(2).map(str::parse::<f32>);
+    let (width, height) = (sides.next()?.ok()?, sides.next()?.ok()?);
+    (width > 0. && height > 0.).then_some((width, height))
+}
+
 /// Um desenhista que mede o texto como quem vai mostrá-lo, e guarda as larguras:
 /// o arranjo pede as mesmas muitas vezes.
 fn renderer(measure: Measure) -> Result<Renderer, Failure> {

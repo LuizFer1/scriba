@@ -7269,6 +7269,7 @@ dependencies = [
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
  "scriba-plugin-graph",
+ "scriba-plugin-mermaid",
  "scriba-plugin-notes",
  "scriba-plugin-tasks",
  "scriba-plugin-timers",
@@ -7364,7 +7365,10 @@ dependencies = [
 name = "scriba-plugin-mermaid"
 version = "0.2.5"
 dependencies = [
+ "gpui-kit",
  "merman",
+ "scriba-core",
+ "scriba-shell",
  "serde_json",
 ]
 
