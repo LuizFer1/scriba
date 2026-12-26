@@ -47,45 +47,64 @@ use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 
 /// Na ordem em que se registram, que é a das vistas.
-pub const PLUGINS: [Plugin; 7] = [
+pub const PLUGINS: [Plugin; 10] = [
     SEARCH,
     TAGS,
     OUTLINE,
     BACKLINKS,
     OUTGOING,
-    Plugin {
-        id: BASE,
-        locales: crate::LOCALES,
-        register: waiting,
-        about: None,
-        needs: &[],
-        ask: None,
-    },
+    own("tasks", tasks),
+    own(BASE, waiting_calendar),
+    own("graph", graph_view),
+    own(BASE, waiting),
     BASES,
 ];
 
-/// O que ainda não é plugin. Vistas, serviços, indicadores e comandos ficam na
-/// ordem destas chamadas.
-fn waiting(cx: &mut Registrar) {
+/// Um dono com os textos deste crate, ainda sem cartão na página Plugins.
+const fn own(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
+    Plugin {
+        id,
+        locales: crate::LOCALES,
+        register,
+        about: None,
+        needs: &[],
+        ask: None,
+    }
+}
+
+fn tasks(cx: &mut Registrar) {
     task_panel::register(cx);
+    task_blocks::register(cx);
+    task_request::register(cx);
+    task_panel::register_commands(cx);
+}
+
+// O que ainda não é plugin vem em dois trechos, um antes e um depois do Grafo:
+// vistas, serviços, indicadores e comandos ficam na ordem destas chamadas.
+
+fn waiting_calendar(cx: &mut Registrar) {
     calendar::register(cx);
+    tracking::register_commands(cx);
+    calendar::register_commands(cx);
+}
+
+fn graph_view(cx: &mut Registrar) {
     graph::register(cx);
+    // Depois de "abrir calendário", que já tem de estar registrado.
+    graph::register_commands(cx);
+}
+
+fn waiting(cx: &mut Registrar) {
     report_view::register(cx);
     alarms::register(cx);
     alarm_notice::register(cx);
     timers::register(cx);
     tracking::register(cx);
     timers_panel::register(cx);
-    task_blocks::register(cx);
-    task_request::register(cx);
     daily::register(cx);
     // A paleta e a página de atalhos listam os comandos na ordem destas chamadas.
     daily::register_commands(cx);
     export::register_commands(cx);
-    task_panel::register_commands(cx);
-    tracking::register_commands(cx);
-    calendar::register_commands(cx);
-    graph::register_commands(cx);
     report_view::register_commands(cx);
     timers_panel::register_commands(cx);
     alarm_notice::register_commands(cx);

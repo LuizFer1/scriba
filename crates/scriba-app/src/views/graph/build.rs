@@ -31,6 +31,13 @@ impl GraphView {
                 }
             }),
             cx.observe(&context.store, |this, _, cx| this.invalidate(cx)),
+            // O modo Tarefas e a aba dele vão e voltam com o plugin.
+            cx.observe_global::<AppState>(|this, cx| {
+                if !has_task_mode(cx) {
+                    this.set_mode(Mode::Notes, cx);
+                }
+                cx.notify();
+            }),
             cx.observe(&scan, |this, _, cx| {
                 if this.mode == Mode::Tasks {
                     this.invalidate(cx);

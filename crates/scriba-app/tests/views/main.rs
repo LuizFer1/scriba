@@ -340,6 +340,7 @@ mod alarms;
 mod bases;
 mod calendar;
 mod graph;
+mod plugins;
 mod report_sessions;
 mod scan;
 mod tasks;

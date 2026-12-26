@@ -23,12 +23,13 @@ impl GraphView {
                 .w(zoomed(cx, width))
                 .child(field(input, icon, GRAPH_FIELD, cx).cleanable(true))
         };
+        let mut tabs = vec![("graph-notes".into(), t("graph.mode.notes"))];
+        if has_task_mode(cx) {
+            tabs.push(("graph-tasks".into(), t("graph.mode.tasks")));
+        }
         let modes = segmented_sized(
             "graph-mode",
-            vec![
-                ("graph-notes".into(), t("graph.mode.notes")),
-                ("graph-tasks".into(), t("graph.mode.tasks")),
-            ],
+            tabs,
             Some(usize::from(self.mode == Mode::Tasks)),
             move |index, _, cx| {
                 let mode = [Mode::Notes, Mode::Tasks][index.min(1)];

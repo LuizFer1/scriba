@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use scriba_app::plugins::{Plugin, Registrar, listed, turn_off, turn_on};
+use scriba_app::plugins::{BASE, Plugin, Registrar, listed, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
 use scriba_app::views::export::html_to;
@@ -340,7 +340,7 @@ type Brings = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const PLUGINS: [Brings; 6] = [
+const PLUGINS: [Brings; 8] = [
     ("search", &["search"], &["view.search"], &[]),
     ("tags", &["tags"], &["view.tags"], &[]),
     ("outline", &["outline"], &["view.outline"], &[]),
@@ -357,6 +357,8 @@ const PLUGINS: [Brings; 6] = [
         &["base.new", "base.toggle_source", "base.focus_table"],
         &[],
     ),
+    ("tasks", &["tasks"], &["tasks.open"], &[]),
+    ("graph", &["graph"], &["graph.open"], &[]),
 ];
 
 /// O que a janela oferece agora, cada lista na ordem em que se mostra.
@@ -426,7 +428,15 @@ pub(super) fn has_table_tab(shell: &Shell, cx: &mut VisualTestContext) -> bool {
 
 #[gpui_kit::test]
 fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
-    let dir = blocks_vault();
+    // Com um bloco `tasks` e a tarefa que ele lista.
+    let note = format!("{NOTE}\n```tasks\nnot done\n```\n\nfim\n");
+    let other = format!("{OTHER}\n- [ ] tarefa\n");
+    let files = [
+        ("nota.md", &*note),
+        ("outra.md", &*other),
+        ("x.base", TABLE),
+    ];
+    let dir = vault(&files);
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     open_both(&shell, cx);
     let start = offered(cx);
@@ -437,6 +447,8 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
         assert_eq!(offered(cx), expected, "{id} desligado");
         let query = cx.debug_bounds("query-hit-0").is_some();
         assert_eq!(query, id != "search", "{id}");
+        let tasks = cx.debug_bounds("query-task-0").is_some();
+        assert_eq!(tasks, id != "tasks", "{id}");
         assert_eq!(
             cx.debug_bounds("base-block").is_some(),
             id != "bases",
@@ -452,9 +464,10 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
         assert_eq!(offered(cx), start, "{id} religado");
         assert!(cx.debug_bounds("query-hit-0").is_some(), "{id}");
         assert!(cx.debug_bounds("base-block").is_some(), "{id}");
+        assert!(cx.debug_bounds("query-task-0").is_some(), "{id}");
         assert_eq!(rail(cx), RAIL, "{id}");
     }
-    for (path, text) in [("nota.md", NOTE), ("outra.md", OTHER), ("x.base", TABLE)] {
+    for (path, text) in files {
         assert_eq!(content(&dir, path), text);
     }
 }
@@ -579,6 +592,19 @@ fn every_plugin_has_its_texts(cx: &mut TestAppContext) {
                 let text = t_in(lang, &key);
                 assert!(!text.trim().is_empty() && text.as_ref() != key, "{key}");
             }
+        }
+    }
+}
+
+/// A página de atalhos diz de quem é o comando desligado, tenha cartão ou não.
+#[gpui_kit::test]
+fn every_plugin_has_a_title(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, _) = open(cx, Settings::default(), dir.path());
+    for plugin in ALL_PLUGINS.iter().filter(|plugin| plugin.id != BASE) {
+        let key = format!("plugin.{}.title", plugin.id);
+        for lang in Lang::ALL {
+            assert_ne!(t_in(lang, &key).as_ref(), key);
         }
     }
 }

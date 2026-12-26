@@ -427,6 +427,8 @@
   "calendar.error.create": "Could not create the event.",
   "graph.title": "Graph",
   "graph.cmd.open": "Open graph",
+  "plugin.graph.title": "Graph",
+  "plugin.tasks.title": "Tasks",
   "graph.mode.notes": "Notes",
   "graph.mode.tasks": "Tasks",
   "graph.search.notes": "Search notes",

@@ -19,7 +19,8 @@ pub struct Plugin {
     /// Os textos do crate que traz o plugin.
     pub locales: Locales,
     pub register: fn(&mut Registrar),
-    /// `None` é o que ainda não é plugin (o dono [`BASE`]).
+    /// `None` fica fora da página Plugins: o dono [`BASE`] e quem ainda não
+    /// tem cartão.
     pub about: Option<About>,
     /// Sem eles ligados, este não funciona.
     pub needs: &'static [&'static str],

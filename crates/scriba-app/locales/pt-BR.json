@@ -427,6 +427,8 @@
   "calendar.error.create": "Não foi possível criar o evento.",
   "graph.title": "Grafo",
   "graph.cmd.open": "Abrir o grafo",
+  "plugin.graph.title": "Grafo",
+  "plugin.tasks.title": "Tarefas",
   "graph.mode.notes": "Notas",
   "graph.mode.tasks": "Tarefas",
   "graph.search.notes": "Buscar nota",

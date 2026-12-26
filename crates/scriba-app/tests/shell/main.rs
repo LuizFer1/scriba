@@ -32,6 +32,7 @@ mod mcp_process;
 mod palette;
 mod pane_header;
 mod plugins;
+mod plugins_tasks;
 mod preview;
 mod properties;
 mod query_blocks;

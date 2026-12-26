@@ -47,9 +47,10 @@ use super::graph_model::{
 use super::graph_raster::{Color, Raster};
 use super::task_facts;
 use super::vault_scan::{self, VaultScan};
+use crate::app::AppState;
 use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf, tn};
-use crate::plugins::Registrar;
+use crate::plugins::{Registrar, is_on};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
@@ -128,6 +129,11 @@ pub fn bind_keys(cx: &mut App) {
         // Também depois de um campo, que deixa o Escape passar.
         KeyBinding::new("escape", FocusGraph, Some(VIEW_CONTEXT)),
     ]);
+}
+
+/// Sem o plugin Tarefas não há modo Tarefas.
+fn has_task_mode(cx: &App) -> bool {
+    is_on(cx, "tasks")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,7 +407,7 @@ impl GraphView {
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        if self.mode != mode {
+        if self.mode != mode && (mode == Mode::Notes || has_task_mode(cx)) {
             self.save_positions(cx);
             self.mode = mode;
             self.notice = None;
