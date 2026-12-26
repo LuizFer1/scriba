@@ -329,6 +329,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Release.** PR para a `main` e tag `v0.2.5`.
 
+**O que mudou em relação a este plano.** O `settings.json` ganhou `choose_plugins`, que guarda a pergunta ainda sem resposta: outra parte do Scriba pode gravar o arquivo antes dela. Uma janela aberta para atender um pedido adia a pergunta, e ligar ou desligar um plugin em Configurações já a responde. Um servidor MCP no ar também passa a recusar tudo quando Agentes é desligado. O texto dos botões em 14 px, pedido na revisão visual da 0.2.4, também entrou aqui, e as Configurações ganharam um menu em faixa para quando os dois painéis laterais as deixam estreitas.
+
 ### 0.2.6 — Mermaid
 
 **Objetivo.** Um bloco ` ```mermaid ` vira diagrama, no Live, na Leitura e na exportação.
