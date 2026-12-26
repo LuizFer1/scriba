@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use scriba_app::plugins::{BASE, Plugin, Registrar, needed_by, turn_off, turn_on};
+use scriba_app::plugins::{Plugin, Registrar, needed_by, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
@@ -628,7 +628,7 @@ fn a_window_opened_with_a_plugin_off_can_turn_it_on(cx: &mut TestAppContext) {
 fn every_plugin_has_a_title(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, _) = open(cx, Settings::default(), dir.path());
-    for plugin in ALL_PLUGINS.iter().filter(|plugin| plugin.id != BASE) {
+    for plugin in ALL_PLUGINS {
         let key = format!("plugin.{}.title", plugin.id);
         for lang in Lang::ALL {
             assert_ne!(t_in(lang, &key).as_ref(), key);

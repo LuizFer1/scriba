@@ -1,12 +1,13 @@
-//! Interface do Scriba.
+//! O executável do Scriba: a linha de comando, o MCP, o plugin Agentes e a
+//! lista de plugins que o shell registra.
 
 pub mod cli;
 pub mod mcp_host;
 pub mod views;
 
 pub use scriba_shell::{
-    app, commands, editor, i18n, keycaps, plugins, property_field, settings, settings_page,
-    single_instance, theme, ui, update, workspace,
+    app, commands, editor, i18n, plugins, settings, settings_page, single_instance, theme, ui,
+    update, workspace,
 };
 
 use std::path::PathBuf;

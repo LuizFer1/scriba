@@ -27,7 +27,6 @@ scriba-plugin-tracking.workspace = true
 scriba-shell.workspace = true
 gpui-kit.workspace = true
 trash.workspace = true
-serde_json.workspace = true
 jiff.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -40,5 +39,6 @@ embed-resource.workspace = true
 [dev-dependencies]
 scriba-features.workspace = true
 scriba-shell = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
 tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }

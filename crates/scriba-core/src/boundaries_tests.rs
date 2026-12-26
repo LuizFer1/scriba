@@ -1,12 +1,11 @@
-//! A base não conhece as features, e as features não se importam em círculo.
-//! Lê os fontes; na 0.2.3 e na 0.2.4 os crates passam a garantir o mesmo.
+//! As fronteiras que o compilador não garante sozinho. Lê os fontes e os
+//! manifestos.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// De quem é cada caminho de `scriba-app/src`; vale o prefixo mais longo.
 const OWNERS: &[(&str, &str)] = &[
-    ("", "base"),
     ("cli.rs", "app"),
     ("lib.rs", "app"),
     ("main.rs", "app"),
@@ -29,9 +28,6 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
     ("search/", "search"),
     ("tags.rs", "tags"),
 ];
-
-/// Vistas do `scriba-shell` que `views` reexporta: são base.
-const SHELL_VIEWS: &[&str] = &["views/host", "views/runtime", "views/vault_scan"];
 
 /// Pastas cujos módulos se citam como `crate::pasta::modulo`.
 const AREAS: [&str; 3] = ["views", "workspace", "settings_page"];
@@ -189,9 +185,6 @@ fn violations(root: &Path, owners: Owners) -> BTreeSet<String> {
         };
         let from = owner(owners, file);
         for path in cited(file, &text, &modules) {
-            if SHELL_VIEWS.contains(&path.as_str()) {
-                continue;
-            }
             let (leaf, folder) = (format!("{path}.rs"), format!("{path}/mod.rs"));
             // Um nome que não é módulo é um item do módulo de cima.
             let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
@@ -207,20 +200,6 @@ fn violations(root: &Path, owners: Owners) -> BTreeSet<String> {
             if !allowed(from, to) {
                 found.insert(format!("{file} [{from}] -> {path} [{to}]"));
             }
-        }
-        let text = squeezed(&text);
-        // Outro crate não pode acrescentar métodos ao `Workspace`.
-        if !["base", "app"].contains(&from) && text.contains("impl Workspace {") {
-            found.insert(format!("{file} [{from}] -> impl Workspace"));
-        }
-        // Com o trait em outro crate, `impl Trait for Entity<X>` não compila:
-        // a feature embrulha a entidade num tipo dela.
-        if !["base", "app"].contains(&from) && text.contains(" for Entity<") {
-            found.insert(format!("{file} [{from}] -> impl for Entity"));
-        }
-        // A lógica das features é o crate `scriba-features`, que a base não usa.
-        if from == "base" && text.contains("scriba_features::") {
-            found.insert(format!("{file} [base] -> scriba_features"));
         }
     }
     found

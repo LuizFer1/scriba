@@ -2,7 +2,7 @@
 
 pub mod agents;
 
-pub use scriba_shell::views::{host, park_offscreen, runtime, tray_model, vault_scan};
+pub use scriba_shell::views::{host, park_offscreen, runtime, vault_scan};
 
 pub use scriba_plugin_calendar::calendar::CALENDAR_VIEW;
 pub use scriba_plugin_graph::graph::GRAPH_VIEW;
