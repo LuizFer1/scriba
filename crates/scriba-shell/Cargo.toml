@@ -6,6 +6,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# O módulo `testing`, para os testes de quem monta a janela.
+test-support = ["gpui-kit/test-support", "dep:tempfile"]
+
 [dependencies]
 scriba-core.workspace = true
 gpui-kit.workspace = true
@@ -23,10 +27,11 @@ auto-launch.workspace = true
 raw-window-handle.workspace = true
 ureq.workspace = true
 image.workspace = true
+tempfile = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
-tempfile.workspace = true
-gpui-kit = { workspace = true, features = ["test-support"] }
+# O próprio crate, para os testes dele verem o `testing`.
+scriba-shell = { workspace = true, features = ["test-support"] }

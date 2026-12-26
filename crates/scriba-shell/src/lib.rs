@@ -11,6 +11,8 @@ pub mod property_field;
 pub mod settings;
 pub mod settings_page;
 pub mod single_instance;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub mod theme;
 pub mod ui;
 pub mod update;
