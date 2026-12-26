@@ -391,6 +391,9 @@ pub const PLUGIN_ICON_BOX: f32 = 40.;
 pub const PLUGIN_ICON: f32 = 20.;
 pub const PLUGIN_BRINGS_ICON: f32 = 16.;
 pub const PLUGIN_OFF_LINE_HEIGHT: f32 = 1.55;
+/// A etiqueta de código no meio de um texto: folga dos lados e entrelinha.
+pub const CODE_LABEL_PAD: f32 = 5.;
+pub const CODE_LABEL_LINE: f32 = 1.15;
 /// Do alto da coluna ao aviso de um arquivo de plugin desligado.
 pub const DISABLED_FILE_TOP: f32 = 18.;
 /// Aparência: miniatura do tema, o rádio, a amostra de cor e a vaga dela, e a prévia.

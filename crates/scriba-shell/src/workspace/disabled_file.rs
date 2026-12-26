@@ -8,6 +8,7 @@ use gpui_kit::*;
 use super::file_kinds::FileView;
 use super::note_view::NoteView;
 use super::panel_parts::action_button;
+use super::tabs::OpenNote;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::plugins;
@@ -34,6 +35,13 @@ pub(super) fn open(
         shows_text: false,
         turn_on: cx.focus_handle(),
     }))
+}
+
+/// O aviso está no lugar do texto: não há modo nem cursor para mostrar.
+pub(super) fn covers(note: &OpenNote, cx: &App) -> bool {
+    note.custom.as_ref().is_some_and(|custom| {
+        !custom.shows_text(cx) && custom.view().downcast::<DisabledFile>().is_ok()
+    })
 }
 
 impl FileView for Entity<DisabledFile> {
@@ -114,6 +122,7 @@ impl Render for DisabledFile {
             .child(
                 div()
                     .text_size(zoomed(cx, TEXT_HEADING))
+                    .line_height(relative(CANVAS_LINE_HEIGHT))
                     .font_semibold()
                     .child(title),
             )

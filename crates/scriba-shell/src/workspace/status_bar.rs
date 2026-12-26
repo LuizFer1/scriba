@@ -13,6 +13,7 @@ use scriba_core::text_stats;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;
+use super::disabled_file;
 use super::note_view::NoteStats;
 use super::status_items::note_status;
 use super::tabs::Content;
@@ -92,7 +93,8 @@ impl Workspace {
         let note = self.active_note();
         let state = note
             .map(|note| !(note.document.is_dirty() && (!autosave || note.failed || note.blocked)));
-        let stats = note.map(|note| note.view.read(cx).stats().clone());
+        let text = note.filter(|note| !disabled_file::covers(note, cx));
+        let stats = text.map(|note| note.view.read(cx).stats().clone());
         let words = stats.as_ref().map(words_item);
         let reading = stats.as_ref().filter(|stats| stats.words > 0).map(|stats| {
             let minutes = text_stats::reading_minutes(stats.words);
@@ -100,7 +102,7 @@ impl Workspace {
                 .debug_selector(|| "status-reading".to_owned())
                 .child(tf("status.reading", &[("count", &minutes.to_string())]))
         });
-        let cursor = note
+        let cursor = text
             .and_then(|note| note.view.read(cx).cursor())
             .map(|(line, column)| {
                 tf(

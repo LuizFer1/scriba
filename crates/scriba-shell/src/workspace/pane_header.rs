@@ -7,9 +7,9 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::Workspace;
 use super::chrome::{icon_button, segmented_sized};
 use super::note_view::NoteMode;
+use super::{Workspace, disabled_file};
 use crate::app;
 use crate::commands::shell;
 use crate::i18n::t;
@@ -93,7 +93,8 @@ impl Workspace {
         } else {
             (SEGMENT_HEIGHT, SEGMENT_TEXT)
         };
-        let modes = Self::mode_switch(current, pane, segment, cx);
+        let covered = disabled_file::covers(note, cx);
+        let modes = (!covered).then(|| Self::mode_switch(current, pane, segment, cx));
         let star = (!standalone).then(|| Self::favorite_button(favorite, pane, cx));
         // O avulso segue o canvas: botões menores e mais juntos, até a borda.
         let (more_size, gap, right) = if standalone {
@@ -137,7 +138,7 @@ impl Workspace {
                         .gap(app::zoomed(cx, SPACE_2))
                         .children(crumbs),
                 )
-                .child(modes)
+                .children(modes)
                 .children(star)
                 .child(more.when(standalone, |more| more.ml(app::zoomed(cx, SPACE_1))))
                 .into_any_element(),

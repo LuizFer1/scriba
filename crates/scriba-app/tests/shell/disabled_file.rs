@@ -27,6 +27,11 @@ fn the_notice_turns_the_plugin_on(cx: &mut TestAppContext) {
     open_note(&shell, cx, "x.base");
     let tab = shell.read_with(cx, |shell, _| shell.active_tab_id());
 
+    // Sem texto à vista, não há modo nem cursor.
+    for hidden in ["header-mode-live", "status-cursor"] {
+        assert!(cx.debug_bounds(hidden).is_none(), "{hidden}");
+    }
+
     // O teclado começa no botão de ligar.
     press_enter(cx);
     assert!(cx.debug_bounds("disabled-file").is_none());
@@ -47,4 +52,7 @@ fn the_notice_turns_the_plugin_on(cx: &mut TestAppContext) {
     type_text(cx, "z");
     let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
     assert!(text.is_some_and(|text| text.contains('z')));
+    for shown in ["header-mode-live", "status-cursor"] {
+        assert!(cx.debug_bounds(shown).is_some(), "{shown}");
+    }
 }

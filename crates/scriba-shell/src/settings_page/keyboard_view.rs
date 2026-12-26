@@ -167,12 +167,14 @@ fn off_row(index: usize, shortcut: &Shortcut, plugin: &str, cx: &App) -> Statefu
                 .text_color(muted)
                 .child(note),
         )
-        .child(
-            div()
-                .debug_selector(move || format!("keyboard-off-keys-{shown}"))
-                .flex_none()
-                .child(bound_keys(&shortcut.keys, cx)),
-        )
+        .when(!shortcut.keys.is_empty(), |this| {
+            this.child(
+                div()
+                    .debug_selector(move || format!("keyboard-off-keys-{shown}"))
+                    .flex_none()
+                    .child(bound_keys(&shortcut.keys, cx)),
+            )
+        })
 }
 
 /// Os botões pequenos das linhas, discretos.

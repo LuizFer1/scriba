@@ -20,8 +20,8 @@ use crate::settings::{
     LINE_HEIGHT_RANGE, LINE_WIDTH_RANGE, PropertiesView,
 };
 use crate::theme::metrics::{
-    FINE_BORDER, H2_TEXT, PREVIEW_TASK_LIFT, RADIUS_LG, RADIUS_SM, SETTINGS_ASIDE_TOP,
-    SETTINGS_SELECT, SPACE_2, SPACE_2P5, SPACE_6, TASK_CHECKBOX, TEXT_CAPTION,
+    CODE_LABEL_PAD, FINE_BORDER, H2_TEXT, PREVIEW_TASK_LIFT, RADIUS_LG, RADIUS_SM,
+    SETTINGS_ASIDE_TOP, SETTINGS_SELECT, SPACE_2, SPACE_2P5, SPACE_6, TASK_CHECKBOX, TEXT_CAPTION,
 };
 
 const INDENT_WITH: [(&str, &str); 2] = [
@@ -265,48 +265,30 @@ pub(super) fn page(fonts: &Rc<Vec<SharedString>>) -> Page {
 /// O parágrafo da prévia, palavra por palavra para quebrar como texto: o
 /// link na cor de link e o caminho num chip de código 2 px menor.
 fn paragraph(size: Pixels, cx: &App) -> Div {
-    const LINK: &str = "\u{1}";
-    const CODE: &str = "\u{2}";
+    const LINK: &str = "link";
     let theme = cx.theme();
-    let text = tf("settings.preview.text", &[("link", LINK), ("code", CODE)]);
-    let piece = |part: &str| -> AnyElement {
-        match part {
-            LINK => div()
+    let text = tf(
+        "settings.preview.text",
+        &[("link", "`link`"), ("code", "`code`")],
+    );
+    parts::flow(&text, |part| {
+        if part == LINK {
+            div()
                 .text_color(theme.link)
                 .child(t("settings.preview.link"))
-                .into_any_element(),
-            CODE => div()
-                .px(zoomed(cx, 5.))
+                .into_any_element()
+        } else {
+            div()
+                .px(zoomed(cx, CODE_LABEL_PAD))
                 .py(px(1.))
                 .rounded(px(RADIUS_SM))
                 .bg(theme.popover)
                 .font_family(theme.mono_font_family.clone())
                 .text_size(size - zoomed(cx, 2.))
                 .child(t("settings.preview.code"))
-                .into_any_element(),
-            plain => plain.to_owned().into_any_element(),
+                .into_any_element()
         }
-    };
-    let words = text.split_inclusive(' ').map(|word| {
-        let mut parts = Vec::new();
-        let mut rest = word;
-        while let Some(at) = rest.find([LINK, CODE].map(|mark| mark.chars().next().unwrap())) {
-            if at > 0 {
-                parts.push(piece(&rest[..at]));
-            }
-            parts.push(piece(&rest[at..at + 1]));
-            rest = &rest[at + 1..];
-        }
-        if !rest.is_empty() {
-            parts.push(piece(rest));
-        }
-        div()
-            .flex()
-            .items_center()
-            .whitespace_nowrap()
-            .children(parts)
-    });
-    div().flex().flex_wrap().children(words)
+    })
 }
 
 /// O trecho de nota com a fonte, o tamanho e a altura de linha escolhidos.

@@ -17,8 +17,8 @@ use crate::theme::metrics::{
     PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE, PLUGIN_OFF_LINE_HEIGHT,
     PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP,
     PLUGINS_FILTER, RADIUS_LG, RADIUS_MD, SETTINGS_MENU_ITEM, SETTINGS_SUMMARY_ROW,
-    SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY,
-    TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
+    SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
+    TEXT_BODY, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::panel_parts::field;
 use crate::workspace::shortcut;
@@ -78,13 +78,15 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
         .filter(|(_, _, words)| matches(words, &query) && (whole || matches(words, search)))
         .collect();
     let last = shown.len().saturating_sub(1);
-    let mut rows: Vec<Row> = shown
+    let rows: Vec<Row> = shown
         .into_iter()
         .enumerate()
         .map(|(at, (id, icon, words))| {
             let state = state.clone();
             Row::new(words, move |_, cx| {
                 row(&state, id, icon, cx)
+                    // O divisor de cima conta na altura da linha.
+                    .when(at > 0, |this| this.h(zoomed(cx, PLUGIN_ROW) - px(1.)))
                     .when(id == selected, |this| this.bg(cx.theme().accent))
                     // O fundo não é recortado pelos cantos do cartão.
                     .when(at == 0, |this| this.rounded_t(px(RADIUS_LG - 1.)))
@@ -92,12 +94,15 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
             })
         })
         .collect();
-    if rows.is_empty() {
+    let section = if rows.is_empty() {
         // Com as palavras de todos, a busca do menu não tira a página da vista.
-        let every = all.iter().flat_map(|&(id, _)| words(id)).collect();
-        rows.push(Row::new(every, move |_, cx| no_match(&query, cx)));
-    }
-    let section = Section::card("settings.plugins.notes", rows).top(SPACE_4);
+        let every = all.iter().flat_map(|&(id, _)| words(id));
+        let words = every.chain(keywords("settings.plugins.notes", None));
+        let row = Row::new(words.collect(), move |_, cx| no_match(&query, cx));
+        Section::bare(None, vec![row])
+    } else {
+        Section::card("settings.plugins.notes", rows).top(SPACE_4)
+    };
     let page = Page::new("settings.plugins", IconName::Blocks, vec![section])
         .header(move |_, cx| header(&filter, on, total, cx));
     match all.into_iter().find(|(id, _)| *id == selected) {
@@ -186,8 +191,9 @@ fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) 
 }
 
 fn no_match(query: &str, cx: &App) -> Div {
-    div()
+    parts::frame(cx)
         .debug_selector(|| "plugins-empty".to_owned())
+        .mt(zoomed(cx, SPACE_2P5))
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_5))
         .text_size(zoomed(cx, TEXT_BODY))
@@ -258,7 +264,8 @@ fn brought_row(item: &Brings, cx: &App) -> Div {
     let keys = item.command.and_then(|command| shortcut(command, cx));
     div()
         .h_flex()
-        .min_h(zoomed(cx, SETTINGS_SUMMARY_ROW))
+        // O divisor de cima conta na altura da linha.
+        .min_h(zoomed(cx, SETTINGS_SUMMARY_ROW) - px(1.))
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_2))
         .gap(zoomed(cx, SPACE_3))

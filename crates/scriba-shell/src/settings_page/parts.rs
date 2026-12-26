@@ -1,7 +1,6 @@
 //! As peças das páginas de configurações, nas medidas do canvas: título de
 //! seção, cartão, linha de opção, cartão de resumo, aviso e os controles.
 
-use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -14,10 +13,10 @@ use gpui_kit::*;
 
 use crate::app::zoomed;
 use crate::theme::metrics::{
-    HELP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, RADIUS_SM, SETTINGS_BUTTON_PAD, SETTINGS_CONTROL,
-    SETTINGS_ROW, SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_0P5, SPACE_1P5, SPACE_2,
-    SPACE_2P5, SPACE_3, SPACE_4, SPACE_6, STEPPER_BUTTON, STEPPER_VALUE, TEXT_BODY, TEXT_CAPTION,
-    TEXT_LARGE, TEXT_SMALL,
+    CODE_LABEL_LINE, CODE_LABEL_PAD, HELP_LINE_HEIGHT, RADIUS_LG, RADIUS_MD, RADIUS_SM,
+    SETTINGS_BUTTON_PAD, SETTINGS_CONTROL, SETTINGS_ROW, SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT,
+    SPACE_0P5, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_6, STEPPER_BUTTON,
+    STEPPER_VALUE, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::chrome::{icon_button, switch};
 
@@ -150,39 +149,64 @@ pub fn mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// `text` sem as crases, e onde ficaram os trechos que estavam entre elas. Uma
-/// crase sem par fica como texto.
-fn split_code(text: &str) -> (String, Vec<Range<usize>>) {
-    let mut plain = String::new();
-    let mut code = Vec::new();
+/// `text` em palavras, cada uma nos seus pedaços; `true` marca o que estava
+/// entre crases, que fica junto da pontuação ao lado. Uma crase sem par fica.
+fn split_words<'a>(text: &'a str) -> Vec<Vec<(&'a str, bool)>> {
+    let mut words = vec![Vec::new()];
+    let mut push = |part: &'a str, code: bool| {
+        if let Some(word) = words.last_mut() {
+            word.push((part, code));
+        }
+        if !code && part.ends_with(' ') {
+            words.push(Vec::new());
+        }
+    };
     let mut rest = text;
     while let Some((before, open)) = rest.split_once('`')
-        && let Some((inside, after)) = open.split_once('`')
+        && let Some((code, after)) = open.split_once('`')
     {
-        plain.push_str(before);
-        let start = plain.len();
-        plain.push_str(inside);
-        code.push(start..plain.len());
+        before
+            .split_inclusive(' ')
+            .for_each(|part| push(part, false));
+        push(code, true);
         rest = after;
     }
-    plain.push_str(rest);
-    (plain, code)
+    rest.split_inclusive(' ').for_each(|part| push(part, false));
+    words
 }
 
-/// Um texto em que os trechos entre crases saem como código.
-pub(super) fn rich(text: &str, cx: &App) -> StyledText {
-    let (plain, code) = split_code(text);
+/// Um texto corrido em que `inline` desenha os trechos entre crases.
+pub(super) fn flow(text: &str, inline: impl Fn(&str) -> AnyElement) -> Div {
+    let words = split_words(text).into_iter().map(|word| {
+        let parts = word.into_iter().map(|(part, code)| {
+            if code {
+                inline(part)
+            } else {
+                part.to_owned().into_any_element()
+            }
+        });
+        div()
+            .flex()
+            .items_center()
+            .whitespace_nowrap()
+            .children(parts)
+    });
+    div().flex().flex_wrap().children(words)
+}
+
+/// Um texto em que os trechos entre crases saem como etiqueta de código.
+pub(super) fn rich(text: &str, cx: &App) -> Div {
     let theme = cx.theme();
-    let style = HighlightStyle {
-        color: Some(theme.foreground),
-        background_color: Some(theme.accent),
-        ..HighlightStyle::default()
-    };
-    let mono = theme.mono_font_family.clone();
-    let highlights: Vec<_> = code.iter().map(|range| (range.clone(), style)).collect();
-    StyledText::new(plain)
-        .with_highlights(highlights)
-        .with_font_family_overrides(code.into_iter().map(|range| (range, mono.clone())))
+    flow(text, |code| {
+        mono(code.to_owned(), TEXT_SMALL, cx)
+            .px(zoomed(cx, CODE_LABEL_PAD))
+            .py(px(1.))
+            .rounded(px(RADIUS_SM))
+            .line_height(relative(CODE_LABEL_LINE))
+            .bg(theme.accent)
+            .text_color(theme.foreground)
+            .into_any_element()
+    })
 }
 
 /// Um código ou atalho como etiqueta ("DD", "Ctrl+S").
@@ -397,18 +421,19 @@ pub(super) fn focus_ring(cx: &App) -> Vec<BoxShadow> {
 
 #[cfg(test)]
 mod tests {
-    use super::split_code;
+    use super::split_words;
 
     #[test]
     fn backticks_mark_code_and_a_lone_one_is_text() {
-        let (plain, code) = split_code("Aceita `tag:` e `-palavra`.");
-        assert_eq!(plain, "Aceita tag: e -palavra.");
-        let marked: Vec<&str> = code.into_iter().map(|range| &plain[range]).collect();
-        assert_eq!(marked, ["tag:", "-palavra"]);
-
-        assert_eq!(split_code("um ` só"), ("um ` só".to_owned(), vec![]));
-        let (plain, code) = split_code("`a` e ` só");
-        assert_eq!(plain, "a e ` só");
-        assert_eq!((code.len(), code.first()), (1, Some(&(0..1))));
+        let words = split_words("Aceita `tag:`, `- [ ]` e ` só");
+        let expected: [&[(&str, bool)]; 6] = [
+            &[("Aceita ", false)],
+            &[("tag:", true), (", ", false)],
+            &[("- [ ]", true), (" ", false)],
+            &[("e ", false)],
+            &[("` ", false)],
+            &[("só", false)],
+        ];
+        assert_eq!(words, expected);
     }
 }
