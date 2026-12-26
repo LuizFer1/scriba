@@ -18,14 +18,9 @@ pub mod export;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
-pub(crate) mod header;
-pub mod host;
-pub mod indicators;
 pub mod notes;
 pub mod report_sessions;
 pub mod report_view;
-pub mod runtime;
-pub(crate) mod system;
 pub mod task_blocks;
 pub mod task_facts;
 pub mod task_panel;
@@ -35,17 +30,18 @@ pub mod timers_panel;
 pub mod tracking;
 mod tracking_indicator;
 mod tracking_task_action;
-pub mod tray;
 mod unfinished;
-pub mod vault_scan;
+
+pub(crate) use scriba_shell::views::header;
+pub use scriba_shell::views::{
+    host, indicators, park_offscreen, runtime, tray, tray_model, vault_scan,
+};
 
 pub use calendar::CALENDAR_VIEW;
 pub use graph::GRAPH_VIEW;
 pub use report_view::REPORT_VIEW;
-pub use system::park_offscreen;
 pub use task_panel::TASKS_VIEW;
 pub use timers_panel::TIMERS_VIEW;
-pub use tray::tray_model;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use crate::plugins::{BASE, Plugin, Registrar};

@@ -207,7 +207,7 @@ impl Workspace {
     }
 
     /// `true` quando o diálogo pode fechar.
-    pub(crate) fn rename(
+    pub fn rename(
         &mut self,
         path: &VaultPath,
         name: &str,

@@ -415,7 +415,7 @@ impl Workspace {
 
     /// Cria, sem perguntar, a nota que falta para um link de `source` para
     /// `file`, e a abre: o clique num nó inexistente do grafo.
-    pub(crate) fn create_missing(
+    pub fn create_missing(
         &mut self,
         source: &VaultPath,
         file: &str,
@@ -435,7 +435,7 @@ impl Workspace {
 
     /// Troca a menção `text` em `range` de `source` por um link para `target`,
     /// com o texto original como apelido quando difere do nome da nota.
-    pub(crate) fn link_mention(
+    pub fn link_mention(
         &mut self,
         source: &VaultPath,
         range: std::ops::Range<usize>,
@@ -497,11 +497,11 @@ impl Workspace {
 }
 
 /// Um alvo sem nota e os lugares onde ele é citado.
-pub(crate) type Unresolved = (String, Vec<(VaultPath, std::ops::Range<usize>)>);
+pub type Unresolved = (String, Vec<(VaultPath, std::ops::Range<usize>)>);
 
 /// Quantas notas citam algo que não existe, para o painel de backlinks: o alvo
 /// escrito e onde aparece.
-pub(crate) fn unresolved_targets(data: &IndexData) -> Vec<Unresolved> {
+pub fn unresolved_targets(data: &IndexData) -> Vec<Unresolved> {
     let mut found: std::collections::BTreeMap<String, (String, Vec<_>)> = Default::default();
     for reference in data.links.unresolved() {
         let target = reference.link.target.trim();

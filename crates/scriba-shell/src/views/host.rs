@@ -153,11 +153,11 @@ pub fn today(cx: &App) -> Date {
 }
 
 /// Os componentes de data usam o jiff 1; o resto do projeto, o 0.2.
-pub(super) fn to_picker(date: Date) -> jiff1::civil::Date {
+pub fn to_picker(date: Date) -> jiff1::civil::Date {
     jiff1::civil::date(date.year(), date.month(), date.day())
 }
 
-pub(super) fn from_picker(date: jiff1::civil::Date) -> Date {
+pub fn from_picker(date: jiff1::civil::Date) -> Date {
     jiff::civil::date(date.year(), date.month(), date.day())
 }
 

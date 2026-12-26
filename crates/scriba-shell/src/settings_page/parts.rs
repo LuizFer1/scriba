@@ -35,7 +35,7 @@ pub(super) fn section_title(title: SharedString, cx: &App) -> Div {
 }
 
 /// O título de um bloco da coluna da direita ("Prévia", "Resumo").
-pub(crate) fn aside_title(title: SharedString, cx: &App) -> Div {
+pub fn aside_title(title: SharedString, cx: &App) -> Div {
     div()
         .text_size(zoomed(cx, TEXT_BODY))
         .font_semibold()
@@ -44,7 +44,7 @@ pub(crate) fn aside_title(title: SharedString, cx: &App) -> Div {
 }
 
 /// Uma nota curta sob um bloco da coluna da direita.
-pub(crate) fn caption(text: impl IntoElement, cx: &App) -> Div {
+pub fn caption(text: impl IntoElement, cx: &App) -> Div {
     div()
         .text_size(zoomed(cx, TEXT_SMALL))
         .line_height(relative(SNIPPET_LINE_HEIGHT))
@@ -75,7 +75,7 @@ pub(super) fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div 
 }
 
 /// A ajuda de uma linha: para que serve o ajuste.
-pub(crate) fn help(text: impl IntoElement, cx: &App) -> Div {
+pub fn help(text: impl IntoElement, cx: &App) -> Div {
     div()
         .text_size(zoomed(cx, TEXT_SMALL))
         .line_height(relative(HELP_LINE_HEIGHT))
@@ -84,7 +84,7 @@ pub(crate) fn help(text: impl IntoElement, cx: &App) -> Div {
 }
 
 /// Rótulo e ajuda à esquerda, o controle encostado à direita da coluna.
-pub(crate) fn option_row(
+pub fn option_row(
     title: SharedString,
     help: Option<AnyElement>,
     control: AnyElement,
@@ -109,7 +109,7 @@ pub(crate) fn option_row(
 }
 
 /// Um cartão de resumo: o título e linhas de rótulo e valor.
-pub(crate) fn summary(
+pub fn summary(
     title: Option<SharedString>,
     rows: impl IntoIterator<Item = (AnyElement, AnyElement)>,
     cx: &App,
@@ -142,7 +142,7 @@ pub(crate) fn summary(
 }
 
 /// Texto em fonte mono (caminhos, formatos).
-pub(crate) fn mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
+pub fn mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
     div()
         .font_family(cx.theme().mono_font_family.clone())
         .text_size(zoomed(cx, size))
@@ -150,7 +150,7 @@ pub(crate) fn mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
 }
 
 /// Um código ou atalho como etiqueta ("DD", "Ctrl+S").
-pub(crate) fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
+pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
     let theme = cx.theme();
     mono(text, TEXT_CAPTION, cx)
         .px(zoomed(cx, SPACE_1P5))
@@ -312,7 +312,7 @@ pub(super) fn button(
 
 /// O estado de um campo de texto ligado a uma opção, guardado na janela por
 /// `id`. O campo segue o valor quando ele muda por fora.
-pub(crate) fn text_state(
+pub fn text_state(
     id: impl Into<SharedString>,
     value: SharedString,
     placeholder: SharedString,

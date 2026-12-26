@@ -17,13 +17,13 @@ pub(super) fn build<E: IntoElement>(
     Box::new(move |window, cx| draw(window, cx).into_any_element())
 }
 
-pub(crate) struct Row {
+pub struct Row {
     words: Vec<SharedString>,
     pub(super) build: Build,
 }
 
 impl Row {
-    pub(crate) fn new<E: IntoElement>(
+    pub fn new<E: IntoElement>(
         words: Vec<SharedString>,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {
@@ -34,7 +34,7 @@ impl Row {
     }
 
     /// A linha padrão: rótulo, ajuda e o controle à direita.
-    pub(crate) fn option<E: IntoElement>(
+    pub fn option<E: IntoElement>(
         title_key: &'static str,
         help_key: Option<&'static str>,
         control: impl FnOnce(&mut Window, &mut App) -> E + 'static,
@@ -47,7 +47,7 @@ impl Row {
     }
 }
 
-pub(crate) struct Section {
+pub struct Section {
     pub(super) title_key: Option<&'static str>,
     /// O que vai ao lado do título ("definido em theme.json").
     pub(super) badge: Option<Build>,
@@ -57,7 +57,7 @@ pub(crate) struct Section {
 }
 
 impl Section {
-    pub(crate) fn card(title_key: &'static str, rows: Vec<Row>) -> Self {
+    pub fn card(title_key: &'static str, rows: Vec<Row>) -> Self {
         Self {
             title_key: Some(title_key),
             badge: None,
@@ -84,7 +84,7 @@ impl Section {
     }
 }
 
-pub(crate) struct Page {
+pub struct Page {
     pub(super) title_key: &'static str,
     pub(super) icon: IconName,
     /// O grupo do menu; quem monta o menu preenche.
@@ -101,7 +101,7 @@ pub(crate) struct Page {
 }
 
 impl Page {
-    pub(crate) fn new(title_key: &'static str, icon: IconName, sections: Vec<Section>) -> Self {
+    pub fn new(title_key: &'static str, icon: IconName, sections: Vec<Section>) -> Self {
         Self {
             title_key,
             icon,
@@ -129,7 +129,7 @@ impl Page {
         self
     }
 
-    pub(crate) fn lead<E: IntoElement>(
+    pub fn lead<E: IntoElement>(
         mut self,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {
@@ -137,7 +137,7 @@ impl Page {
         self
     }
 
-    pub(crate) fn aside<E: IntoElement>(
+    pub fn aside<E: IntoElement>(
         mut self,
         top: f32,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
@@ -183,7 +183,7 @@ fn keywords_in(current: Lang, title_key: &str, help_key: Option<&str>) -> Vec<Sh
         .collect()
 }
 
-pub(crate) fn keywords(title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
+pub fn keywords(title_key: &str, help_key: Option<&str>) -> Vec<SharedString> {
     keywords_in(language(), title_key, help_key)
 }
 

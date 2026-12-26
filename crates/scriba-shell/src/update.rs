@@ -650,7 +650,7 @@ mod tests {
         assert_eq!(with(off, false), None);
     }
 
-    /// Usa a rede, sem a API: `cargo test -p scriba-app --lib -- --ignored
+    /// Usa a rede, sem a API: `cargo test -p scriba-shell --lib -- --ignored
     /// real_release`. Acha o último release publicado, baixa o pacote para uma
     /// pasta temporária e confere a assinatura com a chave embutida.
     #[test]

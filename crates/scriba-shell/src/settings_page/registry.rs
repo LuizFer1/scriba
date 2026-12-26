@@ -9,7 +9,7 @@ use super::model::{Page, Row};
 
 /// Os grupos do menu, na ordem em que aparecem.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Group {
+pub enum Group {
     General,
     Vault,
     App,
@@ -29,7 +29,7 @@ impl Group {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct SettingsPage {
+pub struct SettingsPage {
     pub group: Group,
     /// Posição dentro do grupo.
     pub order: u8,
@@ -44,12 +44,12 @@ struct Registry {
 
 impl Global for Registry {}
 
-pub(crate) fn register_settings_page(cx: &mut App, page: SettingsPage) {
+pub fn register_settings_page(cx: &mut App, page: SettingsPage) {
     cx.default_global::<Registry>().pages.push(page);
 }
 
 /// Uma linha na seção do vault aberto, na página "Arquivos".
-pub(crate) fn register_vault_row(cx: &mut App, row: fn(PathBuf) -> Row) {
+pub fn register_vault_row(cx: &mut App, row: fn(PathBuf) -> Row) {
     cx.default_global::<Registry>().vault_rows.push(row);
 }
 

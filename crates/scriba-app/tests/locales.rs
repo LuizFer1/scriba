@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Crates cujos textos e fontes são conferidos.
-const CRATES: &[&str] = &["scriba-app"];
+const CRATES: &[&str] = &["scriba-app", "scriba-shell"];
 
 fn crate_dirs() -> impl Iterator<Item = PathBuf> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -15,6 +15,10 @@ fn crate_dirs() -> impl Iterator<Item = PathBuf> {
 fn table(lang: &str) -> BTreeMap<String, String> {
     let mut table = BTreeMap::new();
     for dir in crate_dirs() {
+        // Nem todo crate da lista tem textos próprios.
+        if !dir.join("locales").is_dir() {
+            continue;
+        }
         let path = dir.join("locales").join(format!("{lang}.json"));
         let source = std::fs::read_to_string(&path).unwrap();
         let texts: BTreeMap<String, String> = serde_json::from_str(&source).unwrap();

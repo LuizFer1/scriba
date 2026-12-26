@@ -9,9 +9,9 @@ mod files_links;
 mod keyboard;
 mod keyboard_view;
 mod md_files;
-pub(crate) mod model;
-pub(crate) mod parts;
-pub(crate) mod registry;
+pub mod model;
+pub mod parts;
+pub mod registry;
 mod shell;
 mod theme_cards;
 mod update_panel;
@@ -34,7 +34,7 @@ use keyboard::KeyboardEditor;
 use model::Page;
 use registry::Group;
 
-pub(crate) use files::VAULT_CONFIG;
+pub use files::VAULT_CONFIG;
 
 pub fn register(cx: &mut Registrar) {
     register_view(
@@ -59,18 +59,18 @@ pub fn register(cx: &mut Registrar) {
 
 /// O vault aberto, de onde vêm as opções por vault e o resumo.
 #[derive(Clone)]
-pub(crate) struct Vault {
+pub struct Vault {
     store: Entity<VaultStore>,
     model: Entity<VaultModel>,
     index: Entity<VaultIndex>,
 }
 
 impl Vault {
-    pub(crate) fn store(&self) -> &Entity<VaultStore> {
+    pub fn store(&self) -> &Entity<VaultStore> {
         &self.store
     }
 
-    pub(crate) fn model(&self) -> &Entity<VaultModel> {
+    pub fn model(&self) -> &Entity<VaultModel> {
         &self.model
     }
 }

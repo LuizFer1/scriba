@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 impl Workspace {
     /// Abre a nota e a registra no histórico do painel.
-    pub(crate) fn go_to_note(
+    pub fn go_to_note(
         &mut self,
         path: &VaultPath,
         split: bool,

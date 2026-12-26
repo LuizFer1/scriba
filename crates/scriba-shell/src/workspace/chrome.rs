@@ -15,7 +15,7 @@ use crate::theme::metrics::{
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
 /// de "sob o mouse" e o texto cheio, como no canvas.
-pub(crate) fn icon_button(
+pub fn icon_button(
     id: impl Into<ElementId>,
     icon: IconName,
     size: f32,
@@ -40,7 +40,7 @@ pub(crate) fn icon_button(
 
 /// Controle segmentado: os itens `(seletor, rótulo)` numa caixa de superfície,
 /// o escolhido no tom de selecionado. `on_select` recebe o índice clicado.
-pub(crate) fn segmented(
+pub fn segmented(
     id: impl Into<ElementId>,
     items: Vec<(String, SharedString)>,
     selected: Option<usize>,
@@ -52,7 +52,7 @@ pub(crate) fn segmented(
 }
 
 /// `segmented` com segmentos de outra `(altura, texto)` (o dos diálogos).
-pub(crate) fn segmented_sized(
+pub fn segmented_sized(
     id: impl Into<ElementId>,
     items: Vec<(String, SharedString)>,
     selected: Option<usize>,
@@ -109,7 +109,7 @@ pub(crate) fn segmented_sized(
 /// Interruptor de 38x22 do desenho: ligado na cor de foco com o botão
 /// escuro, desligado no tom de selecionado com o botão claro. Quem usa põe o
 /// clique na linha inteira, com o rótulo.
-pub(crate) fn switch(on: bool, cx: &App) -> Div {
+pub fn switch(on: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let (track, edge, knob) = if on {
         (theme.ring, theme.ring, theme.background)
@@ -142,7 +142,7 @@ pub(crate) fn switch(on: bool, cx: &App) -> Div {
 
 /// Contorno de 1 px tracejado como o do navegador, traços de 3 px e vãos de
 /// 2: o `border_dashed` do GPUI faz traços de 2 e vãos de 1, quase contínuos.
-pub(crate) fn dashed_outline(color: Hsla, radius: Pixels) -> impl IntoElement {
+pub fn dashed_outline(color: Hsla, radius: Pixels) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

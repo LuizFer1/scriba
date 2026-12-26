@@ -6716,26 +6716,19 @@ dependencies = [
 name = "scriba-app"
 version = "0.2.2"
 dependencies = [
- "async-channel",
- "auto-launch",
  "embed-resource",
  "gpui-kit",
- "gpui-tray",
  "image",
  "jiff 0.2.46",
- "jiff 1.1.1",
- "notify",
- "raw-window-handle",
  "scriba-core",
  "scriba-features",
  "scriba-mcp",
+ "scriba-shell",
  "serde",
  "serde_json",
- "sys-locale",
  "tempfile",
  "trash",
  "unicode-segmentation",
- "ureq",
  "windows-sys 0.61.2",
 ]
 
@@ -6778,6 +6771,30 @@ dependencies = [
  "scriba-features",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "scriba-shell"
+version = "0.2.2"
+dependencies = [
+ "async-channel",
+ "auto-launch",
+ "gpui-kit",
+ "gpui-tray",
+ "image",
+ "jiff 0.2.46",
+ "jiff 1.1.1",
+ "notify",
+ "raw-window-handle",
+ "scriba-core",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+ "trash",
+ "unicode-segmentation",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

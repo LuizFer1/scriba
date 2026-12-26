@@ -42,7 +42,7 @@ const BUILD_RULES = `Regras de build (obrigatórias, a máquina reinicia sob car
 - Nada de build de release nem empacotamento.
 - Se encontrar um arquivo-fonte zerado ou com bytes NUL, pare e relate.`
 
-const RULES = `Regras de código do projeto (docs/plano-v0.2.md §5.1): R1 menos código (reaproveitar antes de escrever, apagar código morto, abstração só no segundo uso); R2 legível (funções curtas, nomes claros); R3 limite de 800 linhas por .rs, alerta aos 600; R4 um módulo por recurso, lógica sem GPUI em scriba-core ou scriba-features, interface em scriba-app; R5 sem unwrap/expect/panic/índice que estoure fora de testes; R6 dependência nova só com justificativa e licença compatível com Apache-2.0.`
+const RULES = `Regras de código do projeto (docs/plano-v0.2.md §5.1): R1 menos código (reaproveitar antes de escrever, apagar código morto, abstração só no segundo uso); R2 legível (funções curtas, nomes claros); R3 limite de 800 linhas por .rs, alerta aos 600; R4 um módulo por recurso, lógica sem GPUI em scriba-core ou scriba-features, interface em scriba-shell, no crate do plugin ou em scriba-app; R5 sem unwrap/expect/panic/índice que estoure fora de testes; R6 dependência nova só com justificativa e licença compatível com Apache-2.0.`
 
 const TASKS = {
   type: 'object',

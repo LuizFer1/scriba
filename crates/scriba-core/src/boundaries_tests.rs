@@ -26,9 +26,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/graph/", "graph"),
     ("views/graph_model/", "graph"),
     ("views/graph_raster.rs", "graph"),
-    ("views/header.rs", "base"),
-    ("views/host.rs", "base"),
-    ("views/indicators.rs", "base"),
     ("views/notes/backlinks.rs", "backlinks"),
     ("views/notes/backlinks/", "backlinks"),
     ("views/notes/outgoing.rs", "outgoing"),
@@ -39,8 +36,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/report_sessions.rs", "tracking"),
     ("views/report_view.rs", "tracking"),
     ("views/report_view/", "tracking"),
-    ("views/runtime.rs", "base"),
-    ("views/system.rs", "base"),
     ("views/task_blocks.rs", "tasks"),
     ("views/task_facts.rs", "tasks"),
     ("views/task_panel/", "tasks"),
@@ -50,9 +45,7 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/tracking.rs", "tracking"),
     ("views/tracking_indicator.rs", "tracking"),
     ("views/tracking_task_action.rs", "tracking"),
-    ("views/tray.rs", "base"),
     ("views/unfinished.rs", "tracking"),
-    ("views/vault_scan.rs", "base"),
 ];
 
 /// Quais outras features cada uma pode usar. `app` junta tudo.
@@ -62,6 +55,16 @@ const USES: &[(&str, &[&str])] = &[
     ("graph", &["tasks"]),
     ("calendar", &["tasks", "tracking"]),
     ("timers", &["tasks", "tracking", "calendar"]),
+];
+
+/// Vistas do `scriba-shell` que `views` reexporta: são base.
+const SHELL_VIEWS: &[&str] = &[
+    "views/header",
+    "views/host",
+    "views/indicators",
+    "views/runtime",
+    "views/tray",
+    "views/vault_scan",
 ];
 
 fn owner(path: &str) -> &'static str {
@@ -219,6 +222,9 @@ fn violations(root: &Path) -> BTreeSet<String> {
         };
         let from = owner(file);
         for path in cited(file, &text, &modules) {
+            if SHELL_VIEWS.contains(&path.as_str()) {
+                continue;
+            }
             let (leaf, folder) = (format!("{path}.rs"), format!("{path}/mod.rs"));
             // Um nome que não é módulo é um item do módulo de cima.
             let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
@@ -255,7 +261,22 @@ fn violations(root: &Path) -> BTreeSet<String> {
 #[test]
 fn base_does_not_know_the_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scriba-app/src");
-    assert!(root.join("workspace/mod.rs").is_file(), "{root:?}");
+    assert!(root.join("views/mod.rs").is_file(), "{root:?}");
     let found = violations(&root);
     assert!(found.is_empty(), "dependência proibida:\n{found:#?}");
+}
+
+/// GP1: o shell não depende de nenhuma feature nem do aplicativo.
+#[test]
+fn the_shell_depends_on_no_feature() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scriba-shell/Cargo.toml");
+    let manifest = std::fs::read_to_string(manifest).unwrap();
+    for name in [
+        "scriba-features",
+        "scriba-mcp",
+        "scriba-app",
+        "scriba-plugin-",
+    ] {
+        assert!(!manifest.contains(name), "o scriba-shell depende de {name}");
+    }
 }

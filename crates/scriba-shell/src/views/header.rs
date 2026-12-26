@@ -15,7 +15,7 @@ use crate::theme::metrics::{
 };
 
 /// A faixa do cabeçalho, com `bottom` px de folga embaixo; as linhas são os filhos.
-pub(crate) fn header(bottom: f32, cx: &App) -> Div {
+pub fn header(bottom: f32, cx: &App) -> Div {
     div()
         .v_flex()
         .flex_none()
@@ -28,7 +28,7 @@ pub(crate) fn header(bottom: f32, cx: &App) -> Div {
 
 /// A linha do título: o nome da vista e, ao lado, o resumo em cinza. Os
 /// controles vêm depois, como filhos.
-pub(crate) fn title_row(title: SharedString, summary: Option<SharedString>, cx: &App) -> Div {
+pub fn title_row(title: SharedString, summary: Option<SharedString>, cx: &App) -> Div {
     let muted = cx.theme().muted_foreground;
     div()
         .h_flex()
@@ -49,7 +49,7 @@ pub(crate) fn title_row(title: SharedString, summary: Option<SharedString>, cx: 
 }
 
 /// Um rótulo pequeno em cinza antes de um controle ("Agrupar por").
-pub(crate) fn caption(text: SharedString, cx: &App) -> Div {
+pub fn caption(text: SharedString, cx: &App) -> Div {
     div()
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(cx.theme().muted_foreground)
@@ -57,7 +57,7 @@ pub(crate) fn caption(text: SharedString, cx: &App) -> Div {
 }
 
 /// Botão de 32 px com ícone, cheio no destaque ("Abrir a nota de hoje").
-pub(crate) fn primary_button(
+pub fn primary_button(
     id: impl Into<ElementId>,
     icon: IconName,
     label: SharedString,
@@ -67,7 +67,7 @@ pub(crate) fn primary_button(
 }
 
 /// Botão de 32 px com contorno e ícone ("Exportar CSV", "Nova nota").
-pub(crate) fn outline_button(
+pub fn outline_button(
     id: impl Into<ElementId>,
     icon: IconName,
     label: SharedString,
@@ -90,7 +90,7 @@ fn sized(button: Button, icon: IconName, label: SharedString, cx: &App) -> Butto
 }
 
 /// Botão só de texto, sem caixa ("Esta semana").
-pub(crate) fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+pub fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
     Button::new(id)
         .ghost()
         .h(zoomed(cx, BUTTON_HEIGHT - 2.))
@@ -102,7 +102,7 @@ pub(crate) fn text_button(id: impl Into<ElementId>, label: SharedString, cx: &Ap
 }
 
 /// `text_button` com o ícone antes do rótulo ("Reorganizar").
-pub(crate) fn icon_text_button(
+pub fn icon_text_button(
     id: impl Into<ElementId>,
     icon: IconName,
     label: SharedString,
@@ -113,7 +113,7 @@ pub(crate) fn icon_text_button(
 }
 
 /// A contagem de uma aba, em pílula; `alert` a pinta na cor de perigo.
-pub(crate) fn pill(count: usize, alert: bool, cx: &App) -> Div {
+pub fn pill(count: usize, alert: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let (background, color) = if alert {
         (theme.danger.opacity(0.16), theme.danger)
@@ -136,7 +136,7 @@ pub(crate) fn pill(count: usize, alert: bool, cx: &App) -> Div {
 
 /// Uma aba de filtro de 32 px; a escolhida ganha fundo e negrito. A contagem
 /// (`badge`) vem em pílula.
-pub(crate) fn filter_tab(
+pub fn filter_tab(
     id: impl Into<ElementId>,
     label: SharedString,
     badge: Option<Div>,

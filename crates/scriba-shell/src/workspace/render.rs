@@ -18,7 +18,7 @@ use crate::i18n::t;
 use crate::theme::metrics::*;
 
 /// O atalho de um comando, para mostrar ao lado do texto.
-pub(crate) fn shortcut(command: &str, cx: &App) -> Option<String> {
+pub fn shortcut(command: &str, cx: &App) -> Option<String> {
     cx.global::<Commands>()
         .keymap
         .keys_for(command)

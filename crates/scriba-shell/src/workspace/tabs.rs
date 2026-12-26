@@ -28,9 +28,9 @@ use crate::i18n::{t, tf};
 /// Espera sem digitação antes de gravar sozinho.
 pub(crate) const AUTOSAVE_DELAY: Duration = Duration::from_secs(1);
 
-pub(crate) struct Tab {
+pub struct Tab {
     pub id: u64,
-    pub content: Content,
+    pub(crate) content: Content,
 }
 
 pub(crate) enum Content {
@@ -39,7 +39,7 @@ pub(crate) enum Content {
     View(&'static str),
 }
 
-pub(crate) struct OpenNote {
+pub struct OpenNote {
     pub path: VaultPath,
     /// O mesmo caminho, para os resolvedores de links da vista.
     pub location: Rc<RefCell<VaultPath>>,
@@ -104,11 +104,11 @@ pub(crate) fn is_under(path: &VaultPath, base: &VaultPath) -> bool {
 }
 
 impl Workspace {
-    pub(crate) fn tab_ids(&self) -> Vec<u64> {
+    pub fn tab_ids(&self) -> Vec<u64> {
         self.panes.iter().map(|tab| tab.id).collect()
     }
 
-    pub(crate) fn tab(&self, id: u64) -> Option<&Tab> {
+    pub fn tab(&self, id: u64) -> Option<&Tab> {
         self.panes.iter().find(|tab| tab.id == id)
     }
 
@@ -119,7 +119,7 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn active_note(&self) -> Option<&OpenNote> {
+    pub fn active_note(&self) -> Option<&OpenNote> {
         self.panes.active().and_then(Tab::note)
     }
 

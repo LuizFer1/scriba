@@ -19,7 +19,7 @@ use crate::theme::metrics::{SETTINGS_ASIDE_TOP, SPACE_2, TEXT_SMALL};
 use crate::workspace::store::VaultStore;
 
 /// O arquivo das opções por vault, relativo ao vault.
-pub(crate) const VAULT_CONFIG: &str = ".scriba/config.json";
+pub const VAULT_CONFIG: &str = ".scriba/config.json";
 
 fn switch_row(
     key: &'static str,

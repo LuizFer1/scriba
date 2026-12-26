@@ -1,0 +1,32 @@
+[package]
+name = "scriba-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scriba-core.workspace = true
+gpui-kit.workspace = true
+unicode-segmentation.workspace = true
+sys-locale.workspace = true
+trash.workspace = true
+notify.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+async-channel.workspace = true
+jiff.workspace = true
+jiff1.workspace = true
+gpui-tray.workspace = true
+auto-launch.workspace = true
+raw-window-handle.workspace = true
+ureq.workspace = true
+image.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
