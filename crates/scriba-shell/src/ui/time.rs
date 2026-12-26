@@ -28,6 +28,14 @@ pub fn short_duration(seconds: i64) -> String {
     format!("{}h {:02}m", minutes / 60, minutes % 60)
 }
 
+/// A duração dentro de uma frase: `24 min` e, a partir de uma hora, `2h 05m`.
+pub fn spoken_duration(seconds: i64) -> String {
+    match seconds.max(0) / 60 {
+        minutes @ 0..60 => format!("{} min", minutes.max(1)),
+        _ => short_duration(seconds),
+    }
+}
+
 /// Data em linguagem natural: "hoje, 11:18", "amanhã, 09:00" ou o dia completo.
 pub fn when_label(at: DateTime, now: &Zoned) -> String {
     natural("time.when", at, now)

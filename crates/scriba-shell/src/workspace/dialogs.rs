@@ -578,10 +578,36 @@ fn question_button(id: &'static str, cx: &App) -> Button {
 fn tell_joined(id: &str, joined: &[&str], window: &mut Window, cx: &mut App) {
     let name = plugins::title(id);
     let text = counted(joined, "plugin.joined.text.one", "plugin.joined.text.other");
-    let icon = Icon::new(IconName::Blocks).text_color(cx.theme().secondary_foreground);
+    let title = tf("plugin.joined.title", &[("name", &name)]);
+    let text = tf(text, &[("others", &names(joined))]);
     let notice = Notification::new()
-        .title(tf("plugin.joined.title", &[("name", &name)]))
-        .message(tf(text, &[("others", &names(joined))]))
-        .icon(icon);
+        .px(zoomed(cx, JOINED_PAD_X))
+        .py(zoomed(cx, SPACE_3))
+        .border_color(cx.theme().input)
+        .content(move |_, _, cx| joined_body(title.clone(), text.clone(), cx).into_any_element());
     window.push_notification(notice, cx);
+}
+
+fn joined_body(title: SharedString, text: SharedString, cx: &App) -> Div {
+    let muted = cx.theme().secondary_foreground;
+    let icon = Icon::new(IconName::Blocks)
+        .size(zoomed(cx, NOTICE_ICON))
+        .flex_none()
+        .text_color(muted);
+    let title = div()
+        .text_size(zoomed(cx, TEXT_BODY))
+        .line_height(relative(CANVAS_LINE_HEIGHT))
+        .font_semibold()
+        .child(title);
+    let text = div()
+        .text_size(zoomed(cx, TEXT_SMALL))
+        .line_height(relative(JOINED_LINE_HEIGHT))
+        .text_color(muted)
+        .child(text);
+    div()
+        .h_flex()
+        .debug_selector(|| "plugin-joined".to_owned())
+        .gap(zoomed(cx, NOTICE_GAP))
+        .child(icon)
+        .child(div().v_flex().flex_1().min_w_0().child(title).child(text))
 }

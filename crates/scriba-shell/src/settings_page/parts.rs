@@ -191,7 +191,8 @@ pub(super) fn flow(text: &str, inline: impl Fn(&str) -> AnyElement) -> Div {
             .whitespace_nowrap()
             .children(parts)
     });
-    div().flex().flex_wrap().children(words)
+    // Um código sozinho na sua palavra é mais baixo que o texto ao lado.
+    div().flex().flex_wrap().items_baseline().children(words)
 }
 
 /// Um texto em que os trechos entre crases saem como etiqueta de código.

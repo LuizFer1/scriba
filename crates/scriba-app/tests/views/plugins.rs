@@ -482,6 +482,18 @@ fn switching_off_with_the_timer_running_asks_first(cx: &mut TestAppContext) {
     }
 }
 
+#[gpui_kit::test]
+fn switching_tracking_on_says_that_tasks_came_along(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "um\n")]);
+    turn(&mut h, "tasks", false);
+    open_plugins_page(&mut h);
+    assert!(h.cx.debug_bounds("plugin-joined").is_none());
+
+    h.click("plugin-switch-tracking");
+    assert!(h.cx.update(|_, cx| is_on(cx, "tasks") && is_on(cx, "tracking")));
+    assert!(h.cx.debug_bounds("plugin-joined").is_some());
+}
+
 fn open_plugins_page(h: &mut Harness) {
     const PLUGINS_PAGE: usize = 5;
     let shell = h.shell.clone();

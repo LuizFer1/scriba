@@ -118,6 +118,9 @@ pub const UNFINISHED_RADIO: f32 = 16.;
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
 pub const QUESTION_RADIUS: f32 = 10.;
+/// O aviso de que um plugin ligou outro: margem lateral e entrelinha da frase.
+pub const JOINED_PAD_X: f32 = 14.;
+pub const JOINED_LINE_HEIGHT: f32 = 1.45;
 /// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
 pub const ALARM_DIALOG_HEADER: f32 = 48.;

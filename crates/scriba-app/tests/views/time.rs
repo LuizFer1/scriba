@@ -465,3 +465,10 @@ fn when_label_names_today_tomorrow_yesterday_and_other_days() {
         assert!(all[i + 1..].iter().all(|b| a != b));
     }
 }
+
+#[test]
+fn a_duration_in_a_sentence_counts_minutes_before_the_first_hour() {
+    use scriba_app::ui::time::spoken_duration;
+    let said = [5, 24 * 60, 3599, 3600, 7500].map(spoken_duration);
+    assert_eq!(said, ["1 min", "24 min", "59 min", "1h 00m", "2h 05m"]);
+}

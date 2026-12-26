@@ -31,6 +31,7 @@
 | 5a | Diárias e Exportar no crate `scriba-plugin-notes` | só move |
 | 5b | O fim de `waiting` | só move |
 | 6 | A página Plugins completa | tela, do canvas |
+| 6b | Texto dos botões em 14 px | tela, do canvas |
 | 7a | Primeira abertura: o que decide e o que grava | comportamento |
 | 7b | Primeira abertura: a tela de escolha | tela, do canvas |
 | 7c | Primeira abertura: um a um | tela, do canvas |
@@ -129,6 +130,18 @@ Artboard `Main` do canvas: https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2.
 **Arquivos:** `crates/scriba-shell/src/{plugins,settings_page/plugins}.rs`, os `Plugin`, `locales`, testes.
 **Rodar:** `T-shell`, `T-app shell`, `T-app locales`.
 **Commit:** `Plugins page lists the fourteen`
+
+### Tarefa 6b: texto dos botões em 14 px
+
+A revisão visual da 0.2.4 mediu o texto dos botões em cerca de 13 px; o canvas pede 14. O código já passa `TEXT_BODY` ao `Button`, mas o kit aplica o tamanho dele por dentro, no rótulo.
+
+- [ ] **Passo 1:** uma peça comum em `views/header.rs` com o rótulo já em `TEXT_BODY`, usada por `sized`, `text_button`, `action_button`, `question_button` e pelos botões que repetem a mesma conta (`disabled_file.rs`). O nome lido pelo leitor de tela continua o do rótulo.
+- [ ] **Passo 2:** a etiqueta "precisa de Tarefas" da página Plugins tem o mesmo fundo da linha selecionada e some nela. Na linha selecionada, ela usa o fundo do cartão.
+- [ ] **Passo 3:** nenhum botão corta o texto nem quebra linha em pt-BR e em inglês, na janela mínima.
+
+**Arquivos:** `crates/scriba-shell/src/{views/header,workspace/dialogs,workspace/disabled_file,settings_page/parts,settings_page/plugins}.rs` e quem repete a conta.
+**Rodar:** `T-shell`, `T-app shell`, `T-app views`.
+**Commit:** `Button text is 14 px, as drawn`
 
 ### Tarefa 7a: primeira abertura: o que decide e o que grava
 

@@ -24,7 +24,7 @@ use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Question, Registrar};
 use scriba_shell::ui::notice::{notice, warn};
-use scriba_shell::ui::time::short_duration;
+use scriba_shell::ui::time::spoken_duration;
 use scriba_shell::views::host::{self, TrayEntry};
 use scriba_shell::views::runtime::{self, Service};
 use scriba_shell::views::vault_scan;
@@ -186,7 +186,7 @@ pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
     let tracker = shared(cx);
     let tracker = tracker.read(cx);
     let task = shown_title(cx, tracker.running()?.task.as_deref());
-    let time = short_duration(tracker.elapsed(&host::now(cx)));
+    let time = spoken_duration(tracker.elapsed(&host::now(cx)));
     Some(Question {
         title: t("time.off.title"),
         text: tf("time.off.text", &[("task", &task), ("time", &time)]),
