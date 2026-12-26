@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.3, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.4, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -73,7 +73,7 @@
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** Busca, Tags, Backlinks, Estrutura, Links de saída e Bases ligam e desligam na hora, em Configurações. Suas notas não mudam.
+- **Plugins.** Onze partes do app ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Grafo, Bases, Tarefas, Calendário, Tempo por tarefa e Timers. Suas notas não mudam.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.

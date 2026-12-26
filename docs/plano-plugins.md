@@ -309,6 +309,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Pronto quando.** Desligar o Grafo tira o botão do trilho e o Ctrl+Shift+G na hora. Com os cinco desligados, o Scriba não lê tarefas nem eventos, não cria bandeja por causa deles e não mantém relógio.
 
+**O que mudou em relação a este plano.** Mais donos: além de serviços, leitores, bandeja e avisos, também os campos na linha, os pedidos de fora e a página de configurações. Um pomodoro ligado a uma tarefa guarda a ligação com Tarefas desligado, mas os focos feitos assim são gravados sem ela. A bandeja tem um item próprio para parar o cronômetro de uma tarefa, que continua lá com Timers desligado.
+
 ### 0.2.5 — Base limpa e primeira abertura
 
 **Objetivo.** Fecha a modularização e a apresenta a quem chega.
