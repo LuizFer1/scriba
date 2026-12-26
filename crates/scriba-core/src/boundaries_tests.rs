@@ -239,6 +239,11 @@ fn violations(root: &Path) -> BTreeSet<String> {
         if !["base", "app"].contains(&from) && text.contains("impl Workspace {") {
             found.insert(format!("{file} [{from}] -> impl Workspace"));
         }
+        // Com o trait em outro crate, `impl Trait for Entity<X>` não compila:
+        // a feature embrulha a entidade num tipo dela.
+        if !["base", "app"].contains(&from) && text.contains(" for Entity<") {
+            found.insert(format!("{file} [{from}] -> impl for Entity"));
+        }
         // A lógica das features é o crate `scriba-features`, que a base não usa.
         if from == "base" && text.contains("scriba_features::") {
             found.insert(format!("{file} [base] -> scriba_features"));

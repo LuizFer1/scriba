@@ -96,7 +96,8 @@ fn open(
 ) -> Box<dyn FileView> {
     let (note, index) = (note.clone(), context.index.clone());
     let (workspace, store) = (context.workspace.clone(), context.store.clone());
-    Box::new(cx.new(|cx| BaseView::new(note, index, workspace, store, window, cx)))
+    let view = cx.new(|cx| BaseView::new(note, index, workspace, store, window, cx));
+    Box::new(Host(view))
 }
 
 /// A tabela sai do bloco `base`, sem interação (T12). O fragmento (a vista, no
@@ -113,20 +114,22 @@ fn embed(content: &str) -> String {
     format!("{fence}base\n{}\n{fence}", content.trim_end())
 }
 
-impl FileView for Entity<BaseView> {
+struct Host(Entity<BaseView>);
+
+impl FileView for Host {
     fn view(&self) -> AnyView {
-        self.clone().into()
+        self.0.clone().into()
     }
 
     fn shows_text(&self, cx: &App) -> bool {
-        self.read(cx).shows_text()
+        self.0.read(cx).shows_text()
     }
 
     fn toggle_source(&self, cx: &mut App) {
-        self.update(cx, |base, cx| base.toggle_source(cx));
+        self.0.update(cx, |base, cx| base.toggle_source(cx));
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
-        self.update(cx, |base, cx| base.focus_table(window, cx));
+        self.0.update(cx, |base, cx| base.focus_table(window, cx));
     }
 }

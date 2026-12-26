@@ -99,7 +99,7 @@ fn run(snapshot: &[Task], body: &str, today: Date) -> TaskOutcome {
 
 pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
-        Box::new(cx.new(|cx| TaskBlocks::new(context, cx)))
+        Box::new(Host(cx.new(|cx| TaskBlocks::new(context, cx))))
     });
 }
 
@@ -378,12 +378,14 @@ fn task_groups(outcome: TaskOutcome) -> Vec<(Option<String>, Vec<TaskLine>)> {
         .collect()
 }
 
-impl BlockHost for Entity<TaskBlocks> {
+struct Host(Entity<TaskBlocks>);
+
+impl BlockHost for Host {
     /// O editor se refaz quando um resultado chega.
     fn install(&self, _: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
         editor.update(cx, |editor, cx| {
-            set_renderer(editor, "tasks", self, TaskBlocks::view);
-            cx.observe(self, |editor, _, cx| editor.refresh_code_views(cx))
+            set_renderer(editor, "tasks", &self.0, TaskBlocks::view);
+            cx.observe(&self.0, |editor, _, cx| editor.refresh_code_views(cx))
                 .detach();
         });
     }
@@ -398,6 +400,6 @@ impl BlockHost for Entity<TaskBlocks> {
     }
 
     fn entity(&self) -> AnyEntity {
-        self.clone().into_any()
+        self.0.clone().into_any()
     }
 }

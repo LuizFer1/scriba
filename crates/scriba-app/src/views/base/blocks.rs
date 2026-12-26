@@ -66,7 +66,7 @@ fn export(rows: &[Row], body: &str) -> BlockResult {
 
 pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
-        Box::new(cx.new(|_| BaseBlocks::new(context)))
+        Box::new(Host(cx.new(|_| BaseBlocks::new(context))))
     });
 }
 
@@ -146,25 +146,27 @@ impl BaseBlocks {
     }
 }
 
-impl BlockHost for Entity<BaseBlocks> {
+struct Host(Entity<BaseBlocks>);
+
+impl BlockHost for Host {
     fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
         editor.update(cx, |editor, _| {
-            set_renderer(editor, "base", self, move |blocks, block, window, cx| {
+            set_renderer(editor, "base", &self.0, move |blocks, block, window, cx| {
                 blocks.table(tab, block, window, cx)
             });
         });
     }
 
     fn keep_tabs(&self, tabs: &[u64], cx: &mut App) {
-        self.update(cx, |blocks, _| blocks.keep_tabs(tabs));
+        self.0.update(cx, |blocks, _| blocks.keep_tabs(tabs));
     }
 
     fn text_changed(&self, tab: u64, text: &str, cx: &mut App) {
-        self.update(cx, |blocks, _| blocks.keep_blocks(tab, text));
+        self.0.update(cx, |blocks, _| blocks.keep_blocks(tab, text));
     }
 
     fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
-        let index = self.read(cx).index.read(cx);
+        let index = self.0.read(cx).index.read(cx);
         let cache = OnceCell::new();
         let base = move |body: &str| {
             if index.is_ready() {
@@ -177,6 +179,6 @@ impl BlockHost for Entity<BaseBlocks> {
     }
 
     fn entity(&self) -> AnyEntity {
-        self.clone().into_any()
+        self.0.clone().into_any()
     }
 }

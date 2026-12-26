@@ -80,7 +80,7 @@ fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> Block
 
 pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |context, cx| {
-        Box::new(cx.new(|cx| QueryBlocks::new(context, cx)))
+        Box::new(Host(cx.new(|cx| QueryBlocks::new(context, cx))))
     });
 }
 
@@ -301,18 +301,20 @@ impl QueryBlocks {
     }
 }
 
-impl BlockHost for Entity<QueryBlocks> {
+struct Host(Entity<QueryBlocks>);
+
+impl BlockHost for Host {
     /// O editor se refaz quando um resultado chega.
     fn install(&self, _: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
         editor.update(cx, |editor, cx| {
-            set_renderer(editor, "query", self, QueryBlocks::view);
-            cx.observe(self, |editor, _, cx| editor.refresh_code_views(cx))
+            set_renderer(editor, "query", &self.0, QueryBlocks::view);
+            cx.observe(&self.0, |editor, _, cx| editor.refresh_code_views(cx))
                 .detach();
         });
     }
 
     fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
-        let blocks = self.read(cx);
+        let blocks = self.0.read(cx);
         let index = blocks.index.read(cx);
         let config = blocks.store.read(cx).config();
         let excluded = ExcludedFolders::new(&config.excluded_folders);
@@ -327,6 +329,6 @@ impl BlockHost for Entity<QueryBlocks> {
     }
 
     fn entity(&self) -> AnyEntity {
-        self.clone().into_any()
+        self.0.clone().into_any()
     }
 }
