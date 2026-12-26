@@ -187,7 +187,7 @@ pub(super) fn flow(text: &str, inline: impl Fn(&str) -> AnyElement) -> Div {
         });
         div()
             .flex()
-            .items_center()
+            .items_baseline()
             .whitespace_nowrap()
             .children(parts)
     });
