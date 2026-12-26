@@ -29,7 +29,7 @@ use scriba_features::bases::{
 
 use cell_edit::CellEdit;
 use rows::RowCache;
-use scriba_shell::i18n::{t, tf};
+use scriba_shell::i18n::{Locales, t, tf};
 use scriba_shell::plugins::Plugin;
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::index::VaultIndex;
@@ -39,6 +39,10 @@ use table::BaseTable;
 
 pub const PLUGIN: Plugin = Plugin {
     id: "bases",
+    locales: Locales {
+        pt_br: include_str!("../locales/pt-BR.json"),
+        en: include_str!("../locales/en.json"),
+    },
     register: kind::register,
 };
 

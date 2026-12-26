@@ -282,6 +282,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn the_period_is_written_out_in_each_language() {
+        crate::i18n::add(crate::LOCALES);
         let start = Date::constant(2026, 12, 14);
         let title = |lang, period, start| range_title(lang, period, start, true).to_string();
         assert_eq!(

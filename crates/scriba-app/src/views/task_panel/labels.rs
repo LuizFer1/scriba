@@ -322,6 +322,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn today_title_is_written_out_in_each_language() {
+        crate::i18n::add(crate::LOCALES);
         let day = Date::constant(2026, 12, 17);
         assert_eq!(
             today_title(Lang::PtBr, day),
@@ -332,6 +333,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn upcoming_tasks_split_into_tomorrow_this_week_and_later() {
+        crate::i18n::add(crate::LOCALES);
         let today = Date::constant(2026, 12, 15);
         // A agendada sem prazo vem depois na ordem do núcleo e não repete o grupo.
         let note = "- [ ] a [due:: 2026-12-16]\n- [ ] c [due:: 2026-12-18]\n- [ ] d [due:: 2026-12-25]\n- [ ] b [scheduled:: 2026-12-16]\n";
@@ -368,6 +370,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn repeat_rules_are_written_in_each_language() {
+        crate::i18n::add(crate::LOCALES);
         assert_eq!(repeat_label(Lang::PtBr, "every 3 months"), "a cada 3 meses");
         assert_eq!(repeat_label(Lang::PtBr, "every day"), "todo dia");
         assert_eq!(
@@ -425,6 +428,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn due_dates_are_written_in_natural_language() {
+        crate::i18n::add(crate::LOCALES);
         let today = Date::constant(2026, 12, 15);
         let due = |date| due_label(Lang::PtBr, date, today).to_string();
         assert_eq!(due(Date::constant(2026, 12, 14)), "ontem");

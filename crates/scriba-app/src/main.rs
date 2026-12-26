@@ -8,9 +8,12 @@ use scriba_app::mcp_host::AppHost;
 use scriba_app::settings::{Settings, config_dir};
 use scriba_app::single_instance::{Request, TooLarge};
 use scriba_app::views::PLUGINS;
+use scriba_app::{LOCALES, i18n};
 use scriba_mcp::Server;
 
 fn main() -> ExitCode {
+    // Antes de tudo: a linha de comando e o MCP usam textos sem abrir janela.
+    i18n::add(LOCALES);
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(windows)]
     // O servidor MCP usa a entrada e a saída do processo que o lançou (M1).

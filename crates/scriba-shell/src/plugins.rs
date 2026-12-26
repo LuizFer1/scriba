@@ -7,6 +7,7 @@ use gpui_kit::App;
 
 use crate::app;
 use crate::commands::shell;
+use crate::i18n::Locales;
 
 /// O dono do que não é plugin: está sempre ligado.
 pub const BASE: &str = "base";
@@ -14,6 +15,8 @@ pub const BASE: &str = "base";
 #[derive(Clone, Copy)]
 pub struct Plugin {
     pub id: &'static str,
+    /// Os textos do crate que traz o plugin.
+    pub locales: Locales,
     pub register: fn(&mut Registrar),
 }
 

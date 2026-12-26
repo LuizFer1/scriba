@@ -90,6 +90,7 @@ impl Host for AppHost {
 mod tests {
     #[test]
     fn every_mcp_message_key_exists_in_both_locales() {
+        crate::i18n::add(crate::LOCALES);
         for lang in crate::i18n::Lang::ALL {
             for key in scriba_mcp::MESSAGE_KEYS {
                 assert_ne!(

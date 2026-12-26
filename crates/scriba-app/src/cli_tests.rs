@@ -145,6 +145,7 @@ fn invalid_due_is_refused() {
 
 #[test]
 fn help_and_version() {
+    crate::i18n::add(crate::LOCALES);
     assert_eq!(run(&["--help"]), Ok(Invocation::Help));
     assert_eq!(run(&["open", "--version"]), Ok(Invocation::Version));
     assert!(version().starts_with("scriba "));
@@ -170,6 +171,7 @@ fn vault_by_name_path_and_last() {
 
 #[test]
 fn unknown_vault_lists_the_known_ones() {
+    crate::i18n::add(crate::LOCALES);
     let error = run(&["open", "a", "--vault", "Outro"]).unwrap_err();
     let known = vec![text("Notas"), text("Trabalho")];
     assert_eq!(
@@ -257,6 +259,7 @@ fn precheck_confirms_vault_and_note() {
 
 #[test]
 fn too_large_is_an_error_with_a_real_message() {
+    crate::i18n::add(crate::LOCALES);
     assert_eq!(CliError::TooLarge.exit_code(), EXIT_ERROR);
     assert!(!CliError::TooLarge.message().starts_with("cli."));
 }

@@ -118,6 +118,7 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>, plugins: &[P
     commands::shell::init(cx);
     crate::views::runtime::init(cx);
     for plugin in plugins {
+        i18n::add(plugin.locales);
         (plugin.register)(&mut Registrar::new(plugin.id, cx));
     }
     workspace::palette::bind_keys(cx);

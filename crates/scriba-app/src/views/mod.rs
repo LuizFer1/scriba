@@ -55,6 +55,7 @@ pub const PLUGINS: [Plugin; 7] = [
     OUTGOING,
     Plugin {
         id: BASE,
+        locales: crate::LOCALES,
         register: waiting,
     },
     BASES,
