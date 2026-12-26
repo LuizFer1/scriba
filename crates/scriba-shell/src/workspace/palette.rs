@@ -319,19 +319,16 @@ impl Palette {
     }
 }
 
-/// Comandos que não existem no modo avulso.
-const STANDALONE_HIDDEN: [&str; 2] = ["note.daily", "view.toggle_right_sidebar"];
-
 impl Workspace {
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // O avulso não tem nota diária nem painel direito: os comandos nem aparecem.
+        // No avulso, o que não existe nele nem aparece.
         let standalone = self.vault.read(cx).mode.is_standalone();
         let commands = cx.global::<Commands>();
         let entries = commands
             .registry
             .iter()
             .filter(|command| command.id != "palette.open")
-            .filter(|command| !(standalone && STANDALONE_HIDDEN.contains(&command.id)))
+            .filter(|command| !standalone || command.standalone)
             .map(|command| Entry::Command {
                 id: command.id,
                 title: t(command.title_key),

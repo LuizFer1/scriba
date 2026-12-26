@@ -3,6 +3,7 @@
 
 mod settings;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
@@ -40,21 +41,16 @@ pub(crate) fn register_commands(cx: &mut Registrar) {
         cx,
         "view.outline",
         Command {
-            id: "note.daily",
-            title_key: "cmd.daily",
-            default_keys: &["ctrl-shift-d"],
-            run: open_today,
+            standalone: false,
+            on_empty_pane: Some(IconName::CalendarDays),
+            group: Some("editor"),
+            ..Command::new("note.daily", "cmd.daily", &["ctrl-shift-d"], open_today)
         },
     );
     register_command_after(
         cx,
         "note.daily",
-        Command {
-            id: "template.insert",
-            title_key: "cmd.template_insert",
-            default_keys: &[],
-            run: pick_template,
-        },
+        Command::new("template.insert", "cmd.template_insert", &[], pick_template),
     );
 }
 

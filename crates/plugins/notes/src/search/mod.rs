@@ -39,10 +39,8 @@ pub(crate) fn register(cx: &mut Registrar) {
         cx,
         "note.merge",
         Command {
-            id: "view.search",
-            title_key: "cmd.search",
-            default_keys: &["ctrl-shift-f"],
-            run: open,
+            group: Some("editor"),
+            ..Command::new("view.search", "cmd.search", &["ctrl-shift-f"], open)
         },
     );
 }

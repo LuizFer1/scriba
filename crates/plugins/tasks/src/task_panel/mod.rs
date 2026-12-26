@@ -128,12 +128,12 @@ fn open_tasks_status(view: &AnyView, cx: &App) -> Option<AnyElement> {
 pub(super) fn register_commands(cx: &mut Registrar) {
     register_command(
         cx,
-        Command {
-            id: "tasks.open",
-            title_key: "tasks.cmd.open",
-            default_keys: &["ctrl-shift-t"],
-            run: |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
-        },
+        Command::new(
+            "tasks.open",
+            "tasks.cmd.open",
+            &["ctrl-shift-t"],
+            |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
+        ),
     );
 }
 

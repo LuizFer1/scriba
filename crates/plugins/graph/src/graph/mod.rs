@@ -104,12 +104,12 @@ pub(super) fn register_commands(cx: &mut Registrar) {
         cx,
         "calendar.open",
         // `Command` sozinho é o do layout, abaixo.
-        scriba_shell::commands::Command {
-            id: "graph.open",
-            title_key: "graph.cmd.open",
-            default_keys: &["ctrl-shift-g"],
-            run: |workspace, window, cx| workspace.open_view(GRAPH_VIEW, window, cx),
-        },
+        scriba_shell::commands::Command::new(
+            "graph.open",
+            "graph.cmd.open",
+            &["ctrl-shift-g"],
+            |workspace, window, cx| workspace.open_view(GRAPH_VIEW, window, cx),
+        ),
     );
 }
 

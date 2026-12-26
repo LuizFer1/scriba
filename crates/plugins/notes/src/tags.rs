@@ -40,12 +40,9 @@ pub(crate) fn register(cx: &mut Registrar) {
     register_command_after(
         cx,
         "view.search",
-        Command {
-            id: "view.tags",
-            title_key: "cmd.tags",
-            default_keys: &[],
-            run: |w, window, cx| w.open_view("tags", window, cx),
-        },
+        Command::new("view.tags", "cmd.tags", &[], |w, window, cx| {
+            w.open_view("tags", window, cx)
+        }),
     );
 }
 

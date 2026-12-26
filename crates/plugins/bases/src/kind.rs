@@ -32,12 +32,7 @@ pub fn register(cx: &mut Registrar) {
 
 /// A paleta e a página de atalhos listam cada um junto dos seus vizinhos.
 fn register_commands(cx: &mut Registrar) {
-    let command = |id, title_key, run: Handler| Command {
-        id,
-        title_key,
-        default_keys: &[],
-        run,
-    };
+    let command = |id, title_key, run: Handler| Command::new(id, title_key, &[], run);
     register_command_after(cx, "note.new", command("base.new", "cmd.base_new", create));
     register_command_after(
         cx,

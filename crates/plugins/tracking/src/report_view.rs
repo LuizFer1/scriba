@@ -72,33 +72,33 @@ fn time_log_status(_: &AnyView, _: &App) -> Option<AnyElement> {
 pub(crate) fn register_commands(cx: &mut Registrar) {
     register_command(
         cx,
-        Command {
-            id: "report.open",
-            title_key: "report.cmd.open",
-            default_keys: &[],
-            run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
-        },
+        Command::new(
+            "report.open",
+            "report.cmd.open",
+            &[],
+            |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
+        ),
     );
     register_command(
         cx,
-        Command {
-            id: "report.session_add",
-            title_key: "report.cmd.session_add",
-            default_keys: &[],
-            run: |workspace, window, cx| {
+        Command::new(
+            "report.session_add",
+            "report.cmd.session_add",
+            &[],
+            |workspace, window, cx| {
                 workspace.open_view(REPORT_VIEW, window, cx);
                 window.defer(cx, report_sessions::add_in_current);
             },
-        },
+        ),
     );
     register_command(
         cx,
-        Command {
-            id: "report.session_close",
-            title_key: "report.cmd.session_close",
-            default_keys: &[],
-            run: |_, _, cx| report_sessions::close_in_current(cx),
-        },
+        Command::new(
+            "report.session_close",
+            "report.cmd.session_close",
+            &[],
+            |_, _, cx| report_sessions::close_in_current(cx),
+        ),
     );
 }
 

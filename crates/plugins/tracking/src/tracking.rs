@@ -134,12 +134,12 @@ pub(crate) fn register_commands(cx: &mut Registrar) {
     register_command_after(
         cx,
         "tasks.open",
-        Command {
-            id: "time.toggle",
-            title_key: "time.cmd.toggle",
-            default_keys: &["ctrl-shift-s"],
-            run: toggle_at_cursor,
-        },
+        Command::new(
+            "time.toggle",
+            "time.cmd.toggle",
+            &["ctrl-shift-s"],
+            toggle_at_cursor,
+        ),
     );
 }
 

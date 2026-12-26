@@ -46,12 +46,9 @@ pub(crate) fn register(cx: &mut Registrar) {
     register_command_after(
         cx,
         "view.tags",
-        Command {
-            id: "view.backlinks",
-            title_key: "cmd.backlinks",
-            default_keys: &[],
-            run: |w, window, cx| w.open_view("backlinks", window, cx),
-        },
+        Command::new("view.backlinks", "cmd.backlinks", &[], |w, window, cx| {
+            w.open_view("backlinks", window, cx)
+        }),
     );
     register_note_status(cx, status::ITEM);
 }

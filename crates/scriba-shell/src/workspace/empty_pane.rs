@@ -1,4 +1,4 @@
-//! O painel sem nota aberta: as quatro ações de partida, com os atalhos, e as
+//! O painel sem nota aberta: as ações de partida, com os atalhos, e as
 //! notas abertas por último.
 
 use gpui_kit::assets::IconName;
@@ -11,6 +11,7 @@ use scriba_core::vault::VaultPath;
 use super::Workspace;
 use super::render::shortcut;
 use crate::app::zoomed;
+use crate::commands::shell::Commands;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::theme::metrics::*;
@@ -18,24 +19,37 @@ use crate::theme::metrics::*;
 /// Quantas notas recentes a lista mostra.
 const SHOWN: usize = 5;
 
-const DAILY: &str = "note.daily";
+/// Uma linha de partida: o fim do seletor dela, o ícone, o comando e o texto.
+type Action = (&'static str, IconName, &'static str, &'static str);
 
-const ACTIONS: [(&str, IconName, &str, &str); 4] = [
-    ("empty-new", IconName::FilePlus, "note.new", "cmd.note_new"),
+/// As da base que vêm antes das linhas pedidas por comandos, e a que as fecha.
+const FIRST: [Action; 2] = [
+    ("new", IconName::FilePlus, "note.new", "cmd.note_new"),
     (
-        "empty-open",
+        "open",
         IconName::Search,
         "note.quick_open",
         "cmd.quick_open",
     ),
-    ("empty-daily", IconName::CalendarDays, DAILY, "cmd.daily"),
-    (
-        "empty-palette",
-        IconName::Command,
-        "palette.open",
-        "cmd.palette",
-    ),
 ];
+const LAST: Action = ("palette", IconName::Command, "palette.open", "cmd.palette");
+
+/// As linhas do painel: as da base e, entre elas, as dos comandos que pedem uma.
+fn actions(standalone: bool, cx: &App) -> Vec<Action> {
+    let asked = cx
+        .global::<Commands>()
+        .registry
+        .iter()
+        .filter_map(|command| {
+            let icon = command
+                .on_empty_pane
+                .filter(|_| !standalone || command.standalone)?;
+            // `note.daily` é a linha `daily`.
+            let name = command.id.rsplit('.').next()?;
+            Some((name, icon, command.id, command.title_key))
+        });
+    FIRST.into_iter().chain(asked).chain([LAST]).collect()
+}
 
 /// Quando a nota ou o vault foi aberto, perto de `now`: hoje, ontem, o dia da semana ou a data.
 pub(super) fn when(opened: i64, now: &Zoned) -> SharedString {
@@ -77,13 +91,15 @@ impl Workspace {
 
     fn render_action(
         &self,
-        (id, icon, command, label): (&'static str, IconName, &'static str, &'static str),
+        (name, icon, command, label): Action,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
+        let id = SharedString::from(format!("empty-{name}"));
+        let selector = id.clone();
         div()
             .id(id)
-            .debug_selector(move || id.to_owned())
+            .debug_selector(move || selector.into())
             .h_flex()
             .w_full()
             .h(zoomed(cx, EMPTY_ACTION_ROW))
@@ -173,11 +189,9 @@ impl Workspace {
     }
 
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
-        // O avulso não tem nota diária.
         let standalone = self.vault.read(cx).mode.is_standalone();
-        let actions: Vec<AnyElement> = ACTIONS
+        let actions: Vec<AnyElement> = actions(standalone, cx)
             .into_iter()
-            .filter(|(_, _, command, _)| !(standalone && *command == DAILY))
             .map(|action| self.render_action(action, cx))
             .collect();
         let recent = self.render_recent(cx);

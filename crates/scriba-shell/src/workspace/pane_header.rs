@@ -11,7 +11,7 @@ use super::chrome::{icon_button, segmented_sized};
 use super::note_view::NoteMode;
 use super::{Workspace, disabled_file};
 use crate::app;
-use crate::commands::shell;
+use crate::commands::shell::{self, Commands};
 use crate::i18n::t;
 use crate::theme::HEADER_HEIGHT;
 use crate::theme::metrics::{
@@ -36,16 +36,23 @@ fn mode_slug(mode: NoteMode) -> &'static str {
     }
 }
 
-/// Os itens do menu ⋯: comando e chave do título.
-pub const ACTIONS: [(&str, &str); 7] = [
+/// Os itens da base no menu ⋯: comando e chave do título.
+const BASE_ACTIONS: [(&str, &str); 5] = [
     ("note.rename", "cmd.note_rename"),
     ("note.move", "cmd.note_move"),
     ("note.favorite", "cmd.favorite"),
     ("note.reveal", "cmd.note_reveal"),
     ("note.copy_path", "cmd.note_copy_path"),
-    ("note.export_html", "cmd.note_export_html"),
-    ("note.export_pdf", "cmd.note_export_pdf"),
 ];
+
+/// O menu ⋯ de agora: as ações da base e os comandos que pedem para entrar nele.
+pub fn note_menu(cx: &App) -> Vec<(&'static str, &'static str)> {
+    let commands = cx.global::<Commands>().registry.iter();
+    let asked = commands
+        .filter(|command| command.in_note_menu)
+        .map(|command| (command.id, command.title_key));
+    BASE_ACTIONS.into_iter().chain(asked).collect()
+}
 
 impl Workspace {
     /// Marca as pastas como abertas e mostra a vista de arquivos.
@@ -254,8 +261,8 @@ impl Workspace {
                 cx,
             )
             .tooltip(t("header.more"))
-            .dropdown_menu(move |menu, _, _| {
-                ACTIONS.iter().fold(menu, |menu, (id, title)| {
+            .dropdown_menu(move |menu, _, cx| {
+                note_menu(cx).into_iter().fold(menu, |menu, (id, title)| {
                     let workspace = workspace.clone();
                     menu.item(PopupMenuItem::new(t(title)).on_click(move |_, window, cx| {
                         workspace

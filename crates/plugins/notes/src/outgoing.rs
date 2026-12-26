@@ -41,12 +41,9 @@ pub(crate) fn register(cx: &mut Registrar) {
     register_command_after(
         cx,
         "view.backlinks",
-        Command {
-            id: "view.outgoing",
-            title_key: "cmd.outgoing",
-            default_keys: &[],
-            run: |w, window, cx| w.open_view("outgoing", window, cx),
-        },
+        Command::new("view.outgoing", "cmd.outgoing", &[], |w, window, cx| {
+            w.open_view("outgoing", window, cx)
+        }),
     );
 }
 

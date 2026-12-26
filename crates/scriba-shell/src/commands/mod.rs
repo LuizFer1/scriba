@@ -5,6 +5,7 @@ pub mod shell;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use gpui_kit::assets::IconName;
 use gpui_kit::{Keystroke, OperatingSystem};
 
 /// Descrição de um comando; `run` é o que ele faz.
@@ -15,9 +16,37 @@ pub struct Command<H> {
     /// Atalhos padrão, no formato do GPUI (`ctrl-shift-p`).
     pub default_keys: &'static [&'static str],
     pub run: H,
+    /// Se existe no modo avulso.
+    pub standalone: bool,
+    /// Com um ícone, o comando ganha uma linha no painel sem nota.
+    pub on_empty_pane: Option<IconName>,
+    /// Se entra no menu da nota, depois das ações da base.
+    pub in_note_menu: bool,
+    /// O grupo da página Atalhos, quando não é o da área do id.
+    pub group: Option<&'static str>,
 }
 
 impl<H> Command<H> {
+    /// Um comando que também vale no avulso e não pede lugar na interface além
+    /// da paleta e dos atalhos.
+    pub fn new(
+        id: &'static str,
+        title_key: &'static str,
+        default_keys: &'static [&'static str],
+        run: H,
+    ) -> Self {
+        Self {
+            id,
+            title_key,
+            default_keys,
+            run,
+            standalone: true,
+            on_empty_pane: None,
+            in_note_menu: false,
+            group: None,
+        }
+    }
+
     /// As teclas que o comando guarda, esteja ligado ou não: a escolha do
     /// usuário (vazia, nenhuma) ou os padrões.
     pub fn stored_keys<'a>(&self, overrides: &'a BTreeMap<String, String>) -> Vec<&'a str> {
@@ -290,12 +319,7 @@ mod tests {
             ("tab.close", &["ctrl-w"][..], 3),
             ("vault.open", &[][..], 4),
         ] {
-            let command = Command {
-                id,
-                title_key: "x",
-                default_keys,
-                run,
-            };
+            let command = Command::new(id, "x", default_keys, run);
             assert!(registry.register("base", command));
         }
         registry
@@ -325,12 +349,7 @@ mod tests {
     #[test]
     fn ids_are_unique() {
         let mut registry = registry();
-        let repeated = Command {
-            id: "note.new",
-            title_key: "y",
-            default_keys: &[],
-            run: 9,
-        };
+        let repeated = Command::new("note.new", "y", &[], 9);
         assert!(!registry.register("base", repeated));
         assert_eq!(registry.get("note.new").map(|command| command.run), Some(1));
         assert_eq!(registry.iter().count(), 4);
@@ -340,12 +359,7 @@ mod tests {
     #[test]
     fn a_command_can_be_registered_after_another() {
         let mut registry = registry();
-        let command = |id| Command {
-            id,
-            title_key: "x",
-            default_keys: &[],
-            run: 0,
-        };
+        let command = |id| Command::new(id, "x", &[], 0);
         assert!(registry.register_after("base", "note.new", command("note.move")));
         assert!(registry.register_after("base", "nope", command("app.quit")));
         assert!(!registry.register_after("base", "note.new", command("tab.close")));
@@ -366,12 +380,7 @@ mod tests {
     #[test]
     fn an_owner_that_is_off_takes_its_commands_until_it_is_back() {
         let mut registry = registry();
-        let search = Command {
-            id: "view.search",
-            title_key: "x",
-            default_keys: &["ctrl-shift-f"],
-            run: 5,
-        };
+        let search = Command::new("view.search", "x", &["ctrl-shift-f"], 5);
         assert!(registry.register_after("search", "note.new", search));
         let ids = |registry: &CommandRegistry<u32>| -> Vec<&str> {
             registry.iter().map(|command| command.id).collect()
@@ -396,12 +405,7 @@ mod tests {
     #[test]
     fn keys_given_away_while_the_owner_was_off_stay_with_the_new_command() {
         let mut registry = registry();
-        let search = Command {
-            id: "view.search",
-            title_key: "x",
-            default_keys: &["ctrl-shift-f"],
-            run: 5,
-        };
+        let search = Command::new("view.search", "x", &["ctrl-shift-f"], 5);
         assert!(registry.register("search", search));
         // Com a tecla escolhida pelo usuário ou com a padrão.
         for (mine, keys_of_search) in [(Some("ctrl-k"), "ctrl-k"), (None, "ctrl-shift-f")] {

@@ -40,20 +40,26 @@ pub(crate) fn register_commands(cx: &mut Registrar) {
         cx,
         "note.copy_path",
         Command {
-            id: "note.export_html",
-            title_key: "cmd.note_export_html",
-            default_keys: &[],
-            run: |workspace, window, cx| open_dialog(workspace, ExportFormat::Html, window, cx),
+            in_note_menu: true,
+            ..Command::new(
+                "note.export_html",
+                "cmd.note_export_html",
+                &[],
+                |workspace, window, cx| open_dialog(workspace, ExportFormat::Html, window, cx),
+            )
         },
     );
     register_command_after(
         cx,
         "note.export_html",
         Command {
-            id: "note.export_pdf",
-            title_key: "cmd.note_export_pdf",
-            default_keys: &[],
-            run: |workspace, window, cx| open_dialog(workspace, ExportFormat::Pdf, window, cx),
+            in_note_menu: true,
+            ..Command::new(
+                "note.export_pdf",
+                "cmd.note_export_pdf",
+                &[],
+                |workspace, window, cx| open_dialog(workspace, ExportFormat::Pdf, window, cx),
+            )
         },
     );
 }

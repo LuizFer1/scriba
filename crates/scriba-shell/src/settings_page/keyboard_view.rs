@@ -12,8 +12,8 @@ use scriba_core::search::fold_text;
 use super::keyboard::{Filter, KeyboardEditor, State, assign, title};
 use super::parts;
 use crate::app::{self, zoomed};
-use crate::commands::shell::{self, Commands};
-use crate::commands::{area_of, display_keys};
+use crate::commands::shell::{self, Commands, Handler};
+use crate::commands::{Command, area_of, display_keys};
 use crate::i18n::{t, tf};
 use crate::keycaps::{keycaps, keys};
 use crate::plugins;
@@ -49,25 +49,27 @@ const FILTERS: [(Filter, &str); 3] = [
     (Filter::Unbound, "unbound"),
 ];
 
-/// O grupo da área do comando, com as exceções do desenho: tema e zoom vão
-/// para Aparência; a busca no vault e a nota de hoje, para Editor.
-fn group_of(command: &str) -> usize {
-    if command.starts_with("view.theme") || command.starts_with("view.zoom") {
+/// O grupo que o comando diz ou o da área dele, com as exceções do desenho:
+/// tema e zoom vão para Aparência.
+fn group_of(command: &Command<Handler>) -> usize {
+    if command.id.starts_with("view.theme") || command.id.starts_with("view.zoom") {
         return 2;
     }
-    if matches!(command, "view.search" | "note.daily") {
-        return 3;
-    }
-    let area = area_of(command);
+    let area = area_of(command.id);
     GROUPS
         .iter()
-        .position(|(_, areas)| areas.contains(&area))
+        .position(|(group, areas)| match command.group {
+            Some(asked) => asked == *group,
+            None => areas.contains(&area),
+        })
         .unwrap_or(1)
 }
 
 /// Um comando como a lista o mostra.
 struct Shortcut {
     command: &'static str,
+    /// A posição do grupo em [`GROUPS`].
+    group: usize,
     name: SharedString,
     /// As combinações, já como se leem (`Ctrl+Shift+P`).
     keys: Vec<String>,
@@ -110,6 +112,7 @@ fn shortcuts(cx: &App) -> Vec<Shortcut> {
         .iter_all()
         .map(|(owner, command, on)| Shortcut {
             command: command.id,
+            group: group_of(command),
             name: t(command.title_key),
             keys: if on {
                 keymap
@@ -524,7 +527,7 @@ impl Render for KeyboardEditor {
                     Some(plugin) => off_row(index, shortcut, plugin, cx),
                     None => self.row(index, shortcut, cx),
                 };
-                groups[group_of(shortcut.command)].push(row);
+                groups[shortcut.group].push(row);
             }
         }
         let heading = cx.theme().secondary_foreground;

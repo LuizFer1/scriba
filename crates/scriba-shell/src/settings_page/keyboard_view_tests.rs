@@ -3,6 +3,7 @@ use super::{Filter, Shortcut};
 fn shortcut(keys: &[&str], changed: bool) -> Shortcut {
     Shortcut {
         command: "tab.close",
+        group: 1,
         name: "Café Zürich".into(),
         keys: keys.iter().map(|keys| (*keys).to_owned()).collect(),
         changed,

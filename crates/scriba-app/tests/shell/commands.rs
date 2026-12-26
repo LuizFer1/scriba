@@ -1,3 +1,6 @@
+use scriba_app::commands::Command;
+use scriba_app::commands::shell::Handler;
+
 use super::*;
 
 #[gpui_kit::test]
@@ -357,6 +360,38 @@ fn commands_keep_their_order(cx: &mut TestAppContext) {
             .map(|command| command.id)
             .collect();
         assert_eq!(ids, ORDER);
+    });
+}
+
+/// O que a base não sabe pelo nome do comando, o registro diz.
+#[gpui_kit::test]
+fn commands_say_where_they_show(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        scriba_app::init(cx, pt_br_settings(), None);
+    });
+    cx.update(|cx| {
+        let registry = &cx.global::<Commands>().registry;
+        let ids = |asks: fn(&Command<Handler>) -> bool| -> Vec<&str> {
+            let asking = registry.iter().filter(|command| asks(command));
+            asking.map(|command| command.id).collect()
+        };
+        assert_eq!(
+            ids(|command| !command.standalone),
+            ["view.toggle_right_sidebar", "note.daily"]
+        );
+        assert_eq!(
+            ids(|command| command.on_empty_pane.is_some()),
+            ["note.daily"]
+        );
+        assert_eq!(
+            ids(|command| command.in_note_menu),
+            ["note.export_html", "note.export_pdf"]
+        );
+        assert_eq!(
+            ids(|command| command.group == Some("editor")),
+            ["view.search", "note.daily"]
+        );
     });
 }
 

@@ -16,21 +16,8 @@ use crate::workspace::Workspace;
 use crate::workspace::note_view::NoteMode;
 use crate::workspace::palette::WorkspaceAction;
 
-pub(super) fn command(
-    id: &'static str,
-    title_key: &'static str,
-    default_keys: &'static [&'static str],
-    run: Handler,
-) -> Command<Handler> {
-    Command {
-        id,
-        title_key,
-        default_keys,
-        run,
-    }
-}
-
 pub(super) fn all() -> Vec<Command<Handler>> {
+    let command = Command::<Handler>::new;
     vec![
         command("note.new", "cmd.note_new", &["ctrl-n"], |w, window, cx| {
             w.prompt_new_note(None, window, cx)
@@ -137,12 +124,16 @@ pub(super) fn all() -> Vec<Command<Handler>> {
             &["ctrl-\\"],
             |w, _, cx| w.toggle_sidebar(cx),
         ),
-        command(
-            "view.toggle_right_sidebar",
-            "cmd.toggle_right_sidebar",
-            &["ctrl-shift-\\"],
-            |w, _, cx| w.toggle_right_sidebar(cx),
-        ),
+        // O avulso não tem painel direito.
+        Command {
+            standalone: false,
+            ..command(
+                "view.toggle_right_sidebar",
+                "cmd.toggle_right_sidebar",
+                &["ctrl-shift-\\"],
+                |w, _, cx| w.toggle_right_sidebar(cx),
+            )
+        },
         command("view.theme_toggle", "cmd.theme_toggle", &[], |_, _, cx| {
             use gpui_kit::component::ActiveTheme as _;
             let choice = if cx.theme().mode.is_dark() {

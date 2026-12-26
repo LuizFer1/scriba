@@ -84,23 +84,15 @@ pub(super) fn register_commands(cx: &mut Registrar) {
         ("alarm.dismiss", |_, _, cx| act_on_first(Act::Dismiss, cx)),
     ];
     for (id, run) in notice {
-        register_command(
-            cx,
-            Command {
-                id,
-                title_key: id,
-                default_keys: &[],
-                run,
-            },
-        );
+        register_command(cx, Command::new(id, id, &[], run));
     }
     register_command(
         cx,
-        Command {
-            id: "alarm.close_notice",
-            title_key: "alarm.cmd.close_notice",
-            default_keys: &["escape"],
-            run: |_, window, cx| {
+        Command::new(
+            "alarm.close_notice",
+            "alarm.cmd.close_notice",
+            &["escape"],
+            |_, window, cx| {
                 // Sem aviso aberto, o Esc é de quem vier depois.
                 if is_open(cx) {
                     close_all(window, cx);
@@ -108,7 +100,7 @@ pub(super) fn register_commands(cx: &mut Registrar) {
                     cx.propagate();
                 }
             },
-        },
+        ),
     );
 }
 

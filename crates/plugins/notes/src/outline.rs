@@ -34,12 +34,9 @@ pub(crate) fn register(cx: &mut Registrar) {
     register_command_after(
         cx,
         "view.tags",
-        Command {
-            id: "view.outline",
-            title_key: "cmd.outline",
-            default_keys: &[],
-            run: |w, window, cx| w.open_view("outline", window, cx),
-        },
+        Command::new("view.outline", "cmd.outline", &[], |w, window, cx| {
+            w.open_view("outline", window, cx)
+        }),
     );
 }
 

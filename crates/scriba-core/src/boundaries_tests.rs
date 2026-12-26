@@ -256,3 +256,70 @@ fn the_shell_depends_on_no_feature() {
         assert!(!manifest.contains(name), "o scriba-shell depende de {name}");
     }
 }
+
+/// Os fontes de `dir`, menos os de teste, já sem comentários.
+fn texts(dir: &Path) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    sources(dir, &mut files);
+    files
+        .into_iter()
+        .map(|file| file.to_string_lossy().replace('\\', "/"))
+        .filter(|file| !file.ends_with("tests.rs"))
+        .filter_map(|file| {
+            let text = squeezed(&std::fs::read_to_string(&file).ok()?);
+            Some((file, text))
+        })
+        .collect()
+}
+
+/// Os ids de comando que um fonte registra: o primeiro argumento de
+/// `Command::new` e dos atalhos `command(…)`, o campo `id` e as tabelas
+/// `(id, |…| …)`.
+fn command_ids(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices('"').filter_map(|(at, _)| {
+        let (head, rest) = (&text[..at], &text[at + 1..]);
+        let (id, after) = rest.split_once('"')?;
+        // `command(` sozinho: `run_command(` só usa um comando que existe.
+        let shorthand = head
+            .strip_suffix("command(")
+            .is_some_and(|before| !before.ends_with('_'));
+        let registers = head.ends_with("Command::new(")
+            || shorthand
+            || head.ends_with("id: ")
+            || head.ends_with('(') && after.starts_with(", |");
+        let (area, name) = id.split_once('.')?;
+        let word = |part: &str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        };
+        (registers && word(area) && word(name)).then_some(id)
+    })
+}
+
+/// A base não cita pelo nome o que só existe com um plugin: o que o comando
+/// pede da interface vai no registro dele.
+#[test]
+fn the_shell_names_no_plugin_command() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut plugins = texts(&crates.join("scriba-app/src"));
+    let folders = std::fs::read_dir(crates.join("plugins")).unwrap();
+    for folder in folders.flatten() {
+        plugins.extend(texts(&folder.path().join("src")));
+    }
+    let ids: BTreeSet<&str> = plugins
+        .iter()
+        .flat_map(|(_, text)| command_ids(text))
+        .collect();
+    // Um de cada jeito de registrar, para a leitura não passar por estar vazia.
+    for known in ["note.daily", "base.focus_table", "alarm.dismiss"] {
+        assert!(ids.contains(known), "{known} não foi lido: {ids:?}");
+    }
+    let found: Vec<String> = texts(&crates.join("scriba-shell/src"))
+        .iter()
+        .flat_map(|(file, text)| {
+            ids.iter()
+                .filter(|id| text.contains(&format!("\"{id}\"")))
+                .map(move |id| format!("{file}: {id}"))
+        })
+        .collect();
+    assert!(found.is_empty(), "comando de plugin no shell:\n{found:#?}");
+}
