@@ -33,6 +33,7 @@ pub(crate) mod palette;
 pub mod pane_header;
 pub mod panels;
 pub mod panes;
+mod plugins;
 mod rail;
 mod refactor;
 mod render;
@@ -57,7 +58,7 @@ pub mod watcher;
 mod welcome;
 mod workspaces;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::assets::IconName;
@@ -131,6 +132,8 @@ pub struct Workspace {
     /// O foco que cada vista tomou ao ser construída, devolvido quando a sua
     /// aba volta a ser a ativa.
     view_focus: HashMap<&'static str, FocusHandle>,
+    /// A preferência de plugins que a janela já aplicou.
+    plugins: BTreeMap<String, bool>,
     /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
     previous_vault: Option<PathBuf>,
     watch: Option<watcher::Handle>,
@@ -238,6 +241,7 @@ impl Workspace {
             right_view: None,
             views: HashMap::new(),
             view_focus: HashMap::new(),
+            plugins: app::settings(cx).plugins.clone(),
             previous_vault: None,
             watch: None,
             bounds_task: None,

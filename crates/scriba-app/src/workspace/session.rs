@@ -241,6 +241,10 @@ impl Workspace {
     }
 
     pub(super) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.plugins != app::settings(cx).plugins {
+            self.plugins = app::settings(cx).plugins.clone();
+            self.plugins_changed(window, cx);
+        }
         let editor = app::settings(cx).editor.clone();
         for view in self.note_views() {
             view.update(cx, |view, cx| view.set_appearance(editor.clone(), cx));

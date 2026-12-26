@@ -6,6 +6,7 @@ use std::ops::{Deref, DerefMut};
 use gpui_kit::App;
 
 use crate::app;
+use crate::commands::shell;
 
 /// O dono do que não é plugin: está sempre ligado.
 pub const BASE: &str = "base";
@@ -54,4 +55,12 @@ pub fn is_on(cx: &App, owner: &str) -> bool {
             .get(owner)
             .copied()
             .unwrap_or(true)
+}
+
+/// Liga ou desliga um plugin. As janelas se refazem quando veem a preferência mudar.
+pub fn set_on(cx: &mut App, id: &str, on: bool) {
+    app::update_settings(cx, |settings| {
+        settings.plugins.insert(id.to_owned(), on);
+    });
+    shell::rebind(cx);
 }

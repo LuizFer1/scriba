@@ -1,9 +1,11 @@
 use gpui_kit::assets::IconName;
+use scriba_app::plugins::{Registrar, set_on};
 use scriba_app::views::base::BaseView;
 use scriba_app::views::base::blocks::BaseBlocks;
 use scriba_app::views::export::html_to;
 use scriba_app::views::query_blocks::QueryBlocks;
 use scriba_app::workspace::file_kinds::file_kinds;
+use scriba_app::workspace::panels::{ViewSpec, register_view};
 
 use super::bars::{choose, right_click};
 use super::*;
@@ -186,4 +188,124 @@ fn hiding_a_status_item_does_not_bring_reading_time(cx: &mut TestAppContext) {
     choose(cx, 4);
     assert!(cx.debug_bounds("status-words-2").is_none());
     assert!(cx.debug_bounds("status-reading").is_none());
+}
+
+/// Liga ou desliga um plugin com a janela aberta.
+fn turn(cx: &mut VisualTestContext, id: &str, on: bool) {
+    cx.update(|_, cx| set_on(cx, id, on));
+    settle(cx);
+}
+
+fn search_keys(cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|_, cx| {
+        let keymap = &cx.global::<Commands>().keymap;
+        keymap.keys_for("view.search").map(str::to_owned)
+    })
+}
+
+#[gpui_kit::test]
+fn turning_the_open_right_panel_off_shows_the_next_one(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "# x\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_view("outline", window, cx)
+    });
+    turn(cx, "outline", false);
+    assert_eq!(
+        cx.update(|_, cx| shell.read(cx).open_right_view()),
+        Some("backlinks")
+    );
+    assert!(cx.debug_bounds("right-outline").is_none());
+    assert!(cx.debug_bounds("right-backlinks").is_some());
+}
+
+#[gpui_kit::test]
+fn turning_search_off_and_on_frees_and_returns_its_panel(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    keys(cx, "ctrl-shift-f");
+    assert_eq!(shell.read_with(cx, |shell, _| shell.left_view()), "search");
+
+    turn(cx, "search", false);
+    assert_eq!(shell.read_with(cx, |shell, _| shell.left_view()), "files");
+    assert!(cx.debug_bounds("rail-search").is_none());
+    assert_eq!(search_keys(cx), None);
+    // O cursor estava no campo da busca: volta para a nota.
+    type_text(cx, "z");
+    let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert!(text.is_some_and(|text| text.contains('z')));
+
+    turn(cx, "search", true);
+    assert_eq!(rail(cx), RAIL);
+    assert_eq!(search_keys(cx).as_deref(), Some("ctrl-shift-f"));
+    let ids: Vec<&str> = cx.update(|_, cx| {
+        let registry = &cx.global::<Commands>().registry;
+        registry.iter().map(|command| command.id).collect()
+    });
+    assert_eq!(ids, commands::ORDER);
+    keys(cx, "ctrl-shift-f");
+    assert_eq!(shell.read_with(cx, |shell, _| shell.left_view()), "search");
+}
+
+#[gpui_kit::test]
+fn the_note_keeps_the_focus_when_another_view_leaves(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "# x\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_view("outline", window, cx)
+    });
+    turn(cx, "outline", false);
+    type_text(cx, "z");
+    let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert!(text.is_some_and(|text| text.contains('z')));
+}
+
+/// Uma vista de aba de um plugin só do teste: nenhum dos de hoje abre em aba.
+struct Probe;
+
+impl gpui_kit::Render for Probe {
+    fn render(
+        &mut self,
+        _: &mut gpui_kit::Window,
+        _: &mut gpui_kit::Context<Self>,
+    ) -> impl gpui_kit::IntoElement {
+        gpui_kit::div()
+    }
+}
+
+#[gpui_kit::test]
+fn a_view_tab_of_a_plugin_that_is_off_closes(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    cx.update(|_, cx| {
+        register_view(
+            &mut Registrar::new("probe", cx),
+            ViewSpec {
+                id: "probe",
+                title_key: "view.graph",
+                icon: IconName::File,
+                placement: Placement::Main,
+                rail: false,
+                build: |_, _, cx| cx.new(|_| Probe).into(),
+            },
+        )
+    });
+    open_note(&shell, cx, "a.md");
+    let note = shell.read_with(cx, |shell, _| shell.active_tab_id());
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_view("probe", window, cx)
+    });
+    let view = shell.read_with(cx, |shell, _| {
+        shell.panel::<Probe>("probe").map(|view| view.downgrade())
+    });
+
+    turn(cx, "probe", false);
+    assert_eq!(shell.read_with(cx, |shell, _| shell.active_tab_id()), note);
+    assert!(view.expect("vista construída").upgrade().is_none());
+    type_text(cx, "z");
+    let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert!(text.is_some_and(|text| text.contains('z')));
 }

@@ -8,7 +8,7 @@ use super::Workspace;
 use super::panels::{self, PanelContext, Placement};
 
 /// A primeira vista do painel direito, a que ele mostra sem escolha.
-fn first_right(cx: &App) -> Option<&'static str> {
+pub(super) fn first_right(cx: &App) -> Option<&'static str> {
     panels::views(cx, Placement::Right)
         .first()
         .map(|spec| spec.id)
