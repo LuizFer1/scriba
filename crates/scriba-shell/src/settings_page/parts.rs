@@ -93,7 +93,6 @@ pub fn option_row(
 ) -> Div {
     div()
         .h_flex()
-        .flex_wrap()
         .min_h(zoomed(cx, SETTINGS_ROW))
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_3))
@@ -102,8 +101,7 @@ pub fn option_row(
             div()
                 .v_flex()
                 .flex_1()
-                // Abaixo disto, o controle largo desce para outra linha.
-                .min_w(zoomed(cx, 160.))
+                .min_w_0()
                 .gap(zoomed(cx, SPACE_0P5))
                 .child(div().text_size(zoomed(cx, TEXT_LARGE)).child(title))
                 .children(help),

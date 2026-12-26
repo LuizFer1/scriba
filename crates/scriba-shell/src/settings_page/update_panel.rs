@@ -140,6 +140,7 @@ fn status_card(cx: &App) -> Div {
             Some(
                 div()
                     .h_flex()
+                    .flex_wrap()
                     .gap(zoomed(cx, SPACE_3))
                     .mt(zoomed(cx, SPACE_3))
                     .child(
@@ -192,6 +193,7 @@ fn status_card(cx: &App) -> Div {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .child(tf("update.last_check", &[("when", &last_check(cx))])),
             )
             .child(
