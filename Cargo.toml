@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid"]
 
 [workspace.package]
 version = "0.2.5"
@@ -52,3 +52,6 @@ embed-resource = "=3.0.12"
 image = { version = "=0.25.10", default-features = false, features = ["png", "bmp"] }
 # Leitor de YAML dos arquivos .base (R6, só no scriba-features).
 saphyr = "=0.4.1"
+# Desenho do Mermaid em SVG (MIT ou Apache-2.0). Nunca `layout-elk` nem
+# `layout-mermaid-legacy`, que são EPL-2.0.
+merman = { version = "=0.14.0", features = ["parity-svg"] }

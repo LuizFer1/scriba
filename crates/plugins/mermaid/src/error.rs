@@ -1,0 +1,99 @@
+//! Por que um diagrama não foi desenhado.
+
+use merman::{RenderError, TerminalDiagnosticClass};
+
+/// O trecho de um erro de sintaxe tem até este tanto de caracteres.
+const EXCERPT: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Empty,
+    /// O tipo de diagrama não existe.
+    Unknown {
+        word: String,
+    },
+    /// Linha do corpo, a partir de 1, e o trecho.
+    Syntax {
+        line: usize,
+        excerpt: String,
+        detail: String,
+    },
+    TooLarge,
+    /// Um recurso que o `merman` não desenha sem `rough-svg`.
+    Unsupported,
+    Other(String),
+}
+
+impl Failure {
+    /// `body` é o texto que o `merman` leu, onde os intervalos dele valem.
+    pub(crate) fn new(error: RenderError, body: &str) -> Self {
+        match error {
+            RenderError::Cancelled(_) | RenderError::ResourceLimitExceeded(_) => Self::TooLarge,
+            RenderError::NoDiagram => unknown(body),
+            RenderError::Parse(error) => match error.class() {
+                TerminalDiagnosticClass::Cancelled | TerminalDiagnosticClass::ResourceLimit => {
+                    Self::TooLarge
+                }
+                _ => {
+                    let details = error.terminal_diagnostic_details();
+                    if details.code.ends_with("no_diagram_detected") {
+                        unknown(body)
+                    } else if let Some(span) = details.span {
+                        syntax(body, span.start, span.end, error.to_string())
+                    } else {
+                        other(error.to_string())
+                    }
+                }
+            },
+            error => other(error.to_string()),
+        }
+    }
+}
+
+fn other(detail: String) -> Failure {
+    // Sem `rough-svg`, o `look: handDrawn` pede uma capacidade que falta. A
+    // variante é do `merman-render`, que não é dependência nossa.
+    if detail.contains("lacks capability") {
+        Failure::Unsupported
+    } else {
+        Failure::Other(detail)
+    }
+}
+
+/// A primeira palavra do diagrama, depois do cabeçalho e dos comentários.
+fn unknown(body: &str) -> Failure {
+    let mut lines = body.lines().map(str::trim).filter(|line| !line.is_empty());
+    let mut first = lines.next();
+    if first == Some("---") {
+        lines.by_ref().find(|line| *line == "---");
+        first = lines.next();
+    }
+    while first.is_some_and(|line| line.starts_with("%%")) {
+        first = lines.next();
+    }
+    // Só comentários também é um diagrama vazio.
+    match first.and_then(|line| line.split_whitespace().next()) {
+        Some(word) => Failure::Unknown {
+            word: word.to_owned(),
+        },
+        None => Failure::Empty,
+    }
+}
+
+fn syntax(body: &str, start: usize, end: usize, detail: String) -> Failure {
+    let before = body.get(..start).unwrap_or(body);
+    let line = before.matches('\n').count() + 1;
+    // O trecho começa no início da palavra: `C{Aprovado?`, não `{Aprovado?`.
+    let word = before.rfind(char::is_whitespace).map_or(0, |at| at + 1);
+    let span = body.get(word..end).unwrap_or_default();
+    let mut excerpt = span.lines().next().unwrap_or_default().trim();
+    // No fim do texto não há o que mostrar: vai a linha inteira.
+    if excerpt.is_empty() {
+        excerpt = body.lines().nth(line - 1).unwrap_or_default().trim();
+    }
+    Failure::Syntax {
+        line,
+        excerpt: excerpt.chars().take(EXCERPT).collect(),
+        detail,
+    }
+}

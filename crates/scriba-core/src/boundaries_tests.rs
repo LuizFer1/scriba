@@ -302,3 +302,15 @@ fn the_shell_names_no_plugin_command() {
         .collect();
     assert!(found.is_empty(), "comando de plugin no shell:\n{found:#?}");
 }
+
+/// O ELK do `merman` traz código EPL-2.0: nenhum recurso pode ligá-lo.
+#[test]
+fn no_epl_layout_is_compiled_in() {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock");
+    let lock = std::fs::read_to_string(lock).unwrap();
+    assert!(
+        lock.contains("name = \"merman\""),
+        "o Cargo.lock não foi lido"
+    );
+    assert!(!lock.contains("merman-elk-layered"));
+}

@@ -1,0 +1,199 @@
+//! Do corpo do bloco ao SVG. Só este arquivo desenha com o `merman`: o corpo
+//! é limpo antes e o SVG é conferido depois.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
+use merman::{OperationControl, RenderError, RenderOutput, RenderRequest, Renderer};
+
+use crate::error::Failure;
+use crate::palette::Palette;
+
+const MAX_BODY: usize = 100 * 1024;
+const DEADLINE: Duration = Duration::from_secs(5);
+/// Marcas que o `merman` escreveria no diagrama. `<br>` fica.
+const TAGS: [&str; 5] = ["b", "i", "strong", "em", "u"];
+
+/// A fonte de um texto medido, como o SVG a descreve.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    pub family: String,
+    pub size: f32,
+    pub weight: String,
+    pub style: String,
+}
+
+/// A largura de um texto de uma linha.
+pub type Measure = Arc<dyn Fn(&str, &Font) -> Option<f64> + Send + Sync>;
+
+pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Failure> {
+    if body.len() > MAX_BODY {
+        return Err(Failure::TooLarge);
+    }
+    if body.trim().is_empty() {
+        return Err(Failure::Empty);
+    }
+    let body = clean(body);
+    let svg = render(&body, palette, measure)?;
+    Ok(check(&svg))
+}
+
+fn render(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Failure> {
+    let appearance = if palette.dark {
+        Appearance::Dark
+    } else {
+        Appearance::Light
+    };
+    let theme = ThemeCompiler::new()
+        .compile_json(palette.theme().to_string().as_bytes(), Some(appearance))
+        .map_err(|error| Failure::Other(error.to_string()))?;
+    let renderer = renderer(measure.clone())?;
+    // O pedido vem do desenhista: o `SvgRequest::default()` pede outro perfil.
+    let mut request = renderer
+        .default_svg_request()
+        .with_native_theme(ThemeSelection::compiled(theme));
+    // Dois diagramas na mesma página não podem repetir `id`.
+    let mut hasher = DefaultHasher::new();
+    (body, palette).hash(&mut hasher);
+    request.options.diagram_id = Some(format!("mermaid-{:x}", hasher.finish()));
+    let control = OperationControl::new().with_deadline(DEADLINE);
+    let output = renderer.render(RenderRequest::svg(body, control, request));
+    match output.map_err(|error| Failure::new(error, body))? {
+        RenderOutput::Svg(Some(svg)) => Ok(svg.svg().to_owned()),
+        _ => Err(Failure::new(RenderError::NoDiagram, body)),
+    }
+}
+
+/// Um desenhista que mede o texto como quem vai mostrá-lo, e guarda as larguras:
+/// o arranjo pede as mesmas muitas vezes.
+fn renderer(measure: Measure) -> Result<Renderer, Failure> {
+    let seen = Mutex::new(HashMap::<(String, String, u32, String, String), _>::new());
+    Renderer::builder()
+        .with_line_width_measurer(move |text, style| {
+            let font = Font {
+                family: style.font_family.as_deref().unwrap_or("sans-serif").into(),
+                size: style.font_size as f32,
+                weight: style.font_weight.as_deref().unwrap_or("400").into(),
+                style: style.font_style.as_deref().unwrap_or("normal").into(),
+            };
+            let key = (
+                text.to_owned(),
+                font.family.clone(),
+                font.size.to_bits(),
+                font.weight.clone(),
+                font.style.clone(),
+            );
+            let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+            *seen.entry(key).or_insert_with(|| measure(text, &font))
+        })
+        .build()
+        .map_err(|error| Failure::Other(error.to_string()))
+}
+
+/// Tira os links e as marcas de HTML sem mudar o número das linhas.
+fn clean(body: &str) -> String {
+    let lines: Vec<String> = body.lines().map(clean_line).collect();
+    lines.join("\n")
+}
+
+fn clean_line(line: &str) -> String {
+    let mut words = line.split_whitespace();
+    let first = words.next();
+    // `link --> B` é uma ligação de um nó chamado `link`.
+    // Sozinha, a palavra é um nó do mapa mental.
+    let target = words
+        .next()
+        .is_some_and(|word| !word.starts_with(['-', '=', '.', '<']));
+    if matches!(first, Some("click" | "link" | "links")) && target {
+        return String::new();
+    }
+    TAGS.iter().fold(line.to_owned(), |line, tag| {
+        line.replace(&format!("<{tag}>"), "")
+            .replace(&format!("</{tag}>"), "")
+    })
+}
+
+/// Tira do SVG todo endereço que não aponte para dentro dele. O texto dos
+/// rótulos fica como está; só as marcas e as folhas de estilo mudam.
+pub(crate) fn check(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    let mut style = false;
+    while !rest.is_empty() {
+        let tag = rest.starts_with('<');
+        let end = if tag {
+            rest.find('>').map(|at| at + 1)
+        } else {
+            rest.find('<')
+        };
+        let (part, after) = rest.split_at(end.unwrap_or(rest.len()));
+        rest = after;
+        if tag {
+            style = part.starts_with("<style");
+            out.push_str(&local_urls(&local_hrefs(part)));
+        } else if style {
+            out.push_str(&local_urls(&part.replace("@import", "")));
+        } else {
+            out.push_str(part);
+        }
+    }
+    out
+}
+
+/// Sem os `href` e `xlink:href` que não começam com `#`.
+fn local_hrefs(tag: &str) -> String {
+    let mut out = String::new();
+    let mut rest = tag;
+    while let Some(at) = rest.find("href=") {
+        let (head, attribute) = rest.split_at(at);
+        let value = &attribute["href=".len()..];
+        let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''));
+        let Some((quote, inner)) = quote.zip(value.get(1..)) else {
+            out.push_str(head);
+            out.push_str("href=");
+            rest = value;
+            continue;
+        };
+        let close = inner.find(quote).unwrap_or(inner.len());
+        rest = inner.get(close + 1..).unwrap_or_default();
+        if inner.starts_with('#') {
+            out.push_str(head);
+            out.push_str(&attribute[..attribute.len() - rest.len()]);
+        } else {
+            out.push_str(head.strip_suffix("xlink:").unwrap_or(head).trim_end());
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Troca por `none` todo `url(…)` que não seja `url(#…)`.
+fn local_urls(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut copied = 0;
+    for (at, key) in lower.match_indices("url(") {
+        if at < copied {
+            continue;
+        }
+        let value = &lower[at + key.len()..];
+        let inner = value
+            .trim_start()
+            .trim_start_matches("&quot;")
+            .trim_start_matches(['"', '\'']);
+        if inner.starts_with('#') {
+            continue;
+        }
+        let end = value
+            .find(')')
+            .map_or(text.len(), |close| at + key.len() + close + 1);
+        out.push_str(&text[copied..at]);
+        out.push_str("none");
+        copied = end;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
