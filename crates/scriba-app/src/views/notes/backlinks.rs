@@ -13,7 +13,6 @@ use gpui_kit::*;
 use scriba_core::search::{fold_text, unlinked_mentions};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, command_button, empty_state, highlighted, label, row, with_preview};
 use crate::app::zoomed;
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
@@ -23,6 +22,9 @@ use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
 use crate::workspace::linking::{Unresolved, unresolved_targets};
+use crate::workspace::panel_parts::{
+    PreviewAt, command_button, empty_state, highlighted, label, row, with_preview,
+};
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::status_items::register_note_status;
 use crate::workspace::store::VaultStore;

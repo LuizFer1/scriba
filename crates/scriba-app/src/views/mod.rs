@@ -4,6 +4,7 @@
 //! Os serviços valem para o aplicativo inteiro e se ligam à janela principal
 //! quando ela é criada, sem o shell precisar chamá-los.
 
+pub mod agents;
 pub mod alarm_notice;
 pub mod alarms;
 pub mod base;
@@ -20,7 +21,7 @@ pub mod graph_raster;
 pub(crate) mod header;
 pub mod host;
 pub mod indicators;
-pub mod query_blocks;
+pub mod notes;
 pub mod report_sessions;
 pub mod report_view;
 pub mod runtime;
@@ -50,7 +51,7 @@ pub use unfinished::{ask_unfinished, resolve_unfinished};
 use gpui_kit::*;
 
 use crate::plugins::{BASE, Plugin, Registrar};
-use crate::workspace::views::{backlinks, outgoing, outline, search, tags};
+use notes::{backlinks, outgoing, outline, query_blocks, search, tags};
 
 /// Na ordem em que se registram, que é a das vistas.
 const PLUGINS: [Plugin; 7] = [
@@ -114,6 +115,7 @@ fn waiting(cx: &mut Registrar) {
     report_view::register_commands(cx);
     timers_panel::register_commands(cx);
     alarm_notice::register_commands(cx);
+    agents::register(cx);
 }
 
 /// Registra os plugins e as vistas de funcionalidades. Chamado na

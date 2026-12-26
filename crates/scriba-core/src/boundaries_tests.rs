@@ -12,13 +12,8 @@ const OWNERS: &[(&str, &str)] = &[
     ("lib.rs", "app"),
     ("main.rs", "app"),
     ("mcp_host.rs", "agents"),
-    ("settings_page/agents.rs", "agents"),
-    ("workspace/views/backlinks.rs", "backlinks"),
-    ("workspace/views/outgoing.rs", "outgoing"),
-    ("workspace/views/outline.rs", "outline"),
-    ("workspace/views/search/", "search"),
-    ("workspace/views/tags.rs", "tags"),
     ("views/", "app"),
+    ("views/agents.rs", "agents"),
     ("views/alarm_notice.rs", "timers"),
     ("views/alarms.rs", "timers"),
     ("views/base/", "bases"),
@@ -35,7 +30,13 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/header.rs", "base"),
     ("views/host.rs", "base"),
     ("views/indicators.rs", "base"),
-    ("views/query_blocks.rs", "search"),
+    ("views/notes/backlinks.rs", "backlinks"),
+    ("views/notes/backlinks/", "backlinks"),
+    ("views/notes/outgoing.rs", "outgoing"),
+    ("views/notes/outline.rs", "outline"),
+    ("views/notes/query_blocks.rs", "search"),
+    ("views/notes/search/", "search"),
+    ("views/notes/tags.rs", "tags"),
     ("views/report_sessions.rs", "tracking"),
     ("views/report_view.rs", "tracking"),
     ("views/report_view/", "tracking"),
@@ -157,10 +158,6 @@ fn cited(file: &str, text: &str, modules: &BTreeSet<String>) -> BTreeSet<String>
         let key = format!("crate::{area}::");
         for (at, _) in text.match_indices(&key) {
             add(&[area], at + key.len());
-        }
-        let key = format!("crate::{area}::views::");
-        for (at, _) in text.match_indices(&key) {
-            add(&[area, "views"], at + key.len());
         }
     }
     let mut at = 0;

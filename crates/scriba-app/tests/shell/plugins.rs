@@ -4,7 +4,7 @@ use scriba_app::settings::bars::Bar;
 use scriba_app::views::base::BaseView;
 use scriba_app::views::base::blocks::BaseBlocks;
 use scriba_app::views::export::html_to;
-use scriba_app::views::query_blocks::QueryBlocks;
+use scriba_app::views::notes::query_blocks::QueryBlocks;
 use scriba_app::workspace::file_kinds::file_kinds;
 use scriba_app::workspace::panels::{ViewSpec, register_view};
 

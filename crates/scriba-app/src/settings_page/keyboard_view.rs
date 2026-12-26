@@ -23,7 +23,7 @@ use crate::theme::metrics::{
     SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::chrome::segmented_sized;
-use crate::workspace::views::field;
+use crate::workspace::panel_parts::field;
 
 /// Os grupos do desenho e as áreas de comando que cada um junta. Os três
 /// primeiros vão na coluna da esquerda.

@@ -19,7 +19,7 @@ use crate::theme::metrics::{
     TEXT_TITLE, UPDATE_DOT,
 };
 use crate::update;
-use crate::workspace::views::field;
+use crate::workspace::panel_parts::field;
 
 /// Uma página no menu.
 pub(super) struct Entry {

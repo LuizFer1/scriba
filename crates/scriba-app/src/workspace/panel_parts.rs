@@ -1,12 +1,4 @@
-//! Os painéis laterais de conhecimento e as peças comuns a eles. Cada painel se
-//! registra por conta própria, pela mesma porta que qualquer outra vista
-//! ([`super::panels`]).
-
-pub mod backlinks;
-pub mod outgoing;
-pub(crate) mod outline;
-pub(crate) mod search;
-pub(crate) mod tags;
+//! As peças comuns aos painéis laterais.
 
 use crate::app::zoomed;
 use crate::theme::metrics::*;
@@ -23,10 +15,10 @@ use std::rc::Rc;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
-pub(crate) use super::hover_preview::PreviewAt;
+pub use super::hover_preview::PreviewAt;
 
 /// Cabeçalho de uma vista da barra lateral; os botões vêm depois, como filhos.
-pub(crate) fn header(title: SharedString, cx: &App) -> Div {
+pub fn header(title: SharedString, cx: &App) -> Div {
     div()
         .h_flex()
         .h(zoomed(cx, crate::theme::HEADER_HEIGHT))
@@ -47,7 +39,7 @@ pub(crate) fn header(title: SharedString, cx: &App) -> Div {
 
 /// Um campo de busca ou de filtro com ícone, de `height` px (o dos painéis é
 /// `FIELD_HEIGHT`).
-pub(crate) fn field(state: &Entity<InputState>, icon: IconName, height: f32, cx: &App) -> Input {
+pub fn field(state: &Entity<InputState>, icon: IconName, height: f32, cx: &App) -> Input {
     let theme = cx.theme();
     // `Input::h` só vale para várias linhas; a altura da caixa é a do estilo.
     Styled::h(Input::new(state), zoomed(cx, height))
@@ -63,7 +55,7 @@ pub(crate) fn field(state: &Entity<InputState>, icon: IconName, height: f32, cx:
 }
 
 /// Rótulo de seção dentro de um painel ("Como refinar", "Menções: 2").
-fn label(text: SharedString, cx: &App) -> Div {
+pub fn label(text: SharedString, cx: &App) -> Div {
     div()
         .text_caption()
         .line_height(relative(CANVAS_LINE_HEIGHT))
@@ -72,7 +64,7 @@ fn label(text: SharedString, cx: &App) -> Div {
 }
 
 /// O texto com os trechos `matches` no tom da busca.
-fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
+pub fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
     let style = HighlightStyle {
         background_color: Some(crate::theme::found(cx)),
         color: Some(cx.theme().foreground),
@@ -87,7 +79,7 @@ fn highlighted(text: String, matches: &[Range<usize>], cx: &App) -> StyledText {
 }
 
 /// Linha de texto apagado, para vistas sem nada a mostrar.
-fn hint(text: SharedString, cx: &App) -> Div {
+pub fn hint(text: SharedString, cx: &App) -> Div {
     div()
         .px_3()
         .py_1()
@@ -96,7 +88,7 @@ fn hint(text: SharedString, cx: &App) -> Div {
 }
 
 /// Botão secundário dos estados vazios, nas medidas do canvas.
-fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+pub fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
     let theme = cx.theme();
     Button::new(id)
         .outline()
@@ -109,7 +101,7 @@ fn action_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> But
 }
 
 /// O clique que roda um comando registrado na área de trabalho.
-pub(crate) fn run_command(
+pub fn run_command(
     command: &'static str,
     workspace: &WeakEntity<Workspace>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
@@ -124,7 +116,7 @@ pub(crate) fn run_command(
 }
 
 /// Botão secundário que roda um comando registrado.
-fn command_action(
+pub fn command_action(
     id: &'static str,
     command: &'static str,
     label: &'static str,
@@ -136,7 +128,7 @@ fn command_action(
 
 /// Botão que roda um comando registrado e, ao lado, o atalho lido do
 /// registro, como teclas.
-pub(crate) fn command_button(
+pub fn command_button(
     id: &'static str,
     command: &'static str,
     label: &'static str,
@@ -155,7 +147,7 @@ pub(crate) fn command_button(
 
 /// A ação principal de um estado vazio: botão cheio com o ícone e, ao lado,
 /// o atalho do comando como teclas.
-pub(crate) fn primary_command(
+pub fn primary_command(
     id: &'static str,
     icon: IconName,
     command: &'static str,
@@ -185,7 +177,7 @@ pub(crate) fn primary_command(
 
 /// O estado vazio dos painéis: ícone em caixa, título, uma frase e, onde há
 /// comando que caiba, uma ação.
-pub(crate) fn empty_state(
+pub fn empty_state(
     icon: IconName,
     title: SharedString,
     text: SharedString,
@@ -236,7 +228,7 @@ pub(crate) fn empty_state(
 }
 
 /// Uma linha clicável das listas.
-fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+pub fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let hover = theme.accent;
     div()
@@ -250,7 +242,7 @@ fn row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
 
 /// Faz a linha mostrar a prévia de `path` em `at` ao passar o ponteiro, e a
 /// fechar ao sair. A espera é a da própria prévia.
-pub(crate) fn with_preview(
+pub fn with_preview(
     row: Stateful<Div>,
     workspace: WeakEntity<Workspace>,
     path: VaultPath,

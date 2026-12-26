@@ -1,6 +1,6 @@
 use scriba_app::i18n::t;
 use scriba_app::settings::AgentAccess;
-use scriba_app::settings_page::agents::choose_access;
+use scriba_app::views::agents::choose_access;
 use scriba_core::vault::vault_key;
 
 use super::settings_search::{search, settings_state};

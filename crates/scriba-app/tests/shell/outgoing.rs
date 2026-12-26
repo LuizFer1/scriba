@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::workspace::views::outgoing::Outgoing;
+use scriba_app::views::notes::outgoing::Outgoing;
 
 const NOTES: [(&str, &str); 3] = [
     (

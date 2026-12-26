@@ -11,7 +11,7 @@ use crate::theme::metrics::{
 use crate::ui::check::check_box;
 use crate::views::header::icon_text_button;
 use crate::workspace::chrome::{icon_button, segmented_sized};
-use crate::workspace::views::field;
+use crate::workspace::panel_parts::field;
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {

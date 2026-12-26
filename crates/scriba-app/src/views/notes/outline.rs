@@ -5,7 +5,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use super::{empty_state, row};
 use crate::app::zoomed;
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
@@ -15,6 +14,7 @@ use crate::theme::metrics::{
     OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
 };
 use crate::workspace::Workspace;
+use crate::workspace::panel_parts::{empty_state, row};
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 use gpui_kit::assets::IconName;
 use scriba_core::links::heading;

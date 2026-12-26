@@ -13,7 +13,6 @@ use gpui_kit::*;
 use scriba_core::links::TagCount;
 use scriba_core::vault::VaultPath;
 
-use super::{command_button, empty_state, field, header};
 use crate::app::zoomed;
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
@@ -23,6 +22,7 @@ use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::chrome::icon_button;
 use crate::workspace::index::VaultIndex;
+use crate::workspace::panel_parts::{command_button, empty_state, field, header};
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 pub(crate) fn register(cx: &mut Registrar) {

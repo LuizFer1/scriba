@@ -23,7 +23,7 @@ use crate::ui::notice::{done, notice};
 use crate::views::alarms::create_alarm;
 use crate::views::host;
 use crate::workspace::chrome::icon_button;
-use crate::workspace::views::field;
+use crate::workspace::panel_parts::field;
 
 /// Abre o diálogo de um alarme novo, já com título e dia se conhecidos.
 pub fn new_alarm_dialog(title: String, date: Option<Date>, window: &mut Window, cx: &mut App) {

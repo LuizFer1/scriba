@@ -118,7 +118,6 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     commands::shell::init(cx);
     crate::views::register(cx);
     settings_page::register(&mut Registrar::new(BASE, cx));
-    settings_page::agents::register(cx);
     commands::shell::start(cx);
 }
 

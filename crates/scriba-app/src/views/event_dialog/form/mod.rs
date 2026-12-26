@@ -25,7 +25,7 @@ use crate::ui::field::{field_error, invalid_border, marked};
 use crate::views::calendar_model::{FormError, FormValues, hour24};
 use crate::views::host;
 use crate::workspace::chrome::{icon_button, switch};
-use crate::workspace::views::field;
+use crate::workspace::panel_parts::field;
 
 /// Onde o erro aparece: embaixo do campo errado, ou no fim do formulário.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

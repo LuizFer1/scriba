@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::App;
 
-use super::model::Row;
-use super::registry::register_vault_row;
 use crate::app;
 use crate::i18n::t;
 use crate::settings::AgentAccess;
+use crate::settings_page::model::Row;
+use crate::settings_page::registry::register_vault_row;
 use crate::theme::metrics::TEXT_SMALL;
 use crate::workspace::chrome::segmented_sized;
 

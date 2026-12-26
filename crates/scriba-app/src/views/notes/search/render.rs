@@ -14,7 +14,7 @@ use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::theme::metrics::*;
 use crate::workspace::chrome::icon_button;
-use crate::workspace::views::{
+use crate::workspace::panel_parts::{
     PreviewAt, action_button, command_button, empty_state, field, header, highlighted, label,
     with_preview,
 };

@@ -1,7 +1,6 @@
 //! A página de configurações, aberta como aba: o menu com a busca à esquerda e
 //! a página escolhida, com a coluna de opções e a de resumo.
 
-pub mod agents;
 mod appearance;
 mod bars;
 mod editor;

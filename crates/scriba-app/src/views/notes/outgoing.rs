@@ -12,13 +12,15 @@ use scriba_core::links::LinkKind;
 use scriba_core::search::mentioned_notes;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use super::{PreviewAt, command_button, empty_state, header, hint, row, with_preview};
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
+use crate::workspace::panel_parts::{
+    PreviewAt, command_button, empty_state, header, hint, row, with_preview,
+};
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 

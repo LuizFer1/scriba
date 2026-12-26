@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::workspace::views::backlinks::Backlinks;
+use scriba_app::views::notes::backlinks::Backlinks;
 use scriba_core::links::LinkStyle;
 
 const NOTES: [(&str, &str); 3] = [
