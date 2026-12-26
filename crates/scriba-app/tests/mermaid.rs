@@ -330,6 +330,10 @@ fn a_block_of_comments_shows_no_old_drawing(cx: &mut TestAppContext) {
     pause(cx);
     assert!(cx.debug_bounds("mermaid-drawing").is_none());
     assert!(cx.debug_bounds("mermaid-stale").is_none());
+    // Nem volta enquanto o próximo corpo espera a pausa.
+    type_text(cx, "s");
+    assert!(cx.debug_bounds("mermaid-drawing").is_none());
+    assert!(cx.debug_bounds("mermaid-stale").is_none());
 }
 
 #[gpui_kit::test]

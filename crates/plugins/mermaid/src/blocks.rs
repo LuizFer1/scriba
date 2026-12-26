@@ -257,22 +257,22 @@ impl Diagrams {
                 }
                 (Some(key), None, false)
             }
-            // Só comentários: como o corpo vazio, não há o que mostrar.
-            (Some(State::Failed(Failure::Empty)), slot) => {
-                if let Some(slot) = slot {
-                    slot.failure = None;
-                }
-                (None, Some(Failure::Empty), false)
-            }
             (Some(State::Failed(failure)), slot) => {
                 let good = slot.and_then(|slot| {
                     slot.failure = Some(failure.clone());
                     slot.good.clone()
                 });
+                // Só comentários: como no corpo vazio, não há o que mostrar.
+                let good = good.filter(|_| *failure != Failure::Empty);
                 (good, Some(failure.clone()), false)
             }
             (Some(State::Drawing { slow, .. }), Some(slot)) => {
-                (slot.good.clone(), slot.failure.clone(), *slow)
+                // Nem enquanto o corpo seguinte é desenhado.
+                if slot.failure == Some(Failure::Empty) {
+                    (None, None, *slow)
+                } else {
+                    (slot.good.clone(), slot.failure.clone(), *slow)
+                }
             }
             // Trocar de tema não apaga o desenho enquanto o novo não chega.
             (Some(State::Drawing { slow, .. }), None) => {
