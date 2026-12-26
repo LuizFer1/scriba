@@ -129,6 +129,8 @@ impl TaskBlocks {
             // Um pedido de foco só é atendido pelo desenho de um item.
             cx.observe(&context.focus, |_, _, cx| cx.notify()),
         ];
+        let store = context.panel.store.read(cx);
+        let excluded = store.config().excluded_folders.clone();
         let scan = vault_scan::try_shared(cx);
         if let Some(scan) = &scan {
             subscriptions.push(cx.observe(scan, |this, scan, cx| {
@@ -145,7 +147,7 @@ impl TaskBlocks {
             scan,
             cache: HashMap::new(),
             snapshot: None,
-            excluded: Vec::new(),
+            excluded,
             seen: 0,
             day: None,
             _subscriptions: subscriptions,

@@ -7,7 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::model::{Page, Row, Section, keywords, matches};
+use super::model::{Page, Row, Section, keywords, matches, titled};
 use super::parts;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
@@ -68,8 +68,10 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
         all.len(),
     );
     let words = |id| keywords(&key(id, "title"), Some(&key(id, "summary")));
-    // Achada pelo título, a seção fica inteira, como em `Page::filtered`.
-    let whole = matches(&keywords("settings.plugins.notes", None), search);
+    // Achada pelo título, a página ou a seção fica inteira, como em `Page::filtered`.
+    let whole = ["settings.plugins", "settings.plugins.notes"]
+        .iter()
+        .any(|key| titled(key, search));
     let shown: Vec<_> = all
         .iter()
         .map(|&(id, about)| (id, about.icon, words(id)))

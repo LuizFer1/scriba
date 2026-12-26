@@ -25,7 +25,7 @@ pub(super) fn section(cx: &App) -> Section {
 
 fn bar_row(bar: Bar, title_key: &'static str, cx: &App) -> Row {
     let mut words = keywords(title_key, Some("settings.bars.help"));
-    words.extend(Bar::Status.items(cx).iter().map(|item| t(item.title_key)));
+    words.extend(bar.items(cx).iter().map(|item| t(item.title_key)));
     Row::new(words, move |_, cx| {
         let list = bar_list(bar, title_key, cx).into_any_element();
         let help = parts::help(t("settings.bars.help"), cx).into_any_element();

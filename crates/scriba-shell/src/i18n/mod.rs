@@ -62,10 +62,16 @@ type Table = BTreeMap<String, SharedString>;
 struct Tables {
     pt_br: Table,
     en: Table,
+    /// Já juntados: os plugins de um crate dividem os mesmos textos.
+    added: Vec<Locales>,
 }
 
 impl Tables {
     fn add(&mut self, locales: Locales) {
+        if self.added.contains(&locales) {
+            return;
+        }
+        self.added.push(locales);
         self.pt_br.extend(parse(locales.pt_br));
         self.en.extend(parse(locales.en));
     }

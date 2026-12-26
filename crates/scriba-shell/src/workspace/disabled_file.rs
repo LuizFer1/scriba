@@ -113,7 +113,7 @@ impl Render for DisabledFile {
             .gap(zoomed(cx, SPACE_2P5))
             .child(
                 div()
-                    .text_size(zoomed(cx, CANVAS_TEXT))
+                    .text_size(zoomed(cx, TEXT_HEADING))
                     .font_semibold()
                     .child(title),
             )

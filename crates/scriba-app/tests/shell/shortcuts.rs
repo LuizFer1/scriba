@@ -40,8 +40,6 @@ fn a_shortcut_taken_while_the_plugin_was_off_is_flagged(cx: &mut TestAppContext)
     assert_eq!(keys_for(cx, "note.new").as_deref(), Some("ctrl-alt-k"));
 
     turn(cx, "search", true);
-    cx.update(|_, cx| rebind(cx));
-    settle(cx);
     assert!(cx.debug_bounds("keyboard-conflict-view.search").is_some());
     assert!(cx.debug_bounds("keyboard-conflict-note.new").is_none());
     assert_eq!(keys_for(cx, "view.search"), None);

@@ -59,6 +59,14 @@ fn a_search_without_results_hides_the_pages(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_ribbon_item_finds_the_page_that_hides_it(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_settings(cx, &dir);
+    search(&state, cx, "calendario");
+    assert!(shows(&state, cx, APPEARANCE));
+}
+
+#[gpui_kit::test]
 fn english_only_words_find_the_page(cx: &mut TestAppContext) {
     let dir = vault(&[]);
     let (state, cx) = open_settings(cx, &dir);
@@ -178,6 +186,11 @@ fn the_settings_search_finds_a_plugin(cx: &mut TestAppContext) {
     assert!(shows(&state, cx, PLUGINS));
     assert!(cx.debug_bounds("plugin-row-backlinks").is_some());
     assert!(cx.debug_bounds("plugin-row-search").is_none());
+
+    // Pelo título da página, ela vem inteira.
+    search(&state, cx, "plugins");
+    assert!(shows(&state, cx, PLUGINS));
+    assert!(cx.debug_bounds("plugin-row-search").is_some());
 }
 
 #[gpui_kit::test]

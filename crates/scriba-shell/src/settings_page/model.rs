@@ -167,15 +167,14 @@ impl Page {
         self
     }
 
-    /// Só as linhas que a busca acha; uma seção achada pelo título fica inteira.
-    /// `None` se nada sobra.
+    /// Só as linhas que a busca acha; uma página ou seção achada pelo título
+    /// fica inteira. `None` se nada sobra.
     pub(super) fn filtered(mut self, query: &str) -> Option<Self> {
-        if query.trim().is_empty() {
+        if titled(self.title_key, query) {
             return Some(self);
         }
         self.sections.retain_mut(|section| {
-            let title = section.title_key.map(|key| keywords(key, None));
-            if !title.is_some_and(|words| matches(&words, query)) {
+            if !section.title_key.is_some_and(|key| titled(key, query)) {
                 section.rows.retain(|row| matches(&row.words, query));
             }
             !section.rows.is_empty()
@@ -188,6 +187,11 @@ impl Page {
 pub(super) fn matches(words: &[SharedString], query: &str) -> bool {
     let query = fold_text(query.trim());
     words.iter().any(|word| fold_text(word).contains(&query))
+}
+
+/// Se o texto buscado está no título; a busca vazia acha tudo.
+pub(super) fn titled(title_key: &str, query: &str) -> bool {
+    matches(&keywords(title_key, None), query)
 }
 
 /// Título e ajuda no idioma atual e em inglês: a busca acha nos dois.
