@@ -384,6 +384,8 @@ pub const PLUGIN_ROW_ICON: f32 = 18.;
 pub const PLUGIN_NAME_LINE: f32 = 20.;
 pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
 pub const PLUGINS_FILTER: f32 = 220.;
+/// A etiqueta "precisa de" da linha.
+pub const PLUGIN_BADGE: f32 = 20.;
 /// O cartão do plugin escolhido: onde começa, o quadro do ícone, os ícones e a
 /// entrelinha de "Se você desligar".
 pub const PLUGINS_ASIDE_TOP: f32 = 50.;

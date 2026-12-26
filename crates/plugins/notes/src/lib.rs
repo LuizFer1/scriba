@@ -11,7 +11,7 @@ mod tags;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{About, Brings, Plugin, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Registrar};
 
 /// Os cinco plugins dividem um crate e os textos dele.
 const LOCALES: Locales = Locales {
@@ -25,6 +25,7 @@ pub const SEARCH: Plugin = Plugin {
     register: register_search,
     about: Some(About {
         icon: IconName::Search,
+        group: Group::Notes,
         order: 0,
         brings: &[
             Brings {
@@ -38,6 +39,7 @@ pub const SEARCH: Plugin = Plugin {
                 command: None,
             },
         ],
+        with: &[],
     }),
     needs: &[],
     ask: None,
@@ -48,12 +50,14 @@ pub const TAGS: Plugin = Plugin {
     register: tags::register,
     about: Some(About {
         icon: IconName::Tag,
+        group: Group::Notes,
         order: 1,
         brings: &[Brings {
             icon: IconName::PanelLeft,
             key: "plugin.tags.panel",
             command: Some("view.tags"),
         }],
+        with: &[],
     }),
     needs: &[],
     ask: None,
@@ -64,12 +68,14 @@ pub const OUTLINE: Plugin = Plugin {
     register: outline::register,
     about: Some(About {
         icon: IconName::ListTree,
+        group: Group::Notes,
         order: 3,
         brings: &[Brings {
             icon: IconName::PanelRight,
             key: "plugin.outline.panel",
             command: Some("view.outline"),
         }],
+        with: &[],
     }),
     needs: &[],
     ask: None,
@@ -80,6 +86,7 @@ pub const BACKLINKS: Plugin = Plugin {
     register: backlinks::register,
     about: Some(About {
         icon: IconName::Link,
+        group: Group::Notes,
         order: 2,
         brings: &[
             Brings {
@@ -93,6 +100,7 @@ pub const BACKLINKS: Plugin = Plugin {
                 command: None,
             },
         ],
+        with: &[],
     }),
     needs: &[],
     ask: None,
@@ -103,12 +111,14 @@ pub const OUTGOING: Plugin = Plugin {
     register: outgoing::register,
     about: Some(About {
         icon: IconName::ExternalLink,
+        group: Group::Notes,
         order: 4,
         brings: &[Brings {
             icon: IconName::PanelRight,
             key: "plugin.outgoing.panel",
             command: Some("view.outgoing"),
         }],
+        with: &[],
     }),
     needs: &[],
     ask: None,

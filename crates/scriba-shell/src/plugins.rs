@@ -19,8 +19,7 @@ pub struct Plugin {
     /// Os textos do crate que traz o plugin.
     pub locales: Locales,
     pub register: fn(&mut Registrar),
-    /// `None` fica fora da página Plugins: o dono [`BASE`] e quem ainda não
-    /// tem cartão.
+    /// `None` fica fora da página Plugins, como o dono [`BASE`].
     pub about: Option<About>,
     /// Sem eles ligados, este não funciona.
     pub needs: &'static [&'static str],
@@ -40,9 +39,27 @@ pub struct Question {
 #[derive(Clone, Copy)]
 pub struct About {
     pub icon: IconName,
-    /// Posição na página; a ordem de registro é a das vistas.
+    /// O grupo da página e a posição nele; a ordem de registro é a das vistas.
+    pub group: Group,
     pub order: u8,
     pub brings: &'static [Brings],
+    /// As relações que o cartão explica.
+    pub with: &'static [With],
+}
+
+/// Os grupos da página Plugins, de cima para baixo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    Notes,
+    Time,
+}
+
+/// Uma relação com outro plugin.
+#[derive(Clone, Copy)]
+pub struct With {
+    pub id: &'static str,
+    /// Chave da frase em `locales/`.
+    pub key: &'static str,
 }
 
 /// Uma coisa que o plugin acrescenta.
@@ -73,7 +90,7 @@ fn find<'a>(cx: &'a App, id: &str) -> Option<&'a Plugin> {
     catalogue(cx).iter().find(|plugin| plugin.id == id)
 }
 
-fn needs(cx: &App, id: &str) -> &'static [&'static str] {
+pub(crate) fn needs(cx: &App, id: &str) -> &'static [&'static str] {
     find(cx, id).map_or(&[], |plugin| plugin.needs)
 }
 
@@ -96,7 +113,7 @@ pub fn listed(cx: &App) -> Vec<(&'static str, About)> {
         .iter()
         .filter_map(|plugin| Some((plugin.id, plugin.about?)))
         .collect();
-    list.sort_by_key(|(_, about)| about.order);
+    list.sort_by_key(|(_, about)| (about.group, about.order));
     list
 }
 

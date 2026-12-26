@@ -4,6 +4,7 @@
 //! Os serviços valem para o aplicativo inteiro e se ligam à janela principal
 //! quando ela é criada, sem o shell precisar chamá-los.
 
+mod about;
 pub mod agents;
 pub mod alarm_notice;
 pub mod alarms;
@@ -42,7 +43,7 @@ pub use task_panel::TASKS_VIEW;
 pub use timers_panel::TIMERS_VIEW;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
-use crate::plugins::{BASE, Plugin, Registrar};
+use crate::plugins::{About, BASE, Plugin, Registrar};
 use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 
@@ -53,26 +54,26 @@ pub const PLUGINS: [Plugin; 12] = [
     OUTLINE,
     BACKLINKS,
     OUTGOING,
-    own("tasks", tasks),
-    own("calendar", calendar_view),
-    own("graph", graph_view),
+    own("tasks", tasks, Some(about::TASKS)),
+    own("calendar", calendar_view, Some(about::CALENDAR)),
+    own("graph", graph_view, Some(about::GRAPH)),
     Plugin {
         needs: &["tasks"],
         ask: Some(tracking::ask_before_off),
-        ..own("tracking", time_tracking)
+        ..own("tracking", time_tracking, Some(about::TRACKING))
     },
-    own("timers", alarms_and_timers),
-    own(BASE, waiting),
+    own("timers", alarms_and_timers, Some(about::TIMERS)),
+    own(BASE, waiting, None),
     BASES,
 ];
 
-/// Um dono com os textos deste crate, ainda sem cartão na página Plugins.
-const fn own(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
+/// Um dono com os textos deste crate.
+const fn own(id: &'static str, register: fn(&mut Registrar), about: Option<About>) -> Plugin {
     Plugin {
         id,
         locales: crate::LOCALES,
         register,
-        about: None,
+        about,
         needs: &[],
         ask: None,
     }

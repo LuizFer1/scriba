@@ -31,7 +31,7 @@ use scriba_features::bases::{
 use cell_edit::CellEdit;
 use rows::RowCache;
 use scriba_shell::i18n::{Locales, t, tf};
-use scriba_shell::plugins::{About, Brings, Plugin};
+use scriba_shell::plugins::{About, Brings, Group, Plugin};
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::note_view::NoteView;
@@ -47,7 +47,8 @@ pub const PLUGIN: Plugin = Plugin {
     register: kind::register,
     about: Some(About {
         icon: IconName::Table2,
-        order: 5,
+        group: Group::Notes,
+        order: 6,
         brings: &[
             Brings {
                 icon: IconName::Table2,
@@ -65,6 +66,7 @@ pub const PLUGIN: Plugin = Plugin {
                 command: Some("base.new"),
             },
         ],
+        with: &[],
     }),
     needs: &[],
     ask: None,

@@ -1,5 +1,5 @@
-//! A página Plugins: à esquerda, a lista com o interruptor de cada um, filtrada
-//! pelo nome e pelo resumo; à direita, o cartão do escolhido.
+//! A página Plugins: à esquerda, a lista em grupos, com o interruptor de cada
+//! um, filtrada pelo nome e pelo resumo; à direita, o cartão do escolhido.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -12,16 +12,25 @@ use super::parts;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
-use crate::plugins::{About, Brings, is_on, listed, title, turn_off, turn_on};
+use crate::plugins::{About, Brings, Group, With, is_on, listed, needs, title, turn_off, turn_on};
 use crate::theme::metrics::{
-    PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE, PLUGIN_OFF_LINE_HEIGHT,
-    PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP,
-    PLUGINS_FILTER, RADIUS_LG, RADIUS_MD, SETTINGS_MENU_ITEM, SETTINGS_SUMMARY_ROW,
-    SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
-    TEXT_BODY, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
+    PLUGIN_BADGE, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE,
+    PLUGIN_OFF_LINE_HEIGHT, PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE,
+    PLUGINS_ASIDE_TOP, PLUGINS_FILTER, RADIUS_LG, RADIUS_MD, SETTINGS_MENU_ITEM,
+    SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4,
+    SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::panel_parts::field;
 use crate::workspace::shortcut;
+
+/// O título de cada grupo da lista.
+const GROUPS: [(Group, &str); 2] = [
+    (Group::Notes, "settings.plugins.notes"),
+    (Group::Time, "settings.plugins.time"),
+];
+
+/// Uma linha que passou pelo filtro: o plugin, o ícone e as palavras da busca.
+type Found = (&'static str, IconName, Vec<SharedString>);
 
 /// O que a página guarda: o filtro e o plugin do cartão.
 pub(super) struct PluginsPage {
@@ -69,16 +78,48 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
     );
     let words = |id| keywords(&key(id, "title"), Some(&key(id, "summary")));
     // Achada pelo título, a página ou a seção fica inteira, como em `Page::filtered`.
-    let whole = ["settings.plugins", "settings.plugins.notes"]
+    let page_titled = titled("settings.plugins", search);
+    let mut sections: Vec<Section> = GROUPS
         .iter()
-        .any(|key| titled(key, search));
-    let shown: Vec<_> = all
-        .iter()
-        .map(|&(id, about)| (id, about.icon, words(id)))
-        .filter(|(_, _, words)| matches(words, &query) && (whole || matches(words, search)))
+        .filter_map(|&(group, heading)| {
+            let whole = page_titled || titled(heading, search);
+            let shown: Vec<Found> = all
+                .iter()
+                .filter(|(_, about)| about.group == group)
+                .map(|&(id, about)| (id, about.icon, words(id)))
+                .filter(|(_, _, words)| matches(words, &query) && (whole || matches(words, search)))
+                .collect();
+            (!shown.is_empty()).then(|| section(state, heading, selected, shown))
+        })
         .collect();
+    if sections.is_empty() {
+        // Com as palavras de todos, a busca do menu não tira a página da vista.
+        let every = all.iter().flat_map(|&(id, _)| words(id));
+        let headings = GROUPS
+            .iter()
+            .flat_map(|&(_, heading)| keywords(heading, None));
+        let row = Row::new(every.chain(headings).collect(), move |_, cx| {
+            no_match(&query, cx)
+        });
+        sections = vec![Section::bare(None, vec![row])];
+    }
+    let page = Page::new("settings.plugins", IconName::Blocks, sections)
+        .header(move |_, cx| header(&filter, on, total, cx));
+    match all.into_iter().find(|(id, _)| *id == selected) {
+        Some((id, about)) => page.aside(PLUGINS_ASIDE_TOP, move |_, cx| card(id, about, cx)),
+        None => page,
+    }
+}
+
+/// O cartão de um grupo, com o título acima.
+fn section(
+    state: &Entity<PluginsPage>,
+    heading: &'static str,
+    selected: &'static str,
+    shown: Vec<Found>,
+) -> Section {
     let last = shown.len().saturating_sub(1);
-    let rows: Vec<Row> = shown
+    let rows = shown
         .into_iter()
         .enumerate()
         .map(|(at, (id, icon, words))| {
@@ -94,21 +135,7 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
             })
         })
         .collect();
-    let section = if rows.is_empty() {
-        // Com as palavras de todos, a busca do menu não tira a página da vista.
-        let every = all.iter().flat_map(|&(id, _)| words(id));
-        let words = every.chain(keywords("settings.plugins.notes", None));
-        let row = Row::new(words.collect(), move |_, cx| no_match(&query, cx));
-        Section::bare(None, vec![row])
-    } else {
-        Section::card("settings.plugins.notes", rows).top(SPACE_4)
-    };
-    let page = Page::new("settings.plugins", IconName::Blocks, vec![section])
-        .header(move |_, cx| header(&filter, on, total, cx));
-    match all.into_iter().find(|(id, _)| *id == selected) {
-        Some((id, about)) => page.aside(PLUGINS_ASIDE_TOP, move |_, cx| card(id, about, cx)),
-        None => page,
-    }
+    Section::card(heading, rows).top(SPACE_4)
 }
 
 /// Ao lado do título: quantos estão ligados e o campo do filtro.
@@ -190,8 +217,25 @@ fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) 
                 .text_color(icon_color),
         )
         .child(div().v_flex().flex_1().min_w_0().child(name).child(summary))
+        .children(needs(cx, id).iter().map(|need| needs_label(id, need, cx)))
         .child(switch)
         .on_click(move |_, _, cx| pick.update(cx, |this, cx| this.select(id, cx)))
+}
+
+/// A etiqueta de quem não funciona sem outro.
+fn needs_label(id: &'static str, need: &str, cx: &App) -> Div {
+    div()
+        .debug_selector(move || format!("plugin-needs-{id}"))
+        .h_flex()
+        .flex_none()
+        .h(zoomed(cx, PLUGIN_BADGE))
+        .px(zoomed(cx, SPACE_2))
+        .rounded_full()
+        .whitespace_nowrap()
+        .text_size(zoomed(cx, TEXT_CAPTION))
+        .bg(cx.theme().accent)
+        .text_color(cx.theme().secondary_foreground)
+        .child(tf("settings.plugins.needs", &[("name", &title(need))]))
 }
 
 fn no_match(query: &str, cx: &App) -> Div {
@@ -205,7 +249,8 @@ fn no_match(query: &str, cx: &App) -> Div {
         .child(tf("settings.plugins.none", &[("query", query)]))
 }
 
-/// O cartão do escolhido: o que é, o que traz e, ligado, o que muda sem ele.
+/// O cartão do escolhido: o que é, o que traz, as relações e, ligado, o que
+/// muda sem ele.
 fn card(id: &'static str, about: About, cx: &App) -> Div {
     let icon = div()
         .flex()
@@ -240,10 +285,24 @@ fn card(id: &'static str, about: About, cx: &App) -> Div {
         .iter()
         .map(|item| brought_row(item, cx).into_any_element());
     let rows = std::iter::once(head.into_any_element()).chain(brought);
+    let all = listed(cx);
+    let relations: Vec<AnyElement> = about
+        .with
+        .iter()
+        .filter_map(|with| {
+            let (_, other) = all.iter().find(|(id, _)| *id == with.id)?;
+            Some(relation_row(with, other.icon, cx).into_any_element())
+        })
+        .collect();
     div()
         .v_flex()
         .debug_selector(move || format!("plugin-card-{id}"))
         .child(parts::card(rows, cx))
+        .when(!relations.is_empty(), |this| {
+            let heading = t("settings.plugins.with");
+            this.child(parts::section_title(heading, SPACE_6, cx))
+                .child(parts::card(relations, cx))
+        })
         .when(is_on(cx, id), |this| {
             this.child(parts::section_title(t("settings.plugins.off"), SPACE_6, cx))
                 .child(
@@ -262,10 +321,8 @@ fn paragraph(key: &str, line_height: f32, cx: &App) -> Div {
         .child(parts::rich(&t(key), cx))
 }
 
-/// Uma coisa que o plugin acrescenta, com o atalho do comando. Desligado, o
-/// comando não tem atalho.
-fn brought_row(item: &Brings, cx: &App) -> Div {
-    let keys = item.command.and_then(|command| shortcut(command, cx));
+/// A moldura das linhas do cartão: o ícone e, ao lado, o que a linha diz.
+fn card_row(icon: IconName, cx: &App) -> Div {
     div()
         .h_flex()
         // O divisor de cima conta na altura da linha.
@@ -275,10 +332,17 @@ fn brought_row(item: &Brings, cx: &App) -> Div {
         .gap(zoomed(cx, SPACE_3))
         .text_size(zoomed(cx, TEXT_BODY))
         .child(
-            Icon::new(item.icon)
+            Icon::new(icon)
                 .size(zoomed(cx, PLUGIN_BRINGS_ICON))
                 .text_color(cx.theme().muted_foreground),
         )
+}
+
+/// Uma coisa que o plugin acrescenta, com o atalho do comando. Desligado, o
+/// comando não tem atalho.
+fn brought_row(item: &Brings, cx: &App) -> Div {
+    let keys = item.command.and_then(|command| shortcut(command, cx));
+    card_row(item.icon, cx)
         .child(
             div()
                 .flex_1()
@@ -286,4 +350,29 @@ fn brought_row(item: &Brings, cx: &App) -> Div {
                 .child(parts::rich(&t(item.key), cx)),
         )
         .children(keys.map(|keys| keycaps(&keys, cx)))
+}
+
+/// Um outro plugin, o que os dois fazem juntos e se ele está ligado.
+fn relation_row(with: &With, icon: IconName, cx: &App) -> Div {
+    let other = with.id;
+    let (state, state_key) = if is_on(cx, other) {
+        ("on", "settings.plugins.state.on")
+    } else {
+        ("off", "settings.plugins.state.off")
+    };
+    let text = div()
+        .v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(px(1.))
+        .child(title(other))
+        .child(parts::help(t(with.key), cx));
+    card_row(icon, cx).child(text).child(
+        div()
+            .debug_selector(move || format!("plugin-with-{other}-{state}"))
+            .flex_none()
+            .text_size(zoomed(cx, TEXT_SMALL))
+            .text_color(cx.theme().secondary_foreground)
+            .child(t(state_key)),
+    )
 }
