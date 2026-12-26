@@ -6,7 +6,8 @@ use gpui_kit::*;
 
 use super::Workspace;
 use super::blocks::{self, BlockContext};
-use super::file_kinds::file_kinds;
+use super::disabled_file::DisabledFile;
+use super::file_kinds::{file_kinds, own_view};
 use super::panels;
 use super::tabs::{Content, Tab};
 
@@ -42,8 +43,8 @@ impl Workspace {
         }
     }
 
-    /// Cria ou solta a vista própria das abas de tipo registrado. O texto e o
-    /// que falta salvar são da aba e ficam como estão.
+    /// Troca a vista própria das abas de tipo registrado cujo plugin ligou ou
+    /// desligou. O texto e o que falta salvar são da aba e ficam como estão.
     fn rebuild_file_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let kinds = file_kinds(cx);
         let context = self.panel_context(cx);
@@ -55,9 +56,16 @@ impl Workspace {
             else {
                 continue;
             };
-            let opener = kinds.opener(&note.path);
-            if opener.is_some() != note.custom.is_some() {
-                note.custom = opener.map(|kind| (kind.open)(&note.view, &context, window, cx));
+            // Se a aba mostra o aviso, e se deveria; `None` é uma nota.
+            let notice = note
+                .custom
+                .as_ref()
+                .map(|custom| custom.view().downcast::<DisabledFile>().is_ok());
+            let wanted = kinds
+                .of(&note.path)
+                .map(|_| kinds.owner_off(&note.path).is_some());
+            if notice != wanted {
+                note.custom = own_view(&kinds, &note.path, &note.view, &context, window, cx);
             }
         }
     }

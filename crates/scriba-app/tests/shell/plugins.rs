@@ -8,6 +8,7 @@ use scriba_plugin_bases::{BaseBlocks, BaseView};
 use scriba_plugin_notes::query_blocks::QueryBlocks;
 
 use super::bars::{choose, right_click};
+use super::disabled_file::{click, press_enter};
 use super::*;
 
 /// Os botões do trilho com tudo ligado, de cima para baixo.
@@ -23,7 +24,7 @@ const RAIL: [&str; 9] = [
     "rail-settings",
 ];
 
-fn with_plugin_off(id: &str) -> Settings {
+pub(super) fn with_plugin_off(id: &str) -> Settings {
     Settings {
         plugins: [(id.to_owned(), false)].into(),
         ..Settings::default()
@@ -93,7 +94,7 @@ fn the_shortcut_of_a_plugin_that_is_off_is_free_and_remembered(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn a_base_file_opens_as_text_without_its_plugin(cx: &mut TestAppContext) {
+fn a_base_file_opens_a_notice_without_its_plugin(cx: &mut TestAppContext) {
     const BASE: &str = "views:\n  - type: table\n";
     let dir = vault(&[("x.base", BASE)]);
     let (shell, cx) = open(cx, with_plugin_off("bases"), dir.path());
@@ -103,9 +104,17 @@ fn a_base_file_opens_as_text_without_its_plugin(cx: &mut TestAppContext) {
     assert!(icon == IconName::File);
 
     open_note(&shell, cx, "x.base");
+    assert!(cx.debug_bounds("disabled-file").is_some());
     shell.read_with(cx, |shell, cx| {
         assert_eq!(shell.mode(cx), NoteMode::Source);
         assert!(shell.active_custom::<BaseView>().is_none());
+        assert!(shell.active_editor(cx).is_none());
+    });
+
+    click(cx, "disabled-file-show-text");
+    assert!(cx.debug_bounds("disabled-file").is_none());
+    shell.read_with(cx, |shell, cx| {
+        assert_eq!(shell.active_text(), Some(BASE));
         assert!(shell.active_editor(cx).is_some());
     });
     on_shell(&shell, cx, |shell, window, cx| {
@@ -191,7 +200,7 @@ fn hiding_a_status_item_does_not_bring_reading_time(cx: &mut TestAppContext) {
 }
 
 /// Liga ou desliga um plugin com a janela aberta.
-fn turn(cx: &mut VisualTestContext, id: &str, on: bool) {
+pub(super) fn turn(cx: &mut VisualTestContext, id: &str, on: bool) {
     cx.update(|_, cx| set_on(cx, id, on));
     settle(cx);
 }
@@ -315,7 +324,7 @@ const NOTE: &str =
     "# Nota\n\n```query\ntag:#x\n```\n\n```base\nviews:\n  - type: table\n```\n\nfim\n";
 const OTHER: &str = "um #x sobre [[nota]]\n";
 /// Sem quebra no fim: `ctrl-end` digita no nome da visão.
-const TABLE: &str = "views:\n  - type: table\n    name: A";
+pub(super) const TABLE: &str = "views:\n  - type: table\n    name: A";
 
 /// Cada plugin com o que traz: vistas, comandos e itens da barra de status.
 type Brings = (
@@ -394,7 +403,7 @@ impl Offered {
     }
 }
 
-fn blocks_vault() -> TempDir {
+pub(super) fn blocks_vault() -> TempDir {
     vault(&[("nota.md", NOTE), ("outra.md", OTHER), ("x.base", TABLE)])
 }
 
@@ -404,7 +413,7 @@ fn open_both(shell: &Shell, cx: &mut VisualTestContext) {
     open_note(shell, cx, "nota.md");
 }
 
-fn has_table_tab(shell: &Shell, cx: &mut VisualTestContext) -> bool {
+pub(super) fn has_table_tab(shell: &Shell, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.active_custom::<BaseView>().is_some())
 }
 
@@ -428,6 +437,8 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
         );
         open_note(&shell, cx, "x.base");
         assert_eq!(has_table_tab(&shell, cx), id != "bases", "{id}");
+        let notice = cx.debug_bounds("disabled-file").is_some();
+        assert_eq!(notice, id == "bases", "{id}");
         open_note(&shell, cx, "nota.md");
 
         turn(cx, id, true);
@@ -494,6 +505,11 @@ fn turning_bases_off_keeps_unsaved_text(cx: &mut TestAppContext) {
 
     turn(cx, "bases", false);
     assert!(!has_table_tab(&shell, cx));
+    assert!(cx.debug_bounds("disabled-file").is_some());
+    // O foco que estava na tabela está no aviso: Tab leva ao texto.
+    keys(cx, "tab");
+    press_enter(cx);
+    assert!(cx.debug_bounds("disabled-file").is_none());
     let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
     assert_eq!(text.as_deref(), Some(changed.as_str()));
     assert_eq!(content(&dir, "x.base"), TABLE);

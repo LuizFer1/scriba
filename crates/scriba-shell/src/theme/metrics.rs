@@ -388,6 +388,8 @@ pub const PLUGIN_ICON_BOX: f32 = 40.;
 pub const PLUGIN_ICON: f32 = 20.;
 pub const PLUGIN_BRINGS_ICON: f32 = 16.;
 pub const PLUGIN_OFF_LINE_HEIGHT: f32 = 1.55;
+/// Do alto da coluna ao aviso de um arquivo de plugin desligado.
+pub const DISABLED_FILE_TOP: f32 = 18.;
 /// Aparência: miniatura do tema, o rádio, a amostra de cor e a vaga dela, e a prévia.
 pub const THEME_THUMB: f32 = 104.;
 /// As janelas em miniatura dos cartões de tema: linhas, título, folgas da

@@ -14,7 +14,7 @@ use scriba_core::vault::VaultPath;
 
 use super::api::bind_property_types;
 use super::document::Document;
-use super::file_kinds::{FileView, file_kinds};
+use super::file_kinds::{FileView, file_kinds, own_view};
 use super::fs::FsError;
 use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
@@ -230,9 +230,8 @@ impl Workspace {
             .get(path.as_str())
             .to_vec();
         view.update(cx, |view, cx| view.restore_folds(&folded, cx));
-        let custom = kinds
-            .opener(path)
-            .map(|kind| (kind.open)(&view, &self.panel_context(cx), window, cx));
+        let context = self.panel_context(cx);
+        let custom = own_view(&kinds, path, &view, &context, window, cx);
         let id = self.next_tab;
         self.next_tab += 1;
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {

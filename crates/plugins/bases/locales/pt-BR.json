@@ -36,5 +36,7 @@
   "plugin.bases.files": "Arquivos `.base`",
   "plugin.bases.blocks": "Blocos `base` nas notas",
   "plugin.bases.new": "Comando Nova base",
-  "plugin.bases.off": "Os comandos somem na hora e os blocos `base` aparecem como código. Um arquivo `.base` continua na árvore e pode ser lido como texto. Nenhum arquivo é alterado."
+  "plugin.bases.off": "Os comandos somem na hora e os blocos `base` aparecem como código. Um arquivo `.base` continua na árvore e pode ser lido como texto. Nenhum arquivo é alterado.",
+  "plugin.bases.file_title": "Este arquivo é uma base",
+  "plugin.bases.file_text": "O plugin Bases mostra as notas em tabela e está desligado."
 }

@@ -23,6 +23,7 @@ use tempfile::TempDir;
 mod agents;
 mod bars;
 mod commands;
+mod disabled_file;
 mod exclusion;
 mod export;
 mod external;

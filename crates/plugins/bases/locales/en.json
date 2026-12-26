@@ -36,5 +36,7 @@
   "plugin.bases.files": "`.base` files",
   "plugin.bases.blocks": "`base` blocks in notes",
   "plugin.bases.new": "New base command",
-  "plugin.bases.off": "The commands go away at once and `base` blocks show as code. A `.base` file stays in the tree and can be read as text. No file is changed."
+  "plugin.bases.off": "The commands go away at once and `base` blocks show as code. A `.base` file stays in the tree and can be read as text. No file is changed.",
+  "plugin.bases.file_title": "This file is a base",
+  "plugin.bases.file_text": "The Bases plugin shows notes as a table and is turned off."
 }

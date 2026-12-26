@@ -7,9 +7,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use super::Workspace;
 use super::note_view::NoteView;
 use super::panels::PanelContext;
+use super::{Workspace, disabled_file};
 use crate::plugins::{Registrar, is_on};
 
 /// Um tipo de arquivo, além da nota, que o Scriba sabe abrir.
@@ -38,13 +38,13 @@ struct KindRegistry(Vec<(&'static str, FileKind)>);
 
 impl Global for KindRegistry {}
 
-/// Os tipos registrados e se o plugin de cada um está ligado; barato de clonar
-/// e de levar para um resolvedor.
+/// Os tipos registrados, cada um com o seu plugin se ele está desligado; barato
+/// de clonar e de levar para um resolvedor.
 #[derive(Clone, Default)]
-pub struct FileKinds(Rc<[(FileKind, bool)]>);
+pub struct FileKinds(Rc<[(FileKind, Option<&'static str>)]>);
 
 impl FileKinds {
-    fn entry(&self, path: &VaultPath) -> Option<(FileKind, bool)> {
+    fn entry(&self, path: &VaultPath) -> Option<(FileKind, Option<&'static str>)> {
         self.0
             .iter()
             .find(|(kind, _)| path.has_extension(kind.extension))
@@ -56,9 +56,9 @@ impl FileKinds {
         self.entry(path).map(|(kind, _)| kind)
     }
 
-    /// O tipo que abre `path` numa vista própria agora.
-    pub fn opener(&self, path: &VaultPath) -> Option<FileKind> {
-        self.entry(path).filter(|(_, on)| *on).map(|(kind, _)| kind)
+    /// O plugin desligado que é dono do tipo de `path`.
+    pub fn owner_off(&self, path: &VaultPath) -> Option<&'static str> {
+        self.entry(path)?.1
     }
 
     /// Todas as extensões registradas: um arquivo não some da árvore porque o
@@ -71,8 +71,8 @@ impl FileKinds {
     /// desligado.
     pub fn icon(&self, path: &VaultPath) -> IconName {
         match self.entry(path) {
-            Some((kind, true)) => kind.icon,
-            Some((_, false)) => IconName::File,
+            Some((kind, None)) => kind.icon,
+            Some(_) => IconName::File,
             None => IconName::FileText,
         }
     }
@@ -88,9 +88,25 @@ pub fn file_kinds(cx: &App) -> FileKinds {
     let kinds = registry.into_iter().flat_map(|registry| &registry.0);
     FileKinds(
         kinds
-            .map(|&(owner, kind)| (kind, is_on(cx, owner)))
+            .map(|&(owner, kind)| (kind, (!is_on(cx, owner)).then_some(owner)))
             .collect(),
     )
+}
+
+/// A vista própria de `path` numa aba: a do tipo, o aviso se o plugin dele está
+/// desligado, ou nenhuma para uma nota.
+pub(super) fn own_view(
+    kinds: &FileKinds,
+    path: &VaultPath,
+    note: &Entity<NoteView>,
+    context: &PanelContext,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Box<dyn FileView>> {
+    if let Some(owner) = kinds.owner_off(path) {
+        return Some(disabled_file::open(note, owner, cx));
+    }
+    Some((kinds.of(path)?.open)(note, context, window, cx))
 }
 
 impl Workspace {

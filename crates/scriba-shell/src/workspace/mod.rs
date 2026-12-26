@@ -9,6 +9,7 @@ pub mod blocks;
 pub mod chrome;
 pub mod clock;
 mod dialogs;
+mod disabled_file;
 pub mod document;
 mod empty_pane;
 pub mod external;

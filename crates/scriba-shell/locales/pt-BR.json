@@ -470,6 +470,8 @@
   "settings.plugins.notes": "Notas",
   "settings.plugins.none": "Nenhum plugin com “{query}”.",
   "settings.plugins.off": "Se você desligar",
+  "plugin.turn_on": "Ligar {name}",
+  "plugin.show_text": "Ver como texto",
   "settings.summary": "Resumo",
   "settings.appearance.live": "A janela muda na hora; nada precisa ser reiniciado.",
   "settings.summary.system": "Sistema · {mode}",

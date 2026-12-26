@@ -470,6 +470,8 @@
   "settings.plugins.notes": "Notes",
   "settings.plugins.none": "No plugin with “{query}”.",
   "settings.plugins.off": "If you turn it off",
+  "plugin.turn_on": "Turn on {name}",
+  "plugin.show_text": "Show as text",
   "settings.summary": "Summary",
   "settings.appearance.live": "The window changes right away; nothing needs a restart.",
   "settings.summary.system": "System · {mode}",
