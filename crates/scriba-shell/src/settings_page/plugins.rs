@@ -12,7 +12,7 @@ use super::parts;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
-use crate::plugins::{About, Brings, is_on, listed, set_on, title};
+use crate::plugins::{About, Brings, is_on, listed, title, turn_off, turn_on};
 use crate::theme::metrics::{
     PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE, PLUGIN_OFF_LINE_HEIGHT,
     PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP,
@@ -166,7 +166,11 @@ fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) 
         SharedString::from(format!("plugin-switch-{id}")),
         on,
         move |on, cx| {
-            set_on(cx, id, on);
+            if on {
+                turn_on(cx, id);
+            } else {
+                turn_off(cx, id);
+            }
             flip.update(cx, |this, cx| this.select(id, cx));
         },
         cx,

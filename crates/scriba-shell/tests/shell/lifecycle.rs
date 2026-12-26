@@ -9,7 +9,7 @@ use gpui_kit::{
 use scriba_core::preview::InlineField;
 use scriba_shell::editor::{Chip, ChipContext, InlineFields, register_inline_fields};
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Registrar, set_on};
+use scriba_shell::plugins::{Plugin, Registrar, turn_off, turn_on};
 use scriba_shell::settings_page::model::{Page, Row};
 use scriba_shell::settings_page::registry::{
     Group, SettingsPage, register_settings_page, register_vault_row,
@@ -148,7 +148,7 @@ fn probe(cx: &mut Registrar) {
     });
 }
 
-const fn plugin(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
+pub(super) const fn plugin(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
     Plugin {
         id,
         locales: Locales {
@@ -157,6 +157,8 @@ const fn plugin(id: &'static str, register: fn(&mut Registrar)) -> Plugin {
         },
         register,
         about: None,
+        needs: &[],
+        ask: None,
     }
 }
 
@@ -174,7 +176,13 @@ fn open_probes<'a>(
 }
 
 fn turn(cx: &mut VisualTestContext, on: bool) {
-    cx.update(|_, cx| set_on(cx, "probe", on));
+    cx.update(|_, cx| {
+        if on {
+            turn_on(cx, "probe");
+        } else {
+            turn_off(cx, "probe");
+        }
+    });
     settle(cx);
 }
 

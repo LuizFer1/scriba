@@ -39,6 +39,8 @@ pub const SEARCH: Plugin = Plugin {
             },
         ],
     }),
+    needs: &[],
+    ask: None,
 };
 pub const TAGS: Plugin = Plugin {
     id: "tags",
@@ -53,6 +55,8 @@ pub const TAGS: Plugin = Plugin {
             command: Some("view.tags"),
         }],
     }),
+    needs: &[],
+    ask: None,
 };
 pub const OUTLINE: Plugin = Plugin {
     id: "outline",
@@ -67,6 +71,8 @@ pub const OUTLINE: Plugin = Plugin {
             command: Some("view.outline"),
         }],
     }),
+    needs: &[],
+    ask: None,
 };
 pub const BACKLINKS: Plugin = Plugin {
     id: "backlinks",
@@ -88,6 +94,8 @@ pub const BACKLINKS: Plugin = Plugin {
             },
         ],
     }),
+    needs: &[],
+    ask: None,
 };
 pub const OUTGOING: Plugin = Plugin {
     id: "outgoing",
@@ -102,6 +110,8 @@ pub const OUTGOING: Plugin = Plugin {
             command: Some("view.outgoing"),
         }],
     }),
+    needs: &[],
+    ask: None,
 };
 
 fn register_search(cx: &mut Registrar) {

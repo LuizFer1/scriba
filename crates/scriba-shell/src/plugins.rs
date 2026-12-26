@@ -21,6 +21,17 @@ pub struct Plugin {
     pub register: fn(&mut Registrar),
     /// `None` é o que ainda não é plugin (o dono [`BASE`]).
     pub about: Option<About>,
+    /// Sem eles ligados, este não funciona.
+    pub needs: &'static [&'static str],
+    /// O que perguntar antes de desligar, se algo está em curso.
+    pub ask: Option<fn(&App) -> Option<Question>>,
+}
+
+/// Uma pergunta antes de desligar um plugin.
+pub struct Question {
+    pub title: SharedString,
+    pub text: SharedString,
+    pub ok: SharedString,
 }
 
 /// Como a página Plugins apresenta um plugin. Os textos saem do id:
@@ -43,23 +54,49 @@ pub struct Brings {
     pub command: Option<&'static str>,
 }
 
-/// O que [`listed`] devolve, guardado ao iniciar.
-struct Catalogue(Vec<(&'static str, About)>);
+/// Os plugins entregues ao iniciar, na ordem em que se registram.
+struct Catalogue(Vec<Plugin>);
 
 impl Global for Catalogue {}
 
 pub(crate) fn set_catalogue(cx: &mut App, plugins: &[Plugin]) {
-    let mut list: Vec<_> = plugins
-        .iter()
-        .filter_map(|plugin| Some((plugin.id, plugin.about?)))
-        .collect();
-    list.sort_by_key(|(_, about)| about.order);
-    cx.set_global(Catalogue(list));
+    cx.set_global(Catalogue(plugins.to_vec()));
+}
+
+fn catalogue(cx: &App) -> &[Plugin] {
+    cx.try_global::<Catalogue>()
+        .map_or(&[], |catalogue| &catalogue.0)
+}
+
+fn find<'a>(cx: &'a App, id: &str) -> Option<&'a Plugin> {
+    catalogue(cx).iter().find(|plugin| plugin.id == id)
+}
+
+fn needs(cx: &App, id: &str) -> &'static [&'static str] {
+    find(cx, id).map_or(&[], |plugin| plugin.needs)
+}
+
+/// Tudo de que `id` precisa, direto ou através de outro, o mais fundo antes.
+fn required(cx: &App, id: &str) -> Vec<&'static str> {
+    let mut all = Vec::new();
+    for &need in needs(cx, id) {
+        for each in required(cx, need).into_iter().chain([need]) {
+            if !all.contains(&each) {
+                all.push(each);
+            }
+        }
+    }
+    all
 }
 
 /// Os plugins que ligam e desligam, na ordem da página.
 pub fn listed(cx: &App) -> Vec<(&'static str, About)> {
-    cx.global::<Catalogue>().0.clone()
+    let mut list: Vec<_> = catalogue(cx)
+        .iter()
+        .filter_map(|plugin| Some((plugin.id, plugin.about?)))
+        .collect();
+    list.sort_by_key(|(_, about)| about.order);
+    list
 }
 
 /// O nome do plugin no idioma em uso.
@@ -97,14 +134,15 @@ impl DerefMut for Registrar<'_> {
     }
 }
 
-/// Se o que `owner` registrou vale agora.
+/// Se o usuário quer o plugin ligado.
+pub fn chosen(cx: &App, id: &str) -> bool {
+    app::settings(cx).plugins.get(id).copied().unwrap_or(true)
+}
+
+/// Se o que `owner` registrou vale agora: ligado pelo usuário e com tudo de que
+/// precisa também ligado.
 pub fn is_on(cx: &App, owner: &str) -> bool {
-    owner == BASE
-        || app::settings(cx)
-            .plugins
-            .get(owner)
-            .copied()
-            .unwrap_or(true)
+    owner == BASE || chosen(cx, owner) && needs(cx, owner).iter().all(|need| is_on(cx, need))
 }
 
 /// Do que foi registrado com o dono, só o de quem está ligado, na mesma ordem.
@@ -118,10 +156,46 @@ pub(crate) fn enabled<'a, T: Copy>(
         .map(|(_, value)| *value)
 }
 
-/// Liga ou desliga um plugin. As janelas se refazem quando veem a preferência mudar.
-pub fn set_on(cx: &mut App, id: &str, on: bool) {
+/// Os ligados que param sem `id`.
+pub fn needed_by(cx: &App, id: &str) -> Vec<&'static str> {
+    catalogue(cx)
+        .iter()
+        .map(|plugin| plugin.id)
+        .filter(|other| is_on(cx, other) && required(cx, other).contains(&id))
+        .collect()
+}
+
+/// Liga o plugin e o que ele precisa; devolve o que ligou junto.
+pub fn turn_on(cx: &mut App, id: &str) -> Vec<&'static str> {
+    let mut joined = required(cx, id);
+    joined.retain(|need| !is_on(cx, need));
+    let mut ids: Vec<&str> = joined.clone();
+    ids.push(id);
+    set_on(cx, &ids, true);
+    joined
+}
+
+/// Desliga o plugin e os de [`needed_by`].
+pub fn turn_off(cx: &mut App, id: &str) {
+    let mut ids: Vec<&str> = needed_by(cx, id);
+    ids.push(id);
+    set_on(cx, &ids, false);
+}
+
+/// O que perguntar antes de desligar `id`: a pergunta dele ou a de quem vai
+/// junto.
+pub fn question(cx: &App, id: &str) -> Option<Question> {
+    let ask = |id: &str| (find(cx, id)?.ask?)(cx);
+    ask(id).or_else(|| needed_by(cx, id).into_iter().find_map(ask))
+}
+
+/// Grava a escolha uma vez só. As janelas se refazem quando veem a preferência
+/// mudar.
+fn set_on(cx: &mut App, ids: &[&str], on: bool) {
     app::update_settings(cx, |settings| {
-        settings.plugins.insert(id.to_owned(), on);
+        for id in ids {
+            settings.plugins.insert((*id).to_owned(), on);
+        }
     });
     shell::rebind(cx);
 }

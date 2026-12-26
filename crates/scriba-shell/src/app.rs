@@ -111,13 +111,14 @@ pub fn set_language(choice: LanguageChoice) {
 pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>, plugins: &[Plugin]) {
     let tokens_dir = dir.clone();
     cx.set_global(AppState { settings, dir });
+    // Quem pergunta se um plugin está ligado olha do que ele precisa.
+    set_catalogue(cx, plugins);
     apply_language(cx);
     theme::load_tokens(tokens_dir.as_deref(), cx);
     apply_appearance(None, cx);
     workspace::register_views(&mut Registrar::new(BASE, cx));
     commands::shell::init(cx);
     crate::views::runtime::init(cx);
-    set_catalogue(cx, plugins);
     for plugin in plugins {
         i18n::add(plugin.locales);
         (plugin.register)(&mut Registrar::new(plugin.id, cx));

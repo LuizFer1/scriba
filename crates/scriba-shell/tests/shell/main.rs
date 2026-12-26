@@ -21,6 +21,7 @@ mod launch;
 mod lifecycle;
 mod links;
 mod navigation;
+mod needs;
 mod paste;
 mod pinned;
 mod refactor;

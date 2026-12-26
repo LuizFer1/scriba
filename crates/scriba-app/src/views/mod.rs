@@ -58,6 +58,8 @@ pub const PLUGINS: [Plugin; 7] = [
         locales: crate::LOCALES,
         register: waiting,
         about: None,
+        needs: &[],
+        ask: None,
     },
     BASES,
 ];

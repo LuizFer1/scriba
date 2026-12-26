@@ -83,7 +83,9 @@ impl DisabledFile {
             .font_semibold()
             .track_focus(&self.turn_on)
             .child(tf("plugin.turn_on", &[("name", &name)]))
-            .on_click(cx.listener(|this, _, _, cx| plugins::set_on(cx, this.owner, true)));
+            .on_click(cx.listener(|this, _, _, cx| {
+                plugins::turn_on(cx, this.owner);
+            }));
         let show_text = action_button("disabled-file-show-text", t("plugin.show_text"), cx)
             .px(zoomed(cx, SPACE_3))
             .on_click(cx.listener(|this, _, window, cx| this.show_text(window, cx)));

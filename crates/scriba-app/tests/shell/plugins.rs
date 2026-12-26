@@ -1,6 +1,7 @@
 use gpui_kit::assets::IconName;
-use scriba_app::plugins::{Registrar, listed, set_on};
+use scriba_app::plugins::{Plugin, Registrar, listed, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
+use scriba_app::views::PLUGINS as ALL_PLUGINS;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
 use scriba_app::workspace::panels::{ViewSpec, register_view};
@@ -201,7 +202,13 @@ fn hiding_a_status_item_does_not_bring_reading_time(cx: &mut TestAppContext) {
 
 /// Liga ou desliga um plugin com a janela aberta.
 pub(super) fn turn(cx: &mut VisualTestContext, id: &str, on: bool) {
-    cx.update(|_, cx| set_on(cx, id, on));
+    cx.update(|_, cx| {
+        if on {
+            turn_on(cx, id);
+        } else {
+            turn_off(cx, id);
+        }
+    });
     settle(cx);
 }
 
@@ -574,4 +581,32 @@ fn every_plugin_has_its_texts(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// Os que nunca ficam livres: estão num ciclo de `needs`, precisam de quem está
+/// num, ou citam um plugin que não existe.
+fn unresolved(needs: &[(&'static str, &[&str])]) -> Vec<&'static str> {
+    let mut left = needs.to_vec();
+    let mut ready: Vec<&str> = Vec::new();
+    loop {
+        let before = left.len();
+        left.retain(|(id, needs)| {
+            let free = needs.iter().all(|need| ready.contains(need));
+            if free {
+                ready.push(id);
+            }
+            !free
+        });
+        if left.len() == before {
+            return left.into_iter().map(|(id, _)| id).collect();
+        }
+    }
+}
+
+#[test]
+fn needs_name_real_plugins_and_have_no_cycle() {
+    let real = ALL_PLUGINS.map(|plugin: Plugin| (plugin.id, plugin.needs));
+    assert_eq!(unresolved(&real), Vec::<&str>::new());
+    let cycle: [(&str, &[&str]); 3] = [("a", &["b"]), ("b", &["a"]), ("c", &[])];
+    assert_eq!(unresolved(&cycle), ["a", "b"]);
 }
