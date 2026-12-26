@@ -179,3 +179,28 @@ fn the_settings_search_finds_a_plugin(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("plugin-row-backlinks").is_some());
     assert!(cx.debug_bounds("plugin-row-search").is_none());
 }
+
+#[gpui_kit::test]
+fn the_filter_and_the_settings_search_work_together(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (state, cx) = open_plugins(cx, &dir);
+    // Filtro e depois busca: a página continua no menu e diz por que está vazia.
+    click(cx, "plugins-filter");
+    type_text(cx, "kanban");
+    search(&state, cx, "backlinks");
+    assert!(shows(&state, cx, PLUGINS));
+    assert!(cx.debug_bounds("plugins-empty").is_some());
+
+    // Busca e depois filtro: digitar não tira a página.
+    click(cx, "plugins-filter");
+    keys(cx, "ctrl-a");
+    type_text(cx, "tags");
+    assert!(cx.debug_bounds("plugins-filter").is_some());
+    assert!(cx.debug_bounds("plugins-empty").is_some());
+    assert!(cx.debug_bounds("plugin-row-tags").is_none());
+
+    keys(cx, "ctrl-a");
+    type_text(cx, "back");
+    assert!(cx.debug_bounds("plugin-row-backlinks").is_some());
+    assert!(cx.debug_bounds("plugins-empty").is_none());
+}

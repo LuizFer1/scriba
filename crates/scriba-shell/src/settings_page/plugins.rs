@@ -6,13 +6,10 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::search::fold_text;
 
-use super::model::{Page, Row, Section, keywords};
+use super::model::{Page, Row, Section, keywords, matches};
 use super::parts;
 use crate::app::zoomed;
-use crate::commands::display_keys;
-use crate::commands::shell::Commands;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
 use crate::plugins::{About, Brings, is_on, listed, set_on, title};
@@ -24,6 +21,7 @@ use crate::theme::metrics::{
     TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::panel_parts::field;
+use crate::workspace::shortcut;
 
 /// O que a página guarda: o filtro e o plugin do cartão.
 pub(super) struct PluginsPage {
@@ -58,23 +56,24 @@ fn key(id: &str, part: &str) -> String {
     format!("plugin.{id}.{part}")
 }
 
-pub(super) fn page(state: &Entity<PluginsPage>, cx: &App) -> Page {
+/// `search` é a busca do menu. Ela entra já aqui, junto do filtro, para a
+/// página saber o que sobra: qual linha é a primeira e a última, e se nenhuma.
+pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page {
     let this = state.read(cx);
     let (filter, selected) = (this.filter.clone(), this.selected);
     let query = filter.read(cx).value();
-    let needle = fold_text(query.trim());
     let all = listed(cx);
     let (on, total) = (
         all.iter().filter(|(id, _)| is_on(cx, id)).count(),
         all.len(),
     );
+    let words = |id| keywords(&key(id, "title"), Some(&key(id, "summary")));
+    // Achada pelo título, a seção fica inteira, como em `Page::filtered`.
+    let whole = matches(&keywords("settings.plugins.notes", None), search);
     let shown: Vec<_> = all
         .iter()
-        .map(|&(id, about)| {
-            let words = keywords(&key(id, "title"), Some(&key(id, "summary")));
-            (id, about.icon, words)
-        })
-        .filter(|(_, _, words)| words.iter().any(|word| fold_text(word).contains(&needle)))
+        .map(|&(id, about)| (id, about.icon, words(id)))
+        .filter(|(_, _, words)| matches(words, &query) && (whole || matches(words, search)))
         .collect();
     let last = shown.len().saturating_sub(1);
     let mut rows: Vec<Row> = shown
@@ -92,7 +91,9 @@ pub(super) fn page(state: &Entity<PluginsPage>, cx: &App) -> Page {
         })
         .collect();
     if rows.is_empty() {
-        rows.push(Row::new(Vec::new(), move |_, cx| no_match(&query, cx)));
+        // Com as palavras de todos, a busca do menu não tira a página da vista.
+        let every = all.iter().flat_map(|&(id, _)| words(id)).collect();
+        rows.push(Row::new(every, move |_, cx| no_match(&query, cx)));
     }
     let section = Section::card("settings.plugins.notes", rows).top(SPACE_4);
     let page = Page::new("settings.plugins", IconName::Blocks, vec![section])
@@ -252,10 +253,7 @@ fn paragraph(key: &str, line_height: f32, cx: &App) -> Div {
 /// Uma coisa que o plugin acrescenta, com o atalho do comando. Desligado, o
 /// comando não tem atalho.
 fn brought_row(item: &Brings, cx: &App) -> Div {
-    let keys = item
-        .command
-        .and_then(|command| cx.global::<Commands>().keymap.keys_for(command))
-        .map(display_keys);
+    let keys = item.command.and_then(|command| shortcut(command, cx));
     div()
         .h_flex()
         .min_h(zoomed(cx, SETTINGS_SUMMARY_ROW))

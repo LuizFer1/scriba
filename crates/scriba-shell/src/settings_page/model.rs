@@ -170,21 +170,24 @@ impl Page {
     /// Só as linhas que a busca acha; uma seção achada pelo título fica inteira.
     /// `None` se nada sobra.
     pub(super) fn filtered(mut self, query: &str) -> Option<Self> {
-        let query = fold_text(query.trim());
-        if query.is_empty() {
+        if query.trim().is_empty() {
             return Some(self);
         }
-        let hit =
-            |words: &[SharedString]| words.iter().any(|word| fold_text(word).contains(&query));
         self.sections.retain_mut(|section| {
             let title = section.title_key.map(|key| keywords(key, None));
-            if !title.is_some_and(|words| hit(&words)) {
-                section.rows.retain(|row| hit(&row.words));
+            if !title.is_some_and(|words| matches(&words, query)) {
+                section.rows.retain(|row| matches(&row.words, query));
             }
             !section.rows.is_empty()
         });
         (!self.sections.is_empty()).then_some(self)
     }
+}
+
+/// Se alguma das palavras tem o texto buscado, sem acento nem maiúscula.
+pub(super) fn matches(words: &[SharedString], query: &str) -> bool {
+    let query = fold_text(query.trim());
+    words.iter().any(|word| fold_text(word).contains(&query))
 }
 
 /// Título e ajuda no idioma atual e em inglês: a busca acha nos dois.

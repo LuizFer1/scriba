@@ -172,7 +172,11 @@ impl SettingsView {
                 10,
                 files_links::page(&self.vault.store, &self.excluded_text),
             ),
-            (Group::App, 0, plugins::page(&self.plugins, cx)),
+            (
+                Group::App,
+                0,
+                plugins::page(&self.plugins, &self.query(cx), cx),
+            ),
             (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
