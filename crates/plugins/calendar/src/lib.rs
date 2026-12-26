@@ -5,6 +5,7 @@ pub mod calendar;
 pub mod calendar_model;
 pub mod event_dialog;
 pub mod event_facts;
+pub mod events_folder;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
@@ -53,4 +54,5 @@ pub const PLUGIN: Plugin = Plugin {
 fn register(cx: &mut Registrar) {
     calendar::register(cx);
     calendar::register_commands(cx);
+    events_folder::register(cx);
 }

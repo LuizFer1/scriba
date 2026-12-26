@@ -63,4 +63,5 @@ fn register(cx: &mut Registrar) {
     timers_panel::register(cx);
     timers_panel::register_commands(cx);
     alarm_notice::register_commands(cx);
+    scriba_plugin_calendar::events_folder::register(cx);
 }

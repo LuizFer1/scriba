@@ -139,6 +139,7 @@ fn probe(cx: &mut Registrar) {
             group: Group::App,
             order: 20,
             build: |_, _| Page::new("view.graph", IconName::File, Vec::new()),
+            takes_vault_sections: false,
         },
     );
     register_vault_row(cx, |_| {

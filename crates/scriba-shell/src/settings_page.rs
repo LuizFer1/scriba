@@ -16,6 +16,7 @@ pub mod registry;
 mod shell;
 mod theme_cards;
 mod update_panel;
+pub mod vault_field;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -167,15 +168,25 @@ impl SettingsView {
     /// As da base, que dependem do estado desta vista, e as registradas, na
     /// ordem do menu.
     fn pages(&self, cx: &App) -> Vec<Page> {
+        // Vão para a página que as recebe; sem nenhuma à vista, para "Arquivos
+        // e links".
+        let mut shared = registry::vault_sections(&self.vault, cx);
+        let registered: Vec<_> = registry::pages(cx)
+            .map(|one| {
+                let mut page = (one.build)(&self.vault, cx);
+                if one.takes_vault_sections {
+                    page.sections.append(&mut shared);
+                }
+                (one.group, one.order, page)
+            })
+            .collect();
+        let mut links = files_links::page(&self.vault.store, &self.excluded_text);
+        links.sections.append(&mut shared);
         let base = [
             (Group::General, 0, appearance::page(&self.fonts, cx)),
             (Group::General, 10, editor::page(&self.fonts)),
             (Group::General, 20, files::page(&self.vault, cx)),
-            (
-                Group::Vault,
-                10,
-                files_links::page(&self.vault.store, &self.excluded_text),
-            ),
+            (Group::Vault, 10, links),
             (
                 Group::App,
                 0,
@@ -184,8 +195,6 @@ impl SettingsView {
             (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
-        let registered =
-            registry::pages(cx).map(|one| (one.group, one.order, (one.build)(&self.vault, cx)));
         let mut pages: Vec<_> = base.into_iter().chain(registered).collect();
         pages.sort_by_key(|(group, order, _)| (*group, *order));
         pages

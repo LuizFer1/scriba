@@ -15,6 +15,7 @@ use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
 use crate::plugins::{Plugin, Registrar};
 use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
+use crate::settings_page::vault_field::{folder_prefix, is_inside};
 use crate::workspace::clock::now;
 use crate::workspace::external::register_default_note;
 use crate::workspace::note_view::NoteMode;
@@ -41,6 +42,7 @@ fn register(cx: &mut Registrar) {
             group: Group::Vault,
             order: 0,
             build: settings::page,
+            takes_vault_sections: true,
         },
     );
     // Depois do último painel registrado, na ordem da paleta e dos atalhos.
@@ -114,19 +116,6 @@ fn templates(workspace: &Workspace, cx: &App) -> Vec<VaultPath> {
     notes
         .filter(|note| !folder.is_empty() && is_inside(note, &folder))
         .collect()
-}
-
-/// A pasta como o usuário a digitou, pronta para [`is_inside`]; vazia é a raiz.
-fn folder_prefix(typed: &str) -> String {
-    let folder = typed.trim().replace('\\', "/").to_lowercase();
-    match folder.trim_matches('/') {
-        "" => String::new(),
-        folder => format!("{folder}/"),
-    }
-}
-
-fn is_inside(note: &VaultPath, prefix: &str) -> bool {
-    note.as_str().to_lowercase().starts_with(prefix)
 }
 
 /// Insere o modelo no cursor da nota em foco.

@@ -543,6 +543,8 @@
   "settings.vault.reveal": "Show in folder",
   "settings.vault.switch": "Switch vault",
   "settings.vault.name": "Vault",
+  "settings.vault.root": "Vault root",
+  "settings.vault.pick": "Choose",
   "settings.vault.folder": "Folder",
   "settings.vault.notes_label": "Notes",
   "settings.vault.config": "Configuration",

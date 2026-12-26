@@ -543,6 +543,8 @@
   "settings.vault.reveal": "Mostrar na pasta",
   "settings.vault.switch": "Trocar de vault",
   "settings.vault.name": "Vault",
+  "settings.vault.root": "Raiz do vault",
+  "settings.vault.pick": "Escolher",
   "settings.vault.folder": "Pasta",
   "settings.vault.notes_label": "Notas",
   "settings.vault.config": "Configuração",
