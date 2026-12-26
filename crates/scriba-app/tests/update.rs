@@ -63,7 +63,7 @@ fn open_with<'a>(
     };
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, settings, None);
+        scriba_app::init(cx, settings, None);
         update::init(cx, Some(source));
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();

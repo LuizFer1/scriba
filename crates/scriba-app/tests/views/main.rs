@@ -127,7 +127,7 @@ fn open_in<'a>(
     let graph: Rc<RefCell<Option<Entity<GraphView>>>> = Rc::default();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, settings, None);
+        scriba_app::init(cx, settings, None);
         let clock = now.clone();
         host::set_clock(cx, move || clock.borrow().clone());
         host::set_effects(cx, fake.clone());

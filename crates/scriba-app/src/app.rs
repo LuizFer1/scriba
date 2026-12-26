@@ -8,10 +8,9 @@ use std::rc::Rc;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
-use crate::cli::CliError;
-use crate::plugins::{BASE, Registrar};
+use crate::plugins::{BASE, Plugin, Registrar};
 use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir, local_dir};
-use crate::single_instance::{self, Claim, Request};
+use crate::single_instance::{self, Claim, Request, TooLarge};
 use crate::workspace::Workspace;
 use crate::{commands, i18n, settings_page, theme, update, workspace};
 
@@ -106,9 +105,10 @@ pub fn set_language(choice: LanguageChoice) {
     });
 }
 
-/// Prepara temas, idioma, vistas, comandos e atalhos. `gpui_kit::init` vem antes.
-/// O idioma vem antes do theme.json para os avisos dele saírem no idioma certo.
-pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+/// Prepara temas, idioma, vistas, plugins, comandos e atalhos. `gpui_kit::init`
+/// vem antes. O idioma vem antes do theme.json para os avisos dele saírem no
+/// idioma certo.
+pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>, plugins: &[Plugin]) {
     let tokens_dir = dir.clone();
     cx.set_global(AppState { settings, dir });
     apply_language(cx);
@@ -116,7 +116,13 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     apply_appearance(None, cx);
     workspace::register_views(&mut Registrar::new(BASE, cx));
     commands::shell::init(cx);
-    crate::views::register(cx);
+    crate::views::runtime::init(cx);
+    for plugin in plugins {
+        (plugin.register)(&mut Registrar::new(plugin.id, cx));
+    }
+    workspace::palette::bind_keys(cx);
+    crate::views::tray::register(cx);
+    crate::views::runtime::register(cx);
     settings_page::register(&mut Registrar::new(BASE, cx));
     commands::shell::start(cx);
 }
@@ -188,11 +194,11 @@ fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
 type Instance = (Option<File>, Option<async_channel::Receiver<Request>>);
 
 /// `Ok(None)`: o pedido foi entregue a quem já estava aberto.
-fn claim(dir: &Path, launch: &Launch) -> Result<Option<Instance>, CliError> {
+fn claim(dir: &Path, launch: &Launch) -> Result<Option<Instance>, TooLarge> {
     let request = launch.request();
     // O mesmo limite, com ou sem janela aberta.
     if !single_instance::fits(&request) {
-        return Err(CliError::TooLarge);
+        return Err(TooLarge);
     }
     // Falhar aqui não impede o aplicativo de abrir: só deixa de ser instância única.
     match single_instance::claim(dir, &request) {
@@ -206,7 +212,7 @@ fn claim(dir: &Path, launch: &Launch) -> Result<Option<Instance>, CliError> {
 }
 
 /// Executa o aplicativo até a última janela fechar.
-pub fn run(launch: Launch) -> Result<(), CliError> {
+pub fn run(launch: Launch, plugins: &'static [Plugin]) -> Result<(), TooLarge> {
     let dir = config_dir();
     let settings = Settings::load(&dir);
     let Some((mut guard, mut requests)) = claim(&dir, &launch)? else {
@@ -236,7 +242,7 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            init(cx, settings, Some(dir.clone()));
+            init(cx, settings, Some(dir.clone()), plugins);
             theme::watch::start(&dir, cx);
             update::init(cx, update::real_source());
             cx.on_window_closed(|cx, _| {
@@ -249,7 +255,7 @@ pub fn run(launch: Launch) -> Result<(), CliError> {
             let options = window_options(cx);
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
                 if no_focus() {
-                    crate::views::park_offscreen(window);
+                    crate::views::system::park_offscreen(window);
                 }
                 cx.new(|cx| Workspace::launch(launch, window, cx))
             });

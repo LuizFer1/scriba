@@ -232,14 +232,15 @@ fn settings_changed(cx: &mut App) {
 }
 
 /// Prepara o que as features usam para se registrar. Vem antes delas.
-pub(super) fn init(cx: &mut App) {
+pub(crate) fn init(cx: &mut App) {
     host::init(cx);
+    vault_scan::init(cx);
     cx.set_global(Runtime::default());
 }
 
 /// Liga o ciclo de vida ao aplicativo. Vem depois das features, que registram
 /// os leitores de notas e os serviços.
-pub(super) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut App) {
     // A bandeja mostra o título da tarefa em curso, que vem da leitura.
     cx.observe(&vault_scan::shared(cx), |_, cx| refresh_tray(cx))
         .detach();

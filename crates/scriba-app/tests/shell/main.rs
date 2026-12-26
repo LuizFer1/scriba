@@ -112,7 +112,7 @@ fn open<'a>(
     settings.appearance.language = LanguageChoice::PtBr;
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, settings, None);
+        scriba_app::init(cx, settings, None);
     });
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();
@@ -153,7 +153,7 @@ fn launch_with(
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, settings, None);
+        scriba_app::init(cx, settings, None);
     });
     let slot: Rc<RefCell<Option<Shell>>> = Rc::default();
     let out = slot.clone();

@@ -537,7 +537,7 @@ fn main() {
             };
             settings.appearance.language = LanguageChoice::PtBr;
             settings.run_in_background = scene == "background";
-            app::init(cx, settings, Some(config.clone()));
+            scriba_app::init(cx, settings, Some(config.clone()));
             if scene == "updates-ready" {
                 let ready = || Ok(Checked::Ready(Version::new(0, 2, 1)));
                 let state_dir = config.join("updates");

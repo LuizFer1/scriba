@@ -218,12 +218,17 @@ struct Shared(Entity<VaultScan>);
 
 impl Global for Shared {}
 
-/// Inscreve um leitor; só vale antes de o primeiro vault abrir.
-pub fn register_reader(cx: &mut App, reader: NoteReader) {
+/// Cria a leitura, se ainda não há uma: a base a observa mesmo sem leitor.
+pub(super) fn init(cx: &mut App) {
     if !cx.has_global::<Shared>() {
         let scan = cx.new(|_| VaultScan::default());
         cx.set_global(Shared(scan));
     }
+}
+
+/// Inscreve um leitor; só vale antes de o primeiro vault abrir.
+pub fn register_reader(cx: &mut App, reader: NoteReader) {
+    init(cx);
     shared(cx).update(cx, |scan, _| scan.readers.push(reader));
 }
 
@@ -232,7 +237,7 @@ pub fn shared(cx: &App) -> Entity<VaultScan> {
     cx.global::<Shared>().0.clone()
 }
 
-/// O mesmo, ou `None` antes do primeiro leitor.
+/// O mesmo, ou `None` sem o aplicativo iniciado.
 pub fn try_shared(cx: &App) -> Option<Entity<VaultScan>> {
     cx.try_global::<Shared>().map(|shared| shared.0.clone())
 }

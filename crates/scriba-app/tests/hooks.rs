@@ -6,7 +6,6 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use jiff::civil::date;
-use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::{self, TASKS_VIEW};
 use scriba_app::workspace::Workspace;
@@ -38,7 +37,7 @@ fn open<'a>(
     cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        scriba_app::init(cx, Settings::default(), None);
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
     let out = slot.clone();

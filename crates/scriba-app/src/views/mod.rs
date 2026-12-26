@@ -1,5 +1,5 @@
 //! Vistas de funcionalidades (tarefas, tempo, relatórios, pomodoro, alarmes e
-//! bandeja), registradas no shell por [`register`].
+//! bandeja): [`PLUGINS`] é o que o shell registra ao iniciar.
 //!
 //! Os serviços valem para o aplicativo inteiro e se ligam à janela principal
 //! quando ela é criada, sem o shell precisar chamá-los.
@@ -25,7 +25,7 @@ pub mod notes;
 pub mod report_sessions;
 pub mod report_view;
 pub mod runtime;
-mod system;
+pub(crate) mod system;
 pub mod task_blocks;
 pub mod task_facts;
 pub mod task_panel;
@@ -48,13 +48,11 @@ pub use timers_panel::TIMERS_VIEW;
 pub use tray::tray_model;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
-use gpui_kit::*;
-
 use crate::plugins::{BASE, Plugin, Registrar};
 use notes::{backlinks, outgoing, outline, query_blocks, search, tags};
 
 /// Na ordem em que se registram, que é a das vistas.
-const PLUGINS: [Plugin; 7] = [
+pub const PLUGINS: [Plugin; 7] = [
     Plugin {
         id: "search",
         register: register_search,
@@ -116,16 +114,4 @@ fn waiting(cx: &mut Registrar) {
     timers_panel::register_commands(cx);
     alarm_notice::register_commands(cx);
     agents::register(cx);
-}
-
-/// Registra os plugins e as vistas de funcionalidades. Chamado na
-/// inicialização, depois das vistas do próprio shell.
-pub fn register(cx: &mut App) {
-    runtime::init(cx);
-    for plugin in PLUGINS {
-        (plugin.register)(&mut Registrar::new(plugin.id, cx));
-    }
-    crate::workspace::palette::bind_keys(cx);
-    tray::register(cx);
-    runtime::register(cx);
 }

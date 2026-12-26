@@ -286,7 +286,7 @@ mod tests {
     fn a_combination_is_captured_and_conflicts_ask_first(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            app::init(cx, Settings::default(), None);
+            app::init(cx, Settings::default(), None, &[]);
         });
         let (editor, cx) = cx.add_window_view(KeyboardEditor::new);
         let record = |cx: &mut VisualTestContext, command: &'static str| {

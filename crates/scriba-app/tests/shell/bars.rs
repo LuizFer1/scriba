@@ -108,7 +108,7 @@ fn hiding_an_icon_from_the_rail_menu_survives_a_restart(cx: &mut TestAppContext)
             .ribbon
             .is_some_and(|list| !list.iter().any(|id| id == "tasks"))
     );
-    cx.update(|_, cx| app::init(cx, app::settings(cx).clone(), None));
+    cx.update(|_, cx| scriba_app::init(cx, app::settings(cx).clone(), None));
     assert!(cx.update(|_, cx| {
         app::settings(cx)
             .ribbon

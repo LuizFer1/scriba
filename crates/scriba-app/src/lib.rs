@@ -17,3 +17,12 @@ pub mod ui;
 pub mod update;
 pub mod views;
 pub mod workspace;
+
+use std::path::PathBuf;
+
+use gpui_kit::App;
+
+/// [`app::init`] com os plugins deste aplicativo.
+pub fn init(cx: &mut App, settings: settings::Settings, dir: Option<PathBuf>) {
+    app::init(cx, settings, dir, &views::PLUGINS);
+}

@@ -190,7 +190,7 @@ fn open_late<'a>(cx: &'a mut TestAppContext, vault: TempDir, state: TempDir) -> 
     let now = Rc::new(RefCell::new(late));
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, Settings::default(), None);
+        scriba_app::init(cx, Settings::default(), None);
         let clock = now.clone();
         host::set_clock(cx, move || clock.borrow().clone());
         host::set_effects(cx, fake.clone());

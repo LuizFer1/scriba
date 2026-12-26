@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
-use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::GRAPH_VIEW;
 use scriba_app::views::graph::{GraphView, PanLeft, PanRight, ZoomIn};
@@ -142,7 +141,7 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            app::init(cx, Settings::default(), Some(config));
+            scriba_app::init(cx, Settings::default(), Some(config));
             cx.set_app_identity("app.scriba.Example", "Scriba (exemplo)");
             let graph: Rc<RefCell<Option<Entity<GraphView>>>> = Rc::default();
             let slot = graph.clone();

@@ -6,7 +6,7 @@ use super::host::{self, RunTray, TrayEntry, TrayItem, TrayModel};
 use crate::i18n::t;
 
 /// Liga o menu da bandeja e registra "Abrir" e "Sair".
-pub(super) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut App) {
     let entries = [
         TrayEntry {
             id: host::TRAY_OPEN,

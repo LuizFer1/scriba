@@ -6,7 +6,8 @@ use scriba_app::app::{self, Launch, set_language};
 use scriba_app::cli::{self, CliError, Invocation, KnownVaults};
 use scriba_app::mcp_host::AppHost;
 use scriba_app::settings::{Settings, config_dir};
-use scriba_app::single_instance::Request;
+use scriba_app::single_instance::{Request, TooLarge};
+use scriba_app::views::PLUGINS;
 use scriba_mcp::Server;
 
 fn main() -> ExitCode {
@@ -75,9 +76,9 @@ fn start(request: Option<Request>) -> u8 {
     {
         return fail(&error);
     }
-    match app::run(Launch { request }) {
+    match app::run(Launch { request }, &PLUGINS) {
         Ok(()) => cli::EXIT_OK as u8,
-        Err(error) => fail(&error),
+        Err(TooLarge) => fail(&CliError::TooLarge),
     }
 }
 

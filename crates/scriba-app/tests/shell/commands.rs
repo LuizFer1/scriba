@@ -4,7 +4,7 @@ use super::*;
 fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
         let mut titles: Vec<&str> = cx
             .global::<Commands>()
             .registry
@@ -29,7 +29,7 @@ fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppCon
 fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
     });
     cx.add_window_view(|_, cx| scriba_app::editor::MarkdownEditor::new("", cx));
     cx.update(|cx| {
@@ -67,7 +67,7 @@ fn no_default_shortcut_uses_ctrl_and_alt(cx: &mut TestAppContext) {
 fn no_default_shortcut_is_a_bare_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
     });
     cx.update(|cx| {
         let bare: Vec<String> = cx
@@ -220,7 +220,7 @@ fn ctrl_equals_zooms_in_and_survives_a_restart(cx: &mut TestAppContext) {
     keys(cx, "ctrl-0");
     assert_eq!(cx.update(|_, cx| app::settings(cx).appearance.zoom), 1.0);
     cx.update(|_, cx| {
-        app::init(cx, saved, None);
+        scriba_app::init(cx, saved, None);
         let rem = cx.theme().font_size;
         assert_eq!(rem, gpui_kit::px(scriba_app::theme::UI_FONT_SIZE * 1.1));
     });
@@ -331,7 +331,7 @@ fn alt_up_in_a_palette_field_leaves_the_note_alone(cx: &mut TestAppContext) {
 fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
         for command in cx.global::<Commands>().registry.iter() {
             let area = command.id.split('.').next().unwrap();
             let key = format!("settings.keyboard.area.{area}");
@@ -347,7 +347,7 @@ fn every_shortcut_area_has_a_heading_in_both_languages(cx: &mut TestAppContext) 
 fn commands_keep_their_order(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        app::init(cx, pt_br_settings(), None);
+        scriba_app::init(cx, pt_br_settings(), None);
     });
     cx.update(|cx| {
         let ids: Vec<&str> = cx

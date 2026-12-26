@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 /// De quem é cada caminho de `scriba-app/src`; vale o prefixo mais longo.
 const OWNERS: &[(&str, &str)] = &[
     ("", "base"),
-    ("app.rs", "app"),
     ("cli.rs", "app"),
     ("lib.rs", "app"),
     ("main.rs", "app"),
@@ -231,11 +230,6 @@ fn violations(root: &Path) -> BTreeSet<String> {
             let Some(target) = target else {
                 continue;
             };
-            // O `app.rs` ainda guarda as preferências e o zoom, que todos usam;
-            // ele se divide na 0.2.3.
-            if target == "app.rs" {
-                continue;
-            }
             if !allowed(from, owner(&target)) {
                 found.insert(format!("{file} [{from}] -> {path} [{}]", owner(&target)));
             }
