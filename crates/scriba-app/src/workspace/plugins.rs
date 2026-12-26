@@ -5,14 +5,61 @@
 use gpui_kit::*;
 
 use super::Workspace;
+use super::blocks::{self, BlockContext};
+use super::file_kinds::file_kinds;
 use super::panels;
-use super::tabs::Content;
+use super::tabs::{Content, Tab};
 
 impl Workspace {
     /// Chamado quando a preferência de plugins muda.
     pub(super) fn plugins_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_views(window, cx);
+        self.rebuild_blocks(cx);
+        self.rebuild_file_views(window, cx);
         self.after_tab_change(window, cx);
+    }
+
+    /// Troca os hóspedes de blocos e faz as notas abertas se desenharem com
+    /// eles. Os desenhos antigos saem dos editores: eles seguram os hóspedes.
+    fn rebuild_blocks(&mut self, cx: &mut Context<Self>) {
+        let context = BlockContext {
+            panel: self.panel_context(cx),
+            focus: self.block_focus.clone(),
+        };
+        self.blocks = blocks::hosts(&context, cx);
+        self.block_focus.update(cx, |focus, _| focus.clear());
+        for (id, note) in self
+            .panes
+            .iter()
+            .filter_map(|tab| Some((tab.id, tab.note()?)))
+        {
+            let editor = note.view.read(cx).editor().clone();
+            editor.update(cx, |editor, _| editor.clear_code_renderers());
+            for host in &self.blocks {
+                host.install(id, &editor, cx);
+            }
+            editor.update(cx, |editor, cx| editor.refresh_code_views(cx));
+        }
+    }
+
+    /// Cria ou solta a vista própria das abas de tipo registrado. O texto e o
+    /// que falta salvar são da aba e ficam como estão.
+    fn rebuild_file_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kinds = file_kinds(cx);
+        let context = self.panel_context(cx);
+        for tab in self.panes.iter_mut() {
+            let Tab {
+                content: Content::Note(note),
+                ..
+            } = tab
+            else {
+                continue;
+            };
+            let opener = kinds.opener(&note.path);
+            if opener.is_some() != note.custom.is_some() {
+                note.custom = opener.map(|kind| (kind.open)(&note.view, &context, window, cx));
+            }
+        }
     }
 
     /// Solta as vistas que saíram: a escolha das barras laterais, o que foi

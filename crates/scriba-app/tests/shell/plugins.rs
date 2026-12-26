@@ -1,5 +1,6 @@
 use gpui_kit::assets::IconName;
 use scriba_app::plugins::{Registrar, set_on};
+use scriba_app::settings::bars::Bar;
 use scriba_app::views::base::BaseView;
 use scriba_app::views::base::blocks::BaseBlocks;
 use scriba_app::views::export::html_to;
@@ -308,4 +309,220 @@ fn a_view_tab_of_a_plugin_that_is_off_closes(cx: &mut TestAppContext) {
     type_text(cx, "z");
     let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
     assert!(text.is_some_and(|text| text.contains('z')));
+}
+
+/// Uma nota com um bloco de cada, fora do cursor; `outra.md` a cita.
+const NOTE: &str =
+    "# Nota\n\n```query\ntag:#x\n```\n\n```base\nviews:\n  - type: table\n```\n\nfim\n";
+const OTHER: &str = "um #x sobre [[nota]]\n";
+/// Sem quebra no fim: `ctrl-end` digita no nome da visão.
+const TABLE: &str = "views:\n  - type: table\n    name: A";
+
+/// Cada plugin com o que traz: vistas, comandos e itens da barra de status.
+type Brings = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+    &'static [&'static str],
+);
+const PLUGINS: [Brings; 6] = [
+    ("search", &["search"], &["view.search"], &[]),
+    ("tags", &["tags"], &["view.tags"], &[]),
+    ("outline", &["outline"], &["view.outline"], &[]),
+    (
+        "backlinks",
+        &["backlinks"],
+        &["view.backlinks"],
+        &["backlinks"],
+    ),
+    ("outgoing", &["outgoing"], &["view.outgoing"], &[]),
+    (
+        "bases",
+        &[],
+        &["base.new", "base.toggle_source", "base.focus_table"],
+        &[],
+    ),
+];
+
+/// O que a janela oferece agora, cada lista na ordem em que se mostra.
+#[derive(Debug, PartialEq)]
+struct Offered {
+    commands: Vec<&'static str>,
+    shortcuts: Vec<(&'static str, String)>,
+    views: Vec<&'static str>,
+    status: Vec<&'static str>,
+}
+
+fn offered(cx: &mut VisualTestContext) -> Offered {
+    cx.update(|_, cx| {
+        let shell = cx.global::<Commands>();
+        let commands: Vec<&str> = shell.registry.iter().map(|command| command.id).collect();
+        let shortcuts = commands
+            .iter()
+            .filter_map(|id| Some((*id, shell.keymap.keys_for(id)?.to_owned())))
+            .collect();
+        let places = [Placement::Left, Placement::Right, Placement::Main];
+        Offered {
+            shortcuts,
+            commands,
+            views: places
+                .into_iter()
+                .flat_map(|place| views(cx, place))
+                .map(|spec| spec.id)
+                .collect(),
+            status: Bar::Status.shown(cx),
+        }
+    })
+}
+
+impl Offered {
+    /// O que sobra sem o que o plugin traz.
+    fn without(&self, views: &[&str], commands: &[&str], status: &[&str]) -> Offered {
+        let keep = |all: &[&'static str], gone: &[&str]| {
+            let left = all.iter().filter(|id| !gone.contains(id));
+            left.copied().collect()
+        };
+        let shortcuts = self.shortcuts.iter();
+        Offered {
+            commands: keep(&self.commands, commands),
+            shortcuts: shortcuts
+                .filter(|(id, _)| !commands.contains(id))
+                .cloned()
+                .collect(),
+            views: keep(&self.views, views),
+            status: keep(&self.status, status),
+        }
+    }
+}
+
+fn blocks_vault() -> TempDir {
+    vault(&[("nota.md", NOTE), ("outra.md", OTHER), ("x.base", TABLE)])
+}
+
+/// Abre `x.base` e deixa `nota.md` à vista.
+fn open_both(shell: &Shell, cx: &mut VisualTestContext) {
+    open_note(shell, cx, "x.base");
+    open_note(shell, cx, "nota.md");
+}
+
+fn has_table_tab(shell: &Shell, cx: &mut VisualTestContext) -> bool {
+    shell.read_with(cx, |shell, _| shell.active_custom::<BaseView>().is_some())
+}
+
+#[gpui_kit::test]
+fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
+    let dir = blocks_vault();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_both(&shell, cx);
+    let start = offered(cx);
+    for (id, views, commands, status) in PLUGINS {
+        turn(cx, id, false);
+        let expected = start.without(views, commands, status);
+        assert_ne!(expected, start, "{id}");
+        assert_eq!(offered(cx), expected, "{id} desligado");
+        let query = cx.debug_bounds("query-hit-0").is_some();
+        assert_eq!(query, id != "search", "{id}");
+        assert_eq!(
+            cx.debug_bounds("base-block").is_some(),
+            id != "bases",
+            "{id}"
+        );
+        open_note(&shell, cx, "x.base");
+        assert_eq!(has_table_tab(&shell, cx), id != "bases", "{id}");
+        open_note(&shell, cx, "nota.md");
+
+        turn(cx, id, true);
+        assert_eq!(offered(cx), start, "{id} religado");
+        assert!(cx.debug_bounds("query-hit-0").is_some(), "{id}");
+        assert!(cx.debug_bounds("base-block").is_some(), "{id}");
+        assert_eq!(rail(cx), RAIL, "{id}");
+    }
+    for (path, text) in [("nota.md", NOTE), ("outra.md", OTHER), ("x.base", TABLE)] {
+        assert_eq!(content(&dir, path), text);
+    }
+}
+
+#[gpui_kit::test]
+fn turning_search_off_turns_its_blocks_into_code(cx: &mut TestAppContext) {
+    let dir = blocks_vault();
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_both(&shell, cx);
+    let host = shell.read_with(cx, |shell, _| {
+        shell
+            .block_host::<QueryBlocks>()
+            .map(|host| host.downgrade())
+    });
+    assert!(cx.debug_bounds("query-hit-0").is_some());
+
+    turn(cx, "search", false);
+    assert!(cx.debug_bounds("query-hit-0").is_none());
+    assert!(cx.debug_bounds("base-block").is_some());
+    // Nenhum editor segura o hóspede que saiu.
+    assert!(host.expect("blocos query").upgrade().is_none());
+
+    turn(cx, "search", true);
+    assert!(cx.debug_bounds("query-hit-0").is_some());
+}
+
+#[gpui_kit::test]
+fn a_rebuilt_query_block_still_hides_excluded_folders(cx: &mut TestAppContext) {
+    let dir = vault(&[("nota.md", NOTE), ("fora/a.md", OTHER)]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    let store = shell.read_with(cx, |shell, _| shell.store().clone());
+    cx.update(|_, cx| {
+        store.update(cx, |store, cx| {
+            store.update_config(|config| config.excluded_folders = vec!["fora".into()], cx)
+        })
+    });
+    open_note(&shell, cx, "nota.md");
+    assert!(cx.debug_bounds("query-hit-0").is_none());
+
+    turn(cx, "tags", false);
+    assert!(cx.debug_bounds("query-hit-0").is_none());
+}
+
+#[gpui_kit::test]
+fn turning_bases_off_keeps_unsaved_text(cx: &mut TestAppContext) {
+    let dir = blocks_vault();
+    let (shell, cx) = open(cx, manual_save(), dir.path());
+    open_note(&shell, cx, "x.base");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.toggle_file_source(window, cx)
+    });
+    keys(cx, "ctrl-end");
+    type_text(cx, "B");
+    let changed = format!("{TABLE}B");
+
+    turn(cx, "bases", false);
+    assert!(!has_table_tab(&shell, cx));
+    let text = shell.read_with(cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert_eq!(text.as_deref(), Some(changed.as_str()));
+    assert_eq!(content(&dir, "x.base"), TABLE);
+    // Continua por salvar: fechar pergunta.
+    keys(cx, "ctrl-w");
+    assert!(has_dialog(cx));
+    keys(cx, "escape");
+
+    turn(cx, "bases", true);
+    let names = shell.read_with(cx, |shell, cx| {
+        let table = shell.active_custom::<BaseView>();
+        table.map(|table| table.read(cx).view_names().to_vec())
+    });
+    assert_eq!(names, Some(vec!["AB".to_owned()]));
+    keys(cx, "ctrl-s");
+    assert_eq!(content(&dir, "x.base"), changed);
+}
+
+#[gpui_kit::test]
+fn a_window_opened_with_a_plugin_off_can_turn_it_on(cx: &mut TestAppContext) {
+    let dir = blocks_vault();
+    let (shell, cx) = open(cx, with_plugin_off("bases"), dir.path());
+    open_both(&shell, cx);
+    assert!(cx.debug_bounds("base-block").is_none());
+
+    turn(cx, "bases", true);
+    assert!(cx.debug_bounds("base-block").is_some());
+    open_note(&shell, cx, "x.base");
+    assert!(has_table_tab(&shell, cx));
+    shell.read_with(cx, |shell, cx| assert!(shell.active_editor(cx).is_none()));
 }

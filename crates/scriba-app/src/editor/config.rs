@@ -85,6 +85,13 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
+    /// Esquece quem desenha blocos de código: até outro se instalar, eles
+    /// aparecem como código.
+    pub fn clear_code_renderers(&mut self) {
+        self.resources.clear_code_renderers();
+        self.list.remeasure();
+    }
+
     /// Refaz o desenho dos blocos de código, para quando o que um renderizador
     /// mostra mudou.
     pub fn refresh_code_views(&mut self, cx: &mut Context<Self>) {

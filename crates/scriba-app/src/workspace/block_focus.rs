@@ -69,6 +69,11 @@ impl BlockFocus {
         self.focus.retain(|id, _| id.0 != language);
     }
 
+    /// Esquece os focos de todos os itens: os blocos vão ser refeitos.
+    pub(super) fn clear(&mut self) {
+        self.focus.clear();
+    }
+
     /// O foco e as teclas do item `id`.
     pub fn row(
         &mut self,

@@ -108,13 +108,15 @@ impl QueryBlocks {
             // Um pedido de foco só é atendido pelo desenho de um item.
             cx.observe(&context.focus, |_, _, cx| cx.notify()),
         ];
+        // Um hóspede criado com o vault já aberto não veria o store mudar.
+        let excluded = store.read(cx).config().excluded_folders.clone();
         Self {
             workspace: panel.workspace.clone(),
             index,
             store,
             focus: context.focus.clone(),
             cache: HashMap::new(),
-            excluded: Vec::new(),
+            excluded,
             seen: 0,
             _subscriptions: subscriptions,
         }

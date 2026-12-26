@@ -93,6 +93,10 @@ impl Resources {
         self.code_renderers.insert(language, renderer);
     }
 
+    pub fn clear_code_renderers(&mut self) {
+        self.code_renderers.clear();
+    }
+
     pub fn code_renderer(&self, language: &str) -> Option<CodeRenderer> {
         self.code_renderers.get(language).cloned()
     }
