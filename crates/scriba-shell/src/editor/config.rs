@@ -81,7 +81,16 @@ impl MarkdownEditor {
     /// Desenha os blocos de código de `language` com `renderer` quando não
     /// estão revelados; o texto da nota não muda.
     pub fn set_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
-        self.resources.set_code_renderer(language.into(), renderer);
+        self.resources
+            .set_code_renderer(language.into(), renderer, false);
+        self.list.remeasure();
+    }
+
+    /// Como [`Self::set_code_renderer`], mas o desenho acompanha a digitação:
+    /// no Live, o bloco revelado mostra o código com o desenho embaixo.
+    pub fn set_live_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
+        self.resources
+            .set_code_renderer(language.into(), renderer, true);
         self.list.remeasure();
     }
 

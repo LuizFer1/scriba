@@ -569,6 +569,7 @@ impl MarkdownEditor {
             element = element.text_color(theme.muted_foreground);
         }
         let copy = self.render_code_copy(row, cx);
-        element.child(text).children(copy).into_any_element()
+        let element = element.child(text).children(copy).into_any_element();
+        self.with_live_view(row, element, window, cx)
     }
 }

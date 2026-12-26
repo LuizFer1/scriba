@@ -10,7 +10,7 @@ use scriba_core::blocks::BlockResult;
 use super::Workspace;
 use super::block_focus::BlockFocus;
 use super::panels::PanelContext;
-use crate::editor::{CodeBlock, MarkdownEditor};
+use crate::editor::{CodeBlock, CodeRenderer, MarkdownEditor};
 use crate::i18n::t;
 use crate::plugins::{Registrar, is_on};
 
@@ -74,13 +74,30 @@ pub fn set_renderer<T: 'static>(
     state: &Entity<T>,
     view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
 ) {
+    editor.set_code_renderer(language, bind(state, view));
+}
+
+/// Como [`set_renderer`], com o desenho também embaixo do bloco que está sendo
+/// editado.
+pub fn set_live_renderer<T: 'static>(
+    editor: &mut MarkdownEditor,
+    language: &str,
+    state: &Entity<T>,
+    view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+) {
+    editor.set_live_code_renderer(language, bind(state, view));
+}
+
+fn bind<T: 'static>(
+    state: &Entity<T>,
+    view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+) -> CodeRenderer {
     let state = state.clone();
-    let renderer = Rc::new(
+    Rc::new(
         move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
             state.update(cx, |state, cx| view(state, block, window, cx))
         },
-    );
-    editor.set_code_renderer(language, renderer);
+    )
 }
 
 /// O resultado de um bloco que ainda não pode ser calculado.

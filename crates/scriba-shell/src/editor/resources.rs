@@ -50,7 +50,13 @@ pub(super) struct Resources {
     images: RefCell<HashMap<String, Option<PathBuf>>>,
     embeds: RefCell<HashMap<String, Option<Rc<Embed>>>>,
     links: RefCell<HashMap<LinkKey, bool>>,
-    code_renderers: HashMap<String, CodeRenderer>,
+    code_renderers: HashMap<String, Registered>,
+}
+
+struct Registered {
+    renderer: CodeRenderer,
+    /// Desenha também o bloco revelado, enquanto se digita nele.
+    live: bool,
 }
 
 impl Resources {
@@ -89,8 +95,9 @@ impl Resources {
         found
     }
 
-    pub fn set_code_renderer(&mut self, language: String, renderer: CodeRenderer) {
-        self.code_renderers.insert(language, renderer);
+    pub fn set_code_renderer(&mut self, language: String, renderer: CodeRenderer, live: bool) {
+        self.code_renderers
+            .insert(language, Registered { renderer, live });
     }
 
     pub fn clear_code_renderers(&mut self) {
@@ -98,7 +105,17 @@ impl Resources {
     }
 
     pub fn code_renderer(&self, language: &str) -> Option<CodeRenderer> {
-        self.code_renderers.get(language).cloned()
+        let found = self.code_renderers.get(language)?;
+        Some(found.renderer.clone())
+    }
+
+    /// O renderizador da linguagem, só se ele acompanha a digitação.
+    pub fn live_code_renderer(&self, language: &str) -> Option<CodeRenderer> {
+        let found = self
+            .code_renderers
+            .get(language)
+            .filter(|found| found.live)?;
+        Some(found.renderer.clone())
     }
 
     pub fn image(&self, target: &str) -> Option<PathBuf> {
