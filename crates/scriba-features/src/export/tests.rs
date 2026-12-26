@@ -344,6 +344,10 @@ impl Host for Blocks {
                 columns: vec!["Nome".into(), "a<b".into()],
                 rows: vec![vec!["n1".into(), "<i>".into()]],
             }),
+            ("mermaid", "desenho") => Some(BlockResult::Drawing {
+                svg: "<svg id=\"d\"></svg>".into(),
+                label: "Fluxo \"A\" <b>".into(),
+            }),
             _ => None,
         }
     }
@@ -376,6 +380,14 @@ fn base_block_is_an_escaped_table_and_unavailable_a_paragraph() {
     assert!(out.contains("<table class=\"base\">"));
     assert!(out.contains("<th>a&lt;b</th>") && out.contains("<td>&lt;i&gt;</td>"));
     assert!(out.contains("<p class=\"unavailable\">Índice &lt;pendente&gt;</p>"));
+    assert!(!out.contains("<code"));
+}
+
+#[test]
+fn drawing_block_is_a_named_figure_with_the_svg_as_it_came() {
+    let out = blocks("```mermaid\ndesenho\n```\n");
+    let figure = "<figure class=\"drawing\" role=\"img\" aria-label=\"Fluxo &quot;A&quot; &lt;b&gt;\">\n<svg id=\"d\"></svg>\n</figure>";
+    assert!(out.contains(figure), "{out}");
     assert!(!out.contains("<code"));
 }
 

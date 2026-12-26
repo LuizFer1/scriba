@@ -4,7 +4,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon};
+use gpui_kit::component::{ActiveTheme as _, Icon, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::preview;
@@ -25,9 +25,8 @@ fn rgb(color: Hsla) -> Rgb {
     [color.r, color.g, color.b].map(|channel| (channel * 255.).round() as u8)
 }
 
-/// As cores do tema em uso, inclusive as que a pessoa mudou.
-pub(crate) fn palette(cx: &App) -> Palette {
-    let theme = cx.theme();
+/// As cores de `theme`, inclusive as que a pessoa mudou.
+pub(crate) fn palette(theme: &Theme, cx: &App) -> Palette {
     let font = app::settings(cx).editor.text_font.clone();
     let canvas = rgb(theme.background);
     let mut node = rgb(theme.popover);
@@ -197,6 +196,12 @@ fn message(failure: &Failure) -> (SharedString, Option<&str>, Option<&str>) {
         Failure::Unsupported => (t("mermaid.error.unsupported"), None, None),
         Failure::Other(detail) => (t("mermaid.error.other"), None, Some(detail)),
     }
+}
+
+/// A frase do erro da tela, inteira, para onde não há como destacar o trecho.
+pub(crate) fn sentence(failure: &Failure) -> String {
+    let (text, excerpt, _) = message(failure);
+    text.replace("{excerpt}", excerpt.unwrap_or_default())
 }
 
 fn error_line(failure: &Failure, unit: usize, cx: &App) -> AnyElement {

@@ -52,9 +52,12 @@ blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--bord
 .properties { font-size: 0.9em; }
 .properties th { width: 1%; white-space: nowrap; }
 .unavailable { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
+.drawing { margin: 1em 0; }
+.drawing svg { max-width: 100%; height: auto; }
 ";
 
-const PRINT: &str = "@media print { body { max-width: none; padding: 0; } }\n";
+const PRINT: &str =
+    "@media print { body { max-width: none; padding: 0; } .drawing { break-inside: avoid; } }\n";
 
 fn callout_rules() -> String {
     let mut out = String::new();

@@ -19,6 +19,9 @@ pub enum BlockResult {
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
     },
+    /// Um desenho em SVG, com o nome dele para o leitor de tela. Quem o monta
+    /// garante um SVG sem script nem endereço externo: ele sai sem escapar.
+    Drawing { svg: String, label: String },
     /// Mensagem já traduzida: índice não pronto ou erro na base.
     Unavailable(String),
 }

@@ -1,14 +1,18 @@
 //! Os blocos ```` ```mermaid ```` de uma janela: o cache dos desenhos, os
 //! pedidos em segundo plano e o que cada aba está editando.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
+use scriba_core::blocks::BlockResult;
 use scriba_shell::app;
 use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::plugins::Registrar;
+use scriba_shell::theme;
 use scriba_shell::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_live_renderer,
 };
@@ -110,17 +114,7 @@ fn paint(
     palette: &Palette,
     scale: f32,
 ) -> Result<Picture, Failure> {
-    let measure = measure(renderer.clone());
-    // A primeira medida carrega as fontes: feita antes, não conta no prazo do
-    // desenho.
-    let font = Font {
-        family: palette.font.clone(),
-        size: 14.,
-        weight: "400".into(),
-        style: "normal".into(),
-    };
-    measure("Ação", &font);
-    let svg = draw(body, palette, &measure)?;
+    let svg = drawn(renderer, body, palette)?;
     let natural =
         natural_size(&svg).ok_or_else(|| Failure::Other("SVG without a viewBox".into()))?;
     let svg = renderer
@@ -134,6 +128,34 @@ fn paint(
         scale,
         redraw: None,
     })
+}
+
+/// O SVG do corpo, medido por quem vai desenhá-lo.
+fn drawn(renderer: &SvgRenderer, body: &str, palette: &Palette) -> Result<String, Failure> {
+    let measure = measure(renderer.clone());
+    // A primeira medida carrega as fontes: feita antes, não conta no prazo do
+    // desenho.
+    let font = Font {
+        family: palette.font.clone(),
+        size: 14.,
+        weight: "400".into(),
+        style: "normal".into(),
+    };
+    measure("Ação", &font);
+    draw(body, palette, &measure)
+}
+
+/// O SVG com os `id` próprios da ocorrência `nth`: o mesmo bloco pode sair duas
+/// vezes na página.
+fn numbered(svg: String, nth: usize) -> String {
+    let id = svg
+        .split_once("id=\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(id, _)| id.to_owned());
+    match id {
+        Some(id) => svg.replace(&id, &format!("{id}-{nth}")),
+        None => svg,
+    }
 }
 
 fn raster(
@@ -218,7 +240,7 @@ impl Diagrams {
         cx: &mut Context<Self>,
     ) -> Shown {
         self.tick(cx);
-        let key = (block.body.clone(), view::palette(cx));
+        let key = (block.body.clone(), view::palette(cx.theme(), cx));
         // Dentro de um embed a unidade é a do arquivo embutido, não a da nota.
         if block.interactive {
             self.follow(tab, block, &key);
@@ -513,8 +535,22 @@ impl BlockHost for Host {
         });
     }
 
-    fn exporters<'a>(&self, _: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
-        Vec::new()
+    /// Sempre com as cores do tema claro, como o resto do HTML.
+    fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
+        let renderer = cx.svg_renderer();
+        let palette = view::palette(&theme::light_theme(cx), cx);
+        let count = Cell::new(0);
+        let export = move |body: &str| match drawn(&renderer, body, &palette) {
+            Ok(svg) => {
+                count.set(count.get() + 1);
+                BlockResult::Drawing {
+                    svg: numbered(svg, count.get()),
+                    label: view::label(body).to_string(),
+                }
+            }
+            Err(failure) => BlockResult::Unavailable(view::sentence(&failure)),
+        };
+        vec![("mermaid", Box::new(export))]
     }
 
     fn entity(&self) -> AnyEntity {

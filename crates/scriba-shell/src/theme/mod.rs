@@ -334,8 +334,21 @@ fn with_mode<R>(dark: bool, cx: &App, read: impl FnOnce(&Colors) -> R) -> R {
 
 /// As cores do tema claro, o padrão com o `light` do `theme.json`, para a exportação.
 pub fn light_tokens(cx: &App) -> Vec<(String, String)> {
+    light_colors(cx).token_values()
+}
+
+/// O tema claro com as mesmas cores de [`light_tokens`], para o que a
+/// exportação desenha.
+pub fn light_theme(cx: &App) -> Theme {
+    let config = config(ThemeMode::Light, &light_colors(cx), &Appearance::default());
+    let mut theme = cx.theme().clone();
+    theme.apply_config(&Rc::new(config));
+    theme
+}
+
+fn light_colors(cx: &App) -> Colors {
     let light = cx.try_global::<TokenFile>().map(|file| &file.light);
-    Colors::resolved(false, light.unwrap_or(&Default::default()), None).token_values()
+    Colors::resolved(false, light.unwrap_or(&Default::default()), None)
 }
 
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.

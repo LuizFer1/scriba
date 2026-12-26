@@ -1,6 +1,6 @@
-//! Blocos `query`, `tasks` e `base` como o resultado que o app calculou.
+//! Blocos de consulta e de desenho como o resultado que o app calculou.
 
-use super::html::escape;
+use super::html::{attr, escape};
 use scriba_core::blocks::{BlockResult, TaskLine};
 
 /// O HTML do resultado, com todo texto escapado.
@@ -12,6 +12,12 @@ pub(super) fn render(result: &BlockResult) -> String {
         }
         BlockResult::Tasks(groups) => groups.iter().map(group).collect(),
         BlockResult::Table { columns, rows } => table(columns, rows),
+        BlockResult::Drawing { svg, label } => {
+            let label = attr(label);
+            format!(
+                "<figure class=\"drawing\" role=\"img\" aria-label=\"{label}\">\n{svg}\n</figure>\n"
+            )
+        }
         BlockResult::Unavailable(message) => {
             format!("<p class=\"unavailable\">{}</p>\n", escape(message))
         }
