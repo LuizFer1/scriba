@@ -7,8 +7,9 @@ use scriba_features::tasks::Task;
 use super::host;
 use super::task_panel::extend::{self, ActionKey, Look, Place, Target, TaskAction};
 use super::tracking::{self, start_tracking, stop_tracking};
+use crate::plugins::Registrar;
 
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     extend::register_task_action(
         cx,
         TaskAction {

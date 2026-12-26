@@ -81,7 +81,6 @@ impl TaskPanel {
             .map(|action| (action, (action.look)(task, cx)))
             .collect();
         let running = actions.iter().any(|(_, look)| look.running);
-        let (total, session) = extend::task_time(task, cx);
         let rename = self
             .renaming
             .as_ref()
@@ -147,36 +146,40 @@ impl TaskPanel {
                 Self::row_button(("rename", index), IconName::Pencil, task, Self::rename, cx)
                     .tooltip(t("tasks.rename")),
             );
-        // O total gravado em cinza; na linha em curso, também a sessão em laranja.
-        let time = h_flex()
-            .w(zoomed(cx, TASK_TIME_COLUMN))
-            .flex_none()
-            .justify_end()
-            .items_baseline()
-            .gap(zoomed(cx, SPACE_2))
-            .text_color(muted)
-            .map(|cell| {
-                if running {
-                    cell.when(total > 0, |cell| {
-                        let total = short_duration(total);
-                        cell.child(
+        // O total gravado em cinza; na linha em curso, também a sessão em
+        // laranja. Sem quem conte o tempo, a coluna sai.
+        let time = extend::task_time(task, cx).map(|(total, session)| {
+            h_flex()
+                .debug_selector(move || format!("task-time-{index}"))
+                .w(zoomed(cx, TASK_TIME_COLUMN))
+                .flex_none()
+                .justify_end()
+                .items_baseline()
+                .gap(zoomed(cx, SPACE_2))
+                .text_color(muted)
+                .map(|cell| {
+                    if running {
+                        cell.when(total > 0, |cell| {
+                            let total = short_duration(total);
+                            cell.child(
+                                div()
+                                    .text_size(zoomed(cx, TEXT_CAPTION))
+                                    .child(tf("time.total", &[("duration", &total)])),
+                            )
+                        })
+                        .child(
                             div()
-                                .text_size(zoomed(cx, TEXT_CAPTION))
-                                .child(tf("time.total", &[("duration", &total)])),
+                                .text_size(zoomed(cx, TEXT_BODY))
+                                .font_semibold()
+                                .text_color(cx.theme().link)
+                                .child(clock(session)),
                         )
-                    })
-                    .child(
-                        div()
-                            .text_size(zoomed(cx, TEXT_BODY))
-                            .font_semibold()
-                            .text_color(cx.theme().link)
-                            .child(clock(session)),
-                    )
-                } else {
-                    cell.text_size(zoomed(cx, TEXT_SMALL))
-                        .when(total > 0, |cell| cell.child(short_duration(total)))
-                }
-            });
+                    } else {
+                        cell.text_size(zoomed(cx, TEXT_SMALL))
+                            .when(total > 0, |cell| cell.child(short_duration(total)))
+                    }
+                })
+        });
         let indent = depth.min(3) as f32 * TASK_INDENT;
         let row = h_flex()
             .id(("task", index))
@@ -287,7 +290,7 @@ impl TaskPanel {
                     .text_color(due_color)
                     .children(due),
             )
-            .child(time)
+            .children(time)
             .child(actions);
         // 1 px entre as linhas, como no canvas.
         div().pb(px(1.)).child(row).into_any_element()
@@ -351,6 +354,7 @@ impl TaskPanel {
         let tip = t(look.tooltip);
         div()
             .id((action.id, index))
+            .debug_selector(move || format!("task-action-{}-{index}", action.id))
             .tooltip(move |window, cx| key_tip(tip.clone(), shown, window, cx))
             .child(button)
             .into_any_element()

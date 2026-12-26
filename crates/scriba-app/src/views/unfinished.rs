@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_features::time::Stamp;
 
-use super::tracking::{self, Resume, task_title};
+use super::tracking::{self, Resume, shown_title};
 use super::{host, vault_scan};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
@@ -179,13 +179,6 @@ impl UnfinishedForm {
         cx.notify();
     }
 
-    fn task_title(&self, cx: &App) -> String {
-        match &self.task {
-            Some(id) => task_title(cx, id).unwrap_or_else(|| id.clone()),
-            None => t("report.none.task").to_string(),
-        }
-    }
-
     /// O círculo de escolha: cheio com miolo quando marcado.
     fn radio(on: bool, cx: &App) -> Div {
         let theme = cx.theme();
@@ -308,7 +301,11 @@ impl Render for UnfinishedForm {
                     .size(zoomed(cx, 16.))
                     .text_color(theme.secondary_foreground),
             )
-            .child(div().font_semibold().child(self.task_title(cx)))
+            .child(
+                div()
+                    .font_semibold()
+                    .child(shown_title(cx, self.task.as_deref())),
+            )
             .children(self.note.clone().map(|note| {
                 div()
                     .text_size(zoomed(cx, TEXT_SMALL))

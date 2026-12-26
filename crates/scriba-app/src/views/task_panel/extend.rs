@@ -6,6 +6,7 @@ use jiff::civil::Date;
 use scriba_features::tasks::Task;
 
 use super::{LIST, TaskPanel};
+use crate::plugins::{Registrar, enabled, is_on};
 use crate::views::edit::TaskKey;
 use crate::workspace::Workspace;
 
@@ -21,8 +22,11 @@ pub struct TaskAction {
     pub look: fn(&Task, &App) -> Look,
     pub run: fn(&Target, &mut Window, &mut App),
     /// Redesenha a lista quando o estado da ação muda.
-    pub watch: fn(&mut Context<TaskPanel>) -> Subscription,
+    pub watch: Watch,
 }
+
+/// Observa o estado de uma ação para a lista.
+pub type Watch = fn(&mut Context<TaskPanel>) -> Subscription;
 
 #[derive(Clone, Copy)]
 pub struct ActionKey {
@@ -62,8 +66,9 @@ pub type TaskTime = fn(&Task, &App) -> (i64, i64);
 
 #[derive(Default)]
 struct Registry {
-    actions: Vec<TaskAction>,
-    time: Option<TaskTime>,
+    // Cada um com o dono; quem lê pula os desligados.
+    actions: Vec<(&'static str, TaskAction)>,
+    time: Option<(&'static str, TaskTime)>,
 }
 
 impl Global for Registry {}
@@ -75,30 +80,42 @@ pub(super) struct RunKey {
     pub id: &'static str,
 }
 
-pub fn register_task_action(cx: &mut App, action: TaskAction) {
+pub fn register_task_action(cx: &mut Registrar, action: TaskAction) {
+    let owner = cx.owner();
     if let Some(key) = action.key {
         let run = RunKey { id: action.id };
         cx.bind_keys([KeyBinding::new(key.press, run, Some(LIST))]);
     }
     let actions = &mut cx.default_global::<Registry>().actions;
-    actions.push(action);
-    actions.sort_by_key(|action| action.order);
+    actions.push((owner, action));
+    actions.sort_by_key(|(_, action)| action.order);
 }
 
-pub fn register_task_time(cx: &mut App, time: TaskTime) {
-    cx.default_global::<Registry>().time = Some(time);
+pub fn register_task_time(cx: &mut Registrar, time: TaskTime) {
+    let owner = cx.owner();
+    cx.default_global::<Registry>().time = Some((owner, time));
 }
 
-/// As ações registradas, na ordem da linha.
+/// As ações dos plugins ligados, na ordem da linha.
 pub(super) fn registered(cx: &App) -> Vec<TaskAction> {
     cx.try_global::<Registry>()
-        .map(|registry| registry.actions.clone())
+        .map(|registry| enabled(cx, &registry.actions).collect())
         .unwrap_or_default()
 }
 
-/// Zeros sem quem conte o tempo.
-pub(super) fn task_time(task: &Task, cx: &App) -> (i64, i64) {
+/// O que observar, também das ações desligadas: o plugin pode ligar com a
+/// lista já aberta.
+pub(super) fn watches(cx: &App) -> Vec<Watch> {
     cx.try_global::<Registry>()
-        .and_then(|registry| registry.time)
-        .map_or((0, 0), |time| time(task, cx))
+        .map(|registry| {
+            let actions = registry.actions.iter();
+            actions.map(|(_, action)| action.watch).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `None` sem quem conte o tempo.
+pub(super) fn task_time(task: &Task, cx: &App) -> Option<(i64, i64)> {
+    let (owner, time) = cx.try_global::<Registry>()?.time?;
+    is_on(cx, owner).then(|| time(task, cx))
 }

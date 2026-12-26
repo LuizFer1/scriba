@@ -21,9 +21,11 @@ use super::task_panel::labels::split_tags;
 use super::unfinished::ask_unfinished;
 use super::{task_facts, tracking_indicator, tracking_task_action, vault_scan};
 use crate::commands::Command;
-use crate::commands::shell::register_command;
-use crate::plugins::Registrar;
+use crate::commands::shell::register_command_after;
+use crate::i18n::{t, tf};
+use crate::plugins::{Question, Registrar};
 use crate::ui::notice::{notice, warn};
+use crate::ui::time::short_duration;
 use crate::workspace::Workspace;
 
 /// Antes disto não há registro do Scriba.
@@ -111,6 +113,12 @@ pub(super) fn register(cx: &mut Registrar) {
                 let now = host::now(cx);
                 shared(cx).update(cx, |tracker, _| tracker.heartbeat(&now));
             },
+            off: |cx| {
+                let now = host::now(cx);
+                // A falha já vai para o log, e a sessão que ficou no disco é
+                // perguntada ao religar.
+                shared(cx).update(cx, |tracker, cx| tracker.stop(&now, cx).ok());
+            },
             ..Service::IDLE
         },
     );
@@ -119,8 +127,10 @@ pub(super) fn register(cx: &mut Registrar) {
 }
 
 pub(super) fn register_commands(cx: &mut Registrar) {
-    register_command(
+    // Antes de "abrir calendário", que já está registrado.
+    register_command_after(
         cx,
+        "tasks.open",
         Command {
             id: "time.toggle",
             title_key: "time.cmd.toggle",
@@ -136,6 +146,28 @@ pub fn task_title(cx: &App, id: &str) -> Option<String> {
     task_facts::tasks(scan.read(cx))
         .find(|task| task.fields.id.as_deref() == Some(id))
         .map(|task| split_tags(&task.description, &task.tags).0)
+}
+
+/// Como o título de uma sessão se mostra: o `id` enquanto a leitura não acha a
+/// tarefa.
+pub fn shown_title(cx: &App, task: Option<&str>) -> String {
+    task.map_or_else(
+        || t("report.none.task").to_string(),
+        |id| task_title(cx, id).unwrap_or_else(|| id.to_owned()),
+    )
+}
+
+/// Com o cronômetro correndo, desligar o plugin pergunta antes.
+pub(super) fn ask_before_off(cx: &App) -> Option<Question> {
+    let tracker = shared(cx);
+    let tracker = tracker.read(cx);
+    let task = shown_title(cx, tracker.running()?.task.as_deref());
+    let time = short_duration(tracker.elapsed(&host::now(cx)));
+    Some(Question {
+        title: t("time.off.title"),
+        text: tf("time.off.text", &[("task", &task), ("time", &time)]),
+        ok: t("time.off.ok"),
+    })
 }
 
 /// Começa a contar na tarefa, dando a ela um `id` se ainda não tem.

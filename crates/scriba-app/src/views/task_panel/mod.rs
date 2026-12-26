@@ -235,8 +235,7 @@ impl TaskPanel {
             cx.observe(&scan, |this, _, cx| this.rebuild(cx)),
             cx.observe(&context.vault, |_, _, cx| cx.notify()),
         ];
-        let actions = extend::registered(cx);
-        subscriptions.extend(actions.iter().map(|action| (action.watch)(cx)));
+        subscriptions.extend(extend::watches(cx).into_iter().map(|watch| watch(cx)));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut panel = Self {

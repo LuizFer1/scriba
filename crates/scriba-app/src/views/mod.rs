@@ -47,7 +47,7 @@ use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 
 /// Na ordem em que se registram, que é a das vistas.
-pub const PLUGINS: [Plugin; 10] = [
+pub const PLUGINS: [Plugin; 11] = [
     SEARCH,
     TAGS,
     OUTLINE,
@@ -56,6 +56,11 @@ pub const PLUGINS: [Plugin; 10] = [
     own("tasks", tasks),
     own(BASE, waiting_calendar),
     own("graph", graph_view),
+    Plugin {
+        needs: &["tasks"],
+        ask: Some(tracking::ask_before_off),
+        ..own("tracking", time_tracking)
+    },
     own(BASE, waiting),
     BASES,
 ];
@@ -84,7 +89,6 @@ fn tasks(cx: &mut Registrar) {
 
 fn waiting_calendar(cx: &mut Registrar) {
     calendar::register(cx);
-    tracking::register_commands(cx);
     calendar::register_commands(cx);
 }
 
@@ -94,18 +98,22 @@ fn graph_view(cx: &mut Registrar) {
     graph::register_commands(cx);
 }
 
-fn waiting(cx: &mut Registrar) {
+fn time_tracking(cx: &mut Registrar) {
     report_view::register(cx);
+    tracking::register(cx);
+    tracking::register_commands(cx);
+    report_view::register_commands(cx);
+}
+
+fn waiting(cx: &mut Registrar) {
     alarms::register(cx);
     alarm_notice::register(cx);
     timers::register(cx);
-    tracking::register(cx);
     timers_panel::register(cx);
     daily::register(cx);
     // A paleta e a página de atalhos listam os comandos na ordem destas chamadas.
     daily::register_commands(cx);
     export::register_commands(cx);
-    report_view::register_commands(cx);
     timers_panel::register_commands(cx);
     alarm_notice::register_commands(cx);
     agents::register(cx);

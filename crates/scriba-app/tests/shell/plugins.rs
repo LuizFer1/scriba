@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName;
-use scriba_app::plugins::{BASE, Plugin, Registrar, listed, turn_off, turn_on};
+use scriba_app::plugins::{BASE, Plugin, Registrar, listed, needed_by, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
 use scriba_app::views::export::html_to;
@@ -340,7 +340,7 @@ type Brings = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const PLUGINS: [Brings; 8] = [
+const PLUGINS: [Brings; 9] = [
     ("search", &["search"], &["view.search"], &[]),
     ("tags", &["tags"], &["view.tags"], &[]),
     ("outline", &["outline"], &["view.outline"], &[]),
@@ -359,6 +359,17 @@ const PLUGINS: [Brings; 8] = [
     ),
     ("tasks", &["tasks"], &["tasks.open"], &[]),
     ("graph", &["graph"], &["graph.open"], &[]),
+    (
+        "tracking",
+        &["report"],
+        &[
+            "time.toggle",
+            "report.open",
+            "report.session_add",
+            "report.session_close",
+        ],
+        &[],
+    ),
 ];
 
 /// O que a janela oferece agora, cada lista na ordem em que se mostra.
@@ -441,8 +452,16 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
     open_both(&shell, cx);
     let start = offered(cx);
     for (id, views, commands, status) in PLUGINS {
+        // Quem precisa dele sai junto, e não volta sozinho.
+        let along = cx.update(|_, cx| needed_by(cx, id));
         turn(cx, id, false);
-        let expected = start.without(views, commands, status);
+        let expected = along
+            .iter()
+            .fold(start.without(views, commands, status), |left, other| {
+                let found = PLUGINS.iter().find(|(id, ..)| id == other);
+                let (_, views, commands, status) = found.expect("na tabela");
+                left.without(views, commands, status)
+            });
         assert_ne!(expected, start, "{id}");
         assert_eq!(offered(cx), expected, "{id} desligado");
         let query = cx.debug_bounds("query-hit-0").is_some();
@@ -461,6 +480,9 @@ fn each_plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
         open_note(&shell, cx, "nota.md");
 
         turn(cx, id, true);
+        for other in along {
+            turn(cx, other, true);
+        }
         assert_eq!(offered(cx), start, "{id} religado");
         assert!(cx.debug_bounds("query-hit-0").is_some(), "{id}");
         assert!(cx.debug_bounds("base-block").is_some(), "{id}");

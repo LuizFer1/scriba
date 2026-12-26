@@ -147,7 +147,7 @@ pub fn is_on(cx: &App, owner: &str) -> bool {
 }
 
 /// Do que foi registrado com o dono, só o de quem está ligado, na mesma ordem.
-pub(crate) fn enabled<'a, T: Copy>(
+pub fn enabled<'a, T: Copy>(
     cx: &'a App,
     registered: &'a [(&'static str, T)],
 ) -> impl Iterator<Item = T> + 'a {
