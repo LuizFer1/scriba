@@ -10,6 +10,7 @@ use scriba_mcp::{Access, Host};
 use crate::i18n::tf;
 use crate::settings::{AgentAccess, Settings, config_dir, local_dir};
 use crate::single_instance::{Action, External, Request, send_if_running};
+use crate::views::agents;
 
 pub struct AppHost;
 
@@ -42,7 +43,12 @@ impl Host for AppHost {
     }
 
     fn access(&self, vault: &Path) -> Access {
-        match Settings::read(&config_dir()).access_for(vault) {
+        let settings = Settings::read(&config_dir());
+        // Desligado com o servidor no ar, todo vault fica sem acesso.
+        if !settings.chosen(agents::PLUGIN.id) {
+            return Access::Off;
+        }
+        match settings.access_for(vault) {
             AgentAccess::Off => Access::Off,
             AgentAccess::Read => Access::Read,
             AgentAccess::Write => Access::Write,

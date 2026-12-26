@@ -3,6 +3,7 @@ use scriba_app::settings::AgentAccess;
 use scriba_app::views::agents::choose_access;
 use scriba_core::vault::vault_key;
 
+use super::plugins::turn;
 use super::settings_search::{search, settings_state};
 use super::*;
 
@@ -22,6 +23,23 @@ fn choosing_read_saves_it_under_the_canonical_vault_key(cx: &mut TestAppContext)
     let key = vault_key(dir.path()).unwrap();
     let access = cx.update(|_, cx| app::settings(cx).agent_access.get(&key).copied());
     assert_eq!(access, Some(AgentAccess::Read));
+}
+
+#[gpui_kit::test]
+fn the_row_leaves_and_comes_back_with_the_plugin(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    cx.update(|_, cx| choose_access(dir.path(), "read", cx));
+
+    turn(cx, "agents", false);
+    assert!(!has_agent_row(&shell, cx));
+
+    turn(cx, "agents", true);
+    assert!(has_agent_row(&shell, cx));
+    // O acesso escolhido fica guardado.
+    let access = cx.update(|_, cx| app::settings(cx).access_for(dir.path()));
+    assert_eq!(access, AgentAccess::Read);
+    assert_eq!(content(&dir, "a.md"), "x\n");
 }
 
 #[gpui_kit::test]

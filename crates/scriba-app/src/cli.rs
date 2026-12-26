@@ -74,6 +74,8 @@ pub enum CliError {
     Lookup(String),
     /// `task add` com o plugin Tarefas desligado.
     TaskOff,
+    /// `mcp` com o plugin Agentes de IA desligado.
+    AgentsOff,
     /// O pedido passa do limite do canal entre instâncias.
     TooLarge,
 }
@@ -109,6 +111,7 @@ impl CliError {
             }
             Self::TaskOff => t("external.task_off").to_string(),
             Self::TooLarge => t("cli.error.too_large").to_string(),
+            Self::AgentsOff => t("cli.error.agents_off").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
     }

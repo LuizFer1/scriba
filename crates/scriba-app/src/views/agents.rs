@@ -1,5 +1,5 @@
-//! A linha "Acesso de agentes" do cartão "Vault aberto": o que o servidor MCP
-//! pode fazer no vault.
+//! O plugin Agentes de IA: a linha "Acesso de agentes" do cartão "Vault aberto",
+//! que diz o que o servidor MCP pode fazer no vault.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use gpui_kit::App;
 
 use crate::app;
 use crate::i18n::t;
-use crate::plugins::Registrar;
+use crate::plugins::{Plugin, Registrar};
 use crate::settings::AgentAccess;
 use crate::settings_page::model::Row;
 use crate::settings_page::registry::register_vault_row;
@@ -20,8 +20,18 @@ const CHOICES: [(&str, &str, AgentAccess); 3] = [
     ("write", "settings.agent_access.write", AgentAccess::Write),
 ];
 
+pub const PLUGIN: Plugin = Plugin {
+    id: "agents",
+    locales: crate::LOCALES,
+    register,
+    // Fora da página Plugins até ela listar os três últimos.
+    about: None,
+    needs: &[],
+    ask: None,
+};
+
 /// Inscreve a linha no cartão do vault aberto.
-pub fn register(cx: &mut Registrar) {
+fn register(cx: &mut Registrar) {
     register_vault_row(cx, access_row);
 }
 

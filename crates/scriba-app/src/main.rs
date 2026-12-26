@@ -7,7 +7,7 @@ use scriba_app::cli::{self, CliError, Invocation, KnownVaults};
 use scriba_app::mcp_host::AppHost;
 use scriba_app::settings::{Settings, config_dir};
 use scriba_app::single_instance::{Request, TooLarge};
-use scriba_app::views::PLUGINS;
+use scriba_app::views::{PLUGINS, agents};
 use scriba_app::{LOCALES, i18n};
 use scriba_mcp::Server;
 
@@ -27,8 +27,9 @@ fn main() -> ExitCode {
         Settings::load(&config_dir())
     };
     set_language(settings.appearance.language);
-    // Tarefas não precisa de outro plugin: a escolha basta.
+    // Tarefas e Agentes não precisam de outro plugin: a escolha basta.
     let tasks_on = settings.chosen("tasks");
+    let agents_on = settings.chosen(agents::PLUGIN.id);
     let known = KnownVaults {
         recent: settings.recent_vaults,
         last: settings.last_vault,
@@ -38,6 +39,7 @@ fn main() -> ExitCode {
         Ok(Invocation::Help) => print(cli::help()),
         Ok(Invocation::Version) => print(cli::version()),
         Ok(Invocation::Launch(request)) => start(request, tasks_on),
+        Ok(Invocation::Mcp { .. }) if !agents_on => fail(&CliError::AgentsOff),
         Ok(Invocation::Mcp { vault }) => mcp(vault),
         Err(error) => fail(&error),
     };
