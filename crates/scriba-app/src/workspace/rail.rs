@@ -6,15 +6,15 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::bar_menu::{Items, bar_menu};
+use super::bar_menu::bar_menu;
 use super::chrome::icon_button;
-use super::panels::{Placement, ViewSpec, views};
+use super::panels::{Placement, ViewSpec, all_views, views};
 use super::render::shortcut;
 use super::tabs::Content;
 use crate::app;
 use crate::commands::shell::{self, Commands};
 use crate::i18n::t;
-use crate::settings::bars::{Bar, arrange};
+use crate::settings::bars::{Bar, BarItem, arrange};
 use crate::update;
 
 use crate::theme::metrics::{
@@ -23,15 +23,16 @@ use crate::theme::metrics::{
 };
 
 /// Todas as vistas que podem ter botão no trilho, na ordem do registro.
-pub(crate) fn rail_items(cx: &App) -> Items {
-    let right = views(cx, Placement::Right)
-        .into_iter()
-        .filter(|spec| spec.rail);
-    views(cx, Placement::Left)
-        .into_iter()
-        .chain(views(cx, Placement::Main))
+pub(crate) fn rail_items(cx: &App) -> Vec<BarItem> {
+    let right = all_views(cx, Placement::Right).filter(|(_, spec)| spec.rail);
+    all_views(cx, Placement::Left)
+        .chain(all_views(cx, Placement::Main))
         .chain(right)
-        .map(|spec| (spec.id, spec.title_key))
+        .map(|(on, spec)| BarItem {
+            id: spec.id,
+            title_key: spec.title_key,
+            on,
+        })
         .collect()
 }
 
@@ -71,7 +72,7 @@ impl Workspace {
                 .any(|tab| matches!(tab.content, Content::View(id) if id == spec.id))
     }
 
-    fn rail_button(&self, spec: ViewSpec, items: &Items, cx: &mut Context<Self>) -> AnyElement {
+    fn rail_button(&self, spec: ViewSpec, cx: &mut Context<Self>) -> AnyElement {
         let name = format!("rail-{}", spec.id);
         let selected = self.rail_selected(spec);
         let panel_open = selected && spec.placement != Placement::Main;
@@ -94,7 +95,7 @@ impl Workspace {
             .justify_center()
             .debug_selector(selector(""))
             .id(SharedString::from(format!("{name}-menu")))
-            .context_menu(bar_menu(Bar::Ribbon, items.clone(), Some(spec.id)))
+            .context_menu(bar_menu(Bar::Ribbon, Some(spec.id)))
             .child(
                 icon_button(
                     SharedString::from(name.clone()),
@@ -179,7 +180,6 @@ impl Workspace {
     }
 
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let items = rail_items(cx);
         let configured = app::settings(cx).ribbon.clone();
         let order = configured.as_deref();
         let mut specs = views(cx, Placement::Left);
@@ -208,16 +208,16 @@ impl Workspace {
                         .into_any_element(),
                 );
             }
-            column.push(self.rail_button(*spec, &items, cx));
+            column.push(self.rail_button(*spec, cx));
         }
         let bottom: Vec<AnyElement> = bottom
             .into_iter()
-            .map(|spec| self.rail_button(spec, &items, cx))
+            .map(|spec| self.rail_button(spec, cx))
             .collect();
         let theme = cx.theme();
         div()
             .id("rail")
-            .context_menu(bar_menu(Bar::Ribbon, items.clone(), None))
+            .context_menu(bar_menu(Bar::Ribbon, None))
             .v_flex()
             .flex_none()
             .w(app::zoomed(cx, RAIL_WIDTH))

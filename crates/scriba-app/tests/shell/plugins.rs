@@ -5,6 +5,7 @@ use scriba_app::views::export::html_to;
 use scriba_app::views::query_blocks::QueryBlocks;
 use scriba_app::workspace::file_kinds::file_kinds;
 
+use super::bars::{choose, right_click};
 use super::*;
 
 /// Os botões do trilho com tudo ligado, de cima para baixo.
@@ -160,4 +161,29 @@ fn the_right_panel_shows_what_is_left(cx: &mut TestAppContext) {
     );
     assert!(cx.debug_bounds("right-pomodoro").is_some());
     assert!(cx.debug_bounds("right-outline").is_none());
+}
+
+#[gpui_kit::test]
+fn hiding_an_icon_keeps_the_place_of_a_plugin_that_is_off(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, cx) = open(cx, with_plugin_off("search"), dir.path());
+    right_click(cx, "rail-tasks");
+    // No menu: arquivos, tags, tarefas.
+    choose(cx, 2);
+    assert!(cx.debug_bounds("rail-tasks").is_none());
+    let saved = cx.update(|_, cx| app::settings(cx).ribbon.clone().expect("ribbon"));
+    assert_eq!(saved[..3], ["files", "search", "tags"]);
+    assert!(!saved.contains(&"tasks".to_owned()), "{saved:?}");
+}
+
+#[gpui_kit::test]
+fn hiding_a_status_item_does_not_bring_reading_time(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "um dois\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    open_note(&shell, cx, "a.md");
+    right_click(cx, "status-words-2");
+    // No menu: salvo, workspace, indicadores, posição, palavras.
+    choose(cx, 4);
+    assert!(cx.debug_bounds("status-words-2").is_none());
+    assert!(cx.debug_bounds("status-reading").is_none());
 }

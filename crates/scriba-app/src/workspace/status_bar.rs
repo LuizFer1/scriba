@@ -14,7 +14,7 @@ use scriba_core::text_stats;
 use super::Workspace;
 use super::bar_menu::bar_menu;
 use super::note_view::NoteStats;
-use super::status_items::{note_status, status_items};
+use super::status_items::note_status;
 use super::tabs::Content;
 use crate::app;
 use crate::i18n::{t, tf};
@@ -165,10 +165,8 @@ impl Workspace {
                 .map(|item| (item.id, (item.render)(&path, &context, cx)))
                 .collect()
         });
-        let items = status_items(cx);
         let configured = app::settings(cx).status_bar.clone();
         let left = arranged(
-            &items,
             configured.as_deref(),
             vec![
                 ("saved", saved),
@@ -182,12 +180,12 @@ impl Workspace {
             ("reading_time", reading.map(IntoElement::into_any_element)),
         ];
         right.extend(note_items);
-        let right = arranged(&items, configured.as_deref(), right);
+        let right = arranged(configured.as_deref(), right);
         let theme = cx.theme();
         let bar = div()
             .debug_selector(|| "status-bar".to_owned())
             .id("status-bar")
-            .context_menu(bar_menu(Bar::Status, items, None))
+            .context_menu(bar_menu(Bar::Status, None))
             .h_flex()
             .flex_none()
             .w_full()
@@ -216,7 +214,6 @@ impl Workspace {
 
 /// Os itens de um grupo na ordem configurada; cada grupo mantém o seu lado da barra.
 fn arranged(
-    all: &[(&'static str, &'static str)],
     configured: Option<&[String]>,
     mut items: Vec<(&'static str, Option<AnyElement>)>,
 ) -> Vec<AnyElement> {
@@ -229,7 +226,7 @@ fn arranged(
             Some(
                 div()
                     .id(id)
-                    .context_menu(bar_menu(Bar::Status, all.to_vec(), Some(id)))
+                    .context_menu(bar_menu(Bar::Status, Some(id)))
                     .child(element)
                     .into_any_element(),
             )

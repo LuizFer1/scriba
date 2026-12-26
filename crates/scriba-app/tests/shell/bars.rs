@@ -67,7 +67,7 @@ fn hiding_a_view_keeps_its_command(cx: &mut TestAppContext) {
     assert!(cx.update(|_, cx| cx.global::<Commands>().registry.get("tasks.open").is_some()));
 }
 
-fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).expect(selector);
     cx.simulate_mouse_down(bounds.center(), MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(bounds.center(), MouseButton::Right, Modifiers::default());
@@ -75,7 +75,7 @@ fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
 }
 
 /// Escolhe o item `n` (0 = primeiro) do menu aberto, pelo teclado.
-fn choose(cx: &mut VisualTestContext, n: usize) {
+pub(super) fn choose(cx: &mut VisualTestContext, n: usize) {
     for _ in 0..=n {
         keys(cx, "down");
     }

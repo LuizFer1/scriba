@@ -3,6 +3,7 @@
 use gpui_kit::App;
 
 use crate::app;
+use crate::workspace::{rail_items, status_items};
 
 /// Sem lista, todos na ordem do registro (uma vista nova entra no fim); com
 /// lista, só os ids dela que existem, na ordem dela. Id desconhecido é ignorado.
@@ -65,6 +66,15 @@ pub enum Bar {
     Status,
 }
 
+/// Um item que pode aparecer na barra.
+#[derive(Clone, Copy)]
+pub struct BarItem {
+    pub id: &'static str,
+    pub title_key: &'static str,
+    /// O plugin dele está ligado.
+    pub on: bool,
+}
+
 /// Itens da barra de estado que só aparecem quando a lista os pede.
 const STATUS_OFF_BY_DEFAULT: [&str; 1] = ["reading_time"];
 
@@ -83,30 +93,72 @@ impl Bar {
         shown
     }
 
-    /// Os itens mostrados agora, na ordem.
-    pub fn shown(self, cx: &App, available: &[&'static str]) -> Vec<&'static str> {
-        let settings = app::settings(cx);
-        let configured = match self {
-            Self::Ribbon => &settings.ribbon,
-            Self::Status => &settings.status_bar,
-        };
-        self.arrange(configured.as_deref(), available)
+    /// Todos os registrados, também os de plugins desligados.
+    fn registered(self, cx: &App) -> Vec<BarItem> {
+        match self {
+            Self::Ribbon => rail_items(cx),
+            Self::Status => status_items(cx),
+        }
     }
 
-    /// Aplica `edit` à lista mostrada e grava a lista inteira.
-    pub fn change(
-        self,
-        cx: &mut App,
-        available: &[&'static str],
-        id: &str,
-        edit: fn(&[&str], &str) -> Vec<String>,
-    ) {
-        let list = Some(edit(&self.shown(cx, available), id));
+    /// Os de plugins ligados: os que os menus e a página listam.
+    pub fn items(self, cx: &App) -> Vec<BarItem> {
+        let mut items = self.registered(cx);
+        items.retain(|item| item.on);
+        items
+    }
+
+    fn configured(self, cx: &App) -> Option<&[String]> {
+        let settings = app::settings(cx);
+        match self {
+            Self::Ribbon => settings.ribbon.as_deref(),
+            Self::Status => settings.status_bar.as_deref(),
+        }
+    }
+
+    /// Os itens mostrados agora, na ordem.
+    pub fn shown(self, cx: &App) -> Vec<&'static str> {
+        let ids: Vec<&'static str> = self.items(cx).iter().map(|item| item.id).collect();
+        self.arrange(self.configured(cx), &ids)
+    }
+
+    /// Aplica `edit` à lista mostrada e grava a lista inteira, sem perder o
+    /// lugar dos itens de plugins desligados.
+    pub fn change(self, cx: &mut App, id: &str, edit: fn(&[&str], &str) -> Vec<String>) {
+        let saved = self.configured(cx).map_or_else(
+            || {
+                let all: Vec<&'static str> =
+                    self.registered(cx).iter().map(|item| item.id).collect();
+                let all = self.arrange(None, &all);
+                all.into_iter().map(str::to_owned).collect()
+            },
+            <[String]>::to_vec,
+        );
+        let shown = self.shown(cx);
+        let list = Some(keep_absent(&saved, &shown, edit(&shown, id)));
         app::update_settings(cx, |settings| match self {
             Self::Ribbon => settings.ribbon = list,
             Self::Status => settings.status_bar = list,
         });
     }
+}
+
+/// `edited` no lugar do que estava à vista em `saved`; o resto (o item de um
+/// plugin desligado) fica onde estava.
+fn keep_absent(saved: &[String], shown: &[&str], edited: Vec<String>) -> Vec<String> {
+    let gone = |id: &String| shown.contains(&id.as_str()) && !edited.contains(id);
+    let kept: Vec<&String> = saved.iter().filter(|id| !gone(id)).collect();
+    let mut next = edited.iter().cloned();
+    let mut list = Vec::new();
+    for id in kept {
+        if shown.contains(&id.as_str()) {
+            list.extend(next.next());
+        } else {
+            list.push(id.clone());
+        }
+    }
+    list.extend(next);
+    list
 }
 
 #[cfg(test)]
@@ -155,6 +207,17 @@ mod tests {
         assert_eq!(move_down(&ALL, "tasks"), ["files", "calendar", "tasks"]);
         assert_eq!(move_down(&ALL, "calendar"), ALL);
         assert_eq!(move_down(&ALL, "nope"), ALL);
+    }
+
+    #[test]
+    fn an_edit_keeps_the_place_of_what_is_out_of_sight() {
+        let saved = list(&["a", "X", "b", "c"]);
+        let shown = ["a", "b", "c"];
+        let after = |edited: &[&str]| keep_absent(&saved, &shown, list(edited));
+        assert_eq!(after(&["b", "a", "c"]), ["b", "X", "a", "c"]);
+        assert_eq!(after(&["b", "c"]), ["X", "b", "c"]);
+        assert_eq!(after(&["a", "b"]), ["a", "X", "b"]);
+        assert_eq!(after(&["a", "b", "c", "d"]), ["a", "X", "b", "c", "d"]);
     }
 
     #[test]

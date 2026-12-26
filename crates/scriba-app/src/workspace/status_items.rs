@@ -6,6 +6,7 @@ use scriba_core::vault::VaultPath;
 
 use super::panels::PanelContext;
 use crate::plugins::{Registrar, is_on};
+use crate::settings::bars::BarItem;
 
 /// Os itens da base: id e chave do nome.
 const BASE_ITEMS: [(&str, &str); 6] = [
@@ -52,8 +53,17 @@ pub(super) fn note_status(cx: &App) -> Vec<NoteStatus> {
         .collect()
 }
 
-/// Todos os itens da barra: id e chave do nome.
-pub(crate) fn status_items(cx: &App) -> Vec<(&'static str, &'static str)> {
-    let notes = registered(cx).map(|(_, item)| (item.id, item.title_key));
-    BASE_ITEMS.into_iter().chain(notes).collect()
+/// Todos os itens da barra, também os de plugins desligados.
+pub(crate) fn status_items(cx: &App) -> Vec<BarItem> {
+    let base = BASE_ITEMS.map(|(id, title_key)| BarItem {
+        id,
+        title_key,
+        on: true,
+    });
+    let notes = registered(cx).map(|(owner, item)| BarItem {
+        id: item.id,
+        title_key: item.title_key,
+        on: is_on(cx, owner),
+    });
+    base.into_iter().chain(notes).collect()
 }

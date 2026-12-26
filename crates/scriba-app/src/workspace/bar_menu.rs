@@ -6,29 +6,24 @@ use gpui_kit::*;
 use crate::i18n::t;
 use crate::settings::bars::{Bar, move_down, move_up, toggle};
 
-/// Os itens da barra: id e chave do nome.
-pub(crate) type Items = Vec<(&'static str, &'static str)>;
-
 /// O menu da barra; `clicked` é o item sob o clique, se houver.
 pub(super) fn bar_menu(
     bar: Bar,
-    items: Items,
     clicked: Option<&'static str>,
 ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
     move |menu, _, cx| {
-        let ids: Vec<&'static str> = items.iter().map(|(id, _)| *id).collect();
-        let shown = bar.shown(cx, &ids);
+        let shown = bar.shown(cx);
         let action = |label: &str,
                       disabled: bool,
                       id: &'static str,
                       edit: fn(&[&str], &str) -> Vec<String>| {
-            let ids = ids.clone();
             PopupMenuItem::new(t(label))
                 .disabled(disabled)
-                .on_click(move |_, _, cx| bar.change(cx, &ids, id, edit))
+                .on_click(move |_, _, cx| bar.change(cx, id, edit))
         };
-        let menu = items.iter().fold(menu, |menu, (id, key)| {
-            menu.item(action(key, false, id, toggle).checked(shown.contains(id)))
+        let menu = bar.items(cx).into_iter().fold(menu, |menu, item| {
+            let checked = shown.contains(&item.id);
+            menu.item(action(item.title_key, false, item.id, toggle).checked(checked))
         });
         let Some(id) = clicked.filter(|id| shown.contains(id)) else {
             return menu;

@@ -165,18 +165,27 @@ pub fn register_view(cx: &mut Registrar, spec: ViewSpec) -> bool {
     true
 }
 
-/// As vistas dos plugins ligados.
-fn enabled(cx: &App) -> impl Iterator<Item = ViewSpec> {
+/// Todas as vistas registradas, cada uma com o estado do plugin dela.
+fn registered(cx: &App) -> impl Iterator<Item = (bool, ViewSpec)> {
     cx.global::<ViewRegistry>()
         .views
         .iter()
-        .filter(|(owner, _)| is_on(cx, owner))
-        .map(|(_, view)| *view)
+        .map(|(owner, view)| (is_on(cx, owner), *view))
+}
+
+/// As vistas dos plugins ligados.
+fn enabled(cx: &App) -> impl Iterator<Item = ViewSpec> {
+    registered(cx).filter(|(on, _)| *on).map(|(_, view)| view)
 }
 
 /// A vista `id`, se o plugin dela está ligado.
 pub fn view(cx: &App, id: &str) -> Option<ViewSpec> {
     enabled(cx).find(|view| view.id == id)
+}
+
+/// Todas as vistas de um lugar, também as de plugins desligados.
+pub(super) fn all_views(cx: &App, placement: Placement) -> impl Iterator<Item = (bool, ViewSpec)> {
+    registered(cx).filter(move |(_, view)| view.placement == placement)
 }
 
 /// As vistas ligadas de um lugar, na ordem de registro.
