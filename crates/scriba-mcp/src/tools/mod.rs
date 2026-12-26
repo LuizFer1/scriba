@@ -39,6 +39,12 @@ pub fn ok_result(text: &str) -> Value {
 }
 
 pub fn call(server: &mut Server, name: &str, args: &Value) -> Result<Value, RpcError> {
+    // Desligado com o servidor no ar: nem a lista de vaults sai.
+    if !server.host.plugin_on("agents") {
+        return Ok(error_result(
+            &server.host.message("mcp.error.agents_off", &[]),
+        ));
+    }
     if let Some(result) = read::call(server, name, args) {
         return Ok(result);
     }

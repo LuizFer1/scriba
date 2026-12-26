@@ -74,6 +74,7 @@ pub enum CliError {
     Lookup(String),
     /// `task add` com o plugin Tarefas desligado.
     TaskOff,
+    TaskNeedsNote,
     /// `mcp` com o plugin Agentes de IA desligado.
     AgentsOff,
     /// O pedido passa do limite do canal entre instâncias.
@@ -110,8 +111,9 @@ impl CliError {
                 tf("cli.error.note_not_found", &[("note", note)]).to_string()
             }
             Self::TaskOff => t("external.task_off").to_string(),
+            Self::TaskNeedsNote => t("external.task_needs_note").to_string(),
             Self::TooLarge => t("cli.error.too_large").to_string(),
-            Self::AgentsOff => t("cli.error.agents_off").to_string(),
+            Self::AgentsOff => t("mcp.error.agents_off").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
     }
@@ -179,13 +181,18 @@ pub fn parse(
 }
 
 /// Confere, para a linha de comando, que o vault e a nota do `open` existem e
-/// que há quem cumpra o `task add`.
-pub fn precheck(request: &Request, tasks_on: bool) -> Result<(), CliError> {
+/// que os plugins ligados cumprem o `task add`: sem Diárias, falta dizer a nota.
+pub fn precheck(request: &Request, on: impl Fn(&str) -> bool) -> Result<(), CliError> {
     let Request::Run(External { vault, action, .. }) = request else {
         return Ok(());
     };
-    if !tasks_on && matches!(action, Action::Task { .. }) {
-        return Err(CliError::TaskOff);
+    if let Action::Task { note, .. } = action {
+        if !on("tasks") {
+            return Err(CliError::TaskOff);
+        }
+        if note.is_none() && !on("daily") {
+            return Err(CliError::TaskNeedsNote);
+        }
     }
     let opened = Vault::open(vault).map_err(|_| CliError::VaultMissing(vault.clone()))?;
     match action {

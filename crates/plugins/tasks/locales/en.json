@@ -118,7 +118,6 @@
   "external.task_daily": "today’s daily note",
   "external.task_confirm": "Add",
   "external.task_invalid": "The task text or due date is not valid; nothing was changed",
-  "external.task_needs_note": "Name the note: scriba task add TEXT --note NOTE",
   "external.task_blocked": "The note {note} is waiting for a decision (conflict or failed save); the task was not added",
   "status.open_tasks": "{count} open tasks",
   "status.open_task": "{count} open task"

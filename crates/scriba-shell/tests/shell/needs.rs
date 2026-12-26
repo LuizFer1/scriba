@@ -104,6 +104,16 @@ fn the_first_choice_saves_every_plugin_with_what_it_needs(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn switching_a_plugin_answers_the_first_question(cx: &mut TestAppContext) {
+    let (_dir, cx) = open_chain(cx, &[]);
+    for turn in [turn_off, |cx: &mut App, id: &str| drop(turn_on(cx, id))] {
+        cx.update(|_, cx| app::update_settings(cx, |settings| settings.choose_plugins = true));
+        cx.update(|_, cx| turn(cx, "high"));
+        assert!(!cx.update(|_, cx| app::settings(cx).choose_plugins));
+    }
+}
+
+#[gpui_kit::test]
 fn the_question_is_of_who_goes_along(cx: &mut TestAppContext) {
     let (_dir, cx) = open_chain(cx, &[]);
     let title = |cx: &mut VisualTestContext, id| {

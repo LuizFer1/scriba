@@ -241,26 +241,31 @@ fn open_request(vault: &Path, target: &str, create: bool) -> Request {
     })
 }
 
+/// Todos os plugins ligados.
+fn all(_: &str) -> bool {
+    true
+}
+
 #[test]
 fn precheck_confirms_vault_and_note() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("Atlas.md"), "x").unwrap();
     assert_eq!(
-        precheck(&open_request(dir.path(), "atlas", false), true),
+        precheck(&open_request(dir.path(), "atlas", false), all),
         Ok(())
     );
-    let absent = precheck(&open_request(dir.path(), "Nada", false), true);
+    let absent = precheck(&open_request(dir.path(), "Nada", false), all);
     assert_eq!(absent, Err(CliError::NoteNotFound(text("Nada"))));
     assert_eq!(
-        precheck(&open_request(dir.path(), "Nada", true), true),
+        precheck(&open_request(dir.path(), "Nada", true), all),
         Ok(())
     );
     let gone = dir.path().join("sumiu");
     assert_eq!(
-        precheck(&open_request(&gone, "a", true), true),
+        precheck(&open_request(&gone, "a", true), all),
         Err(CliError::VaultMissing(gone))
     );
-    assert_eq!(precheck(&Request::Activate, true), Ok(()));
+    assert_eq!(precheck(&Request::Activate, all), Ok(()));
 }
 
 #[test]
@@ -290,7 +295,7 @@ fn mcp_rejects_unknown_options_and_dot_slash_mcp_is_a_file() {
 }
 
 #[test]
-fn task_add_is_refused_without_the_tasks_plugin() {
+fn task_add_is_refused_without_the_plugins_it_uses() {
     crate::i18n::add(crate::LOCALES);
     let dir = tempfile::tempdir().unwrap();
     let request = Request::Run(External {
@@ -302,11 +307,15 @@ fn task_add_is_refused_without_the_tasks_plugin() {
         },
         from_link: false,
     });
-    assert_eq!(precheck(&request, true), Ok(()));
-    let refused = precheck(&request, false);
-    assert_eq!(refused, Err(CliError::TaskOff));
-    let error = CliError::TaskOff;
-    assert_eq!(error.exit_code(), EXIT_ERROR);
-    assert_ne!(error.message(), "external.task_off");
+    assert_eq!(precheck(&request, all), Ok(()));
+    let cases = [
+        ("tasks", CliError::TaskOff, "external.task_off"),
+        ("daily", CliError::TaskNeedsNote, "external.task_needs_note"),
+    ];
+    for (off, error, key) in cases {
+        assert_eq!(precheck(&request, |id| id != off), Err(error.clone()));
+        assert_eq!(error.exit_code(), EXIT_ERROR);
+        assert_ne!(error.message(), key);
+    }
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }

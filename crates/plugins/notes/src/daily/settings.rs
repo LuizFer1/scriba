@@ -9,6 +9,7 @@ use scriba_features::time::daily_path;
 
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::is_on;
 use scriba_shell::settings_page::model::{Page, Row, Section, keywords};
 use scriba_shell::settings_page::vault_field::{Get, Pick, Set, field, field_row};
 use scriba_shell::settings_page::{VAULT_CONFIG, Vault, parts};
@@ -281,7 +282,8 @@ fn today(vault: &Vault, cx: &App) -> Div {
             tree.push(line(2., format!("{name}.md"), theme.muted_foreground, true));
         }
     }
-    if let Some(folder) = folder_label(config.events_folder()) {
+    let events = ["calendar", "timers"].iter().any(|id| is_on(cx, id));
+    if let Some(folder) = folder_label(config.events_folder()).filter(|_| events) {
         tree.push(line(1., folder, theme.secondary_foreground, false));
     }
     let format = if config.daily_format.trim().is_empty() {

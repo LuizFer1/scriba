@@ -129,7 +129,7 @@ fn mcp_refuses_to_start_when_agents_are_off() {
 }
 
 #[test]
-fn turning_agents_off_closes_every_vault_to_the_running_server() {
+fn turning_agents_off_silences_the_running_server() {
     let config = TempDir::new().unwrap();
     let vault = TempDir::new().unwrap();
     std::fs::write(vault.path().join("a.md"), "corpo").unwrap();
@@ -143,9 +143,16 @@ fn turning_agents_off_closes_every_vault_to_the_running_server() {
     assert_eq!(open["result"]["isError"], false, "{open}");
 
     save_without(config.path(), "agents", settings);
-    let closed = server.ask(read);
-    assert_eq!(closed["result"]["isError"], true, "{closed}");
-    let text = closed["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.starts_with("Acesso de agentes desligado"), "{text}");
+    let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+        "name":"list_vaults","arguments":{}}});
+    for request in [read, list] {
+        let closed = server.ask(request);
+        assert_eq!(closed["result"]["isError"], true, "{closed}");
+        let text = closed["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            text.starts_with("O plugin Agentes de IA está desligado"),
+            "{text}"
+        );
+    }
     server.finish();
 }

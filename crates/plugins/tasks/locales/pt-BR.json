@@ -118,7 +118,6 @@
   "external.task_daily": "nota diária de hoje",
   "external.task_confirm": "Adicionar",
   "external.task_invalid": "O texto ou o prazo da tarefa não é válido; nada foi alterado",
-  "external.task_needs_note": "Diga a nota: scriba task add TEXTO --note NOTA",
   "external.task_blocked": "A nota {note} espera uma decisão (conflito ou gravação que falhou); a tarefa não foi adicionada",
   "status.open_tasks": "{count} tarefas abertas",
   "status.open_task": "{count} tarefa aberta"

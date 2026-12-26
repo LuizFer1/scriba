@@ -274,6 +274,9 @@ pub fn question(cx: &App, id: &str) -> Option<Question> {
 
 fn set_on(cx: &mut App, ids: &[&str], on: bool) {
     save(cx, |settings| {
+        // Quem já mexeu nos plugins não é mais perguntado: a resposta da
+        // primeira abertura passaria por cima do que a pessoa escolheu.
+        settings.choose_plugins = false;
         for id in ids {
             settings.plugins.insert((*id).to_owned(), on);
         }

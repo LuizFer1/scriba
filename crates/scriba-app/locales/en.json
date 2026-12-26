@@ -22,7 +22,7 @@
   "cli.error.note_not_found": "Note not found: {note} (use --create to create it)",
   "cli.error.lookup": "Could not look up the note: {error}",
   "cli.error.too_large": "The request is too large to send to the open window (limit 64 KiB).",
-  "cli.error.agents_off": "The AI agents plugin is off in Scriba’s settings.",
+  "mcp.error.agents_off": "The AI agents plugin is off in Scriba’s settings.",
   "mcp.error.access_off": "Agent access is off for {vault}: turn it on in Settings",
   "mcp.error.read_only": "Agent access to the vault {vault} is read-only.",
   "mcp.error.vault_required": "Say which vault to use (the vault argument).",
