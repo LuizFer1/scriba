@@ -5,13 +5,13 @@ use scriba_app::i18n::t;
 use scriba_app::plugins::{is_on, question, turn_off, turn_on};
 use scriba_app::settings_page::SettingsView;
 use scriba_app::views::alarms::create_alarm;
-use scriba_app::views::graph::Mode as GraphMode;
 use scriba_app::views::host::RunTray;
 use scriba_app::views::runtime;
 use scriba_features::time::alarms::Firing;
 use scriba_features::time::pomodoro::Status;
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
 use scriba_features::time::timers::Stopwatch;
+use scriba_plugin_graph::graph::Mode as GraphMode;
 
 /// Liga ou desliga um plugin com a janela aberta.
 fn turn(h: &mut Harness, id: &str, on: bool) {

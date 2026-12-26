@@ -6718,16 +6718,15 @@ version = "0.2.3"
 dependencies = [
  "embed-resource",
  "gpui-kit",
- "image",
  "jiff 0.2.46",
  "scriba-core",
  "scriba-features",
  "scriba-mcp",
  "scriba-plugin-bases",
+ "scriba-plugin-graph",
  "scriba-plugin-notes",
  "scriba-plugin-tasks",
  "scriba-shell",
- "serde",
  "serde_json",
  "tempfile",
  "trash",
@@ -6784,6 +6783,20 @@ dependencies = [
  "scriba-features",
  "scriba-shell",
  "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-graph"
+version = "0.2.3"
+dependencies = [
+ "gpui-kit",
+ "image",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-tasks",
+ "scriba-shell",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

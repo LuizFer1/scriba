@@ -1,4 +1,4 @@
-//! Como a página Plugins apresenta os quatro plugins que ainda moram neste crate.
+//! Como a página Plugins apresenta os três plugins que ainda moram neste crate.
 
 use gpui_kit::assets::IconName;
 
@@ -24,19 +24,6 @@ pub(super) const CALENDAR: About = About {
         with("tasks", "plugin.calendar.with.tasks"),
         with("tracking", "plugin.calendar.with.tracking"),
     ],
-};
-
-/// Fica no grupo das notas, antes de Bases.
-pub(super) const GRAPH: About = About {
-    icon: IconName::Network,
-    group: Group::Notes,
-    order: 5,
-    brings: &[brings(
-        IconName::Network,
-        "plugin.graph.view",
-        Some("graph.open"),
-    )],
-    with: &[with("tasks", "plugin.graph.with.tasks")],
 };
 
 pub(super) const TRACKING: About = About {

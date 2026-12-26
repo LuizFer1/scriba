@@ -14,9 +14,6 @@ pub mod daily;
 pub mod event_dialog;
 pub mod event_facts;
 pub mod export;
-pub mod graph;
-pub mod graph_model;
-pub mod graph_raster;
 pub mod report_sessions;
 pub mod report_view;
 pub mod timers;
@@ -32,14 +29,15 @@ pub use scriba_shell::views::{
 };
 
 pub use calendar::CALENDAR_VIEW;
-pub use graph::GRAPH_VIEW;
 pub use report_view::REPORT_VIEW;
+pub use scriba_plugin_graph::graph::GRAPH_VIEW;
 pub use scriba_plugin_tasks::task_panel::TASKS_VIEW;
 pub use timers_panel::TIMERS_VIEW;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use crate::plugins::{About, BASE, Plugin, Registrar};
 use scriba_plugin_bases::PLUGIN as BASES;
+use scriba_plugin_graph::PLUGIN as GRAPH;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 use scriba_plugin_tasks::PLUGIN as TASKS;
 
@@ -52,7 +50,7 @@ pub const PLUGINS: [Plugin; 12] = [
     OUTGOING,
     TASKS,
     own("calendar", calendar_view, Some(about::CALENDAR)),
-    own("graph", graph_view, Some(about::GRAPH)),
+    GRAPH,
     Plugin {
         needs: &["tasks"],
         ask: Some(tracking::ask_before_off),
@@ -80,12 +78,6 @@ const fn own(id: &'static str, register: fn(&mut Registrar), about: Option<About
 fn calendar_view(cx: &mut Registrar) {
     calendar::register(cx);
     calendar::register_commands(cx);
-}
-
-fn graph_view(cx: &mut Registrar) {
-    graph::register(cx);
-    // Depois de "abrir calendário", que já tem de estar registrado.
-    graph::register_commands(cx);
 }
 
 fn time_tracking(cx: &mut Registrar) {

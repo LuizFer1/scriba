@@ -44,17 +44,19 @@ use super::graph_model::{
     notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
-use super::vault_scan::{self, VaultScan};
-use crate::app::AppState;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf, tn};
-use crate::plugins::{Registrar, is_on};
-use crate::workspace::Workspace;
-use crate::workspace::index::VaultIndex;
-use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
-use crate::workspace::store::VaultStore;
 use scriba_plugin_tasks::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
 use scriba_plugin_tasks::task_facts;
+use scriba_shell::app::AppState;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf, tn};
+use scriba_shell::plugins::{Registrar, is_on};
+use scriba_shell::views::vault_scan::{self, VaultScan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::index::VaultIndex;
+use scriba_shell::workspace::panels::{
+    PanelContext, Placement, VaultModel, ViewSpec, register_view,
+};
+use scriba_shell::workspace::store::VaultStore;
 
 pub const GRAPH_VIEW: &str = "graph";
 
@@ -102,7 +104,7 @@ pub(super) fn register_commands(cx: &mut Registrar) {
         cx,
         "calendar.open",
         // `Command` sozinho é o do layout, abaixo.
-        crate::commands::Command {
+        scriba_shell::commands::Command {
             id: "graph.open",
             title_key: "graph.cmd.open",
             default_keys: &["ctrl-shift-g"],

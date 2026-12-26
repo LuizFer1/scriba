@@ -1,6 +1,6 @@
 use super::*;
-use scriba_app::views::graph::{LinkPreview, Mode as GraphMode};
-use scriba_app::views::graph_model::EdgeStyle;
+use scriba_plugin_graph::graph::{LinkPreview, Mode as GraphMode};
+use scriba_plugin_graph::graph_model::EdgeStyle;
 
 const LINKED: &[(&str, &str)] = &[
     ("Casa.md", "# Casa\n\n[[Obra]] e [[Sumida]] #lar\n"),

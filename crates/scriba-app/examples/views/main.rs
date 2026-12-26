@@ -28,14 +28,14 @@ use scriba_app::settings::{LanguageChoice, Settings, ThemeChoice};
 use scriba_app::settings_page::SettingsView;
 use scriba_app::update;
 use scriba_app::views::event_dialog::{Target, open_event_dialog};
-use scriba_app::views::graph::GraphView;
-use scriba_app::views::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_app::views::timers_panel::new_alarm_dialog;
 use scriba_app::views::{self, host, timers};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
+use scriba_plugin_graph::graph::GraphView;
+use scriba_plugin_graph::graph_model::{ColorBy, EdgeStyle, NodeKind};
 
 mod demo;
 use demo::*;
@@ -102,7 +102,7 @@ fn hover(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut AsyncApp) {
 fn hover_node(
     window: AnyWindowHandle,
     graph: &Entity<GraphView>,
-    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    pick: impl Fn(&scriba_plugin_graph::graph_model::Node) -> bool,
     cx: &mut AsyncApp,
 ) {
     if let Some(at) = node_where(graph, pick, cx) {
@@ -113,7 +113,7 @@ fn hover_node(
 /// Onde está, na janela, o primeiro nó que `pick` aceita.
 fn node_where(
     graph: &Entity<GraphView>,
-    pick: impl Fn(&scriba_app::views::graph_model::Node) -> bool,
+    pick: impl Fn(&scriba_plugin_graph::graph_model::Node) -> bool,
     cx: &mut AsyncApp,
 ) -> Option<Point<Pixels>> {
     cx.update(|cx| {
@@ -264,7 +264,7 @@ async fn play(
                         |node| data.nodes[node].label.clone(),
                     )
                 });
-                let pick = |node: &scriba_app::views::graph_model::Node| node.label == wanted;
+                let pick = |node: &scriba_plugin_graph::graph_model::Node| node.label == wanted;
                 hover_node(window, &graph, pick, cx);
             }
             if scene == "graph-color" {
@@ -325,7 +325,7 @@ async fn play(
             let Some(graph) = graph.borrow().clone() else {
                 return;
             };
-            let blocked = |node: &scriba_app::views::graph_model::Node| {
+            let blocked = |node: &scriba_plugin_graph::graph_model::Node| {
                 matches!(
                     node.kind,
                     NodeKind::Task {

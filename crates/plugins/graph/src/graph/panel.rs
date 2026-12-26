@@ -2,13 +2,13 @@
 //! tarefas), o controle de zoom e a contagem nos cantos de baixo.
 
 use super::*;
-use crate::app::zoomed;
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::theme::metrics::{
     GRAPH_COLOR_ROW, GRAPH_CORNER, GRAPH_INSET, GRAPH_PANEL, GRAPH_PANEL_ROW, GRAPH_ZOOM_VALUE,
     RADIUS_LG, SMALL_ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_4, TEXT_BODY,
     TEXT_SMALL,
 };
-use crate::workspace::chrome::{icon_button, segmented, switch};
+use scriba_shell::workspace::chrome::{icon_button, segmented, switch};
 
 /// O que um clique no painel muda na vista.
 type Change = fn(&mut GraphView, &mut Context<GraphView>);

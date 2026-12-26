@@ -99,7 +99,7 @@ impl GraphView {
                 .read(cx)
                 .active
                 .clone()
-                .or_else(|| crate::views::runtime::last_note(cx)),
+                .or_else(|| scriba_shell::views::runtime::last_note(cx)),
             data: Arc::default(),
             positions: Arc::default(),
             pinned: Vec::new(),

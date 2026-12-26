@@ -12,7 +12,6 @@ use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::views::calendar::CalendarView;
-use scriba_app::views::graph::GraphView;
 use scriba_app::views::host::{self, Effects, TrayModel};
 use scriba_app::views::timers_panel::TimersPanel;
 use scriba_app::views::{
@@ -23,6 +22,7 @@ use scriba_app::workspace::Workspace;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::Stamp;
 use scriba_features::time::timelog::{Session, append_session, read_range};
+use scriba_plugin_graph::graph::GraphView;
 use scriba_plugin_tasks::task_panel::TaskPanel;
 use std::cell::{Cell, RefCell};
 use std::path::Path;

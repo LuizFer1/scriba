@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 use scriba_app::settings::Settings;
 use scriba_app::views::GRAPH_VIEW;
-use scriba_app::views::graph::{GraphView, PanLeft, PanRight, ZoomIn};
-use scriba_app::views::graph_model::{Filter, notes_graph};
 use scriba_app::workspace::Workspace;
 use scriba_features::graph::{Layout, Params};
+use scriba_plugin_graph::graph::{GraphView, PanLeft, PanRight, ZoomIn};
+use scriba_plugin_graph::graph_model::{Filter, notes_graph};
 
 const FRAMES: usize = 180;
 

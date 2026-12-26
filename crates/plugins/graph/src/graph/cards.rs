@@ -2,14 +2,14 @@
 //! bloqueada sob o ponteiro e a dica da nota sob o ponteiro.
 
 use super::*;
-use crate::app::zoomed;
-use crate::theme::metrics::{
+use scriba_plugin_tasks::edit::{TaskChange, edit_task};
+use scriba_shell::app::zoomed;
+use scriba_shell::theme::metrics::{
     GRAPH_CARD, GRAPH_CARD_CHECK, GRAPH_CARD_PADDING, GRAPH_CARD_TEXT, GRAPH_LABEL_LINE,
     GRAPH_TOOLTIP, GRAPH_WAITING_GAP, RADIUS_LG, RADIUS_MD, SPACE_2P5, SPACE_3, TEXT_BODY,
     TEXT_CAPTION, TEXT_SMALL,
 };
-use crate::ui::check::check_box;
-use scriba_plugin_tasks::edit::{TaskChange, edit_task};
+use scriba_shell::ui::check::check_box;
 
 /// Abaixo desta largura o cartão é só a caixa, sem texto.
 const MIN_TEXT_WIDTH: f32 = 60.;

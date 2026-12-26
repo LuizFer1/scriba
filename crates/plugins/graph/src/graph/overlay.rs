@@ -1,7 +1,7 @@
 //! O que é pintado por cima do bitmap a cada quadro.
 
 use super::*;
-use crate::theme::metrics::GRAPH_LABEL_LINE;
+use scriba_shell::theme::metrics::GRAPH_LABEL_LINE;
 
 /// O que é pintado a cada quadro: a imagem pronta e, por cima, rótulos,
 /// destaques, as curvas das tarefas e a ligação em andamento.

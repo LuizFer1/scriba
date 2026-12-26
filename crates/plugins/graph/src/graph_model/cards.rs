@@ -1,7 +1,7 @@
 //! O grafo de tarefas em cartões: o arranjo em colunas, a curva de cada
 //! aresta e o acerto num cartão.
 
-use crate::theme::metrics::{GRAPH_CARD, GRAPH_COLUMN, GRAPH_ROW};
+use scriba_shell::theme::metrics::{GRAPH_CARD, GRAPH_COLUMN, GRAPH_ROW};
 
 use super::{EdgeStyle, GraphData, NodeKind};
 

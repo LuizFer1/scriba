@@ -1,17 +1,17 @@
 //! Barra de ferramentas, legendas e rodapé.
 
 use super::*;
-use crate::app::zoomed;
-use crate::keycaps::hints_bar;
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::keycaps::hints_bar;
+use scriba_shell::theme::metrics::{
     CANVAS_LINE_HEIGHT, GRAPH_CARD_CHECK, GRAPH_FIELD, GRAPH_FILTER, GRAPH_INSET,
     GRAPH_LEGEND_MARK, GRAPH_LEGEND_ROW, GRAPH_SEARCH, GRAPH_SEGMENT, GRAPH_TOOLBAR,
     HINTS_BAR_INSET, ICON_BUTTON, SEGMENT_TEXT, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_SMALL,
 };
-use crate::ui::check::check_box;
-use crate::views::header::icon_text_button;
-use crate::workspace::chrome::{icon_button, segmented_sized};
-use crate::workspace::panel_parts::field;
+use scriba_shell::ui::check::check_box;
+use scriba_shell::views::header::icon_text_button;
+use scriba_shell::workspace::chrome::{icon_button, segmented_sized};
+use scriba_shell::workspace::panel_parts::field;
 
 impl GraphView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -67,7 +67,7 @@ impl GraphView {
                 IconName::Folder,
             ))
             .child(
-                crate::views::header::text_button(
+                scriba_shell::views::header::text_button(
                     "graph-clear-filters",
                     t("graph.clear_filters"),
                     cx,
@@ -256,7 +256,7 @@ impl GraphView {
                 .gap(zoomed(cx, SPACE_2))
                 .min_w_0()
                 .when(self.mode == Mode::Tasks, |this| {
-                    this.child(crate::keycaps::footer_keys(["Shift"], cx))
+                    this.child(scriba_shell::keycaps::footer_keys(["Shift"], cx))
                 })
                 .child(div().truncate().child(t(hint)))
                 .into_any_element(),
