@@ -2,11 +2,13 @@
 
 use std::rc::Rc;
 
+use gpui_kit::base::text::editor_host::CaretAffinity;
 use gpui_kit::*;
 use scriba_core::preview::{self, Unit, UnitKind};
 use scriba_core::vault::VaultPath;
 
 use super::Row;
+use crate::editor::mouse::Hit;
 use crate::editor::{EditorMode, MarkdownEditor};
 
 /// O que um renderizador recebe para desenhar um bloco de código.
@@ -70,15 +72,7 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let renderer = match &row.unit.kind {
-            UnitKind::Code {
-                language: Some(language),
-            } if row.revealed && self.mode == EditorMode::LivePreview => {
-                self.resources.live_code_renderer(language)
-            }
-            _ => None,
-        };
-        let Some(renderer) = renderer else {
+        let Some(renderer) = self.live_renderer(row.unit).filter(|_| row.revealed) else {
             return code;
         };
         div()
@@ -89,5 +83,48 @@ impl MarkdownEditor {
             .child(code)
             .child(self.render_code_view(row, &renderer, window, cx))
             .into_any_element()
+    }
+
+    /// O renderizador que desenha embaixo de `unit` quando ela está revelada.
+    fn live_renderer(&self, unit: &Unit) -> Option<CodeRenderer> {
+        match &unit.kind {
+            UnitKind::Code {
+                language: Some(language),
+            } if self.mode == EditorMode::LivePreview => {
+                self.resources.live_code_renderer(language)
+            }
+            _ => None,
+        }
+    }
+
+    /// Para onde Page Up/Down leva o cursor quando o ponto cai no desenho
+    /// embaixo do bloco em edição. Ali `hit` devolve o fim do código, que
+    /// passaria pelo fim da rolagem e saltaria para a ponta da nota.
+    pub(super) fn page_from_live_view(
+        &self,
+        hit: &Hit,
+        y: Pixels,
+        down: bool,
+        window: &Window,
+    ) -> Option<(usize, CaretAffinity)> {
+        let unit = preview::unit_at(&self.units, self.cursor());
+        if hit.unit != unit
+            || !self.is_revealed(unit, window)
+            || self.live_renderer(&self.units[unit]).is_none()
+            || self
+                .leaf(unit, window)
+                .is_some_and(|(code, _)| y <= code.bounds().bottom())
+        {
+            return None;
+        }
+        if !down {
+            return Some((hit.offset, hit.affinity));
+        }
+        // Como na seta para baixo, o desenho fica para trás.
+        let text = self.text();
+        let offset = self.next_visible(unit, true).map_or(text.len(), |next| {
+            self.skip_marker(self.units[next].body(text).start)
+        });
+        Some((offset, CaretAffinity::Downstream))
     }
 }

@@ -153,14 +153,14 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
 ### Tarefa 4: o bloco com o código e o desenho juntos
 
 **Arquivos**
-- Mudar: `crates/scriba-shell/src/editor/{config,resources}.rs`, `editor/render/{code_view,mod}.rs`, `workspace/blocks.rs`, `crates/scriba-app/tests/editor/code_view.rs`
+- Mudar: `crates/scriba-shell/src/editor/{config,resources}.rs`, `editor/render/{code_view,mod}.rs`, `workspace/blocks.rs`, `crates/scriba-shell/tests/editor/code_view.rs`
 
 - [ ] **Passo 1:** `CodeBlock` ganha `pub unit: usize` (a posição do bloco na nota, que não muda enquanto se digita dentro dele) e `pub editing: bool` (o cursor está nele).
 - [ ] **Passo 2:** o registro por linguagem guarda também se o desenho acompanha a digitação: `set_code_renderer(language, renderer)` continua como é, e `set_live_code_renderer(language, renderer)` liga o acompanhamento.
 - [ ] **Passo 3:** em `render_content`, um bloco revelado no Live com renderizador que acompanha é desenhado como hoje, com o desenho embaixo, a 12 px. No modo Fonte, só o código. `parts` não muda: a única folha de texto continua sendo a do código, então cursor, seleção e busca ficam iguais.
 - [ ] **Passo 4: testes:** revelado, o renderizador que acompanha é chamado com `editing` e o corpo de agora, e `displayed_texts` traz o código; o que não acompanha não é chamado; no modo Fonte, nenhum é; `unit` é o mesmo antes e depois de digitar uma linha nova no bloco; as setas atravessam o bloco como antes.
 
-**Rodar:** `T-app editor`. **Commit:** `A code block can show its drawing while edited`
+**Rodar:** `cargo test -p scriba-shell --test editor`. **Commit:** `A code block can show its drawing while edited`
 
 ### Tarefa 5: o desenho na nota
 
@@ -176,7 +176,7 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
 - [ ] **Passo 6: leitor de tela:** o desenho tem papel de imagem e, como nome, o tipo do diagrama e o `title` ou `accTitle` dele.
 - [ ] **Passo 7: testes** em `tests/mermaid.rs`: o desenho aparece no Live, na Leitura e num embed; digitar mantém o anterior até o novo ficar pronto; erro mostra a linha e mantém o último desenho só com o cursor dentro; mudar o tema redesenha; 70 blocos diferentes deixam 64 no cache; desligar o plugin devolve o código, e religar redesenha.
 
-**Rodar:** `cargo test -p scriba-plugin-mermaid`, `cargo test -p scriba-app --test mermaid`, `T-app editor`. **Commit:** `Mermaid blocks show the diagram`
+**Rodar:** `cargo test -p scriba-plugin-mermaid`, `cargo test -p scriba-app --test mermaid`, `cargo test -p scriba-shell --test editor`. **Commit:** `Mermaid blocks show the diagram`
 
 ### Tarefa 6: exportação
 

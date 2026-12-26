@@ -353,12 +353,14 @@ impl MarkdownEditor {
                 let Some(hit) = self.hit(position) else {
                     return false;
                 };
-                // A rolagem chegou ao fim: vai para a ponta do documento.
-                if hit.offset == self.cursor() {
-                    let end = if down { self.text().len() } else { 0 };
-                    (end, hit.affinity, select)
-                } else {
-                    (hit.offset, hit.affinity, select)
+                match self.page_from_live_view(&hit, position.y, down, window) {
+                    Some((offset, affinity)) => (offset, affinity, select),
+                    // A rolagem chegou ao fim: vai para a ponta do documento.
+                    None if hit.offset == self.cursor() => {
+                        let end = if down { self.text().len() } else { 0 };
+                        (end, hit.affinity, select)
+                    }
+                    None => (hit.offset, hit.affinity, select),
                 }
             }
         };

@@ -177,3 +177,62 @@ fn arrows_cross_a_live_block_as_before(cx: &mut TestAppContext) {
     assert_eq!(live, arrow_path(&editor, cx));
     assert!(live.contains(&NOTE.find("depois").unwrap_or(0)), "{live:?}");
 }
+
+/// [`NOTE`] e um texto longo, com o desenho do bloco mais alto que a janela.
+fn open_tall(cx: &mut TestAppContext) -> (Editor, String, &mut VisualTestContext) {
+    let (editor, _calls, cx) = open_with_live_renderer(cx, EditorMode::LivePreview);
+    let note = format!("{NOTE}\n{}", long_note(200));
+    let renderer: CodeRenderer = Rc::new(|_, _, _| div().h(px(2000.)).into_any_element());
+    editor.update(cx, |editor, cx| {
+        editor.set_text(note.clone(), cx);
+        editor.set_live_code_renderer("mermaid", renderer);
+    });
+    (editor, note, cx)
+}
+
+#[gpui_kit::test]
+fn page_down_leaves_a_tall_drawing_for_the_text_below(cx: &mut TestAppContext) {
+    let (editor, note, cx) = open_tall(cx);
+    let code = note.find("graph").unwrap_or(0);
+    let below = note.find("```\n\ndepois").map_or(0, |at| at + 4);
+    let after = note.find("depois").unwrap_or(0);
+    for (start, key) in [
+        (code, "pagedown"),
+        (0, "pagedown"),
+        (code, "shift-pagedown"),
+    ] {
+        set_cursor(&editor, cx, start);
+        let path: Vec<usize> = (0..3)
+            .map(|_| {
+                keys(cx, key);
+                cursor(&editor, cx)
+            })
+            .collect();
+        assert!(path.is_sorted(), "{key} de {start}: {path:?}");
+        assert!(
+            path.iter().any(|at| (below..=after).contains(at)),
+            "{key} de {start} não passa pelo texto logo abaixo: {path:?}"
+        );
+        assert!(
+            path.iter().all(|at| *at < note.len() / 2),
+            "{key} de {start} salta para o fim: {path:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn page_up_from_inside_a_tall_drawing_stays_in_the_block(cx: &mut TestAppContext) {
+    let (editor, note, cx) = open_tall(cx);
+    let fence_end = note.find("```\n\ndepois").map_or(0, |at| at + 3);
+    set_cursor(&editor, cx, fence_end);
+    // A roda leva a janela até o meio do desenho, sem mexer no cursor.
+    let at = position(&editor, cx, fence_end);
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-1800.))),
+        ..Default::default()
+    });
+    settle(cx);
+    keys(cx, "pageup");
+    assert_eq!(cursor(&editor, cx), fence_end);
+}

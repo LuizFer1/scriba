@@ -7,7 +7,8 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler as _, Focusable as _,
     InteractiveElement as _, IntoElement, KeyBinding, Modifiers, MouseButton, ParentElement as _,
-    Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
+    Pixels, Point, Render, ScrollDelta, ScrollEvent, Styled as _, TestAppContext,
+    VisualTestContext, Window, div, point, px,
 };
 use scriba_core::preview::InlineField;
 use scriba_shell::editor::{
