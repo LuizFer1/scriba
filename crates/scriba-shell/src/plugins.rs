@@ -137,7 +137,7 @@ impl DerefMut for Registrar<'_> {
 
 /// Se o usuário quer o plugin ligado.
 pub fn chosen(cx: &App, id: &str) -> bool {
-    app::settings(cx).plugins.get(id).copied().unwrap_or(true)
+    app::settings(cx).chosen(id)
 }
 
 /// Se o que `owner` registrou vale agora: ligado pelo usuário e com tudo de que

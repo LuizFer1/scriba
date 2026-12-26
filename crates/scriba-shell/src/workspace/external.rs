@@ -12,14 +12,14 @@ use super::file_kinds::file_kinds;
 use super::fs::VaultFs;
 use super::index::Scope;
 use super::panels::VaultMode;
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::plugins::{Registrar, is_on};
 use crate::single_instance::{Action, External};
 
 /// Uma tarefa pedida por `scriba task add` ou por `scriba://task`.
 pub struct TaskToAdd {
     pub text: String,
-    /// Sem nota, vai para a diária.
+    /// Sem nota, vai para a de [`default_note`].
     pub note: Option<String>,
     pub due: Option<String>,
     pub from_link: bool,
@@ -35,6 +35,38 @@ impl Global for TaskRequest {}
 pub fn register_task_request(cx: &mut Registrar, handler: TaskHandler) {
     let owner = cx.owner();
     cx.set_global(TaskRequest(owner, handler));
+}
+
+type NoteFinder = fn(&mut Workspace, &mut Window, &mut Context<Workspace>) -> Option<VaultPath>;
+
+struct DefaultNote(&'static str, NoteFinder);
+
+impl Global for DefaultNote {}
+
+/// Diz para que nota vai a tarefa pedida sem nota.
+pub fn register_default_note(cx: &mut Registrar, find: NoteFinder) {
+    let owner = cx.owner();
+    cx.set_global(DefaultNote(owner, find));
+}
+
+fn default_finder(cx: &App) -> Option<NoteFinder> {
+    let &DefaultNote(owner, find) = cx.try_global()?;
+    is_on(cx, owner).then_some(find)
+}
+
+/// Se há quem diga a nota de uma tarefa pedida sem nota.
+pub fn has_default_note(cx: &App) -> bool {
+    default_finder(cx).is_some()
+}
+
+/// A nota de uma tarefa pedida sem nota; `None` se ninguém a diz ou se quem
+/// diz não conseguiu (e já avisou).
+pub fn default_note(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Option<VaultPath> {
+    default_finder(cx)?(workspace, window, cx)
 }
 
 impl Workspace {
@@ -104,10 +136,14 @@ impl Workspace {
                     due,
                     from_link,
                 };
-                if let Some(&TaskRequest(owner, handler)) = cx.try_global()
-                    && is_on(cx, owner)
-                {
+                let Some(&TaskRequest(owner, handler)) = cx.try_global() else {
+                    return;
+                };
+                if is_on(cx, owner) {
                     handler(self, task, window, cx);
+                } else {
+                    let message = t("external.task_off");
+                    window.push_notification(Notification::warning(message), cx);
                 }
             }
         }

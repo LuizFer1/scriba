@@ -311,6 +311,11 @@ impl Settings {
         })
     }
 
+    /// Se o usuário quer o plugin ligado; sem escolha, sim.
+    pub fn chosen(&self, id: &str) -> bool {
+        self.plugins.get(id).copied().unwrap_or(true)
+    }
+
     /// Como `load`, sem efeito colateral: serve ao servidor MCP, que relê a cada chamada.
     pub fn read(dir: &Path) -> Settings {
         let bytes = std::fs::read(dir.join(FILE_NAME)).unwrap_or_default();

@@ -92,7 +92,7 @@ fn dispatch(method: &str, params: &Value, server: &mut Server) -> Result<Value, 
     match method {
         "initialize" => initialize(params),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools::list() })),
+        "tools/list" => Ok(json!({ "tools": tools::list(server) })),
         "tools/call" => call_tool(params, server),
         _ => Err(RpcError::new(METHOD_NOT_FOUND, "Method not found")),
     }

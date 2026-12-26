@@ -72,6 +72,8 @@ pub enum CliError {
     VaultMissing(PathBuf),
     NoteNotFound(String),
     Lookup(String),
+    /// `task add` com o plugin Tarefas desligado.
+    TaskOff,
     /// O pedido passa do limite do canal entre instâncias.
     TooLarge,
 }
@@ -105,6 +107,7 @@ impl CliError {
             Self::NoteNotFound(note) => {
                 tf("cli.error.note_not_found", &[("note", note)]).to_string()
             }
+            Self::TaskOff => t("external.task_off").to_string(),
             Self::TooLarge => t("cli.error.too_large").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
@@ -172,11 +175,15 @@ pub fn parse(
     Ok(Invocation::Launch(request))
 }
 
-/// Confere, para a linha de comando, que o vault e a nota do `open` existem.
-pub fn precheck(request: &Request) -> Result<(), CliError> {
+/// Confere, para a linha de comando, que o vault e a nota do `open` existem e
+/// que há quem cumpra o `task add`.
+pub fn precheck(request: &Request, tasks_on: bool) -> Result<(), CliError> {
     let Request::Run(External { vault, action, .. }) = request else {
         return Ok(());
     };
+    if !tasks_on && matches!(action, Action::Task { .. }) {
+        return Err(CliError::TaskOff);
+    }
     let opened = Vault::open(vault).map_err(|_| CliError::VaultMissing(vault.clone()))?;
     match action {
         Action::Open {

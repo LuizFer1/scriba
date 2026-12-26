@@ -13,12 +13,17 @@ use crate::Server;
 use crate::protocol::RpcError;
 
 /// Definições (`name`, `description`, `inputSchema`) das ferramentas.
-pub fn list() -> Vec<Value> {
+pub fn list(server: &Server) -> Vec<Value> {
     let mut tools = vec![vaults::definition()];
     tools.extend(read::definitions());
     tools.extend(write::definitions());
     tools.extend(organize::definitions());
-    tools.extend(tasks::definitions());
+    let tasks_on = server.host.plugin_on("tasks");
+    tools.extend(
+        tasks::definitions()
+            .into_iter()
+            .filter(|tool| tasks_on || !tasks::needs_tasks(tool["name"].as_str())),
+    );
     tools.push(app::definition());
     tools
 }

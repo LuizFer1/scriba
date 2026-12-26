@@ -16,6 +16,7 @@ struct FakeHost {
     root: PathBuf,
     access: Access,
     opened: Opened,
+    tasks_off: bool,
 }
 
 impl Host for FakeHost {
@@ -24,6 +25,9 @@ impl Host for FakeHost {
     }
     fn access(&self, _: &Path) -> Access {
         self.access
+    }
+    fn plugin_on(&self, id: &str) -> bool {
+        id != "tasks" || !self.tasks_off
     }
     fn index_cache(&self, _: &Path) -> Option<PathBuf> {
         None
@@ -48,6 +52,7 @@ fn setup(access: Access) -> (TempDir, Server, Opened) {
         root: dir.path().to_path_buf(),
         access,
         opened: opened.clone(),
+        tasks_off: false,
     };
     (dir, Server::new(Box::new(host), None), opened)
 }
@@ -237,4 +242,47 @@ fn open_in_app_passes_note_and_line() {
         *opened.borrow(),
         [("a.md".to_string(), Some(7)), ("b.md".to_string(), None)]
     );
+}
+
+#[test]
+fn without_the_tasks_plugin_its_tools_leave_and_refuse() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("a.md"), "- [ ] pay rent\n").unwrap();
+    let host = FakeHost {
+        root: root.to_path_buf(),
+        access: Access::Write,
+        opened: Opened::default(),
+        tasks_off: true,
+    };
+    let mut s = Server::new(Box::new(host), None);
+    let mut out = Vec::new();
+    let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    serve(list.as_bytes(), &mut out, &mut s).unwrap();
+    let reply: Value = serde_json::from_slice(&out).unwrap();
+    let names: Vec<&str> = reply["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert!(names.contains(&"daily_note"));
+    for (tool, args) in [
+        ("list_tasks", json!({})),
+        ("add_task", json!({"text": "x"})),
+        ("add_task", json!({"text": "x", "note": "a.md"})),
+        (
+            "set_task_status",
+            json!({"note": "a.md", "line": 1, "expected": "pay rent", "status": "done"}),
+        ),
+    ] {
+        assert!(!names.contains(&tool));
+        let refused = call(&mut s, root, tool, args);
+        assert_eq!(refused, (true, "mcp.error.tasks_off".into()));
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("a.md")).unwrap(),
+        "- [ ] pay rent\n"
+    );
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
 }

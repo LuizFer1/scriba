@@ -444,6 +444,7 @@
   "obsidian.note": "Just this note",
   "obsidian.vault": "Open the whole vault",
   "external.not_found": "Note not found: {note}",
+  "external.task_off": "The Tasks plugin is off. Nothing was written.",
   "external.exists": "The note {note} already exists; nothing was changed",
   "external.new_title": "Create a note requested by a link",
   "external.new_warning": "A link asks to create this note. Check the content before accepting.",

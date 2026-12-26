@@ -444,6 +444,7 @@
   "obsidian.note": "Só esta nota",
   "obsidian.vault": "Abrir o vault inteiro",
   "external.not_found": "Nota não encontrada: {note}",
+  "external.task_off": "O plugin Tarefas está desligado. Nada foi gravado.",
   "external.exists": "A nota {note} já existe; nada foi alterado",
   "external.new_title": "Criar nota a pedido de um link",
   "external.new_warning": "Um link pede para criar esta nota. Confira o conteúdo antes de aceitar.",

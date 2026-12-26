@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
+use scriba_app::settings::Settings;
 use tempfile::TempDir;
 
 #[test]
@@ -39,4 +40,30 @@ fn mcp_serves_stdio_without_claiming_the_instance() {
     assert!(child.wait().unwrap().success());
     assert!(!config.path().join("instance.lock").exists());
     assert!(!config.path().join("instance.port").exists());
+}
+
+#[test]
+fn mcp_hides_the_task_tools_when_the_plugin_is_off() {
+    let config = TempDir::new().unwrap();
+    let settings = Settings {
+        plugins: [("tasks".to_owned(), false)].into(),
+        ..Settings::default()
+    };
+    settings.save(config.path()).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scriba"))
+        .arg("mcp")
+        .env("SCRIBA_CONFIG_DIR", config.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    writeln!(child.stdin.take().unwrap(), "{list}").unwrap();
+    let output = child.wait_with_output().unwrap();
+    let reply = String::from_utf8(output.stdout).unwrap();
+    assert!(reply.contains("\"daily_note\""), "{reply}");
+    for tool in ["list_tasks", "add_task", "set_task_status"] {
+        assert!(!reply.contains(&format!("\"name\":\"{tool}\"")), "{reply}");
+    }
 }

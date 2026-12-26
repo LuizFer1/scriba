@@ -245,16 +245,22 @@ fn open_request(vault: &Path, target: &str, create: bool) -> Request {
 fn precheck_confirms_vault_and_note() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("Atlas.md"), "x").unwrap();
-    assert_eq!(precheck(&open_request(dir.path(), "atlas", false)), Ok(()));
-    let absent = precheck(&open_request(dir.path(), "Nada", false));
+    assert_eq!(
+        precheck(&open_request(dir.path(), "atlas", false), true),
+        Ok(())
+    );
+    let absent = precheck(&open_request(dir.path(), "Nada", false), true);
     assert_eq!(absent, Err(CliError::NoteNotFound(text("Nada"))));
-    assert_eq!(precheck(&open_request(dir.path(), "Nada", true)), Ok(()));
+    assert_eq!(
+        precheck(&open_request(dir.path(), "Nada", true), true),
+        Ok(())
+    );
     let gone = dir.path().join("sumiu");
     assert_eq!(
-        precheck(&open_request(&gone, "a", true)),
+        precheck(&open_request(&gone, "a", true), true),
         Err(CliError::VaultMissing(gone))
     );
-    assert_eq!(precheck(&Request::Activate), Ok(()));
+    assert_eq!(precheck(&Request::Activate, true), Ok(()));
 }
 
 #[test]
@@ -281,4 +287,26 @@ fn mcp_rejects_unknown_options_and_dot_slash_mcp_is_a_file() {
         run(&["./mcp"]),
         Ok(Invocation::Launch(Some(Request::Open(_))))
     ));
+}
+
+#[test]
+fn task_add_is_refused_without_the_tasks_plugin() {
+    crate::i18n::add(crate::LOCALES);
+    let dir = tempfile::tempdir().unwrap();
+    let request = Request::Run(External {
+        vault: dir.path().to_path_buf(),
+        action: Action::Task {
+            text: "x".to_owned(),
+            note: None,
+            due: None,
+        },
+        from_link: false,
+    });
+    assert_eq!(precheck(&request, true), Ok(()));
+    let refused = precheck(&request, false);
+    assert_eq!(refused, Err(CliError::TaskOff));
+    let error = CliError::TaskOff;
+    assert_eq!(error.exit_code(), EXIT_ERROR);
+    assert_ne!(error.message(), "external.task_off");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }

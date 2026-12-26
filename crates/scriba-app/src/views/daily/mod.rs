@@ -15,11 +15,15 @@ use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use crate::workspace::clock::now;
+use crate::workspace::external::register_default_note;
 use crate::workspace::note_view::NoteMode;
 use crate::workspace::{FilePick, Workspace};
 
-/// Inscreve a página "Diárias e modelos".
+/// Inscreve a página "Diárias e modelos" e a nota dos pedidos de fora.
 pub(crate) fn register(cx: &mut Registrar) {
+    register_default_note(cx, |workspace, window, cx| {
+        ensure_today(workspace, window, cx).map(|(path, _)| path)
+    });
     register_settings_page(
         cx,
         SettingsPage {

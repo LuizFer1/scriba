@@ -49,6 +49,11 @@ impl Host for AppHost {
         }
     }
 
+    fn plugin_on(&self, id: &str) -> bool {
+        // Só perguntam por Tarefas, que não precisa de outro: a escolha basta.
+        Settings::read(&config_dir()).chosen(id)
+    }
+
     fn index_cache(&self, vault: &Path) -> Option<PathBuf> {
         Some(Cache::file_for(&local_dir().join("index"), vault)).filter(|file| file.exists())
     }

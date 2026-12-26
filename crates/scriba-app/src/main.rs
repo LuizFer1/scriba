@@ -27,6 +27,8 @@ fn main() -> ExitCode {
         Settings::load(&config_dir())
     };
     set_language(settings.appearance.language);
+    // Tarefas não precisa de outro plugin: a escolha basta.
+    let tasks_on = settings.chosen("tasks");
     let known = KnownVaults {
         recent: settings.recent_vaults,
         last: settings.last_vault,
@@ -35,7 +37,7 @@ fn main() -> ExitCode {
     let code = match cli::parse(args, &cwd, &known) {
         Ok(Invocation::Help) => print(cli::help()),
         Ok(Invocation::Version) => print(cli::version()),
-        Ok(Invocation::Launch(request)) => start(request),
+        Ok(Invocation::Launch(request)) => start(request, tasks_on),
         Ok(Invocation::Mcp { vault }) => mcp(vault),
         Err(error) => fail(&error),
     };
@@ -69,13 +71,13 @@ fn fail(error: &CliError) -> u8 {
 }
 
 /// Confere o pedido da linha de comando (o de link vai direto) e abre o aplicativo.
-fn start(request: Option<Request>) -> u8 {
+fn start(request: Option<Request>, tasks_on: bool) -> u8 {
     #[cfg(windows)]
     announce_running();
     let from_cli = matches!(&request, Some(Request::Run(external)) if !external.from_link);
     if from_cli
         && let Some(request) = &request
-        && let Err(error) = cli::precheck(request)
+        && let Err(error) = cli::precheck(request, tasks_on)
     {
         return fail(&error);
     }

@@ -55,7 +55,6 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
 
 /// Quais outras features cada uma pode usar. `app` junta tudo.
 const USES: &[(&str, &[&str])] = &[
-    ("tasks", &["daily"]),
     ("tracking", &["tasks"]),
     ("graph", &["tasks"]),
     ("calendar", &["tasks", "tracking"]),

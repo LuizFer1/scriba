@@ -8,9 +8,10 @@ use scriba_features::tasks::append_task;
 
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
-use crate::views::daily;
 use crate::workspace::Workspace;
-use crate::workspace::external::{TaskToAdd, register_task_request};
+use crate::workspace::external::{
+    TaskToAdd, default_note, has_default_note, register_task_request,
+};
 use crate::workspace::external_dialog::Confirm;
 use crate::workspace::file_kinds::file_kinds;
 use crate::workspace::fs::FsError;
@@ -19,7 +20,7 @@ pub(crate) fn register(cx: &mut Registrar) {
     register_task_request(cx, task_requested);
 }
 
-/// A linha vai para a nota pedida, ou para a diária. Vindo de link, só o
+/// A linha vai para a nota pedida, ou para a padrão. Vindo de link, só o
 /// aceite grava (e só ele cria a nota diária).
 fn task_requested(
     workspace: &mut Workspace,
@@ -43,6 +44,10 @@ fn task_requested(
         return window.push_notification(Notification::warning(message), cx);
     };
     let target = match note.as_deref() {
+        None if !has_default_note(cx) => {
+            let message = t("external.task_needs_note");
+            return window.push_notification(Notification::warning(message), cx);
+        }
         None => None,
         Some(name) => match fs.vault().find_note(name, &file_kinds(cx).extensions()) {
             Ok(Some(found)) if found.is_note() => Some(found),
@@ -78,7 +83,7 @@ fn task_requested(
     workspace.confirm_external(confirm, accept, window, cx);
 }
 
-/// Acrescenta a tarefa ao fim da nota (a diária, sem nota) por `edit_note`.
+/// Acrescenta a tarefa ao fim da nota (a padrão, sem nota) por `edit_note`.
 fn add_task(
     workspace: &mut Workspace,
     note: Option<VaultPath>,
@@ -89,8 +94,8 @@ fn add_task(
 ) {
     let path = match note {
         Some(path) => path,
-        None => match daily::ensure_today(workspace, window, cx) {
-            Some((path, _)) => path,
+        None => match default_note(workspace, window, cx) {
+            Some(path) => path,
             None => return,
         },
     };

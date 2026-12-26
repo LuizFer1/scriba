@@ -58,6 +58,11 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
+/// Se a ferramenta é do plugin Tarefas; `daily_note` mora aqui mas não é.
+pub fn needs_tasks(name: Option<&str>) -> bool {
+    matches!(name, Some("list_tasks" | "add_task" | "set_task_status"))
+}
+
 /// `None` quando `name` não é uma ferramenta de tarefas.
 pub fn call(server: &mut Server, name: &str, args: &Value) -> Option<Value> {
     let run: Handler = match name {
@@ -67,6 +72,11 @@ pub fn call(server: &mut Server, name: &str, args: &Value) -> Option<Value> {
         "daily_note" => daily_note,
         _ => return None,
     };
+    // Antes de rodar: `add_task` sem nota já criaria a diária.
+    if needs_tasks(Some(name)) && !server.host.plugin_on("tasks") {
+        let message = server.host.message("mcp.error.tasks_off", &[]);
+        return Some(error_result(&message));
+    }
     Some(match run(server, args) {
         Ok(value) => ok_result(&value.to_string()),
         Err(text) => error_result(&text),

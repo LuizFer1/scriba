@@ -1,5 +1,7 @@
 //! O que fica na janela quando o plugin Tarefas está desligado.
 
+use scriba_app::single_instance::{Action, External};
+
 use super::disabled_file::click;
 use super::plugins::turn;
 use super::*;
@@ -51,4 +53,47 @@ fn the_open_tasks_view_leaves_with_its_status(cx: &mut TestAppContext) {
     turn(cx, "tasks", true);
     open_tasks(cx);
     assert!(cx.debug_bounds("status-open-tasks-1").is_some());
+}
+
+/// Todos os arquivos do vault, com o conteúdo.
+fn snapshot(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(snapshot(&path));
+        } else {
+            let content = std::fs::read(&path).unwrap();
+            files.push((path, content));
+        }
+    }
+    files.sort();
+    files
+}
+
+#[gpui_kit::test]
+fn an_outside_task_is_refused_without_the_tasks_plugin(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "texto\n")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    turn(cx, "tasks", false);
+    let before = snapshot(dir.path());
+
+    for (note, from_link) in [(None, false), (Some("a"), false), (None, true)] {
+        let external = External {
+            vault: dir.path().to_owned(),
+            action: Action::Task {
+                text: "x".to_owned(),
+                note: note.map(str::to_owned),
+                due: None,
+            },
+            from_link,
+        };
+        let shown = cx.update(|window, cx| window.notifications(cx).len());
+        on_shell(&shell, cx, |shell, window, cx| {
+            shell.run_external(external, window, cx)
+        });
+        assert!(cx.update(|window, cx| window.notifications(cx).len()) > shown);
+        assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+        assert_eq!(snapshot(dir.path()), before);
+    }
 }
