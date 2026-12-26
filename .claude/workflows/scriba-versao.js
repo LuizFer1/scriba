@@ -37,7 +37,7 @@ const MAX_ROUNDS = 3
 const BUILD_RULES = `Regras de build (obrigatórias, a máquina reinicia sob carga):
 - Todo comando cargo com 2 jobs e prioridade baixa, no Bash: \`nice -n 10 env CARGO_BUILD_JOBS=2 cargo test -p scriba-core\`. Onde um texto disser só \`CARGO_BUILD_JOBS=2 cargo\`, use essa forma.
 - Sempre a pasta \`target/\` padrão; não use CARGO_TARGET_DIR nem \`cargo clean\`.
-- Um cargo por vez; nunca rode dois ao mesmo tempo. Um comando que passe de 10 minutos roda com run_in_background, e você espera ele terminar antes de qualquer outra coisa que mexa em arquivo ou use cargo.
+- Um cargo por vez; nunca rode dois ao mesmo tempo. Outra sessão do usuário também compila nesta máquina: antes de cada comando cargo, espere os outros terminarem com \`for i in $(seq 110); do tasklist | grep -qi cargo.exe || break; sleep 5; done\` (com timeout de 600000; se ainda houver um no fim, repita). Nunca encerre um processo que não é seu. Um comando que passe de 10 minutos roda com run_in_background, e você espera ele terminar antes de qualquer outra coisa que mexa em arquivo ou use cargo.
 - Durante o trabalho prefira \`cargo test -p scriba-core\` ou \`-p scriba-features\` e testes filtrados; o workspace inteiro roda só no portão.
 - Nada de build de release nem empacotamento.
 - Se encontrar um arquivo-fonte zerado ou com bytes NUL, pare e relate.`

@@ -1,0 +1,152 @@
+# Scriba 0.2.8 — Git: plano de implementação
+
+> **Para quem executa:** use o workflow `scriba-versao`, uma tarefa por vez. Os passos usam caixas (`- [ ]`).
+
+**Objetivo:** guardar e sincronizar o vault num repositório do usuário, com um botão, sem nunca perder texto.
+
+**Arquitetura:** plugin novo no crate `scriba-plugin-git`, em `crates/plugins/git`. Usa o programa `git` instalado; não entra crate novo. Uma parte sem janela (`repo`) fala com o `git` e devolve tipos nossos; a outra é painel, diferença, barra de status e perguntas.
+
+**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.8). Telas: `Git-painel` e `Git-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2. Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
+
+> **O que foi conferido.** Li o código do Scriba e a documentação do Git. Nada foi compilado.
+
+---
+
+## 1. Decisões
+
+1. **Autorização por vault.** Um repositório pode mandar o `git` executar programas (ganchos, filtros, `core.fsmonitor`). Por isso, num vault que já é repositório, o Scriba não chama o `git` até a pessoa clicar em "Usar o Git neste vault". A escolha fica nas configurações do computador, pelo caminho do vault, e nunca em `.scriba/`, que viaja com ele. Só a existência da pasta `.git` é olhada antes disso.
+2. **Git 2.38 ou mais novo.** A junção é calculada com `git merge-tree --write-tree`, que não toca nos arquivos. Com conflito, nada mudou no vault nem no repositório. Versão antiga: aviso para atualizar.
+3. **Sincronizar** é: gravar as abas; `add` e `commit` só do que está no vault; `fetch`; juntar; `push`. Se o envio é recusado porque o outro lado avançou, volta ao `fetch`, até três vezes. Nunca `--force`, `rebase`, `reset` nem `checkout` por cima de nota.
+4. **Conflito, por nota:** guardar as duas, ficar com a daqui ou com a de lá. "Guardar as duas" usa o nome das cópias de conflito que já existem (`conflict_name`). A resposta vale para uma nota; há "Usar em todas" quando são várias.
+5. **Repositório maior que o vault:** só a pasta do vault entra no `commit` (`commit --only -- <pasta>`), mesmo com outras coisas já preparadas pela pessoa. Mudanças fora do vault que impeçam a junção viram aviso.
+6. **Repositório no meio de outra operação** (junção, `rebase`, sem ramo atual, `index.lock`): o Scriba não mexe e diz o que encontrou.
+7. **Sozinho,** desligado de fábrica. Ligado: a cada 5, 15, 30 ou 60 minutos, só depois de 30 s sem digitar. Um conflito não abre pergunta: aparece na barra e no painel.
+8. **Senha:** o Scriba não pede nem guarda. `GIT_TERMINAL_PROMPT=0` sempre. Na sincronização pedida pela pessoa, a janela do gerenciador de credenciais do Git pode aparecer; na automática, não.
+9. **Mensagem do commit:** `Scriba: Lançamento e mais 3`, em português ou inglês, conforme o app. Endereço com senha embutida nunca é mostrado nem registrado.
+10. **Agentes** (`scriba mcp`) não acionam o Git.
+11. **Chegada:** desligado para todos, inclusive em instalação nova, porque usa a rede com o conteúdo das notas.
+
+## 2. Mapa
+
+| # | Tarefa | Tipo |
+|---|---|---|
+| 1 | Falar com o `git` | código novo |
+| 2 | Estado e diferença | código novo |
+| 3 | Guardar, receber e enviar | código novo |
+| 4 | Conflitos | código novo |
+| 5 | O serviço no app | comportamento |
+| 6a | Painel e barra de status | tela, do canvas |
+| 6b | Diferença e desfazer | tela, do canvas |
+| 6c | Perguntas e avisos | tela, do canvas |
+| 7 | Página do plugin e configurações | tela, do canvas |
+| 8 | Fechamento | feita à parte |
+
+As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pasta temporária, com `GIT_CONFIG_GLOBAL` e `GIT_CONFIG_SYSTEM` apontando para arquivos vazios, então não dependem da máquina.
+
+---
+
+### Tarefa 1: falar com o `git`
+
+**Arquivos:** criar `crates/plugins/git/{Cargo.toml,src/{lib,command,error,find}.rs,src/tests/mod.rs}`; mudar `Cargo.toml`, `Cargo.lock`.
+
+- [ ] `Git { program, root, prefix }`; `run(&self, args, Limits) -> Result<Output, GitError>`. Sem janela de console no Windows; `LC_ALL=C`; `-c core.quotepath=false -c core.fsmonitor=false`; saída lida em bytes; prazo de 30 s sem rede e 120 s com rede, com o processo e os filhos encerrados ao vencer.
+- [ ] `GitError { NotInstalled, TooOld(String), Offline, Denied, Identity, Busy(Operation), Rejected, Blocked(Vec<String>), Timeout, Other { code, message } }`, decidido pelo código de saída e pela mensagem. A mensagem guardada passa por uma limpeza que troca `usuário:senha@` por `…@`.
+- [ ] `find(root)`: programa, versão, raiz do repositório e a pasta do vault dentro dela.
+- [ ] Testes: versão antiga simulada; vault na raiz, em subpasta e com espaço e acento no caminho; `Busy` com `MERGE_HEAD`, `rebase-merge`, sem ramo e `index.lock`; endereço com senha não aparece no erro; prazo vencido encerra o processo.
+
+**Rodar:** `cargo test -p scriba-plugin-git`. **Commit:** `Talk to the installed git`
+
+### Tarefa 2: estado e diferença
+
+**Arquivos:** criar `src/{status,diff}.rs` e testes.
+
+- [ ] `status()`: `status --porcelain=v2 -z --branch --untracked-files=all -- <pasta>`. Devolve ramo, endereço, à frente e atrás, e as mudanças: `Changed { path: VaultPath, kind: Edited | New | Deleted | Renamed { from } }`. Pastas com ponto, como `.scriba`, contam no total e aparecem juntas numa linha "Configurações do vault".
+- [ ] `diff(path)`: `diff --no-color --no-ext-diff --no-textconv -U3 HEAD -- <arquivo>`, lido em blocos de linhas com os números dos dois lados e quantas linhas iguais foram puladas. Nota nova: tudo acrescentado. Arquivo que não é texto: `Binary { before, after }`, em bytes.
+- [ ] Testes: cada tipo de mudança; nome com acento, espaço, aspas e quebra de linha no meio; repositório sem nenhum commit; fim de linha CRLF; arquivo sem quebra no final; 10 mil notas em menos de 1 s.
+
+**Commit:** `Read what changed in the vault`
+
+### Tarefa 3: guardar, receber e enviar
+
+**Arquivos:** criar `src/{sync,create}.rs` e testes.
+
+- [ ] `create(root)`: `init -b main`, `.gitignore` com os temporários do Scriba (`.scriba-*.tmp`), só se não houver um, e o primeiro commit. `.scriba/` vai junto.
+- [ ] `set_remote(url)`: aceita `https://`, `ssh://`, `git@…:…` e caminho local. Recusa `ext::` e o que começa com `-`.
+- [ ] `identity()` e `set_identity(nome, e-mail)`, só neste repositório.
+- [ ] `sync(mode, progress) -> Result<Synced, Stop>`: os passos da decisão 3. `Synced { saved, received, sent }`. `Stop::Conflicts(Vec<Conflict>)`, `Stop::OtherHistory` (o endereço já tem outro histórico) e `Stop::Error(GitError)`. Sem endereço, termina depois do commit.
+- [ ] A junção sem conflito usa `merge --no-edit`; se o Git recusar por mudança fora do vault, `Blocked` com os arquivos.
+- [ ] Testes, com um repositório vazio local fazendo o papel do servidor: primeira vez; nada mudou; só enviar; só receber; os dois, em notas diferentes e em linhas diferentes da mesma nota; servidor avança no meio do envio (duas vezes, e quatro vezes); sem servidor; preparado fora do vault continua preparado e fora do commit; outro histórico; gancho `pre-commit` que falha vira erro com a mensagem dele.
+
+**Commit:** `Save, receive and send`
+
+### Tarefa 4: conflitos
+
+**Arquivos:** criar `src/conflict.rs` e testes.
+
+- [ ] `Conflict { path, ours: Side, theirs: Side }`, `Side = Text | Binary | Deleted`, lido da saída do `merge-tree`, sem tocar no vault.
+- [ ] `resolve(conflicts, choices)`: `merge --no-commit --no-ff`, escreve cada escolha, `add`, `commit`. Qualquer falha: `merge --abort`, e o vault fica como estava. Antes de começar confere que os dois lados ainda são os mesmos da pergunta; se mudaram, devolve os conflitos novos.
+- [ ] Testes: as três escolhas; "guardar as duas" com o nome já usado; apagada de um lado e mudada no outro; imagem mudada nos dois lados; falha no meio volta tudo; **propriedade:** para textos aleatórios, com "guardar as duas", toda linha dos dois lados existe em algum arquivo depois.
+
+**Commit:** `Resolve conflicts without losing text`
+
+### Tarefa 5: o serviço no app
+
+**Arquivos:** criar `src/service.rs`, `crates/scriba-app/tests/git.rs`; mudar `scriba-app/src/{main,lib}.rs`, `scriba-shell` (um pedido para gravar todas as abas e saber quando terminou, se não houver).
+
+- [ ] Um por vault: relê o estado 2 s depois da última gravação e ao voltar o foco. Uma operação por vez; pedido repetido durante uma sincronização é ignorado.
+- [ ] Autorização da decisão 1 em `settings.git.vaults`, uma lista de caminhos.
+- [ ] Comandos `git.sync`, `git.panel` e `git.diff`. Sem atalho de fábrica.
+- [ ] Sincronização automática da decisão 7.
+- [ ] As notas trocadas pela junção chegam às abas pelo caminho de hoje para mudança externa, sem pergunta quando a aba não tem edição nova.
+- [ ] Fechar o app durante o envio espera até 5 s e depois encerra o processo; o que foi guardado está no commit.
+- [ ] Testes: vault que é repositório sem autorização não executa o `git` (um programa de mentira que registra as chamadas); digitar durante a sincronização não perde texto; trocar de vault no meio; desligar o plugin no meio.
+
+**Rodar:** `cargo test -p scriba-app --test git`, `T-app shell`. **Commit:** `Sync the vault from the app`
+
+### Tarefa 6a: painel e barra de status
+
+- [ ] Vista `git` à esquerda, ícone `GitBranch`, como em `Git-painel`, com os estados da coluna 1 de `Git-estados`. Lista virtual, teclado como nos outros painéis.
+- [ ] Barra de status: os quatro textos da coluna 2. Vault sem autorização ou sem repositório não mostra nada na barra.
+- [ ] Testes de cada estado com o serviço de mentira.
+
+**Commit:** `Git panel and status`
+
+### Tarefa 6b: diferença e desfazer
+
+- [ ] Aba da diferença, como em `Git-painel`: rolagem virtual, copiar texto, "Abrir a nota" na linha escolhida. Atualiza quando a nota muda.
+- [ ] Desfazer: abre a nota e troca o texto por uma edição, então Ctrl+Z funciona. Nota nova: vai para a lixeira. Nota apagada: volta. A pergunta diz qual dos três vai acontecer.
+- [ ] Testes: os três casos; Ctrl+Z; nota com edição não gravada; imagem.
+
+**Commit:** `See and undo what changed in a note`
+
+### Tarefa 6c: perguntas e avisos
+
+- [ ] Conflito, outro histórico, quem assina, e os avisos da coluna 3, com os textos do canvas. "Ver a resposta" mostra a mensagem do Git, já limpa, com botão de copiar.
+- [ ] Sincronização automática nunca abre pergunta nem repete o mesmo aviso até o estado mudar.
+- [ ] Testes de cada um.
+
+**Commit:** `Git questions and warnings`
+
+### Tarefa 7: página do plugin e configurações
+
+- [ ] `About`: grupo "Para fora do Scriba", o primeiro; ícone `GitBranch`; resumo "Guarda e sincroniza o vault num repositório seu"; "Usa o Git instalado no computador. O histórico fica na pasta do vault, e só vai para o endereço que você informar."; traz "Painel Git", "Diferença por nota", "Comando Sincronizar agora". Ao desligar: "O painel some e nada mais é enviado nem recebido. O repositório e o histórico continuam na pasta do vault."
+- [ ] Configurações, seção "Git", por vault: as linhas do canvas, mais nome e e-mail de quem assina. Sair do Git neste vault tira a autorização, sem apagar nada.
+
+**Rodar:** `T-shell`, `T-app shell`, `T-app locales`. **Commit:** `Git joins the Plugins page`
+
+## Tarefa 8: fechamento
+
+- [ ] Código, GP1 a GP5 e revisão (G7), como nas versões anteriores. Mais `/security-review` no crate `git`.
+- [ ] **De ponta a ponta:** dois vaults e um repositório local entre eles, no app de verdade, com notas trocadas e um conflito de cada tipo.
+- [ ] **Depende de uma pessoa:** sincronizar com um servidor de verdade, com a conta dela. Se ninguém tiver testado até a tag, as notas da versão dizem isso.
+- [ ] **Telas:** por outro agente, contra o canvas, nos dois temas.
+- [ ] Spec, README com uma seção "Sincronizar com Git" e o que sai do computador. Versão `0.2.8`, push, CI verde, tag.
+
+## 3. Riscos
+
+| Risco | O que fazer |
+|---|---|
+| Perder texto numa junção | `merge-tree` antes de tocar em arquivo, volta total em falha, teste de propriedade |
+| Vault de terceiros executar programa | Autorização por vault, guardada fora dele |
+| Mensagens do Git mudam entre versões | `LC_ALL=C`, saídas feitas para programas, `Other` com a mensagem inteira |
+| Vault grande deixa o estado lento | Fora da thread da interface, com espera; medido com 10 mil notas |

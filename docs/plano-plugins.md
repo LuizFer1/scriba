@@ -1,6 +1,6 @@
-# Scriba — Plano de plugins: 0.2.2 a 0.4.0
+# Scriba — Plano de plugins: 0.2.2 a 0.3.0
 
-> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. Nada deste plano foi implementado.
+> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. A 0.2.2 saiu em 2026-12-25; a 0.2.3 está em andamento.
 > **Escrito em:** 2026-12-22, sobre a branch `v0.1-scaffold` no commit `f34a16c` (versão 0.2.1).
 > **Escopo:** separar o Scriba em uma base de notas e plugins oficiais, criar quatro plugins novos (Mermaid, Notas de áudio, Git, Excalidraw) e abrir para plugins da comunidade.
 > **Como foi feito:** leitura do código, do Spec e do plano anterior, e consulta aos crates candidatos no crates.io. Nada foi compilado nem medido. O que não pôde ser conferido está marcado como **a verificar**.
@@ -12,9 +12,9 @@ São quatro trabalhos com riscos diferentes, nesta ordem:
 | Bloco | Versões | O que entrega | Risco |
 |---|---|---|---|
 | A. Modularizar | 0.2.2 a 0.2.5 | O que já existe vira plugin oficial, que liga e desliga | Médio: muito código muda de lugar |
-| B. Comunidade | 0.3.0 | Plugins de terceiros em WASM isolado, com catálogo | Alto: tecnologia nova no projeto |
-| C. Plugins oficiais novos | 0.3.1, 0.3.2, 0.3.3 | Mermaid, Notas de áudio, Git | Baixo a médio |
-| D. Excalidraw | 0.4.0, **baixa prioridade** | Quadro de desenho nativo | Alto: é um editor gráfico inteiro |
+| B. Plugins oficiais novos | 0.2.6, 0.2.7, 0.2.8 | Mermaid, Notas de áudio, Git | Baixo a médio |
+| C. Excalidraw | 0.2.9, **baixa prioridade** | Quadro de desenho nativo | Alto: é um editor gráfico inteiro |
+| D. Comunidade, por último | 0.3.0 | Plugins de terceiros em WASM isolado, com catálogo | Alto: tecnologia nova no projeto |
 
 O bloco A vem primeiro porque os outros dependem dele. O Excalidraw só começa com o resto fechado, e outro plugin oficial pode passar na frente dele.
 
@@ -30,7 +30,7 @@ O bloco A vem primeiro porque os outros dependem dele. O Excalidraw só começa 
 | PL4 | Quem instala pela primeira vez **escolhe na primeira abertura** entre só notas e notas com tarefas, tempo e calendário. Quem já usa o Scriba continua com tudo ligado. |
 | PL5 | Sincronização por Git entra como plugin oficial. Gráficos de dados na nota, LaTeX e Kanban ficam de fora por enquanto. |
 | PL8 | Ligar e desligar um plugin vale na hora, sem reiniciar. |
-| PL15 | Os plugins da comunidade saem na 0.3.0, e os oficiais novos vêm depois. O Excalidraw tem baixa prioridade. |
+| PL15 | Os plugins da comunidade saem na 0.3.0, que é a última versão deste plano (decidido em 2026-12-26; antes, os oficiais novos vinham depois dela). O Excalidraw tem baixa prioridade. |
 | PL16 | O Grafo é um plugin próprio. O relatório de tempo, com os gráficos, fica no plugin Tempo por tarefa. |
 
 A PL2 e a PL3 mantêm a promessa do README de "sem navegador embutido".
@@ -48,7 +48,7 @@ Apresentadas em 2026-12-22, sem objeção do usuário.
 | PL11 | O índice (links, tags, texto) fica na base. Os painéis que o mostram viram plugin. | Renomear uma nota atualiza os links e precisa do índice |
 | PL12 | A caixa `- [ ]` simples fica na base. Prazo, prioridade, recorrência e os chips vão para o plugin Tarefas. | A caixa é Markdown; o resto é gestão de tarefas |
 | PL13 | Os plugins da comunidade ficam na pasta de configuração do usuário, fora do vault. | Um vault sincronizado ou recebido de alguém não pode trazer código junto |
-| PL14 | Cada versão sai como release estável, com CI verde, como na P1 do plano anterior. A 0.2.5, a 0.3.0 e a 0.4.0 saem por PR para a `main`. | Mantém o fluxo atual |
+| PL14 | Cada versão sai como release estável, com CI verde, como na P1 do plano anterior. A 0.2.5, a 0.2.9 e a 0.3.0 saem por PR para a `main`. | Mantém o fluxo atual |
 
 ### 2.3 Caminhos descartados
 
@@ -92,7 +92,7 @@ Apresentadas em 2026-12-22, sem objeção do usuário.
 - **Perfil:** em qual das duas escolhas da primeira abertura o plugin já vem ligado. "Completo" inclui os de "notas".
 - `agents` ligado não dá acesso a nenhum vault. O acesso continua desligado por padrão e escolhido vault a vault (D53).
 
-**Plugins oficiais novos:** `mermaid` (0.3.1), `audio` (0.3.2), `git` (0.3.3) e `draw` (0.4.0).
+**Plugins oficiais novos:** `mermaid` (0.2.6), `audio` (0.2.7), `git` (0.2.8) e `draw` (0.2.9).
 
 ## 4. Arquitetura
 
@@ -108,7 +108,7 @@ crates/
     notes/            busca, tags, backlinks, estrutura, links de saída, diárias, exportar
     tasks/  tracking/  calendar/  timers/  graph/  bases/
     community/        executa os plugins WASM (0.3.0)
-    mermaid/  audio/  git/  draw/        (0.3.1 em diante)
+    mermaid/  audio/  git/  draw/        (0.2.6 em diante)
   scriba-app/         o executável: a lista de plugins, a linha de comando e o plugin agents
 ```
 
@@ -279,7 +279,7 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Decisões a fixar**
 
-1. Desligar fecha as abas de vista do plugin. Uma aba de arquivo com texto por salvar é gravada antes.
+1. Desligar fecha as abas de vista do plugin. Uma aba de arquivo continua aberta como texto, e o que não foi salvo continua por salvar.
 2. O atalho de um plugin desligado fica livre, e a personalização do usuário é guardada para quando ele voltar.
 3. Itens de plugin desligado saem do trilho e da barra de status, e a ordem escolhida pelo usuário é mantida.
 
@@ -325,6 +325,107 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Release.** PR para a `main` e tag `v0.2.5`.
 
+### 0.2.6 — Mermaid
+
+**Objetivo.** Um bloco ` ```mermaid ` vira diagrama, no Live, na Leitura e na exportação.
+
+**Como.** O crate `merman` (Rust puro, MIT ou Apache-2.0) gera SVG sem navegador, e o GPUI já desenha SVG com o `resvg`. O próprio README do `merman` diz que o Zed o usa.
+
+**Protótipo antes (obrigatório)**
+
+1. Quantos crates entram. O padrão puxa 125 pacotes; o conjunto mínimo, só com fluxograma, 41. A escolha dos tipos de diagrama sai dessa conta (G5).
+2. O SVG gerado aparece certo no `resvg` do GPUI, com acentos e nos dois temas.
+3. Não ligar `layout-elk` nem `layout-mermaid-legacy`, que trazem código EPL-2.0.
+
+**Decisões a fixar**
+
+1. O desenho roda fora da thread da interface e fica em cache por texto e tema.
+2. Com erro no diagrama, o bloco mostra a mensagem e o código. O último desenho bom continua à vista durante a digitação.
+3. O HTML exportado leva o SVG embutido, sem rede.
+
+**Pronto quando.** Fluxograma, sequência, classes, estados, ER e Gantt de exemplo aparecem legíveis nos dois temas e no PDF.
+
+**Plano B.** `mermaid-rs-renderer` (MIT, 23 tipos), se o `merman` não passar no protótipo.
+
+### 0.2.7 — Notas de áudio
+
+**Objetivo.** Gravar pelo microfone para dentro da nota e ouvir ali mesmo.
+
+**Como.** O crate `rodio` 0.23 grava e toca (usa o `cpal` por baixo). O `flacenc`, em Rust puro, compacta em FLAC.
+
+**Decisões a fixar**
+
+1. O comando `audio.record` começa. A barra de status mostra o tempo, com pausar e parar. Trocar de nota não interrompe.
+2. Ao parar, o arquivo vai para a pasta de anexos do vault, e `![[Gravação 2026-12-22 14.30.flac]]` entra onde o cursor estava ao começar.
+3. Mono, 16 kHz. Sem compactar são cerca de 1,9 MB por minuto; o ganho do FLAC é **a verificar**.
+4. A gravação é escrita em disco enquanto acontece. Se o app cair, a próxima abertura oferece recuperar.
+5. Um áudio embutido (`flac`, `wav`, `mp3`, `m4a`, `ogg`) mostra um tocador com posição, tempo e velocidade.
+6. Sem microfone, ou com o acesso negado pelo Windows, um aviso diz o que fazer.
+
+**Dependências.** No Linux, o `cpal` exige `libasound2-dev` para compilar (`packaging/linux/ci-deps.sh`). Como o plugin vai dentro do executável (PL7), o Scriba pode passar a exigir a `libasound` para abrir, mesmo com Áudio desligado: **a verificar**, e carregar sob demanda se for o caso. O decodificador `symphonia` é MPL-2.0: confirmar a compatibilidade antes de incluir (G5).
+
+**Fora.** Transcrição. Pode vir depois, inclusive como plugin da comunidade.
+
+**Pronto quando.** Uma gravação de 10 minutos entra na nota, toca no Scriba e abre no Obsidian.
+
+### 0.2.8 — Git
+
+**Objetivo.** Guardar e sincronizar o vault num repositório do usuário.
+
+**Como.** Usa o `git` já instalado, como o PDF usa o navegador já instalado. Não entra crate novo, e a autenticação é a que a pessoa já configurou.
+
+**Decisões a fixar**
+
+1. **Sincronizar agora:** grava as abas, faz commit, busca, junta e envia. A barra de status mostra o estado e quantas notas faltam enviar.
+2. Sincronizar sozinho é opcional, com intervalo, e vem **desligado**.
+3. Um painel lista as notas alteradas e permite ver a diferença e desfazer uma nota, com confirmação.
+4. **Conflito:** a junção é cancelada e nada fica pela metade. O Scriba mostra as notas em conflito e oferece manter a daqui, manter a de lá ou guardar as duas, pela cópia de conflito que já existe.
+5. Nunca força envio nem reescreve histórico.
+6. Se o vault é uma pasta dentro de um repositório maior, só essa pasta entra no commit.
+7. O `git` roda sem abrir janela de console e sem pedir senha num terminal invisível. Falta de credencial vira um aviso.
+8. Um vault sem repositório pode criar um, com `.scriba/` incluído e o cache de fora.
+9. Num vault que já é repositório, o Scriba não chama o `git` até a pessoa autorizar aquele vault: a configuração de um repositório pode mandar executar programas. A autorização fica no computador, fora do vault.
+
+**Privacidade.** É a primeira feature que usa a rede com o conteúdo das notas. Só fala com o endereço que o usuário configurou no repositório.
+
+**Testes.** Repositórios locais temporários como origem: enviar, receber, conflito, sem rede, sem `git`, repositório maior que o vault.
+
+**Pronto quando.** Duas cópias do mesmo vault trocam notas, e um conflito na mesma linha não perde nenhum dos dois textos.
+
+### 0.2.9 — Excalidraw nativo
+
+**Prioridade baixa (PL15).** Fica descrito aqui para não se perder, e é revisto antes de começar.
+
+**Objetivo.** Desenhar num quadro dentro do Scriba e abrir os desenhos que já existem.
+
+**Protótipo antes (obrigatório).** Um quadro com 500 elementos, arrastando e dando zoom sem atraso perceptível. O Grafo já mostrou que muitas linhas pesam no GPUI e desenha as arestas em bitmap. O traço à mão usa o crate `roughr` (MIT). A licença das fontes do Excalidraw é **a verificar**.
+
+#### Parte 1 — Ver
+
+1. Abrir `.excalidraw`, que é JSON, e `.excalidraw.md`, do plugin do Obsidian, inclusive o conteúdo compactado (`lz-str`, MIT ou Apache-2.0).
+2. `![[desenho.excalidraw]]` mostra o desenho na nota e na exportação.
+
+#### Parte 2 — Desenhar
+
+1. Seleção, retângulo, losango, elipse, linha, seta, traço livre, texto, imagem e borracha.
+2. Cor, preenchimento, espessura, opacidade e estilo do traço.
+3. Mover, redimensionar, girar, agrupar, ordenar camadas, copiar e colar, desfazer e refazer.
+4. Zoom, deslocamento e atalhos iguais aos do Excalidraw.
+
+#### Parte 3 — Ligar e exportar
+
+1. Setas presas às formas, que acompanham quando elas se movem.
+2. Link de um elemento para uma nota, contado nos backlinks.
+3. Exportar PNG e SVG.
+
+**Regra principal.** O que o quadro não conhece é mantido no arquivo e aparece com um marcador. Abrir e salvar sem mexer não altera nada.
+
+**Fora.** Colaboração em tempo real, bibliotecas de formas e recursos de IA do Excalidraw.
+
+**Pronto quando.** Um desenho feito no excalidraw.com abre no Scriba, é editado, salvo e reaberto lá sem perder elementos. O mesmo vale para um `.excalidraw.md` do Obsidian.
+
+**Riscos.** É o maior item do plano. Se for preciso cortar, a Parte 1 sai sozinha como versão e já é útil.
+
 ### 0.3.0 — Plugins da comunidade
 
 **Objetivo.** Qualquer pessoa publica um plugin, e instalar um não põe o vault em risco.
@@ -363,7 +464,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
   "id": "contador-de-leitura",
   "name": { "pt-BR": "Contador de leitura", "en": "Reading counter" },
   "version": "1.2.0",
-  "api": "0.1",
+  "api": "1.0",
   "author": "fulano",
   "repository": "https://github.com/fulano/contador-de-leitura",
   "permissions": ["notes:read"],
@@ -404,113 +505,13 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 2. **Instalar de uma pasta**, que recarrega quando o arquivo muda e mostra o registro de mensagens.
 3. `scriba plugin check <pasta>`: confere manifesto, permissões e versão, com a mesma rotina do CI do catálogo.
 4. Dois plugins de exemplo, publicados pelo próprio catálogo: um bloco de código e um painel.
-5. Promessa de versão: a API nasce como **0.x** e pode mudar durante a 0.3.x, com aviso no catálogo. Ela vira 1.0 quando a 0.3.3 fechar, porque Mermaid, Áudio e Git ainda vão mostrar o que falta no contrato. A partir daí a 1.x só cresce, e uma 2.0 convive com ela por pelo menos uma versão do Scriba.
+5. Promessa de versão: a API nasce como **1.0**, porque Mermaid, Áudio, Git e o quadro já terão mostrado o que falta no contrato. A 1.x só cresce, e uma 2.0 convive com ela por pelo menos uma versão do Scriba.
 
 **Testes.** Plugins de teste maliciosos: laço infinito, memória sem fim, leitura fora do vault, nota sem permissão, rede para outro endereço, SVG malformado. Pacote alterado, assinatura errada e versão bloqueada são recusados.
 
 **Pronto quando.** Um plugin escrito só com o modelo e o guia é publicado, instalado e atualizado, e nenhum dos plugins maliciosos trava a janela ou lê o que não devia.
 
 **Release.** PR para a `main` e tag `v0.3.0`.
-
-### 0.3.1 — Mermaid
-
-**Objetivo.** Um bloco ` ```mermaid ` vira diagrama, no Live, na Leitura e na exportação.
-
-**Como.** O crate `merman` (Rust puro, MIT ou Apache-2.0) gera SVG sem navegador, e o GPUI já desenha SVG com o `resvg`. O próprio README do `merman` diz que o Zed o usa.
-
-**Protótipo antes (obrigatório)**
-
-1. Quantos crates entram. O padrão puxa 125 pacotes; o conjunto mínimo, só com fluxograma, 41. A escolha dos tipos de diagrama sai dessa conta (G5).
-2. O SVG gerado aparece certo no `resvg` do GPUI, com acentos e nos dois temas.
-3. Não ligar `layout-elk` nem `layout-mermaid-legacy`, que trazem código EPL-2.0.
-
-**Decisões a fixar**
-
-1. O desenho roda fora da thread da interface e fica em cache por texto e tema.
-2. Com erro no diagrama, o bloco mostra a mensagem e o código. O último desenho bom continua à vista durante a digitação.
-3. O HTML exportado leva o SVG embutido, sem rede.
-
-**Pronto quando.** Fluxograma, sequência, classes, estados, ER e Gantt de exemplo aparecem legíveis nos dois temas e no PDF.
-
-**Plano B.** `mermaid-rs-renderer` (MIT, 23 tipos), se o `merman` não passar no protótipo.
-
-### 0.3.2 — Notas de áudio
-
-**Objetivo.** Gravar pelo microfone para dentro da nota e ouvir ali mesmo.
-
-**Como.** O crate `rodio` 0.23 grava e toca (usa o `cpal` por baixo). O `flacenc`, em Rust puro, compacta em FLAC.
-
-**Decisões a fixar**
-
-1. O comando `audio.record` começa. A barra de status mostra o tempo, com pausar e parar. Trocar de nota não interrompe.
-2. Ao parar, o arquivo vai para a pasta de anexos do vault, e `![[Gravação 2026-12-22 14.30.flac]]` entra onde o cursor estava ao começar.
-3. Mono, 16 kHz. Sem compactar são cerca de 1,9 MB por minuto; o ganho do FLAC é **a verificar**.
-4. A gravação é escrita em disco enquanto acontece. Se o app cair, a próxima abertura oferece recuperar.
-5. Um áudio embutido (`flac`, `wav`, `mp3`, `m4a`, `ogg`) mostra um tocador com posição, tempo e velocidade.
-6. Sem microfone, ou com o acesso negado pelo Windows, um aviso diz o que fazer.
-
-**Dependências.** No Linux, o `cpal` exige `libasound2-dev` para compilar (`packaging/linux/ci-deps.sh`). Como o plugin vai dentro do executável (PL7), o Scriba pode passar a exigir a `libasound` para abrir, mesmo com Áudio desligado: **a verificar**, e carregar sob demanda se for o caso. O decodificador `symphonia` é MPL-2.0: confirmar a compatibilidade antes de incluir (G5).
-
-**Fora.** Transcrição. Pode vir depois, inclusive como plugin da comunidade.
-
-**Pronto quando.** Uma gravação de 10 minutos entra na nota, toca no Scriba e abre no Obsidian.
-
-### 0.3.3 — Git
-
-**Objetivo.** Guardar e sincronizar o vault num repositório do usuário.
-
-**Como.** Usa o `git` já instalado, como o PDF usa o navegador já instalado. Não entra crate novo, e a autenticação é a que a pessoa já configurou.
-
-**Decisões a fixar**
-
-1. **Sincronizar agora:** grava as abas, faz commit, busca, junta e envia. A barra de status mostra o estado e quantas notas faltam enviar.
-2. Sincronizar sozinho é opcional, com intervalo, e vem **desligado**.
-3. Um painel lista as notas alteradas e permite ver a diferença e desfazer uma nota, com confirmação.
-4. **Conflito:** a junção é cancelada e nada fica pela metade. O Scriba mostra as notas em conflito e oferece manter a daqui, manter a de lá ou guardar as duas, pela cópia de conflito que já existe.
-5. Nunca força envio nem reescreve histórico.
-6. Se o vault é uma pasta dentro de um repositório maior, só essa pasta entra no commit.
-7. O `git` roda sem abrir janela de console e sem pedir senha num terminal invisível. Falta de credencial vira um aviso.
-8. Um vault sem repositório pode criar um, com `.scriba/` incluído e o cache de fora.
-
-**Privacidade.** É a primeira feature que usa a rede com o conteúdo das notas. Só fala com o endereço que o usuário configurou no repositório.
-
-**Testes.** Repositórios locais temporários como origem: enviar, receber, conflito, sem rede, sem `git`, repositório maior que o vault.
-
-**Pronto quando.** Duas cópias do mesmo vault trocam notas, e um conflito na mesma linha não perde nenhum dos dois textos.
-
-### 0.4.0 — Excalidraw nativo
-
-**Prioridade baixa (PL15).** Fica descrito aqui para não se perder, e é revisto antes de começar.
-
-**Objetivo.** Desenhar num quadro dentro do Scriba e abrir os desenhos que já existem.
-
-**Protótipo antes (obrigatório).** Um quadro com 500 elementos, arrastando e dando zoom sem atraso perceptível. O Grafo já mostrou que muitas linhas pesam no GPUI e desenha as arestas em bitmap. O traço à mão usa o crate `roughr` (MIT). A licença das fontes do Excalidraw é **a verificar**.
-
-#### Parte 1 — Ver
-
-1. Abrir `.excalidraw`, que é JSON, e `.excalidraw.md`, do plugin do Obsidian, inclusive o conteúdo compactado (`lz-str`, MIT ou Apache-2.0).
-2. `![[desenho.excalidraw]]` mostra o desenho na nota e na exportação.
-
-#### Parte 2 — Desenhar
-
-1. Seleção, retângulo, losango, elipse, linha, seta, traço livre, texto, imagem e borracha.
-2. Cor, preenchimento, espessura, opacidade e estilo do traço.
-3. Mover, redimensionar, girar, agrupar, ordenar camadas, copiar e colar, desfazer e refazer.
-4. Zoom, deslocamento e atalhos iguais aos do Excalidraw.
-
-#### Parte 3 — Ligar e exportar
-
-1. Setas presas às formas, que acompanham quando elas se movem.
-2. Link de um elemento para uma nota, contado nos backlinks.
-3. Exportar PNG e SVG.
-
-**Regra principal.** O que o quadro não conhece é mantido no arquivo e aparece com um marcador. Abrir e salvar sem mexer não altera nada.
-
-**Fora.** Colaboração em tempo real, bibliotecas de formas e recursos de IA do Excalidraw.
-
-**Pronto quando.** Um desenho feito no excalidraw.com abre no Scriba, é editado, salvo e reaberto lá sem perder elementos. O mesmo vale para um `.excalidraw.md` do Obsidian.
-
-**Riscos.** É o maior item do plano. Se for preciso cortar, a Parte 1 sai sozinha como versão e já é útil.
 
 ## 7. Riscos
 
@@ -522,14 +523,13 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 | Combinações de plugins ligados e desligados | Só as relações declaradas em `needs` e `uses` existem, e cada uma tem teste (GP4) |
 | Um plugin da comunidade abusa do acesso | Isolamento, permissões, compilação a partir do código e lista de bloqueio |
 | Ninguém escreve plugins | Os oficiais já cobrem o uso, e os dois exemplos da 0.3.0 servem de ponto de partida |
-| A API da comunidade sai antes de os plugins oficiais novos testarem o contrato | Começa como 0.x e só promete estabilidade depois da 0.3.3 |
 | `merman` é muito novo (0.13.1 saiu em 2026-12-19) | Versão travada, protótipo e plano B |
 
 ## 8. Mudanças no Spec e no README
 
 - **Spec §5:** tirar "sistema de plugins" dos não-objetivos. "Sem compatibilidade com plugins **do Obsidian**" (D3) continua valendo.
 - **Spec §2:** novas decisões a partir da D55, com PL1 a PL14.
-- **Spec D32:** Mermaid entra na 0.3.1. LaTeX continua fora.
+- **Spec D32:** Mermaid entra na 0.2.6. LaTeX continua fora.
 - **Spec D41:** a nova lista de crates.
 - **README:** "Tudo num só app... Sem montar plugins" passa a dizer que já vem pronto e que dá para desligar o que não se usa.
 - **README, privacidade:** a consulta de atualizações deixa de ser a única conexão possível. O Git e o catálogo entram na lista, os dois só quando a pessoa usa.
@@ -537,7 +537,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 ## 9. O que depende do usuário
 
 1. Aprovar no canvas as telas novas: página de plugins, primeira abertura, tocador de áudio, painel do Git, catálogo e quadro de desenho.
-2. Confirmar os merges na `main` da 0.2.5, da 0.3.0 e da 0.4.0.
+2. Confirmar o merge na `main` da 0.3.0.
 3. Para a 0.3.0: criar o repositório público `scriba-plugins`, gerar a chave do catálogo e guardá-la como segredo do repositório.
 4. Revisar os PRs de plugins da comunidade, ou decidir quem revisa.
 
@@ -549,10 +549,10 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 | 0.2.3 | Contrato e 6 plugins | Página de plugins, liga e desliga | G |
 | 0.2.4 | Tarefas, Grafo, Tempo, Calendário, Timers | Dá para ter um Scriba sem tarefas nem tempo | G |
 | 0.2.5 | Diárias, Exportar, Agentes | Escolha na primeira abertura | M |
+| 0.2.6 | Mermaid | Diagramas na nota | P |
+| 0.2.7 | Notas de áudio | Gravar e ouvir na nota | M |
+| 0.2.8 | Git | Vault sincronizado | M |
+| 0.2.9 | Excalidraw, baixa prioridade | Quadro de desenho | GG |
 | 0.3.0 | Comunidade | Catálogo de plugins | GG |
-| 0.3.1 | Mermaid | Diagramas na nota | P |
-| 0.3.2 | Notas de áudio | Gravar e ouvir na nota | M |
-| 0.3.3 | Git | Vault sincronizado | M |
-| 0.4.0 | Excalidraw, baixa prioridade | Quadro de desenho | GG |
 
 O tamanho é relativo, sem prazo: P é um recurso isolado, M mexe em várias telas, G reorganiza boa parte do código e GG é um produto dentro do produto.

@@ -70,8 +70,10 @@ O comando `query.focus_results` fica na base: serve a qualquer bloco com resulta
 | 10 | Crate `scriba-plugin-bases` | só move |
 | 11a | Tabelas de textos que aceitam outros crates | comportamento igual |
 | 11b | Cada crate traz os seus textos | comportamento igual |
-| 12 | Página Plugins | **espera a aprovação do canvas** |
-| 13 | Arquivo e atalho de plugin desligado | **espera a aprovação do canvas** |
+| 12a | Como um plugin se apresenta | contrato |
+| 12b | Página Plugins | tela, do canvas |
+| 13a | Arquivo de um plugin desligado | tela, do canvas |
+| 13b | Atalho de um plugin desligado | tela, do canvas |
 | 14 | Fechamento | feita à parte |
 
 ---
@@ -588,25 +590,171 @@ pub fn add(locales: Locales);
 
 ## Parte 3 — Telas
 
-As duas tarefas seguintes só começam com o canvas aprovado (GP6). Os textos e as medidas são os do canvas; se a aprovação mudar algo, estas tarefas são reescritas antes.
+O usuário mandou seguir com o canvas como está desenhado: https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, artboards `Main` e `Plugins-estados`. Os textos e as medidas abaixo são os de lá. As cores saem do tema: `#111113` é `sidebar`, `#222226` é `accent`, `#8e8e96` é `muted_foreground`, `#b6b6bd` é `secondary_foreground`. Medidas novas viram constantes em `theme/metrics.rs`.
 
-### Tarefa 12: página Plugins
+O canvas mostra os 14 plugins. Nesta versão a página lista só os seis que já existem, e a contagem diz "6 de 6 ligados". Não entram, porque nada os usa ainda: os grupos "Tarefas e tempo" e "Para fora do Scriba", a etiqueta "precisa de", o bloco "Com outros plugins" e as três perguntas (0.2.4), e a marca "Novo" (0.2.6).
 
-Artboards `Main` e `Plugins-estados`.
+### Tarefa 12a: como um plugin se apresenta
 
-- `Plugin` ganha `title_key`, `summary_key`, `icon` e a lista do que ele traz, mostrada na coluna da direita.
-- `app::init` guarda a lista num global, de onde a página lê. Ela mostra só os que já são plugins, em grupos, com o filtro e a contagem de ligados.
-- `settings_page/plugins.rs`, no grupo Aplicativo, chama `plugins::set_on`.
-- As perguntas sobre plugins que dependem de outros são da 0.2.4.
-- Testes: a chave desliga e religa; o filtro sem resultado; a busca das configurações acha a página.
+**Arquivos**
+- Mudar: `crates/scriba-shell/src/{plugins,app}.rs`, os `Plugin` de `crates/plugins/{notes,bases}` e de `scriba-app`, os `locales/*.json` de `notes` e `bases`, `crates/scriba-app/tests/{locales,shell/plugins}.rs`
 
-### Tarefa 13: arquivo e atalho de plugin desligado
+- [ ] **Passo 1: o contrato**, em `plugins.rs`. `Plugin` ganha `pub about: Option<About>`; `None` é o que ainda não é plugin (o dono `BASE`).
 
-Artboard `Plugins-estados`.
+```rust
+/// Como a página Plugins apresenta um plugin. Os textos saem do id:
+/// `plugin.<id>.title`, `.summary`, `.about` e `.off`.
+#[derive(Clone, Copy)]
+pub struct About {
+    pub icon: IconName,
+    /// Posição na página; a ordem de registro é a das vistas.
+    pub order: u8,
+    pub brings: &'static [Brings],
+}
 
-- Um `.base` com Bases desligado abre a página de aviso, com "Ligar Bases" e "Ver como texto". O arquivo não é alterado.
-- Na página Atalhos, o comando de um plugin desligado aparece apagado, com o nome do plugin e a tecla guardada.
-- Testes: os dois botões; o arquivo igual byte a byte.
+/// Uma coisa que o plugin acrescenta.
+#[derive(Clone, Copy)]
+pub struct Brings {
+    pub icon: IconName,
+    /// Chave do texto em `locales/`.
+    pub key: &'static str,
+    /// O comando cujo atalho aparece ao lado, se houver um.
+    pub command: Option<&'static str>,
+}
+
+/// Os plugins que ligam e desligam, na ordem da página.
+pub fn listed(cx: &App) -> Vec<(&'static str, About)>;
+/// O nome do plugin no idioma em uso.
+pub fn title(id: &str) -> SharedString;
+```
+
+  `app::init` guarda a lista num global privado de `plugins.rs`, de onde `listed` lê.
+- [ ] **Passo 2: os seis**, com estes ícones e esta ordem:
+
+| Id | Ícone | O que traz (ícone, chave, comando) |
+|---|---|---|
+| `search` | `Search` | `PanelLeft`, `plugin.search.panel`, `view.search`; `Code`, `plugin.search.blocks` |
+| `tags` | `Tag` | `PanelLeft`, `plugin.tags.panel`, `view.tags` |
+| `backlinks` | `Link` | `PanelRight`, `plugin.backlinks.panel`, `view.backlinks`; `Hash`, `plugin.backlinks.status` |
+| `outline` | `ListTree` | `PanelRight`, `plugin.outline.panel`, `view.outline` |
+| `outgoing` | `ExternalLink` | `PanelRight`, `plugin.outgoing.panel`, `view.outgoing` |
+| `bases` | `Table2` | `Table2`, `plugin.bases.files`; `Code`, `plugin.bases.blocks`; `Terminal`, `plugin.bases.new`, `base.new` |
+
+  Se `IconName` não tiver um deles, use o que a vista do plugin já usa.
+- [ ] **Passo 3: textos.** Português, com o inglês equivalente em `en.json`:
+
+| Chave | Texto |
+|---|---|
+| `plugin.search.title` | Busca |
+| `plugin.search.summary` | Painel de busca no texto das notas e blocos query |
+| `plugin.search.about` | Procura no texto de todas as notas do vault. Aceita frase exata, `tag:`, `path:` e `-palavra`. |
+| `plugin.search.panel` | Painel Busca |
+| `plugin.search.blocks` | Blocos `query` nas notas |
+| `plugin.search.off` | O painel, o comando e o atalho somem na hora, e os blocos `query` aparecem como código. Abrir uma nota pelo nome continua funcionando. Nada é apagado das suas notas. |
+| `plugin.tags.title` | Tags |
+| `plugin.tags.summary` | Árvore com as tags do vault |
+| `plugin.tags.about` | As tags do vault em árvore, com um campo para filtrar pelo nome. Abrir uma tag mostra as notas que a têm. |
+| `plugin.tags.panel` | Painel Tags |
+| `plugin.tags.off` | O painel e o comando somem na hora. As tags continuam nas suas notas. |
+| `plugin.backlinks.title` | Backlinks |
+| `plugin.backlinks.summary` | Quem cita a nota aberta, com e sem link |
+| `plugin.backlinks.about` | As notas que apontam para a nota aberta, as que citam o nome dela sem link e os links do vault que não levam a lugar nenhum. |
+| `plugin.backlinks.panel` | Painel Backlinks |
+| `plugin.backlinks.status` | Contagem na barra de status |
+| `plugin.backlinks.off` | O painel, o comando e a contagem somem na hora. Os links continuam funcionando, e renomear uma nota continua atualizando quem aponta para ela. |
+| `plugin.outline.title` | Estrutura |
+| `plugin.outline.summary` | Os títulos da nota aberta, para pular entre eles |
+| `plugin.outline.about` | Os títulos da nota aberta, na ordem do texto. Clicar em um leva até ele. |
+| `plugin.outline.panel` | Painel Estrutura |
+| `plugin.outline.off` | O painel e o comando somem na hora. Os títulos da nota não mudam. |
+| `plugin.outgoing.title` | Links de saída |
+| `plugin.outgoing.summary` | Para onde a nota aberta aponta |
+| `plugin.outgoing.about` | Os links da nota aberta, separados entre os que têm destino e os que não têm, e as notas citadas pelo nome sem link. |
+| `plugin.outgoing.panel` | Painel Links de saída |
+| `plugin.outgoing.off` | O painel e o comando somem na hora. Os links dentro da nota continuam abrindo as notas. |
+| `plugin.bases.title` | Bases |
+| `plugin.bases.summary` | Notas em tabela, com arquivos .base e blocos base |
+| `plugin.bases.about` | Mostra notas em tabela, com filtros, edição de célula e resumos. |
+| `plugin.bases.files` | Arquivos `.base` |
+| `plugin.bases.blocks` | Blocos `base` nas notas |
+| `plugin.bases.new` | Comando Nova base |
+| `plugin.bases.off` | Os comandos somem na hora e os blocos `base` aparecem como código. Um arquivo `.base` continua na árvore e pode ser lido como texto. Nenhum arquivo é alterado. |
+
+- [ ] **Passo 4: teste** `every_plugin_has_its_texts`, no `scriba-app`: para cada item de `listed`, as quatro chaves do id e as de `brings` existem nos dois idiomas e não são vazias. `the_catalogue_lists_the_six` confere ids e ordem. As chaves montadas em execução entram na lista de exceções de `tests/locales.rs` do mesmo jeito que as de hoje.
+
+**Rodar:** `T-app locales`, `T-app shell`, `cargo test -p scriba-shell --lib plugins`.
+**Commit:** `Plugins say what they bring`
+
+### Tarefa 12b: página Plugins
+
+**Arquivos**
+- Criar: `crates/scriba-shell/src/settings_page/plugins.rs`
+- Mudar: `crates/scriba-shell/src/settings_page.rs`, `settings_page/{model,shell,parts}.rs`, `theme/metrics.rs`, `locales/*.json` do shell; `crates/scriba-app/tests/shell/`
+
+- [ ] **Passo 1: a página no menu.** Primeira do grupo Aplicativo: `Group::App` com ordem 0; Atualizações passa para 5. Título `settings.plugins` ("Plugins"), ícone `Blocks`.
+- [ ] **Passo 2: o que falta no modelo.**
+  - `Page::header(build)`: conteúdo na mesma linha do título, à direita dele, com 16 px de espaço e ocupando o resto da largura.
+  - `Section` ganha a margem de cima (`top`), 24 px como hoje; nesta página, 16 px.
+  - `parts::rich(text, cx)`: um texto em que os trechos entre crases saem em fonte mono, com fundo `accent` e cor `foreground`, por `TextRun`. Teste do corte em trechos, com crase sem par virando texto comum.
+- [ ] **Passo 3: o estado**, como `KeyboardEditor`: `PluginsPage { filter: Entity<InputState>, selected: &'static str }`, criada em `SettingsView::new`. A primeira da lista começa escolhida.
+- [ ] **Passo 4: a coluna da esquerda** (720 px).
+  - Na linha do título: `settings.plugins.count` ("{on} de {total} ligados"), 13 px, `muted_foreground`; à direita, o campo "Filtrar plugins", 220 x 34 px, canto de 6 px.
+  - Seção "Notas" (`settings.plugins.notes`) num cartão. Cada linha: 52 px de altura, 16 px dos lados, 14 px entre as partes; ícone de 18 px; nome 15/20 px; resumo 13/18 px em `muted_foreground`, numa linha só com reticências; o interruptor à direita.
+  - Desligado: ícone em `muted_foreground` e nome em `secondary_foreground`. Ligado: `secondary_foreground` e `foreground`.
+  - A linha escolhida tem o fundo `accent`. Clicar na linha escolhe; clicar no interruptor chama `plugins::set_on` e também escolhe.
+  - O filtro procura em nome e resumo, sem acento nem maiúscula (`fold_text`). Sem resultado, o cartão mostra "Nenhum plugin com “{query}”.", 14 px, `secondary_foreground`, com 20 px em cima e embaixo e 16 px dos lados.
+  - Cada linha é um `Row` com o nome e o resumo como palavras, para a busca das configurações achar.
+- [ ] **Passo 5: a coluna da direita**, que começa a 50 px do topo da página (`PLUGINS_ASIDE_TOP`).
+  - Um cartão com o cabeçalho (20 px de margem, 14 px entre as partes): quadro de 40 px com canto de 8 px, fundo `accent` e ícone de 20 px; nome 17 px semibold; `plugin.<id>.about`, 14 px, entrelinha 1,5, `secondary_foreground`.
+  - Uma linha por item de `brings`, com divisor em cima: 44 px de altura mínima, 16 px dos lados, 12 px entre as partes; ícone de 16 px em `muted_foreground`; texto 14 px; à direita, o atalho do comando como teclas. Um plugin desligado não tem atalho, então nada aparece.
+  - Só com o plugin ligado: "Se você desligar" (`settings.plugins.off`), 24 px acima e 8 px abaixo, 14 px semibold; e `plugin.<id>.off`, 14 px, entrelinha 1,55, `secondary_foreground`.
+- [ ] **Passo 6: testes.**
+  - `the_switch_turns_a_plugin_off_and_on`: pela página aberta, clicar no interruptor de Busca tira `rail-search`, a contagem vira "5 de 6 ligados", e clicar de novo devolve.
+  - `the_filter_keeps_what_matches`: "saida" deixa só Links de saída; "kanban" mostra a linha sem resultado.
+  - `the_settings_search_finds_a_plugin`: "backlinks" no campo do menu mostra a página Plugins.
+  - Os testes que escolhem uma página pelo número da ordem do menu mudam só esse número.
+
+**Rodar:** `T-shell`, `T-app shell`, `T-app locales`.
+**Commit:** `Plugins page in the settings`
+
+### Tarefa 13a: arquivo de um plugin desligado
+
+**Arquivos**
+- Criar: `crates/scriba-shell/src/workspace/disabled_file.rs`
+- Mudar: `crates/scriba-shell/src/workspace/{file_kinds,tabs,plugins,mod}.rs`, `locales/*.json` do shell e de `bases`, `crates/scriba-app/tests/shell/plugins.rs`
+
+- [ ] **Passo 1: a vista.** `DisabledFile` implementa `FileView` e ocupa o lugar da vista do tipo quando o plugin dono está desligado. Guarda o `NoteView`, o id do plugin e se o texto está à vista; `toggle_source` alterna. `file_kinds.rs` ganha como saber o dono: `pub fn owner_off(&self, path: &VaultPath) -> Option<&'static str>`.
+- [ ] **Passo 2: onde entra.** Uma função só decide a vista própria de um caminho: a do tipo, se ligado; `DisabledFile`, se o dono está desligado; nenhuma para nota. `push_note` e a parte de arquivos de `plugins_changed` (Tarefa 5b) a usam. O `NoteView` e o `Document` da aba não mudam: texto por salvar continua por salvar.
+- [ ] **Passo 3: o desenho.** Na coluna da nota, no alto: `plugin.<id>.file_title`, 17 px semibold; `plugin.<id>.file_text`, 14 px, entrelinha 1,55, `secondary_foreground`; 10 px entre um e outro; e, 16 px abaixo, dois botões de 32 px com 8 px entre eles: o cheio `plugin.turn_on` ("Ligar {name}") e o de contorno `plugin.show_text` ("Ver como texto"). Para `bases`: "Este arquivo é uma base" e "O plugin Bases mostra as notas em tabela e está desligado."
+  - "Ligar Bases" chama `plugins::set_on`, e a tabela aparece no lugar do aviso.
+  - O foco do teclado cai no botão de ligar, e Tab chega ao outro.
+- [ ] **Passo 4: testes.** Os três que diziam "abre como texto" (Tarefas 2 e 5b) mudam: agora abre o aviso. É a única asserção antiga que muda nesta versão, porque este é o comportamento novo.
+  - `a_base_file_opens_a_notice_without_its_plugin`: na árvore, com ícone de arquivo comum; o aviso está à vista; "Ver como texto" mostra o texto; fechar a aba deixa o arquivo igual byte a byte.
+  - `turning_bases_off_keeps_unsaved_text`: com texto alterado, desligar mostra o aviso, "Ver como texto" mostra o texto alterado, e a aba continua por salvar.
+  - `the_notice_turns_the_plugin_on`: o botão liga Bases e a tabela aparece na mesma aba.
+
+**Rodar:** `T-shell`, `T-app shell`, `T-app locales`.
+**Commit:** `A file whose plugin is off says so`
+
+### Tarefa 13b: atalho de um plugin desligado
+
+**Arquivos**
+- Mudar: `crates/scriba-shell/src/commands/mod.rs`, `settings_page/{keyboard,keyboard_view}.rs`, `locales/*.json` do shell, `crates/scriba-app/tests/shell/plugins.rs`
+
+- [ ] **Passo 1: ler os desligados.** `CommandRegistry::iter_all()` devolve cada comando com o dono e se ele está ligado, na ordem da paleta. `iter` e `get` não mudam.
+- [ ] **Passo 2: a lista.** `shortcuts(cx)` usa `iter_all`. Um comando desligado traz o nome do plugin e as teclas guardadas: a personalização do usuário, ou os padrões. Ele não aparece no filtro "Sem atalho", porque não dá para lhe dar um.
+- [ ] **Passo 3: a linha apagada.** Altura e margens das outras. O nome em `muted_foreground`; à direita, com 12 px entre eles, `settings.keyboard.off` ("{plugin} está desligado"), 13 px, `muted_foreground`, e as teclas. Sem botões, sem destaque sob o mouse e sem o id.
+- [ ] **Passo 4: tecla repetida ao religar** (achado da revisão da 1b). Com o plugin desligado, a tecla dele fica livre e pode ir para outro comando. Ao religar, os dois a teriam. A página Atalhos já marca duas teclas iguais; confira que marca também este caso, e que vale o comando que ganhou a tecla por último, não o do plugin que voltou.
+- [ ] **Passo 5: testes.**
+  - `a_shortcut_taken_while_the_plugin_was_off_is_flagged`: `view.search` com `ctrl-k`, Busca desligada, `ctrl-k` dado a outro comando, Busca religada: a página marca o conflito e a tecla continua no outro.
+  - `the_shortcut_of_a_plugin_that_is_off_is_listed_dimmed`: com Busca desligada e `view.search` personalizado, a linha mostra a tecla guardada e nenhum `keyboard-change-view.search`; religar devolve os botões e a tecla.
+  - Em `keyboard_view.rs`, o filtro "Sem atalho" pula o desligado.
+  - `commands_keep_their_order` passa sem mudar.
+
+**Rodar:** `T-shell`, `T-app shell`, `T-app locales`.
+**Commit:** `Shortcuts of a plugin that is off stay listed`
+
+---
 
 ## Tarefa 14: fechamento
 
@@ -617,7 +765,7 @@ Artboard `Plugins-estados`.
 - [ ] **Revisão (G7):** `/code-review` sobre `git diff dd67a88..`.
 - [ ] **Documentos:** Spec (crates novos, contrato, `plugins` no `settings.json`), README se houver tela nova, e o que mudou em relação ao plano geral.
 - [ ] **Versão:** `0.2.3` em `[workspace.package]`, `cargo update --workspace`, commit `Version 0.2.3`, branch local `release/0.2.3`.
-- [ ] **Push, CI verde em Windows e Ubuntu, tag `v0.2.3`:** só depois do ok do usuário.
+- [ ] **Push, CI verde em Windows e Ubuntu, tag `v0.2.3`.** O usuário autorizou o release de cada versão em 2026-12-25.
 
 ## 4. Riscos
 
