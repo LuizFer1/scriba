@@ -115,3 +115,75 @@ fn every_plugin_has_its_texts(cx: &mut TestAppContext) {
         }
     }
 }
+
+fn asking(cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.has_active_dialog(cx))
+}
+
+fn saved(cx: &mut VisualTestContext) -> Vec<(String, bool)> {
+    cx.update(|_, cx| app::settings(cx).plugins.clone().into_iter().collect())
+}
+
+#[gpui_kit::test]
+fn turning_off_what_another_needs_asks_first(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    click(cx, "plugin-switch-tasks");
+    assert!(asking(cx));
+    assert!(cx.debug_bounds("plugin-ask").is_some());
+
+    // O desenho: 20 px de margem e 1 px de borda dos quatro lados.
+    let outer = cx.debug_bounds("dialog-0").expect("dialog");
+    let inner = cx.debug_bounds("plugin-ask").expect("body");
+    let insets = [
+        inner.left() - outer.left(),
+        outer.right() - inner.right(),
+        inner.top() - outer.top(),
+        outer.bottom() - inner.bottom(),
+    ];
+    assert_eq!(insets.map(f32::from), [21.; 4]);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!asking(cx));
+    assert!(saved(cx).is_empty());
+
+    click(cx, "plugin-switch-tasks");
+    click(cx, "plugin-ask-cancel");
+    assert!(!asking(cx));
+    assert!(saved(cx).is_empty());
+    assert!(cx.debug_bounds("plugins-count-11-11").is_some());
+
+    click(cx, "plugin-switch-tasks");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert!(!asking(cx));
+    let off = [("tasks", false), ("tracking", false)].map(|(id, on)| (id.to_owned(), on));
+    assert_eq!(saved(cx), off);
+}
+
+#[gpui_kit::test]
+fn turning_off_what_nothing_needs_does_not_ask(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    click(cx, "plugin-switch-tracking");
+    assert!(!asking(cx));
+    assert_eq!(saved(cx), [("tracking".to_owned(), false)]);
+}
+
+#[gpui_kit::test]
+fn turning_on_with_what_it_needs_says_so(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    let notices =
+        |cx: &mut VisualTestContext| cx.update(|window, cx| window.notifications(cx).len());
+    turn(cx, "tasks", false);
+    click(cx, "plugin-switch-tracking");
+    assert!(!asking(cx));
+    assert_eq!(notices(cx), 1);
+    assert!(cx.debug_bounds("plugins-count-11-11").is_some());
+
+    // Sem nada para ligar junto, não há aviso.
+    click(cx, "plugin-switch-graph");
+    click(cx, "plugin-switch-graph");
+    assert_eq!(notices(cx), 1);
+}

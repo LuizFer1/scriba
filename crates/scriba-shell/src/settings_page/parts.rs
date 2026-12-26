@@ -226,14 +226,14 @@ pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
 pub(super) fn toggle(
     id: impl Into<ElementId>,
     on: bool,
-    flip: impl Fn(bool, &mut App) + 'static,
+    flip: impl Fn(bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
     div()
         .id(id)
         .cursor_pointer()
         .child(switch(on, cx))
-        .on_click(move |_, _, cx| flip(!on, cx))
+        .on_click(move |_, window, cx| flip(!on, window, cx))
 }
 
 /// A caixa de campo dos controles: fundo de superfície e borda de campo.

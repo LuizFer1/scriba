@@ -12,7 +12,7 @@ use super::parts;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
-use crate::plugins::{About, Brings, Group, With, is_on, listed, needs, title, turn_off, turn_on};
+use crate::plugins::{About, Brings, Group, With, is_on, listed, needs, title};
 use crate::theme::metrics::{
     PLUGIN_BADGE, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE,
     PLUGIN_OFF_LINE_HEIGHT, PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE,
@@ -21,7 +21,7 @@ use crate::theme::metrics::{
     SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
 };
 use crate::workspace::panel_parts::field;
-use crate::workspace::shortcut;
+use crate::workspace::{shortcut, switch_plugin};
 
 /// O título de cada grupo da lista.
 const GROUPS: [(Group, &str); 2] = [
@@ -192,12 +192,8 @@ fn row(state: &Entity<PluginsPage>, id: &'static str, icon: IconName, cx: &App) 
     let switch = parts::toggle(
         SharedString::from(format!("plugin-switch-{id}")),
         on,
-        move |on, cx| {
-            if on {
-                turn_on(cx, id);
-            } else {
-                turn_off(cx, id);
-            }
+        move |on, window, cx| {
+            switch_plugin(id, on, window, cx);
             flip.update(cx, |this, cx| this.select(id, cx));
         },
         cx,

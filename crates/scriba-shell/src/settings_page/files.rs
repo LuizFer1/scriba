@@ -32,7 +32,7 @@ fn switch_row(
         parts::toggle(
             key,
             on,
-            move |value, cx| app::update_settings(cx, |s| set(s, value)),
+            move |value, _, cx| app::update_settings(cx, |s| set(s, value)),
             cx,
         )
     })

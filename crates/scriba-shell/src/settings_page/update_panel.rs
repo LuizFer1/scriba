@@ -38,7 +38,7 @@ pub(super) fn page(cx: &App) -> Page {
                     parts::toggle(
                         "settings.auto_update",
                         on,
-                        |value, cx| app::update_settings(cx, |s| s.auto_update = value),
+                        |value, _, cx| app::update_settings(cx, |s| s.auto_update = value),
                         cx,
                     )
                 },

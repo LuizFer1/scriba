@@ -77,7 +77,7 @@ fn switch_row(
         parts::toggle(
             key,
             on,
-            move |value, cx| {
+            move |value, _, cx| {
                 app::update_settings(cx, |s| set(&mut s.editor, value));
             },
             cx,

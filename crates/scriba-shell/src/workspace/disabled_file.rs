@@ -5,6 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::*;
 
+use super::dialogs::switch_plugin;
 use super::file_kinds::FileView;
 use super::note_view::NoteView;
 use super::panel_parts::action_button;
@@ -83,8 +84,8 @@ impl DisabledFile {
             .font_semibold()
             .track_focus(&self.turn_on)
             .child(tf("plugin.turn_on", &[("name", &name)]))
-            .on_click(cx.listener(|this, _, _, cx| {
-                plugins::turn_on(cx, this.owner);
+            .on_click(cx.listener(|this, _, window, cx| {
+                switch_plugin(this.owner, true, window, cx);
             }));
         let show_text = action_button("disabled-file-show-text", t("plugin.show_text"), cx)
             .px(zoomed(cx, SPACE_3))

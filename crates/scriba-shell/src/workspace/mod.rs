@@ -43,6 +43,7 @@ mod saving;
 mod session;
 mod sidebars;
 mod status_bar;
+pub(crate) use dialogs::switch_plugin;
 pub(crate) use rail::rail_items;
 pub mod status_items;
 pub(crate) use status_items::status_items;

@@ -2,7 +2,8 @@
 
 use super::*;
 use scriba_app::i18n::t;
-use scriba_app::plugins::{question, turn_off, turn_on};
+use scriba_app::plugins::{is_on, question, turn_off, turn_on};
+use scriba_app::settings_page::SettingsView;
 use scriba_app::views::alarms::create_alarm;
 use scriba_app::views::graph::Mode as GraphMode;
 use scriba_app::views::host::RunTray;
@@ -374,4 +375,44 @@ fn with_the_five_off_nothing_is_read_and_no_clock_runs(cx: &mut TestAppContext) 
     turn(&mut h, "timers", true);
     let (read, ticking) = now(&mut h);
     assert!(read > 0 && ticking);
+}
+
+#[gpui_kit::test]
+fn switching_off_with_the_timer_running_asks_first(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] um\n")]);
+    // Parar o cronômetro, seja de quem for o interruptor.
+    for (done, id) in [(1, "tracking"), (2, "tasks")] {
+        h.view(TASKS_VIEW);
+        h.keys("down s");
+        open_plugins_page(&mut h);
+        let switch: &'static str = format!("plugin-switch-{id}").leak();
+
+        h.click(switch);
+        h.click("plugin-ask-cancel");
+        assert!(counting(&h), "{id}");
+        assert!(h.cx.update(|_, cx| is_on(cx, id) && is_on(cx, "tracking")));
+
+        h.click(switch);
+        h.click("plugin-ask-ok");
+        assert!(!counting(&h), "{id}");
+        assert_eq!(h.sessions().len(), done, "{id}");
+        assert!(h.cx.update(|_, cx| !is_on(cx, id)));
+
+        turn(&mut h, id, true);
+        turn(&mut h, "tracking", true);
+    }
+}
+
+fn open_plugins_page(h: &mut Harness) {
+    const PLUGINS_PAGE: usize = 5;
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            scriba_app::commands::shell::run(shell, "settings.open", window, cx);
+            let view = shell.view("settings", window, cx).unwrap();
+            let settings = view.downcast::<SettingsView>().ok().unwrap();
+            settings.update(cx, |settings, cx| settings.select(PLUGINS_PAGE, cx));
+        });
+    });
+    settle(h.cx);
 }

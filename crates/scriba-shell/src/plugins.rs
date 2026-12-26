@@ -32,6 +32,8 @@ pub struct Question {
     pub title: SharedString,
     pub text: SharedString,
     pub ok: SharedString,
+    /// O trecho de `text` que o diálogo destaca.
+    pub strong: Option<SharedString>,
 }
 
 /// Como a página Plugins apresenta um plugin. Os textos saem do id:
