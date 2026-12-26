@@ -8,7 +8,7 @@ use gpui_kit::*;
 use scriba_features::bases::{PropertyRef, SummaryKind, SummaryValue, ViewResult, summarize};
 
 use super::table::{BaseTable, COLUMN_WIDTH};
-use crate::i18n::t;
+use scriba_shell::i18n::t;
 
 /// Os resumos oferecidos no menu, com a chave do texto de cada um.
 const CHOICES: [(SummaryKind, &str); 8] = [

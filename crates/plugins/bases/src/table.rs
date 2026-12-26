@@ -12,7 +12,7 @@ use scriba_features::bases::{
 
 use super::cell_edit::CellTarget;
 use super::summary::{self, Summaries};
-use crate::i18n::t;
+use scriba_shell::i18n::t;
 
 pub const COLUMN_WIDTH: f32 = 180.;
 

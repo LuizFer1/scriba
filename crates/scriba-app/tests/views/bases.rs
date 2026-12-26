@@ -1,9 +1,8 @@
 //! Arquivos `.base` abertos como tabela, sobre um vault temporário.
 
 use super::*;
-use scriba_app::views::base::BaseView;
-use scriba_app::views::base::blocks::BaseBlocks;
 use scriba_app::workspace::Workspace;
+use scriba_plugin_bases::{BaseBlocks, BaseView};
 
 const DOC: &str = "filters:\n  and:\n    - file.inFolder(\"Projetos\")\nviews:\n  - type: table\n    name: Ativos\n    order:\n      - file.name\n      - status\n      - prazo\n      - horas\n";
 

@@ -15,7 +15,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/agents.rs", "agents"),
     ("views/alarm_notice.rs", "timers"),
     ("views/alarms.rs", "timers"),
-    ("views/base/", "bases"),
     ("views/calendar/", "calendar"),
     ("views/calendar_model.rs", "calendar"),
     ("views/daily/", "daily"),

@@ -10,14 +10,14 @@ use scriba_core::vault::VaultPath;
 use scriba_features::bases::{Row, parse, run, sources};
 
 use super::{BaseView, EXTENSION, cell_text, describe};
-use crate::editor::{CodeBlock, MarkdownEditor};
-use crate::plugins::Registrar;
-use crate::workspace::Workspace;
-use crate::workspace::blocks::{
+use scriba_shell::editor::{CodeBlock, MarkdownEditor};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
 };
-use crate::workspace::index::{IndexData, VaultIndex};
-use crate::workspace::store::VaultStore;
+use scriba_shell::workspace::index::{IndexData, VaultIndex};
+use scriba_shell::workspace::store::VaultStore;
 
 /// A altura da tabela dentro do texto.
 const HEIGHT: f32 = 320.0;

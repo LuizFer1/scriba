@@ -12,7 +12,6 @@ use scriba_core::vault::Vault;
 
 use crate::i18n::{t, tf};
 use crate::single_instance::{Action, External, Request};
-use crate::views::base;
 
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_ERROR: i32 = 1;
@@ -184,7 +183,7 @@ pub fn precheck(request: &Request) -> Result<(), CliError> {
             target,
             create: false,
             ..
-        } => match opened.find_note(target, &[base::EXTENSION]) {
+        } => match opened.find_note(target, &[scriba_plugin_bases::EXTENSION]) {
             Ok(Some(_)) => Ok(()),
             Ok(None) => Err(CliError::NoteNotFound(target.clone())),
             Err(error) => Err(CliError::Lookup(error.to_string())),

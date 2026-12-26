@@ -1,11 +1,10 @@
 use gpui_kit::assets::IconName;
 use scriba_app::plugins::{Registrar, set_on};
 use scriba_app::settings::bars::Bar;
-use scriba_app::views::base::BaseView;
-use scriba_app::views::base::blocks::BaseBlocks;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
 use scriba_app::workspace::panels::{ViewSpec, register_view};
+use scriba_plugin_bases::{BaseBlocks, BaseView};
 use scriba_plugin_notes::query_blocks::QueryBlocks;
 
 use super::bars::{choose, right_click};

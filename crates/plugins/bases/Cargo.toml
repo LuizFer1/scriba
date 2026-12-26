@@ -1,0 +1,18 @@
+[package]
+name = "scriba-plugin-bases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scriba-core.workspace = true
+scriba-features.workspace = true
+scriba-shell.workspace = true
+gpui-kit.workspace = true
+
+[dev-dependencies]
+scriba-shell = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }

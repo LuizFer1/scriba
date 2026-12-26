@@ -1,6 +1,25 @@
-use scriba_app::views::base::BaseView;
+//! O `.base` como aba, numa tela de mentira, só com o plugin de Bases.
 
-use super::*;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{App, Modifiers, TestAppContext, VisualTestContext};
+use scriba_plugin_bases::{BaseView, PLUGIN};
+use scriba_shell::app;
+use scriba_shell::settings::Settings;
+use scriba_shell::testing::{self, *};
+use scriba_shell::workspace::note_view::NoteMode;
+
+fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    app::init(cx, settings, dir, &[PLUGIN]);
+}
+
+fn open<'a>(
+    cx: &'a mut TestAppContext,
+    settings: Settings,
+    folder: &Path,
+) -> (Shell, &'a mut VisualTestContext) {
+    testing::open(cx, init, settings, folder)
+}
 
 const BASE: &str = "filters:\n  and:\n    - 'file.ext == \"md\"'\n";
 
@@ -64,9 +83,9 @@ fn base_new_from_the_palette_creates_the_template_and_opens_it_as_source(cx: &mu
     let (shell, cx) = open(cx, Settings::default(), dir.path());
     run_from_palette(cx, "cmd.base_new");
     settle(cx);
-    let name = format!("{}.base", scriba_app::i18n::t("note.untitled"));
+    let name = format!("{}.base", scriba_shell::i18n::t("note.untitled"));
     let text = content(&dir, &name);
-    let view = scriba_app::i18n::t("base.default_view");
+    let view = scriba_shell::i18n::t("base.default_view");
     assert_eq!(
         text,
         format!("views:\n  - type: table\n    name: {view}\n    order: [file.name]\n")
@@ -81,6 +100,6 @@ fn base_new_from_the_palette_creates_the_template_and_opens_it_as_source(cx: &mu
     assert_eq!(base, Some(true));
     run_from_palette(cx, "cmd.base_new");
     settle(cx);
-    let second = format!("{} 2.base", scriba_app::i18n::t("note.untitled"));
+    let second = format!("{} 2.base", scriba_shell::i18n::t("note.untitled"));
     assert_eq!(active(&shell, cx).as_deref(), Some(second.as_str()));
 }

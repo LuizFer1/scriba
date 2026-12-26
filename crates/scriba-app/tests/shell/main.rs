@@ -22,7 +22,6 @@ use tempfile::TempDir;
 
 mod agents;
 mod bars;
-mod bases;
 mod commands;
 mod exclusion;
 mod export;

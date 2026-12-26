@@ -5,7 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Crates cujos textos e fontes são conferidos.
-const CRATES: &[&str] = &["scriba-app", "scriba-shell", "plugins/notes"];
+const CRATES: &[&str] = &[
+    "scriba-app",
+    "scriba-shell",
+    "plugins/notes",
+    "plugins/bases",
+];
 
 fn crate_dirs() -> impl Iterator<Item = PathBuf> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

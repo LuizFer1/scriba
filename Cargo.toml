@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases"]
 
 [workspace.package]
 version = "0.2.2"
@@ -15,6 +15,7 @@ scriba-features = { path = "crates/scriba-features" }
 scriba-shell = { path = "crates/scriba-shell" }
 scriba-mcp = { path = "crates/scriba-mcp" }
 scriba-plugin-notes = { path = "crates/plugins/notes" }
+scriba-plugin-bases = { path = "crates/plugins/bases" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
 jiff = "=0.2.46"

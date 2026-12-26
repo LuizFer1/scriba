@@ -13,9 +13,9 @@ use scriba_features::bases::{BaseValue, write_cell};
 
 use super::BaseView;
 use super::table::cell_text;
-use crate::i18n::t;
-use crate::property_field::Field;
-use crate::workspace::fs::FsError;
+use scriba_shell::i18n::t;
+use scriba_shell::property_field::Field;
+use scriba_shell::workspace::fs::FsError;
 
 /// A célula que o usuário pode editar: a nota, a chave e o valor de agora.
 pub struct CellTarget {

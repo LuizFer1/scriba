@@ -7,7 +7,6 @@
 pub mod agents;
 pub mod alarm_notice;
 pub mod alarms;
-pub mod base;
 pub mod calendar;
 pub mod calendar_model;
 pub mod daily;
@@ -44,6 +43,7 @@ pub use timers_panel::TIMERS_VIEW;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use crate::plugins::{BASE, Plugin, Registrar};
+use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 
 /// Na ordem em que se registram, que é a das vistas.
@@ -57,10 +57,7 @@ pub const PLUGINS: [Plugin; 7] = [
         id: BASE,
         register: waiting,
     },
-    Plugin {
-        id: "bases",
-        register: base::register,
-    },
+    BASES,
 ];
 
 /// O que ainda não é plugin. Vistas, serviços, indicadores e comandos ficam na

@@ -6723,6 +6723,7 @@ dependencies = [
  "scriba-core",
  "scriba-features",
  "scriba-mcp",
+ "scriba-plugin-bases",
  "scriba-plugin-notes",
  "scriba-shell",
  "serde",
@@ -6770,6 +6771,17 @@ dependencies = [
  "scriba-core",
  "scriba-features",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-bases"
+version = "0.2.2"
+dependencies = [
+ "gpui-kit",
+ "scriba-core",
+ "scriba-features",
+ "scriba-shell",
  "tempfile",
 ]
 

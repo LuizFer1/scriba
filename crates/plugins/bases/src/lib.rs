@@ -5,16 +5,17 @@
 //! linhas saem do índice na thread da interface; filtrar e ordenar roda no
 //! segundo plano.
 
-pub mod blocks;
+mod blocks;
 mod cell_edit;
 mod kind;
 mod rows;
 mod summary;
 mod table;
-pub use kind::{EXTENSION, create, register};
-pub(crate) use table::cell_text;
+pub use blocks::BaseBlocks;
+pub use kind::EXTENSION;
+use table::cell_text;
 
-use crate::theme::metrics::TextCaption as _;
+use scriba_shell::theme::metrics::TextCaption as _;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -26,14 +27,20 @@ use scriba_features::bases::{
     BaseError, BaseErrorKind, SummaryKind, ViewResult, parse, run, sources,
 };
 
-use crate::i18n::{t, tf};
-use crate::workspace::Workspace;
-use crate::workspace::index::VaultIndex;
-use crate::workspace::note_view::NoteView;
-use crate::workspace::store::VaultStore;
 use cell_edit::CellEdit;
 use rows::RowCache;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Plugin;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::index::VaultIndex;
+use scriba_shell::workspace::note_view::NoteView;
+use scriba_shell::workspace::store::VaultStore;
 use table::BaseTable;
+
+pub const PLUGIN: Plugin = Plugin {
+    id: "bases",
+    register: kind::register,
+};
 
 /// A pausa na digitação antes de ler o texto de novo, como a busca do painel.
 const TYPING_PAUSE: Duration = Duration::from_millis(300);
