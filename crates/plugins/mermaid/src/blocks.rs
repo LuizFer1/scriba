@@ -29,12 +29,14 @@ const SLOW: Duration = Duration::from_millis(200);
 type Key = (String, Palette);
 
 struct Picture {
-    svg: ParsedSvg,
+    svg: Arc<ParsedSvg>,
     /// A largura e a altura sem zoom.
     natural: (f32, f32),
     image: Arc<RenderImage>,
-    /// Os pixels de tela por pixel natural com que `image` foi gerada.
+    /// Os pixels de tela por pixel natural pedidos por último.
     scale: f32,
+    /// A imagem na nova resolução; até chegar, a atual aparece esticada.
+    redraw: Option<Task<()>>,
 }
 
 enum State {
@@ -88,6 +90,8 @@ pub struct Diagrams {
     /// Conta os quadros em que algum bloco foi desenhado.
     frame: u64,
     ticking: bool,
+    /// Ligado pelos testes: os desenhos pedidos não terminam.
+    held: bool,
 }
 
 pub fn register(cx: &mut Registrar) {
@@ -124,10 +128,11 @@ fn paint(
         .map_err(|error| Failure::Other(error.to_string()))?;
     let image = raster(renderer, &svg, natural, scale)?;
     Ok(Picture {
-        svg,
+        svg: Arc::new(svg),
         natural,
         image,
         scale,
+        redraw: None,
     })
 }
 
@@ -178,13 +183,28 @@ impl Diagrams {
             .collect()
     }
 
+    /// Os próximos desenhos não terminam. Para os testes.
+    pub fn hold(&mut self) {
+        self.held = true;
+    }
+
     /// O tamanho natural do desenho pronto de `body`. Para os testes.
     pub fn natural_size(&self, body: &str) -> Option<(f32, f32)> {
+        self.ready(body).map(|picture| picture.natural)
+    }
+
+    /// A largura em pixels da imagem pronta de `body`. Para os testes.
+    pub fn image_width(&self, body: &str) -> Option<i32> {
+        self.ready(body)
+            .map(|picture| picture.image.size(0).width.0)
+    }
+
+    fn ready(&self, body: &str) -> Option<&Picture> {
         self.cache
             .iter()
             .filter(|((own, _), _)| own == body)
             .find_map(|(_, entry)| match &entry.state {
-                State::Ready(picture) => Some(picture.natural),
+                State::Ready(picture) => Some(&**picture),
                 _ => None,
             })
     }
@@ -198,16 +218,16 @@ impl Diagrams {
         cx: &mut Context<Self>,
     ) -> Shown {
         self.tick(cx);
+        let key = (block.body.clone(), view::palette(cx));
+        // Dentro de um embed a unidade é a do arquivo embutido, não a da nota.
+        if block.interactive {
+            self.follow(tab, block, &key);
+        }
         if block.body.trim().is_empty() {
             return Shown {
                 failure: Some(Failure::Empty),
                 ..Shown::default()
             };
-        }
-        let key = (block.body.clone(), view::palette(cx));
-        // Dentro de um embed a unidade é a do arquivo embutido, não a da nota.
-        if block.interactive {
-            self.follow(tab, block, &key);
         }
         self.request(&key, block.editing, window, cx);
         let (drawn, failure, slow) = self.pick(tab, block, key);
@@ -236,6 +256,13 @@ impl Diagrams {
                     slot.failure = None;
                 }
                 (Some(key), None, false)
+            }
+            // Só comentários: como o corpo vazio, não há o que mostrar.
+            (Some(State::Failed(Failure::Empty)), slot) => {
+                if let Some(slot) = slot {
+                    slot.failure = None;
+                }
+                (None, Some(Failure::Empty), false)
             }
             (Some(State::Failed(failure)), slot) => {
                 let good = slot.and_then(|slot| {
@@ -305,13 +332,13 @@ impl Diagrams {
         let state = State::Drawing {
             delayed,
             slow: false,
-            _task: Self::start(key.clone(), delayed, scale, cx),
+            _task: Self::start(key.clone(), delayed, scale, self.held, cx),
         };
         self.cache.insert(key.clone(), Entry { state, seen });
         self.evict(window, cx);
     }
 
-    fn start(key: Key, delayed: bool, scale: f32, cx: &mut Context<Self>) -> Task<()> {
+    fn start(key: Key, delayed: bool, scale: f32, held: bool, cx: &mut Context<Self>) -> Task<()> {
         let renderer = cx.svg_renderer();
         cx.spawn(async move |this, cx| {
             if delayed {
@@ -325,6 +352,9 @@ impl Diagrams {
                         .ok();
                 })
             });
+            if held {
+                std::future::pending::<()>().await;
+            }
             let (body, palette) = key.clone();
             let picture = cx
                 .background_executor()
@@ -353,7 +383,36 @@ impl Diagrams {
         }
     }
 
-    /// O desenho pronto de `key`, gerado de novo se o zoom ou o monitor mudaram.
+    /// Gera a imagem na escala nova, fora da thread da interface.
+    fn redraw(
+        key: Key,
+        svg: Arc<ParsedSvg>,
+        natural: (f32, f32),
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let renderer = cx.svg_renderer();
+        cx.spawn(async move |this, cx| {
+            let image = cx
+                .background_executor()
+                .spawn(async move { raster(&renderer, &svg, natural, scale) })
+                .await;
+            // Sem a nova, a atual fica.
+            if let Ok(image) = image {
+                this.update(cx, |this, cx| this.swap(&key, image, cx)).ok();
+            }
+        })
+    }
+
+    fn swap(&mut self, key: &Key, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if let Some(State::Ready(picture)) = self.cache.get_mut(key).map(|entry| &mut entry.state) {
+            cx.drop_image(std::mem::replace(&mut picture.image, image), None);
+            cx.notify();
+        }
+    }
+
+    /// O desenho pronto de `key`; se o zoom ou o monitor mudaram, pede a imagem
+    /// nova.
     fn picture(
         &mut self,
         key: &Key,
@@ -368,11 +427,10 @@ impl Diagrams {
         let State::Ready(picture) = &mut entry.state else {
             return None;
         };
-        if picture.scale != scale
-            && let Ok(image) = raster(&cx.svg_renderer(), &picture.svg, picture.natural, scale)
-        {
-            cx.drop_image(std::mem::replace(&mut picture.image, image), Some(window));
+        if picture.scale != scale {
             picture.scale = scale;
+            let svg = picture.svg.clone();
+            picture.redraw = Some(Self::redraw(key.clone(), svg, picture.natural, scale, cx));
         }
         Some(Visual {
             image: picture.image.clone(),

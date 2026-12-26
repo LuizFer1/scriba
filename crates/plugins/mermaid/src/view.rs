@@ -13,7 +13,7 @@ use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
     DIAGRAM_ERROR_ICON, DIAGRAM_ERROR_TEXT, DIAGRAM_MIN_SCALE, DIAGRAM_NOTE_TEXT,
-    DIAGRAM_STALE_OPACITY, RADIUS_MD, RADIUS_SM, SPACE_1, SPACE_2, SPACE_3,
+    DIAGRAM_SCROLL_SPACE, DIAGRAM_STALE_OPACITY, RADIUS_MD, RADIUS_SM, SPACE_1, SPACE_2, SPACE_3,
 };
 
 use crate::blocks::{Diagrams, Visual};
@@ -276,6 +276,7 @@ fn drawing(
         .when(stale, |this| this.opacity(DIAGRAM_STALE_OPACITY))
         .child(
             img(ImageSource::Render(visual.image))
+                .debug_selector(move || format!("mermaid-image-{unit}"))
                 .absolute()
                 .size_full(),
         );
@@ -289,10 +290,26 @@ fn drawing(
         .restrict_scroll_to_axis()
         .track_scroll(&scroll)
         .child(picture);
+    let overflow = scroll.max_offset().x > px(0.);
+    // A sobra só é conhecida depois do arranjo: se mudou, o editor se refaz.
+    let measured = scroll.clone();
+    let probe = canvas(
+        move |_, window, cx| {
+            if (measured.max_offset().x > px(0.)) != overflow {
+                let view = window.current_view();
+                window.defer(cx, move |_, cx| cx.notify(view));
+            }
+        },
+        |_, _, _, _| {},
+    );
+    // O id separa o estado da barra de um bloco do dos outros.
     div()
+        .id(("mermaid-frame", unit))
         .relative()
         .w_full()
+        .when(overflow, |this| this.pb(px(DIAGRAM_SCROLL_SPACE)))
         .child(area)
+        .child(probe.absolute())
         .horizontal_scrollbar(&scroll)
         .into_any_element()
 }

@@ -3,12 +3,16 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui_kit::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui_kit::{
+    Bounds, Entity, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
+};
 use scriba_app::app;
 use scriba_app::editor::MarkdownEditor;
 use scriba_app::plugins::{turn_off, turn_on};
 use scriba_app::settings::{Settings, ThemeChoice};
 use scriba_app::workspace::note_view::NoteMode;
+use scriba_core::preview::{self, UnitKind};
 use scriba_plugin_mermaid::{Diagrams, Failure, label};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
@@ -17,6 +21,12 @@ const BODY: &str = "flowchart LR\n  A --> B\n";
 
 fn note_with(body: &str) -> String {
     format!("# Nota\n\n```mermaid\n{body}```\n\nfim\n")
+}
+
+/// Um fluxograma em linha; com muitos nós, mais largo que o texto.
+fn chain(nodes: usize) -> String {
+    let steps: Vec<_> = (0..nodes).map(|n| format!("N{n}[Etapa {n}]")).collect();
+    format!("flowchart LR\n  {}\n", steps.join(" --> "))
 }
 
 fn on() -> Settings {
@@ -180,10 +190,6 @@ fn an_empty_block_says_so_and_a_click_writes_inside_it(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn a_wide_diagram_shrinks_to_sixty_percent_and_then_scrolls(cx: &mut TestAppContext) {
-    let chain = |nodes: usize| {
-        let steps: Vec<_> = (0..nodes).map(|n| format!("N{n}[Etapa {n}]")).collect();
-        format!("flowchart LR\n  {}\n", steps.join(" --> "))
-    };
     let dir = vault(&[
         ("curto.md", &note_with(&chain(2))),
         ("longo.md", &note_with(&chain(20))),
@@ -198,6 +204,132 @@ fn a_wide_diagram_shrinks_to_sixty_percent_and_then_scrolls(cx: &mut TestAppCont
         assert!((f32::from(bounds.size.height) - height * scale).abs() < 2.);
         assert!(top_of(&shell, cx, "fim") >= f32::from(bounds.bottom()));
     }
+}
+
+#[gpui_kit::test]
+fn dragging_the_bar_of_a_wide_diagram_moves_only_it(cx: &mut TestAppContext) {
+    let note = format!(
+        "# Nota\n\n```mermaid\n{}```\n\n```mermaid\n{}```\n",
+        chain(20),
+        chain(21)
+    );
+    let dir = vault(&[("nota.md", &note)]);
+    let (shell, cx) = open(cx, on(), dir.path());
+    open_note(&shell, cx, "nota.md");
+    let images: Vec<&'static str> = preview::units(&note)
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| matches!(unit.kind, UnitKind::Code { .. }))
+        .map(|(ix, _)| &*format!("mermaid-image-{ix}").leak())
+        .collect();
+    let [first, second] = images[..] else {
+        panic!("{images:?}");
+    };
+    let start = cx.debug_bounds(second).expect(second);
+    // A barra só aceita o arraste depois de aparecer.
+    cx.simulate_event(ScrollEvent {
+        position: start.origin + point(px(100.), px(10.)),
+        delta: ScrollDelta::Pixels(point(px(-20.), px(0.))),
+        ..Default::default()
+    });
+    settle(cx);
+    let left = |cx: &mut VisualTestContext, image| cx.debug_bounds(image).expect(image).left();
+    let (still, scrolled) = (left(cx, first), left(cx, second));
+    assert!(scrolled < start.left(), "a roda rola o segundo");
+    let thumb = point(start.left() + px(60.), start.bottom() + px(9.));
+    let moved = thumb + point(px(120.), px(0.));
+    cx.simulate_mouse_down(thumb, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    cx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(moved, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert!(left(cx, second) < scrolled - px(100.), "o segundo andou");
+    assert_eq!(left(cx, first), still, "o primeiro ficou");
+}
+
+#[gpui_kit::test]
+fn a_slow_drawing_says_so_only_after_a_while(cx: &mut TestAppContext) {
+    let dir = vault(&[("nota.md", &note_with(BODY))]);
+    let (shell, cx) = open(cx, on(), dir.path());
+    let host = cx.update(|_, cx| shell.read(cx).block_host::<Diagrams>());
+    host.expect("blocos mermaid")
+        .update(cx, |diagrams, _| diagrams.hold());
+    open_note(&shell, cx, "nota.md");
+    assert!(cx.debug_bounds("mermaid-waiting").is_none(), "sem piscar");
+    cx.executor().advance_clock(Duration::from_millis(200));
+    settle(cx);
+    assert!(cx.debug_bounds("mermaid-waiting").is_some());
+}
+
+#[gpui_kit::test]
+fn zoom_and_monitor_draw_the_image_again(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = with_block(cx, BODY);
+    let width = drawing(&shell, cx).size.width;
+    let pixels = |cx: &mut VisualTestContext| {
+        diagrams(&shell, cx, |d| d.image_width(BODY)).expect("imagem") as f32
+    };
+    let before = pixels(cx);
+    cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.zoom = 1.5));
+    settle(cx);
+    let zoomed = drawing(&shell, cx).size.width;
+    assert!((f32::from(zoomed) - f32::from(width) * 1.5).abs() < 2.);
+    assert!((pixels(cx) - before * 1.5).abs() < 2.);
+    // O monitor muda só a resolução da imagem.
+    let scale = cx.update(|window, _| window.scale_factor());
+    cx.simulate_scale_factor_change(scale * 2.);
+    settle(cx);
+    assert_eq!(drawing(&shell, cx).size.width, zoomed);
+    assert!((pixels(cx) - before * 3.).abs() < 3.);
+}
+
+#[gpui_kit::test]
+fn a_drawing_inside_an_embed_takes_no_click(cx: &mut TestAppContext) {
+    let dir = vault(&[
+        ("nota.md", &note_with(BODY)),
+        ("fora.md", "# Fora\n\n![[nota]]\n"),
+    ]);
+    let (shell, cx) = open(cx, on(), dir.path());
+    open_note(&shell, cx, "fora.md");
+    drawing(&shell, cx);
+    click(cx, "mermaid-drawing");
+    // O clique é o de qualquer ponto do embed: o cursor vai para a linha dele,
+    // e não para o corpo do bloco embutido.
+    let (at, text) =
+        editor(&shell, cx).read_with(cx, |editor, _| (editor.cursor(), editor.text().to_owned()));
+    assert_eq!(Some(at), text.find("![["));
+}
+
+/// Entra no bloco pelo desenho e seleciona o corpo, sem a última quebra.
+fn select_the_body(shell: &Shell, cx: &mut VisualTestContext) -> usize {
+    drawing(shell, cx);
+    click(cx, "mermaid-drawing");
+    let start = note_with(BODY).find("flowchart").unwrap();
+    let end = start + BODY.trim_end().len();
+    editor(shell, cx).update(cx, |editor, cx| editor.select(start..end, cx));
+    settle(cx);
+    start
+}
+
+#[gpui_kit::test]
+fn leaving_an_emptied_block_forgets_its_last_drawing(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = with_block(cx, BODY);
+    let start = select_the_body(&shell, cx);
+    keys(cx, "backspace");
+    move_to(&shell, cx, 0);
+    move_to(&shell, cx, start);
+    type_text(cx, "flow");
+    assert!(cx.debug_bounds("mermaid-drawing").is_none());
+    assert!(cx.debug_bounds("mermaid-stale").is_none());
+}
+
+#[gpui_kit::test]
+fn a_block_of_comments_shows_no_old_drawing(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = with_block(cx, BODY);
+    select_the_body(&shell, cx);
+    type_text(cx, "%% nota");
+    pause(cx);
+    assert!(cx.debug_bounds("mermaid-drawing").is_none());
+    assert!(cx.debug_bounds("mermaid-stale").is_none());
 }
 
 #[gpui_kit::test]

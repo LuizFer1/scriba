@@ -516,6 +516,8 @@ pub const DIAGRAM_STALE_OPACITY: f32 = 0.4;
 pub const DIAGRAM_ERROR_TEXT: f32 = 13.;
 pub const DIAGRAM_ERROR_ICON: f32 = 15.;
 pub const DIAGRAM_NOTE_TEXT: f32 = 14.;
+/// Sob um diagrama que rola: os 10 px de margem e os 6 px da barra.
+pub const DIAGRAM_SCROLL_SPACE: f32 = 16.;
 
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;
