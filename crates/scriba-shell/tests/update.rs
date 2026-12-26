@@ -10,12 +10,12 @@ use std::time::{Duration, SystemTime};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
-use scriba_app::app;
-use scriba_app::settings::Settings;
-use scriba_app::update::{self, CHECK_EVERY, Source, Status};
-use scriba_app::workspace::Workspace;
 use scriba_core::update::{Checked, Error, Version};
 use scriba_core::vault::VaultPath;
+use scriba_shell::app;
+use scriba_shell::settings::Settings;
+use scriba_shell::update::{self, CHECK_EVERY, Source, Status};
+use scriba_shell::workspace::Workspace;
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
@@ -63,7 +63,7 @@ fn open_with<'a>(
     };
     cx.update(|cx| {
         gpui_kit::init(cx);
-        scriba_app::init(cx, settings, None);
+        app::init(cx, settings, None, &[]);
         update::init(cx, Some(source));
     });
     let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
@@ -108,14 +108,15 @@ fn the_settings_menu_marks_the_download_and_the_page_offers_the_restart(cx: &mut
     let (shell, _, cx) = open(cx, Settings::default(), vault.path(), state.path());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            scriba_app::commands::shell::run(shell, "settings.open", window, cx)
+            scriba_shell::commands::shell::run(shell, "settings.open", window, cx)
         })
     });
     settle(cx);
     assert!(cx.debug_bounds("settings-update-dot").is_some());
     assert!(cx.debug_bounds("update-restart").is_none());
 
-    let updates = cx.debug_bounds("settings-menu-5").unwrap().center();
+    // Sem plugins não há a página Diárias, e Atualizações é a quinta.
+    let updates = cx.debug_bounds("settings-menu-4").unwrap().center();
     cx.simulate_click(updates, Modifiers::default());
     settle(cx);
     assert!(cx.debug_bounds("update-restart").is_some());

@@ -1,4 +1,4 @@
-use scriba_app::single_instance::{Action, External};
+use scriba_shell::single_instance::{Action, External};
 
 use super::*;
 

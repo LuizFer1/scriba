@@ -1,4 +1,4 @@
-use scriba_app::settings::EditorAppearance;
+use scriba_shell::settings::EditorAppearance;
 
 use super::*;
 

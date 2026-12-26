@@ -20,9 +20,9 @@ fn ctrl_shift_v_pastes_the_url_raw_over_a_selection(cx: &mut TestAppContext) {
 }
 
 use gpui_kit::{ClipboardItem, Image, ImageFormat};
-use scriba_app::workspace::note_view::Dropped;
 use scriba_core::links::LinkStyle;
 use scriba_core::vault::AttachmentLocation;
+use scriba_shell::workspace::note_view::Dropped;
 use std::path::Path;
 
 fn encoded(format: image::ImageFormat) -> Vec<u8> {
@@ -35,7 +35,7 @@ fn encoded(format: image::ImageFormat) -> Vec<u8> {
 /// Abre `p/a.md`, configura os anexos e cola a imagem `times` vezes.
 fn paste_images(
     cx: &mut TestAppContext,
-    config: impl FnOnce(&mut scriba_app::workspace::store::VaultConfig),
+    config: impl FnOnce(&mut scriba_shell::workspace::store::VaultConfig),
     clip: Image,
     times: usize,
 ) -> (TempDir, String) {
@@ -90,7 +90,7 @@ fn a_pasted_image_is_saved_where_the_attachments_go(cx: &mut TestAppContext) {
         let names = pngs(&dir, saved_in);
         assert_eq!(names.len(), 1, "{location:?}");
         assert!(
-            names[0].starts_with(&format!("{} ", scriba_app::i18n::t("paste.image_prefix"))),
+            names[0].starts_with(&format!("{} ", scriba_shell::i18n::t("paste.image_prefix"))),
             "{names:?}"
         );
         assert_eq!(text, format!("![[{}]]", names[0]), "{location:?}");
@@ -156,7 +156,7 @@ fn a_pasted_image_in_reading_mode_creates_no_file(cx: &mut TestAppContext) {
     open_note(&shell, cx, "a.md");
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     editor.update(cx, |editor, cx| {
-        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+        editor.set_mode(scriba_shell::editor::EditorMode::Reading, cx)
     });
     cx.write_to_clipboard(ClipboardItem::new_image(&png()));
     keys(cx, "ctrl-v");
@@ -249,7 +249,7 @@ fn dropping_an_image_in_reading_mode_creates_no_file(cx: &mut TestAppContext) {
     let id = cx.update(|_, cx| shell.read(cx).active_tab_id().unwrap());
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     editor.update(cx, |editor, cx| {
-        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+        editor.set_mode(scriba_shell::editor::EditorMode::Reading, cx)
     });
     shell.update_in(cx, |shell, window, cx| {
         shell.drop_on_note(id, 0, &item, window, cx)

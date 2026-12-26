@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::editor::{CompletionItem, EditorOptions};
+use scriba_shell::editor::{CompletionItem, EditorOptions};
 
 fn item(label: &str, insert: &str, key: Option<&str>) -> CompletionItem {
     CompletionItem {

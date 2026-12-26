@@ -9,11 +9,11 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, KeyBinding, Modifiers, MouseButton, ParentElement as _,
     Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
 };
-use scriba_app::editor::{
+use scriba_core::preview::InlineField;
+use scriba_shell::editor::{
     Chip, ChipContext, EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format,
     InlineFields, MarkdownEditor, MarkdownEditorEvent,
 };
-use scriba_core::preview::InlineField;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 type Editor = Entity<MarkdownEditor>;

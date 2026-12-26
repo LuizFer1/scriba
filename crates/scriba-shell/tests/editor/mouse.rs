@@ -488,7 +488,7 @@ fn hovering_a_link_in_an_embed_reports_its_origin(cx: &mut TestAppContext) {
     let (editor, cx) = cx.add_window_view(|window, cx| {
         let mut editor = MarkdownEditor::new("![[Nota]]\n\nfim", cx);
         editor.set_embed_resolver(|_| {
-            Some(scriba_app::editor::EmbedSource {
+            Some(scriba_shell::editor::EmbedSource {
                 text: "[[Outra]] longo".to_owned(),
                 origin: scriba_core::vault::VaultPath::new("Nota.md").ok(),
             })

@@ -249,7 +249,7 @@ fn page_keys_move_about_one_screen_and_keep_the_caret_visible(cx: &mut TestAppCo
 fn a_highlight_is_drawn_with_the_theme_color(cx: &mut TestAppContext) {
     let (editor, cx) = open(cx, "ini\n\na ==x== b\n\nfim\n");
     set_cursor(&editor, cx, 0);
-    let color = cx.update(|_, cx| scriba_app::theme::highlight(cx));
+    let color = cx.update(|_, cx| scriba_shell::theme::highlight(cx));
     let leaves = editor.read_with(cx, |editor, _| editor.leaf_styles());
     let leaf = leaves
         .iter()

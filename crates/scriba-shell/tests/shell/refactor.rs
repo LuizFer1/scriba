@@ -95,7 +95,7 @@ fn nothing_happens_in_reading_mode(cx: &mut TestAppContext) {
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     editor.update(cx, |editor, cx| {
         editor.select(0..5, cx);
-        editor.set_mode(scriba_app::editor::EditorMode::Reading, cx)
+        editor.set_mode(scriba_shell::editor::EditorMode::Reading, cx)
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {

@@ -1,4 +1,4 @@
-use scriba_app::editor::CodeRenderer;
+use scriba_shell::editor::CodeRenderer;
 
 use super::*;
 

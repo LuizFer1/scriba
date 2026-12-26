@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::editor::{CompletionItem, EditorOptions};
+use scriba_shell::editor::{CompletionItem, EditorOptions};
 
 #[gpui_kit::test]
 fn typing_a_bracket_inserts_the_pair_and_the_closer_skips_it(cx: &mut TestAppContext) {

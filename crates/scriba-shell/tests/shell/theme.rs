@@ -1,6 +1,6 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{Hsla, rgb};
-use scriba_app::theme::watch;
+use scriba_shell::theme::watch;
 
 use super::*;
 

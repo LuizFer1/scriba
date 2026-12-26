@@ -36,5 +36,4 @@ embed-resource.workspace = true
 [dev-dependencies]
 scriba-shell = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-unicode-segmentation.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }

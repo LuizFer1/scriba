@@ -148,7 +148,7 @@ fn a_block_without_id_gets_one_in_the_target_note(cx: &mut TestAppContext) {
 fn editor_of(
     shell: &Shell,
     cx: &mut VisualTestContext,
-) -> Entity<scriba_app::editor::MarkdownEditor> {
+) -> Entity<scriba_shell::editor::MarkdownEditor> {
     cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap())
 }
 

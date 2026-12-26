@@ -149,7 +149,7 @@ fn the_command_palette_runs_the_chosen_command(cx: &mut TestAppContext) {
     keys(cx, "ctrl-p");
     assert!(has_dialog(cx));
     // O título do comando de fechar a aba, no idioma em uso.
-    type_text(cx, &scriba_app::i18n::t("cmd.tab_close"));
+    type_text(cx, &scriba_shell::i18n::t("cmd.tab_close"));
     keys(cx, "enter");
     assert!(!has_dialog(cx));
     assert!(tabs(&shell, cx).is_empty());

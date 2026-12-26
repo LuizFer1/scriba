@@ -15,7 +15,7 @@ fn open_all<'a>(cx: &'a mut TestAppContext, dir: &TempDir) -> (Shell, &'a mut Vi
 
 fn run(shell: &Shell, cx: &mut VisualTestContext, id: &str) {
     on_shell(shell, cx, |w, window, cx| {
-        scriba_app::commands::shell::run(w, id, window, cx)
+        scriba_shell::commands::shell::run(w, id, window, cx)
     });
 }
 
