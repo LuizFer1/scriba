@@ -450,7 +450,7 @@ async fn play(
                     if let Some(settings) =
                         view.and_then(|view| view.downcast::<SettingsView>().ok())
                     {
-                        settings.update(cx, |settings, cx| settings.select(5, cx));
+                        settings.update(cx, |settings, cx| settings.select(6, cx));
                     }
                 });
             });

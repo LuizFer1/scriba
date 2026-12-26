@@ -11,6 +11,7 @@ mod keyboard_view;
 mod md_files;
 pub mod model;
 pub mod parts;
+mod plugins;
 pub mod registry;
 mod shell;
 mod theme_cards;
@@ -32,6 +33,7 @@ use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 use keyboard::KeyboardEditor;
 use model::Page;
+use plugins::PluginsPage;
 use registry::Group;
 
 pub use files::VAULT_CONFIG;
@@ -81,10 +83,11 @@ pub struct SettingsView {
     /// Lidas uma vez: listar as fontes do sistema é caro.
     fonts: Rc<Vec<SharedString>>,
     keyboard: Entity<KeyboardEditor>,
+    plugins: Entity<PluginsPage>,
     vault: Vault,
     /// O texto digitado nas pastas excluídas, para não reescrevê-lo enquanto se digita.
     excluded_text: Rc<RefCell<String>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl SettingsView {
@@ -96,6 +99,7 @@ impl SettingsView {
         fonts.dedup();
         let search =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("settings.search_placeholder")));
+        let plugins = cx.new(|cx| PluginsPage::new(window, cx));
         Self {
             page: 0,
             fonts: Rc::new(fonts.into_iter().map(SharedString::from).collect()),
@@ -103,6 +107,7 @@ impl SettingsView {
             _subscriptions: [
                 cx.observe_global::<AppState>(|_, cx| cx.notify()),
                 cx.observe(&vault.store, |_, _, cx| cx.notify()),
+                cx.observe(&plugins, |_, _, cx| cx.notify()),
                 cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
                     if matches!(event, InputEvent::Change) {
                         cx.notify();
@@ -110,6 +115,7 @@ impl SettingsView {
                 }),
             ],
             search,
+            plugins,
             vault,
             excluded_text: Rc::default(),
         }
@@ -166,7 +172,8 @@ impl SettingsView {
                 10,
                 files_links::page(&self.vault.store, &self.excluded_text),
             ),
-            (Group::App, 0, update_panel::page(cx)),
+            (Group::App, 0, plugins::page(&self.plugins, cx)),
+            (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
         let registered = registry::pages(cx)

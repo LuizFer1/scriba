@@ -174,6 +174,7 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
         badge,
         rows,
         framed,
+        top,
     } = section;
     let rows: Vec<AnyElement> = rows
         .into_iter()
@@ -183,7 +184,7 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
     div()
         .v_flex()
         .when_some(title_key, |this, key| {
-            this.child(parts::section_title(t(key), cx).children(badge))
+            this.child(parts::section_title(t(key), top, cx).children(badge))
         })
         .map(|this| {
             if framed {
@@ -197,12 +198,14 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
 fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
     let Page {
         title_key,
+        header,
         lead,
         sections,
         aside,
         wide,
         ..
     } = page;
+    let header = header.map(|header| header(window, cx));
     let lead = lead.map(|lead| lead(window, cx));
     let sections: Vec<Div> = sections
         .into_iter()
@@ -225,12 +228,7 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
                         this.flex_none().w(zoomed(cx, SETTINGS_COLUMN))
                     }
                 })
-                .child(
-                    div()
-                        .text_size(zoomed(cx, TEXT_TITLE))
-                        .font_semibold()
-                        .child(t(title_key)),
-                )
+                .child(title_line(title_key, header, cx))
                 .children(lead)
                 .children(sections),
         )
@@ -245,6 +243,19 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
                     .child(aside),
             )
         })
+}
+
+fn title_line(title_key: &str, header: Option<AnyElement>, cx: &App) -> Div {
+    div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_4))
+        .child(
+            div()
+                .text_size(zoomed(cx, TEXT_TITLE))
+                .font_semibold()
+                .child(t(title_key)),
+        )
+        .children(header.map(|header| div().flex_1().min_w_0().child(header)))
 }
 
 fn no_results(cx: &App) -> Div {

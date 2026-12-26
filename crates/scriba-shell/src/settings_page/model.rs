@@ -7,6 +7,7 @@ use scriba_core::search::fold_text;
 
 use super::registry::Group;
 use crate::i18n::{Lang, language, t, t_in};
+use crate::theme::metrics::SPACE_6;
 
 /// Desenha uma parte da página quando ela está aberta.
 pub(super) type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
@@ -54,6 +55,8 @@ pub struct Section {
     pub(super) rows: Vec<Row>,
     /// Num cartão com divisores; sem ele, as linhas ficam soltas (os cartões de tema).
     pub(super) framed: bool,
+    /// A margem acima do título.
+    pub(super) top: f32,
 }
 
 impl Section {
@@ -63,6 +66,7 @@ impl Section {
             badge: None,
             rows,
             framed: true,
+            top: SPACE_6,
         }
     }
 
@@ -72,7 +76,13 @@ impl Section {
             badge: None,
             rows,
             framed: false,
+            top: SPACE_6,
         }
+    }
+
+    pub(super) fn top(mut self, top: f32) -> Self {
+        self.top = top;
+        self
     }
 
     pub(super) fn badge<E: IntoElement>(
@@ -91,6 +101,8 @@ pub struct Page {
     pub(super) group: Group,
     /// O ponto de "atualização pronta" no menu.
     pub(super) dot: bool,
+    /// Na linha do título, à direita dele, no resto da largura.
+    pub(super) header: Option<Build>,
     /// Sob o título, antes das seções (o aviso de escopo, a barra dos atalhos).
     pub(super) lead: Option<Build>,
     pub(super) sections: Vec<Section>,
@@ -107,6 +119,7 @@ impl Page {
             icon,
             group: Group::General,
             dot: false,
+            header: None,
             lead: None,
             sections,
             aside: None,
@@ -126,6 +139,14 @@ impl Page {
 
     pub(super) fn dot(mut self, dot: bool) -> Self {
         self.dot = dot;
+        self
+    }
+
+    pub fn header<E: IntoElement>(
+        mut self,
+        draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.header = Some(build(draw));
         self
     }
 

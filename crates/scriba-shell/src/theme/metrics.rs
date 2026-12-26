@@ -373,6 +373,21 @@ pub const SETTINGS_SELECT_WIDE: f32 = 260.;
 pub const SETTINGS_FIELD: f32 = 300.;
 /// A altura dos controles das linhas (seletor, passo, campo, botão).
 pub const SETTINGS_CONTROL: f32 = 32.;
+/// Plugins: a linha de cada um (altura, folga entre as partes, ícone e as
+/// entrelinhas do nome e do resumo) e o campo do filtro.
+pub const PLUGIN_ROW: f32 = 52.;
+pub const PLUGIN_ROW_GAP: f32 = 14.;
+pub const PLUGIN_ROW_ICON: f32 = 18.;
+pub const PLUGIN_NAME_LINE: f32 = 20.;
+pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
+pub const PLUGINS_FILTER: f32 = 220.;
+/// O cartão do plugin escolhido: onde começa, o quadro do ícone, os ícones e a
+/// entrelinha de "Se você desligar".
+pub const PLUGINS_ASIDE_TOP: f32 = 50.;
+pub const PLUGIN_ICON_BOX: f32 = 40.;
+pub const PLUGIN_ICON: f32 = 20.;
+pub const PLUGIN_BRINGS_ICON: f32 = 16.;
+pub const PLUGIN_OFF_LINE_HEIGHT: f32 = 1.55;
 /// Aparência: miniatura do tema, o rádio, a amostra de cor e a vaga dela, e a prévia.
 pub const THEME_THUMB: f32 = 104.;
 /// As janelas em miniatura dos cartões de tema: linhas, título, folgas da

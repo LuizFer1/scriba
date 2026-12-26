@@ -115,8 +115,8 @@ fn the_settings_menu_marks_the_download_and_the_page_offers_the_restart(cx: &mut
     assert!(cx.debug_bounds("settings-update-dot").is_some());
     assert!(cx.debug_bounds("update-restart").is_none());
 
-    // Sem plugins não há a página Diárias, e Atualizações é a quinta.
-    let updates = cx.debug_bounds("settings-menu-4").unwrap().center();
+    // Sem plugins não há a página Diárias, e Atualizações é a sexta.
+    let updates = cx.debug_bounds("settings-menu-5").unwrap().center();
     cx.simulate_click(updates, Modifiers::default());
     settle(cx);
     assert!(cx.debug_bounds("update-restart").is_some());
