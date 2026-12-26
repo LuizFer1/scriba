@@ -32,8 +32,8 @@ use super::tracking::{self, Tracker};
 use super::vault_scan::{self, VaultScan};
 use super::{event_facts, host, task_facts};
 use crate::app::AppState;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command;
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
@@ -101,25 +101,31 @@ pub(super) fn register(cx: &mut Registrar) {
     bind_keys(cx);
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register(Command {
-        id: "calendar.open",
-        title_key: "calendar.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "calendar.new",
-        title_key: "calendar.cmd.new",
-        default_keys: &[],
-        run: |_, window, cx| {
-            // O diálogo lê a janela, que agora está em atualização.
-            window.defer(cx, |window, cx| {
-                let event = Event::new(When::Date(host::today(cx)));
-                open_event_dialog(Target::New(event), window, cx);
-            });
+pub(super) fn register_commands(cx: &mut Registrar) {
+    register_command(
+        cx,
+        Command {
+            id: "calendar.open",
+            title_key: "calendar.cmd.open",
+            default_keys: &[],
+            run: |workspace, window, cx| workspace.open_view(CALENDAR_VIEW, window, cx),
         },
-    });
+    );
+    register_command(
+        cx,
+        Command {
+            id: "calendar.new",
+            title_key: "calendar.cmd.new",
+            default_keys: &[],
+            run: |_, window, cx| {
+                // O diálogo lê a janela, que agora está em atualização.
+                window.defer(cx, |window, cx| {
+                    let event = Event::new(When::Date(host::today(cx)));
+                    open_event_dialog(Target::New(event), window, cx);
+                });
+            },
+        },
+    );
 }
 
 pub fn bind_keys(cx: &mut App) {

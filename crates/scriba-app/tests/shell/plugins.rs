@@ -44,3 +44,40 @@ fn an_unknown_plugin_in_the_settings_changes_nothing(cx: &mut TestAppContext) {
     let (_shell, cx) = open(cx, with_plugin_off("nada"), dir.path());
     assert_eq!(rail(cx), RAIL);
 }
+
+#[gpui_kit::test]
+fn a_plugin_that_is_off_at_start_brings_nothing(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (_shell, cx) = open(cx, with_plugin_off("search"), dir.path());
+    assert!(cx.debug_bounds("rail-search").is_none());
+    let ids: Vec<&str> = cx.update(|_, cx| {
+        let registry = &cx.global::<Commands>().registry;
+        assert!(registry.get("view.search").is_none());
+        registry.iter().map(|command| command.id).collect()
+    });
+    let without: Vec<&str> = commands::ORDER
+        .into_iter()
+        .filter(|id| *id != "view.search")
+        .collect();
+    assert_eq!(ids, without);
+}
+
+#[gpui_kit::test]
+fn the_shortcut_of_a_plugin_that_is_off_is_free_and_remembered(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let mut settings = with_plugin_off("search");
+    settings
+        .keybindings
+        .insert("view.search".to_owned(), "ctrl-w".to_owned());
+    let (shell, cx) = open(cx, settings, dir.path());
+    cx.update(|_, cx| {
+        let keymap = &cx.global::<Commands>().keymap;
+        assert_eq!(keymap.keys_for("tab.close"), Some("ctrl-w"));
+        assert_eq!(keymap.rejected, []);
+        let kept = app::settings(cx).keybindings.get("view.search");
+        assert_eq!(kept.map(String::as_str), Some("ctrl-w"));
+    });
+    open_note(&shell, cx, "a.md");
+    keys(cx, "ctrl-w");
+    assert_eq!(tabs(&shell, cx), Vec::<String>::new());
+}

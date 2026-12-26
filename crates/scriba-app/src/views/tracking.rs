@@ -20,8 +20,9 @@ use super::runtime::{self, Service};
 use super::task_panel::labels::split_tags;
 use super::unfinished::ask_unfinished;
 use super::{task_facts, tracking_indicator, tracking_task_action, vault_scan};
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command;
+use crate::plugins::Registrar;
 use crate::ui::notice::{notice, warn};
 use crate::workspace::Workspace;
 
@@ -117,13 +118,16 @@ pub(super) fn register(cx: &mut App) {
     tracking_indicator::register(cx);
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register(Command {
-        id: "time.toggle",
-        title_key: "time.cmd.toggle",
-        default_keys: &["ctrl-shift-s"],
-        run: toggle_at_cursor,
-    });
+pub(super) fn register_commands(cx: &mut Registrar) {
+    register_command(
+        cx,
+        Command {
+            id: "time.toggle",
+            title_key: "time.cmd.toggle",
+            default_keys: &["ctrl-shift-s"],
+            run: toggle_at_cursor,
+        },
+    );
 }
 
 /// A descrição de uma tarefa pelo `id`, sem as tags, como no relatório.

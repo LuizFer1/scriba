@@ -47,8 +47,7 @@ use super::graph_model::{
 use super::graph_raster::{Color, Raster};
 use super::task_facts;
 use super::vault_scan::{self, VaultScan};
-use crate::commands::CommandRegistry;
-use crate::commands::shell::Handler;
+use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf, tn};
 use crate::plugins::Registrar;
 use crate::workspace::Workspace;
@@ -96,9 +95,10 @@ pub(super) fn register(cx: &mut Registrar) {
     bind_keys(cx);
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+pub(super) fn register_commands(cx: &mut Registrar) {
     // Antes de "novo evento", que já está registrado.
-    registry.register_after(
+    register_command_after(
+        cx,
         "calendar.open",
         // `Command` sozinho é o do layout, abaixo.
         crate::commands::Command {

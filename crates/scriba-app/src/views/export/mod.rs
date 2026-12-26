@@ -20,9 +20,10 @@ use scriba_features::export::{Embedded, Host, ImageData, image_mime, to_html};
 use scriba_features::export::{PdfError, find_browser, print_to_pdf};
 
 use crate::app;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::theme;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
@@ -34,8 +35,9 @@ use crate::workspace::linking::embed_source;
 use dialog::{ExportFormat, open_dialog};
 
 /// Depois de "copiar caminho", na ordem da paleta e dos atalhos.
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register_after(
+pub(crate) fn register_commands(cx: &mut Registrar) {
+    register_command_after(
+        cx,
         "note.copy_path",
         Command {
             id: "note.export_html",
@@ -44,7 +46,8 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
             run: |workspace, window, cx| open_dialog(workspace, ExportFormat::Html, window, cx),
         },
     );
-    registry.register_after(
+    register_command_after(
+        cx,
         "note.export_html",
         Command {
             id: "note.export_pdf",

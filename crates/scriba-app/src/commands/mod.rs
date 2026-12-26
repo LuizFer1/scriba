@@ -3,7 +3,7 @@
 
 pub mod shell;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::{Keystroke, OperatingSystem};
 
@@ -18,13 +18,17 @@ pub struct Command<H> {
 }
 
 pub struct CommandRegistry<H> {
-    commands: Vec<Command<H>>,
+    /// Cada comando com o seu dono, na ordem da paleta.
+    commands: Vec<(&'static str, Command<H>)>,
+    /// Donos desligados: os comandos deles não existem para quem lê.
+    off: BTreeSet<&'static str>,
 }
 
 impl<H> Default for CommandRegistry<H> {
     fn default() -> Self {
         Self {
             commands: Vec::new(),
+            off: BTreeSet::new(),
         }
     }
 }
@@ -55,35 +59,54 @@ impl Keymap {
 }
 
 impl<H> CommandRegistry<H> {
-    /// Registra um comando; um id repetido é recusado.
-    pub fn register(&mut self, command: Command<H>) -> bool {
-        self.insert(self.commands.len(), command)
+    /// Registra um comando de `owner`; um id repetido é recusado.
+    pub fn register(&mut self, owner: &'static str, command: Command<H>) -> bool {
+        self.insert(self.commands.len(), owner, command)
     }
 
     /// Registra depois de `anchor`; sem ele, no fim.
-    pub fn register_after(&mut self, anchor: &str, command: Command<H>) -> bool {
+    pub fn register_after(
+        &mut self,
+        owner: &'static str,
+        anchor: &str,
+        command: Command<H>,
+    ) -> bool {
         let at = self
             .commands
             .iter()
-            .position(|known| known.id == anchor)
+            .position(|(_, known)| known.id == anchor)
             .map_or(self.commands.len(), |ix| ix + 1);
-        self.insert(at, command)
+        self.insert(at, owner, command)
     }
 
-    fn insert(&mut self, at: usize, command: Command<H>) -> bool {
-        if self.get(command.id).is_some() {
+    fn insert(&mut self, at: usize, owner: &'static str, command: Command<H>) -> bool {
+        if self.find(command.id).is_some() {
             return false;
         }
-        self.commands.insert(at, command);
+        self.commands.insert(at, (owner, command));
         true
     }
 
+    /// O comando `id` e o dono dele, esteja ligado ou não.
+    fn find(&self, id: &str) -> Option<&(&'static str, Command<H>)> {
+        self.commands.iter().find(|(_, command)| command.id == id)
+    }
+
+    /// Reavalia quem está ligado.
+    pub fn refresh(&mut self, is_on: impl Fn(&str) -> bool) {
+        let owners = self.commands.iter().map(|(owner, _)| *owner);
+        self.off = owners.filter(|owner| !is_on(owner)).collect();
+    }
+
     pub fn get(&self, id: &str) -> Option<&Command<H>> {
-        self.commands.iter().find(|command| command.id == id)
+        self.iter().find(|command| command.id == id)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Command<H>> {
-        self.commands.iter()
+        self.commands
+            .iter()
+            .filter(|(owner, _)| !self.off.contains(owner))
+            .map(|(_, command)| command)
     }
 
     /// Atalhos efetivos. Um atalho do usuário substitui os padrões do comando
@@ -93,14 +116,16 @@ impl<H> CommandRegistry<H> {
         let mut chosen: BTreeMap<&'static str, &str> = BTreeMap::new();
         for (id, keys) in overrides {
             let keys = keys.trim();
-            match self.get(id) {
-                Some(command) if keys.is_empty() || is_valid_keys(keys) => {
+            match self.find(id) {
+                // Fica guardado, sem valer, até o plugin voltar.
+                Some((owner, _)) if self.off.contains(owner) => {}
+                Some((_, command)) if keys.is_empty() || is_valid_keys(keys) => {
                     chosen.insert(command.id, keys);
                 }
                 _ => keymap.rejected.push((id.clone(), keys.to_owned())),
             }
         }
-        for command in &self.commands {
+        for command in self.iter() {
             let keys: Vec<&str> = match chosen.get(command.id) {
                 Some(keys) => vec![*keys],
                 None => command
@@ -192,12 +217,13 @@ mod tests {
             ("tab.close", &["ctrl-w"][..], 3),
             ("vault.open", &[][..], 4),
         ] {
-            assert!(registry.register(Command {
+            let command = Command {
                 id,
                 title_key: "x",
                 default_keys,
-                run
-            }));
+                run,
+            };
+            assert!(registry.register("base", command));
         }
         registry
     }
@@ -221,12 +247,13 @@ mod tests {
     #[test]
     fn ids_are_unique() {
         let mut registry = registry();
-        assert!(!registry.register(Command {
+        let repeated = Command {
             id: "note.new",
             title_key: "y",
             default_keys: &[],
             run: 9,
-        }));
+        };
+        assert!(!registry.register("base", repeated));
         assert_eq!(registry.get("note.new").map(|command| command.run), Some(1));
         assert_eq!(registry.iter().count(), 4);
         assert!(registry.get("nope").is_none());
@@ -241,9 +268,9 @@ mod tests {
             default_keys: &[],
             run: 0,
         };
-        assert!(registry.register_after("note.new", command("note.move")));
-        assert!(registry.register_after("nope", command("app.quit")));
-        assert!(!registry.register_after("note.new", command("tab.close")));
+        assert!(registry.register_after("base", "note.new", command("note.move")));
+        assert!(registry.register_after("base", "nope", command("app.quit")));
+        assert!(!registry.register_after("base", "note.new", command("tab.close")));
         let ids: Vec<_> = registry.iter().map(|command| command.id).collect();
         assert_eq!(
             ids,
@@ -256,6 +283,36 @@ mod tests {
                 "app.quit"
             ]
         );
+    }
+
+    #[test]
+    fn an_owner_that_is_off_takes_its_commands_until_it_is_back() {
+        let mut registry = registry();
+        let search = Command {
+            id: "view.search",
+            title_key: "x",
+            default_keys: &["ctrl-shift-f"],
+            run: 5,
+        };
+        assert!(registry.register_after("search", "note.new", search));
+        let ids = |registry: &CommandRegistry<u32>| -> Vec<&str> {
+            registry.iter().map(|command| command.id).collect()
+        };
+        let all = ids(&registry);
+
+        registry.refresh(|owner| owner != "search");
+        assert_eq!(
+            ids(&registry),
+            ["note.new", "palette.open", "tab.close", "vault.open"]
+        );
+        assert!(registry.get("view.search").is_none());
+        let keymap = registry.keymap(&overrides(&[("view.search", "ctrl-w")]));
+        assert_eq!(keys(&keymap, "tab.close"), ["ctrl-w"]);
+        assert!(keys(&keymap, "view.search").is_empty());
+        assert!(keymap.rejected.is_empty());
+
+        registry.refresh(|_| true);
+        assert_eq!(ids(&registry), all);
     }
 
     #[test]

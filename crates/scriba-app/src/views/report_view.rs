@@ -26,8 +26,8 @@ use super::report_sessions::{self, SessionEditor};
 use super::tracking::{self, Tracker};
 use super::vault_scan::{self, VaultScan};
 use super::{host, task_facts};
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command;
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::ui::notice::notice;
@@ -68,28 +68,37 @@ fn time_log_status(_: &AnyView, _: &App) -> Option<AnyElement> {
     )
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register(Command {
-        id: "report.open",
-        title_key: "report.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "report.session_add",
-        title_key: "report.cmd.session_add",
-        default_keys: &[],
-        run: |workspace, window, cx| {
-            workspace.open_view(REPORT_VIEW, window, cx);
-            window.defer(cx, report_sessions::add_in_current);
+pub(super) fn register_commands(cx: &mut Registrar) {
+    register_command(
+        cx,
+        Command {
+            id: "report.open",
+            title_key: "report.cmd.open",
+            default_keys: &[],
+            run: |workspace, window, cx| workspace.open_view(REPORT_VIEW, window, cx),
         },
-    });
-    registry.register(Command {
-        id: "report.session_close",
-        title_key: "report.cmd.session_close",
-        default_keys: &[],
-        run: |_, _, cx| report_sessions::close_in_current(cx),
-    });
+    );
+    register_command(
+        cx,
+        Command {
+            id: "report.session_add",
+            title_key: "report.cmd.session_add",
+            default_keys: &[],
+            run: |workspace, window, cx| {
+                workspace.open_view(REPORT_VIEW, window, cx);
+                window.defer(cx, report_sessions::add_in_current);
+            },
+        },
+    );
+    register_command(
+        cx,
+        Command {
+            id: "report.session_close",
+            title_key: "report.cmd.session_close",
+            default_keys: &[],
+            run: |_, _, cx| report_sessions::close_in_current(cx),
+        },
+    );
 }
 
 pub(super) const PERIODS: [(Period, &str); 3] = [

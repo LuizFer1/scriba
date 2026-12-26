@@ -19,9 +19,10 @@ use super::host;
 use super::timers_panel::{TIMERS_VIEW, text_button};
 use super::tray::show_view;
 use crate::app::zoomed;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::{Handler, register_command};
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, NOTICE_GAP, NOTICE_ICON, NOTICE_INSET, NOTICE_LIFT, NOTICE_WIDTH,
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
@@ -70,7 +71,7 @@ pub(super) fn register(cx: &mut App) {
 }
 
 /// Adiar e dispensar o primeiro alarme, e fechar os avisos.
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+pub(super) fn register_commands(cx: &mut Registrar) {
     let notice: [(&str, Handler); 4] = [
         ("alarm.snooze5", |_, _, cx| {
             act_on_first(Act::Snooze(Snooze::Five), cx)
@@ -84,26 +85,32 @@ pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
         ("alarm.dismiss", |_, _, cx| act_on_first(Act::Dismiss, cx)),
     ];
     for (id, run) in notice {
-        registry.register(Command {
-            id,
-            title_key: id,
-            default_keys: &[],
-            run,
-        });
+        register_command(
+            cx,
+            Command {
+                id,
+                title_key: id,
+                default_keys: &[],
+                run,
+            },
+        );
     }
-    registry.register(Command {
-        id: "alarm.close_notice",
-        title_key: "alarm.cmd.close_notice",
-        default_keys: &["escape"],
-        run: |_, window, cx| {
-            // Sem aviso aberto, o Esc é de quem vier depois.
-            if is_open(cx) {
-                close_all(window, cx);
-            } else {
-                cx.propagate();
-            }
+    register_command(
+        cx,
+        Command {
+            id: "alarm.close_notice",
+            title_key: "alarm.cmd.close_notice",
+            default_keys: &["escape"],
+            run: |_, window, cx| {
+                // Sem aviso aberto, o Esc é de quem vier depois.
+                if is_open(cx) {
+                    close_all(window, cx);
+                } else {
+                    cx.propagate();
+                }
+            },
         },
-    });
+    );
 }
 
 /// Redesenha a janela principal depois de mudar os avisos.

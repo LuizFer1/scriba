@@ -9,9 +9,10 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::{DailyError, daily_note, expand};
 
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use crate::workspace::clock::now;
 use crate::workspace::note_view::NoteMode;
@@ -30,8 +31,9 @@ pub(crate) fn register(cx: &mut App) {
 }
 
 /// Depois do último painel registrado, na ordem da paleta e dos atalhos.
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register_after(
+pub(crate) fn register_commands(cx: &mut Registrar) {
+    register_command_after(
+        cx,
         "view.outline",
         Command {
             id: "note.daily",
@@ -40,7 +42,8 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
             run: open_today,
         },
     );
-    registry.register_after(
+    register_command_after(
+        cx,
         "note.daily",
         Command {
             id: "template.insert",

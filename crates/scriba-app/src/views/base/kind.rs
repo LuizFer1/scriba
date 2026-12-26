@@ -5,8 +5,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 
 use super::{BaseView, blocks};
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::{Handler, register_command_after};
 use crate::i18n::t;
 use crate::plugins::Registrar;
 use crate::workspace::Workspace;
@@ -27,18 +27,20 @@ pub fn register(cx: &mut Registrar) {
         },
     );
     blocks::register(cx);
+    register_commands(cx);
 }
 
 /// A paleta e a página de atalhos listam cada um junto dos seus vizinhos.
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
+fn register_commands(cx: &mut Registrar) {
     let command = |id, title_key, run: Handler| Command {
         id,
         title_key,
         default_keys: &[],
         run,
     };
-    registry.register_after("note.new", command("base.new", "cmd.base_new", create));
-    registry.register_after(
+    register_command_after(cx, "note.new", command("base.new", "cmd.base_new", create));
+    register_command_after(
+        cx,
         "editor.mode_reading",
         command(
             "base.toggle_source",
@@ -46,7 +48,8 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
             Workspace::toggle_file_source,
         ),
     );
-    registry.register_after(
+    register_command_after(
+        cx,
         "base.toggle_source",
         command(
             "base.focus_table",

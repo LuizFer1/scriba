@@ -13,8 +13,8 @@ use gpui_kit::*;
 use scriba_core::search::{LineHit, SearchHit};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command_after;
 use crate::i18n::t;
 use crate::plugins::Registrar;
 use crate::settings::remember_search;
@@ -35,10 +35,8 @@ pub(crate) fn register(cx: &mut Registrar) {
             build: |context, window, cx| cx.new(|cx| SearchView::new(context, window, cx)).into(),
         },
     );
-}
-
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register_after(
+    register_command_after(
+        cx,
         "note.merge",
         Command {
             id: "view.search",

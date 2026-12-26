@@ -15,8 +15,8 @@ use scriba_core::vault::VaultPath;
 
 use super::{command_button, empty_state, field, header};
 use crate::app::zoomed;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::theme::metrics::*;
@@ -37,10 +37,8 @@ pub(crate) fn register(cx: &mut Registrar) {
             build: |context, window, cx| cx.new(|cx| Tags::new(context, window, cx)).into(),
         },
     );
-}
-
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register_after(
+    register_command_after(
+        cx,
         "view.search",
         Command {
             id: "view.tags",

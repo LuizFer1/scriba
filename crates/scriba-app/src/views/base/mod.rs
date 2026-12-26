@@ -11,7 +11,6 @@ mod kind;
 mod rows;
 mod summary;
 mod table;
-pub(crate) use kind::register_commands;
 pub use kind::{EXTENSION, create, register};
 pub(crate) use table::cell_text;
 

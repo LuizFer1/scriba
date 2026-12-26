@@ -115,10 +115,11 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     theme::load_tokens(tokens_dir.as_deref(), cx);
     apply_appearance(None, cx);
     workspace::register_views(&mut Registrar::new(BASE, cx));
+    commands::shell::init(cx);
     crate::views::register(cx);
     settings_page::register(&mut Registrar::new(BASE, cx));
     settings_page::agents::register(cx);
-    commands::shell::init(cx);
+    commands::shell::start(cx);
 }
 
 /// O que abrir, conforme a linha de comando.

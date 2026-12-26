@@ -349,7 +349,6 @@ fn commands_keep_their_order(cx: &mut TestAppContext) {
         gpui_kit::init(cx);
         app::init(cx, pt_br_settings(), None);
     });
-    // Os das features chegam adiados: só na volta seguinte estão todos.
     cx.update(|cx| {
         let ids: Vec<&str> = cx
             .global::<Commands>()
@@ -361,7 +360,7 @@ fn commands_keep_their_order(cx: &mut TestAppContext) {
     });
 }
 
-const ORDER: [&str; 105] = [
+pub(super) const ORDER: [&str; 105] = [
     "note.new",
     "base.new",
     "folder.new",

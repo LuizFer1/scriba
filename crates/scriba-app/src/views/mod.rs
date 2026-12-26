@@ -49,7 +49,6 @@ pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use gpui_kit::*;
 
-use crate::commands::shell::{self, Commands};
 use crate::plugins::{BASE, Plugin, Registrar};
 use crate::workspace::views::{backlinks, outgoing, outline, search, tags};
 
@@ -90,8 +89,8 @@ fn register_search(cx: &mut Registrar) {
     query_blocks::register(cx);
 }
 
-/// O que ainda não é plugin. Vistas, serviços e indicadores ficam na ordem
-/// destas chamadas.
+/// O que ainda não é plugin. Vistas, serviços, indicadores e comandos ficam na
+/// ordem destas chamadas.
 fn waiting(cx: &mut Registrar) {
     task_panel::register(cx);
     calendar::register(cx);
@@ -105,6 +104,16 @@ fn waiting(cx: &mut Registrar) {
     task_blocks::register(cx);
     task_request::register(cx);
     daily::register(cx);
+    // A paleta e a página de atalhos listam os comandos na ordem destas chamadas.
+    daily::register_commands(cx);
+    export::register_commands(cx);
+    task_panel::register_commands(cx);
+    tracking::register_commands(cx);
+    calendar::register_commands(cx);
+    graph::register_commands(cx);
+    report_view::register_commands(cx);
+    timers_panel::register_commands(cx);
+    alarm_notice::register_commands(cx);
 }
 
 /// Registra os plugins e as vistas de funcionalidades. Chamado na
@@ -116,33 +125,5 @@ pub fn register(cx: &mut App) {
     }
     crate::workspace::palette::bind_keys(cx);
     tray::register(cx);
-    // Os comandos do shell são registrados depois desta função.
-    cx.defer(register_commands);
     runtime::register(cx);
-}
-
-fn register_commands(cx: &mut App) {
-    if !cx.has_global::<Commands>() {
-        return;
-    }
-    let registry = &mut cx.global_mut::<Commands>().registry;
-    // A paleta e a página de atalhos listam nesta ordem.
-    // Cada painel entra depois do anterior, a partir de "note.merge".
-    search::register_commands(registry);
-    tags::register_commands(registry);
-    backlinks::register_commands(registry);
-    outgoing::register_commands(registry);
-    outline::register_commands(registry);
-    daily::register_commands(registry);
-    base::register_commands(registry);
-    export::register_commands(registry);
-    task_panel::register_commands(registry);
-    tracking::register_commands(registry);
-    calendar::register_commands(registry);
-    graph::register_commands(registry);
-    report_view::register_commands(registry);
-    timers_panel::register_commands(registry);
-    alarm_notice::register_commands(registry);
-    shell::rebind(cx);
-    shell::warn_rejected(cx);
 }

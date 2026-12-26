@@ -6,9 +6,10 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::{CommandRegistry, Keymap, strokes};
+use super::{Command, CommandRegistry, Keymap, strokes};
 use crate::app;
 use crate::editor::MarkdownEditor;
+use crate::plugins::{BASE, Registrar, is_on};
 use crate::workspace::Workspace;
 
 /// Contexto de teclado da janela principal.
@@ -42,22 +43,52 @@ pub struct Commands {
 
 impl Global for Commands {}
 
-/// Registra os comandos e liga os atalhos.
+/// Cria o registro com os comandos da base. Os das features entram depois, por
+/// [`register_command`], e os atalhos em [`start`].
 pub fn init(cx: &mut App) {
     let mut registry = CommandRegistry::default();
     for command in list::all() {
-        registry.register(command);
+        registry.register(BASE, command);
     }
-    let keymap = registry.keymap(&app::settings(cx).keybindings);
     cx.set_global(Commands {
         registry,
-        keymap,
-        generation: 0,
+        ..Commands::default()
     });
+}
+
+/// Registra o comando de uma feature, no fim; um id repetido é recusado.
+pub fn register_command(cx: &mut Registrar, command: Command<Handler>) -> bool {
+    let owner = cx.owner();
+    let commands = cx.global_mut::<Commands>();
+    commands.registry.register(owner, command)
+}
+
+/// Como [`register_command`], depois de `anchor`.
+pub fn register_command_after(cx: &mut Registrar, anchor: &str, command: Command<Handler>) -> bool {
+    let owner = cx.owner();
+    let commands = cx.global_mut::<Commands>();
+    commands.registry.register_after(owner, anchor, command)
+}
+
+/// Com todos os comandos registrados: liga os atalhos e avisa os personalizados
+/// que não valem (antes disso, o de uma feature pareceria inválido).
+pub fn start(cx: &mut App) {
+    load_keymap(cx);
     // O editor liga os atalhos dele quando o primeiro é criado. Criar um agora
     // faz os nossos virem depois, e valerem mais no mesmo contexto.
     cx.new(|cx| MarkdownEditor::new("", cx));
     bind(cx);
+    for (command, keys) in &cx.global::<Commands>().keymap.rejected {
+        eprintln!("scriba: atalho ignorado: {command} = \"{keys}\"");
+    }
+}
+
+/// Junta os comandos ligados com o que o usuário configurou.
+fn load_keymap(cx: &mut App) {
+    cx.update_global::<Commands, _>(|commands, cx| {
+        commands.registry.refresh(|owner| is_on(cx, owner));
+        commands.keymap = commands.registry.keymap(&app::settings(cx).keybindings);
+    });
 }
 
 /// Refaz os atalhos depois que o usuário os mudou, sem reiniciar. O GPUI não
@@ -66,19 +97,9 @@ pub fn init(cx: &mut App) {
 /// adiante. (Um `NoAction` não serve: num contexto mais fundo ele calaria
 /// também os atalhos novos dos contextos de cima.)
 pub fn rebind(cx: &mut App) {
-    let overrides = app::settings(cx).keybindings.clone();
-    let commands = cx.global_mut::<Commands>();
-    commands.keymap = commands.registry.keymap(&overrides);
-    commands.generation += 1;
+    load_keymap(cx);
+    cx.global_mut::<Commands>().generation += 1;
     bind(cx);
-}
-
-/// Avisa os atalhos personalizados que não valem. Só faz sentido com todos os
-/// comandos registrados: antes disso, o de uma feature pareceria inválido.
-pub fn warn_rejected(cx: &App) {
-    for (command, keys) in &cx.global::<Commands>().keymap.rejected {
-        eprintln!("scriba: atalho ignorado: {command} = \"{keys}\"");
-    }
 }
 
 /// Onde o atalho do comando vale: os de formatação só com o foco no texto, os

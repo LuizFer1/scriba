@@ -22,8 +22,8 @@ use scriba_features::tasks::{
 use super::edit::{self, TaskChange, TaskKey};
 use super::vault_scan::{self, VaultScan};
 use super::{host, task_facts};
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command;
 use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::ui::time::{clock, short_duration};
@@ -122,13 +122,16 @@ fn open_tasks_status(view: &AnyView, cx: &App) -> Option<AnyElement> {
     )
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register(Command {
-        id: "tasks.open",
-        title_key: "tasks.cmd.open",
-        default_keys: &["ctrl-shift-t"],
-        run: |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
-    });
+pub(super) fn register_commands(cx: &mut Registrar) {
+    register_command(
+        cx,
+        Command {
+            id: "tasks.open",
+            title_key: "tasks.cmd.open",
+            default_keys: &["ctrl-shift-t"],
+            run: |workspace, window, cx| workspace.open_view(TASKS_VIEW, window, cx),
+        },
+    );
 }
 
 fn bind_keys(cx: &mut App) {

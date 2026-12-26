@@ -13,8 +13,8 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{PreviewAt, command_button, empty_state, highlighted, label, row, with_preview};
 use crate::app::zoomed;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::theme::metrics::*;
@@ -36,10 +36,8 @@ pub(crate) fn register(cx: &mut Registrar) {
             build: |context, _, cx| cx.new(|cx| Backlinks::new(context, cx)).into(),
         },
     );
-}
-
-pub(crate) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register_after(
+    register_command_after(
+        cx,
         "view.tags",
         Command {
             id: "view.backlinks",

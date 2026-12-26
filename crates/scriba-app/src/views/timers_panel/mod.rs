@@ -14,8 +14,8 @@ use super::host;
 use super::timers::{self, Alert, Timers, announce};
 use super::vault_scan;
 use crate::app::zoomed;
-use crate::commands::shell::Handler;
-use crate::commands::{Command, CommandRegistry};
+use crate::commands::Command;
+use crate::commands::shell::register_command;
 use crate::i18n::t;
 use crate::plugins::Registrar;
 use crate::theme::metrics::{
@@ -56,25 +56,34 @@ pub(super) fn register(cx: &mut Registrar) {
     task_actions::register(cx);
 }
 
-pub(super) fn register_commands(registry: &mut CommandRegistry<Handler>) {
-    registry.register(Command {
-        id: "pomodoro.open",
-        title_key: "pomodoro.cmd.open",
-        default_keys: &[],
-        run: |workspace, window, cx| workspace.open_view(TIMERS_VIEW, window, cx),
-    });
-    registry.register(Command {
-        id: "pomodoro.toggle",
-        title_key: "pomodoro.cmd.toggle",
-        default_keys: &[],
-        run: |_, _, cx| cx.defer(toggle_pomodoro),
-    });
-    registry.register(Command {
-        id: "alarm.new",
-        title_key: "alarm.cmd.new",
-        default_keys: &[],
-        run: |_, window, cx| new_alarm_dialog(String::new(), None, window, cx),
-    });
+pub(super) fn register_commands(cx: &mut Registrar) {
+    register_command(
+        cx,
+        Command {
+            id: "pomodoro.open",
+            title_key: "pomodoro.cmd.open",
+            default_keys: &[],
+            run: |workspace, window, cx| workspace.open_view(TIMERS_VIEW, window, cx),
+        },
+    );
+    register_command(
+        cx,
+        Command {
+            id: "pomodoro.toggle",
+            title_key: "pomodoro.cmd.toggle",
+            default_keys: &[],
+            run: |_, _, cx| cx.defer(toggle_pomodoro),
+        },
+    );
+    register_command(
+        cx,
+        Command {
+            id: "alarm.new",
+            title_key: "alarm.cmd.new",
+            default_keys: &[],
+            run: |_, window, cx| new_alarm_dialog(String::new(), None, window, cx),
+        },
+    );
 }
 
 #[derive(Clone, Copy)]
