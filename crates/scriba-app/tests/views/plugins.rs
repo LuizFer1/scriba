@@ -416,3 +416,17 @@ fn open_plugins_page(h: &mut Harness) {
     });
     settle(h.cx);
 }
+
+#[gpui_kit::test]
+fn the_empty_report_without_timers_offers_no_pomodoro(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] um\n")]);
+    h.view(REPORT_VIEW);
+    assert!(has(&mut h, "report-empty-pomodoro"));
+
+    turn(&mut h, "timers", false);
+    assert!(!has(&mut h, "report-empty-pomodoro"));
+    assert!(has(&mut h, "report-empty-toggle"));
+
+    turn(&mut h, "timers", true);
+    assert!(has(&mut h, "report-empty-pomodoro"));
+}

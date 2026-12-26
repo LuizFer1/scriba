@@ -9,6 +9,7 @@ use super::chart::{card, card_title};
 use super::render::range_title;
 use super::{Bar, Entry, ReportView, has_data};
 use scriba_shell::app::zoomed;
+use scriba_shell::commands::shell::Commands;
 use scriba_shell::i18n::{language, t};
 use scriba_shell::keycaps::keys;
 use scriba_shell::theme::metrics::{
@@ -155,6 +156,8 @@ impl ReportView {
             .filter(|bar| !bar.selected && bar.hours > 0.)
             .map(|bar| (bar.start, (bar.hours * 3600.).round() as i64))
             .next();
+        let commands = &cx.global::<Commands>().registry;
+        let pomodoro = commands.get("pomodoro.toggle").is_some();
         div()
             .id("report-empty")
             .debug_selector(|| "report-empty".to_owned())
@@ -199,16 +202,19 @@ impl ReportView {
                 )
                 .on_click(run_command("time.toggle", &self.workspace)),
             )
-            .child(
-                path(
-                    "report-empty-pomodoro",
-                    IconName::Timer,
-                    "report.empty.pomodoro",
-                    "report.empty.pomodoro.hint",
-                    None,
+            // O pomodoro é do plugin Timers, que pode estar desligado.
+            .when(pomodoro, |block| {
+                block.child(
+                    path(
+                        "report-empty-pomodoro",
+                        IconName::Timer,
+                        "report.empty.pomodoro",
+                        "report.empty.pomodoro.hint",
+                        None,
+                    )
+                    .on_click(run_command("pomodoro.toggle", &self.workspace)),
                 )
-                .on_click(run_command("pomodoro.toggle", &self.workspace)),
-            )
+            })
             .when_some(last, |block, (start, seconds)| {
                 block
                     .child(
