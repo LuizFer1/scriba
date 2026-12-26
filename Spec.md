@@ -149,6 +149,8 @@ Fora do portão, mas dentro da v0.1: tabelas, imagens e embeds no live preview (
 
 **Desempenho medido na 0.2.3 (release, Windows, 2026-12-26, mesmo vault, contra a 0.2.2 e com os seis plugins ligados e desligados):** sem diferença mensurável. Janela em 0,24 s e índice pronto em 1,4 s com cache nas três medições; na nota de 1 MB, cada letra custa de 22 a 24 ms de processador e ocupa a interface por até 22 ms em 95% das vezes, nas três. A busca não mudou de código.
 
+**Desempenho medido na 0.2.4 (release, Windows, 2026-12-26, mesmo vault, contra a 0.2.3 e com os onze plugins ligados e desligados):** sem diferença mensurável. Janela em 0,25 s e índice pronto em 1,4 s com cache nas três medições. Na nota de 1 MB, em cinco rodadas alternadas, cada letra custa 27 ms de processador na 0.2.3 e 26 ms na 0.2.4, e ocupa a interface por até 23 ms em 95% das vezes nas duas. Com os onze desligados, em duas rodadas, os números ficam na mesma faixa.
+
 
 ## 5. Escopo estilo Obsidian (D7)
 
