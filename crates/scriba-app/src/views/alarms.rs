@@ -72,7 +72,11 @@ pub(super) fn register(cx: &mut Registrar) {
         cx,
         Service {
             vault_changed: |root, cx| {
-                shared(cx).update(cx, |alarms, cx| alarms.set_root(root, cx));
+                let alarms = shared(cx);
+                alarms.update(cx, |alarms, cx| alarms.set_root(root, cx));
+                // Religado, a leitura pode não mudar e não avisar. Adiado, para
+                // os timers já terem lido se há som.
+                cx.defer(move |cx| alarms.update(cx, |alarms, cx| alarms.refresh(cx)));
             },
             woke: |cx| shared(cx).update(cx, |alarms, cx| alarms.check(cx)),
             ..Service::IDLE

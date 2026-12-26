@@ -22,7 +22,7 @@ use crate::app::zoomed;
 use crate::commands::Command;
 use crate::commands::shell::{Handler, register_command};
 use crate::i18n::t;
-use crate::plugins::Registrar;
+use crate::plugins::{Registrar, is_on};
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, NOTICE_GAP, NOTICE_ICON, NOTICE_INSET, NOTICE_LIFT, NOTICE_WIDTH,
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
@@ -129,6 +129,11 @@ fn forget(tag: &str, cx: &mut App) {
     cx.default_global::<Open>().0.retain(|open| open.tag != tag);
 }
 
+/// Os timers saíram: os avisos não voltam com eles.
+pub(super) fn clear(cx: &mut App) {
+    cx.default_global::<Open>().0.clear();
+}
+
 /// A ação de um botão pelo id (também o das notificações do sistema).
 pub(super) fn act_of(id: &str) -> Option<Act> {
     ACTIONS
@@ -217,6 +222,10 @@ pub(super) fn show_alarms(cx: &mut App) {
 
 /// O clique numa notificação do sistema; hoje todas são dos timers.
 pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
+    // Um aviso do sistema pode ser clicado depois de o plugin sair.
+    if !is_on(cx, "timers") {
+        return;
+    }
     let key = alarms::shared(cx).read(cx).key_of(&response.tag);
     let action = response.action_id.as_deref().and_then(act_of);
     match (key, action) {

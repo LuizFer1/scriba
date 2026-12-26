@@ -340,7 +340,7 @@ type Brings = (
     &'static [&'static str],
     &'static [&'static str],
 );
-const PLUGINS: [Brings; 9] = [
+const PLUGINS: [Brings; 11] = [
     ("search", &["search"], &["view.search"], &[]),
     ("tags", &["tags"], &["view.tags"], &[]),
     ("outline", &["outline"], &["view.outline"], &[]),
@@ -367,6 +367,27 @@ const PLUGINS: [Brings; 9] = [
             "report.open",
             "report.session_add",
             "report.session_close",
+        ],
+        &[],
+    ),
+    (
+        "calendar",
+        &["calendar"],
+        &["calendar.open", "calendar.new"],
+        &[],
+    ),
+    (
+        "timers",
+        &["pomodoro"],
+        &[
+            "pomodoro.open",
+            "pomodoro.toggle",
+            "alarm.new",
+            "alarm.snooze5",
+            "alarm.snooze10",
+            "alarm.snooze15",
+            "alarm.dismiss",
+            "alarm.close_notice",
         ],
         &[],
     ),

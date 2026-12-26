@@ -61,6 +61,10 @@ pub(super) fn register(cx: &mut Registrar) {
             },
             running: |cx| shared(cx).read(cx).anything_running(),
             quit: |cx| shared(cx).read(cx).save(cx),
+            off: |cx| {
+                shared(cx).update(cx, |timers, cx| timers.unload(cx));
+                alarm_notice::clear(cx);
+            },
             ..Service::IDLE
         },
     );
@@ -102,6 +106,8 @@ pub struct Timers {
     /// Focos completos no dia guardado; outro dia começa do zero.
     focus_day: Option<Date>,
     focus_count: u32,
+    /// O estado salvo já foi lido: antes disso, gravar apagaria o do disco.
+    loaded: bool,
 }
 
 impl Default for Timers {
@@ -115,6 +121,7 @@ impl Default for Timers {
             unlogged: Vec::new(),
             focus_day: None,
             focus_count: 0,
+            loaded: false,
         }
     }
 }
@@ -137,6 +144,7 @@ pub fn phase_name(phase: Phase) -> gpui_kit::SharedString {
 impl Timers {
     /// Recupera a configuração e o que ficou salvo da última execução.
     pub fn load(&mut self, cx: &mut Context<Self>) {
+        self.loaded = true;
         let saved = host::setting(cx, SETTING).unwrap_or(Value::Null);
         let default = PomodoroConfig::default();
         let config = PomodoroConfig {
@@ -182,7 +190,19 @@ impl Timers {
         cx.notify();
     }
 
+    /// O plugin saiu: como ao fechar o app, o foco pausa e o estado é gravado;
+    /// depois nada fica na memória.
+    fn unload(&mut self, cx: &mut Context<Self>) {
+        // A pausa registra a sessão e grava, esteja o foco correndo ou não.
+        self.pause(cx);
+        *self = Self::default();
+        cx.notify();
+    }
+
     pub fn save(&self, cx: &App) {
+        if !self.loaded {
+            return;
+        }
         let state = json!({
             "alive": host::now(cx).timestamp().to_string(),
             "pomodoro": self.pomodoro.to_text(),

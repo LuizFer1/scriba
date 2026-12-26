@@ -1,9 +1,16 @@
 //! As vistas com um plugin que elas usam desligado (GP4).
 
 use super::*;
+use scriba_app::i18n::t;
 use scriba_app::plugins::{question, turn_off, turn_on};
+use scriba_app::views::alarms::create_alarm;
 use scriba_app::views::graph::Mode as GraphMode;
+use scriba_app::views::host::RunTray;
+use scriba_app::views::runtime;
+use scriba_features::time::alarms::Firing;
+use scriba_features::time::pomodoro::Status;
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
+use scriba_features::time::timers::Stopwatch;
 
 /// Liga ou desliga um plugin com a janela aberta.
 fn turn(h: &mut Harness, id: &str, on: bool) {
@@ -114,4 +121,257 @@ fn the_task_list_without_tracking_has_no_timer(cx: &mut TestAppContext) {
     assert_eq!(shown(&mut h), (true, true));
     h.keys("s");
     assert!(counting(&h));
+}
+
+/// Um alarme às 10:01; o relógio dos testes começa às 10:00.
+const ALARM: (&str, &str) = (
+    "Eventos/Um.md",
+    "---\ntype: alarm\nstart: 2026-03-12 10:01\n---\n",
+);
+
+fn has(h: &mut Harness, selector: &'static str) -> bool {
+    h.cx.debug_bounds(selector).is_some()
+}
+
+/// Uma janela que já abre com os plugins `off` desligados.
+fn open_without<'a>(
+    cx: &'a mut TestAppContext,
+    off: &[&str],
+    notes: &[(&str, &str)],
+    state: TempDir,
+) -> Harness<'a> {
+    let vault = tempfile::tempdir().unwrap();
+    write_notes(vault.path(), notes);
+    let plugins = off.iter().map(|id| ((*id).to_owned(), false)).collect();
+    let settings = Settings {
+        plugins,
+        ..Settings::default()
+    };
+    open_in(cx, vault, state, settings)
+}
+
+fn pending(h: &mut Harness) -> Vec<Firing> {
+    let alarms = h.services().alarms;
+    let now = h.now.borrow().clone();
+    h.cx.read(|cx| alarms.read(cx).pending(&now))
+}
+
+fn tray_label(h: &Harness, id: &str) -> String {
+    let tray = h.fake.tray.borrow();
+    let item = tray.items.iter().find(|item| item.id == id);
+    item.expect("na bandeja").label.clone()
+}
+
+#[gpui_kit::test]
+fn the_calendar_without_tasks_shows_only_events(cx: &mut TestAppContext) {
+    let event = "---\ntype: event\nstart: 2026-03-12 14:00\n---\n";
+    let task = "- [ ] prazo [due:: 2026-03-12]\n";
+    let mut h = open(cx, &[("a.md", task), ("Eventos/Reunião.md", event)]);
+    assert_eq!(h.titles(12).len(), 2);
+
+    turn(&mut h, "tasks", false);
+    assert_eq!(h.titles(12), ["Reunião"]);
+
+    turn(&mut h, "tasks", true);
+    assert_eq!(h.titles(12).len(), 2);
+}
+
+#[gpui_kit::test]
+fn the_calendar_without_tracking_has_no_sessions(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "x\n")]);
+    let start = start_time();
+    let end = start.checked_add(1.hour()).unwrap();
+    let session = Session::new(Stamp::from_zoned(&start), Stamp::from_zoned(&end));
+    append_session(h.vault.path(), &session).unwrap();
+    h.calendar();
+    assert!(has(&mut h, "cal-panel-time"));
+
+    // O cursor não sai do dia: o painel se refaz pela preferência.
+    turn(&mut h, "tracking", false);
+    assert!(!has(&mut h, "cal-panel-time"));
+
+    turn(&mut h, "tracking", true);
+    assert!(has(&mut h, "cal-panel-time"));
+}
+
+#[gpui_kit::test]
+fn timers_without_the_calendar_keep_their_alarms(cx: &mut TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    let mut h = open_without(cx, &["calendar"], &[ALARM], state);
+    h.wait(65);
+    h.click("alarm-notice-snooze5");
+    assert!(pending(&mut h).is_empty());
+    h.wait(5 * 60);
+    h.click("alarm-notice-dismiss");
+    assert!(pending(&mut h).is_empty());
+
+    let at = date(2026, 3, 12).at(10, 8, 0, 0);
+    let shell = h.shell.clone();
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            create_alarm(shell, "Água", at, window, cx).unwrap()
+        });
+    });
+    settle(h.cx);
+    h.wait(3 * 60);
+    assert_eq!(pending(&mut h).len(), 1);
+}
+
+#[gpui_kit::test]
+fn timers_without_tasks_show_no_task(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] Focar [id:: f1]\n")]);
+    let timers = h.services().timers;
+    let link = |h: &mut Harness, task: Option<&str>| {
+        let task = task.map(str::to_owned);
+        h.cx.update(|_, cx| {
+            timers.update(cx, |timers, cx| timers.set_task(task, None, cx));
+        });
+        settle(h.cx);
+    };
+    link(&mut h, Some("f1"));
+    h.view(TIMERS_VIEW);
+    assert!(has(&mut h, "pomodoro-task"));
+
+    turn(&mut h, "tasks", false);
+    assert!(!has(&mut h, "pomodoro-task"));
+    // A ligação fica guardada.
+    assert!(h.cx.read(|cx| timers.read(cx).pomodoro().task().is_some()));
+    // Sem tarefa ligada, também não se oferece ligar uma.
+    link(&mut h, None);
+    assert!(!has(&mut h, "pomodoro-task"));
+
+    turn(&mut h, "tasks", true);
+    assert!(has(&mut h, "pomodoro-task"));
+}
+
+#[gpui_kit::test]
+fn the_tray_timer_without_tracking_is_the_stopwatch(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] um\n")]);
+    h.view(TASKS_VIEW);
+    h.keys("down s");
+    assert_ne!(
+        tray_label(&h, "timer.toggle"),
+        t("time.tray.start_stopwatch").as_ref()
+    );
+
+    turn(&mut h, "tracking", false);
+    assert_eq!(
+        tray_label(&h, "timer.toggle"),
+        t("time.tray.start_stopwatch").as_ref()
+    );
+    h.cx.dispatch_action(RunTray {
+        id: "timer.toggle".into(),
+    });
+    settle(h.cx);
+    let services = h.services();
+    assert!(h.cx.read(|cx| services.timers.read(cx).stopwatch().is_running()));
+    assert!(!counting(&h));
+}
+
+#[gpui_kit::test]
+fn turning_timers_off_is_like_closing_the_app(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[ALARM]);
+    let timers = h.services().timers;
+    h.cx.update(|_, cx| {
+        timers.update(cx, |timers, cx| {
+            timers.start(cx);
+            timers.add_countdown(600, None, cx);
+        });
+    });
+    settle(h.cx);
+    h.wait(90);
+    assert!(has(&mut h, "alarm-notice"));
+
+    turn(&mut h, "timers", false);
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 90);
+    assert_eq!(h.cx.read(|cx| timers.read(cx).countdowns().len()), 0);
+    // O clique num aviso do sistema que ficou não traz a janela.
+    let click_notice = |h: &mut Harness| {
+        h.cx.cx
+            .simulate_system_notification_response(SystemNotificationResponse {
+                tag: "alarm:0".into(),
+                action_id: None,
+            });
+        settle(h.cx);
+        h.fake.shown.get()
+    };
+    assert_eq!(click_notice(&mut h), 0);
+
+    turn(&mut h, "timers", true);
+    assert!(!has(&mut h, "alarm-notice"));
+    let (status, countdowns) = h.cx.read(|cx| {
+        let timers = timers.read(cx);
+        (timers.pomodoro().status(), timers.countdowns().len())
+    });
+    assert_eq!((status, countdowns), (Status::Paused, 1));
+    assert_eq!(h.sessions().len(), 1);
+    assert_eq!(click_notice(&mut h), 1);
+}
+
+#[gpui_kit::test]
+fn an_alarm_missed_while_off_shows_when_it_comes_back(cx: &mut TestAppContext) {
+    let later = (
+        "Eventos/Dois.md",
+        "---\ntype: alarm\nstart: 2026-03-12 10:10\n---\n",
+    );
+    let mut h = open(cx, &[ALARM, later]);
+    let timers = h.services().timers;
+    h.cx.update(|_, cx| {
+        timers.update(cx, |timers, cx| {
+            let config = timers.pomodoro().config();
+            timers.configure(config, false, cx);
+        });
+    });
+    settle(h.cx);
+    // Com o Calendário ligado a leitura não muda; sem ele, é refeita.
+    for (calendar, seconds) in [(true, 5 * 60), (false, 9 * 60)] {
+        turn(&mut h, "calendar", calendar);
+        turn(&mut h, "timers", false);
+        h.wait(seconds);
+        assert!(!has(&mut h, "alarm-notice"), "{calendar}");
+
+        turn(&mut h, "timers", true);
+        let firing = pending(&mut h);
+        assert_eq!(firing.len(), 1, "{calendar}");
+        assert!(firing[0].missed, "{calendar}");
+        h.click("alarm-notice-dismiss");
+    }
+    // O som desligado vale também na conferência de quando voltam.
+    assert_eq!(h.fake.sounds.get(), 0);
+}
+
+#[gpui_kit::test]
+fn with_the_five_off_nothing_is_read_and_no_clock_runs(cx: &mut TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    let mut stopwatch = Stopwatch::default();
+    stopwatch.start(start_time().timestamp());
+    let saved = serde_json::json!({ "stopwatch": stopwatch.to_text() }).to_string();
+    std::fs::write(state.path().join("timers.json"), &saved).unwrap();
+    let off = ["tasks", "graph", "tracking", "calendar", "timers"];
+    let mut h = open_without(cx, &off, &[("a.md", "- [ ] um\n"), ALARM], state);
+    h.wait(65);
+    let scan = h.services().scan;
+    let now = |h: &mut Harness| {
+        h.cx.read(|cx| (scan.read(cx).files_read(), runtime::is_ticking(cx)))
+    };
+    assert_eq!(now(&mut h), (0, false));
+    assert!(h.notifications().is_empty());
+    let tray: Vec<&str> = h
+        .fake
+        .tray
+        .borrow()
+        .items
+        .iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(tray, ["app.open", "app.quit"]);
+    let file = std::fs::read_to_string(h.state.path().join("timers.json")).unwrap();
+    assert_eq!(file, saved);
+
+    // O cronômetro gravado corre assim que os Timers voltam.
+    turn(&mut h, "timers", true);
+    let (read, ticking) = now(&mut h);
+    assert!(read > 0 && ticking);
 }

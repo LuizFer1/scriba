@@ -45,6 +45,7 @@ struct Services {
 struct Fake {
     sounds: Cell<usize>,
     hidden: Cell<usize>,
+    shown: Cell<usize>,
     autostart: Cell<Option<bool>>,
     tray: RefCell<TrayModel>,
     tray_available: Cell<bool>,
@@ -61,6 +62,9 @@ impl Effects for Fake {
     fn hide_window(&self, _: &mut gpui_kit::Window) -> bool {
         self.hidden.set(self.hidden.get() + 1);
         true
+    }
+    fn show_window(&self, _: &mut gpui_kit::Window) {
+        self.shown.set(self.shown.get() + 1);
     }
     fn tray(&self, model: &TrayModel, _: &mut gpui_kit::App) -> bool {
         *self.tray.borrow_mut() = model.clone();

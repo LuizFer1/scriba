@@ -84,6 +84,11 @@ pub fn timing_changed(cx: &mut App) {
     refresh_tray(cx);
 }
 
+/// Se o relógio de um segundo está armado. Para os testes.
+pub fn is_ticking(cx: &App) -> bool {
+    cx.global::<Runtime>().ticker.is_some()
+}
+
 /// A última nota em foco: abrir uma vista tira o foco dela.
 pub fn last_note(cx: &App) -> Option<VaultPath> {
     cx.try_global::<Runtime>()?.last_note.clone()

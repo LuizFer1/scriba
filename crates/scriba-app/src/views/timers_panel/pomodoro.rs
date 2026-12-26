@@ -14,6 +14,7 @@ use super::{
 };
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
+use crate::plugins::is_on;
 use crate::theme::metrics::{
     ICON_BUTTON, RADIUS_LG, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_CAPTION,
     TEXT_SMALL, TIMER_CARD_PADDING, TIMER_CLOCK, TIMER_FIELD_ROW, TIMER_PROGRESS, TIMER_STEP_VALUE,
@@ -51,6 +52,8 @@ impl TimersPanel {
         let status = pomodoro.status();
         let (running, idle) = (status == Status::Running, status == Status::Idle);
         let can_log = timers.can_log();
+        // Sem Tarefas, não há tarefa a mostrar nem a ligar.
+        let tasks = is_on(cx, "tasks");
         let task = pomodoro
             .task()
             .map(|id| task_title(cx, id).unwrap_or_else(|| id.to_owned()));
@@ -87,6 +90,7 @@ impl TimersPanel {
         // Sem vault, a linha diz que o foco não é registrado; senão, a tarefa.
         let note = |key: &str| {
             div()
+                .debug_selector(|| "pomodoro-task".to_owned())
                 .text_size(zoomed(cx, TEXT_CAPTION))
                 .line_height(relative(1.45))
                 .text_color(muted)
@@ -94,9 +98,11 @@ impl TimersPanel {
                 .into_any_element()
         };
         let task_line = match (can_log, task) {
-            (false, _) => note("pomodoro.no_vault"),
-            (true, None) => note("pomodoro.no_task"),
+            (false, _) => Some(note("pomodoro.no_vault")),
+            (true, _) if !tasks => None,
+            (true, None) => Some(note("pomodoro.no_task")),
             (true, Some(task)) => div()
+                .debug_selector(|| "pomodoro-task".to_owned())
                 .h_flex()
                 .min_h(zoomed(cx, 22.))
                 .gap(zoomed(cx, SPACE_2))
@@ -111,7 +117,8 @@ impl TimersPanel {
                             this.drive(|timers, cx| timers.set_task(None, None, cx), cx)
                         })),
                 )
-                .into_any_element(),
+                .into_any_element()
+                .into(),
         };
         let main = match status {
             Status::Running => icon_text_button(
@@ -186,7 +193,7 @@ impl TimersPanel {
             .child(head)
             .child(remaining)
             .child(progress_bar(fraction, running, cx))
-            .child(task_line)
+            .children(task_line)
             .child(buttons)
             .when(settings_open, |card| card.child(self.render_settings(cx)))
     }

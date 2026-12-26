@@ -1,7 +1,7 @@
 //! O painel do dia, à direita do mês: eventos, tarefas com prazo, a nota do
 //! dia e o tempo registrado no dia escolhido.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use scriba_features::time::daily_path;
 use scriba_features::time::timelog::{Session, read_range};
@@ -22,6 +22,8 @@ use crate::views::task_panel::labels::repeat_label;
 /// O que o painel mostra do dia além dos itens: a nota diária e o tempo.
 pub(super) struct DayInfo {
     date: Date,
+    /// Onde o tempo foi lido; `None` sem vault ou sem Tempo por tarefa.
+    root: Option<PathBuf>,
     note: Option<VaultPath>,
     seconds: i64,
     sessions: usize,
@@ -47,16 +49,21 @@ fn section(key: &str, cx: &App) -> Div {
 }
 
 impl CalendarView {
-    /// Relê a nota e o tempo do dia escolhido, se ele mudou.
+    /// Relê a nota e o tempo do dia escolhido, se o dia ou o registro mudou.
     pub(super) fn load_day(&mut self, cx: &mut Context<Self>) {
         let date = self.cursor;
-        if self.day_info.as_ref().is_some_and(|info| info.date == date) {
+        let root = self.tracker.read(cx).root().map(Path::to_owned);
+        if self
+            .day_info
+            .as_ref()
+            .is_some_and(|info| info.date == date && info.root == root)
+        {
             return;
         }
-        let root = self.tracker.read(cx).root().map(Path::to_owned);
         self.day_job = Some(cx.spawn(async move |this, cx| {
+            let from = root.clone();
             let read = cx.background_spawn(async move {
-                root.and_then(|root| read_range(&root, date, date).ok())
+                from.and_then(|root| read_range(&root, date, date).ok())
                     .unwrap_or_default()
             });
             let sessions = read.await;
@@ -69,6 +76,7 @@ impl CalendarView {
                     .and_then(|workspace| daily_note_on(workspace.read(cx), date, cx));
                 this.day_info = Some(DayInfo {
                     date,
+                    root,
                     note,
                     seconds: sessions.iter().map(Session::seconds).sum(),
                     sessions: sessions.len(),
@@ -241,6 +249,7 @@ impl CalendarView {
         let logged = info.filter(|info| info.seconds > 0).map(|info| {
             let count = info.sessions.to_string();
             h_flex()
+                .debug_selector(|| "cal-panel-time".to_owned())
                 .gap(zoomed(cx, SPACE_2))
                 .text_size(zoomed(cx, TEXT_BODY))
                 .child(
