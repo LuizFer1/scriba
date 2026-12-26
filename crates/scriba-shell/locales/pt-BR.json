@@ -601,5 +601,6 @@
   "tasks.due.today": "hoje",
   "key.space": "Espaço",
   "tasks.notice.rule": "Concluída, mas a repetição não foi entendida: nenhuma nova ocorrência.",
-  "tasks.notice.kept": "A tarefa pede para ser apagada ao concluir; a linha foi mantida."
+  "tasks.notice.kept": "A tarefa pede para ser apagada ao concluir; a linha foi mantida.",
+  "alarm.new.date_format": "%d/%m/%Y"
 }

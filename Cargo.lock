@@ -6723,6 +6723,7 @@ dependencies = [
  "scriba-features",
  "scriba-mcp",
  "scriba-plugin-bases",
+ "scriba-plugin-calendar",
  "scriba-plugin-graph",
  "scriba-plugin-notes",
  "scriba-plugin-tasks",
@@ -6784,6 +6785,20 @@ dependencies = [
  "scriba-features",
  "scriba-shell",
  "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-calendar"
+version = "0.2.3"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-plugin-tasks",
+ "scriba-plugin-tracking",
+ "scriba-shell",
+ "serde_json",
 ]
 
 [[package]]

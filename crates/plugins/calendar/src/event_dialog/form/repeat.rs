@@ -4,11 +4,11 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::tooltip::Tooltip;
 
 use super::*;
-use crate::theme::metrics::{
+use scriba_shell::theme::metrics::{
     DIALOG_SEGMENT, RADIUS_MD, RADIUS_SM, REMINDER_CHIP, STEPPER_BUTTON, STEPPER_VALUE,
     TEXT_CAPTION,
 };
-use crate::workspace::chrome::segmented_sized;
+use scriba_shell::workspace::chrome::segmented_sized;
 
 const FREQUENCIES: [(Option<Frequency>, &str); 5] = [
     (None, "calendar.dialog.repeat.none"),

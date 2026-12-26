@@ -1,8 +1,8 @@
 use gpui_kit::test::TestWindowExt as _;
 use scriba_app::settings::{DefaultMode, PropertiesView};
-use scriba_app::views::event_facts;
 use scriba_core::dates::When;
 use scriba_core::frontmatter::PropertyType;
+use scriba_plugin_calendar::event_facts;
 
 use super::*;
 

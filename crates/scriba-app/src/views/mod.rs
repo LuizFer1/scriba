@@ -8,21 +8,16 @@ mod about;
 pub mod agents;
 pub mod alarm_notice;
 pub mod alarms;
-pub mod calendar;
-pub mod calendar_model;
 pub mod daily;
-pub mod event_dialog;
-pub mod event_facts;
 pub mod export;
 pub mod timers;
 pub mod timers_panel;
 
-pub(crate) use scriba_shell::views::header;
 pub use scriba_shell::views::{
     host, indicators, park_offscreen, runtime, tray, tray_model, vault_scan,
 };
 
-pub use calendar::CALENDAR_VIEW;
+pub use scriba_plugin_calendar::calendar::CALENDAR_VIEW;
 pub use scriba_plugin_graph::graph::GRAPH_VIEW;
 pub use scriba_plugin_tasks::task_panel::TASKS_VIEW;
 pub use scriba_plugin_tracking::report_view::REPORT_VIEW;
@@ -30,6 +25,7 @@ pub use timers_panel::TIMERS_VIEW;
 
 use crate::plugins::{About, BASE, Plugin, Registrar};
 use scriba_plugin_bases::PLUGIN as BASES;
+use scriba_plugin_calendar::PLUGIN as CALENDAR;
 use scriba_plugin_graph::PLUGIN as GRAPH;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 use scriba_plugin_tasks::PLUGIN as TASKS;
@@ -43,7 +39,7 @@ pub const PLUGINS: [Plugin; 12] = [
     BACKLINKS,
     OUTGOING,
     TASKS,
-    own("calendar", calendar_view, Some(about::CALENDAR)),
+    CALENDAR,
     GRAPH,
     TRACKING,
     own("timers", alarms_and_timers, Some(about::TIMERS)),
@@ -64,11 +60,6 @@ const fn own(id: &'static str, register: fn(&mut Registrar), about: Option<About
 }
 
 // Vistas, serviços, indicadores e comandos ficam na ordem destas chamadas.
-
-fn calendar_view(cx: &mut Registrar) {
-    calendar::register(cx);
-    calendar::register_commands(cx);
-}
 
 fn alarms_and_timers(cx: &mut Registrar) {
     alarms::register(cx);

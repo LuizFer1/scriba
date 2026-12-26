@@ -4,9 +4,9 @@ use gpui_kit::Context;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
 
-use super::vault_scan;
-use crate::workspace::Workspace;
-use crate::workspace::fs::FsError;
+use scriba_shell::views::vault_scan;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::fs::FsError;
 
 /// Um nome de arquivo válido nos dois sistemas.
 pub fn file_name(title: &str) -> String {

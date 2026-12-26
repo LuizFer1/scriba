@@ -1,15 +1,15 @@
 //! Diálogo de evento e as mudanças em notas de evento: criar, editar a série
 //! e abrir a nota. O formulário fica em [`form`].
 
-use crate::theme::metrics::{EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, RADIUS_XL};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
+use scriba_shell::theme::metrics::{EVENT_DIALOG_TOP, EVENT_DIALOG_WIDTH, RADIUS_XL};
 
-use super::{host, vault_scan};
-use crate::ui::notice::notice;
-use crate::workspace::Workspace;
+use scriba_shell::ui::notice::notice;
+use scriba_shell::views::{host, vault_scan};
+use scriba_shell::workspace::Workspace;
 
 mod create;
 mod form;

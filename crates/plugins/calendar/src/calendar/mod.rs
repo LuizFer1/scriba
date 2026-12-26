@@ -1,8 +1,8 @@
 //! Calendário (v0.5): mês, semana e dia, com eventos, alarmes e tarefas com
 //! data. Arrastar cria, move e redimensiona; o teclado faz o mesmo.
 
-use crate::plugins::Registrar;
-use crate::theme::metrics::{HINTS_BAR_INSET, TextCaption as _};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::{HINTS_BAR_INSET, TextCaption as _};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -22,23 +22,24 @@ use scriba_features::time::calendar::{
 };
 use scriba_features::time::events::Event;
 
-use super::calendar_model::{
+use crate::calendar_model::{
     DAY_MINUTES, DEFAULT_LENGTH, columns, format_time, hour24, minute_of, move_event, resize_event,
     snap, time_at, week_start,
 };
-use super::event_dialog::{Target, change_event, open_event_dialog};
-use super::vault_scan::{self, VaultScan};
-use super::{event_facts, host};
-use crate::app::AppState;
-use crate::commands::Command;
-use crate::commands::shell::register_command;
-use crate::i18n::{t, tf};
-use crate::ui::notice::notice;
-use crate::workspace::Workspace;
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use crate::event_dialog::{Target, change_event, open_event_dialog};
+use crate::event_facts;
 use scriba_plugin_tasks::edit::{self, TaskChange, TaskKey};
 use scriba_plugin_tasks::task_facts;
 use scriba_plugin_tracking::tracking::{self, Tracker};
+use scriba_shell::app::AppState;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::ui::notice::notice;
+use scriba_shell::views::host;
+use scriba_shell::views::vault_scan::{self, VaultScan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 mod chip;
 mod day_panel;
@@ -79,7 +80,7 @@ actions!(
 pub const CALENDAR_VIEW: &str = "calendar";
 
 const CONTEXT: &str = "Calendar";
-pub(crate) use crate::theme::metrics::HOUR_HEIGHT;
+pub(crate) use scriba_shell::theme::metrics::HOUR_HEIGHT;
 /// Itens mostrados numa célula do mês antes do "+n".
 const MONTH_ITEMS: usize = 3;
 /// A que hora a grade abre.
@@ -603,6 +604,8 @@ impl Render for CalendarView {
                 ),
                 Mode::Week | Mode::Day => view.child(self.render_hours(cx)),
             })
-            .child(crate::keycaps::hints_bar(HINTS_BAR_INSET, cx).child(self.render_hints(cx)))
+            .child(
+                scriba_shell::keycaps::hints_bar(HINTS_BAR_INSET, cx).child(self.render_hints(cx)),
+            )
     }
 }

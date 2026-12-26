@@ -16,10 +16,11 @@ use scriba_core::dates::When;
 use scriba_core::vault::VaultPath;
 use scriba_features::time::alarms::{AlarmState, Firing, Key, Snooze, Source};
 use scriba_features::time::events::{Event, EventKind};
+use scriba_plugin_calendar::event_dialog::{create_event_note, file_name};
+use scriba_plugin_calendar::event_facts;
 
-use super::event_dialog::{create_event_note, file_name};
 use super::runtime::{self, Service};
-use super::{alarm_notice, event_facts, host, timers, vault_scan};
+use super::{alarm_notice, host, timers, vault_scan};
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::ui::time::when_label;

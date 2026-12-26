@@ -1,5 +1,5 @@
 use super::*;
-use scriba_app::views::event_dialog::{EventForm, Target, open_event_dialog};
+use scriba_plugin_calendar::event_dialog::{EventForm, Target, open_event_dialog};
 
 const NOTE: (&str, &str) = (
     "Eventos/Remédio.md",

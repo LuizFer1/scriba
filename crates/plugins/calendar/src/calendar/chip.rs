@@ -2,11 +2,11 @@
 //! inteiro), a caixa de tarefa e o número do dia.
 
 use super::*;
-use crate::app::zoomed;
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::theme::metrics::{
     CAL_CHECK, CAL_DOT, CAL_ITEM, CAL_TODAY, RADIUS_SM, SPACE_1, SPACE_1P5, TEXT_BODY, TEXT_SMALL,
 };
-use crate::ui::check::check_box;
+use scriba_shell::ui::check::check_box;
 
 /// O quanto uma faixa de vários dias entra na célula vizinha: o recuo da
 /// célula e a borda entre as duas.

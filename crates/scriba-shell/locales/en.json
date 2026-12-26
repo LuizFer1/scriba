@@ -601,5 +601,6 @@
   "tasks.due.today": "today",
   "key.space": "Space",
   "tasks.notice.rule": "Done, but the recurrence rule is not understood: no new occurrence.",
-  "tasks.notice.kept": "The task asks to be deleted on completion; the line was kept."
+  "tasks.notice.kept": "The task asks to be deleted on completion; the line was kept.",
+  "alarm.new.date_format": "%m/%d/%Y"
 }

@@ -1,4 +1,4 @@
-//! Como a página Plugins apresenta os dois plugins que ainda moram neste crate.
+//! Como a página Plugins apresenta o plugin que ainda mora neste crate.
 
 use gpui_kit::assets::IconName;
 
@@ -11,20 +11,6 @@ const fn brings(icon: IconName, key: &'static str, command: Option<&'static str>
 const fn with(id: &'static str, key: &'static str) -> With {
     With { id, key }
 }
-
-pub(super) const CALENDAR: About = About {
-    icon: IconName::CalendarDays,
-    group: Group::Time,
-    order: 1,
-    brings: &[
-        brings(IconName::CalendarDays, "plugin.calendar.view", None),
-        brings(IconName::Terminal, "plugin.calendar.new", None),
-    ],
-    with: &[
-        with("tasks", "plugin.calendar.with.tasks"),
-        with("tracking", "plugin.calendar.with.tracking"),
-    ],
-};
 
 pub(super) const TIMERS: About = About {
     icon: IconName::Timer,

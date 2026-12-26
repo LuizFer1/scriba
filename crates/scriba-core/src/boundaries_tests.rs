@@ -15,11 +15,7 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/agents.rs", "agents"),
     ("views/alarm_notice.rs", "timers"),
     ("views/alarms.rs", "timers"),
-    ("views/calendar/", "calendar"),
-    ("views/calendar_model.rs", "calendar"),
     ("views/daily/", "daily"),
-    ("views/event_dialog/", "calendar"),
-    ("views/event_facts.rs", "calendar"),
     ("views/export/", "export"),
     ("views/timers.rs", "timers"),
     ("views/timers_panel/", "timers"),
@@ -37,9 +33,6 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
     ("search/", "search"),
     ("tags.rs", "tags"),
 ];
-
-/// Quais outras features cada uma pode usar. `app` junta tudo.
-const USES: &[(&str, &[&str])] = &[("timers", &["calendar"])];
 
 /// Vistas do `scriba-shell` que `views` reexporta: são base.
 const SHELL_VIEWS: &[&str] = &[
@@ -65,12 +58,8 @@ fn owner(owners: Owners, path: &str) -> &'static str {
 }
 
 fn allowed(from: &str, to: &str) -> bool {
-    from == to
-        || from == "app"
-        || to == "base"
-        || USES
-            .iter()
-            .any(|(feature, uses)| *feature == from && uses.contains(&to))
+    // Uma feature não usa outra; `app` junta tudo.
+    from == to || from == "app" || to == "base"
 }
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

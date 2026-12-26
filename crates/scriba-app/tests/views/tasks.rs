@@ -1,7 +1,7 @@
 use super::*;
-use scriba_app::views::event_facts;
 use scriba_features::tasks::{Filter, GroupBy};
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
+use scriba_plugin_calendar::event_facts;
 use scriba_plugin_tasks::edit::TaskKey;
 use scriba_plugin_tasks::task_facts;
 

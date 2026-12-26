@@ -3,7 +3,7 @@
 use scriba_core::vault::VaultPath;
 use scriba_features::time::events::Event;
 
-use super::vault_scan::{NoteReader, VaultScan};
+use scriba_shell::views::vault_scan::{NoteReader, VaultScan};
 
 /// O evento de uma nota, se ela for um.
 pub struct NoteEvent(Option<Event>);

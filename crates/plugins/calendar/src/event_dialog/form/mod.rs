@@ -14,18 +14,18 @@ use scriba_features::time::events::{Event, EventKind, Frequency};
 mod repeat;
 
 use super::{change_event, create_event_note, file_name};
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::keycaps::keys;
-use crate::theme::metrics::{
+use crate::calendar_model::{FormError, FormValues, hour24};
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::keycaps::keys;
+use scriba_shell::theme::metrics::{
     DIALOG_FIELD, DIALOG_HEADER, DIALOG_TIME_FIELD, ICON_BUTTON, SPACE_1, SPACE_1P5, SPACE_2,
     SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, STEPPER_HEIGHT, TEXT_BODY, TEXT_SMALL,
 };
-use crate::ui::field::{field_error, invalid_border, marked};
-use crate::views::calendar_model::{FormError, FormValues, hour24};
-use crate::views::host;
-use crate::workspace::chrome::{icon_button, switch};
-use crate::workspace::panel_parts::field;
+use scriba_shell::ui::field::{field_error, invalid_border, marked};
+use scriba_shell::views::host;
+use scriba_shell::workspace::chrome::{icon_button, switch};
+use scriba_shell::workspace::panel_parts::field;
 
 /// Onde o erro aparece: embaixo do campo errado, ou no fim do formulário.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,8 +1,8 @@
 //! Grade de horas (semana e dia).
 
 use super::*;
-use crate::app::zoomed;
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::theme::metrics::{
     CAL_ALL_DAY, CAL_COLUMN_HEAD, CAL_GUTTER, CAL_NOW_DOT, RADIUS_MD, SPACE_0P5, SPACE_1,
     SPACE_1P5, SPACE_2, SPACE_3, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };

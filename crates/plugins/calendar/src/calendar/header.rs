@@ -2,16 +2,16 @@
 //! opções e o rodapé de atalhos.
 
 use super::*;
-use crate::app::zoomed;
-use crate::i18n::language;
-use crate::keycaps::footer_hints;
-use crate::theme::metrics::{
-    CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, TEXT_BODY, VIEW_TITLE,
-};
-use crate::views::header::primary_button;
-use crate::workspace::chrome::{icon_button, segmented};
 use scriba_features::time::reports::Period;
 use scriba_plugin_tracking::report_view::range_title;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::language;
+use scriba_shell::keycaps::footer_hints;
+use scriba_shell::theme::metrics::{
+    CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, TEXT_BODY, VIEW_TITLE,
+};
+use scriba_shell::views::header::primary_button;
+use scriba_shell::workspace::chrome::{icon_button, segmented};
 
 /// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
 const MONTH_HINTS: [(&[&str], &str); 6] = [

@@ -7,17 +7,17 @@ use scriba_features::time::daily_path;
 use scriba_features::time::timelog::{Session, read_range};
 
 use super::*;
-use crate::app::zoomed;
-use crate::i18n::language;
-use crate::theme::metrics::{
+use scriba_plugin_tasks::task_panel::labels::repeat_label;
+use scriba_plugin_tracking::report_view::clip;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::language;
+use scriba_shell::theme::metrics::{
     CAL_PANEL, CAL_PANEL_EVENT, CAL_PANEL_TASK, CAL_PANEL_TIME, CANVAS_LINE_HEIGHT, SPACE_1P5,
     SPACE_2, SPACE_2P5, SPACE_4, SPACE_5, TASK_CHECKBOX, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
-use crate::ui::check::check_box;
-use crate::ui::time::short_duration;
-use crate::views::header::outline_button;
-use scriba_plugin_tasks::task_panel::labels::repeat_label;
-use scriba_plugin_tracking::report_view::clip;
+use scriba_shell::ui::check::check_box;
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::views::header::outline_button;
 
 /// O que o painel mostra do dia além dos itens: a nota diária e o tempo.
 pub(super) struct DayInfo {
