@@ -36,7 +36,7 @@
   "first_run.subtitle": "Dá para ligar e desligar cada parte depois, em Configurações, Plugins.",
   "first_run.notes.title": "Só notas",
   "first_run.notes.summary": "Escrever, ligar e achar notas em Markdown.",
-  "first_run.notes.list": "Busca, tags, backlinks, estrutura, links de saída, nota do dia e modelos, exportar",
+  "first_run.notes.list": "Busca, tags, backlinks, estrutura, links de saída, diagramas, nota do dia e modelos, exportar",
   "first_run.full.title": "Notas, tarefas e tempo",
   "first_run.full.summary": "Tudo de “Só notas”, mais prazos, agenda e relógio.",
   "first_run.full.list": "Tarefas, calendário e eventos, tempo por tarefa, timers, grafo, bases, agentes de IA",

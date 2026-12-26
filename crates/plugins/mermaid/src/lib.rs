@@ -13,8 +13,9 @@ pub use error::Failure;
 pub use palette::{Palette, Rgb};
 pub use view::label;
 
+use gpui_kit::assets::IconName;
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Profile};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile};
 
 pub const PLUGIN: Plugin = Plugin {
     id: "mermaid",
@@ -24,7 +25,24 @@ pub const PLUGIN: Plugin = Plugin {
         en: include_str!("../locales/en.json"),
     },
     register: blocks::register,
-    about: None,
+    about: Some(About {
+        icon: IconName::Workflow,
+        group: Group::Notes,
+        order: 8,
+        brings: &[
+            Brings {
+                icon: IconName::Code,
+                key: "plugin.mermaid.blocks",
+                command: None,
+            },
+            Brings {
+                icon: IconName::FileDown,
+                key: "plugin.mermaid.export",
+                command: None,
+            },
+        ],
+        with: &[],
+    }),
     needs: &[],
     ask: None,
     arrives_off: true,
