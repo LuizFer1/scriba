@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::{px, size};
 use scriba_app::settings::ThemeChoice;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::theme::ACCENT_PRESETS;
@@ -159,6 +160,21 @@ fn the_switch_turns_a_plugin_off_and_on(cx: &mut TestAppContext) {
     click(cx, "plugin-row-bases");
     assert!(cx.debug_bounds("plugin-card-bases").is_some());
     assert!(cx.debug_bounds("plugins-count-5-6").is_some());
+}
+
+#[gpui_kit::test]
+fn the_right_column_keeps_a_readable_width(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (_state, cx) = open_plugins(cx, &dir);
+    for (width, beside) in [(1900., true), (1500., true), (1200., false)] {
+        cx.simulate_resize(size(px(width), px(900.)));
+        settle(cx);
+        let row = cx.debug_bounds("plugin-row-search").unwrap();
+        let aside = cx.debug_bounds("settings-aside").unwrap();
+        assert!(aside.size.width >= px(280.), "{width}: {aside:?}");
+        assert_eq!(aside.left() >= row.right(), beside, "{width}: {aside:?}");
+        assert!(row.right() <= px(width), "{width}: {row:?}");
+    }
 }
 
 #[gpui_kit::test]

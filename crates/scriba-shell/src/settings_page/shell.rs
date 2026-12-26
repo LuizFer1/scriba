@@ -14,9 +14,9 @@ use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, EMPTY_ICON, EMPTY_ICON_BOX, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_GAP,
-    SETTINGS_COLUMN, SETTINGS_MENU, SETTINGS_MENU_ITEM, SETTINGS_PAGE_X, SETTINGS_PAGE_Y,
-    SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE,
-    TEXT_TITLE, UPDATE_DOT,
+    SETTINGS_ASIDE_MIN, SETTINGS_COLUMN, SETTINGS_COLUMN_MIN, SETTINGS_MENU, SETTINGS_MENU_ITEM,
+    SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
+    SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE, UPDATE_DOT,
 };
 use crate::update;
 use crate::workspace::panel_parts::field;
@@ -215,17 +215,22 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
     div()
         .h_flex()
         .items_start()
+        .flex_wrap()
         .px(zoomed(cx, SETTINGS_PAGE_X))
         .py(zoomed(cx, SETTINGS_PAGE_Y))
-        .gap(zoomed(cx, SETTINGS_ASIDE_GAP))
+        .gap_x(zoomed(cx, SETTINGS_ASIDE_GAP))
         .child(
             div()
                 .v_flex()
+                .min_w_0()
                 .map(|this| {
                     if wide {
-                        this.flex_1().min_w_0()
+                        this.flex_1()
                     } else {
-                        this.flex_none().w(zoomed(cx, SETTINGS_COLUMN))
+                        // Cresce antes da coluna da direita, até a largura cheia.
+                        this.flex_grow(1000.)
+                            .flex_basis(zoomed(cx, SETTINGS_COLUMN_MIN))
+                            .max_w(zoomed(cx, SETTINGS_COLUMN))
                     }
                 })
                 .child(title_line(title_key, header, cx))
@@ -234,9 +239,12 @@ fn page_view(page: Page, window: &mut Window, cx: &mut App) -> Div {
         )
         .when_some(aside, |this, (top, aside)| {
             this.child(
+                // Sem espaço ao lado, desce para baixo das opções.
                 div()
+                    .debug_selector(|| "settings-aside".to_owned())
                     .v_flex()
-                    .flex_1()
+                    .flex_grow(1.)
+                    .flex_basis(zoomed(cx, SETTINGS_ASIDE_MIN))
                     .min_w_0()
                     .mt(zoomed(cx, top))
                     .gap(zoomed(cx, SPACE_2))

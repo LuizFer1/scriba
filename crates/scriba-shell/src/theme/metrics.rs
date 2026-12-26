@@ -355,6 +355,9 @@ pub const WELCOME_RECENT_INSET: f32 = 14.;
 
 /// A coluna das configurações: rótulo e controle ficam dentro dela, junto ao menu.
 pub const SETTINGS_COLUMN: f32 = 720.;
+/// O mínimo dela e da coluna da direita; com menos que isso, uma fica sob a outra.
+pub const SETTINGS_COLUMN_MIN: f32 = 420.;
+pub const SETTINGS_ASIDE_MIN: f32 = 280.;
 /// O menu das configurações (com o divisor), a folga dele e a linha de cada página.
 pub const SETTINGS_MENU: f32 = 248.;
 pub const SETTINGS_MENU_ITEM: f32 = 34.;

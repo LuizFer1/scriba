@@ -193,6 +193,8 @@ pub(super) fn theme_cards(cx: &App) -> Div {
                     .child(
                         div()
                             .v_flex()
+                            .flex_1()
+                            .min_w_0()
                             .child(
                                 div()
                                     .text_size(zoomed(cx, TEXT_LARGE))
@@ -203,6 +205,7 @@ pub(super) fn theme_cards(cx: &App) -> Div {
                                 div()
                                     .text_size(zoomed(cx, TEXT_CAPTION))
                                     .text_color(theme.muted_foreground)
+                                    .truncate()
                                     .child(t(help)),
                             ),
                     ),

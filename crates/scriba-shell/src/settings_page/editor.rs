@@ -343,7 +343,7 @@ fn aside(cx: &App) -> Div {
                 .items_start()
                 .gap(zoomed(cx, SPACE_2P5))
                 .child(div().text_color(muted).child("•"))
-                .child(t("settings.preview.item")),
+                .child(div().flex_1().min_w_0().child(t("settings.preview.item"))),
         )
         .child(
             div()
@@ -361,6 +361,8 @@ fn aside(cx: &App) -> Div {
                 // Como no canvas: a caixa no alto da linha e o texto um pouco acima.
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
                         .mt(-zoomed(cx, PREVIEW_TASK_LIFT))
                         .child(t("settings.preview.task")),
                 ),

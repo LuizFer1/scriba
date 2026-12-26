@@ -118,8 +118,7 @@ fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div
         .child(
             div()
                 .debug_selector(move || format!("plugins-count-{on}-{total}"))
-                .flex_1()
-                .min_w_0()
+                .flex_none()
                 .text_size(zoomed(cx, TEXT_SMALL))
                 .text_color(cx.theme().muted_foreground)
                 .child(count),
@@ -127,11 +126,12 @@ fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div
         .child(
             div()
                 .debug_selector(|| "plugins-filter".to_owned())
-                .flex_none()
+                .flex_1()
+                .min_w_0()
+                .max_w(zoomed(cx, PLUGINS_FILTER))
+                .ml_auto()
                 .child(
-                    field(filter, IconName::Search, SETTINGS_MENU_ITEM, cx)
-                        .w(zoomed(cx, PLUGINS_FILTER))
-                        .rounded(px(RADIUS_MD)),
+                    field(filter, IconName::Search, SETTINGS_MENU_ITEM, cx).rounded(px(RADIUS_MD)),
                 ),
         )
 }
