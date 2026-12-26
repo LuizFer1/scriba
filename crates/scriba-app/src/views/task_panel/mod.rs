@@ -1,6 +1,7 @@
 //! Painel de tarefas do vault (D36): filtros, busca, agrupamento, edição na
 //! linha e das datas, e o que outras features registram em [`extend`].
 
+use crate::plugins::Registrar;
 use crate::theme::metrics::TextCaption as _;
 
 use gpui_kit::assets::IconName;
@@ -86,7 +87,7 @@ const PRIORITIES: [(Option<Priority>, &str); 6] = [
 
 /// O leitor de tarefas, a vista, os campos no editor, os atalhos e a barra de
 /// status.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     vault_scan::register_reader(cx, task_facts::reader());
     register_view(
         cx,

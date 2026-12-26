@@ -11,9 +11,8 @@ fn every_command_view_and_mode_has_a_title_in_both_languages(cx: &mut TestAppCon
             .iter()
             .map(|command| command.title_key)
             .collect();
-        let views = cx.global::<ViewRegistry>();
         for placement in [Placement::Left, Placement::Right, Placement::Main] {
-            titles.extend(views.placed(placement).map(|view| view.title_key));
+            titles.extend(views(cx, placement).iter().map(|view| view.title_key));
         }
         titles.extend(NoteMode::ALL.map(NoteMode::title_key));
         for key in titles {

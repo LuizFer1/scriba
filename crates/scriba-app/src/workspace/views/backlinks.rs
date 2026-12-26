@@ -16,6 +16,7 @@ use crate::app::zoomed;
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::theme::metrics::*;
 use crate::workspace::Workspace;
 use crate::workspace::index::{IndexData, VaultIndex};
@@ -23,7 +24,7 @@ use crate::workspace::linking::{Unresolved, unresolved_targets};
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
 
-pub(crate) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

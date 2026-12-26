@@ -18,7 +18,7 @@ use scriba_app::views::{
 };
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_app::workspace::panels::{Placement, VaultMode, ViewRegistry};
+use scriba_app::workspace::panels::{Placement, VaultMode, views};
 use scriba_core::vault::TreeSort;
 use tempfile::TempDir;
 
@@ -43,6 +43,7 @@ mod palette;
 mod pane_header;
 mod paste;
 mod pinned;
+mod plugins;
 mod preview;
 mod properties;
 mod query_blocks;

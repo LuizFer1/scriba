@@ -10,6 +10,7 @@ use crate::app::zoomed;
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::theme::metrics::{
     OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
 };
@@ -18,7 +19,7 @@ use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view}
 use gpui_kit::assets::IconName;
 use scriba_core::links::heading;
 
-pub(crate) fn register(cx: &mut App) {
+pub(crate) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

@@ -18,7 +18,7 @@ use super::file_kinds::{FileView, file_kinds};
 use super::fs::FsError;
 use super::linking::install_resolvers;
 use super::note_view::{NoteMode, NoteView};
-use super::panels::ViewRegistry;
+use super::panels;
 use super::{Workspace, cause};
 use crate::app;
 use crate::editor::Format;
@@ -70,10 +70,9 @@ impl Tab {
     pub fn title(&self, cx: &App) -> SharedString {
         match &self.content {
             Content::Note(note) => note.path.stem().to_owned().into(),
-            Content::View(id) => cx
-                .global::<ViewRegistry>()
-                .get(id)
-                .map_or_else(SharedString::default, |spec| t(spec.title_key)),
+            Content::View(id) => {
+                panels::view(cx, id).map_or_else(SharedString::default, |spec| t(spec.title_key))
+            }
         }
     }
 
@@ -81,10 +80,7 @@ impl Tab {
     pub fn icon(&self, cx: &App) -> IconName {
         match &self.content {
             Content::Note(note) => file_kinds(cx).icon(&note.path),
-            Content::View(id) => cx
-                .global::<ViewRegistry>()
-                .get(id)
-                .map_or(IconName::FileText, |spec| spec.icon),
+            Content::View(id) => panels::view(cx, id).map_or(IconName::FileText, |spec| spec.icon),
         }
     }
 

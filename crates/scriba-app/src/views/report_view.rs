@@ -29,6 +29,7 @@ use super::{host, task_facts};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
@@ -36,7 +37,7 @@ use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view}
 pub const REPORT_VIEW: &str = "report";
 
 /// A vista, o Esc do painel de sessão e a barra de status.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

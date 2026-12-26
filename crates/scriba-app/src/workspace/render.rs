@@ -8,8 +8,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use super::chrome::segmented;
-use super::panels::Placement;
-use super::rail::views;
+use super::panels::{Placement, views};
 use super::tabs::Content;
 use crate::app;
 use crate::commands::display_keys;
@@ -28,7 +27,7 @@ pub(crate) fn shortcut(command: &str, cx: &App) -> Option<String> {
 
 impl Workspace {
     fn render_right(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let specs = views(Placement::Right, cx);
+        let specs = views(cx, Placement::Right);
         let current = self
             .right_view
             .or_else(|| specs.first().map(|spec| spec.id));

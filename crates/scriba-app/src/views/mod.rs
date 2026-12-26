@@ -50,18 +50,49 @@ pub use unfinished::{ask_unfinished, resolve_unfinished};
 use gpui_kit::*;
 
 use crate::commands::shell::{self, Commands};
+use crate::plugins::{BASE, Plugin, Registrar};
 use crate::workspace::views::{backlinks, outgoing, outline, search, tags};
 
-/// Registra as vistas de funcionalidades. Chamado na inicialização, depois das
-/// vistas do próprio shell.
-pub fn register(cx: &mut App) {
-    runtime::init(cx);
-    // Vistas, serviços e indicadores ficam na ordem destas chamadas.
+/// Na ordem em que se registram, que é a das vistas.
+const PLUGINS: [Plugin; 7] = [
+    Plugin {
+        id: "search",
+        register: register_search,
+    },
+    Plugin {
+        id: "tags",
+        register: tags::register,
+    },
+    Plugin {
+        id: "outline",
+        register: outline::register,
+    },
+    Plugin {
+        id: "backlinks",
+        register: backlinks::register,
+    },
+    Plugin {
+        id: "outgoing",
+        register: outgoing::register,
+    },
+    Plugin {
+        id: BASE,
+        register: waiting,
+    },
+    Plugin {
+        id: "bases",
+        register: base::register,
+    },
+];
+
+fn register_search(cx: &mut Registrar) {
     search::register(cx);
-    tags::register(cx);
-    outline::register(cx);
-    backlinks::register(cx);
-    outgoing::register(cx);
+    query_blocks::register(cx);
+}
+
+/// O que ainda não é plugin. Vistas, serviços e indicadores ficam na ordem
+/// destas chamadas.
+fn waiting(cx: &mut Registrar) {
     task_panel::register(cx);
     calendar::register(cx);
     graph::register(cx);
@@ -71,11 +102,18 @@ pub fn register(cx: &mut App) {
     timers::register(cx);
     tracking::register(cx);
     timers_panel::register(cx);
-    query_blocks::register(cx);
     task_blocks::register(cx);
     task_request::register(cx);
-    base::register(cx);
     daily::register(cx);
+}
+
+/// Registra os plugins e as vistas de funcionalidades. Chamado na
+/// inicialização, depois das vistas do próprio shell.
+pub fn register(cx: &mut App) {
+    runtime::init(cx);
+    for plugin in PLUGINS {
+        (plugin.register)(&mut Registrar::new(plugin.id, cx));
+    }
     crate::workspace::palette::bind_keys(cx);
     tray::register(cx);
     // Os comandos do shell são registrados depois desta função.

@@ -68,6 +68,7 @@ use scriba_core::vault::{TreeSort, VaultPath};
 use crate::app::{self, AppState, Launch};
 use crate::commands::shell::{self, RunCommand};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::single_instance::Request;
 use crate::update;
 use block_focus::BlockFocus;
@@ -82,7 +83,7 @@ use store::VaultStore;
 use tabs::Tab;
 
 /// As vistas que o próprio aplicativo registra além das configurações.
-pub fn register_views(cx: &mut App) {
+pub fn register_views(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

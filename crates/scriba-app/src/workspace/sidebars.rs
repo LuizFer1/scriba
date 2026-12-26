@@ -5,11 +5,11 @@ use crate::settings::VaultSession;
 use crate::theme::metrics::RIGHT_PANEL_AUTO_WIDTH;
 
 use super::Workspace;
-use super::panels::{PanelContext, Placement, ViewRegistry};
+use super::panels::{self, PanelContext, Placement};
 
 /// A primeira vista do painel direito, a que ele mostra sem escolha.
 fn first_right(cx: &App) -> Option<&'static str> {
-    super::rail::views(Placement::Right, cx)
+    panels::views(cx, Placement::Right)
         .first()
         .map(|spec| spec.id)
 }
@@ -40,14 +40,12 @@ impl Workspace {
     /// padrão e uma vista da esquerda não vai para o painel direito. O painel
     /// direito aberto volta aberto, com a vista dele ou a primeira.
     pub(super) fn restore_sidebars(&mut self, session: &VaultSession, cx: &Context<Self>) {
-        let registry = cx.global::<ViewRegistry>();
-        let left = registry
-            .get(&session.left_view)
-            .filter(|spec| spec.placement == Placement::Left);
+        let left =
+            panels::view(cx, &session.left_view).filter(|spec| spec.placement == Placement::Left);
         let right = session
             .right_view
             .as_deref()
-            .and_then(|id| registry.get(id))
+            .and_then(|id| panels::view(cx, id))
             .filter(|spec| spec.placement == Placement::Right);
         self.left_open = session.left_open;
         self.left_view = left.map_or("files", |spec| spec.id);
@@ -80,7 +78,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyView> {
-        let spec = cx.global::<ViewRegistry>().get(id)?;
+        let spec = panels::view(cx, id)?;
         if let Some(view) = self.views.get(spec.id) {
             return Some(view.clone());
         }
@@ -103,7 +101,7 @@ impl Workspace {
 
     /// Mostra uma vista registrada, onde quer que ela more.
     pub fn open_view(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(spec) = cx.global::<ViewRegistry>().get(id) else {
+        let Some(spec) = panels::view(cx, id) else {
             return;
         };
         match spec.placement {

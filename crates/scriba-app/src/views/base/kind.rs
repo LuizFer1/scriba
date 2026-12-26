@@ -8,6 +8,7 @@ use super::{BaseView, blocks};
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::workspace::Workspace;
 use crate::workspace::file_kinds::{FileKind, FileView, register_file_kind};
 use crate::workspace::note_view::NoteView;
@@ -15,7 +16,7 @@ use crate::workspace::panels::PanelContext;
 
 pub const EXTENSION: &str = "base";
 
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_file_kind(
         cx,
         FileKind {

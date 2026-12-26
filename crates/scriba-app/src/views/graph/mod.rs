@@ -50,6 +50,7 @@ use super::vault_scan::{self, VaultScan};
 use crate::commands::CommandRegistry;
 use crate::commands::shell::Handler;
 use crate::i18n::{t, tf, tn};
+use crate::plugins::Registrar;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
@@ -80,7 +81,7 @@ actions!(
 );
 
 /// A vista e os atalhos.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

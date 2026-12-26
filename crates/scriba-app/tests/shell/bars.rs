@@ -13,10 +13,9 @@ fn the_ribbon_shows_only_the_configured_views(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, with_rail(&["files", "tasks", "calendar"]), dir.path());
     let all: Vec<String> = cx.update(|_, cx| {
-        cx.global::<ViewRegistry>()
-            .placed(Placement::Left)
-            .chain(cx.global::<ViewRegistry>().placed(Placement::Main))
-            .chain(cx.global::<ViewRegistry>().placed(Placement::Right))
+        [Placement::Left, Placement::Main, Placement::Right]
+            .into_iter()
+            .flat_map(|placement| views(cx, placement))
             .map(|spec| spec.id.to_owned())
             .collect()
     });
@@ -88,11 +87,12 @@ fn hiding_an_icon_from_the_rail_menu_survives_a_restart(cx: &mut TestAppContext)
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, Settings::default(), dir.path());
     let index = cx.update(|_, cx| {
-        let views = cx.global::<ViewRegistry>();
-        let right = views.placed(Placement::Right).filter(|spec| spec.rail);
-        let ids: Vec<&str> = views
-            .placed(Placement::Left)
-            .chain(views.placed(Placement::Main))
+        let right = views(cx, Placement::Right)
+            .into_iter()
+            .filter(|spec| spec.rail);
+        let ids: Vec<&str> = views(cx, Placement::Left)
+            .into_iter()
+            .chain(views(cx, Placement::Main))
             .chain(right)
             .map(|spec| spec.id)
             .collect();

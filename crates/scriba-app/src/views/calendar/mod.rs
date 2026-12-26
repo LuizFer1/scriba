@@ -1,6 +1,7 @@
 //! Calendário (v0.5): mês, semana e dia, com eventos, alarmes e tarefas com
 //! data. Arrastar cria, move e redimensiona; o teclado faz o mesmo.
 
+use crate::plugins::Registrar;
 use crate::theme::metrics::{HINTS_BAR_INSET, TextCaption as _};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -84,7 +85,7 @@ const MONTH_ITEMS: usize = 3;
 const FIRST_HOUR: f32 = 7.;
 
 /// O leitor de eventos, a vista e os atalhos.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     vault_scan::register_reader(cx, event_facts::reader());
     register_view(
         cx,

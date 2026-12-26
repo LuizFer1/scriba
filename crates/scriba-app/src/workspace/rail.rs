@@ -8,7 +8,7 @@ use gpui_kit::*;
 use super::Workspace;
 use super::bar_menu::{Items, bar_menu};
 use super::chrome::icon_button;
-use super::panels::{Placement, ViewRegistry, ViewSpec};
+use super::panels::{Placement, ViewSpec, views};
 use super::render::shortcut;
 use super::tabs::Content;
 use crate::app;
@@ -21,18 +21,14 @@ use crate::theme::metrics::{
     RAIL_ICON_SIZE, RAIL_WIDTH, SPACE_0P5, SPACE_1P5, UPDATE_DOT,
 };
 
-pub(super) fn views(placement: Placement, cx: &App) -> Vec<ViewSpec> {
-    cx.global::<ViewRegistry>().placed(placement).collect()
-}
-
 /// Todas as vistas que podem ter botão no trilho, na ordem do registro.
 pub(crate) fn rail_items(cx: &App) -> Items {
-    let right = views(Placement::Right, cx)
+    let right = views(cx, Placement::Right)
         .into_iter()
         .filter(|spec| spec.rail);
-    views(Placement::Left, cx)
+    views(cx, Placement::Left)
         .into_iter()
-        .chain(views(Placement::Main, cx))
+        .chain(views(cx, Placement::Main))
         .chain(right)
         .map(|spec| (spec.id, spec.title_key))
         .collect()
@@ -177,10 +173,10 @@ impl Workspace {
         let items = rail_items(cx);
         let configured = app::settings(cx).ribbon.clone();
         let order = configured.as_deref();
-        let mut specs = views(Placement::Left, cx);
-        specs.extend(views(Placement::Main, cx));
+        let mut specs = views(cx, Placement::Left);
+        specs.extend(views(cx, Placement::Main));
         specs.extend(
-            views(Placement::Right, cx)
+            views(cx, Placement::Right)
                 .into_iter()
                 .filter(|spec| spec.rail),
         );

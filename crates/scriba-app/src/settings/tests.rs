@@ -169,6 +169,22 @@ fn a_wrongly_typed_value_only_resets_its_own_section() {
 }
 
 #[test]
+fn a_wrongly_typed_plugin_choice_keeps_the_rest_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |json: &str| {
+        std::fs::write(dir.path().join(FILE_NAME), json).unwrap();
+        Settings::load(dir.path())
+    };
+    let loaded = load(r#"{"autosave":false,"plugins":{"search":"no","tags":false}}"#);
+    assert!(!loaded.autosave);
+    assert_eq!(loaded.plugins, BTreeMap::from([("tags".to_owned(), false)]));
+    let loaded = load(r#"{"autosave":false,"plugins":5}"#);
+    assert!(!loaded.autosave);
+    assert!(loaded.plugins.is_empty());
+    assert!(!dir.path().join(format!("{FILE_NAME}.bak")).exists());
+}
+
+#[test]
 fn out_of_range_numbers_are_clamped() {
     let mut settings = Settings::default();
     settings.editor.font_size = 400.0;

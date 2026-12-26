@@ -17,6 +17,7 @@ use crate::app::zoomed;
 use crate::commands::shell::Handler;
 use crate::commands::{Command, CommandRegistry};
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, TEXT_BODY, TEXT_CAPTION,
     TIMER_BUTTON, TIMER_ROW, TIMER_SECTION, TIMER_SMALL_BUTTON,
@@ -38,7 +39,7 @@ use tray::toggle_pomodoro;
 pub const TIMERS_VIEW: &str = "pomodoro";
 
 /// A vista, os indicadores, a bandeja e as ações de tarefa dos timers.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

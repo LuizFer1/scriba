@@ -2,6 +2,7 @@
 //! calendário, grafo, timers, outline, backlinks) entram na janela principal.
 //!
 //! ```ignore
+//! // `cx` é o `Registrar` do plugin, que assina a vista com o id dele.
 //! register_view(cx, ViewSpec {
 //!     id: "tasks",
 //!     title_key: TASKS_TITLE, // chave em `locales/`
@@ -44,6 +45,7 @@ use super::Workspace;
 use super::fs::{Node, VaultFs};
 use super::index::VaultIndex;
 use super::store::VaultStore;
+use crate::plugins::{Registrar, is_on};
 
 /// O que se sabe do vault aberto. A janela atualiza; as vistas observam.
 #[derive(Default)]
@@ -144,36 +146,42 @@ pub struct ViewSpec {
     pub build: fn(&PanelContext, &mut Window, &mut App) -> AnyView,
 }
 
+/// Cada vista com o plugin que a trouxe, na ordem de registro.
 #[derive(Default)]
-pub struct ViewRegistry {
-    views: Vec<ViewSpec>,
+struct ViewRegistry {
+    views: Vec<(&'static str, ViewSpec)>,
 }
 
 impl Global for ViewRegistry {}
 
-impl ViewRegistry {
-    /// Um id repetido é recusado.
-    pub fn register(&mut self, spec: ViewSpec) -> bool {
-        if self.get(spec.id).is_some() {
-            return false;
-        }
-        self.views.push(spec);
-        true
+/// Registra uma vista para todas as janelas; um id repetido é recusado.
+pub fn register_view(cx: &mut Registrar, spec: ViewSpec) -> bool {
+    let owner = cx.owner();
+    let views = &mut cx.default_global::<ViewRegistry>().views;
+    if views.iter().any(|(_, view)| view.id == spec.id) {
+        return false;
     }
-
-    pub fn get(&self, id: &str) -> Option<ViewSpec> {
-        self.views.iter().find(|view| view.id == id).copied()
-    }
-
-    pub fn placed(&self, placement: Placement) -> impl Iterator<Item = ViewSpec> {
-        self.views
-            .iter()
-            .filter(move |view| view.placement == placement)
-            .copied()
-    }
+    views.push((owner, spec));
+    true
 }
 
-/// Registra uma vista para todas as janelas.
-pub fn register_view(cx: &mut App, spec: ViewSpec) -> bool {
-    cx.default_global::<ViewRegistry>().register(spec)
+/// As vistas dos plugins ligados.
+fn enabled(cx: &App) -> impl Iterator<Item = ViewSpec> {
+    cx.global::<ViewRegistry>()
+        .views
+        .iter()
+        .filter(|(owner, _)| is_on(cx, owner))
+        .map(|(_, view)| *view)
+}
+
+/// A vista `id`, se o plugin dela está ligado.
+pub fn view(cx: &App, id: &str) -> Option<ViewSpec> {
+    enabled(cx).find(|view| view.id == id)
+}
+
+/// As vistas ligadas de um lugar, na ordem de registro.
+pub fn views(cx: &App, placement: Placement) -> Vec<ViewSpec> {
+    enabled(cx)
+        .filter(|view| view.placement == placement)
+        .collect()
 }

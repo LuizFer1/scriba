@@ -26,6 +26,7 @@ use gpui_kit::*;
 
 use crate::app::AppState;
 use crate::i18n::t;
+use crate::plugins::Registrar;
 use crate::settings::LanguageChoice;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{Placement, VaultModel, ViewSpec, register_view};
@@ -36,7 +37,7 @@ use registry::Group;
 
 pub(crate) use files::VAULT_CONFIG;
 
-pub fn register(cx: &mut App) {
+pub fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {

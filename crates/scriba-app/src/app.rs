@@ -9,6 +9,7 @@ use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
 use crate::cli::CliError;
+use crate::plugins::{BASE, Registrar};
 use crate::settings::{FILE_NAME, LanguageChoice, Settings, WindowRect, config_dir, local_dir};
 use crate::single_instance::{self, Claim, Request};
 use crate::workspace::Workspace;
@@ -113,9 +114,9 @@ pub fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     apply_language(cx);
     theme::load_tokens(tokens_dir.as_deref(), cx);
     apply_appearance(None, cx);
-    workspace::register_views(cx);
+    workspace::register_views(&mut Registrar::new(BASE, cx));
     crate::views::register(cx);
-    settings_page::register(cx);
+    settings_page::register(&mut Registrar::new(BASE, cx));
     settings_page::agents::register(cx);
     commands::shell::init(cx);
 }
