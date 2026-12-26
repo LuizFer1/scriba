@@ -124,8 +124,6 @@
   "status.unsaved": "Não salvo",
   "status.saved": "Salvo",
   "cmd.note_move": "Mover nota atual para...",
-  "cmd.note_export_html": "Exportar para HTML",
-  "cmd.note_export_pdf": "Exportar para PDF",
   "cmd.note_copy_path": "Copiar caminho da nota atual",
   "note.title_placeholder": "Sem título",
   "cmd.note_extract": "Extrair trecho para nova nota",

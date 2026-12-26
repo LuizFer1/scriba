@@ -107,6 +107,8 @@
   "plugin.daily.with.calendar": "A nota do dia aparece no painel do dia",
   "plugin.daily.with.agents": "Um agente lê a nota do dia pelo MCP",
   "plugin.daily.off": "Os comandos e a página somem na hora. As notas diárias e os modelos continuam no vault, e as opções ficam guardadas.",
+  "cmd.note_export_html": "Exportar para HTML",
+  "cmd.note_export_pdf": "Exportar para PDF",
   "plugin.export.title": "Exportar",
   "plugin.export.summary": "A nota em HTML ou PDF",
   "plugin.export.about": "Salva a nota aberta como HTML ou PDF, com imagens e blocos.",

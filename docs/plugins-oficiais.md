@@ -196,4 +196,4 @@ Um plugin novo também muda listas fixas dos testes:
 
 - `ORDER`, em `crates/scriba-app/tests/shell/commands.rs`, se trouxer comando.
 - `RAIL`, em `crates/scriba-app/tests/shell/plugins.rs`, se ganhar botão no trilho.
-- `ROWS` e as contagens, em `crates/scriba-app/tests/shell/plugins_page.rs`.
+- `ROWS`, `LABELS` e as contagens, em `plugins_page.rs`, `first_run.rs` e `settings_search.rs`, na mesma pasta.

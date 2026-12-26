@@ -107,6 +107,8 @@
   "plugin.daily.with.calendar": "The note of the day shows in the day panel",
   "plugin.daily.with.agents": "An agent reads the note of the day through MCP",
   "plugin.daily.off": "The commands and the page go away at once. Daily notes and templates stay in the vault, and the options are kept.",
+  "cmd.note_export_html": "Export to HTML",
+  "cmd.note_export_pdf": "Export to PDF",
   "plugin.export.title": "Export",
   "plugin.export.summary": "The note as HTML or PDF",
   "plugin.export.about": "Saves the open note as HTML or PDF, with images and blocks.",
