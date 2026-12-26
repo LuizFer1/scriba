@@ -9,15 +9,15 @@ use jiff::tz::TimeZone;
 
 use super::render::range_title;
 use super::{Bar, ReportView};
-use crate::app::zoomed;
-use crate::i18n::{language, t, t_in, tf};
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{language, t, t_in, tf};
+use scriba_shell::theme::metrics::{
     CHART_AXIS, CHART_BAR, CHART_HEIGHT, CHART_TOOLTIP, DAY_BAR, DAY_LABEL, DAY_ROW, DAY_TIME,
     DAYS_CARD, RADIUS_MD, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
     TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
 };
-use crate::ui::time::short_duration;
-use crate::views::host;
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::views::host;
 
 /// O passo do eixo, em horas, para que o topo (múltiplo do passo) tenha no
 /// máximo quatro faixas acima de `max`.
@@ -34,7 +34,7 @@ pub(super) fn card(cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .v_flex()
-        .rounded(px(crate::theme::metrics::RADIUS_LG))
+        .rounded(px(scriba_shell::theme::metrics::RADIUS_LG))
         .bg(theme.sidebar)
         .border_1()
         .border_color(theme.border)

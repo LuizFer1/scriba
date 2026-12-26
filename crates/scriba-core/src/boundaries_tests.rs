@@ -21,15 +21,8 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/event_dialog/", "calendar"),
     ("views/event_facts.rs", "calendar"),
     ("views/export/", "export"),
-    ("views/report_sessions.rs", "tracking"),
-    ("views/report_view.rs", "tracking"),
-    ("views/report_view/", "tracking"),
     ("views/timers.rs", "timers"),
     ("views/timers_panel/", "timers"),
-    ("views/tracking.rs", "tracking"),
-    ("views/tracking_indicator.rs", "tracking"),
-    ("views/tracking_task_action.rs", "tracking"),
-    ("views/unfinished.rs", "tracking"),
 ];
 
 /// De quem é cada caminho de `plugins/notes/src`: cinco plugins num crate só,
@@ -46,10 +39,7 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
 ];
 
 /// Quais outras features cada uma pode usar. `app` junta tudo.
-const USES: &[(&str, &[&str])] = &[
-    ("calendar", &["tracking"]),
-    ("timers", &["tracking", "calendar"]),
-];
+const USES: &[(&str, &[&str])] = &[("timers", &["calendar"])];
 
 /// Vistas do `scriba-shell` que `views` reexporta: são base.
 const SHELL_VIEWS: &[&str] = &[

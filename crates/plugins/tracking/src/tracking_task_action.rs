@@ -4,10 +4,10 @@ use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_features::tasks::Task;
 
-use super::host;
-use super::tracking::{self, start_tracking, stop_tracking};
-use crate::plugins::Registrar;
+use crate::tracking::{self, start_tracking, stop_tracking};
 use scriba_plugin_tasks::task_panel::extend::{self, ActionKey, Look, Place, Target, TaskAction};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::views::host;
 
 pub(super) fn register(cx: &mut Registrar) {
     extend::register_task_action(

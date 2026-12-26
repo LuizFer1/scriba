@@ -9,9 +9,9 @@ use crate::theme::metrics::{
     CAL_HEADER, CAL_TODAY_BUTTON, ICON_BUTTON, SPACE_2, SPACE_4, SPACE_5, TEXT_BODY, VIEW_TITLE,
 };
 use crate::views::header::primary_button;
-use crate::views::report_view::range_title;
 use crate::workspace::chrome::{icon_button, segmented};
 use scriba_features::time::reports::Period;
+use scriba_plugin_tracking::report_view::range_title;
 
 /// Teclas do rodapé e o que fazem; no mês as setas andam também de semana.
 const MONTH_HINTS: [(&[&str], &str); 6] = [

@@ -14,20 +14,21 @@ use scriba_features::time::timelog::{
     RunningSession, Session, append_session, clear_running, load_running, read_range, save_running,
 };
 
-use super::host;
-use super::runtime::{self, Service};
-use super::unfinished::ask_unfinished;
-use super::{tracking_indicator, tracking_task_action, vault_scan};
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf};
-use crate::plugins::{Question, Registrar};
-use crate::ui::notice::{notice, warn};
-use crate::ui::time::short_duration;
-use crate::workspace::Workspace;
+use crate::unfinished::ask_unfinished;
+use crate::{tracking_indicator, tracking_task_action};
 use scriba_plugin_tasks::edit::{self, TaskKey};
 use scriba_plugin_tasks::task_facts;
 use scriba_plugin_tasks::task_panel::labels::split_tags;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::{Question, Registrar};
+use scriba_shell::ui::notice::{notice, warn};
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::views::host;
+use scriba_shell::views::runtime::{self, Service};
+use scriba_shell::views::vault_scan;
+use scriba_shell::workspace::Workspace;
 
 /// Antes disto não há registro do Scriba.
 const FIRST_DAY: Date = date(2000, 1, 1);
@@ -84,7 +85,7 @@ pub fn shared(cx: &App) -> Entity<Tracker> {
 }
 
 /// O serviço do cronômetro por tarefa e o indicador dele.
-pub(super) fn register(cx: &mut Registrar) {
+pub(crate) fn register(cx: &mut Registrar) {
     let tracker = cx.new(|_| Tracker::default());
     cx.observe(&tracker, |_, cx| runtime::timing_changed(cx))
         .detach();
@@ -127,7 +128,7 @@ pub(super) fn register(cx: &mut Registrar) {
     tracking_indicator::register(cx);
 }
 
-pub(super) fn register_commands(cx: &mut Registrar) {
+pub(crate) fn register_commands(cx: &mut Registrar) {
     // Antes de "abrir calendário", que já está registrado.
     register_command_after(
         cx,
@@ -159,7 +160,7 @@ pub fn shown_title(cx: &App, task: Option<&str>) -> String {
 }
 
 /// Com o cronômetro correndo, desligar o plugin pergunta antes.
-pub(super) fn ask_before_off(cx: &App) -> Option<Question> {
+pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
     let tracker = shared(cx);
     let tracker = tracker.read(cx);
     let task = shown_title(cx, tracker.running()?.task.as_deref());

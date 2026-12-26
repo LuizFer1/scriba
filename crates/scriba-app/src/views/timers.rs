@@ -13,9 +13,10 @@ use scriba_features::time::timers::{Countdown, CountdownStatus, Stopwatch};
 use serde_json::{Value, json};
 
 use super::runtime::{self, Service};
-use super::{alarm_notice, host, tracking};
+use super::{alarm_notice, host};
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
+use scriba_plugin_tracking::tracking;
 
 const STATE_FILE: &str = "timers.json";
 const SETTING: &str = "pomodoro";

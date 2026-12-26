@@ -8,16 +8,16 @@ use gpui_kit::*;
 use super::chart::{card, card_title};
 use super::render::range_title;
 use super::{Bar, Entry, ReportView, has_data};
-use crate::app::zoomed;
-use crate::i18n::{language, t};
-use crate::keycaps::keys;
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{language, t};
+use scriba_shell::keycaps::keys;
+use scriba_shell::theme::metrics::{
     EMPTY_ACTION_ROW, EMPTY_COLUMN_WIDTH, RADIUS_MD, RECENT_ROW, REPORT_EMPTY_TOP, SHARE_BAR,
     SPACE_1, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE,
     TEXT_SMALL, TEXT_TITLE,
 };
-use crate::ui::time::short_duration;
-use crate::workspace::run_command;
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::workspace::run_command;
 
 /// As colunas das quebras: nome, barra, tempo e parte, como no canvas.
 const COLUMNS: [f32; 4] = [0.46, 0.26, 0.17, 0.11];

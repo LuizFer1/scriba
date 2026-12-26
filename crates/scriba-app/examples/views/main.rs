@@ -187,7 +187,7 @@ async fn play(
             open(views::REPORT_VIEW, cx);
             pause(cx, 400).await;
             let _ = window.update(cx, |_, window, cx| {
-                views::report_sessions::add_in_current(window, cx)
+                scriba_plugin_tracking::report_sessions::add_in_current(window, cx)
             });
         }
         "calendar" => open(views::CALENDAR_VIEW, cx),

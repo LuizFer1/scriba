@@ -6726,6 +6726,7 @@ dependencies = [
  "scriba-plugin-graph",
  "scriba-plugin-notes",
  "scriba-plugin-tasks",
+ "scriba-plugin-tracking",
  "scriba-shell",
  "serde_json",
  "tempfile",
@@ -6817,6 +6818,17 @@ dependencies = [
  "jiff 0.2.46",
  "scriba-core",
  "scriba-features",
+ "scriba-shell",
+]
+
+[[package]]
+name = "scriba-plugin-tracking"
+version = "0.2.3"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-features",
+ "scriba-plugin-tasks",
  "scriba-shell",
 ]
 

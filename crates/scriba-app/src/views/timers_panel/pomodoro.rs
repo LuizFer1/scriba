@@ -22,7 +22,7 @@ use crate::theme::metrics::{
 use crate::ui::time::countdown_clock;
 use crate::views::host;
 use crate::views::timers::{Timers, phase_name};
-use crate::views::tracking::task_title;
+use scriba_plugin_tracking::tracking::task_title;
 
 const STEPS: [(&str, Setting); 4] = [
     ("pomodoro.config.focus", Setting::Focus),

@@ -1,7 +1,7 @@
 use super::*;
-use scriba_app::views::report_view::ReportView;
 use scriba_features::time::reports::Period;
 use scriba_features::time::timelog::Kind;
+use scriba_plugin_tracking::report_view::ReportView;
 
 const LOG: &str = ".scriba/time/2026-03.md";
 

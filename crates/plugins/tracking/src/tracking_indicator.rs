@@ -4,16 +4,16 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
-use super::host::{self, StatusItem};
-use super::indicators::{chip, indicator, indicator_button, time_text};
-use super::tracking::{self, stop_tracking, task_title};
-use super::unfinished::ask_unfinished;
-use crate::app::zoomed;
-use crate::i18n::t;
-use crate::plugins::Registrar;
-use crate::theme::metrics::TEXT_CAPTION;
-use crate::ui::time::clock;
+use crate::tracking::{self, stop_tracking, task_title};
+use crate::unfinished::ask_unfinished;
 use scriba_plugin_tasks::task_panel::TASKS_VIEW;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::t;
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::TEXT_CAPTION;
+use scriba_shell::ui::time::clock;
+use scriba_shell::views::host::{self, StatusItem};
+use scriba_shell::views::indicators::{chip, indicator, indicator_button, time_text};
 
 pub(super) fn register(cx: &mut Registrar) {
     host::register_status_item(

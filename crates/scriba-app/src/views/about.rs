@@ -1,4 +1,4 @@
-//! Como a página Plugins apresenta os três plugins que ainda moram neste crate.
+//! Como a página Plugins apresenta os dois plugins que ainda moram neste crate.
 
 use gpui_kit::assets::IconName;
 
@@ -24,18 +24,6 @@ pub(super) const CALENDAR: About = About {
         with("tasks", "plugin.calendar.with.tasks"),
         with("tracking", "plugin.calendar.with.tracking"),
     ],
-};
-
-pub(super) const TRACKING: About = About {
-    icon: IconName::ChartColumn,
-    group: Group::Time,
-    order: 2,
-    brings: &[
-        brings(IconName::Play, "plugin.tracking.timer", Some("time.toggle")),
-        brings(IconName::ChartColumn, "plugin.tracking.report", None),
-        brings(IconName::PanelBottom, "plugin.tracking.status", None),
-    ],
-    with: &[with("tasks", "plugin.tracking.with.tasks")],
 };
 
 pub(super) const TIMERS: About = About {

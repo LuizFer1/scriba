@@ -8,21 +8,21 @@ use jiff::civil::Date;
 use scriba_features::time::reports::{Period, period_start};
 
 use super::{PERIODS, ReportView, has_data, last_day};
-use crate::app::zoomed;
-use crate::i18n::{Lang, language, t, t_in, tf, tf_in};
-use crate::theme::metrics::{
+use crate::report_sessions::{CONTEXT, CloseSessions};
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{Lang, language, t, t_in, tf, tf_in};
+use scriba_shell::theme::metrics::{
     ICON_BUTTON, REPORT_HEADER_BOTTOM, REPORT_STAT_GAP, REPORT_TOTAL, SPACE_0P5, SPACE_1P5,
     SPACE_2, SPACE_5, SPACE_8, TEXT_LARGE, TEXT_SMALL, TEXT_TITLE,
 };
-use crate::ui::time::short_duration;
-use crate::views::header::{header, outline_button, text_button, title_row};
-use crate::views::host;
-use crate::views::report_sessions::{CONTEXT, CloseSessions};
-use crate::workspace::chrome::{icon_button, segmented};
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::views::header::{header, outline_button, text_button, title_row};
+use scriba_shell::views::host;
+use scriba_shell::workspace::chrome::{icon_button, segmented};
 
 /// O período por extenso: "14 a 20 de dezembro de 2026", "dezembro de 2026";
 /// sem o ano (`year` falso), "30 de novembro a 6 de dezembro".
-pub(crate) fn range_title(lang: Lang, period: Period, start: Date, year: bool) -> SharedString {
+pub fn range_title(lang: Lang, period: Period, start: Date, year: bool) -> SharedString {
     let month = |date: Date| t_in(lang, &format!("calendar.month.{}", date.month()));
     let suffix = if year { "" } else { ".short" };
     let dated = |date: Date, suffix: &str| {
@@ -270,7 +270,7 @@ impl Render for ReportView {
             .size_full()
             .overflow_y_scroll()
             .text_sm()
-            .line_height(relative(crate::theme::metrics::CANVAS_LINE_HEIGHT))
+            .line_height(relative(scriba_shell::theme::metrics::CANVAS_LINE_HEIGHT))
             .child(self.render_header(cx))
             .child(body)
     }
@@ -282,7 +282,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn the_period_is_written_out_in_each_language() {
-        crate::i18n::add(crate::LOCALES);
+        scriba_shell::i18n::add(crate::LOCALES);
         let start = Date::constant(2026, 12, 14);
         let title = |lang, period, start| range_title(lang, period, start, true).to_string();
         assert_eq!(

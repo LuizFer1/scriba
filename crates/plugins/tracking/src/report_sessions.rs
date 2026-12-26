@@ -14,14 +14,14 @@ use jiff::tz::TimeZone;
 use scriba_features::time::timelog::{Kind, Session, add_session, replace_session_in};
 use scriba_features::time::{Stamp, TimeError};
 
-use super::host;
-use super::report_view::ReportView;
-use crate::app::zoomed;
-use crate::i18n::t;
-use crate::theme::metrics::TextCaption as _;
-use crate::ui::field::{field_error, invalid_border};
-use crate::ui::notice::notice;
-use crate::ui::time::short_duration;
+use crate::report_view::ReportView;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::t;
+use scriba_shell::theme::metrics::TextCaption as _;
+use scriba_shell::ui::field::{field_error, invalid_border};
+use scriba_shell::ui::notice::notice;
+use scriba_shell::ui::time::short_duration;
+use scriba_shell::views::host;
 
 actions!(report, [CloseSessions]);
 

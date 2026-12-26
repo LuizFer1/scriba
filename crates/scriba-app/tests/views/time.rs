@@ -296,10 +296,11 @@ fn the_csv_of_the_period_is_exported(cx: &mut TestAppContext) {
     h.keys("down s");
     h.wait(60);
     h.keys("s");
-    let slot: Rc<RefCell<Option<Entity<views::report_view::ReportView>>>> = Rc::default();
+    let slot: Rc<RefCell<Option<Entity<scriba_plugin_tracking::report_view::ReportView>>>> =
+        Rc::default();
     let out = slot.clone();
     h.cx.update(|_, cx| {
-        cx.observe_new::<views::report_view::ReportView>(move |_, _, cx| {
+        cx.observe_new::<scriba_plugin_tracking::report_view::ReportView>(move |_, _, cx| {
             *out.borrow_mut() = Some(cx.entity());
         })
         .detach();

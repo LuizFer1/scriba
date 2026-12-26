@@ -14,14 +14,8 @@ pub mod daily;
 pub mod event_dialog;
 pub mod event_facts;
 pub mod export;
-pub mod report_sessions;
-pub mod report_view;
 pub mod timers;
 pub mod timers_panel;
-pub mod tracking;
-mod tracking_indicator;
-mod tracking_task_action;
-mod unfinished;
 
 pub(crate) use scriba_shell::views::header;
 pub use scriba_shell::views::{
@@ -29,17 +23,17 @@ pub use scriba_shell::views::{
 };
 
 pub use calendar::CALENDAR_VIEW;
-pub use report_view::REPORT_VIEW;
 pub use scriba_plugin_graph::graph::GRAPH_VIEW;
 pub use scriba_plugin_tasks::task_panel::TASKS_VIEW;
+pub use scriba_plugin_tracking::report_view::REPORT_VIEW;
 pub use timers_panel::TIMERS_VIEW;
-pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use crate::plugins::{About, BASE, Plugin, Registrar};
 use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_graph::PLUGIN as GRAPH;
 use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 use scriba_plugin_tasks::PLUGIN as TASKS;
+use scriba_plugin_tracking::PLUGIN as TRACKING;
 
 /// Na ordem em que se registram, que é a das vistas.
 pub const PLUGINS: [Plugin; 12] = [
@@ -51,11 +45,7 @@ pub const PLUGINS: [Plugin; 12] = [
     TASKS,
     own("calendar", calendar_view, Some(about::CALENDAR)),
     GRAPH,
-    Plugin {
-        needs: &["tasks"],
-        ask: Some(tracking::ask_before_off),
-        ..own("tracking", time_tracking, Some(about::TRACKING))
-    },
+    TRACKING,
     own("timers", alarms_and_timers, Some(about::TIMERS)),
     own(BASE, waiting, None),
     BASES,
@@ -78,13 +68,6 @@ const fn own(id: &'static str, register: fn(&mut Registrar), about: Option<About
 fn calendar_view(cx: &mut Registrar) {
     calendar::register(cx);
     calendar::register_commands(cx);
-}
-
-fn time_tracking(cx: &mut Registrar) {
-    report_view::register(cx);
-    tracking::register(cx);
-    tracking::register_commands(cx);
-    report_view::register_commands(cx);
 }
 
 fn alarms_and_timers(cx: &mut Registrar) {

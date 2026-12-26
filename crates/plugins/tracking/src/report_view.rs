@@ -5,7 +5,7 @@
 use scriba_plugin_tasks::task_panel::labels::split_tags;
 mod chart;
 mod render;
-pub(crate) use render::range_title;
+pub use render::range_title;
 mod tables;
 
 use std::collections::BTreeMap;
@@ -22,23 +22,23 @@ use scriba_features::time::reports::{
 };
 use scriba_features::time::timelog::{self, Session, read_range};
 
-use super::host;
-use super::report_sessions::{self, SessionEditor};
-use super::tracking::{self, Tracker};
-use super::vault_scan::{self, VaultScan};
-use crate::commands::Command;
-use crate::commands::shell::register_command;
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::ui::notice::notice;
-use crate::workspace::Workspace;
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use crate::report_sessions::{self, SessionEditor};
+use crate::tracking::{self, Tracker};
 use scriba_plugin_tasks::task_facts;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::ui::notice::notice;
+use scriba_shell::views::host;
+use scriba_shell::views::vault_scan::{self, VaultScan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 pub const REPORT_VIEW: &str = "report";
 
 /// A vista, o Esc do painel de sessão e a barra de status.
-pub(super) fn register(cx: &mut Registrar) {
+pub(crate) fn register(cx: &mut Registrar) {
     register_view(
         cx,
         ViewSpec {
@@ -69,7 +69,7 @@ fn time_log_status(_: &AnyView, _: &App) -> Option<AnyElement> {
     )
 }
 
-pub(super) fn register_commands(cx: &mut Registrar) {
+pub(crate) fn register_commands(cx: &mut Registrar) {
     register_command(
         cx,
         Command {
@@ -131,7 +131,7 @@ pub(super) fn last_day(period: Period, start: Date) -> Date {
 }
 
 /// As sessões recortadas ao intervalo de dias `[first, last]`.
-pub(crate) fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
+pub fn clip(sessions: &[Session], first: Date, last: Date, tz: &TimeZone) -> Vec<Session> {
     let midnight = |date: Date| -> Option<Timestamp> {
         date.to_zoned(tz.clone())
             .ok()

@@ -256,7 +256,7 @@ fn undo_keeps_the_id_the_timer_gave_to_an_open_note(cx: &mut TestAppContext) {
                 line: task.line,
                 raw: task.raw,
             };
-            scriba_app::views::tracking::start_tracking(shell, &key, window, cx);
+            scriba_plugin_tracking::tracking::start_tracking(shell, &key, window, cx);
         });
     });
     settle(h.cx);
@@ -354,7 +354,11 @@ fn an_unfinished_session_is_asked_about_and_not_closed_at_now(cx: &mut TestAppCo
     assert!(h.cx.read(|cx| services.tracker.read(cx).unfinished().is_some()));
     assert!(h.sessions().is_empty());
     h.cx.update(|window, cx| {
-        views::resolve_unfinished(scriba_app::views::tracking::Resume::Close, window, cx);
+        scriba_plugin_tracking::resolve_unfinished(
+            scriba_plugin_tracking::tracking::Resume::Close,
+            window,
+            cx,
+        );
     });
     settle(h.cx);
     let sessions = h.sessions();

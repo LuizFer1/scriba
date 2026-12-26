@@ -22,6 +22,7 @@ scriba-plugin-bases.workspace = true
 scriba-plugin-graph.workspace = true
 scriba-plugin-notes.workspace = true
 scriba-plugin-tasks.workspace = true
+scriba-plugin-tracking.workspace = true
 scriba-shell.workspace = true
 gpui-kit.workspace = true
 trash.workspace = true

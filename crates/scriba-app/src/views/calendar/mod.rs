@@ -27,7 +27,6 @@ use super::calendar_model::{
     snap, time_at, week_start,
 };
 use super::event_dialog::{Target, change_event, open_event_dialog};
-use super::tracking::{self, Tracker};
 use super::vault_scan::{self, VaultScan};
 use super::{event_facts, host};
 use crate::app::AppState;
@@ -39,6 +38,7 @@ use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 use scriba_plugin_tasks::edit::{self, TaskChange, TaskKey};
 use scriba_plugin_tasks::task_facts;
+use scriba_plugin_tracking::tracking::{self, Tracker};
 
 mod chip;
 mod day_panel;
