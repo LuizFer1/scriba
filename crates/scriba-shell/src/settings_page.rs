@@ -11,7 +11,7 @@ mod keyboard_view;
 mod md_files;
 pub mod model;
 pub mod parts;
-mod plugins;
+pub(crate) mod plugins;
 pub mod registry;
 mod shell;
 mod theme_cards;

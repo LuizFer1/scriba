@@ -24,7 +24,7 @@ use crate::workspace::panel_parts::field;
 use crate::workspace::{shortcut, switch_plugin};
 
 /// O título de cada grupo da lista.
-const GROUPS: [(Group, &str); 3] = [
+pub(crate) const GROUPS: [(Group, &str); 3] = [
     (Group::Notes, "settings.plugins.notes"),
     (Group::Time, "settings.plugins.time"),
     (Group::Outside, "settings.plugins.outside"),
@@ -141,21 +141,10 @@ fn section(
 
 /// Ao lado do título: quantos estão ligados e o campo do filtro.
 fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div {
-    let count = tf(
-        "settings.plugins.count",
-        &[("on", &on.to_string()), ("total", &total.to_string())],
-    );
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_4))
-        .child(
-            div()
-                .debug_selector(move || format!("plugins-count-{on}-{total}"))
-                .flex_none()
-                .text_size(zoomed(cx, TEXT_SMALL))
-                .text_color(cx.theme().muted_foreground)
-                .child(count),
-        )
+        .child(count(on, total, cx).text_size(zoomed(cx, TEXT_SMALL)))
         .child(
             div()
                 .debug_selector(|| "plugins-filter".to_owned())
@@ -169,7 +158,20 @@ fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div
         )
 }
 
-/// A linha de um plugin: clicar escolhe; o interruptor liga, desliga e escolhe.
+/// Quantos dos plugins estão ligados.
+pub(crate) fn count(on: usize, total: usize, cx: &App) -> Div {
+    let text = tf(
+        "settings.plugins.count",
+        &[("on", &on.to_string()), ("total", &total.to_string())],
+    );
+    div()
+        .debug_selector(move || format!("plugins-count-{on}-{total}"))
+        .flex_none()
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// A linha da página: clicar escolhe; o interruptor liga, desliga e escolhe.
 fn row(
     state: &Entity<PluginsPage>,
     id: &'static str,
@@ -178,7 +180,56 @@ fn row(
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
+    // A linha escolhida já tem a cor da etiqueta, que leva o fundo do cartão.
+    let badge = if selected {
+        theme.sidebar
+    } else {
+        theme.accent
+    };
     let on = is_on(cx, id);
+    let (pick, flip) = (state.clone(), state.clone());
+    let switch = plugin_switch(
+        id,
+        on,
+        move |on, window, cx| {
+            switch_plugin(id, on, window, cx);
+            flip.update(cx, |this, cx| this.select(id, cx));
+        },
+        cx,
+    );
+    plugin_row(id, icon, on, badge, switch, cx)
+        .cursor_pointer()
+        .on_click(move |_, _, cx| pick.update(cx, |this, cx| this.select(id, cx)))
+}
+
+/// O interruptor de um plugin.
+pub(crate) fn plugin_switch(
+    id: &'static str,
+    on: bool,
+    flip: impl Fn(bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    parts::toggle(
+        SharedString::from(format!("plugin-switch-{id}")),
+        on,
+        flip,
+        cx,
+    )
+    .debug_selector(move || format!("plugin-switch-{id}"))
+}
+
+/// A linha de um plugin, na página Plugins e na primeira abertura: o ícone, o
+/// nome e o resumo, de quem ele precisa (etiqueta no fundo `badge`) e o
+/// interruptor.
+pub(crate) fn plugin_row(
+    id: &'static str,
+    icon: IconName,
+    on: bool,
+    badge: Hsla,
+    switch: Stateful<Div>,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
     let (icon_color, name_color) = if on {
         (theme.secondary_foreground, theme.foreground)
     } else {
@@ -195,17 +246,6 @@ fn row(
         .text_color(theme.muted_foreground)
         .truncate()
         .child(t(&key(id, "summary")));
-    let (pick, flip) = (state.clone(), state.clone());
-    let switch = parts::toggle(
-        SharedString::from(format!("plugin-switch-{id}")),
-        on,
-        move |on, window, cx| {
-            switch_plugin(id, on, window, cx);
-            flip.update(cx, |this, cx| this.select(id, cx));
-        },
-        cx,
-    )
-    .debug_selector(move || format!("plugin-switch-{id}"));
     div()
         .id(SharedString::from(format!("plugin-row-{id}")))
         .debug_selector(move || format!("plugin-row-{id}"))
@@ -213,7 +253,6 @@ fn row(
         .h(zoomed(cx, PLUGIN_ROW))
         .px(zoomed(cx, SPACE_4))
         .gap(zoomed(cx, PLUGIN_ROW_GAP))
-        .cursor_pointer()
         .child(
             Icon::new(icon)
                 .size(zoomed(cx, PLUGIN_ROW_ICON))
@@ -223,21 +262,13 @@ fn row(
         .children(
             needs(cx, id)
                 .iter()
-                .map(|need| needs_label(id, need, selected, cx)),
+                .map(|need| needs_label(id, need, badge, cx)),
         )
         .child(switch)
-        .on_click(move |_, _, cx| pick.update(cx, |this, cx| this.select(id, cx)))
 }
 
-/// A etiqueta de quem não funciona sem outro. Na linha escolhida, que já tem a
-/// cor da etiqueta, ela leva o fundo do cartão.
-fn needs_label(id: &'static str, need: &str, selected: bool, cx: &App) -> Div {
-    let theme = cx.theme();
-    let background = if selected {
-        theme.sidebar
-    } else {
-        theme.accent
-    };
+/// A etiqueta de quem não funciona sem outro.
+fn needs_label(id: &'static str, need: &str, background: Hsla, cx: &App) -> Div {
     div()
         .debug_selector(move || format!("plugin-needs-{id}"))
         .h_flex()
@@ -248,7 +279,7 @@ fn needs_label(id: &'static str, need: &str, selected: bool, cx: &App) -> Div {
         .whitespace_nowrap()
         .text_size(zoomed(cx, TEXT_CAPTION))
         .bg(background)
-        .text_color(theme.secondary_foreground)
+        .text_color(cx.theme().secondary_foreground)
         .child(tf("settings.plugins.needs", &[("name", &title(need))]))
 }
 

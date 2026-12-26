@@ -22,7 +22,7 @@ use crate::theme::metrics::{
 use crate::workspace::chrome::{icon_button, switch};
 
 /// O título de uma seção, acima do cartão, com `top` de margem em cima.
-pub(super) fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
+pub(crate) fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .h_flex()
@@ -66,7 +66,7 @@ pub(super) fn frame(cx: &App) -> Div {
 }
 
 /// Um cartão com as linhas separadas por um divisor.
-pub(super) fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
+pub(crate) fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
     let border = cx.theme().border;
     frame(cx).children(rows.into_iter().enumerate().map(|(index, row)| {
         div()
@@ -225,7 +225,7 @@ pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// O interruptor com o clique.
-pub(super) fn toggle(
+pub(crate) fn toggle(
     id: impl Into<ElementId>,
     on: bool,
     flip: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -416,7 +416,7 @@ pub fn text_state(
 }
 
 /// O halo de um campo em foco: 2 px na cor de foco, bem fraca.
-pub(super) fn focus_ring(cx: &App) -> Vec<BoxShadow> {
+pub(crate) fn focus_ring(cx: &App) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color: crate::theme::found(cx),
         offset: point(px(0.), px(0.)),

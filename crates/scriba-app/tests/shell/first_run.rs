@@ -165,3 +165,98 @@ fn the_cards_stack_in_a_narrow_window(cx: &mut TestAppContext) {
     assert_eq!(notes.left(), full.left());
     assert!(full.top() > notes.bottom(), "{notes:?} {full:?}");
 }
+
+/// A tela de um a um, a partir do cartão `card`.
+fn one_by_one<'a>(
+    card: &'static str,
+    cx: &'a mut TestAppContext,
+) -> (Shell, &'a mut VisualTestContext) {
+    let (shell, cx) = first_opening(cx);
+    click(cx, card);
+    click(cx, "first-run-one-by-one");
+    assert!(shows(cx, "first-run-plugins") && !shows(cx, "first-run"));
+    (shell, cx)
+}
+
+/// Se nada foi gravado: a pergunta continua sem resposta.
+fn unanswered(cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| {
+        let settings = app::settings(cx);
+        settings.choose_plugins && settings.plugins.is_empty()
+    })
+}
+
+/// O que foi gravado para Tarefas e Tempo por tarefa.
+fn saved_task_and_time(cx: &mut VisualTestContext) -> [Option<bool>; 2] {
+    cx.update(|_, cx| {
+        let saved = &app::settings(cx).plugins;
+        ["tasks", "tracking"].map(|id| saved.get(id).copied())
+    })
+}
+
+#[gpui_kit::test]
+fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-notes", cx);
+    assert!(shows(cx, "plugins-count-7-14"));
+    click(cx, "plugin-switch-graph");
+    assert!(shows(cx, "plugins-count-8-14"));
+    assert!(unanswered(cx));
+
+    click(cx, "first-run-continue");
+    assert!(shows(cx, "welcome") && !shows(cx, "first-run-plugins"));
+    let mut expected = cx.update(|_, cx| profile(cx, false));
+    expected.insert("graph".to_owned(), true);
+    cx.update(|_, cx| {
+        let settings = app::settings(cx);
+        assert!(!settings.choose_plugins);
+        assert_eq!(settings.plugins, expected);
+    });
+}
+
+#[gpui_kit::test]
+fn time_per_task_brings_tasks_in_the_draft(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-notes", cx);
+    click(cx, "plugin-switch-tracking");
+    assert!(shows(cx, "plugins-count-9-14"));
+    click(cx, "first-run-continue");
+    assert_eq!(saved_task_and_time(cx), [Some(true), Some(true)]);
+}
+
+#[gpui_kit::test]
+fn tasks_take_time_per_task_with_them_in_the_draft(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-full", cx);
+    assert!(shows(cx, "plugins-count-14-14"));
+    click(cx, "plugin-switch-tasks");
+    // Sem pergunta: nada está em uso.
+    assert!(shows(cx, "plugins-count-12-14"));
+    click(cx, "first-run-continue");
+    assert_eq!(saved_task_and_time(cx), [Some(false), Some(false)]);
+}
+
+#[gpui_kit::test]
+fn back_leaves_nothing_saved(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-notes", cx);
+    click(cx, "plugin-switch-graph");
+    click(cx, "first-run-back");
+    assert!(shows(cx, "first-run") && !shows(cx, "first-run-plugins"));
+    assert!(unanswered(cx));
+
+    // O rascunho foi embora, e o cartão marcado continua o mesmo.
+    click(cx, "first-run-one-by-one");
+    assert!(shows(cx, "plugins-count-7-14"));
+    keys(cx, "escape");
+    assert!(shows(cx, "first-run"));
+    assert!(unanswered(cx));
+    keys(cx, "enter");
+    assert!(answered(cx, false));
+}
+
+#[gpui_kit::test]
+fn the_switches_are_reached_with_tab(cx: &mut TestAppContext) {
+    let (_shell, cx) = one_by_one("first-run-full", cx);
+    // O primeiro Tab chega a Busca, o primeiro interruptor.
+    keys(cx, "tab");
+    press_enter(cx);
+    assert!(shows(cx, "plugins-count-13-14"));
+    assert!(unanswered(cx));
+}

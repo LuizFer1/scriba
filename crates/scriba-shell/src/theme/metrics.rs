@@ -368,7 +368,7 @@ pub const FIRST_RUN_TITLE_LINE: f32 = 34.;
 pub const FIRST_RUN_TEXT: f32 = 16.;
 pub const FIRST_RUN_CARDS_TOP: f32 = 36.;
 /// Os cartões de escolha: o canto, a largura abaixo da qual ficam um sob o
-/// outro, o botão de escolha, o espaço até os textos, a folga de cima e as
+/// outro (como as colunas da tela de um a um), o botão de escolha, o espaço até os textos, a folga de cima e as
 /// entrelinhas do nome e da lista.
 pub const CHOICE_RADIUS: f32 = 10.;
 pub const CHOICE_MIN: f32 = 440.;

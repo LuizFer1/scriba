@@ -9,7 +9,8 @@ use gpui_kit::*;
 
 use super::super::Workspace;
 use super::super::chrome::{choice_frame, radio};
-use super::super::welcome::{LOGO, opening_screen};
+use super::super::welcome::LOGO;
+use super::{continue_button, screen, title_and_hint};
 use crate::app::zoomed;
 use crate::i18n::t;
 use crate::theme::metrics::*;
@@ -29,20 +30,8 @@ impl Workspace {
             .mt(zoomed(cx, FIRST_RUN_CARDS_TOP))
             .child(self.choice_card(false, window, cx))
             .child(self.choice_card(true, window, cx));
-        let column = div()
-            .v_flex()
-            .w_full()
-            .max_w(zoomed(cx, FIRST_RUN_WIDTH))
-            .child(heading(cx))
-            .child(cards)
-            .child(actions(cx));
-        let content = div()
-            .flex()
-            .justify_center()
-            .px(zoomed(cx, SPACE_6))
-            .pb(zoomed(cx, SPACE_8))
-            .child(column);
-        opening_screen("first-run", FIRST_RUN_TOP, content, cx)
+        let column = div().child(heading(cx)).child(cards).child(actions(cx));
+        screen("first-run", column, cx)
     }
 
     /// Um cartão. A caixa de fora guarda o lugar: marcar não muda o tamanho.
@@ -114,50 +103,32 @@ impl Workspace {
 
 /// O ícone, a pergunta e o lembrete de que dá para mudar depois.
 fn heading(cx: &App) -> Div {
-    let question = div()
-        .text_size(zoomed(cx, FIRST_RUN_TITLE))
-        .line_height(zoomed(cx, FIRST_RUN_TITLE_LINE))
-        .font_semibold()
-        .child(t("first_run.title"));
-    let hint = div()
-        .text_size(zoomed(cx, FIRST_RUN_TEXT))
-        .text_color(cx.theme().secondary_foreground)
-        .child(t("first_run.subtitle"));
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_5))
         .child(img(LOGO.clone()).size(zoomed(cx, WELCOME_LOGO)).flex_none())
-        .child(
-            div()
-                .v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(zoomed(cx, SPACE_1))
-                .child(question)
-                .child(hint),
-        )
+        .child(title_and_hint(
+            t("first_run.title"),
+            t("first_run.subtitle"),
+            cx,
+        ))
 }
 
 /// "Continuar" e o link para escolher plugin a plugin.
 fn actions(cx: &mut Context<Workspace>) -> Div {
-    let button = Button::new("first-run-continue")
-        .primary()
-        .h(zoomed(cx, WELCOME_BUTTON))
-        .px(zoomed(cx, SPACE_3))
-        .font_semibold();
-    let go = labeled(button, t("first_run.continue"), cx)
-        .on_click(cx.listener(|this, _, _, cx| this.finish_first_run(cx)));
     let link = Button::new("first-run-one-by-one").link();
+    let link = labeled(link, t("first_run.one_by_one"), cx)
+        .on_click(cx.listener(|this, _, window, cx| this.open_one_by_one(window, cx)));
     div()
         .h_flex()
         .mt(zoomed(cx, SPACE_8))
         .gap(zoomed(cx, SPACE_5))
+        .child(continue_button(cx))
         .child(
             div()
-                .debug_selector(|| "first-run-continue".to_owned())
-                .child(go),
+                .debug_selector(|| "first-run-one-by-one".to_owned())
+                .child(link),
         )
-        .child(labeled(link, t("first_run.one_by_one"), cx))
 }
 
 /// O botão de escolha, o nome, a frase e o que vem ligado.

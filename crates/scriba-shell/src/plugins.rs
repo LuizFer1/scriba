@@ -189,12 +189,18 @@ pub fn enabled<'a, T: Copy>(
         .map(|(_, value)| *value)
 }
 
-/// Os ligados que param sem `id`.
-pub fn needed_by(cx: &App, id: &str) -> Vec<&'static str> {
+/// Os que precisam de `id`, direto ou através de outro.
+fn dependents<'a>(cx: &'a App, id: &'a str) -> impl Iterator<Item = &'static str> + 'a {
     catalogue(cx)
         .iter()
         .map(|plugin| plugin.id)
-        .filter(|other| is_on(cx, other) && required(cx, other).contains(&id))
+        .filter(move |other| required(cx, other).contains(&id))
+}
+
+/// Os ligados que param sem `id`.
+pub fn needed_by(cx: &App, id: &str) -> Vec<&'static str> {
+    dependents(cx, id)
+        .filter(|other| is_on(cx, other))
         .collect()
 }
 
@@ -225,6 +231,19 @@ pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
             (plugin.id.to_owned(), on)
         })
         .collect()
+}
+
+/// Marca `id` num rascunho da escolha, sem gravar nem perguntar: ligar traz o
+/// que ele precisa e desligar leva quem precisa dele.
+pub(crate) fn mark(cx: &App, draft: &mut BTreeMap<String, bool>, id: &str, on: bool) {
+    let others = if on {
+        required(cx, id)
+    } else {
+        dependents(cx, id).collect()
+    };
+    for each in others.into_iter().chain([id]) {
+        draft.insert(each.to_owned(), on);
+    }
 }
 
 /// Grava a escolha da primeira abertura: ligado ou desligado para cada plugin,
