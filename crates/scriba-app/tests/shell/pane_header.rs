@@ -142,3 +142,12 @@ fn the_more_menu_has_the_export_item(_cx: &mut TestAppContext) {
     let (_, title) = item.expect("export item");
     assert_eq!(*title, "cmd.note_export_html");
 }
+
+#[gpui_kit::test]
+fn the_empty_workspace_daily_action_opens_the_daily_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("Ideias.md", "")]);
+    let (shell, cx) = open(cx, Settings::default(), dir.path());
+    assert_eq!(active(&shell, cx), None);
+    click(cx, "empty-daily");
+    assert!(active(&shell, cx).is_some());
+}

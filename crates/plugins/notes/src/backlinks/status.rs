@@ -7,11 +7,11 @@ use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use crate::app::zoomed;
-use crate::i18n::tf;
-use crate::theme::metrics::SPACE_1P5;
-use crate::workspace::panels::PanelContext;
-use crate::workspace::status_items::NoteStatus;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::tf;
+use scriba_shell::theme::metrics::SPACE_1P5;
+use scriba_shell::workspace::panels::PanelContext;
+use scriba_shell::workspace::status_items::NoteStatus;
 
 pub(super) const ITEM: NoteStatus = NoteStatus {
     id: "backlinks",

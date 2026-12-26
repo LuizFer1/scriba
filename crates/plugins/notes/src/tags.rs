@@ -13,17 +13,17 @@ use gpui_kit::*;
 use scriba_core::links::TagCount;
 use scriba_core::vault::VaultPath;
 
-use crate::app::zoomed;
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::theme::metrics::*;
-use crate::workspace::Workspace;
-use crate::workspace::chrome::icon_button;
-use crate::workspace::index::VaultIndex;
-use crate::workspace::panel_parts::{command_button, empty_state, field, header};
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use scriba_shell::app::zoomed;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::*;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::index::VaultIndex;
+use scriba_shell::workspace::panel_parts::{command_button, empty_state, field, header};
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_view(

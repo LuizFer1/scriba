@@ -29,8 +29,6 @@ mod export;
 mod external;
 mod file_kinds;
 mod mcp_process;
-mod mentions;
-mod outgoing;
 mod palette;
 mod pane_header;
 mod plugins;

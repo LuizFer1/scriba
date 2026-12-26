@@ -1,5 +1,6 @@
 use super::*;
-use scriba_app::views::notes::outgoing::Outgoing;
+use scriba_plugin_notes::OUTGOING;
+use scriba_plugin_notes::outgoing::Outgoing;
 
 const NOTES: [(&str, &str); 3] = [
     (
@@ -9,6 +10,10 @@ const NOTES: [(&str, &str); 3] = [
     ("Ideias.md", ""),
     ("Diario.md", ""),
 ];
+
+fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    app::init(cx, settings, dir, &[OUTGOING]);
+}
 
 fn counts(shell: &Shell, cx: &mut VisualTestContext) -> (usize, usize, usize) {
     cx.update(|_, cx| {
@@ -34,7 +39,7 @@ fn open_panel<'a>(
 }
 
 fn open_shell<'a>(cx: &'a mut TestAppContext, path: &Path) -> (Shell, &'a mut VisualTestContext) {
-    open(cx, Settings::default(), path)
+    testing::open(cx, init, Settings::default(), path)
 }
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
@@ -73,13 +78,4 @@ fn without_a_note_it_shows_the_empty_state(cx: &mut TestAppContext) {
     let (shell, _dir, cx) = open_panel(cx, &NOTES, None);
     assert_eq!(counts(&shell, cx), (0, 0, 0));
     assert!(cx.debug_bounds("outgoing-empty").is_some());
-}
-
-#[gpui_kit::test]
-fn the_empty_workspace_daily_action_opens_the_daily_note(cx: &mut TestAppContext) {
-    let dir = vault(&NOTES);
-    let (shell, cx) = open_shell(cx, dir.path());
-    assert_eq!(active(&shell, cx), None);
-    click(cx, "empty-daily");
-    assert!(active(&shell, cx).is_some());
 }

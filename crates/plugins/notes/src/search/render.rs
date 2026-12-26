@@ -10,11 +10,11 @@ use gpui_kit::*;
 use scriba_core::search::query_parts;
 
 use super::{Group, SearchView};
-use crate::app::zoomed;
-use crate::i18n::{t, tf};
-use crate::theme::metrics::*;
-use crate::workspace::chrome::icon_button;
-use crate::workspace::panel_parts::{
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::theme::metrics::*;
+use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::panel_parts::{
     PreviewAt, action_button, command_button, empty_state, field, header, highlighted, label,
     with_preview,
 };

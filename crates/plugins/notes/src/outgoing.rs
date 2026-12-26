@@ -12,17 +12,19 @@ use scriba_core::links::LinkKind;
 use scriba_core::search::mentioned_notes;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::workspace::Workspace;
-use crate::workspace::index::VaultIndex;
-use crate::workspace::panel_parts::{
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::index::VaultIndex;
+use scriba_shell::workspace::panel_parts::{
     PreviewAt, command_button, empty_state, header, hint, row, with_preview,
 };
-use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
-use crate::workspace::store::VaultStore;
+use scriba_shell::workspace::panels::{
+    PanelContext, Placement, VaultModel, ViewSpec, register_view,
+};
+use scriba_shell::workspace::store::VaultStore;
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_view(

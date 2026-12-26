@@ -1,12 +1,25 @@
 use super::*;
-use scriba_app::views::notes::backlinks::Backlinks;
 use scriba_core::links::LinkStyle;
+use scriba_plugin_notes::BACKLINKS;
+use scriba_plugin_notes::backlinks::Backlinks;
 
 const NOTES: [(&str, &str); 3] = [
     ("Projeto Atlas.md", "# Projeto Atlas\n"),
     ("Ideias.md", "um artigo útil para o projeto atlas\n"),
     ("Privado/Segredo.md", "o projeto atlas é segredo\n"),
 ];
+
+fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    app::init(cx, settings, dir, &[BACKLINKS]);
+}
+
+fn open<'a>(
+    cx: &'a mut TestAppContext,
+    settings: Settings,
+    folder: &Path,
+) -> (Shell, &'a mut VisualTestContext) {
+    testing::open(cx, init, settings, folder)
+}
 
 fn counts(shell: &Shell, cx: &mut VisualTestContext) -> usize {
     cx.update(|_, cx| {

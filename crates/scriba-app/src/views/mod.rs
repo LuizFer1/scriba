@@ -18,7 +18,6 @@ pub mod export;
 pub mod graph;
 pub mod graph_model;
 pub mod graph_raster;
-pub mod notes;
 pub mod report_sessions;
 pub mod report_view;
 pub mod task_blocks;
@@ -45,30 +44,15 @@ pub use timers_panel::TIMERS_VIEW;
 pub use unfinished::{ask_unfinished, resolve_unfinished};
 
 use crate::plugins::{BASE, Plugin, Registrar};
-use notes::{backlinks, outgoing, outline, query_blocks, search, tags};
+use scriba_plugin_notes::{BACKLINKS, OUTGOING, OUTLINE, SEARCH, TAGS};
 
 /// Na ordem em que se registram, que é a das vistas.
 pub const PLUGINS: [Plugin; 7] = [
-    Plugin {
-        id: "search",
-        register: register_search,
-    },
-    Plugin {
-        id: "tags",
-        register: tags::register,
-    },
-    Plugin {
-        id: "outline",
-        register: outline::register,
-    },
-    Plugin {
-        id: "backlinks",
-        register: backlinks::register,
-    },
-    Plugin {
-        id: "outgoing",
-        register: outgoing::register,
-    },
+    SEARCH,
+    TAGS,
+    OUTLINE,
+    BACKLINKS,
+    OUTGOING,
     Plugin {
         id: BASE,
         register: waiting,
@@ -78,11 +62,6 @@ pub const PLUGINS: [Plugin; 7] = [
         register: base::register,
     },
 ];
-
-fn register_search(cx: &mut Registrar) {
-    search::register(cx);
-    query_blocks::register(cx);
-}
 
 /// O que ainda não é plugin. Vistas, serviços, indicadores e comandos ficam na
 /// ordem destas chamadas.

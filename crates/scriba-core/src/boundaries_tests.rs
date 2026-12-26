@@ -26,13 +26,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/graph/", "graph"),
     ("views/graph_model/", "graph"),
     ("views/graph_raster.rs", "graph"),
-    ("views/notes/backlinks.rs", "backlinks"),
-    ("views/notes/backlinks/", "backlinks"),
-    ("views/notes/outgoing.rs", "outgoing"),
-    ("views/notes/outline.rs", "outline"),
-    ("views/notes/query_blocks.rs", "search"),
-    ("views/notes/search/", "search"),
-    ("views/notes/tags.rs", "tags"),
     ("views/report_sessions.rs", "tracking"),
     ("views/report_view.rs", "tracking"),
     ("views/report_view/", "tracking"),
@@ -46,6 +39,19 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/tracking_indicator.rs", "tracking"),
     ("views/tracking_task_action.rs", "tracking"),
     ("views/unfinished.rs", "tracking"),
+];
+
+/// De quem é cada caminho de `plugins/notes/src`: cinco plugins num crate só,
+/// então o compilador não impede um de importar o outro.
+const NOTES_OWNERS: &[(&str, &str)] = &[
+    ("lib.rs", "app"),
+    ("backlinks.rs", "backlinks"),
+    ("backlinks/", "backlinks"),
+    ("outgoing.rs", "outgoing"),
+    ("outline.rs", "outline"),
+    ("query_blocks.rs", "search"),
+    ("search/", "search"),
+    ("tags.rs", "tags"),
 ];
 
 /// Quais outras features cada uma pode usar. `app` junta tudo.
@@ -67,8 +73,13 @@ const SHELL_VIEWS: &[&str] = &[
     "views/vault_scan",
 ];
 
-fn owner(path: &str) -> &'static str {
-    OWNERS
+/// Pastas cujos módulos se citam como `crate::pasta::modulo`.
+const AREAS: [&str; 3] = ["views", "workspace", "settings_page"];
+
+type Owners = &'static [(&'static str, &'static str)];
+
+fn owner(owners: Owners, path: &str) -> &'static str {
+    owners
         .iter()
         .filter(|(prefix, _)| path.starts_with(prefix))
         .max_by_key(|(prefix, _)| prefix.len())
@@ -156,7 +167,7 @@ fn cited(file: &str, text: &str, modules: &BTreeSet<String>) -> BTreeSet<String>
             found.insert(path.join("/"));
         }
     };
-    for area in ["views", "workspace", "settings_page"] {
+    for area in AREAS {
         let key = format!("crate::{area}::");
         for (at, _) in text.match_indices(&key) {
             add(&[area], at + key.len());
@@ -195,16 +206,16 @@ fn cited(file: &str, text: &str, modules: &BTreeSet<String>) -> BTreeSet<String>
             }
         }
     }
-    // Módulo de um arquivo só na raiz: `crate::mcp_host`.
+    // Módulo na raiz: `crate::mcp_host`, `crate::search`.
     for (at, key) in text.match_indices("crate::") {
         let at = at + key.len();
-        let is_file = |name: &String| modules.contains(&format!("{name}.rs"));
-        found.extend(names(&text, at).into_iter().filter(is_file));
+        let is_module = |name: &String| !AREAS.contains(&name.as_str()) && known(name);
+        found.extend(names(&text, at).into_iter().filter(is_module));
     }
     found
 }
 
-fn violations(root: &Path) -> BTreeSet<String> {
+fn violations(root: &Path, owners: Owners) -> BTreeSet<String> {
     let mut files = Vec::new();
     sources(root, &mut files);
     let modules: BTreeSet<String> = files
@@ -220,7 +231,7 @@ fn violations(root: &Path) -> BTreeSet<String> {
         let Ok(text) = std::fs::read_to_string(root.join(file)) else {
             continue;
         };
-        let from = owner(file);
+        let from = owner(owners, file);
         for path in cited(file, &text, &modules) {
             if SHELL_VIEWS.contains(&path.as_str()) {
                 continue;
@@ -236,8 +247,9 @@ fn violations(root: &Path) -> BTreeSet<String> {
             let Some(target) = target else {
                 continue;
             };
-            if !allowed(from, owner(&target)) {
-                found.insert(format!("{file} [{from}] -> {path} [{}]", owner(&target)));
+            let to = owner(owners, &target);
+            if !allowed(from, to) {
+                found.insert(format!("{file} [{from}] -> {path} [{to}]"));
             }
         }
         let text = squeezed(&text);
@@ -262,7 +274,15 @@ fn violations(root: &Path) -> BTreeSet<String> {
 fn base_does_not_know_the_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scriba-app/src");
     assert!(root.join("views/mod.rs").is_file(), "{root:?}");
-    let found = violations(&root);
+    let found = violations(&root, OWNERS);
+    assert!(found.is_empty(), "dependência proibida:\n{found:#?}");
+}
+
+#[test]
+fn the_note_plugins_do_not_know_each_other() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/notes/src");
+    assert!(root.join("lib.rs").is_file(), "{root:?}");
+    let found = violations(&root, NOTES_OWNERS);
     assert!(found.is_empty(), "dependência proibida:\n{found:#?}");
 }
 

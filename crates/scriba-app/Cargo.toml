@@ -18,6 +18,7 @@ path = "src/main.rs"
 scriba-core.workspace = true
 scriba-features.workspace = true
 scriba-mcp.workspace = true
+scriba-plugin-notes.workspace = true
 scriba-shell.workspace = true
 gpui-kit.workspace = true
 trash.workspace = true

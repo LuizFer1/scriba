@@ -1,7 +1,7 @@
 //! Resultado dos blocos ```` ```query ````: a consulta roda no segundo plano
 //! sobre um instantâneo do índice de busca, e o desenho só lê o cache.
 
-use crate::theme::metrics::TextCaption as _;
+use scriba_shell::theme::metrics::TextCaption as _;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -12,16 +12,16 @@ use scriba_core::blocks::BlockResult;
 use scriba_core::search::{SearchHit, SearchIndex, block_query};
 use scriba_core::vault::ExcludedFolders;
 
-use crate::editor::{CodeBlock, MarkdownEditor};
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::workspace::Workspace;
-use crate::workspace::block_focus::{BlockFocus, RowActions};
-use crate::workspace::blocks::{
+use scriba_shell::editor::{CodeBlock, MarkdownEditor};
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::block_focus::{BlockFocus, RowActions};
+use scriba_shell::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
 };
-use crate::workspace::index::VaultIndex;
-use crate::workspace::store::VaultStore;
+use scriba_shell::workspace::index::VaultIndex;
+use scriba_shell::workspace::store::VaultStore;
 
 const SHOWN: usize = 50;
 /// Corpos guardados; passando disso o cache recomeça.

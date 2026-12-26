@@ -5,19 +5,19 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
-use crate::app::zoomed;
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::t;
-use crate::plugins::Registrar;
-use crate::theme::metrics::{
-    OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
-};
-use crate::workspace::Workspace;
-use crate::workspace::panel_parts::{empty_state, row};
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 use gpui_kit::assets::IconName;
 use scriba_core::links::heading;
+use scriba_shell::app::zoomed;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::t;
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::{
+    OUTLINE_INDENT, OUTLINE_PADDING, SPACE_1P5, TREE_ROW_HEIGHT, TREE_TEXT,
+};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::panel_parts::{empty_state, row};
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_view(

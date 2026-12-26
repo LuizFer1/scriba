@@ -13,15 +13,15 @@ use gpui_kit::*;
 use scriba_core::search::{LineHit, SearchHit};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
-use crate::commands::Command;
-use crate::commands::shell::register_command_after;
-use crate::i18n::t;
-use crate::plugins::Registrar;
-use crate::settings::remember_search;
-use crate::workspace::Workspace;
-use crate::workspace::index::{IndexData, VaultIndex};
-use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
-use crate::workspace::store::VaultStore;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command_after;
+use scriba_shell::i18n::t;
+use scriba_shell::plugins::Registrar;
+use scriba_shell::settings::remember_search;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::index::{IndexData, VaultIndex};
+use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use scriba_shell::workspace::store::VaultStore;
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_view(
