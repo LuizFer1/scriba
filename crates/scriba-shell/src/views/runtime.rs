@@ -10,6 +10,7 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{host, tray, vault_scan};
 use crate::app::{self, AppState};
+use crate::plugins;
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -57,6 +58,8 @@ struct Runtime {
     tray: bool,
     autostart: bool,
     links: Vec<Subscription>,
+    /// O índice da janela ligada, para reler quando os leitores mudam.
+    index: Option<Entity<VaultIndex>>,
     /// A última nota em foco: abrir uma vista tira o foco dela.
     last_note: Option<VaultPath>,
 }
@@ -170,6 +173,19 @@ fn sync_scan(index: &Entity<VaultIndex>, cx: &mut App) {
     vault_scan::shared(cx).update(cx, |scan, cx| scan.sync(notes, cx));
 }
 
+/// Deixa rodar os leitores de quem está ligado; `true` se o conjunto mudou.
+fn sync_readers(cx: &mut App) -> bool {
+    let scan = vault_scan::shared(cx);
+    let off: Vec<&str> = scan
+        .read(cx)
+        .owners()
+        .filter(|owner| !plugins::is_on(cx, owner))
+        .collect();
+    scan.update(cx, |scan, cx| {
+        scan.set_active(|owner| off.iter().all(|other| *other != owner), cx)
+    })
+}
+
 /// Fechar a janela: esconde para a bandeja se pedido e possível, senão fecha.
 fn should_close(workspace: &WeakEntity<Workspace>, window: &mut Window, cx: &mut App) -> bool {
     let keep = app::settings(cx).run_in_background && cx.global::<Runtime>().tray;
@@ -206,6 +222,8 @@ fn connect(workspace: WeakEntity<Workspace>, window: AnyWindowHandle, cx: &mut A
             workspace.store().clone(),
         )
     };
+    cx.global_mut::<Runtime>().index = Some(index.clone());
+    sync_readers(cx);
     switch_vault(&vault, cx);
     sync_excluded(&store, cx);
     sync_scan(&index, cx);
@@ -221,6 +239,11 @@ fn connect(workspace: WeakEntity<Workspace>, window: AnyWindowHandle, cx: &mut A
 }
 
 fn settings_changed(cx: &mut App) {
+    if sync_readers(cx)
+        && let Some(index) = cx.global::<Runtime>().index.clone()
+    {
+        sync_scan(&index, cx);
+    }
     let wanted = app::settings(cx).start_with_system;
     if cx.global::<Runtime>().autostart != wanted {
         cx.global_mut::<Runtime>().autostart = wanted;

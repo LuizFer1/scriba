@@ -1,5 +1,6 @@
 //! Todas as notas do vault, lidas uma vez fora da thread da interface e
-//! relidas só quando mudam. Quem quer algo delas inscreve um [`NoteReader`].
+//! relidas só quando mudam. Quem quer algo delas inscreve um [`NoteReader`],
+//! que roda só com o dono ligado.
 
 use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,6 +11,7 @@ use std::time::SystemTime;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task as Job};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
+use crate::plugins::{BASE, Registrar};
 use crate::workspace::fs::VaultFs;
 
 /// O que basta para saber se um arquivo mudou.
@@ -57,7 +59,10 @@ fn parse(readers: &[NoteReader], path: &VaultPath, text: &str, meta: Meta) -> No
 
 #[derive(Default)]
 pub struct VaultScan {
-    readers: Vec<NoteReader>,
+    /// Todos os inscritos, com o dono.
+    readers: Vec<(&'static str, NoteReader)>,
+    /// Os de dono ligado, um por tipo: os que rodam.
+    active: Vec<NoteReader>,
     fs: Option<VaultFs>,
     notes: BTreeMap<VaultPath, NoteData>,
     excluded: ExcludedFolders,
@@ -72,11 +77,45 @@ pub struct VaultScan {
 }
 
 impl VaultScan {
+    /// Uma leitura com `readers` sempre ligados.
     pub fn new(readers: Vec<NoteReader>) -> Self {
-        Self {
-            readers,
+        let mut scan = Self {
+            readers: readers.into_iter().map(|reader| (BASE, reader)).collect(),
             ..Self::default()
+        };
+        scan.active = scan.wanted(|_| true);
+        scan
+    }
+
+    /// Os donos dos leitores inscritos; um dono pode aparecer mais de uma vez.
+    pub(super) fn owners(&self) -> impl Iterator<Item = &'static str> {
+        self.readers.iter().map(|(owner, _)| *owner)
+    }
+
+    fn wanted(&self, on: impl Fn(&str) -> bool) -> Vec<NoteReader> {
+        let mut wanted: Vec<NoteReader> = Vec::new();
+        for (owner, reader) in &self.readers {
+            if on(owner) && wanted.iter().all(|other| other.kind != reader.kind) {
+                wanted.push(reader.clone());
+            }
         }
+        wanted
+    }
+
+    /// Recalcula quem roda. Se o conjunto mudou, esquece o que leu e devolve
+    /// `true`: quem chama relê com a lista das notas.
+    pub fn set_active(&mut self, on: impl Fn(&str) -> bool, cx: &mut Context<Self>) -> bool {
+        let wanted = self.wanted(on);
+        let same = wanted.len() == self.active.len()
+            && wanted
+                .iter()
+                .all(|reader| self.active.iter().any(|other| other.kind == reader.kind));
+        if same {
+            return false;
+        }
+        self.active = wanted;
+        self.reset(self.fs.clone(), cx);
+        true
     }
 
     /// Troca de vault: esquece tudo.
@@ -85,6 +124,7 @@ impl VaultScan {
         let revision = self.revision + 1;
         *self = Self {
             readers: std::mem::take(&mut self.readers),
+            active: std::mem::take(&mut self.active),
             fs,
             generation,
             revision,
@@ -136,6 +176,15 @@ impl VaultScan {
         let Some(fs) = self.fs.clone() else {
             return;
         };
+        // Sem quem leia, nenhum arquivo é aberto.
+        if self.active.is_empty() {
+            if !self.ready {
+                self.ready = true;
+                self.revision += 1;
+                cx.notify();
+            }
+            return;
+        }
         if self.job.is_some() {
             self.pending = Some(paths);
             return;
@@ -146,7 +195,7 @@ impl VaultScan {
             .map(|(path, note)| (path.clone(), note.meta))
             .collect();
         let generation = self.generation;
-        let readers = self.readers.clone();
+        let readers = self.active.clone();
         let work = cx.background_spawn(async move {
             let mut changed = Vec::new();
             let mut opened = 0;
@@ -201,12 +250,12 @@ impl VaultScan {
     /// Uma mudança feita pelo próprio aplicativo vale na hora, mesmo que a aba
     /// ainda não tenha sido gravada.
     pub fn put(&mut self, path: &VaultPath, text: &str, cx: &mut Context<Self>) {
-        let Some(fs) = &self.fs else {
+        let Some(fs) = self.fs.as_ref().filter(|_| !self.active.is_empty()) else {
             return;
         };
         let meta = fs.absolute(path).ok().and_then(|file| meta_of(&file));
         let meta = meta.unwrap_or((None, 0));
-        let data = parse(&self.readers, path, text, meta);
+        let data = parse(&self.active, path, text, meta);
         self.notes.insert(path.clone(), data);
         self.revision += 1;
         cx.notify();
@@ -227,9 +276,11 @@ pub(super) fn init(cx: &mut App) {
 }
 
 /// Inscreve um leitor; só vale antes de o primeiro vault abrir.
-pub fn register_reader(cx: &mut App, reader: NoteReader) {
+pub fn register_reader(cx: &mut Registrar, reader: NoteReader) {
+    let owner = cx.owner();
+    let cx: &mut App = cx;
     init(cx);
-    shared(cx).update(cx, |scan, _| scan.readers.push(reader));
+    shared(cx).update(cx, |scan, _| scan.readers.push((owner, reader)));
 }
 
 /// A leitura do aplicativo, a mesma para todas as vistas.
@@ -241,3 +292,7 @@ pub fn shared(cx: &App) -> Entity<VaultScan> {
 pub fn try_shared(cx: &App) -> Option<Entity<VaultScan>> {
     cx.try_global::<Shared>().map(|shared| shared.0.clone())
 }
+
+#[cfg(test)]
+#[path = "vault_scan_tests.rs"]
+mod tests;

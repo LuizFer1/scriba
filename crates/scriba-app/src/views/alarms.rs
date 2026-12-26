@@ -21,6 +21,7 @@ use super::event_dialog::{create_event_note, file_name};
 use super::runtime::{self, Service};
 use super::{alarm_notice, event_facts, host, timers, vault_scan};
 use crate::i18n::{t, tf};
+use crate::plugins::Registrar;
 use crate::ui::time::when_label;
 use crate::workspace::Workspace;
 use crate::workspace::fs::FsError;
@@ -56,11 +57,14 @@ pub fn shared(cx: &App) -> Entity<Alarms> {
 }
 
 /// O serviço dos alarmes, relidos a cada mudança das notas.
-pub(super) fn register(cx: &mut App) {
+pub(super) fn register(cx: &mut Registrar) {
+    // O mesmo leitor do calendário: roda uma vez por nota.
+    vault_scan::register_reader(cx, event_facts::reader());
     let alarms = cx.new(|_| Alarms::default());
     cx.set_global(Shared(alarms));
     cx.on_system_notification_response(alarm_notice::handle_response);
-    cx.observe(&vault_scan::shared(cx), |_, cx| {
+    let scan = vault_scan::shared(cx);
+    cx.observe(&scan, |_, cx| {
         shared(cx).update(cx, |alarms, cx| alarms.refresh(cx));
     })
     .detach();
