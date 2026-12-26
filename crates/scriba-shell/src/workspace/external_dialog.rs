@@ -10,6 +10,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use crate::i18n::t;
+use crate::views::header::labeled;
 
 /// O que a confirmação de um pedido de link mostra, só para leitura.
 pub struct Confirm {
@@ -58,7 +59,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let workspace = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (rows, text) = (confirm.rows.clone(), confirm.body.clone());
             let (workspace, accept) = (workspace.clone(), accept.clone());
             let accept = move |window: &mut Window, cx: &mut App| {
@@ -92,16 +93,13 @@ impl Workspace {
                     DialogFooter::new()
                         .child(
                             div().debug_selector(|| "external-cancel".to_owned()).child(
-                                Button::new("external-cancel")
-                                    .label(t("dialog.cancel"))
+                                labeled(Button::new("external-cancel"), t("dialog.cancel"), cx)
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             ),
                         )
                         .child(
                             div().debug_selector(|| "external-ok".to_owned()).child(
-                                Button::new("external-ok")
-                                    .primary()
-                                    .label(t(confirm.ok))
+                                labeled(Button::new("external-ok").primary(), t(confirm.ok), cx)
                                     .on_click(move |_, window, cx| {
                                         accept(window, cx);
                                         window.close_dialog(cx);

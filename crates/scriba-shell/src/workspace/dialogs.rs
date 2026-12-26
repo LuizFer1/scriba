@@ -97,17 +97,18 @@ impl Workspace {
                 .footer(
                     DialogFooter::new()
                         .child(
-                            Button::new("cancel")
-                                .label(t("dialog.cancel"))
+                            labeled(Button::new("cancel"), t("dialog.cancel"), cx)
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
-                        .child(Button::new("ok").primary().label(ok.clone()).on_click(
-                            move |_, window, cx| {
-                                if submit(window, cx) {
-                                    window.close_dialog(cx);
-                                }
-                            },
-                        )),
+                        .child(
+                            labeled(Button::new("ok").primary(), ok.clone(), cx).on_click(
+                                move |_, window, cx| {
+                                    if submit(window, cx) {
+                                        window.close_dialog(cx);
+                                    }
+                                },
+                            ),
+                        ),
                 )
                 .on_ok(move |_, window, cx| confirm(window, cx))
         });
@@ -356,7 +357,7 @@ impl Workspace {
         let title = tf("unsaved.title", &[("name", &names)]);
         let then = Rc::new(RefCell::new(Some(then)));
         let workspace = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let save = {
                 let (workspace, then, ids) = (workspace.clone(), then.clone(), ids.clone());
                 move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -407,25 +408,19 @@ impl Workspace {
                     DialogFooter::new()
                         .child(
                             div().debug_selector(|| "cancel".to_owned()).child(
-                                Button::new("cancel")
-                                    .ghost()
-                                    .label(t("dialog.cancel"))
+                                labeled(Button::new("cancel").ghost(), t("dialog.cancel"), cx)
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             ),
                         )
                         .child(
                             div().debug_selector(|| "discard".to_owned()).child(
-                                Button::new("discard")
-                                    .danger()
-                                    .label(t("unsaved.discard"))
+                                labeled(Button::new("discard").danger(), t("unsaved.discard"), cx)
                                     .on_click(discard),
                             ),
                         )
                         .child(
                             div().debug_selector(|| "save".to_owned()).child(
-                                Button::new("save")
-                                    .primary()
-                                    .label(t("unsaved.save"))
+                                labeled(Button::new("save").primary(), t("unsaved.save"), cx)
                                     .on_click(save),
                             ),
                         ),

@@ -195,15 +195,12 @@ fn status_card(cx: &App) -> Div {
                     .child(tf("update.last_check", &[("when", &last_check(cx))])),
             )
             .child(
-                parts::button(
+                parts::small_button(
                     "update-check",
                     t("update.check_now"),
-                    Some(IconName::RefreshCw),
-                    false,
+                    IconName::RefreshCw,
                     cx,
                 )
-                .h(zoomed(cx, 28.))
-                .text_size(zoomed(cx, TEXT_SMALL))
                 .on_click(|_, window, cx| run_command("update.check", window, cx)),
             )
     });

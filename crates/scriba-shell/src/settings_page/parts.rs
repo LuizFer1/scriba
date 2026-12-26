@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::views::header::labeled;
+use crate::views::header::content;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -274,12 +274,12 @@ pub(super) fn select(
         .rounded(px(RADIUS_MD))
         .bg(theme.popover)
         .border_color(theme.input)
-        .text_size(zoomed(cx, TEXT_BODY))
         .text_color(theme.foreground)
         .child(
             div()
                 .h_flex()
                 .w_full()
+                .text_size(zoomed(cx, TEXT_BODY))
                 .justify_between()
                 .gap(zoomed(cx, SPACE_2))
                 .child(div().min_w_0().truncate().child(label))
@@ -345,11 +345,26 @@ pub(super) fn button(
     outline: bool,
     cx: &App,
 ) -> Button {
+    content(button_box(id, outline, cx), icon, label, TEXT_BODY, cx)
+}
+
+/// O `button` discreto e baixo, de 28 px com texto de 13 ("Procurar agora").
+pub(super) fn small_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    icon: IconName,
+    cx: &App,
+) -> Button {
+    let base = button_box(id, false, cx).h(zoomed(cx, 28.));
+    content(base, Some(icon), label, TEXT_SMALL, cx)
+}
+
+fn button_box(id: impl Into<ElementId>, outline: bool, cx: &App) -> Button {
     let theme = cx.theme();
     let base = Button::new(id)
         .h(zoomed(cx, SETTINGS_CONTROL))
         .rounded(px(RADIUS_MD));
-    let base = if outline {
+    if outline {
         base.outline()
             .px(zoomed(cx, SETTINGS_BUTTON_PAD))
             .bg(theme.popover)
@@ -359,14 +374,7 @@ pub(super) fn button(
         base.ghost()
             .px(zoomed(cx, SPACE_2P5))
             .text_color(theme.secondary_foreground)
-    };
-    let base = match icon {
-        Some(icon) => base
-            .gap(zoomed(cx, SPACE_2))
-            .child(Icon::new(icon).size(zoomed(cx, 15.))),
-        None => base,
-    };
-    labeled(base, label, cx)
+    }
 }
 
 /// O estado de um campo de texto ligado a uma opção, guardado na janela por

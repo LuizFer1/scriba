@@ -11,6 +11,7 @@ use gpui_kit::*;
 use super::Workspace;
 use crate::i18n::{t, tf};
 use crate::update;
+use crate::views::header::labeled;
 
 impl Workspace {
     /// Mostra o aviso quando uma versão nova acaba de ficar pronta, e o tira
@@ -30,51 +31,44 @@ impl Workspace {
         }
         self.announced_update = Some(version.clone());
         let workspace = cx.entity().downgrade();
-        let notice = Notification::new()
-            .id::<Self>()
-            .icon(Icon::new(IconName::Download).text_color(cx.theme().ring))
-            .title(tf(
-                "update.notice.title",
-                &[("version", &version.to_string())],
-            ))
-            .message(t("update.notice.text"))
-            .placement(Anchor::BottomRight)
-            .autohide(false)
-            .content(move |_, _, cx| {
-                let workspace = workspace.clone();
-                h_flex()
-                    .debug_selector(|| "update-notice".to_owned())
-                    .justify_end()
-                    .gap_2()
-                    .mt_3()
-                    .child(
-                        Button::new("update-notice-later")
-                            .ghost()
-                            .small()
-                            .label(t("update.notice.later"))
-                            .on_click(
-                                cx.listener(|notice, _, window, cx| notice.dismiss(window, cx)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "update-notice-restart".to_owned())
-                            .child(
-                                Button::new("update-notice-restart")
-                                    .primary()
-                                    .small()
-                                    .label(t("update.notice.restart"))
-                                    .on_click(move |_, window, cx| {
+        let notice =
+            Notification::new()
+                .id::<Self>()
+                .icon(Icon::new(IconName::Download).text_color(cx.theme().ring))
+                .title(tf(
+                    "update.notice.title",
+                    &[("version", &version.to_string())],
+                ))
+                .message(t("update.notice.text"))
+                .placement(Anchor::BottomRight)
+                .autohide(false)
+                .content(move |_, _, cx| {
+                    let workspace = workspace.clone();
+                    let later = Button::new("update-notice-later").ghost().small();
+                    let restart = Button::new("update-notice-restart").primary().small();
+                    h_flex()
+                        .debug_selector(|| "update-notice".to_owned())
+                        .justify_end()
+                        .gap_2()
+                        .mt_3()
+                        .child(labeled(later, t("update.notice.later"), cx).on_click(
+                            cx.listener(|notice, _, window, cx| notice.dismiss(window, cx)),
+                        ))
+                        .child(
+                            div()
+                                .debug_selector(|| "update-notice-restart".to_owned())
+                                .child(labeled(restart, t("update.notice.restart"), cx).on_click(
+                                    move |_, window, cx| {
                                         workspace
                                             .update(cx, |workspace, cx| {
                                                 workspace.restart_to_update(window, cx)
                                             })
                                             .ok();
-                                    }),
-                            ),
-                    )
-                    .into_any_element()
-            });
+                                    },
+                                )),
+                        )
+                        .into_any_element()
+                });
         cx.defer_in(window, |_, window, cx| window.push_notification(notice, cx));
     }
 }

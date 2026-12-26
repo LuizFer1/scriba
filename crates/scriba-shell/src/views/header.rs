@@ -59,9 +59,25 @@ pub fn caption(text: SharedString, cx: &App) -> Div {
 /// Põe o rótulo no botão em `TEXT_BODY`: o kit troca o tamanho dado ao
 /// `Button` pelo dele. O nome para o leitor de tela continua o do rótulo.
 pub fn labeled(button: Button, label: SharedString, cx: &App) -> Button {
-    button
-        .accessibility_label(label.clone())
-        .child(div().text_size(zoomed(cx, TEXT_BODY)).child(label))
+    content(button, None, label, TEXT_BODY, cx)
+}
+
+/// `labeled` com o ícone antes do rótulo, a 8 px, e o rótulo em `size` px.
+pub(crate) fn content(
+    button: Button,
+    icon: Option<IconName>,
+    label: SharedString,
+    size: f32,
+    cx: &App,
+) -> Button {
+    let icon = icon.map(|icon| Icon::new(icon).size(zoomed(cx, 15.)));
+    button.accessibility_label(label.clone()).child(
+        div()
+            .h_flex()
+            .gap(zoomed(cx, SPACE_2))
+            .children(icon)
+            .child(div().text_size(zoomed(cx, size)).child(label)),
+    )
 }
 
 /// Botão de 32 px com ícone, cheio no destaque ("Abrir a nota de hoje").
