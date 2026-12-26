@@ -92,13 +92,21 @@ fn delivered(keys: &str, cx: &App) -> Option<Keystroke> {
 
 /// Grava o atalho escolhido (`None` volta ao padrão) e o liga.
 pub(super) fn assign(command: &str, keys: Option<String>, cx: &mut App) {
-    app::update_settings(cx, |settings| match keys {
-        Some(keys) => {
-            settings.keybindings.insert(command.to_owned(), keys);
-        }
-        None => {
-            settings.keybindings.remove(command);
-        }
+    let settings = app::settings(cx);
+    let mut chosen = settings.keybindings.clone();
+    let mut yielded = settings.yielded_shortcuts.clone();
+    match keys {
+        Some(keys) => chosen.insert(command.to_owned(), keys),
+        None => chosen.remove(command),
+    };
+    let commands = cx.global::<Commands>();
+    let lost = &commands.keymap.lost;
+    commands
+        .registry
+        .hand_over(command, &chosen, lost, &mut yielded);
+    app::update_settings(cx, |settings| {
+        settings.keybindings = chosen;
+        settings.yielded_shortcuts = yielded;
     });
     shell::rebind(cx);
 }
@@ -222,7 +230,10 @@ impl KeyboardEditor {
 
     pub(super) fn restore_all(&mut self, cx: &mut Context<Self>) {
         self.state = State::Idle;
-        app::update_settings(cx, |settings| settings.keybindings.clear());
+        app::update_settings(cx, |settings| {
+            settings.keybindings.clear();
+            settings.yielded_shortcuts.clear();
+        });
         shell::rebind(cx);
         cx.notify();
     }

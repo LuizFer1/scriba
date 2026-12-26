@@ -261,6 +261,7 @@
   "settings.keyboard.area.query": "Consultas",
   "settings.keyboard.area.properties": "Propriedades",
   "settings.keyboard.none": "Sem atalho",
+  "settings.keyboard.off": "{plugin} está desligado",
   "settings.keyboard.open_file": "Abrir pasta das configurações",
   "cmd.quick_open": "Abrir nota pelo nome",
   "quickopen.placeholder": "Buscar nota pelo nome…",

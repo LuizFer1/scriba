@@ -261,6 +261,7 @@
   "settings.keyboard.area.query": "Queries",
   "settings.keyboard.area.properties": "Properties",
   "settings.keyboard.none": "No shortcut",
+  "settings.keyboard.off": "{plugin} is off",
   "settings.keyboard.open_file": "Open settings folder",
   "cmd.quick_open": "Open note by name",
   "quickopen.placeholder": "Search notes by name…",

@@ -36,6 +36,7 @@ mod preview;
 mod properties;
 mod query_blocks;
 mod settings_search;
+mod shortcuts;
 mod status;
 mod vault;
 mod workspaces;

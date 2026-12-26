@@ -11,7 +11,7 @@ const SHELL: &str = "scriba-shell";
 const CRATES: &[&str] = &[SHELL, "scriba-app", "plugins/notes", "plugins/bases"];
 
 /// Quantas chaves há em cada idioma, somando os crates.
-const TOTAL_KEYS: usize = 1253;
+const TOTAL_KEYS: usize = 1254;
 
 const LANGS: [&str; 2] = ["pt-BR", "en"];
 

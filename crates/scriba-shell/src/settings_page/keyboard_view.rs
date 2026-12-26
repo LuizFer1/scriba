@@ -16,6 +16,7 @@ use crate::commands::shell::{self, Commands};
 use crate::commands::{area_of, display_keys};
 use crate::i18n::{t, tf};
 use crate::keycaps::{keycaps, keys};
+use crate::plugins;
 use crate::theme::metrics::{
     KEYBOARD_BUTTON, KEYBOARD_CAPTURE, KEYBOARD_COLUMN_GAP, KEYBOARD_CONFLICT_ROW,
     KEYBOARD_FILTER_SEGMENT, KEYBOARD_GROUP_TOP, KEYBOARD_ROW, KEYBOARD_SEARCH, RADIUS_MD,
@@ -71,6 +72,10 @@ struct Shortcut {
     /// As combinações, já como se leem (`Ctrl+Shift+P`).
     keys: Vec<String>,
     changed: bool,
+    /// O plugin desligado que traz o comando.
+    off: Option<&'static str>,
+    /// Atalho que ele guarda e que ficou com outro comando.
+    lost: Option<(String, &'static str)>,
 }
 
 /// Sem espaços nem `+`, para "ctrl k" e "Ctrl+K" darem no mesmo.
@@ -83,7 +88,8 @@ impl Shortcut {
         let kept = match filter {
             Filter::All => true,
             Filter::Changed => self.changed,
-            Filter::Unbound => self.keys.is_empty(),
+            // A um comando desligado não dá para dar um.
+            Filter::Unbound => self.off.is_none() && self.keys.is_empty(),
         };
         kept && (query.is_empty()
             || fold_text(&self.name).contains(&fold_text(query))
@@ -98,22 +104,75 @@ impl Shortcut {
 fn shortcuts(cx: &App) -> Vec<Shortcut> {
     let commands = cx.global::<Commands>();
     let chosen = &app::settings(cx).keybindings;
+    let keymap = &commands.keymap;
     commands
         .registry
-        .iter()
-        .map(|command| Shortcut {
+        .iter_all()
+        .map(|(owner, command, on)| Shortcut {
             command: command.id,
-            name: title(command.id, cx),
-            keys: commands
-                .keymap
-                .bindings
-                .iter()
-                .filter(|binding| binding.command == command.id)
-                .map(|binding| display_keys(&binding.keys))
-                .collect(),
+            name: t(command.title_key),
+            keys: if on {
+                keymap
+                    .bindings
+                    .iter()
+                    .filter(|binding| binding.command == command.id)
+                    .map(|binding| display_keys(&binding.keys))
+                    .collect()
+            } else {
+                let stored = command.stored_keys(chosen);
+                stored.into_iter().map(display_keys).collect()
+            },
             changed: chosen.contains_key(command.id),
+            off: (!on).then_some(owner),
+            lost: keymap
+                .lost
+                .iter()
+                .find(|(binding, _)| binding.command == command.id)
+                .map(|(binding, to)| (binding.keys.clone(), *to)),
         })
         .collect()
+}
+
+/// Um comando de plugin desligado: apagado, com as teclas guardadas e sem o
+/// que fazer com ele.
+fn off_row(index: usize, shortcut: &Shortcut, plugin: &str, cx: &App) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (muted, command) = (theme.muted_foreground, shortcut.command);
+    let note = tf(
+        "settings.keyboard.off",
+        &[("plugin", &plugins::title(plugin))],
+    );
+    let shown = shortcut.keys.join(" ");
+    div()
+        .id(("keyboard-row", index))
+        .debug_selector(|| format!("keyboard-off-{command}"))
+        .h_flex()
+        .h(zoomed(cx, KEYBOARD_ROW))
+        .px(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_3))
+        .border_t_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(muted)
+                .child(shortcut.name.clone()),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(zoomed(cx, TEXT_SMALL))
+                .text_color(muted)
+                .child(note),
+        )
+        .child(
+            div()
+                .debug_selector(move || format!("keyboard-off-keys-{shown}"))
+                .flex_none()
+                .child(bound_keys(&shortcut.keys, cx)),
+        )
 }
 
 /// Os botões pequenos das linhas, discretos.
@@ -215,6 +274,8 @@ impl KeyboardEditor {
             ref name,
             keys: ref shown,
             changed,
+            ref lost,
+            ..
         } = *shortcut;
         let theme = cx.theme();
         let (muted, warning, accent) = (theme.muted_foreground, theme.warning, theme.accent);
@@ -234,6 +295,9 @@ impl KeyboardEditor {
             } if *c == command => Some((keys, *other)),
             _ => None,
         };
+        // A troca por confirmar ou a tecla que já ficou com outro.
+        let lost = lost.as_ref().map(|(keys, other)| (keys, *other));
+        let warned = conflict.or(lost);
         let group = SharedString::from(format!("keyboard-row-{index}"));
         let hover_only = |element: Div| {
             element
@@ -269,9 +333,10 @@ impl KeyboardEditor {
                         )
                     }),
             )
-            .when_some(conflict, |this, (keys, other)| {
+            .when_some(warned, |this, (keys, other)| {
                 this.child(
                     div()
+                        .debug_selector(|| format!("keyboard-conflict-{command}"))
                         .h_flex()
                         .mt(zoomed(cx, SPACE_1))
                         .gap(zoomed(cx, SPACE_1P5))
@@ -414,7 +479,7 @@ impl KeyboardEditor {
                 })
             });
 
-        let height = if conflict.is_some() {
+        let height = if warned.is_some() {
             KEYBOARD_CONFLICT_ROW
         } else {
             KEYBOARD_ROW
@@ -453,7 +518,10 @@ impl Render for KeyboardEditor {
         let mut groups: [Vec<Stateful<Div>>; GROUPS.len()] = Default::default();
         for (index, shortcut) in shortcuts(cx).iter().enumerate() {
             if shortcut.shows(self.filter, &query) {
-                let row = self.row(index, shortcut, cx);
+                let row = match shortcut.off {
+                    Some(plugin) => off_row(index, shortcut, plugin, cx),
+                    None => self.row(index, shortcut, cx),
+                };
                 groups[group_of(shortcut.command)].push(row);
             }
         }
@@ -501,41 +569,5 @@ impl Render for KeyboardEditor {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Filter, Shortcut};
-
-    fn shortcut(keys: &[&str], changed: bool) -> Shortcut {
-        Shortcut {
-            command: "tab.close",
-            name: "Café Zürich".into(),
-            keys: keys.iter().map(|keys| (*keys).to_owned()).collect(),
-            changed,
-        }
-    }
-
-    #[test]
-    fn a_shortcut_is_found_by_name_id_or_keys() {
-        let close = shortcut(&["Ctrl+W"], false);
-        for query in [
-            "",
-            "cafe",
-            "CAFÉ ZÜRICH",
-            "tab.close",
-            "ctrl w",
-            "Ctrl+W",
-            "ctrlw",
-        ] {
-            assert!(close.shows(Filter::All, query), "{query}");
-        }
-        assert!(!close.shows(Filter::All, "ctrl q"));
-    }
-
-    #[test]
-    fn the_filters_keep_changed_or_unbound_commands() {
-        let (bound, unbound) = (shortcut(&["Ctrl+W"], true), shortcut(&[], false));
-        assert!(bound.shows(Filter::Changed, ""));
-        assert!(!unbound.shows(Filter::Changed, ""));
-        assert!(unbound.shows(Filter::Unbound, ""));
-        assert!(!bound.shows(Filter::Unbound, ""));
-    }
-}
+#[path = "keyboard_view_tests.rs"]
+mod tests;

@@ -87,7 +87,10 @@ pub fn start(cx: &mut App) {
 fn load_keymap(cx: &mut App) {
     cx.update_global::<Commands, _>(|commands, cx| {
         commands.registry.refresh(|owner| is_on(cx, owner));
-        commands.keymap = commands.registry.keymap(&app::settings(cx).keybindings);
+        let settings = app::settings(cx);
+        commands.keymap = commands
+            .registry
+            .keymap(&settings.keybindings, &settings.yielded_shortcuts);
     });
 }
 

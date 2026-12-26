@@ -207,6 +207,12 @@ pub struct Settings {
     /// Comando -> atalho; texto vazio remove o atalho (D22).
     #[serde(deserialize_with = "lenient")]
     pub keybindings: BTreeMap<String, String>,
+    /// Comando -> quem ficou com o atalho dele enquanto o plugin estava desligado.
+    #[serde(
+        deserialize_with = "lenient_map",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub yielded_shortcuts: BTreeMap<String, String>,
     /// Só o que o usuário escolheu: plugin e se está ligado. Ausente é ligado.
     #[serde(deserialize_with = "lenient_map")]
     pub plugins: BTreeMap<String, bool>,
@@ -247,6 +253,7 @@ impl Default for Settings {
             sessions: BTreeMap::new(),
             window: None,
             keybindings: BTreeMap::new(),
+            yielded_shortcuts: BTreeMap::new(),
             plugins: BTreeMap::new(),
             run_in_background: false,
             start_with_system: false,

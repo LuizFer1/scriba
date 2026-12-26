@@ -17,6 +17,17 @@ pub struct Command<H> {
     pub run: H,
 }
 
+impl<H> Command<H> {
+    /// As teclas que o comando guarda, esteja ligado ou não: a escolha do
+    /// usuário (vazia, nenhuma) ou os padrões.
+    pub fn stored_keys<'a>(&self, overrides: &'a BTreeMap<String, String>) -> Vec<&'a str> {
+        match overrides.get(self.id) {
+            Some(keys) => Vec::from_iter(Some(keys.trim()).filter(|keys| !keys.is_empty())),
+            None => self.default_keys.to_vec(),
+        }
+    }
+}
+
 pub struct CommandRegistry<H> {
     /// Cada comando com o seu dono, na ordem da paleta.
     commands: Vec<(&'static str, Command<H>)>,
@@ -46,6 +57,9 @@ pub struct Keymap {
     pub bindings: Vec<Binding>,
     /// Configurações ignoradas: comando desconhecido ou atalho inválido.
     pub rejected: Vec<(String, String)>,
+    /// Atalhos que não valem porque outro comando os ganhou enquanto o dono
+    /// estava desligado, cada um com quem ficou com ele.
+    pub lost: Vec<(Binding, &'static str)>,
 }
 
 impl Keymap {
@@ -103,15 +117,57 @@ impl<H> CommandRegistry<H> {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Command<H>> {
+        self.iter_all()
+            .filter(|(_, _, on)| *on)
+            .map(|(_, command, _)| command)
+    }
+
+    /// Todos os comandos, na ordem da paleta: o dono, o comando e se está ligado.
+    pub fn iter_all(&self) -> impl Iterator<Item = (&'static str, &Command<H>, bool)> {
         self.commands
             .iter()
-            .filter(|(owner, _)| !self.off.contains(owner))
-            .map(|(_, command)| command)
+            .map(|(owner, command)| (*owner, command, !self.off.contains(owner)))
+    }
+
+    /// Anota em `yielded` (comando -> quem ficou com a tecla dele) o que muda
+    /// agora que `winner` ganhou os atalhos que guarda. Só cede quem não os tem
+    /// à vista para o usuário confirmar a troca: os desligados e os que já
+    /// tinham cedido (`lost`).
+    pub fn hand_over(
+        &self,
+        winner: &str,
+        overrides: &BTreeMap<String, String>,
+        lost: &[(Binding, &str)],
+        yielded: &mut BTreeMap<String, String>,
+    ) {
+        yielded.retain(|from, to| from != winner && to != winner);
+        let Some((_, command)) = self.find(winner) else {
+            return;
+        };
+        let keys = command.stored_keys(overrides);
+        for (_, other, on) in self.iter_all() {
+            let unseen = !on || lost.iter().any(|(binding, _)| binding.command == other.id);
+            let wanted = other.stored_keys(overrides);
+            if unseen
+                && other.id != winner
+                && wanted
+                    .iter()
+                    .any(|own| keys.iter().any(|k| same_keys(own, k)))
+            {
+                yielded.insert(other.id.to_owned(), winner.to_owned());
+            }
+        }
     }
 
     /// Atalhos efetivos. Um atalho do usuário substitui os padrões do comando
     /// (texto vazio remove) e tira o mesmo atalho de quem o tinha por padrão.
-    pub fn keymap(&self, overrides: &BTreeMap<String, String>) -> Keymap {
+    /// Quem cedeu a tecla (`yielded`) fica sem ela enquanto o outro a tiver.
+    pub fn keymap(
+        &self,
+        overrides: &BTreeMap<String, String>,
+        yielded: &BTreeMap<String, String>,
+    ) -> Keymap {
+        let yields = |from: &str, to: &str| yielded.get(from).is_some_and(|winner| winner == to);
         let mut keymap = Keymap::default();
         let mut chosen: BTreeMap<&'static str, &str> = BTreeMap::new();
         for (id, keys) in overrides {
@@ -132,7 +188,14 @@ impl<H> CommandRegistry<H> {
                     .default_keys
                     .iter()
                     .copied()
-                    .filter(|default| !chosen.values().any(|taken| same_keys(taken, default)))
+                    // Entre quem cedeu e quem ganhou, decide o corte abaixo.
+                    .filter(|default| {
+                        !chosen.iter().any(|(&by, taken)| {
+                            same_keys(taken, default)
+                                && !yields(by, command.id)
+                                && !yields(command.id, by)
+                        })
+                    })
                     .collect(),
             };
             keymap.bindings.extend(
@@ -143,6 +206,16 @@ impl<H> CommandRegistry<H> {
                         keys: keys.to_owned(),
                     }),
             );
+        }
+        let wanted = std::mem::take(&mut keymap.bindings);
+        for binding in &wanted {
+            let winner = wanted.iter().find(|other| {
+                yields(binding.command, other.command) && same_keys(&other.keys, &binding.keys)
+            });
+            match winner {
+                Some(winner) => keymap.lost.push((binding.clone(), winner.command)),
+                None => keymap.bindings.push(binding.clone()),
+            }
         }
         keymap
     }
@@ -235,6 +308,11 @@ mod tests {
             .collect()
     }
 
+    /// Os atalhos com essas escolhas e nada cedido.
+    fn applied(chosen: &BTreeMap<String, String>) -> Keymap {
+        registry().keymap(chosen, &BTreeMap::new())
+    }
+
     fn keys<'a>(keymap: &'a Keymap, command: &str) -> Vec<&'a str> {
         keymap
             .bindings
@@ -306,7 +384,7 @@ mod tests {
             ["note.new", "palette.open", "tab.close", "vault.open"]
         );
         assert!(registry.get("view.search").is_none());
-        let keymap = registry.keymap(&overrides(&[("view.search", "ctrl-w")]));
+        let keymap = registry.keymap(&overrides(&[("view.search", "ctrl-w")]), &BTreeMap::new());
         assert_eq!(keys(&keymap, "tab.close"), ["ctrl-w"]);
         assert!(keys(&keymap, "view.search").is_empty());
         assert!(keymap.rejected.is_empty());
@@ -316,8 +394,44 @@ mod tests {
     }
 
     #[test]
+    fn keys_given_away_while_the_owner_was_off_stay_with_the_new_command() {
+        let mut registry = registry();
+        let search = Command {
+            id: "view.search",
+            title_key: "x",
+            default_keys: &["ctrl-shift-f"],
+            run: 5,
+        };
+        assert!(registry.register("search", search));
+        // Com a tecla escolhida pelo usuário ou com a padrão.
+        for (mine, keys_of_search) in [(Some("ctrl-k"), "ctrl-k"), (None, "ctrl-shift-f")] {
+            let mut chosen = overrides(&[("tab.close", keys_of_search)]);
+            chosen.extend(mine.map(|keys| ("view.search".to_owned(), keys.to_owned())));
+            let mut yielded = BTreeMap::new();
+            registry.refresh(|owner| owner != "search");
+            registry.hand_over("tab.close", &chosen, &[], &mut yielded);
+
+            registry.refresh(|_| true);
+            let keymap = registry.keymap(&chosen, &yielded);
+            assert!(keys(&keymap, "view.search").is_empty());
+            assert_eq!(keys(&keymap, "tab.close"), [keys_of_search]);
+            let lost = Binding {
+                command: "view.search",
+                keys: keys_of_search.to_owned(),
+            };
+            assert_eq!(keymap.lost, [(lost, "tab.close")]);
+
+            // Solta por quem ganhou, a tecla volta.
+            chosen.insert("tab.close".to_owned(), "ctrl-j".to_owned());
+            let keymap = registry.keymap(&chosen, &yielded);
+            assert_eq!(keys(&keymap, "view.search"), [keys_of_search]);
+            assert!(keymap.lost.is_empty());
+        }
+    }
+
+    #[test]
     fn without_overrides_the_defaults_apply() {
-        let keymap = registry().keymap(&BTreeMap::new());
+        let keymap = registry().keymap(&BTreeMap::new(), &BTreeMap::new());
         assert_eq!(keys(&keymap, "palette.open"), ["ctrl-p", "ctrl-shift-p"]);
         assert_eq!(keymap.keys_for("palette.open"), Some("ctrl-p"));
         assert_eq!(keymap.keys_for("vault.open"), None);
@@ -326,7 +440,7 @@ mod tests {
 
     #[test]
     fn an_override_replaces_every_default_of_the_command() {
-        let keymap = registry().keymap(&overrides(&[
+        let keymap = applied(&overrides(&[
             ("palette.open", "ctrl-k ctrl-p"),
             ("vault.open", "ctrl-o"),
         ]));
@@ -336,20 +450,20 @@ mod tests {
 
     #[test]
     fn an_empty_override_unbinds() {
-        let keymap = registry().keymap(&overrides(&[("tab.close", "")]));
+        let keymap = applied(&overrides(&[("tab.close", "")]));
         assert!(keys(&keymap, "tab.close").is_empty());
     }
 
     #[test]
     fn a_user_binding_takes_the_keys_from_the_default_owner() {
-        let keymap = registry().keymap(&overrides(&[("tab.close", "ctrl-n")]));
+        let keymap = applied(&overrides(&[("tab.close", "ctrl-n")]));
         assert_eq!(keys(&keymap, "tab.close"), ["ctrl-n"]);
         assert!(keys(&keymap, "note.new").is_empty());
     }
 
     #[test]
     fn invalid_or_unknown_overrides_are_reported_and_ignored() {
-        let keymap = registry().keymap(&overrides(&[
+        let keymap = applied(&overrides(&[
             ("note.new", "ctrl-shift-"),
             ("ghost", "ctrl-g"),
         ]));
