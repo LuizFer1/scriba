@@ -5,9 +5,9 @@ use gpui_kit::*;
 use scriba_features::tasks::Task;
 
 use super::host;
-use super::task_panel::extend::{self, ActionKey, Look, Place, Target, TaskAction};
 use super::tracking::{self, start_tracking, stop_tracking};
 use crate::plugins::Registrar;
+use scriba_plugin_tasks::task_panel::extend::{self, ActionKey, Look, Place, Target, TaskAction};
 
 pub(super) fn register(cx: &mut Registrar) {
     extend::register_task_action(

@@ -1,7 +1,7 @@
 use scriba_app::single_instance::{Action, External, Request};
 use scriba_app::views::daily;
-use scriba_app::views::task_blocks::TaskBlocks;
-use scriba_app::views::task_facts;
+use scriba_plugin_tasks::task_blocks::TaskBlocks;
+use scriba_plugin_tasks::task_facts;
 
 use super::*;
 

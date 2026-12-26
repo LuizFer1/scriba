@@ -2,17 +2,17 @@
 
 use super::extend::{Look, Place, TaskAction};
 use super::*;
-use crate::app::zoomed;
-use crate::keycaps::keys;
-use crate::theme::metrics::{
-    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
-    TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
-    TASK_TOOLTIP_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
-};
 use gpui_kit::component::Placement;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::ButtonCustomVariant;
 use gpui_kit::component::tooltip::Tooltip;
+use scriba_shell::app::zoomed;
+use scriba_shell::keycaps::keys;
+use scriba_shell::theme::metrics::{
+    CHIP_HEIGHT, RADIUS_MD, RADIUS_SM, ROW_BUTTON, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3,
+    TASK_ACTIONS_COLUMN, TASK_GROUP_HEIGHT, TASK_GROUP_TOP, TASK_INDENT, TASK_TIME_COLUMN,
+    TASK_TOOLTIP_HEIGHT, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, TEXT_SMALL,
+};
 
 /// O grupo de hover de uma linha, que mostra as ações dela.
 const ROW_GROUP: &str = "task-row";
@@ -92,7 +92,7 @@ impl TaskPanel {
         } else {
             secondary
         };
-        let lang = crate::i18n::language();
+        let lang = scriba_shell::i18n::language();
         let due = task
             .fields
             .due
@@ -250,7 +250,7 @@ impl TaskPanel {
                         .text_size(zoomed(cx, TEXT_SMALL))
                         .text_color(muted)
                         .child(Icon::new(IconName::Repeat).size(zoomed(cx, 13.)))
-                        .child(labels::repeat_label(crate::i18n::language(), &rule)),
+                        .child(labels::repeat_label(scriba_shell::i18n::language(), &rule)),
                 )
             })
             .when(blocked, |row| {
@@ -305,7 +305,7 @@ impl TaskPanel {
         cx: &mut Context<Self>,
     ) -> Button {
         let task = task.clone();
-        let selected_bg = crate::theme::selected(cx);
+        let selected_bg = scriba_shell::theme::selected(cx);
         let plain = ButtonCustomVariant::new(cx)
             .foreground(cx.theme().secondary_foreground)
             .hover(selected_bg)

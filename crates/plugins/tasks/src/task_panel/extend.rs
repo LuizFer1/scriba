@@ -6,9 +6,9 @@ use jiff::civil::Date;
 use scriba_features::tasks::Task;
 
 use super::{LIST, TaskPanel};
-use crate::plugins::{Registrar, enabled, is_on};
-use crate::views::edit::TaskKey;
-use crate::workspace::Workspace;
+use crate::edit::TaskKey;
+use scriba_shell::plugins::{Registrar, enabled, is_on};
+use scriba_shell::workspace::Workspace;
 
 /// O que outra feature põe na lista de tarefas.
 #[derive(Clone, Copy)]

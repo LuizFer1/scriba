@@ -1,5 +1,5 @@
-use scriba_app::views::task_blocks::TaskBlocks;
 use scriba_plugin_notes::query_blocks::QueryBlocks;
+use scriba_plugin_tasks::task_blocks::TaskBlocks;
 
 use super::*;
 

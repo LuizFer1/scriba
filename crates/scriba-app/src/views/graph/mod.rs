@@ -38,14 +38,12 @@ use self::draw::{
     GROUP_COLORS, HUB_DEGREE, Paint, arrow_sample, diamond_sample, group_colors, note_ink,
 };
 use self::overlay::{Ink, Overlay};
-use super::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
 use super::graph_model::{
     Camera, ColorBy, EdgeStyle, Filter, GraphData, HALF_CARD, NodeKind, NodeSource, Positions,
     Saved, card_curve, curve_point, edge_hit, free_spot, hit, label_budget, layered, match_nodes,
     notes_graph, place_labels, rewired, stable_slot, task_graph,
 };
 use super::graph_raster::{Color, Raster};
-use super::task_facts;
 use super::vault_scan::{self, VaultScan};
 use crate::app::AppState;
 use crate::commands::shell::register_command_after;
@@ -55,6 +53,8 @@ use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
 use crate::workspace::store::VaultStore;
+use scriba_plugin_tasks::edit::{EditError, TaskKey, link_tasks, unlink_tasks};
+use scriba_plugin_tasks::task_facts;
 
 pub const GRAPH_VIEW: &str = "graph";
 

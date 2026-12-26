@@ -6725,6 +6725,7 @@ dependencies = [
  "scriba-mcp",
  "scriba-plugin-bases",
  "scriba-plugin-notes",
+ "scriba-plugin-tasks",
  "scriba-shell",
  "serde",
  "serde_json",
@@ -6793,6 +6794,17 @@ dependencies = [
  "scriba-core",
  "scriba-shell",
  "tempfile",
+]
+
+[[package]]
+name = "scriba-plugin-tasks"
+version = "0.2.3"
+dependencies = [
+ "gpui-kit",
+ "jiff 0.2.46",
+ "scriba-core",
+ "scriba-features",
+ "scriba-shell",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 //! e tag, gráfico dos últimos períodos e exportação em CSV. A tela fica em
 //! [`render`].
 
-use super::task_panel::labels::split_tags;
+use scriba_plugin_tasks::task_panel::labels::split_tags;
 mod chart;
 mod render;
 pub(crate) use render::range_title;
@@ -22,10 +22,10 @@ use scriba_features::time::reports::{
 };
 use scriba_features::time::timelog::{self, Session, read_range};
 
+use super::host;
 use super::report_sessions::{self, SessionEditor};
 use super::tracking::{self, Tracker};
 use super::vault_scan::{self, VaultScan};
-use super::{host, task_facts};
 use crate::commands::Command;
 use crate::commands::shell::register_command;
 use crate::i18n::{t, tf};
@@ -33,6 +33,7 @@ use crate::plugins::Registrar;
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use scriba_plugin_tasks::task_facts;
 
 pub const REPORT_VIEW: &str = "report";
 

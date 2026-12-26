@@ -8,7 +8,13 @@ use std::path::{Path, PathBuf};
 const SHELL: &str = "scriba-shell";
 
 /// Crates cujos textos e fontes são conferidos.
-const CRATES: &[&str] = &[SHELL, "scriba-app", "plugins/notes", "plugins/bases"];
+const CRATES: &[&str] = &[
+    SHELL,
+    "scriba-app",
+    "plugins/notes",
+    "plugins/bases",
+    "plugins/tasks",
+];
 
 /// Quantas chaves há em cada idioma, somando os crates.
 const TOTAL_KEYS: usize = 1317;

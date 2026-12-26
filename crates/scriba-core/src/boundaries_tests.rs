@@ -18,7 +18,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/calendar/", "calendar"),
     ("views/calendar_model.rs", "calendar"),
     ("views/daily/", "daily"),
-    ("views/edit.rs", "tasks"),
     ("views/event_dialog/", "calendar"),
     ("views/event_facts.rs", "calendar"),
     ("views/export/", "export"),
@@ -28,10 +27,6 @@ const OWNERS: &[(&str, &str)] = &[
     ("views/report_sessions.rs", "tracking"),
     ("views/report_view.rs", "tracking"),
     ("views/report_view/", "tracking"),
-    ("views/task_blocks.rs", "tasks"),
-    ("views/task_facts.rs", "tasks"),
-    ("views/task_panel/", "tasks"),
-    ("views/task_request.rs", "tasks"),
     ("views/timers.rs", "timers"),
     ("views/timers_panel/", "timers"),
     ("views/tracking.rs", "tracking"),
@@ -55,10 +50,8 @@ const NOTES_OWNERS: &[(&str, &str)] = &[
 
 /// Quais outras features cada uma pode usar. `app` junta tudo.
 const USES: &[(&str, &[&str])] = &[
-    ("tracking", &["tasks"]),
-    ("graph", &["tasks"]),
-    ("calendar", &["tasks", "tracking"]),
-    ("timers", &["tasks", "tracking", "calendar"]),
+    ("calendar", &["tracking"]),
+    ("timers", &["tracking", "calendar"]),
 ];
 
 /// Vistas do `scriba-shell` que `views` reexporta: são base.

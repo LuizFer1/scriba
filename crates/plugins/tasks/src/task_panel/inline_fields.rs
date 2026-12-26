@@ -3,8 +3,8 @@
 use scriba_core::preview::{self, InlineField};
 use scriba_features::tasks::FieldKey;
 
-use crate::editor::{Chip, ChipContext, InlineFields};
-use crate::i18n::t;
+use scriba_shell::editor::{Chip, ChipContext, InlineFields};
+use scriba_shell::i18n::t;
 
 pub(crate) const INLINE_FIELDS: InlineFields = InlineFields {
     names: &FieldKey::NAMES,

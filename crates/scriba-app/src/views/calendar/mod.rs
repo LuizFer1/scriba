@@ -26,11 +26,10 @@ use super::calendar_model::{
     DAY_MINUTES, DEFAULT_LENGTH, columns, format_time, hour24, minute_of, move_event, resize_event,
     snap, time_at, week_start,
 };
-use super::edit::{self, TaskChange, TaskKey};
 use super::event_dialog::{Target, change_event, open_event_dialog};
 use super::tracking::{self, Tracker};
 use super::vault_scan::{self, VaultScan};
-use super::{event_facts, host, task_facts};
+use super::{event_facts, host};
 use crate::app::AppState;
 use crate::commands::Command;
 use crate::commands::shell::register_command;
@@ -38,6 +37,8 @@ use crate::i18n::{t, tf};
 use crate::ui::notice::notice;
 use crate::workspace::Workspace;
 use crate::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
+use scriba_plugin_tasks::edit::{self, TaskChange, TaskKey};
+use scriba_plugin_tasks::task_facts;
 
 mod chip;
 mod day_panel;

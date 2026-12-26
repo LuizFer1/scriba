@@ -1,8 +1,9 @@
 use super::*;
-use scriba_app::views::edit::TaskKey;
-use scriba_app::views::{event_facts, task_facts};
+use scriba_app::views::event_facts;
 use scriba_features::tasks::{Filter, GroupBy};
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
+use scriba_plugin_tasks::edit::TaskKey;
+use scriba_plugin_tasks::task_facts;
 
 const NOTE: &str = "# Casa\r\n\r\n- [ ] Atrasada [due:: 2026-03-01] #obra\r\n- [ ] Para hoje [due:: 2026-03-12]\r\n- [ ] Depois [due:: 2026-04-01] [priority:: high]\r\n- [ ] Sem data ação\r\n- [x] Já feita [completion:: 2026-03-02]\r\n\r\ntexto que fica\r\n";
 

@@ -13,10 +13,11 @@ use scriba_features::tasks::{
     remove_dependency, set_description, set_fields, toggle_status,
 };
 
-use super::{host, task_facts, vault_scan};
-use crate::workspace::Workspace;
-use crate::workspace::fs::FsError;
-use crate::workspace::tabs::Tab;
+use crate::task_facts;
+use scriba_shell::views::{host, vault_scan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::fs::FsError;
+use scriba_shell::workspace::tabs::Tab;
 
 /// O que identifica uma tarefa entre uma leitura e outra.
 #[derive(Clone, Debug, PartialEq, Eq)]

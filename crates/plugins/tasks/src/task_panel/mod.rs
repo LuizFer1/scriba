@@ -1,8 +1,8 @@
 //! Painel de tarefas do vault (D36): filtros, busca, agrupamento, edição na
 //! linha e das datas, e o que outras features registram em [`extend`].
 
-use crate::plugins::Registrar;
-use crate::theme::metrics::TextCaption as _;
+use scriba_shell::plugins::Registrar;
+use scriba_shell::theme::metrics::TextCaption as _;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -19,23 +19,26 @@ use scriba_features::tasks::{
     build_graph, group, select,
 };
 
-use super::edit::{self, TaskChange, TaskKey};
-use super::vault_scan::{self, VaultScan};
-use super::{host, task_facts};
-use crate::commands::Command;
-use crate::commands::shell::register_command;
-use crate::i18n::{t, tf};
-use crate::ui::notice::notice;
-use crate::ui::time::{clock, short_duration};
-use crate::workspace::Workspace;
-use crate::workspace::panels::{PanelContext, Placement, VaultModel, ViewSpec, register_view};
+use crate::edit::{self, TaskChange, TaskKey};
+use crate::task_facts;
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::register_command;
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::ui::notice::notice;
+use scriba_shell::ui::time::{clock, short_duration};
+use scriba_shell::views::host;
+use scriba_shell::views::vault_scan::{self, VaultScan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::panels::{
+    PanelContext, Placement, VaultModel, ViewSpec, register_view,
+};
 
 mod actions;
 mod dates;
 mod empty;
 pub mod extend;
 pub(crate) mod inline_fields;
-pub(crate) mod labels;
+pub mod labels;
 mod render;
 mod rows;
 
@@ -58,8 +61,8 @@ pub const TASKS_VIEW: &str = "tasks";
 const LIST: &str = "TaskList";
 const EDITING: &str = "TaskEditing";
 const EDITOR: &str = "TaskDates";
-use crate::theme::metrics::{DUE_COLUMN, NOTE_COLUMN, TASK_ROW_HEIGHT as ROW_HEIGHT};
-use crate::views::header::{caption, filter_tab, header, pill, title_row};
+use scriba_shell::theme::metrics::{DUE_COLUMN, NOTE_COLUMN, TASK_ROW_HEIGHT as ROW_HEIGHT};
+use scriba_shell::views::header::{caption, filter_tab, header, pill, title_row};
 
 const FILTERS: [(Filter, &str); 6] = [
     (Filter::Open, "tasks.filter.all"),
@@ -100,7 +103,7 @@ pub(super) fn register(cx: &mut Registrar) {
             build: |context, window, cx| cx.new(|cx| TaskPanel::new(context, window, cx)).into(),
         },
     );
-    crate::editor::register_inline_fields(cx, inline_fields::INLINE_FIELDS);
+    scriba_shell::editor::register_inline_fields(cx, inline_fields::INLINE_FIELDS);
     bind_keys(cx);
     host::register_view_status(cx, TASKS_VIEW, open_tasks_status);
 }
@@ -301,7 +304,7 @@ impl TaskPanel {
             .filter(|task| accepted(self.filter, task))
             .collect();
         let blocked = &blocked;
-        let lang = crate::i18n::language();
+        let lang = scriba_shell::i18n::language();
         let mut parts: Vec<(SharedString, Vec<&Task>, bool)> =
             group(&selected, self.group_by, self.today)
                 .into_iter()

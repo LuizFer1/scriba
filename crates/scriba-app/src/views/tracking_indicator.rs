@@ -6,7 +6,6 @@ use gpui_kit::*;
 
 use super::host::{self, StatusItem};
 use super::indicators::{chip, indicator, indicator_button, time_text};
-use super::task_panel::TASKS_VIEW;
 use super::tracking::{self, stop_tracking, task_title};
 use super::unfinished::ask_unfinished;
 use crate::app::zoomed;
@@ -14,6 +13,7 @@ use crate::i18n::t;
 use crate::plugins::Registrar;
 use crate::theme::metrics::TEXT_CAPTION;
 use crate::ui::time::clock;
+use scriba_plugin_tasks::task_panel::TASKS_VIEW;
 
 pub(super) fn register(cx: &mut Registrar) {
     host::register_status_item(

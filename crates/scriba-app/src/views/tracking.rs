@@ -14,12 +14,10 @@ use scriba_features::time::timelog::{
     RunningSession, Session, append_session, clear_running, load_running, read_range, save_running,
 };
 
-use super::edit::{self, TaskKey};
 use super::host;
 use super::runtime::{self, Service};
-use super::task_panel::labels::split_tags;
 use super::unfinished::ask_unfinished;
-use super::{task_facts, tracking_indicator, tracking_task_action, vault_scan};
+use super::{tracking_indicator, tracking_task_action, vault_scan};
 use crate::commands::Command;
 use crate::commands::shell::register_command_after;
 use crate::i18n::{t, tf};
@@ -27,6 +25,9 @@ use crate::plugins::{Question, Registrar};
 use crate::ui::notice::{notice, warn};
 use crate::ui::time::short_duration;
 use crate::workspace::Workspace;
+use scriba_plugin_tasks::edit::{self, TaskKey};
+use scriba_plugin_tasks::task_facts;
+use scriba_plugin_tasks::task_panel::labels::split_tags;
 
 /// Antes disto não há registro do Scriba.
 const FIRST_DAY: Date = date(2000, 1, 1);

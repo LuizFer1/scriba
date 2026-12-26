@@ -6,15 +6,15 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_features::tasks::append_task;
 
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::workspace::Workspace;
-use crate::workspace::external::{
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::external::{
     TaskToAdd, default_note, has_default_note, register_task_request,
 };
-use crate::workspace::external_dialog::Confirm;
-use crate::workspace::file_kinds::file_kinds;
-use crate::workspace::fs::FsError;
+use scriba_shell::workspace::external_dialog::Confirm;
+use scriba_shell::workspace::file_kinds::file_kinds;
+use scriba_shell::workspace::fs::FsError;
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_task_request(cx, task_requested);

@@ -17,7 +17,7 @@ use crate::ui::check::check_box;
 use crate::ui::time::short_duration;
 use crate::views::header::outline_button;
 use crate::views::report_view::clip;
-use crate::views::task_panel::labels::repeat_label;
+use scriba_plugin_tasks::task_panel::labels::repeat_label;
 
 /// O que o painel mostra do dia além dos itens: a nota diária e o tempo.
 pub(super) struct DayInfo {

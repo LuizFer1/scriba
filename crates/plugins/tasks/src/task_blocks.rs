@@ -1,7 +1,7 @@
 //! Blocos ```` ```tasks ````: a consulta roda no segundo plano sobre um
 //! instantâneo das tarefas do vault, refeito a cada revisão do scan.
 
-use crate::theme::metrics::TextCaption as _;
+use scriba_shell::theme::metrics::TextCaption as _;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,17 +16,17 @@ use scriba_features::tasks::{
     BlockWarning, GroupKey, Status, Task, group, parse_block, select_block,
 };
 
-use crate::editor::{CodeBlock, MarkdownEditor};
-use crate::i18n::{t, tf};
-use crate::plugins::Registrar;
-use crate::ui::notice::notice;
-use crate::views::edit::{self, TaskChange, TaskKey};
-use crate::views::task_facts;
-use crate::views::task_panel::labels::group_title;
-use crate::views::vault_scan::{self, VaultScan};
-use crate::workspace::Workspace;
-use crate::workspace::block_focus::{BlockFocus, RowActions, Toggle};
-use crate::workspace::blocks::{
+use crate::edit::{self, TaskChange, TaskKey};
+use crate::task_facts;
+use crate::task_panel::labels::group_title;
+use scriba_shell::editor::{CodeBlock, MarkdownEditor};
+use scriba_shell::i18n::{t, tf};
+use scriba_shell::plugins::Registrar;
+use scriba_shell::ui::notice::notice;
+use scriba_shell::views::vault_scan::{self, VaultScan};
+use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::block_focus::{BlockFocus, RowActions, Toggle};
+use scriba_shell::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
 };
 

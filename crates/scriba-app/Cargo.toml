@@ -20,6 +20,7 @@ scriba-features.workspace = true
 scriba-mcp.workspace = true
 scriba-plugin-bases.workspace = true
 scriba-plugin-notes.workspace = true
+scriba-plugin-tasks.workspace = true
 scriba-shell.workspace = true
 gpui-kit.workspace = true
 trash.workspace = true

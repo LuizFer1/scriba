@@ -9,7 +9,7 @@ use crate::theme::metrics::{
     TEXT_CAPTION, TEXT_SMALL,
 };
 use crate::ui::check::check_box;
-use crate::views::edit::{TaskChange, edit_task};
+use scriba_plugin_tasks::edit::{TaskChange, edit_task};
 
 /// Abaixo desta largura o cartão é só a caixa, sem texto.
 const MIN_TEXT_WIDTH: f32 = 60.;

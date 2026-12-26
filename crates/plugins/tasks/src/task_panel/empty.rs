@@ -2,16 +2,16 @@
 //! se escreve e como o Scriba mostra; com filtro, uma frase.
 
 use super::*;
-use crate::app::zoomed;
-use crate::keycaps::keycaps;
-use crate::theme::metrics::{
+use gpui_kit::component::StyledExt as _;
+use scriba_shell::app::zoomed;
+use scriba_shell::keycaps::keycaps;
+use scriba_shell::theme::metrics::{
     EMPTY_COLUMN_WIDTH, EMPTY_ICON, PROPERTY_SMALL_TEXT, RADIUS_LG, SNIPPET_LINE_HEIGHT, SPACE_1,
     SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TASK_CHECKBOX, TASK_EMPTY_ICON_BOX,
     TASK_EMPTY_TOP, TASK_EMPTY_WIDTH, TEXT_BODY, TEXT_CAPTION, TEXT_LARGE, VIEW_TITLE,
 };
-use crate::views::header::{outline_button, primary_button};
-use crate::workspace::{empty_state, run_command, shortcut};
-use gpui_kit::component::StyledExt as _;
+use scriba_shell::views::header::{outline_button, primary_button};
+use scriba_shell::workspace::{empty_state, run_command, shortcut};
 
 impl TaskPanel {
     /// Estado vazio no início da coluna, onde a lista começaria.
@@ -39,7 +39,7 @@ impl TaskPanel {
     fn render_welcome(&self, cx: &App) -> Div {
         let theme = cx.theme();
         let (muted, secondary) = (theme.muted_foreground, theme.secondary_foreground);
-        let lang = crate::i18n::language();
+        let lang = scriba_shell::i18n::language();
         let due = self.today.tomorrow().unwrap_or(self.today);
         let label = |key: &str| {
             div()
@@ -141,7 +141,7 @@ impl TaskPanel {
             .w(zoomed(cx, TASK_EMPTY_WIDTH))
             .pt(zoomed(cx, TASK_EMPTY_TOP))
             .gap(zoomed(cx, SPACE_2P5))
-            .line_height(relative(crate::theme::metrics::CANVAS_LINE_HEIGHT))
+            .line_height(relative(scriba_shell::theme::metrics::CANVAS_LINE_HEIGHT))
             .child(
                 div()
                     .flex()

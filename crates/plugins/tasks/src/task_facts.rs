@@ -6,7 +6,7 @@ use std::path::Path;
 use gpui_kit::App;
 use scriba_features::tasks::{Task, parse_note};
 
-use super::vault_scan::{self, NoteReader, VaultScan};
+use scriba_shell::views::vault_scan::{self, NoteReader, VaultScan};
 
 /// As tarefas de uma nota, por linha.
 pub struct NoteTasks(Vec<Task>);

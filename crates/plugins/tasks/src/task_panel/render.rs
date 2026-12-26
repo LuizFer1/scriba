@@ -2,14 +2,14 @@
 
 use super::extend::RunKey;
 use super::*;
-use crate::app::zoomed;
-use crate::keycaps::{footer_hints, hints_bar};
-use crate::theme::metrics::{
+use scriba_shell::app::zoomed;
+use scriba_shell::keycaps::{footer_hints, hints_bar};
+use scriba_shell::theme::metrics::{
     LIST_MAX_WIDTH, SPACE_1, SPACE_3, SPACE_8, TASK_HINTS_INSET, TASK_SEARCH_WIDTH, TASK_TAG_WIDTH,
     VIEW_HEADER_BOTTOM, VIEW_TAB_HEIGHT,
 };
-use crate::workspace::chrome::segmented;
-use crate::workspace::field;
+use scriba_shell::workspace::chrome::segmented;
+use scriba_shell::workspace::field;
 
 /// Teclas do rodapé e o que cada uma faz.
 const SHORTCUTS: [(&[&str], &str); 5] = [

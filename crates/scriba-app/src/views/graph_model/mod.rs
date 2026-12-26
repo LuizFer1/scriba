@@ -8,7 +8,7 @@ use scriba_core::links::{LinkIndex, Node as LinkedNode, NodeKind as LinkNode};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 use scriba_features::tasks::{EdgeKind, Task, build_graph};
 
-use super::edit::TaskKey;
+use scriba_plugin_tasks::edit::TaskKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
