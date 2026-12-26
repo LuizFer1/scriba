@@ -60,6 +60,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// Depois de "copiar caminho", na ordem da paleta e dos atalhos.

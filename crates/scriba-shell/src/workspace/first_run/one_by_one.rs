@@ -105,7 +105,7 @@ fn draft_row(
         .aria_toggled(toggled)
         .aria_label(title(id))
         .focus_visible(move |style| style.shadow(ring));
-    plugin_row(id, about.icon, on, cx.theme().accent, switch, cx)
+    plugin_row(id, about.icon, on, false, cx.theme().accent, switch, cx)
         // O divisor de cima conta na altura da linha.
         .when(at > 0, |this| this.h(zoomed(cx, PLUGIN_ROW) - px(1.)))
         .into_any_element()

@@ -55,6 +55,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// Inscreve a linha no cartão do vault aberto.

@@ -506,6 +506,7 @@
   "settings.plugins.off": "If you turn it off",
   "settings.plugins.time": "Tasks and time",
   "settings.plugins.with": "With other plugins",
+  "settings.plugins.new": "New",
   "settings.plugins.needs": "needs {name}",
   "settings.plugins.state.on": "on",
   "settings.plugins.state.off": "off",

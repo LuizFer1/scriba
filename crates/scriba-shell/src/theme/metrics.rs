@@ -432,6 +432,9 @@ pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
 pub const PLUGINS_FILTER: f32 = 220.;
 /// A etiqueta "precisa de" da linha.
 pub const PLUGIN_BADGE: f32 = 20.;
+/// A etiqueta "Novo", ao lado do nome: altura e margem dos lados.
+pub const PLUGIN_NEW: f32 = 18.;
+pub const PLUGIN_NEW_PADDING: f32 = 7.;
 /// O cartão do plugin escolhido: onde começa, o quadro do ícone, os ícones e a
 /// entrelinha de "Se você desligar".
 pub const PLUGINS_ASIDE_TOP: f32 = 50.;

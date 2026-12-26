@@ -47,6 +47,7 @@ pub const SEARCH: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 pub const TAGS: Plugin = Plugin {
     id: "tags",
@@ -66,6 +67,7 @@ pub const TAGS: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 pub const OUTLINE: Plugin = Plugin {
     id: "outline",
@@ -85,6 +87,7 @@ pub const OUTLINE: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 pub const BACKLINKS: Plugin = Plugin {
     id: "backlinks",
@@ -111,6 +114,7 @@ pub const BACKLINKS: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 pub const OUTGOING: Plugin = Plugin {
     id: "outgoing",
@@ -130,6 +134,7 @@ pub const OUTGOING: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 fn register_search(cx: &mut Registrar) {

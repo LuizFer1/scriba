@@ -64,6 +64,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// A nota dos pedidos de fora, a página "Diárias e modelos" e os comandos.

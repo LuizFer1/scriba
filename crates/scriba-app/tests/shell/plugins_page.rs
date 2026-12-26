@@ -1,7 +1,7 @@
 //! A página Plugins com os catorze: os grupos, a etiqueta de quem precisa de outro
 //! e as relações do cartão.
 
-use scriba_app::plugins::{Group, listed};
+use scriba_app::plugins::{Group, is_new, is_on, listed};
 
 use super::disabled_file::click;
 use super::plugins::turn;
@@ -197,4 +197,32 @@ fn turning_on_with_what_it_needs_says_so(cx: &mut TestAppContext) {
     click(cx, "plugin-switch-graph");
     click(cx, "plugin-switch-graph");
     assert_eq!(notices(cx), 1);
+}
+
+#[gpui_kit::test]
+fn who_updates_keeps_the_fourteen_on(cx: &mut TestAppContext) {
+    // A 0.2.1 não grava escolha; a 0.2.5 grava os catorze na primeira abertura.
+    let ids = ROWS.map(|row| row.trim_start_matches("plugin-row-"));
+    let chosen = ids.map(|id| format!("\"{id}\":true")).join(",");
+    let files = [
+        include_str!("../../../scriba-shell/src/settings/fixtures/settings-0.2.1.json").to_owned(),
+        format!("{{\"plugins\":{{{chosen}}}}}"),
+    ];
+    let config = vault(&[]);
+    let dir = vault(&[]);
+    let [old, recent] = files.map(|file| {
+        std::fs::write(config.path().join("settings.json"), file).unwrap();
+        Settings::load(config.path())
+    });
+    assert!(old.plugins.is_empty());
+    assert_eq!(recent.plugins.len(), 14);
+    let (_shell, cx) = open(cx, old, dir.path());
+    for settings in [None, Some(recent)] {
+        cx.update(|_, cx| {
+            if let Some(settings) = settings {
+                app::update_settings(cx, |current| current.plugins = settings.plugins);
+            }
+            assert!(ids.iter().all(|id| is_on(cx, id) && !is_new(cx, id)));
+        });
+    }
 }
