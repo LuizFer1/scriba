@@ -108,6 +108,16 @@ impl Workspace {
         self.panes.iter().map(|tab| tab.id).collect()
     }
 
+    /// As notas abertas com texto por salvar.
+    pub(crate) fn unsaved_notes(&self) -> Vec<(VaultPath, String)> {
+        self.panes
+            .iter()
+            .filter_map(Tab::note)
+            .filter(|note| note.path.is_note() && note.document.is_dirty())
+            .map(|note| (note.path.clone(), note.document.text().to_owned()))
+            .collect()
+    }
+
     pub fn tab(&self, id: u64) -> Option<&Tab> {
         self.panes.iter().find(|tab| tab.id == id)
     }

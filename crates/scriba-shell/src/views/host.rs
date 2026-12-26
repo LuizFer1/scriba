@@ -25,8 +25,8 @@ pub struct TrayEntry {
     pub id: &'static str,
     /// "Abrir" é 0 e "Sair" é 100.
     pub order: u8,
-    /// O rótulo de agora e se dá para clicar.
-    pub label: fn(&App) -> (SharedString, bool),
+    /// O rótulo de agora e se dá para clicar; `None` tira o item do menu.
+    pub label: fn(&App) -> Option<(SharedString, bool)>,
     pub run: fn(&mut App),
     /// O que acrescentar à dica do ícone.
     pub tooltip: fn(&App) -> Option<SharedString>,

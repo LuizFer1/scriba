@@ -25,7 +25,7 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Question, Registrar};
 use scriba_shell::ui::notice::{notice, warn};
 use scriba_shell::ui::time::short_duration;
-use scriba_shell::views::host;
+use scriba_shell::views::host::{self, TrayEntry};
 use scriba_shell::views::runtime::{self, Service};
 use scriba_shell::views::vault_scan;
 use scriba_shell::workspace::Workspace;
@@ -124,6 +124,7 @@ pub(crate) fn register(cx: &mut Registrar) {
             ..Service::IDLE
         },
     );
+    register_tray(cx);
     tracking_task_action::register(cx);
     tracking_indicator::register(cx);
 }
@@ -157,6 +158,27 @@ pub fn shown_title(cx: &App, task: Option<&str>) -> String {
         || t("report.none.task").to_string(),
         |id| task_title(cx, id).unwrap_or_else(|| id.to_owned()),
     )
+}
+
+/// Na bandeja, a tarefa que está correndo, para parar.
+fn register_tray(cx: &mut Registrar) {
+    host::register_tray_entry(
+        cx,
+        TrayEntry {
+            id: "time.stop_task",
+            order: 10,
+            label: |cx| {
+                let tracker = shared(cx);
+                let running = tracker.read(cx).running()?;
+                let title = shown_title(cx, running.task.as_deref());
+                Some((tf("time.tray.stop_task", &[("task", &title)]), true))
+            },
+            run: |cx| {
+                host::with_workspace(cx, |_, window, cx| stop_tracking(window, cx));
+            },
+            tooltip: |_| None,
+        },
+    );
 }
 
 /// Com o cronômetro correndo, desligar o plugin pergunta antes.

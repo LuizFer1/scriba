@@ -6,11 +6,13 @@ use scriba_app::plugins::{is_on, question, turn_off, turn_on};
 use scriba_app::settings_page::SettingsView;
 use scriba_app::views::host::RunTray;
 use scriba_app::views::runtime;
+use scriba_features::tasks::Status as TaskStatus;
 use scriba_features::time::alarms::Firing;
 use scriba_features::time::pomodoro::Status;
 use scriba_features::time::timelog::{RunningSession, load_running, save_running};
 use scriba_features::time::timers::Stopwatch;
 use scriba_plugin_graph::graph::Mode as GraphMode;
+use scriba_plugin_tasks::task_facts;
 use scriba_plugin_timers::alarms::create_alarm;
 
 /// Liga ou desliga um plugin com a janela aberta.
@@ -157,10 +159,11 @@ fn pending(h: &mut Harness) -> Vec<Firing> {
     h.cx.read(|cx| alarms.read(cx).pending(&now))
 }
 
-fn tray_label(h: &Harness, id: &str) -> String {
+/// O item da bandeja, se está no menu.
+fn tray_label(h: &Harness, id: &str) -> Option<String> {
     let tray = h.fake.tray.borrow();
-    let item = tray.items.iter().find(|item| item.id == id);
-    item.expect("na bandeja").label.clone()
+    let item = tray.items.iter().find(|item| item.id == id)?;
+    Some(item.label.clone())
 }
 
 #[gpui_kit::test]
@@ -237,6 +240,13 @@ fn timers_without_tasks_show_no_task(cx: &mut TestAppContext) {
     assert!(!has(&mut h, "pomodoro-task"));
     // A ligação fica guardada.
     assert!(h.cx.read(|cx| timers.read(cx).pomodoro().task().is_some()));
+    // Um foco feito assim não conta para a tarefa que não se vê.
+    h.cx.update(|_, cx| timers.update(cx, |timers, cx| timers.start(cx)));
+    h.wait(90);
+    h.cx.update(|_, cx| timers.update(cx, |timers, cx| timers.pause(cx)));
+    settle(h.cx);
+    let sessions = h.sessions();
+    assert_eq!((sessions.len(), sessions[0].task.as_deref()), (1, None));
     // Sem tarefa ligada, também não se oferece ligar uma.
     link(&mut h, None);
     assert!(!has(&mut h, "pomodoro-task"));
@@ -250,15 +260,15 @@ fn the_tray_timer_without_tracking_is_the_stopwatch(cx: &mut TestAppContext) {
     let mut h = open(cx, &[("a.md", "- [ ] um\n")]);
     h.view(TASKS_VIEW);
     h.keys("down s");
-    assert_ne!(
-        tray_label(&h, "timer.toggle"),
-        t("time.tray.start_stopwatch").as_ref()
-    );
+    // Um item só: a tarefa que corre ou o cronômetro avulso.
+    assert!(tray_label(&h, "time.stop_task").is_some());
+    assert_eq!(tray_label(&h, "timer.toggle"), None);
 
     turn(&mut h, "tracking", false);
+    assert_eq!(tray_label(&h, "time.stop_task"), None);
     assert_eq!(
-        tray_label(&h, "timer.toggle"),
-        t("time.tray.start_stopwatch").as_ref()
+        tray_label(&h, "timer.toggle").as_deref(),
+        Some(t("time.tray.start_stopwatch").as_ref())
     );
     h.cx.dispatch_action(RunTray {
         id: "timer.toggle".into(),
@@ -267,6 +277,75 @@ fn the_tray_timer_without_tracking_is_the_stopwatch(cx: &mut TestAppContext) {
     let services = h.services();
     assert!(h.cx.read(|cx| services.timers.read(cx).stopwatch().is_running()));
     assert!(!counting(&h));
+}
+
+#[gpui_kit::test]
+fn the_tray_stops_a_task_without_timers(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "- [ ] um\n")]);
+    turn(&mut h, "timers", false);
+    assert_eq!(tray_label(&h, "time.stop_task"), None);
+    h.view(TASKS_VIEW);
+    h.keys("down s");
+    assert!(tray_label(&h, "time.stop_task").is_some_and(|label| label.contains("um")));
+
+    h.cx.dispatch_action(RunTray {
+        id: "time.stop_task".into(),
+    });
+    settle(h.cx);
+    assert!(!counting(&h));
+    assert_eq!(h.sessions().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_focus_not_yet_logged_waits_for_timers_to_come_back(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[("a.md", "")]);
+    let timers = h.services().timers;
+    // Sem vault onde gravar, a sessão espera.
+    h.cx.update(|_, cx| {
+        timers.update(cx, |timers, cx| {
+            timers.set_root(None, cx);
+            timers.start(cx);
+        });
+    });
+    h.wait(90);
+    turn(&mut h, "timers", false);
+    assert!(h.sessions().is_empty());
+
+    turn(&mut h, "timers", true);
+    let sessions = h.sessions();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 90);
+}
+
+#[gpui_kit::test]
+fn a_reader_that_leaves_keeps_what_is_not_saved(cx: &mut TestAppContext) {
+    let settings = Settings {
+        autosave: false,
+        ..Settings::default()
+    };
+    let vault = tempfile::tempdir().unwrap();
+    write_notes(vault.path(), &[("a.md", "nota\n- [ ] um\n")]);
+    let mut h = open_in(cx, vault, tempfile::tempdir().unwrap(), settings);
+    let (shell, path) = (h.shell.clone(), VaultPath::new("a.md").unwrap());
+    h.cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_note(&path, false, window, cx));
+    });
+    settle(h.cx);
+    // Com algo digitado, a tarefa concluída também espera para ser gravada.
+    h.type_text("Uma ");
+    h.view(TASKS_VIEW);
+    let scan = h.services().scan;
+    let done = |h: &mut Harness| {
+        h.cx.read(|cx| task_facts::tasks(scan.read(cx)).any(|task| task.status == TaskStatus::Done))
+    };
+    h.keys("down space");
+    assert!(done(&mut h));
+    assert_eq!(h.read("a.md"), "nota\n- [ ] um\n");
+
+    // Os dois donos do leitor de eventos saem, e as notas são relidas.
+    turn(&mut h, "calendar", false);
+    turn(&mut h, "timers", false);
+    assert!(done(&mut h));
 }
 
 #[gpui_kit::test]

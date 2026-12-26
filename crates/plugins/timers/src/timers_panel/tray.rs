@@ -4,7 +4,7 @@ use gpui_kit::*;
 use scriba_features::time::pomodoro::Status;
 
 use crate::timers::{self, announce, phase_name};
-use scriba_plugin_tracking::tracking::{self, stop_tracking, task_title};
+use scriba_plugin_tracking::tracking;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Registrar;
 use scriba_shell::views::host::{self, TrayEntry};
@@ -14,14 +14,14 @@ pub(super) fn register(cx: &mut Registrar) {
         TrayEntry {
             id: "timer.toggle",
             order: 10,
-            label: |cx| (timer_label(cx), true),
-            run: toggle_timer,
+            label: stopwatch_label,
+            run: |cx| timers::shared(cx).update(cx, |timers, cx| timers.toggle_stopwatch(cx)),
             tooltip: |_| None,
         },
         TrayEntry {
             id: "pomodoro.status",
             order: 20,
-            label: |cx| (pomodoro_state(cx), false),
+            label: |cx| Some((pomodoro_state(cx), false)),
             // Só informa; não faz nada.
             run: |_| {},
             tooltip: |cx| (pomodoro_status(cx) != Status::Idle).then(|| pomodoro_state(cx)),
@@ -29,22 +29,13 @@ pub(super) fn register(cx: &mut Registrar) {
         TrayEntry {
             id: "pomodoro.toggle",
             order: 30,
-            label: |cx| (pomodoro_action(cx), true),
+            label: |cx| Some((pomodoro_action(cx), true)),
             run: toggle_pomodoro,
             tooltip: |_| None,
         },
     ];
     for entry in entries {
         host::register_tray_entry(cx, entry);
-    }
-}
-
-/// Bandeja e comandos: cronômetro da tarefa se há uma, senão o avulso.
-fn toggle_timer(cx: &mut App) {
-    if tracking::shared(cx).read(cx).running().is_some() {
-        host::with_workspace(cx, |_, window, cx| stop_tracking(window, cx));
-    } else {
-        timers::shared(cx).update(cx, |timers, cx| timers.toggle_stopwatch(cx));
     }
 }
 
@@ -59,15 +50,18 @@ pub(super) fn toggle_pomodoro(cx: &mut App) {
     announce(alert.into_iter().collect(), cx);
 }
 
-fn timer_label(cx: &App) -> SharedString {
-    if let Some(task) = tracking::shared(cx).read(cx).running_task() {
-        let title = task_title(cx, task).unwrap_or_else(|| task.to_owned());
-        tf("time.tray.stop_task", &[("task", &title)])
-    } else if timers::shared(cx).read(cx).stopwatch().is_running() {
-        t("time.tray.pause_stopwatch")
-    } else {
-        t("time.tray.start_stopwatch")
+/// O cronômetro avulso; com uma tarefa correndo, o lugar é do item dela.
+fn stopwatch_label(cx: &App) -> Option<(SharedString, bool)> {
+    if tracking::shared(cx).read(cx).running().is_some() {
+        return None;
     }
+    let running = timers::shared(cx).read(cx).stopwatch().is_running();
+    let label = t(if running {
+        "time.tray.pause_stopwatch"
+    } else {
+        "time.tray.start_stopwatch"
+    });
+    Some((label, true))
 }
 
 fn pomodoro_status(cx: &App) -> Status {

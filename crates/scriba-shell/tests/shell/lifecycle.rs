@@ -68,7 +68,7 @@ fn tray_entry(id: &'static str, order: u8) -> TrayEntry {
     TrayEntry {
         id,
         order,
-        label: |_| ("x".into(), true),
+        label: |_| Some(("x".into(), true)),
         run: |_| {},
         tooltip: |_| None,
     }

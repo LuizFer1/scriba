@@ -12,14 +12,14 @@ pub(crate) fn register(cx: &mut Registrar) {
         TrayEntry {
             id: host::TRAY_OPEN,
             order: 0,
-            label: |_| (t("time.tray.open"), true),
+            label: |_| Some((t("time.tray.open"), true)),
             run: host::show_main_window,
             tooltip: |_| None,
         },
         TrayEntry {
             id: host::TRAY_QUIT,
             order: 100,
-            label: |_| (t("time.tray.quit"), true),
+            label: |_| Some((t("time.tray.quit"), true)),
             run: host::quit,
             tooltip: |_| None,
         },
@@ -51,16 +51,16 @@ pub fn tray_model(cx: &App) -> TrayModel {
     let mut tooltip = "Scriba".to_owned();
     let items = host::tray_entries(cx)
         .into_iter()
-        .map(|entry| {
+        .filter_map(|entry| {
+            let (label, enabled) = (entry.label)(cx)?;
             if let Some(more) = (entry.tooltip)(cx) {
                 tooltip = format!("{tooltip} — {more}");
             }
-            let (label, enabled) = (entry.label)(cx);
-            TrayItem {
+            Some(TrayItem {
                 id: entry.id,
                 label: label.into(),
                 enabled,
-            }
+            })
         })
         .collect();
     TrayModel { tooltip, items }

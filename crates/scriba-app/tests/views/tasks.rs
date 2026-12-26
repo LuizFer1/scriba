@@ -216,7 +216,7 @@ fn tracking_gives_the_task_an_id_and_logs_the_session(cx: &mut TestAppContext) {
     assert!(alive.seconds_since(running.start) >= 30);
     assert!(
         h.fake.tray.borrow().items.iter().any(|item| {
-            item.id == "timer.toggle" && item.label.contains("Escrever relatório")
+            item.id == "time.stop_task" && item.label.contains("Escrever relatório")
         })
     );
 

@@ -5,6 +5,7 @@
   "time.cmd.toggle": "Iniciar ou parar cronômetro na tarefa",
   "time.start": "Iniciar cronômetro",
   "time.stop": "Parar cronômetro",
+  "time.tray.stop_task": "Parar cronômetro: {task}",
   "time.off.title": "Parar o cronômetro e desligar?",
   "time.off.text": "O cronômetro está em {task} há {time}. A sessão será encerrada e gravada no registro.",
   "time.off.ok": "Parar e desligar",

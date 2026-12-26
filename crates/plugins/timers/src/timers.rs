@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::alarm_notice;
 use scriba_plugin_tracking::tracking;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::Registrar;
+use scriba_shell::plugins::{Registrar, is_on};
 use scriba_shell::views::host;
 use scriba_shell::views::runtime::{self, Service};
 
@@ -197,7 +197,12 @@ impl Timers {
     fn unload(&mut self, cx: &mut Context<Self>) {
         // A pausa registra a sessão e grava, esteja o foco correndo ou não.
         self.pause(cx);
-        *self = Self::default();
+        // O que ainda não foi para o registro espera por ele.
+        let unlogged = std::mem::take(&mut self.unlogged);
+        *self = Self {
+            unlogged,
+            ..Self::default()
+        };
         cx.notify();
     }
 
@@ -252,7 +257,13 @@ impl Timers {
     }
 
     /// Registra o que a operação produziu e devolve o aviso de fim de fase.
-    fn apply(&mut self, outcome: Outcome, cx: &mut Context<Self>) -> Option<Alert> {
+    fn apply(&mut self, mut outcome: Outcome, cx: &mut Context<Self>) -> Option<Alert> {
+        // Sem Tarefas, a ligação fica guardada mas não se vê: o foco vai sem ela.
+        if !is_on(cx, "tasks") {
+            for session in &mut outcome.sessions {
+                (session.task, session.note) = (None, None);
+            }
+        }
         if outcome.finished == Some(Phase::Focus) {
             let today = host::today(cx);
             self.focus_count = self.focuses_on(today) + 1;

@@ -3,7 +3,6 @@
   "time.countdown.resume": "Resume countdown",
   "settings.keyboard.area.alarm": "Alarms",
   "settings.keyboard.area.pomodoro": "Pomodoro",
-  "time.tray.stop_task": "Stop timer: {task}",
   "time.tray.start_stopwatch": "Start stopwatch",
   "time.tray.pause_stopwatch": "Pause stopwatch",
   "pomodoro.title": "Timers",

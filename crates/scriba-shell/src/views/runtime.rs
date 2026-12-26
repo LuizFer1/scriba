@@ -239,6 +239,19 @@ fn sync_readers(cx: &mut App) -> bool {
     })
 }
 
+/// Numa releitura, o texto das abas por salvar vale mais que o do disco.
+fn put_unsaved(cx: &mut App) {
+    let Some(workspace) = host::workspace(cx).and_then(|workspace| workspace.upgrade()) else {
+        return;
+    };
+    let unsaved = workspace.read(cx).unsaved_notes();
+    vault_scan::shared(cx).update(cx, |scan, cx| {
+        for (path, text) in &unsaved {
+            scan.put(path, text, cx);
+        }
+    });
+}
+
 /// Fechar a janela: esconde para a bandeja se pedido e possível, senão fecha.
 fn should_close(workspace: &WeakEntity<Workspace>, window: &mut Window, cx: &mut App) -> bool {
     let keep = app::settings(cx).run_in_background && cx.global::<Runtime>().tray;
@@ -296,6 +309,7 @@ fn settings_changed(cx: &mut App) {
     if sync_readers(cx)
         && let Some(index) = cx.global::<Runtime>().index.clone()
     {
+        put_unsaved(cx);
         sync_scan(&index, cx);
     }
     sync_services(cx);

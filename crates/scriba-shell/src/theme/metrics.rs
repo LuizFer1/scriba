@@ -115,10 +115,10 @@ pub const EVENT_DIALOG_TOP: f32 = 150.;
 pub const UNFINISHED_DIALOG_WIDTH: f32 = 560.;
 pub const UNFINISHED_DIALOG_TOP: f32 = 190.;
 pub const UNFINISHED_RADIO: f32 = 16.;
-/// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
 pub const QUESTION_RADIUS: f32 = 10.;
+/// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
 pub const ALARM_DIALOG_HEADER: f32 = 48.;
 pub const ALARM_DIALOG_RADIUS: f32 = 10.;

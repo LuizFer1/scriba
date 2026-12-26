@@ -3,7 +3,6 @@
   "time.countdown.resume": "Retomar contagem regressiva",
   "settings.keyboard.area.alarm": "Alarmes",
   "settings.keyboard.area.pomodoro": "Pomodoro",
-  "time.tray.stop_task": "Parar cronômetro: {task}",
   "time.tray.start_stopwatch": "Iniciar cronômetro",
   "time.tray.pause_stopwatch": "Pausar cronômetro",
   "pomodoro.title": "Timers",
