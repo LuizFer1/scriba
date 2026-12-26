@@ -164,3 +164,65 @@ fn a_link_that_survives_the_cleaning_loses_the_address() {
     let svg = drawn("flowchart LR\n  A --> B; click B href \"https://exemplo.com\"\n");
     assert!(svg.contains("<a ") && !svg.contains("exemplo.com"), "{svg}");
 }
+
+/// `htmlLabels: true` poria os rótulos em `<foreignObject>`, que não é
+/// desenhado e deixa passar o HTML deles.
+#[test]
+fn html_labels_stay_off() {
+    let chart = "flowchart LR\n  A[\"<img src='https://exemplo.com/x.png'>Rótulo\"] -->|leva| B\n";
+    let root = "htmlLabels";
+    for body in [
+        format!("%%{{init: {{\"{root}\": true}}}}%%\n{chart}"),
+        format!("%%{{init: {{\"flowchart\": {{\"{root}\": true}}}}}}%%\n{chart}"),
+        format!("---\nconfig:\n  {root}: true\n---\n{chart}"),
+        format!("---\nconfig:\n  flowchart:\n    {root}: true\n---\n{chart}"),
+    ] {
+        let svg = drawn(&body);
+        assert!(!svg.contains("<foreignObject"), "{body}: {svg}");
+        assert!(svg.contains("<text") && svg.contains("leva"), "{svg}");
+        assert!(!svg.contains("<img") && !svg.contains(" src="), "{svg}");
+    }
+}
+
+/// Os tipos que o Mermaid costuma rotular em HTML também desenham.
+#[test]
+fn other_kinds_draw_without_html() {
+    for body in [
+        "mindmap\n  root((Notas))\n    Ideias\n",
+        "kanban\n  Fazer\n    t1[Escrever]\n",
+        "block-beta\n  columns 2\n  a[\"Um\"] b\n",
+        "journey\n  title Dia\n  section Manhã\n    Ler: 5: Eu\n",
+        "architecture-beta\n  service db(database)[Banco]\n",
+        "C4Context\n  Person(a, \"Autor\")\n",
+        "requirementDiagram\n  requirement r {\n    id: 1\n    text: algo\n  }\n",
+        "timeline\n  2026 : lançamento\n",
+        "quadrantChart\n  Nota: [0.3, 0.6]\n",
+        "gitGraph\n  commit\n",
+    ] {
+        let svg = drawn(body);
+        assert!(!svg.contains("<foreignObject"), "{body}: {svg}");
+    }
+}
+
+#[test]
+fn the_check_reads_past_a_quoted_bracket_and_drops_sources() {
+    assert_eq!(
+        check(r#"<image href="https://a.com/a>b.png" width="1"/>"#),
+        r#"<image width="1"/>"#
+    );
+    assert_eq!(
+        check(r#"<a title="a>b" href="https://a.com"><img src="x" srcset='y 2x' alt="z"/></a>"#),
+        r#"<a title="a>b"><img alt="z"/></a>"#
+    );
+}
+
+#[test]
+fn statements_that_only_look_like_links_stay() {
+    for body in [
+        "erDiagram\n  link ||--o{ nota : tem\n",
+        "flowchart LR\n  link o--o nota\n",
+        "flowchart LR\n  link --> B[\"nota\"]\n",
+    ] {
+        assert!(drawn(body).contains("nota"), "{body}");
+    }
+}

@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
-use merman::{OperationControl, RenderError, RenderOutput, RenderRequest, Renderer};
+use merman::{MermaidConfig, OperationControl, RenderError, RenderOutput, RenderRequest, Renderer};
+use serde_json::json;
 
 use crate::error::Failure;
 use crate::palette::Palette;
@@ -38,6 +39,10 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
     }
     let body = clean(body);
     let svg = render(&body, palette, measure)?;
+    // O `<foreignObject>` não é desenhado: sairiam as caixas sem o texto.
+    if svg.contains("<foreignObject") {
+        return Err(Failure::Unsupported);
+    }
     Ok(check(&svg))
 }
 
@@ -71,7 +76,11 @@ fn render(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Fa
 /// o arranjo pede as mesmas muitas vezes.
 fn renderer(measure: Measure) -> Result<Renderer, Failure> {
     let seen = Mutex::new(HashMap::<(String, String, u32, String, String), _>::new());
+    // Rótulos sempre em `<text>`: o diagrama não pode pedir HTML, nem na raiz
+    // nem por tipo (a trava vale em qualquer nível).
+    let config = json!({"htmlLabels": false, "secure": ["htmlLabels"]});
     Renderer::builder()
+        .with_site_config(MermaidConfig::from_value(config))
         .with_line_width_measurer(move |text, style| {
             let font = Font {
                 family: style.font_family.as_deref().unwrap_or("sans-serif").into(),
@@ -107,7 +116,14 @@ fn clean_line(line: &str) -> String {
     let target = words
         .next()
         .is_some_and(|word| !word.starts_with(['-', '=', '.', '<']));
-    if matches!(first, Some("click" | "link" | "links")) && target {
+    // `link` e `links` também são nomes: só a forma da instrução as entrega.
+    let statement = match first {
+        Some("click") => true,
+        Some("link") => line.contains(['"', '@']),
+        Some("links") => line.contains('{'),
+        _ => false,
+    };
+    if statement && target {
         return String::new();
     }
     TAGS.iter().fold(line.to_owned(), |line, tag| {
@@ -124,16 +140,12 @@ pub(crate) fn check(svg: &str) -> String {
     let mut style = false;
     while !rest.is_empty() {
         let tag = rest.starts_with('<');
-        let end = if tag {
-            rest.find('>').map(|at| at + 1)
-        } else {
-            rest.find('<')
-        };
+        let end = if tag { tag_end(rest) } else { rest.find('<') };
         let (part, after) = rest.split_at(end.unwrap_or(rest.len()));
         rest = after;
         if tag {
             style = part.starts_with("<style");
-            out.push_str(&local_urls(&local_hrefs(part)));
+            out.push_str(&local_urls(&local_addresses(part)));
         } else if style {
             out.push_str(&local_urls(&part.replace("@import", "")));
         } else {
@@ -143,17 +155,40 @@ pub(crate) fn check(svg: &str) -> String {
     out
 }
 
-/// Sem os `href` e `xlink:href` que não começam com `#`.
-fn local_hrefs(tag: &str) -> String {
+/// Onde acaba a marca que abre `text`. Um `>` entre aspas é parte do valor; em
+/// `<!…` as aspas não têm par.
+fn tag_end(text: &str) -> Option<usize> {
+    let quoted = !text.starts_with("<!");
+    let mut open = None;
+    for (at, c) in text.char_indices() {
+        match open {
+            Some(quote) if c == quote => open = None,
+            Some(_) => {}
+            None if c == '>' => return Some(at + 1),
+            None if quoted && matches!(c, '"' | '\'') => open = Some(c),
+            None => {}
+        }
+    }
+    None
+}
+
+/// Sem os `href`, `xlink:href`, `src` e `srcset` que não começam com `#`.
+fn local_addresses(tag: &str) -> String {
     let mut out = String::new();
     let mut rest = tag;
-    while let Some(at) = rest.find("href=") {
+    while let Some((at, name)) = ["href=", "src=", "srcset="]
+        .iter()
+        .filter_map(|name| rest.find(name).map(|at| (at, *name)))
+        .min()
+    {
         let (head, attribute) = rest.split_at(at);
-        let value = &attribute["href=".len()..];
+        let value = &attribute[name.len()..];
         let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''));
-        let Some((quote, inner)) = quote.zip(value.get(1..)) else {
+        // `data-src` e afins não são endereços.
+        let own_name = head.ends_with(|c: char| c.is_whitespace() || c == ':');
+        let Some((quote, inner)) = quote.zip(value.get(1..)).filter(|_| own_name) else {
             out.push_str(head);
-            out.push_str("href=");
+            out.push_str(name);
             rest = value;
             continue;
         };
