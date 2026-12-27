@@ -1,0 +1,278 @@
+//! A cena vira SVG e o SVG vira imagem: o mesmo caminho para a aba, para a
+//! nota, para o PNG e para o HTML exportado. Sem janela e sem GPUI. As opções de
+//! cada forma são as do Excalidraw (`shape.ts` e `bounds.ts`, MIT, Copyright
+//! (c) 2020 Excalidraw).
+
+mod arrowheads;
+mod colors;
+mod fonts;
+mod freehand;
+mod images;
+mod lines;
+mod raster;
+mod rough;
+mod shapes;
+mod text;
+
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use serde_json::Value;
+
+use crate::scene::{Element, Kind, Scene};
+
+pub use raster::{Pixels, outline_svg, raster};
+use rough::Point;
+
+/// Além disto um número do arquivo não é desenho, e prenderia o programa.
+const LIMIT: f64 = 1e6;
+
+/// O tema escuro muda só o que se vê; o arquivo guarda as cores originais.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Os bytes da imagem que `## Embedded Files` aponta (`imagem.png`). Quem chama
+/// acha o arquivo no vault e não sai dele.
+pub type Load<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
+
+/// O que o desenho de cada elemento precisa saber.
+struct Context<'a> {
+    scene: &'a Scene,
+    theme: Theme,
+    load: Load<'a>,
+}
+
+/// O SVG em montagem. `id` separa os recortes de cada elemento.
+#[derive(Default)]
+struct Out {
+    body: String,
+    defs: String,
+    id: usize,
+}
+
+fn bounded(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(-LIMIT, LIMIT)
+    } else {
+        0.
+    }
+}
+
+/// Um número próprio do tipo, que fica no JSON do elemento.
+fn number(value: Option<&Value>) -> Option<f64> {
+    value?.as_f64().map(bounded)
+}
+
+fn text_field<'a>(element: &'a Element, key: &str) -> Option<&'a str> {
+    element.raw.get(key)?.as_str()
+}
+
+/// Os pontos de uma linha ou de um traço, a partir de `x`, `y`. Nunca vazio.
+fn points(element: &Element) -> Vec<Point> {
+    let list = element.raw.get("points").and_then(Value::as_array);
+    let mut points: Vec<Point> = list
+        .into_iter()
+        .flatten()
+        .filter_map(|point| Some([number(point.get(0))?, number(point.get(1))?]))
+        .collect();
+    if points.is_empty() {
+        points.push([0., 0.]);
+    }
+    points
+}
+
+fn has_points(element: &Element) -> bool {
+    matches!(element.kind, Kind::Line | Kind::Arrow | Kind::Freedraw)
+}
+
+/// Os cantos do elemento antes do giro, a partir de `x`, `y`.
+fn extent(element: &Element) -> [Point; 2] {
+    let corners = if has_points(element) {
+        points(element)
+    } else {
+        vec![[0., 0.], [bounded(element.width), bounded(element.height)]]
+    };
+    let start = [[f64::MAX; 2], [f64::MIN; 2]];
+    corners.iter().fold(start, |[low, high], point| {
+        [
+            [low[0].min(point[0]), low[1].min(point[1])],
+            [high[0].max(point[0]), high[1].max(point[1])],
+        ]
+    })
+}
+
+/// O centro em torno do qual o elemento gira, a partir de `x`, `y`.
+fn center(element: &Element) -> Point {
+    let [low, high] = extent(element);
+    [(low[0] + high[0]) / 2., (low[1] + high[1]) / 2.]
+}
+
+/// Quanto o desenho passa dos cantos: traço, tremido, pontas de seta, nomes.
+fn margin(element: &Element) -> f64 {
+    let ink = 8. + 5. * shapes::stroke_width(element) + 4. * shapes::roughness(element);
+    let beyond = match element.kind {
+        Kind::Arrow => 50.,
+        Kind::Text => number(element.raw.get("fontSize")).unwrap_or(20.).abs(),
+        Kind::Frame => 24.,
+        _ => 0.,
+    };
+    // Uma curva passa dos pontos em até um terço do maior trecho.
+    let bulge = if has_points(element) && element.roundness.is_some() {
+        let points = points(element);
+        let pairs = points.iter().zip(points.iter().skip(1));
+        pairs
+            .map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1]))
+            .fold(0., f64::max)
+            / 3.
+    } else {
+        0.
+    };
+    ink + beyond + bulge
+}
+
+fn rotate([x, y]: Point, center: Point, angle: f64) -> Point {
+    let (sin, cos) = angle.sin_cos();
+    let (dx, dy) = (x - center[0], y - center[1]);
+    [
+        center[0] + dx * cos - dy * sin,
+        center[1] + dx * sin + dy * cos,
+    ]
+}
+
+fn live<'a>(elements: &'a [&Element]) -> impl Iterator<Item = &'a Element> {
+    elements.iter().copied().filter(|one| !one.is_deleted)
+}
+
+/// O retângulo da cena que o `svg` desses elementos cobre, com a folga. É onde
+/// a imagem deles vai.
+pub fn area(elements: &[&Element]) -> Rect {
+    let mut low = [f64::MAX; 2];
+    let mut high = [f64::MIN; 2];
+    for element in live(elements) {
+        let [min, max] = extent(element);
+        let spare = margin(element);
+        let center = center(element);
+        let angle = bounded(element.angle);
+        for x in [min[0] - spare, max[0] + spare] {
+            for y in [min[1] - spare, max[1] + spare] {
+                let [x, y] = rotate([x, y], center, angle);
+                let at = [x + bounded(element.x), y + bounded(element.y)];
+                low = [low[0].min(at[0]), low[1].min(at[1])];
+                high = [high[0].max(at[0]), high[1].max(at[1])];
+            }
+        }
+    }
+    if low[0] > high[0] {
+        (low, high) = ([0., 0.], [1., 1.]);
+    }
+    Rect {
+        x: low[0],
+        y: low[1],
+        width: high[0] - low[0],
+        height: high[1] - low[1],
+    }
+}
+
+/// O giro de um elemento, para o `transform` dele ou do recorte de moldura.
+fn turn(element: &Element, center: Point) -> String {
+    let angle = bounded(element.angle);
+    if angle == 0. {
+        return String::new();
+    }
+    format!(
+        " rotate({} {} {})",
+        angle.to_degrees(),
+        center[0],
+        center[1]
+    )
+}
+
+fn draw(context: &Context, element: &Element, out: &mut Out) {
+    match element.kind {
+        Kind::Rectangle => shapes::rectangle(context, element, out),
+        Kind::Diamond => shapes::diamond(context, element, out),
+        Kind::Ellipse => shapes::ellipse(context, element, out),
+        Kind::Line | Kind::Arrow => lines::draw(context, element, out),
+        Kind::Freedraw => freehand::draw(context, element, out),
+        Kind::Text => text::draw(context, element, out),
+        Kind::Image => images::draw(context, element, out),
+        Kind::Frame => shapes::frame(context, element, out),
+        Kind::Unknown => shapes::unknown(context, element, out),
+    }
+}
+
+/// O recorte da moldura em que o elemento está.
+fn frame_clip(element: &Element, frame: &Element, id: usize) -> String {
+    let (x, y) = (bounded(frame.x), bounded(frame.y));
+    let [cx, cy] = center(frame);
+    let (width, height) = (bounded(frame.width).abs(), bounded(frame.height).abs());
+    let turn = turn(frame, [x + cx, y + cy]);
+    format!(
+        "<clipPath id=\"frame{}-{id}\"><rect x=\"{x}\" y=\"{y}\" width=\"{width}\" \
+         height=\"{height}\" transform=\"{}\"/></clipPath>",
+        element.seed,
+        turn.trim_start()
+    )
+}
+
+/// Os elementos pedidos, na ordem dada, num SVG que cobre a `area` deles. Os
+/// apagados ficam de fora; o fundo do quadro é de quem mostra.
+pub fn svg(scene: &Scene, elements: &[&Element], theme: Theme, load: Load) -> String {
+    let context = Context { scene, theme, load };
+    let frames: HashMap<&str, &Element> = scene
+        .elements
+        .iter()
+        .filter(|one| one.kind == Kind::Frame && !one.is_deleted)
+        .map(|one| (one.id.as_str(), one))
+        .collect();
+    let mut out = Out::default();
+    for (id, element) in live(elements).enumerate() {
+        out.id = id;
+        let frame = text_field(element, "frameId").and_then(|id| frames.get(id));
+        if let Some(frame) = frame {
+            out.defs.push_str(&frame_clip(element, frame, id));
+            let _ = write!(
+                out.body,
+                "<g clip-path=\"url(#frame{}-{id})\">",
+                element.seed
+            );
+        }
+        let (x, y) = (bounded(element.x), bounded(element.y));
+        let opacity = bounded(element.opacity).clamp(0., 100.) / 100.;
+        let _ = write!(
+            out.body,
+            "<g transform=\"translate({x} {y}){}\" opacity=\"{opacity}\">",
+            turn(element, center(element))
+        );
+        draw(&context, element, &mut out);
+        out.body.push_str("</g>");
+        if frame.is_some() {
+            out.body.push_str("</g>");
+        }
+    }
+    let Rect {
+        x,
+        y,
+        width,
+        height,
+    } = area(elements);
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" \
+         viewBox=\"{x} {y} {width} {height}\"><defs>{}</defs>{}</svg>",
+        out.defs, out.body
+    )
+}
+
+#[cfg(test)]
+mod tests;

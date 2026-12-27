@@ -64,6 +64,13 @@ rodio = { version = "=0.23.0", default-features = false, features = ["playback",
 flacenc = { version = "=0.5.1", default-features = false }
 # O texto compactado dos desenhos do Obsidian (MIT ou Apache-2.0).
 lz-str = "=0.2.1"
+# O desenho dos quadros (R6, MIT ou Apache-2.0). O `resvg` e os de baixo já
+# vinham com o GPUI; só o `perfect_freehand` (MIT) é crate novo.
+resvg = "=0.49.0"
+svgtypes = "=0.16.2"
+imagesize = "=0.15.0"
+base64 = "=0.22.1"
+perfect_freehand = "=0.1.1"
 
 # O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
 # tamanho, porque sozinho dobraria o executável.

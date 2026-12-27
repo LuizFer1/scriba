@@ -8,6 +8,10 @@ real-compressed.excalidraw.md e real-plain.excalidraw.md
   e test/fixtures/body-text.excalidraw.md
   Copyright (c) 2026 Volodymyr Pavlyshyn
 
+rough.json
+  Uma amostra das linhas que o rough.js 4.6.4 (https://github.com/rough-stuff/rough)
+  gera, para comparar com o porte. Copyright (c) 2019 Preet Shihn
+
 MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

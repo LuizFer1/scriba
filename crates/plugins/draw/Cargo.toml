@@ -12,3 +12,10 @@ serde.workspace = true
 # e `float_roundtrip` faz um número gravado voltar igual.
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
 lz-str.workspace = true
+# A cena vira SVG e o SVG vira imagem.
+resvg.workspace = true
+perfect_freehand.workspace = true
+# As cores do arquivo, o tipo e o tamanho das imagens e as URLs `data:`.
+svgtypes.workspace = true
+imagesize.workspace = true
+base64.workspace = true
