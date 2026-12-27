@@ -534,6 +534,8 @@ pub const AUDIO_GAP: f32 = 12.;
 pub const AUDIO_ROW_GAP: f32 = 2.;
 pub const AUDIO_PLAY: f32 = 32.;
 pub const AUDIO_PLAY_ICON: f32 = 15.;
+/// Com menos que isto entre os botões, o tocador quebra a linha.
+pub const AUDIO_MIDDLE: f32 = 120.;
 pub const AUDIO_NAME_GAP: f32 = 8.;
 pub const AUDIO_NAME_TEXT: f32 = 14.;
 pub const AUDIO_TIME_TEXT: f32 = 13.;
@@ -552,7 +554,7 @@ pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 
 /// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
 pub const RECORD_DOT: f32 = 8.;
-pub const RECORD_NOTE_WIDTH: f32 = 260.;
+pub const RECORD_NOTE_WIDTH: f32 = 320.;
 pub const RECORD_BUTTON: f32 = 22.;
 pub const RECORD_LEVEL_WIDTH: f32 = 3.;
 pub const RECORD_LEVEL_GAP: f32 = 2.;

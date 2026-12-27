@@ -17,7 +17,7 @@ use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
     App, AppContext as _, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext,
-    Window, point, px,
+    Window, point, px, size,
 };
 use scriba_app::app;
 use scriba_app::plugins::{turn_off, turn_on};
@@ -394,4 +394,25 @@ fn tab_reaches_the_player_in_reading_mode(cx: &mut TestAppContext) {
     rig.shows("audio-paused-a.wav");
     let top = rig.cx.debug_bounds("audio-play-a.wav").expect("botão");
     assert!(top.size.width == px(32.), "o botão do canvas");
+}
+
+#[gpui_kit::test]
+fn in_a_narrow_column_nothing_covers_the_time(cx: &mut TestAppContext) {
+    let mut rig = rig(cx, "# Nota\n\n![[a.wav]]\n\n![[x.ogg]]\n\nfim\n");
+    rig.shows("audio-time-0:00 / 0:20");
+    for width in [656., 760., 1200.] {
+        rig.cx.simulate_resize(size(px(width), px(900.)));
+        settle(rig.cx);
+        let mut bounds = |selector| rig.cx.debug_bounds(selector).expect(selector);
+        let (time, speed) = (
+            bounds("audio-time-0:00 / 0:20"),
+            bounds("audio-speed-a.wav"),
+        );
+        let card = bounds("audio-stopped-a.wav");
+        assert!(!time.intersects(&speed), "{width}: {time:?} {speed:?}");
+        assert!(
+            speed.right() <= card.right() && speed.bottom() <= card.bottom(),
+            "{width}"
+        );
+    }
 }

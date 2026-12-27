@@ -17,7 +17,7 @@
 1. **Crates:** `rodio = "=0.23.0"` sem os padrões, com `playback`, `flac`, `mp3`, `mp4`, `vorbis` e `wav`; `flacenc = "=0.5.1"`. O `symphonia`, que decodifica, é MPL-2.0: compatível com a Apache-2.0 do Scriba quando usado sem alteração, com o aviso de licença junto.
 2. **Formato gravado:** FLAC, mono, 16 bits, 16 kHz, com o filtro próprio do protótipo. Microfone que já entrega 16 kHz ou menos fica na taxa dele.
 3. **Nada se perde.** O som vai para um WAV temporário a cada meio segundo, fora do vault, na pasta de dados do Scriba (`recordings/<id>.wav`, com `<id>.json` dizendo vault, nota, posição e início). Só depois de o FLAC estar no vault e o texto na nota os dois são apagados.
-4. **Onde entra:** na posição do cursor no começo da gravação, que acompanha as edições feitas enquanto isso. Se a nota foi fechada, mudou por fora ou sumiu: no fim dela, ou numa nota nova com o nome da gravação.
+4. **Onde entra:** na posição do cursor no começo da gravação, que acompanha as edições feitas enquanto isso. No meio de uma frase, entra depois da linha; dentro de lista, citação, código ou tabela, depois do bloco inteiro. Se a nota foi fechada, mudou por fora ou sumiu: no fim dela, ou numa nota nova com o nome da gravação.
 5. **Nome:** `Gravação 2026-12-22 14.30.flac`, na pasta de anexos do vault, com número se já existir.
 6. **Um de cada vez:** uma gravação e um áudio tocando no app inteiro. Gravar pausa o que toca.
 7. **Velocidade sem mudar o tom** da voz, de 0,75× a 2×. O `rodio` só acelera mudando o tom, então entra um esticador próprio (WSOLA), num arquivo só.

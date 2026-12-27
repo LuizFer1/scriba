@@ -11,7 +11,7 @@ use gpui_kit::*;
 use scriba_core::dates::format_date;
 use scriba_core::index::IndexData;
 use scriba_core::links::LinkStyle;
-use scriba_core::preview::{self, UnitKind};
+use scriba_core::preview::free_line;
 use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
 use super::Workspace;
@@ -150,26 +150,6 @@ impl Placed {
     }
 }
 
-/// `at`, ou o fim do bloco que uma linha no meio partiria: as propriedades, um
-/// bloco de código, uma tabela ou HTML.
-fn outside_block(text: &str, at: usize) -> usize {
-    let units = preview::units(text);
-    let Some(unit) = units.iter().find(|unit| unit.range.contains(&at)) else {
-        return at;
-    };
-    let breaks = match unit.kind {
-        // Nada pode vir antes das propriedades.
-        UnitKind::Frontmatter => true,
-        UnitKind::Code { .. } | UnitKind::Table | UnitKind::Raw => at > unit.range.start,
-        _ => false,
-    };
-    if !breaks {
-        return at;
-    }
-    let block = &text[unit.range.clone()];
-    at.max(unit.range.start + block.trim_end_matches(['\r', '\n']).len())
-}
-
 /// `text` com `line` em `at` (sem posição, no fim), sozinha num parágrafo: só
 /// assim um embed é desenhado.
 fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
@@ -179,7 +159,7 @@ fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
     {
         at -= 1;
     }
-    at = outside_block(text, at);
+    at = free_line(text, at);
     let (before, rest) = text.split_at(at);
     let blank = eol.repeat(2);
     let (lead, tail) = match before.strip_suffix('\n') {
@@ -190,7 +170,7 @@ fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
             (lead, blank.as_str())
         }
         None if before.is_empty() => ("", blank.as_str()),
-        None => (blank.as_str(), after_line(rest, eol, &blank)),
+        None => (blank.as_str(), after_line(rest, eol)),
     };
     let end = at + lead.len() + line.len();
     let after = end + tail.len().max(eol.len());
@@ -204,13 +184,13 @@ fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
     }
 }
 
-/// O que falta entre uma linha posta no meio ou no fim de outra e o `rest`.
-fn after_line<'a>(rest: &str, eol: &'a str, blank: &'a str) -> &'a str {
+/// O que falta entre uma linha posta no fim de outra e o `rest`.
+fn after_line<'a>(rest: &str, eol: &'a str) -> &'a str {
     let Some(below) = rest
         .strip_prefix("\r\n")
         .or_else(|| rest.strip_prefix('\n'))
     else {
-        return if rest.is_empty() { eol } else { blank };
+        return eol;
     };
     // A linha de baixo já em branco separa sozinha.
     if below
@@ -500,7 +480,8 @@ mod tests {
         let kept = "um\n\n![[a]]\n\ndois";
         assert_eq!(put("um\n\ndois", 2), is(kept, &kept[2..]));
         assert_eq!(put("um\ndois", 2), is(kept, &kept[2..]));
-        assert_eq!(put("umdois", 2), is(kept, &kept[2..]));
+        // No meio de uma frase, a linha entra depois dela.
+        assert_eq!(put("um dois", 2).0, "um dois\n\n![[a]]\n");
         // No começo de uma linha ele desce com o que estava nela.
         assert_eq!(put("", 0), is("![[a]]\n\n", ""));
         assert_eq!(put("um\n", 3), is("um\n\n![[a]]\n\n", ""));
@@ -548,9 +529,9 @@ mod tests {
 
     #[test]
     fn the_selection_stays_on_its_text() {
-        let placed = with_line("um e meio", Some(2), "![[a]]");
-        assert_eq!(placed.text, "um\n\n![[a]]\n\n e meio");
-        let added = "\n\n![[a]]\n\n".len();
+        let placed = with_line("um\ne meio", Some(2), "![[a]]");
+        assert_eq!(placed.text, "um\n\n![[a]]\n\ne meio");
+        let added = "\n\n![[a]]\n".len();
         assert_eq!(placed.selection(2..2), 2..2);
         assert_eq!(placed.selection(9..9), 9 + added..9 + added);
         assert_eq!(placed.selection(0..2), 0..2);

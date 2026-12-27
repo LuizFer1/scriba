@@ -187,7 +187,7 @@ fn writing_on_the_same_line_leaves_the_embed_whole(cx: &mut TestAppContext) {
     recording.draws_player(&embed);
     type_text(recording.rig.cx, " mais");
     wait(recording.rig.cx, 2);
-    let text = format!("# Nota\n\num\n\n{embed}\n\n e meio mais\n\ndois\n");
+    let text = format!("# Nota\n\num e meio mais\n\n{embed}\n\ndois\n");
     assert_eq!(recording.on_disk(), text);
 }
 
@@ -446,4 +446,21 @@ fn a_recording_with_no_sound_leaves_nothing(cx: &mut TestAppContext) {
     });
     assert!(flacs(recording.rig.dir.path()).is_empty());
     assert_eq!(recording.on_disk(), NOTE);
+}
+
+#[gpui_kit::test]
+fn recording_inside_a_list_keeps_the_list_whole(cx: &mut TestAppContext) {
+    let note = "# Nota\n\n- um e meio\n\t- dois\n- fim\n";
+    let mut recording = rig_with(cx, note);
+    recording.start();
+    let embed = recording.stop();
+    assert_eq!(recording.on_disk(), format!("{note}\n{embed}\n"));
+    // Quem estava no meio do item continua nele.
+    type_text(recording.rig.cx, "a");
+    wait(recording.rig.cx, 2);
+    assert!(
+        recording
+            .on_disk()
+            .starts_with("# Nota\n\n- uma e meio\n\t- dois\n")
+    );
 }

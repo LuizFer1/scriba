@@ -17,11 +17,11 @@ use scriba_shell::app::{self, zoomed};
 use scriba_shell::editor::EmbedFile;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
-    AUDIO_BAR, AUDIO_BAR_HIT, AUDIO_GAP, AUDIO_KNOB, AUDIO_LINE_HEIGHT, AUDIO_NAME_GAP,
-    AUDIO_NAME_TEXT, AUDIO_NOTICE_BUTTON, AUDIO_NOTICE_ICON, AUDIO_NOTICE_PADDING, AUDIO_PADDING_X,
-    AUDIO_PADDING_Y, AUDIO_PLAY, AUDIO_PLAY_ICON, AUDIO_ROW_GAP, AUDIO_SPEED_HEIGHT,
-    AUDIO_SPEED_MENU, AUDIO_SPEED_PADDING, AUDIO_SPEED_RADIUS, AUDIO_TIME_TEXT, RADIUS_LG,
-    RADIUS_MD,
+    AUDIO_BAR, AUDIO_BAR_HIT, AUDIO_GAP, AUDIO_KNOB, AUDIO_LINE_HEIGHT, AUDIO_MIDDLE,
+    AUDIO_NAME_GAP, AUDIO_NAME_TEXT, AUDIO_NOTICE_BUTTON, AUDIO_NOTICE_ICON, AUDIO_NOTICE_PADDING,
+    AUDIO_PADDING_X, AUDIO_PADDING_Y, AUDIO_PLAY, AUDIO_PLAY_ICON, AUDIO_ROW_GAP,
+    AUDIO_SPEED_HEIGHT, AUDIO_SPEED_MENU, AUDIO_SPEED_PADDING, AUDIO_SPEED_RADIUS, AUDIO_TIME_TEXT,
+    RADIUS_LG, RADIUS_MD,
 };
 
 use crate::blocks::{Length, NowPlaying, Owner};
@@ -197,6 +197,8 @@ fn card(cx: &App) -> Div {
     div()
         .w_full()
         .flex()
+        // Numa coluna estreita os botões descem, em vez de cobrir o tempo.
+        .flex_wrap()
         .items_center()
         .gap(zoomed(cx, AUDIO_GAP))
         .border_1()
@@ -237,9 +239,7 @@ impl Audio {
             })
             .child(self.play_button(path, shown.playing, cx))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
+                middle(cx)
                     .flex()
                     .flex_col()
                     .gap(zoomed(cx, AUDIO_ROW_GAP))
@@ -286,6 +286,7 @@ impl Audio {
         let (name, clock) = (self.name.clone(), times.clone());
         div()
             .flex()
+            .overflow_hidden()
             .items_center()
             .gap(zoomed(cx, AUDIO_NAME_GAP))
             .text_size(zoomed(cx, AUDIO_NAME_TEXT))
@@ -456,7 +457,15 @@ fn notice(text: SharedString, cx: &App) -> Div {
                 .size(zoomed(cx, AUDIO_NOTICE_ICON))
                 .text_color(theme.warning),
         )
-        .child(div().flex_1().min_w_0().child(text))
+        .child(middle(cx).child(text))
+}
+
+/// O que ocupa a largura entre o ícone e o botão.
+fn middle(cx: &App) -> Div {
+    div()
+        .flex_1()
+        .flex_basis(zoomed(cx, AUDIO_MIDDLE))
+        .min_w_0()
 }
 
 /// A trilha, o que já tocou e a bolinha.
