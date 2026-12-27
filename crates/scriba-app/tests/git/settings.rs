@@ -119,11 +119,17 @@ fn the_address_is_written_only_when_changed(cx: &mut TestAppContext) {
     assert!(!asking(cx));
     assert_eq!(url(&a), secret);
 
+    // O que se sabia das sincronizações era do endereço de antes.
+    run(&a, &["remote", "set-url", "origin", "../servidor.git"]);
+    run_from_palette(cx, "cmd.git_sync");
+    assert!(service(cx, |service| service.last_sync().is_some()));
+    open_git_page(&shell, cx, "git-settings-address");
     click(cx, "git-settings-address");
     retype(cx, "git@exemplo.org:outras.git");
     click(cx, "git-address-save");
     assert!(!asking(cx));
     assert_eq!(url(&a), "git@exemplo.org:outras.git");
+    assert!(service(cx, |service| service.last_sync().is_none()));
 }
 
 #[gpui_kit::test]
@@ -136,15 +142,16 @@ fn a_refused_address_stays_in_the_form_and_syncs_nothing(cx: &mut TestAppContext
     let (before, remote) = (head(&a), head(&server(rig.root.path())));
     let url = run(&a, &["config", "--get", "remote.origin.url"]);
     open_git_page(&shell, cx, "git-settings-address");
-    click(cx, "git-settings-address");
 
     // O `…@` esconde a senha, que não vai para o repositório.
     for refused in ["http://exemplo.org/n.git", "https://…@exemplo.org/n.git"] {
+        click(cx, "git-settings-address");
         retype(cx, refused);
         click(cx, "git-address-save");
         assert!(asking(cx), "{refused}");
         assert!(shown(cx, "git-address-refused"));
         assert!(!shown(cx, "git-warning-action"));
+        click(cx, "git-later");
     }
 
     assert_eq!(run(&a, &["config", "--get", "remote.origin.url"]), url);

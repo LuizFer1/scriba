@@ -112,11 +112,13 @@ fn address_row(address: Option<String>, busy: bool) -> Row {
     Row::option("git.settings.address", help, move |_, cx| {
         // O rótulo do botão não trunca nem muda de tamanho: o endereço vai à parte.
         let button = match &address {
-            Some(address) => control("git-settings-address", SharedString::default(), cx).child(
-                parts::mono(address.clone(), TEXT_SMALL, cx)
-                    .max_w(zoomed(cx, ADDRESS_WIDTH))
-                    .truncate(),
-            ),
+            Some(address) => control("git-settings-address", SharedString::default(), cx)
+                .accessibility_label(address.clone())
+                .child(
+                    parts::mono(address.clone(), TEXT_SMALL, cx)
+                        .max_w(zoomed(cx, ADDRESS_WIDTH))
+                        .truncate(),
+                ),
             None => control("git-settings-address", t("git.give_address"), cx),
         };
         button

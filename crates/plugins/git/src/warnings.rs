@@ -246,11 +246,12 @@ mod tests {
     use scriba_shell::i18n::{self, Lang};
 
     use super::{Action, not_saved, of};
-    use crate::{GitError, Stop};
+    use crate::{GitError, Operation, Stop};
 
     #[test]
     fn a_setting_not_saved_never_offers_to_sync() {
-        for error in [GitError::Address, GitError::Timeout] {
+        let busy = GitError::Busy(Operation::IndexLock);
+        for error in [GitError::Address, GitError::Timeout, busy] {
             assert_eq!(not_saved(Some(&error)).action, None);
         }
         assert_eq!(not_saved(None).action, None);

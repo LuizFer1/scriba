@@ -68,6 +68,16 @@ fn an_empty_folder_becomes_a_repository() {
 }
 
 #[test]
+fn a_refused_address_says_why() {
+    let why = |url| crate::create::refusal(url);
+    assert_eq!(
+        why("https://…@exemplo.org/n.git"),
+        Some("git.ask.address.masked")
+    );
+    assert_eq!(why("http://exemplo.org/n.git"), Some("git.warn.address"));
+}
+
+#[test]
 fn only_addresses_that_run_nothing_are_accepted() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
