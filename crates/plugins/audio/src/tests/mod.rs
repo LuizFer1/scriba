@@ -1,10 +1,13 @@
-//! Nenhum teste abre um microfone: a entrada é um tom que o teste empurra,
-//! bloco a bloco.
+//! Nenhum teste abre um aparelho de som: a entrada é um tom que o teste
+//! empurra, bloco a bloco, e a saída só guarda o que recebe.
 
 mod files;
 mod input;
+mod output;
+mod player;
 mod recorder;
 mod resample;
+mod stretch;
 
 use std::f32::consts::PI;
 use std::io::{self, Cursor, Seek, SeekFrom, Write};

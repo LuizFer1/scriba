@@ -109,7 +109,7 @@ where
     )
 }
 
-/// Falha passageira e troca de rota não param a gravação.
+/// Falha passageira e troca de rota não param a gravação nem o que toca.
 pub(crate) fn ends_recording(kind: ErrorKind) -> bool {
     !matches!(
         kind,
