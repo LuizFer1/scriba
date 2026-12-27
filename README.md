@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.6, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.7, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -73,8 +73,9 @@
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
+- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** A base é a nota; o resto são quinze partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins.** A base é a nota; o resto são dezesseis partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
@@ -120,6 +121,14 @@ Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar 
 Um bloco de código `mermaid` aparece como diagrama no Live, na Leitura e no HTML ou PDF exportado: fluxograma, sequência, classes, estados, entidade-relacionamento, cronograma e outros tipos do [Mermaid](https://mermaid.js.org/intro/syntax-reference.html). Com o cursor no bloco, o desenho fica embaixo do código e acompanha a digitação. Se o texto tem um erro, uma linha diz onde ele está. Tudo é desenhado no seu computador, sem navegador e sem rede.
 
 <img alt="Nota com um fluxograma e um diagrama de sequência desenhados a partir de blocos mermaid" src="docs/readme/mermaid.png" width="100%">
+
+## Notas de áudio
+
+O comando *Gravar áudio* começa a gravar, e a barra de status mostra o tempo, com pausar e parar. Dá para continuar escrevendo ou trocar de nota. Ao parar, a gravação entra na nota perto de onde o cursor estava, como um arquivo FLAC na pasta de anexos: cerca de 1 MB por minuto de fala. Para gravar com uma tecla só, escolha um atalho em *Configurações → Atalhos*.
+
+Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozinhos na linha, ganham um tocador com posição, tempo e velocidade, que não muda o tom da voz. Se o Scriba fechar de repente durante uma gravação, a abertura seguinte oferece recuperar o que foi gravado. Nada sai do seu computador.
+
+<img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
 
 ## Consultas e Bases
 
@@ -183,7 +192,7 @@ Claude Desktop (`claude_desktop_config.json`):
 
 ## Requisitos
 
-- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
+- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland, e a ALSA (`libasound.so.2`), que as distribuições de desktop já trazem.
 - GPU compatível (DirectX no Windows, Vulkan no Linux).
 
 ## Instalar
@@ -265,7 +274,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.6, que desenha diagramas Mermaid na nota, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.7, que grava e toca áudio dentro da nota, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 

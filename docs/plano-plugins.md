@@ -376,6 +376,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Pronto quando.** Uma gravação de 10 minutos entra na nota, toca no Scriba e abre no Obsidian.
 
+**O que mudou em relação a este plano.** O microfone é lido pelo `cpal` direto, e o filtro que baixa a taxa e o esticador que muda a velocidade sem mudar o tom são próprios, porque os do `rodio` não servem. O FLAC de fala fica com metade do tamanho do WAV. A gravação entra perto do cursor, sem partir frase nem bloco. No Linux, a `libasound` passa a ser exigida; o instalador avisa. A lista de modelos de transcrição, para escolher depois, está em [transcricao.md](transcricao.md).
+
 ### 0.2.8 — Git
 
 **Objetivo.** Guardar e sincronizar o vault num repositório do usuário.

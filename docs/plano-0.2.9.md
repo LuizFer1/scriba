@@ -6,9 +6,9 @@
 
 **Arquitetura:** plugin novo no crate `scriba-plugin-draw`, em `crates/plugins/draw`. O arquivo vira uma cena em memória. Um só desenhista transforma a cena em SVG, e o `resvg` transforma o SVG em imagem: é o mesmo caminho para a aba, para a nota, para o PNG e para o HTML exportado. Os gestos são uma máquina de estados sem janela, testada sozinha.
 
-**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.9). Telas: artboards `Quadro` e `Quadro-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2. Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
+**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.9). Telas: artboards `Quadro` e `Quadro-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, com cópias locais em `target-referencia/canvas/telas/` (`.png` para ver, `.html` para medidas e textos exatos). Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
 
-> **O que foi conferido.** Li os tipos, as constantes, a geração de formas e o encaixe de setas do Excalidraw (ramo `master`, 2026-12-26, MIT), o formato que o plugin do Obsidian grava, os crates abaixo e o `SvgRenderer` do GPUI. Nada foi compilado: a Tarefa 1 é o protótipo que confirma.
+> **O que foi conferido.** Li os tipos, as constantes, a geração de formas e o encaixe de setas do Excalidraw (ramo `master`, 2026-12-26, MIT), o formato que o plugin do Obsidian grava, os crates abaixo e o `SvgRenderer` do GPUI. O protótipo da Tarefa 1 está feito, em `target-referencia/proto-quadro`: o traço, a cena de 500 elementos e a janela com os gestos. O resto do código não foi compilado.
 
 ---
 
@@ -20,8 +20,8 @@
 4. **O que o Scriba não conhece fica no arquivo.** Cada elemento guarda o JSON que veio. Ao gravar, só os elementos mudados são reescritos, e neles só os campos mudados. Um tipo desconhecido aparece como uma caixa tracejada com o nome do tipo; dá para mover e apagar.
 5. **Abrir não altera.** Sem gesto, nenhum byte muda, nem `version`, nem `updated`.
 6. **Um desenhista só.** `scene → SVG → resvg`. O `resvg` 0.49 já está no `Cargo.lock` por causa do GPUI. O `SvgRenderer` do GPUI não serve aqui, porque só enxerga as fontes do sistema e duas fontes fixas.
-7. **Traço à mão.** `roughr` 0.14 (MIT) para as formas e `perfect_freehand` 0.1 (MIT, sem dependências) para o traço livre. O `roughr` usa outro gerador de números, então o tremido da linha não é o mesmo do site, ponto a ponto. A forma, a posição e as cores são.
-8. **Fontes.** Excalifont e Virgil vão no executável (OFL-1.1, com o aviso de licença). As outras seis famílias caem na fonte do sistema mais parecida, e o número da família no arquivo não muda.
+7. **Traço à mão, igual ao do Excalidraw.** As formas usam um porte nosso do `rough.js` 4.6.4 (MIT), num arquivo só (`rough.rs`, 500 linhas), com o mesmo gerador de números e a mesma ordem de sorteios. A mesma semente dá a mesma linha: 864 formas comparadas com a biblioteca original, nenhuma diferente. O `roughr` do plano anterior saiu: usa outro gerador, então o desenho mudaria ao passar de um programa para o outro, e ainda traz `rand`, `palette`, `euclid` e `derive_builder`. O traço livre usa `perfect_freehand` 0.1.1 (MIT, sem dependências).
+8. **Fontes.** Excalifont e Virgil vão no executável (OFL-1.1, com o aviso de licença), 354 KB as duas. São os `.woff2` oficiais descomprimidos para `.ttf`, sem outra mudança, o que a licença permite. As duas têm todos os acentos do português e não têm setas (→): esses sinais caem na fonte do sistema. As outras seis famílias caem na fonte do sistema mais parecida, e o número da família no arquivo não muda.
 9. **Tema escuro** muda só o que se vê, como no Excalidraw. O arquivo guarda as cores originais.
 10. **O texto do arquivo segue a cena.** 300 ms depois do último gesto, e sempre antes de salvar, trocar para o texto, fechar ou desligar o plugin, a cena é escrita no documento aberto. O salvamento, o aviso de conflito e o Git são os que já existem.
 11. **Desfazer** no quadro é do quadro: uma lista de mudanças da cena. No modo de texto, é o do editor.
@@ -55,16 +55,32 @@
 
 Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 
-- [ ] Uma cena gerada com 500 elementos: 200 formas com preenchimento hachurado, 150 setas, 100 textos, 50 traços livres de 200 pontos.
-- [ ] Comparar dois modos de pintar:
+- [x] Uma cena gerada com 500 elementos: 200 formas com preenchimento hachurado, 150 setas, 100 textos, 50 traços livres de 200 pontos.
+- [x] Comparar dois modos de pintar:
   - **A:** uma imagem por elemento, refeita quando ele muda ou quando o zoom para;
   - **B:** três imagens da janela inteira: o que está atrás do que se move, o que se move e o que está na frente.
-- [ ] Medir quadros por segundo ao arrastar um elemento, arrastar 50, deslocar e dar zoom; memória de vídeo; tempo da primeira pintura.
-- [ ] Conferir o texto em Excalifont com acentos, e o mesmo desenho lado a lado com o SVG exportado pelo excalidraw.com.
-- [ ] Contar pacotes novos, tamanho do executável e licenças.
-- [ ] Abrir um `.excalidraw` de 5 MB, com imagens, no `NoteView` escondido: tempo e memória.
+- [x] Medir quadros por segundo ao arrastar um elemento, arrastar 50, deslocar e dar zoom; memória de vídeo; tempo da primeira pintura.
+- [x] Conferir o texto em Excalifont com acentos, e o mesmo desenho lado a lado com o SVG exportado pelo excalidraw.com.
+- [x] Contar pacotes novos, tamanho do executável e licenças.
+- [x] Abrir um `.excalidraw` de 5 MB, com imagens, no `NoteView` escondido: tempo e memória.
 
-**Passa se:** arrastar e deslocar ficam acima de 50 quadros por segundo nesta máquina, e a primeira pintura fica abaixo de 300 ms. A minha preferência é o modo A, porque mover um elemento não refaz nada. **Se não passar:** o corte do §2.
+**Resultado (2026-12-26). Passa, no modo A.** Um elemento, uma imagem. Janela de 1850 × 1000, os 500 elementos:
+
+| Medida | Zoom que mostra tudo | 100% |
+|---|---|---|
+| Parado, deslocar, arrastar 1, arrastar 50, zoom | 60 quadros por segundo; nenhum acima de 20 ms | igual |
+| Processador por quadro | 1,1 a 2,9 ms | 0,9 a 1,9 ms |
+| Primeira pintura, com a cena lida do zero | 134 ms | 196 ms |
+| Imagens nítidas depois de mudar o zoom | 53 ms | 133 ms |
+| Memória das imagens, todas | 24 MB | 122 MB |
+
+- Desenhar os 500 em SVG: 21 ms. Ler o SVG: 59 ms. Virar imagem a 100%, em quatro threads: 42 ms.
+- **A memória cresce com o quadrado do zoom:** 490 MB a 200%, se tudo virar imagem. Por isso só o que está à vista, com uma margem de meia janela, tem imagem. O que sai da vista solta a dela depois de 128 MB guardados, como no Mermaid. Um elemento maior que a janela vira imagem só na parte à vista.
+- Durante o zoom, a imagem antiga é esticada. As novas entram todas de uma vez, 100 ms depois do último passo.
+- O modo B não foi feito: o A não chega perto do limite.
+- A janela sem foco é limitada a 30 quadros pelo GPUI. Quem medir de novo passa `inactive_frame_interval: None`.
+- Dependências novas: `perfect_freehand`. O `resvg` 0.49 já vem com o GPUI; para imagens dentro do desenho entra o recurso `raster-images` dele.
+- Falta, para a Tarefa 15: um `.excalidraw` de 5 MB com imagens no app de verdade.
 
 ### Tarefa 2: ler e gravar o arquivo
 
@@ -91,12 +107,12 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/paint/{mod,shapes,lines,freehand,text,fonts,raster,tests}.rs`, `assets/fonts/` com as licenças
 
-- [ ] **Passo 1:** `svg(scene, elements, theme) -> String`. Formas pelo `roughr` com as opções do Excalidraw: `fillWeight` = metade da espessura, `hachureGap` = 4 vezes, tracejado `[8, 8 + e]`, pontilhado `[1,5, 6 + e]`, `roughness` reduzida em formas pequenas. Cantos arredondados, giro, opacidade e recorte de moldura.
+- [ ] **Passo 1:** `svg(scene, elements, theme) -> String`. Formas pelo `rough.rs` do protótipo, com o gabarito de 864 casos reduzido a uma amostra de cada forma em `tests/files/`. Opções do Excalidraw (`shape.ts`, copiado em `target-referencia/proto-quadro/fonte/`): `fillWeight` = metade da espessura, `hachureGap` = 4 vezes, tracejado `[8, 8 + e]`, pontilhado `[1,5, 6 + e]`, `roughness` reduzida em formas pequenas. Cantos arredondados (25% do lado menor, com teto de 32 px no tipo 3), giro, opacidade e recorte de moldura. `ellipse.arc` (fatia de pizza) também.
 - [ ] **Passo 2:** linhas e setas, com as pontas `arrow`, `bar`, `circle`, `triangle`, `diamond` e as versões vazadas; as de cardinalidade também.
-- [ ] **Passo 3:** traço livre pelo `perfect_freehand`, com a pressão gravada ou simulada.
+- [ ] **Passo 3:** traço livre pelo `perfect_freehand`, com a pressão gravada ou simulada: tamanho 4,25 vezes a espessura, `thinning` 0,6, `smoothing` 0,5, `streamline` 0,5 e saída em seno. `strokeOptions.variability: "constant"` desenha com largura fixa, 1,4 vez a espessura.
 - [ ] **Passo 4:** texto por linha, com `lineHeight`, alinhamento e quebra já presentes no arquivo. As fontes entram num `fontdb` próprio, carregado fora da thread da interface.
 - [ ] **Passo 5:** imagens: `files` (`data:`) ou o caminho do vault, com `crop` e `scale`. SVG embutido passa pelo `usvg`, que não executa script. Nada vem da rede.
-- [ ] **Passo 6:** `raster(svg, zoom) -> Pixels`, com teto de 4096 px por lado, e `outline_svg(scene) -> String`, com o texto virado em contorno, para exportar.
+- [ ] **Passo 6:** `raster(svg, zoom, recorte) -> Pixels`, com o recorte da parte à vista e teto de 4096 px por lado, e `outline_svg(scene) -> String`, com o texto virado em contorno, para exportar.
 - [ ] **Passo 7: testes** por forma, estilo e tema, comparando imagens pequenas guardadas em `tests/files/`, com tolerância; mesma semente, mesmo traço; um SVG malicioso dentro de uma imagem não sai no resultado.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`. **Commit:** `Drawings render to SVG and pixels`
@@ -119,7 +135,7 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 - Criar: `src/board/{mod,view,camera}.rs`, `src/{blocks,embed}.rs`, `locales/`
 - Mudar: `crates/scriba-app/src/views/mod.rs`, `crates/scriba-features/src/export/`
 
-- [ ] **Passo 1: a aba.** O quadro ocupa a área da nota, com pontos de grade só se o arquivo pedir. Pintura do modo escolhido na Tarefa 1, fora da thread da interface; enquanto a imagem nova não chega, a antiga é esticada.
+- [ ] **Passo 1: a aba.** O quadro ocupa a área da nota, com pontos de grade só se o arquivo pedir. Pintura no modo A da Tarefa 1, fora da thread da interface, com as regras de memória de lá; enquanto a imagem nova não chega, a antiga é esticada.
 - [ ] **Passo 2: a câmera.** Roda desloca; Ctrl+roda dá zoom no ponteiro (10% a 3000%); Espaço ou botão do meio arrasta; Ctrl+0 volta a 100%; Shift+1 mostra tudo. Na barra de baixo: menos, valor e mais, e "Ver tudo". Abrir mostra o desenho inteiro.
 - [ ] **Passo 3: na nota.** `![[desenho.excalidraw]]` usa o embutido por extensão da 0.2.7 e mostra o desenho com largura de até 100% e fundo do tema; `|300` define a largura. Duplo clique abre a aba.
 - [ ] **Passo 4: na exportação.** Sai como `BlockResult::Drawing` (0.2.6), com `outline_svg` no tema claro.
@@ -251,7 +267,8 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 |---|---|
 | Perder dados de um desenho feito em outro programa | Só o elemento mudado é reescrito; ida e volta testada com arquivos reais |
 | O formato do Excalidraw muda | O que é novo cai em `Unknown` e fica no arquivo |
-| Desenhar 500 elementos pesa no GPUI | Protótipo antes, com dois modos medidos |
-| O tremido do traço muda ao editar | A semente é do elemento e não muda; só mudar forma ou tamanho refaz o traço |
+| Um desenho grande com zoom alto gasta muita memória | Só o que está à vista vira imagem, com teto |
+| Uma forma absurda (1 milhão de px) prende a hachura | O porte para a varredura em 100 mil linhas |
+| O tremido do traço muda ao editar | A semente é do elemento e não muda; o porte dá a mesma linha do site |
 | Escrever o arquivo inteiro a cada gesto | Pausa de 300 ms, e só o trecho mudado |
 | O executável cresce com as fontes | Medido no protótipo; Virgil sai se passar de 1 MB no total |
