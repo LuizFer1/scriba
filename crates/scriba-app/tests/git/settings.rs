@@ -119,22 +119,65 @@ fn the_address_is_written_only_when_changed(cx: &mut TestAppContext) {
     assert!(!asking(cx));
     assert_eq!(url(&a), secret);
 
-    // Mudado só o caminho, a senha escondida não vai para o repositório.
-    click(cx, "git-settings-address");
-    retype(cx, "https://…@exemplo.org/outras.git");
-    click(cx, "git-address-save");
-    assert_eq!(url(&a), secret);
-
     click(cx, "git-settings-address");
     retype(cx, "git@exemplo.org:outras.git");
     click(cx, "git-address-save");
+    assert!(!asking(cx));
     assert_eq!(url(&a), "git@exemplo.org:outras.git");
+}
 
+#[gpui_kit::test]
+fn a_refused_address_stays_in_the_form_and_syncs_nothing(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    let a = git_testing::isolated(&vault, rig.root.path());
+    write(&vault, "meu.md", "daqui\n");
+    let (before, remote) = (head(&a), head(&server(rig.root.path())));
+    let url = run(&a, &["config", "--get", "remote.origin.url"]);
+    open_git_page(&shell, cx, "git-settings-address");
     click(cx, "git-settings-address");
-    retype(cx, "ext::sh -c ls");
-    click(cx, "git-address-save");
-    assert!(shown(cx, "git-warn-failed"));
-    assert_eq!(url(&a), "git@exemplo.org:outras.git");
+
+    // O `…@` esconde a senha, que não vai para o repositório.
+    for refused in ["http://exemplo.org/n.git", "https://…@exemplo.org/n.git"] {
+        retype(cx, refused);
+        click(cx, "git-address-save");
+        assert!(asking(cx), "{refused}");
+        assert!(shown(cx, "git-address-refused"));
+        assert!(!shown(cx, "git-warning-action"));
+    }
+
+    assert_eq!(run(&a, &["config", "--get", "remote.origin.url"]), url);
+    assert_eq!(head(&a), before);
+    assert_eq!(head(&server(rig.root.path())), remote);
+}
+
+#[gpui_kit::test]
+fn another_interval_is_picked_from_the_list(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let key = vault_key(&rig.root.path().join("a")).unwrap();
+    open_git_page(&shell, cx, "git-settings-auto");
+    click(cx, "git-settings-auto");
+
+    click(cx, "git-settings-every");
+    keys(cx, "down down down enter");
+
+    assert_eq!(choices(cx)["auto"][&key], json!(30));
+}
+
+#[gpui_kit::test]
+fn a_vault_without_a_repository_offers_to_create_one(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let elsewhere = testing::vault(&[("c.md", "c\n")]);
+    open_folder(&shell, cx, elsewhere.path());
+    open_git_page(&shell, cx, "git-settings-create");
+
+    click(cx, "git-settings-create");
+
+    assert!(elsewhere.path().join(".git").is_dir());
+    assert!(!shown(cx, "git-settings-create"));
 }
 
 #[gpui_kit::test]

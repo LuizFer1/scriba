@@ -80,6 +80,7 @@ fn only_addresses_that_run_nothing_are_accepted() {
         "file:///tmp/n.git",
         "exemplo.org:n.git",
         "relativa/n.git",
+        "https://…@exemplo.org/n.git",
         "",
     ] {
         assert_eq!(git.set_remote(bad), Err(GitError::Address), "{bad}");

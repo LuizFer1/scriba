@@ -3,13 +3,14 @@
 
 use std::path::Path;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use scriba_core::vault::vault_key;
 use scriba_shell::views::host;
 
 use super::{GitService, job, shared, sync};
 use crate::choices::Choices;
-use crate::{Git, GitError, Mode, Stop, warnings};
+use crate::{Git, GitError, Mode, warnings};
 
 impl GitService {
     /// Sincroniza o vault recém-aberto, se pedido: depois, com a janela livre.
@@ -18,35 +19,49 @@ impl GitService {
         if vault.is_some_and(|vault| Choices::read(cx).receives_on_open(vault)) {
             cx.defer(|cx| {
                 host::with_workspace(cx, |workspace, window, cx| {
-                    sync(workspace, Mode::Automatic, window, cx)
+                    // Como no relógio: com uma pergunta aberta, ela vem primeiro.
+                    if !window.has_active_dialog(cx) {
+                        sync(workspace, Mode::Automatic, window, cx)
+                    }
                 });
             });
         }
     }
 
     /// Muda a configuração do repositório, fora da thread da interface, e relê.
+    /// Diz se aceitou: com uma sincronização em curso, não. Com `new_address`,
+    /// o que se sabia das sincronizações era do endereço de antes.
     pub(crate) fn configure(
         &mut self,
+        new_address: bool,
         change: impl FnOnce(&Git) -> Result<(), GitError> + Send + 'static,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let Some((vault, find)) = self.ready(cx) else {
-            return;
+            job::tell_later(Some(warnings::not_saved(None)), cx);
+            return false;
         };
         let root = vault.clone();
         let work = cx.background_spawn(async move { change(&find(&root)?.git) });
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
-                if let Err(error) = result
-                    && this.vault.as_ref() == Some(&vault)
-                {
-                    job::tell_later(warnings::of(&Stop::Error(error), 0), cx);
+                if this.vault.as_ref() == Some(&vault) {
+                    match result {
+                        Err(error) => job::tell_later(Some(warnings::not_saved(Some(&error))), cx),
+                        Ok(()) if new_address => {
+                            (this.stop, this.warned, this.last) = (None, None, None);
+                            job::tell_later(None, cx);
+                            cx.notify();
+                        }
+                        Ok(()) => {}
+                    }
                 }
                 this.refresh(cx);
             });
         })
         .detach();
+        true
     }
 }
 

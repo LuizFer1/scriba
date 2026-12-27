@@ -213,9 +213,10 @@ fn an_unauthorized_repository_never_runs_git(cx: &mut TestAppContext) {
     let mut settings = settings(&[], None);
     // Escolher sozinho não autoriza.
     let key = vault_key(dir.path()).unwrap();
-    settings
-        .unknown
-        .insert("git".to_owned(), json!({ "auto": { key: 5 } }));
+    settings.unknown.insert(
+        "git".to_owned(),
+        json!({ "auto": { &key: 5 }, "on_open": [key] }),
+    );
     let (shell, cx) = window(cx, settings);
     cx.update(|_, cx| {
         let find = move |vault: &Path| git_testing::with_program(program.clone(), vault).locate();

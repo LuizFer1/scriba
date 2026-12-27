@@ -35,6 +35,22 @@ fn refuse_repository(vault: &Path) -> Result<(), GitError> {
     })
 }
 
+/// Por que `url` não serve de endereço, como a chave do texto que o diz.
+pub(crate) fn refusal(url: &str) -> Option<&'static str> {
+    let scheme = ["https://", "ssh://"]
+        .iter()
+        .any(|scheme| url.starts_with(scheme));
+    let short = url.starts_with("git@") && url.contains(':');
+    // `…@` esconde o usuário do endereço mostrado: gravá-lo o perderia.
+    if url.contains("…@") {
+        Some("git.ask.address.masked")
+    } else if scheme || short || Path::new(url).is_absolute() {
+        None
+    } else {
+        Some("git.warn.address")
+    }
+}
+
 impl Git {
     pub(crate) fn init(&self) -> Result<(), GitError> {
         self.new_repository()?;
@@ -56,13 +72,7 @@ impl Git {
     /// programa.
     pub fn set_remote(&self, url: &str) -> Result<(), GitError> {
         let url = url.trim();
-        let scheme = ["https://", "ssh://"]
-            .iter()
-            .any(|scheme| url.starts_with(scheme));
-        let short = url.starts_with("git@") && url.contains(':');
-        // `…@` é a senha escondida do endereço mostrado: gravá-lo a perderia.
-        let masked = url.contains("…@");
-        if masked || !(scheme || short || Path::new(url).is_absolute()) {
+        if refusal(url).is_some() {
             return Err(GitError::Address);
         }
         let remote = self.upstream()?.remote;

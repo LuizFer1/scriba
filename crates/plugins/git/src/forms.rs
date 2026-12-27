@@ -12,6 +12,7 @@ use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::ui::question::button;
 
+use crate::create::refusal;
 use crate::questions::{answer, dismiss, footer, open, title};
 use crate::service::Job;
 use crate::{Git, GitError, Identity, Mode, shared};
@@ -33,7 +34,7 @@ struct SignerForm {
 }
 
 impl SignerForm {
-    /// Com os dois campos preenchidos, assina e sincroniza.
+    /// Com os dois campos preenchidos, assina e, se pedido, sincroniza.
     fn submit(&self, cx: &mut App) -> bool {
         let value = |field: &Entity<InputState>| field.read(cx).value().trim().to_owned();
         let identity = Identity {
@@ -44,12 +45,14 @@ impl SignerForm {
             return false;
         }
         match self.then {
-            Some(mode) => answer(&self.vault, mode, Job::Sign(identity), cx),
-            None => configure(&self.vault, cx, move |git| {
+            Some(mode) => {
+                answer(&self.vault, mode, Job::Sign(identity), cx);
+                true
+            }
+            None => configure(&self.vault, false, cx, move |git| {
                 git.set_identity(&identity.name, &identity.email)
             }),
         }
-        true
     }
 }
 
@@ -123,16 +126,17 @@ fn field(label: &str, state: &Entity<InputState>, selector: &'static str, cx: &A
         .child(Input::new(state))
 }
 
-/// Muda o repositório, se o vault da pergunta ainda é o aberto.
+/// Muda o repositório, se o vault da pergunta ainda é o aberto. Diz se o
+/// formulário pode fechar.
 fn configure(
     vault: &Path,
+    new_address: bool,
     cx: &mut App,
     change: impl FnOnce(&Git) -> Result<(), GitError> + Send + 'static,
-) {
+) -> bool {
     let service = shared(cx);
-    if service.read(cx).vault() == Some(vault) {
-        service.update(cx, |service, cx| service.configure(change, cx));
-    }
+    service.read(cx).vault() != Some(vault)
+        || service.update(cx, |service, cx| service.configure(new_address, change, cx))
 }
 
 struct AddressForm {
@@ -140,19 +144,24 @@ struct AddressForm {
     /// O que o campo mostrava ao abrir, sem a senha.
     shown: String,
     address: Entity<InputState>,
+    /// A chave do texto que diz por que o endereço foi recusado.
+    refused: Option<&'static str>,
 }
 
 impl AddressForm {
     /// Grava o endereço, se mudou: o mostrado não tem a senha do que está lá.
-    fn submit(&self, cx: &mut App) -> bool {
+    fn submit(&mut self, cx: &mut Context<Self>) -> bool {
         let address = self.address.read(cx).value().trim().to_owned();
         if address.is_empty() {
             return false;
         }
-        if address != self.shown {
-            configure(&self.vault, cx, move |git| git.set_remote(&address));
+        if address == self.shown {
+            return true;
         }
-        true
+        self.refused = refusal(&address);
+        cx.notify();
+        self.refused.is_none()
+            && configure(&self.vault, true, cx, move |git| git.set_remote(&address))
     }
 }
 
@@ -167,6 +176,7 @@ pub(crate) fn edit_address(current: Option<String>, window: &mut Window, cx: &mu
         vault,
         shown,
         address: address.clone(),
+        refused: None,
     });
     let on_ok = |form: &Entity<AddressForm>, _: &mut Window, cx: &mut App| {
         form.update(cx, |form, cx| form.submit(cx))
@@ -197,6 +207,13 @@ impl Render for AddressForm {
                 "git-address-field",
                 cx,
             ))
+            .children(self.refused.map(|key| {
+                div()
+                    .debug_selector(|| "git-address-refused".to_owned())
+                    .text_size(zoomed(cx, TEXT_SMALL))
+                    .text_color(cx.theme().warning)
+                    .child(t(key))
+            }))
             .child(footer([cancel, ("git-address-save", save)], cx))
     }
 }

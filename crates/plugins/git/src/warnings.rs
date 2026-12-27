@@ -151,6 +151,30 @@ pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
     })
 }
 
+/// O de uma configuração que não foi gravada, por `error` ou, sem ele, por
+/// haver uma sincronização em curso. Sem botão que sincronize.
+pub(crate) fn not_saved(error: Option<&GitError>) -> Warning {
+    let (text, action) = match error {
+        None => (t("git.warn.not_saved.syncing"), None),
+        Some(GitError::Address) => (t("git.warn.address"), None),
+        Some(GitError::Busy(_)) => (t("git.busy"), None),
+        Some(GitError::Timeout) => (t("git.warn.timeout"), None),
+        Some(GitError::Other { message, .. }) => (
+            t("git.warn.failed.text"),
+            Some(Action::Response(message.clone().into())),
+        ),
+        Some(_) => (t("git.warn.failed.text"), None),
+    };
+    Warning {
+        state: "git-warn-not-saved",
+        icon: IconName::TriangleAlert,
+        alert: true,
+        title: t("git.warn.not_saved"),
+        text,
+        action,
+    }
+}
+
 /// Troca o aviso do Git na janela, ou o tira.
 pub(crate) fn show(warning: Option<Warning>, window: &mut Window, cx: &mut App) {
     let Some(warning) = warning else {
@@ -221,8 +245,16 @@ fn button(action: Action, vault: Option<PathBuf>, cx: &mut Context<Notification>
 mod tests {
     use scriba_shell::i18n::{self, Lang};
 
-    use super::{Action, of};
+    use super::{Action, not_saved, of};
     use crate::{GitError, Stop};
+
+    #[test]
+    fn a_setting_not_saved_never_offers_to_sync() {
+        for error in [GitError::Address, GitError::Timeout] {
+            assert_eq!(not_saved(Some(&error)).action, None);
+        }
+        assert_eq!(not_saved(None).action, None);
+    }
 
     #[test]
     fn each_stop_says_its_text() {

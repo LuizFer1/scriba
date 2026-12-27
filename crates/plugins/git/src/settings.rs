@@ -1,9 +1,10 @@
 //! A página "Git" das configurações: o que vale para o vault aberto.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _};
 use gpui_kit::*;
+use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Registrar;
 use scriba_shell::settings_page::Vault;
@@ -20,6 +21,7 @@ use crate::{Identity, Repository, authorize, forms, service};
 const INTERVALS: [u32; 4] = [5, 15, 30, 60];
 const DEFAULT_INTERVAL: u32 = 15;
 const INTERVAL_WIDTH: f32 = 150.;
+const ADDRESS_WIDTH: f32 = 260.;
 
 pub(crate) fn register(cx: &mut Registrar) {
     register_settings_page(
@@ -108,13 +110,16 @@ fn signer_row(identity: Option<Identity>, busy: bool) -> Row {
 fn address_row(address: Option<String>, busy: bool) -> Row {
     let help = Some("git.settings.address.help");
     Row::option("git.settings.address", help, move |_, cx| {
-        let label = match &address {
-            Some(address) => address.clone().into(),
-            None => t("git.give_address"),
+        // O rótulo do botão não trunca nem muda de tamanho: o endereço vai à parte.
+        let button = match &address {
+            Some(address) => control("git-settings-address", SharedString::default(), cx).child(
+                parts::mono(address.clone(), TEXT_SMALL, cx)
+                    .max_w(zoomed(cx, ADDRESS_WIDTH))
+                    .truncate(),
+            ),
+            None => control("git-settings-address", t("git.give_address"), cx),
         };
-        control("git-settings-address", label, cx)
-            .font_family(cx.theme().mono_font_family.clone())
-            .text_size(scriba_shell::app::zoomed(cx, TEXT_SMALL))
+        button
             .disabled(busy)
             .on_click(move |_, window, cx| forms::edit_address(address.clone(), window, cx))
     })
