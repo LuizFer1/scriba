@@ -17,6 +17,7 @@ use scriba_shell::views::header::{content, outline_button, primary_button};
 use scriba_shell::views::host;
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::file_kinds::{FileKinds, file_kinds};
 use scriba_shell::workspace::panel_parts::{header, run_command};
 use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
@@ -124,6 +125,7 @@ impl GitPanel {
     fn undo_button(&self, path: VaultPath, cx: &App) -> Div {
         let workspace = self.workspace.clone();
         let button = icon_button("git-row-undo", IconName::Undo2, 22., 14., false, cx)
+            .text_color(cx.theme().foreground)
             .tooltip(t("git.undo.confirm"))
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
@@ -200,9 +202,9 @@ impl GitPanel {
                         .debug_selector(|| "git-nested".to_owned())
                         .px(zoomed(cx, SPACE_3))
                         .pb(zoomed(cx, SPACE_3))
-                        .text_size(zoomed(cx, TEXT_SMALL))
-                        .line_height(relative(CANVAS_LINE_HEIGHT))
-                        .text_color(cx.theme().muted_foreground)
+                        .text_size(zoomed(cx, TEXT_BODY))
+                        .line_height(relative(PLUGIN_OFF_LINE_HEIGHT))
+                        .text_color(cx.theme().secondary_foreground)
                         .child(t("git.nested")),
                 )
             })
@@ -220,6 +222,10 @@ impl GitPanel {
             .map(|button| match summary.primary {
                 true => button.primary().font_semibold(),
                 false => button.outline().bg(theme.popover).border_color(theme.input),
+            })
+            // O desabilitado do kit apaga demais o que está acontecendo.
+            .when(syncing, |button| {
+                button.opacity(0.6).text_color(theme.foreground)
             })
             .disabled(syncing);
         let button = content(
@@ -246,8 +252,11 @@ impl GitPanel {
             "git-changes",
             self.rows.len(),
             cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                let kinds = file_kinds(cx);
                 range
-                    .filter_map(|index| Some(this.render_row(index, this.rows.get(index)?, cx)))
+                    .filter_map(|index| {
+                        Some(this.render_row(index, this.rows.get(index)?, &kinds, cx))
+                    })
                     .collect::<Vec<_>>()
             }),
         )
@@ -271,16 +280,26 @@ impl GitPanel {
             .child(list)
     }
 
-    fn render_row(&self, index: usize, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+    fn render_row(
+        &self,
+        index: usize,
+        row: &Row,
+        kinds: &FileKinds,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let selected = self.selected == Some(index);
-        let (name, folder) = match row {
+        let (icon, name, folder) = match row {
             Row::Note(change) => {
-                let name = name_of(&change.path).to_owned();
-                let folder = change.path.parent().map(|folder| folder.to_string());
-                (SharedString::from(name), folder)
+                let path = &change.path;
+                let icon = match path.is_note() || kinds.of(path).is_some() {
+                    true => kinds.icon(path),
+                    false => IconName::File,
+                };
+                let folder = path.parent().map(|folder| folder.to_string());
+                (icon, SharedString::from(name_of(path).to_owned()), folder)
             }
-            Row::Settings => (t("git.vault_settings"), None),
+            Row::Settings => (IconName::FileText, t("git.vault_settings"), None),
         };
         // O botão de desfazer toma o lugar da etiqueta.
         let end = match row {
@@ -304,7 +323,7 @@ impl GitPanel {
             .hover(move |style| style.bg(hover))
             .when(selected, |this| this.bg(hover))
             .child(
-                Icon::new(IconName::FileText)
+                Icon::new(icon)
                     .flex_none()
                     .size(zoomed(cx, 15.))
                     .text_color(theme.muted_foreground),
@@ -393,11 +412,15 @@ impl GitPanel {
 /// A linha de estado, com o atalho para o endereço se `link`.
 fn state_line(icon: IconName, line: String, link: bool, cx: &App) -> Div {
     let theme = cx.theme();
+    let color = match icon {
+        IconName::TriangleAlert => theme.warning,
+        _ => theme.muted_foreground,
+    };
     let icon = Icon::new(icon)
         .flex_none()
         .size(zoomed(cx, STATUS_ICON))
         .mt(zoomed(cx, 2.))
-        .text_color(theme.muted_foreground);
+        .text_color(color);
     let address = || {
         div()
             .id("git-address")

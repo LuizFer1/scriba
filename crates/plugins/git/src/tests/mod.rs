@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tempfile::TempDir;
 
@@ -268,15 +268,17 @@ fn failures_are_told_apart_by_the_message() {
     );
 }
 
-/// Um comando que demora, com um filho: o `sh` do apelido é neto deste
-/// processo, como um gancho. O resultado, depois de dar tempo de o filho acabar.
+/// Um comando que demora, com um filho que escreve a cada segundo: o `sh` do
+/// apelido é neto deste processo, como um gancho. O resultado, depois de ver que
+/// o filho parou. Encerrar pode levar segundos numa máquina ocupada.
 fn slow(git: &Git, limits: Limits) -> GitError {
-    let alias = "alias.demora=!echo > comecou; sleep 12; echo > sobreviveu";
-    let started = Instant::now();
+    let alias = "alias.demora=!for i in $(seq 60); do echo >> vivo; sleep 1; done";
     let result = git.run(["-c", alias, "demora"], limits);
-    assert!(git.root.join("comecou").exists());
-    std::thread::sleep(Duration::from_secs(14).saturating_sub(started.elapsed()));
-    assert!(!git.root.join("sobreviveu").exists());
+    let written = || fs::metadata(git.root.join("vivo")).unwrap().len();
+    std::thread::sleep(Duration::from_secs(1));
+    let ended = written();
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(written(), ended);
     result.unwrap_err()
 }
 

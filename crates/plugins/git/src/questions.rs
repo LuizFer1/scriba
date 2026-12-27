@@ -10,7 +10,7 @@ use gpui_kit::component::dialog::DialogTitle;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::vault::conflict_name;
+use scriba_core::vault::{VaultPath, conflict_name};
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Question;
@@ -347,24 +347,33 @@ impl ConflictForm {
             .on_click(cx.listener(move |this, _, window, cx| this.choose(choice, window, cx)))
     }
 
+    /// Onde fica cada versão ao guardar as duas. Só a nota é dita sem a extensão.
+    fn copied(&self, path: &VaultPath) -> SharedString {
+        let label = t("conflict.label");
+        let copy = conflict_name(path.stem(), &label, &self.time, path.extension());
+        let (key, name) = match copy.rsplit_once('.') {
+            Some((stem, _)) if path.is_note() => ("git.ask.both.copy", stem),
+            _ => ("git.ask.both.file", copy.as_str()),
+        };
+        tf(key, &[("name", name)])
+    }
+
     fn options(
         &self,
         conflict: &Conflict,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let note = &conflict.path;
-        let deleted = conflict.ours == Side::Deleted || conflict.theirs == Side::Deleted;
-        let both = match deleted {
-            true => t("git.ask.both.one"),
-            false => {
-                let label = t("conflict.label");
-                let copy = conflict_name(note.stem(), &label, &self.time, note.extension());
-                let copy = copy
-                    .rsplit_once('.')
-                    .map_or(copy.as_str(), |(stem, _)| stem);
-                tf("git.ask.both.copy", &[("name", copy)])
-            }
+        // Apagado de um lado, guardar as duas é ficar com a que resta.
+        let (here, there) = (t("git.ask.deleted.ours"), t("git.ask.deleted.theirs"));
+        let [both, ours, theirs] = match (&conflict.ours, &conflict.theirs) {
+            (Side::Deleted, _) => [there.clone(), t("git.ask.deleted.gone"), there],
+            (_, Side::Deleted) => [here.clone(), here, t("git.ask.deleted.gone")],
+            _ => [
+                self.copied(&conflict.path),
+                t("git.ask.ours.hint"),
+                t("git.ask.theirs.hint"),
+            ],
         };
         div()
             .id("git-choices")
@@ -384,7 +393,7 @@ impl ConflictForm {
                 "git-choice-ours",
                 Choice::Ours,
                 "git.ask.ours",
-                t("git.ask.ours.hint"),
+                ours,
                 window,
                 cx,
             ))
@@ -392,7 +401,7 @@ impl ConflictForm {
                 "git-choice-theirs",
                 Choice::Theirs,
                 "git.ask.theirs",
-                t("git.ask.theirs.hint"),
+                theirs,
                 window,
                 cx,
             ))
@@ -437,7 +446,8 @@ impl Render for ConflictForm {
         let path = &conflict.path;
         let folder = path.parent().map(|folder| folder.to_string());
         let (text, comparable) = match (&conflict.ours, &conflict.theirs) {
-            (Side::Deleted, _) | (_, Side::Deleted) => ("git.ask.deleted", false),
+            (Side::Deleted, _) => ("git.ask.deleted.here", false),
+            (_, Side::Deleted) => ("git.ask.deleted.there", false),
             (Side::Text(_), Side::Text(_)) => ("git.ask.same_line", true),
             _ => ("git.ask.binary", false),
         };
@@ -503,6 +513,8 @@ impl Render for Response {
         let message = self.0.clone();
         let copy = button("git-copy", t("git.response.copy"), cx)
             .outline()
+            .bg(cx.theme().popover)
+            .border_color(cx.theme().input)
             .on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(message.to_string()));
             });
@@ -521,6 +533,6 @@ impl Render for Response {
                     .text_size(zoomed(cx, TEXT_SMALL))
                     .child(self.0.clone()),
             )
-            .child(footer([("git-copy", copy), close], cx))
+            .child(footer([close, ("git-copy", copy)], cx))
     }
 }

@@ -6,6 +6,7 @@ pub(super) fn status_bar(cx: &mut VisualTestContext) -> Option<&'static str> {
     [
         "status-git-clean",
         "status-git-pending",
+        "status-git-stopped",
         "status-git-syncing",
         "status-git-conflicts",
     ]
@@ -46,7 +47,7 @@ fn the_state_wraps_inside_the_panel(cx: &mut TestAppContext) {
     write(&rig.root.path().join("a"), "a.md", "dois\n");
     run_from_palette(cx, "cmd.git_panel");
 
-    // "1 nota para enviar. Última vez hoje, 12:00." passa da largura.
+    // "1 mudança para enviar. Última vez hoje, 12:00." passa da largura.
     let mut right = |id| cx.debug_bounds(id).unwrap().right();
     assert!(right("git-state-text") <= right("git-state-pending"));
 }
@@ -274,6 +275,23 @@ fn a_first_sync_without_the_server_leaves_it_to_send(cx: &mut TestAppContext) {
     assert!(service(cx, |service| service.stop().is_some()));
     assert!(shown(cx, "git-state-pending"));
     assert_eq!(status_bar(cx), Some("status-git-pending"));
+}
+
+#[gpui_kit::test]
+fn a_failed_sync_is_not_up_to_date(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    fs::rename(
+        rig.root.path().join("servidor.git"),
+        rig.root.path().join("fora.git"),
+    )
+    .unwrap();
+
+    run_from_palette(cx, "cmd.git_sync");
+    run_from_palette(cx, "cmd.git_panel");
+
+    assert!(shown(cx, "git-state-stopped"));
+    assert_eq!(status_bar(cx), Some("status-git-stopped"));
 }
 
 #[gpui_kit::test]

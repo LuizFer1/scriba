@@ -5,27 +5,37 @@ use jiff::Zoned;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::ui::time::when_label;
 
-use crate::{ChangeKind, Changed, Status, Step, Stop};
+use crate::{ChangeKind, Changed, Status, Step, Stop, warnings};
 
 /// O que a barra de status mostra.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Badge {
     UpToDate,
     Pending(usize),
+    /// Sem endereço: tudo guardado, ou o que falta guardar.
+    Saved,
+    ToSave(usize),
+    /// A última sincronização parou, sem nada daqui por enviar.
+    Stopped,
     Syncing,
     Conflicts(usize),
 }
 
 pub(crate) fn badge(status: &Status, step: Option<Step>, stop: Option<&Stop>) -> Badge {
-    let conflicts = match stop {
-        Some(Stop::Conflicts(conflicts)) => conflicts.len(),
-        _ => 0,
-    };
-    match (step, conflicts, pending(status)) {
-        (Some(_), ..) => Badge::Syncing,
-        (None, 0, 0) => Badge::UpToDate,
-        (None, 0, count) => Badge::Pending(count),
-        (None, count, _) => Badge::Conflicts(count),
+    if step.is_some() {
+        return Badge::Syncing;
+    }
+    if let Some(Stop::Conflicts(conflicts)) = stop
+        && !conflicts.is_empty()
+    {
+        return Badge::Conflicts(conflicts.len());
+    }
+    match (status.remote.is_some(), pending(status)) {
+        (false, 0) => Badge::Saved,
+        (false, count) => Badge::ToSave(count),
+        (true, 0) if matches!(stop, Some(Stop::OtherHistory | Stop::Error(_))) => Badge::Stopped,
+        (true, 0) => Badge::UpToDate,
+        (true, count) => Badge::Pending(count),
     }
 }
 
@@ -37,11 +47,13 @@ fn pending(status: &Status) -> usize {
 
 impl Badge {
     pub(crate) fn text(self) -> String {
+        let left = |key, count: usize| tf(key, &[("count", &count.to_string())]).to_string();
         match self {
             Self::UpToDate => t("git.status.up_to_date").to_string(),
-            Self::Pending(count) => {
-                tf("git.status.pending", &[("count", &count.to_string())]).to_string()
-            }
+            Self::Pending(count) => left("git.status.pending", count),
+            Self::Saved => t("git.status.saved").to_string(),
+            Self::ToSave(count) => left("git.status.to_save", count),
+            Self::Stopped => t("git.status.stopped").to_string(),
             Self::Syncing => t("git.status.syncing").to_string(),
             Self::Conflicts(count) => counted("git.conflicts", count),
         }
@@ -86,6 +98,16 @@ pub(crate) fn summary(
         let icon = IconName::RefreshCw;
         button(state, "git.sync_now", icon, primary, line_icon, line)
     };
+    let save = |line| {
+        button(
+            "git-state-no-remote",
+            "git.save_now",
+            IconName::Check,
+            true,
+            IconName::CloudOff,
+            line,
+        )
+    };
     if let Some(step) = step {
         let (label, line) = progress(step);
         return button(
@@ -97,34 +119,25 @@ pub(crate) fn summary(
             line,
         );
     }
-    let count = pending(status);
     match badge(status, None, stop) {
         Badge::Conflicts(conflicts) => sync(
             "git-state-conflicts",
             true,
             IconName::TriangleAlert,
-            counted("git.conflicts", conflicts),
+            format!("{}.", counted("git.conflicts", conflicts)),
         ),
-        _ if status.remote.is_none() => {
-            let line = match count {
-                0 => t("git.only_here").to_string(),
-                _ => counted("git.to_save", count),
-            };
-            let (icon, line_icon) = (IconName::Check, IconName::CloudOff);
-            button(
-                "git-state-no-remote",
-                "git.save_now",
-                icon,
-                true,
-                line_icon,
-                line,
-            )
-        }
+        Badge::Saved => save(t("git.only_here").to_string()),
+        Badge::ToSave(count) => save(counted("git.to_save", count)),
         Badge::Pending(count) => {
             let line = with_last(counted("git.to_send", count), last, now);
             sync("git-state-pending", true, IconName::Clock, line)
         }
-        _ => {
+        Badge::Stopped => {
+            let reason = stop.map(warnings::title).unwrap_or_default();
+            let line = with_last(format!("{reason}."), last, now);
+            sync("git-state-stopped", true, IconName::CloudOff, line)
+        }
+        Badge::UpToDate | Badge::Syncing => {
             let line = with_last(t("git.all_sent").to_string(), last, now);
             sync("git-state-up-to-date", false, IconName::Check, line)
         }
@@ -185,7 +198,7 @@ mod tests {
     use scriba_shell::i18n::{self, Lang};
 
     use super::{Badge, Row, badge, rows, summary};
-    use crate::{ChangeKind, Changed, Status, Step, Stop};
+    use crate::{ChangeKind, Changed, Conflict, GitError, Side, Status, Step, Stop};
 
     fn status(remote: bool, unsent: &[&str], paths: &[&str]) -> Status {
         let unsent = unsent.iter().map(|path| VaultPath::new(path).unwrap());
@@ -225,7 +238,7 @@ mod tests {
             said(&four, None, Some(&last)),
             texts(
                 "Sincronizar agora",
-                "4 notas para enviar. Última vez hoje, 14:02."
+                "4 mudanças para enviar. Última vez hoje, 14:02."
             )
         );
         assert_eq!(
@@ -240,7 +253,7 @@ mod tests {
             said(&clean, Some(Step::Receiving { saved: 4 }), None),
             texts(
                 "Recebendo…",
-                "Guardou 4 notas. Agora recebendo as mudanças de lá."
+                "Guardou 4 mudanças. Agora recebendo as de lá."
             )
         );
     }
@@ -253,8 +266,52 @@ mod tests {
         let of = |status: &Status| badge(status, None, Some(&conflicts)).text();
         assert_eq!(of(&status(true, &[], &[])), "Em dia");
         assert_eq!(of(&status(true, &["a.md", "b.md"], &[])), "2 para enviar");
-        assert_eq!(Badge::Conflicts(1).text(), "1 nota em conflito");
+        assert_eq!(Badge::Conflicts(1).text(), "1 arquivo em conflito");
         assert_eq!(Badge::Syncing.text(), "Sincronizando…");
+    }
+
+    #[test]
+    fn without_an_address_nothing_is_left_to_send() {
+        i18n::add(crate::PLUGIN.locales);
+        i18n::set_language(Lang::PtBr);
+        let of = |status: &Status| badge(status, None, None).text();
+        assert_eq!(of(&status(false, &[], &["a.md"])), "1 para guardar");
+        assert_eq!(of(&status(false, &[], &[])), "Guardado aqui");
+    }
+
+    #[test]
+    fn a_stopped_sync_is_not_up_to_date() {
+        i18n::add(crate::PLUGIN.locales);
+        i18n::set_language(Lang::PtBr);
+        let (clean, last) = (status(true, &[], &[]), now());
+        let line = |stop: &Stop| summary(&clean, None, Some(stop), Some(&last), &now()).line;
+        for (stop, said) in [
+            (
+                Stop::Error(GitError::Denied(String::new())),
+                "O repositório recusou o acesso. Última vez hoje, 15:00.",
+            ),
+            (
+                Stop::OtherHistory,
+                "O repositório tem outro histórico. Última vez hoje, 15:00.",
+            ),
+            (
+                Stop::Error(GitError::Cancelled),
+                "Não foi possível sincronizar. Última vez hoje, 15:00.",
+            ),
+        ] {
+            assert_eq!(badge(&clean, None, Some(&stop)), Badge::Stopped);
+            assert_eq!(line(&stop), said);
+        }
+        // Com algo por enviar, é isso que se diz.
+        let left = status(true, &[], &["a.md"]);
+        let stop = Stop::Error(GitError::Offline);
+        assert_eq!(badge(&left, None, Some(&stop)), Badge::Pending(1));
+        let conflicts = Stop::Conflicts(vec![Conflict {
+            path: VaultPath::new("a.md").unwrap(),
+            ours: Side::Deleted,
+            theirs: Side::Text(String::new()),
+        }]);
+        assert_eq!(line(&conflicts), "1 arquivo em conflito.");
     }
 
     #[test]

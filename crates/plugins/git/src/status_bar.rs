@@ -33,14 +33,19 @@ fn render(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let badge = badge(status, service.step(), service.stop());
     let theme = cx.theme();
     let (selector, icon, color) = match badge {
-        Badge::UpToDate => (
+        Badge::UpToDate | Badge::Saved => (
             "status-git-clean",
             IconName::GitBranch,
             theme.secondary_foreground,
         ),
-        Badge::Pending(_) => (
+        Badge::Pending(_) | Badge::ToSave(_) => (
             "status-git-pending",
             IconName::GitBranch,
+            theme.secondary_foreground,
+        ),
+        Badge::Stopped => (
+            "status-git-stopped",
+            IconName::CloudOff,
             theme.secondary_foreground,
         ),
         Badge::Syncing => (

@@ -137,6 +137,12 @@ pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
     Some(alert(state, icon, title, text, action))
 }
 
+/// O que parou a sincronização, numa frase sem o ponto.
+pub(crate) fn title(stop: &Stop) -> SharedString {
+    let warning = of(stop, 0).or_else(|| waiting(stop));
+    warning.map_or_else(|| t("git.warn.failed"), |warning| warning.title)
+}
+
 fn response_of(message: &str) -> Option<Action> {
     Some(Action::Response(message.to_owned().into()))
 }
@@ -243,7 +249,7 @@ mod tests {
         };
         assert_eq!(
             said(GitError::Offline, 4),
-            "Sem conexão com o repositório. 4 notas guardadas aqui. O envio fica para a próxima."
+            "Sem conexão com o repositório. 4 mudanças guardadas aqui. O envio fica para a próxima."
         );
         assert_eq!(
             said(GitError::Denied("fatal".to_owned()), 0),

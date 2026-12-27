@@ -117,6 +117,7 @@ fn address_row(address: Option<String>, busy: bool) -> Row {
                 .child(
                     parts::mono(address.clone(), TEXT_SMALL, cx)
                         .max_w(zoomed(cx, ADDRESS_WIDTH))
+                        .text_center()
                         .truncate(),
                 ),
             None => control("git-settings-address", t("git.give_address"), cx),
