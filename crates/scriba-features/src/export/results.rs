@@ -4,23 +4,24 @@ use super::html::{attr, escape};
 use scriba_core::blocks::{BlockResult, TaskLine};
 
 /// O HTML do resultado, com todo texto escapado.
-pub(super) fn render(result: &BlockResult) -> String {
+pub(super) fn render(result: BlockResult) -> String {
     match result {
         BlockResult::Notes(titles) => {
             let items = titles.iter().map(|t| item(t)).collect::<String>();
             format!("<ul class=\"query\">\n{items}</ul>\n")
         }
         BlockResult::Tasks(groups) => groups.iter().map(group).collect(),
-        BlockResult::Table { columns, rows } => table(columns, rows),
+        BlockResult::Table { columns, rows } => table(&columns, &rows),
         BlockResult::Drawing { svg, label } => {
-            let label = attr(label);
+            let label = attr(&label);
             format!(
                 "<figure class=\"drawing\" role=\"img\" aria-label=\"{label}\">\n{svg}\n</figure>\n"
             )
         }
         BlockResult::Unavailable(message) => {
-            format!("<p class=\"unavailable\">{}</p>\n", escape(message))
+            format!("<p class=\"unavailable\">{}</p>\n", escape(&message))
         }
+        BlockResult::Later(run) => render(run()),
     }
 }
 

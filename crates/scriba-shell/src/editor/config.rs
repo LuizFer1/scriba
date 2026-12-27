@@ -39,6 +39,11 @@ impl MarkdownEditor {
         }
     }
 
+    /// O editor aparece sobre um cartão, e não na área da nota.
+    pub fn set_raised(&mut self) {
+        self.raised = true;
+    }
+
     /// Textos que o editor mostra, vindos das traduções do app.
     pub fn set_labels(&mut self, labels: EditorLabels, cx: &mut Context<Self>) {
         if labels != self.labels {

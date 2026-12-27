@@ -23,7 +23,7 @@ impl MarkdownEditor {
 
     /// Onde o cursor está no último quadro.
     pub(super) fn caret_point(&self, window: &Window) -> Option<(Point<Pixels>, &LeafGeometry)> {
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         let (geometry, display) = self.leaf(unit, window)?;
         let position = geometry.position_for_caret(Caret {
             index: display.to_display(self.cursor()),
@@ -127,7 +127,7 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         let hit = self.caret_point(window).map(|(position, geometry)| {
             let bounds = geometry.bounds();
             let far = px(100_000.);

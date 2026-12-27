@@ -249,7 +249,7 @@ impl MarkdownEditor {
         };
         let mut redraw = self.resolve_pending(window);
 
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         let empty_line = self.empty_caret_height(unit, window, cx);
         let caret = self.caret_point(window).map(|(position, geometry)| {
             let line = geometry.line_height();
@@ -547,7 +547,11 @@ impl MarkdownEditor {
                 element = element
                     .font_family(self.mono_family(cx))
                     .text_size(base * 0.9)
-                    .bg(theme.muted)
+                    .bg(if self.raised {
+                        theme.accent
+                    } else {
+                        theme.muted
+                    })
                     .px(px(12.))
                     .py(px(8.))
                     .rounded(px(6.))

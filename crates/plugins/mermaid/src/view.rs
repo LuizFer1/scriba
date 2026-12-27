@@ -116,20 +116,19 @@ fn title<'a>(body: &'a str, kind: &str) -> Option<&'a str> {
         .filter(|title| !title.is_empty())
 }
 
-/// Onde o cursor fica ao clicar no desenho: a primeira linha do corpo do bloco
-/// `unit`; sem corpo, o fim da linha que o abre.
+/// Onde o cursor fica ao clicar no desenho: o começo do corpo do bloco `unit`;
+/// sem corpo, o fim da linha vazia dentro dele ou da que o abre.
 fn first_body_line(text: &str, unit: usize) -> Option<usize> {
-    let range = preview::units(text).into_iter().nth(unit)?.range;
-    let block = text.get(range.clone())?;
-    let Some((opening, _)) = block.split_once('\n') else {
-        return Some(range.start + block.len());
-    };
-    let at = if preview::code_body(block).is_empty() {
-        opening.trim_end_matches('\r').len()
-    } else {
-        opening.len() + 1
-    };
-    Some(range.start + at)
+    let unit = preview::units(text).into_iter().nth(unit)?;
+    let mut segments = unit.segments.iter();
+    if let Some(body) = segments.find(|segment| segment.role == preview::Role::Content) {
+        return Some(body.range.start);
+    }
+    let block = text.get(unit.range.clone())?;
+    let blank = usize::from(block.lines().count() > 2);
+    let before: usize = block.split_inclusive('\n').take(blank).map(str::len).sum();
+    let line = block.lines().nth(blank).map_or(0, str::len);
+    Some(unit.range.start + before + line)
 }
 
 fn place_cursor(
@@ -198,17 +197,14 @@ fn message(failure: &Failure, editing: bool) -> (SharedString, Option<&str>, Opt
             Some(detail),
         ),
         Failure::TooLarge => (t("mermaid.error.too_large"), None, None),
+        Failure::TooSlow => (t("mermaid.error.too_slow"), None, None),
         Failure::Unsupported => (t("mermaid.error.unsupported"), None, None),
         Failure::Other(detail) => (t("mermaid.error.other"), None, Some(detail)),
     }
 }
 
-/// A frase do erro inteira, para o arquivo exportado: sem o destaque do trecho
-/// nem o convite a clicar.
+/// A frase do erro inteira, para o arquivo exportado: sem o destaque do trecho.
 pub(crate) fn sentence(failure: &Failure) -> String {
-    if *failure == Failure::Empty {
-        return t("mermaid.export.empty").to_string();
-    }
     let (text, excerpt, _) = message(failure, false);
     text.replace("{excerpt}", excerpt.unwrap_or_default())
 }
@@ -390,7 +386,14 @@ impl Diagrams {
         let mut parts = Vec::new();
         match &shown.failure {
             Some(Failure::Empty) if block.editing => {}
-            Some(Failure::Empty) => parts.push(note(t("mermaid.empty"), "mermaid-empty", cx)),
+            Some(Failure::Empty) => {
+                let key = if block.editable {
+                    "mermaid.empty.write"
+                } else {
+                    "mermaid.empty"
+                };
+                parts.push(note(t(key), "mermaid-empty", cx));
+            }
             Some(failure) => {
                 if !block.editing {
                     parts.push(code(&block.body, cx));
@@ -414,7 +417,7 @@ impl Diagrams {
             // Sob o código em edição o erro fica a 8 px, e não aos 12 do desenho.
             .gap(px(if block.editing { SPACE_3 } else { SPACE_2 }))
             .when(block.editing && stale, |this| this.mt(px(-SPACE_1)))
-            .when(block.interactive && !block.editing, |this| {
+            .when(block.editable && !block.editing, |this| {
                 this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     place_cursor(&clicked, unit, window, cx);

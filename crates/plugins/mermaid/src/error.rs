@@ -19,6 +19,8 @@ pub enum Failure {
         detail: String,
     },
     TooLarge,
+    /// Passou do prazo. O mesmo corpo pode dar certo com a máquina livre.
+    TooSlow,
     /// Um recurso que o `merman` não desenha sem `rough-svg`.
     Unsupported,
     Other(String),
@@ -28,12 +30,13 @@ impl Failure {
     /// `body` é o texto que o `merman` leu, onde os intervalos dele valem.
     pub(crate) fn new(error: RenderError, body: &str) -> Self {
         match error {
-            RenderError::Cancelled(_) | RenderError::ResourceLimitExceeded(_) => Self::TooLarge,
+            // Só o prazo cancela um desenho.
+            RenderError::Cancelled(_) => Self::TooSlow,
+            RenderError::ResourceLimitExceeded(_) => Self::TooLarge,
             RenderError::NoDiagram => unknown(body),
             RenderError::Parse(error) => match error.class() {
-                TerminalDiagnosticClass::Cancelled | TerminalDiagnosticClass::ResourceLimit => {
-                    Self::TooLarge
-                }
+                TerminalDiagnosticClass::Cancelled => Self::TooSlow,
+                TerminalDiagnosticClass::ResourceLimit => Self::TooLarge,
                 _ => {
                     let details = error.terminal_diagnostic_details();
                     if details.code.ends_with("no_diagram_detected") {
@@ -78,7 +81,11 @@ pub(crate) fn first_word(body: &str) -> Option<&str> {
         lines.by_ref().find(|line| *line == "---");
         first = lines.next();
     }
-    while first.is_some_and(|line| line.starts_with("%%")) {
+    while let Some(line) = first.filter(|line| line.starts_with("%%")) {
+        // Uma diretiva `%%{…}%%` pode ocupar várias linhas.
+        if line.starts_with("%%{") && !line.contains("}%%") {
+            lines.by_ref().find(|line| line.contains("}%%"));
+        }
         first = lines.next();
     }
     first.and_then(|line| line.split_whitespace().next())

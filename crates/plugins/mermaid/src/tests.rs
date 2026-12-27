@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use crate::diagram::check;
+use crate::diagram::{check, render};
+use crate::error::first_word;
 use crate::{Failure, Measure, Palette, draw};
 
 fn palette(dark: bool) -> Palette {
@@ -225,7 +227,58 @@ fn statements_that_only_look_like_links_stay() {
         "mindmap\n  root\n    click nota\n",
         "timeline\n  click nota : 2026\n",
         "erDiagram\n  click {\n    string nota\n  }\n",
+        "stateDiagram-v2\n  A --> B\n  note right of A\n    click aqui para a nota\n  end note\n",
+        "flowchart LR\n  A[\"texto\n  click aqui nota\n  fim\"] --> B\n",
     ] {
         assert!(drawn(body).contains("nota"), "{body}");
+    }
+}
+
+/// Com um link, o `merman` trocaria de desenho e deixaria as cores do tema.
+#[test]
+fn a_link_statement_changes_nothing_in_the_drawing() {
+    for (body, links) in [
+        (
+            "flowchart LR\n  A --> B\n",
+            "  click A \"https://e.com\" \"dica\" _blank\n  click B href \"https://e.com\"\n  click A funcao \"dica\"\n  click B call funcao(\"x\")\n  click A funcao\n",
+        ),
+        (
+            "stateDiagram-v2\n  A --> B\n",
+            "  click A href \"https://e.com\" \"dica\"\n",
+        ),
+        (
+            "gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-12-14, 5d\n",
+            "  click a1 href \"https://e.com\"\n",
+        ),
+        (
+            "sequenceDiagram\n  participant A\n  A->>A: oi\n",
+            "  link A: Painel @ https://e.com\n  links A: {\"Wiki\": \"https://e.com\"}\n",
+        ),
+    ] {
+        // O `id` sai do corpo, que tem as linhas dos links em branco.
+        let blank = "\n".repeat(links.lines().count());
+        assert_eq!(
+            drawn(&format!("{body}{links}")),
+            drawn(&format!("{body}{blank}")),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn a_missed_deadline_is_not_a_size_limit() {
+    let body = SAMPLES[0].0;
+    let late = render(body, &palette(true), &measure(), Duration::ZERO);
+    assert_eq!(late, Err(Failure::TooSlow));
+}
+
+#[test]
+fn the_kind_comes_after_a_directive_of_many_lines() {
+    for body in [
+        "%%{init: {\n  \"theme\": \"dark\"\n}}%%\n%% nota\nfluxo LR\n",
+        "%%{init: {}}%%\nfluxo LR\n",
+        "---\ntitle: x\n---\nfluxo LR\n",
+    ] {
+        assert_eq!(first_word(body), Some("fluxo"), "{body}");
     }
 }

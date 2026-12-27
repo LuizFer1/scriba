@@ -189,6 +189,38 @@ fn an_empty_block_says_so_and_a_click_writes_inside_it(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn a_block_inside_a_callout_or_a_list_draws_and_takes_the_click(cx: &mut TestAppContext) {
+    let callout = "> [!note] Título\n> ```mermaid\n> flowchart LR\n>   A --> B\n> ```\n\nfim\n";
+    let list = "- item\n\n  ```mermaid\n  flowchart LR\n    A --> B\n  ```\n\nfim\n";
+    let dir = vault(&[("aviso.md", callout), ("lista.md", list)]);
+    let (shell, cx) = open(cx, on(), dir.path());
+    for (note, text) in [("aviso.md", callout), ("lista.md", list)] {
+        open_note(&shell, cx, note);
+        move_to(&shell, cx, text.len());
+        drawing(&shell, cx);
+        assert!(
+            diagrams(&shell, cx, Diagrams::failures).is_empty(),
+            "{note}"
+        );
+        click(cx, "mermaid-drawing");
+        let at = editor(&shell, cx).read_with(cx, |editor, _| editor.cursor());
+        assert_eq!(Some(at), text.find("flowchart"), "{note}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_click_in_reading_leaves_the_cursor_out_of_the_block(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = with_block(cx, "");
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.set_mode(NoteMode::Reading, window, cx)
+    });
+    click(cx, "mermaid-empty");
+    let at = editor(&shell, cx).read_with(cx, |editor, _| editor.cursor());
+    let inside = note_with("").find("```mermaid").unwrap() + "```mermaid".len();
+    assert_ne!(at, inside);
+}
+
+#[gpui_kit::test]
 fn a_wide_diagram_shrinks_to_sixty_percent_and_then_scrolls(cx: &mut TestAppContext) {
     let dir = vault(&[
         ("curto.md", &note_with(&chain(2))),
@@ -322,6 +354,35 @@ fn leaving_an_emptied_block_forgets_its_last_drawing(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("mermaid-stale").is_none());
 }
 
+/// O bloco de que o cursor saiu fora da tela não empresta o desenho a outro que
+/// ficou no lugar dele.
+#[gpui_kit::test]
+fn leaving_a_block_out_of_sight_forgets_its_last_drawing(cx: &mut TestAppContext) {
+    let filler = "linha\n\n".repeat(200);
+    let note = format!("# Nota\n\n```mermaid\n{BODY}```\n\n{filler}fim\n");
+    let dir = vault(&[("nota.md", &note)]);
+    let (shell, cx) = open(cx, on(), dir.path());
+    open_note(&shell, cx, "nota.md");
+    type_at_the_edge(&shell, cx, " -->");
+    pause(cx);
+    assert!(cx.debug_bounds("mermaid-stale").is_some());
+    // A roda tira o bloco da tela com o cursor ainda nele.
+    let position = cx.debug_bounds("mermaid-stale").unwrap().center();
+    cx.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-4000.))),
+        ..Default::default()
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("mermaid-error").is_none(), "fora da tela");
+    let end = editor(&shell, cx).read_with(cx, |editor, _| editor.text().len());
+    move_to(&shell, cx, end);
+    let at = note.find("A --> B").unwrap() + "A --> B -->".len();
+    move_to(&shell, cx, at);
+    assert!(cx.debug_bounds("mermaid-error").is_some());
+    assert!(cx.debug_bounds("mermaid-stale").is_none());
+}
+
 #[gpui_kit::test]
 fn a_block_of_comments_shows_no_old_drawing(cx: &mut TestAppContext) {
     let (_dir, shell, cx) = with_block(cx, BODY);
@@ -373,6 +434,25 @@ fn seventy_different_blocks_leave_sixty_four_in_the_cache(cx: &mut TestAppContex
     }
     assert_eq!(diagrams(&shell, cx, Diagrams::len), 64);
     drawing(&shell, cx);
+}
+
+#[gpui_kit::test]
+fn images_over_the_budget_leave_unless_they_are_on_screen(cx: &mut TestAppContext) {
+    let (_dir, shell, cx) = with_block(cx, BODY);
+    let host = cx.update(|_, cx| shell.read(cx).block_host::<Diagrams>());
+    host.expect("blocos mermaid")
+        .update(cx, |diagrams, _| diagrams.set_budget(1));
+    drawing(&shell, cx);
+    click(cx, "mermaid-drawing");
+    keys(cx, "down");
+    keys(cx, "end");
+    for step in [" --> C", " --> D", " --> E", " --> F"] {
+        type_text(cx, step);
+        pause(cx);
+    }
+    drawing(&shell, cx);
+    let kept = diagrams(&shell, cx, Diagrams::len);
+    assert!(kept <= 3, "{kept}");
 }
 
 #[gpui_kit::test]

@@ -14,6 +14,19 @@ const PNG: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
+/// O HTML de `note` como o comando o gravaria em `dest`.
+pub(super) fn export_to(
+    shell: &Shell,
+    cx: &mut VisualTestContext,
+    note: &str,
+    dest: &Path,
+) -> String {
+    let note = vault_path(note);
+    let writing = shell.read_with(cx, |shell, cx| html_to(shell, &note, dest, cx));
+    assert!(cx.foreground_executor().block_test(writing).is_ok());
+    std::fs::read_to_string(dest).unwrap()
+}
+
 fn files_in(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
@@ -41,10 +54,7 @@ fn export_writes_only_the_destination_with_the_blocks_as_they_are_now(cx: &mut T
     open_note(&shell, cx, "nota.md");
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
-    let note = scriba_core::vault::VaultPath::new("nota.md").unwrap();
-    let result = shell.read_with(cx, |shell, cx| html_to(shell, &note, &dest, cx));
-    assert!(result.is_ok());
-    let html = std::fs::read_to_string(&dest).unwrap();
+    let html = export_to(&shell, cx, "nota.md", &dest);
     assert!(html.contains("<mark>"));
     assert!(html.contains("Trecho embutido."));
     assert!(html.contains("data:image/png;base64,"));
@@ -203,10 +213,7 @@ fn exported(cx: &mut TestAppContext, mermaid: bool, theme: ThemeChoice) -> Strin
     assert_eq!(dark, theme == ThemeChoice::Dark);
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
-    let note = scriba_core::vault::VaultPath::new("nota.md").unwrap();
-    let result = shell.read_with(cx, |shell, cx| html_to(shell, &note, &dest, cx));
-    assert!(result.is_ok());
-    std::fs::read_to_string(&dest).unwrap()
+    export_to(&shell, cx, "nota.md", &dest)
 }
 
 /// Os valores de `id="…"` do documento.

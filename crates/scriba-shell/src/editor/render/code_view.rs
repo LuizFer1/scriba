@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::text::editor_host::CaretAffinity;
 use gpui_kit::*;
-use scriba_core::preview::{self, Unit, UnitKind};
+use scriba_core::preview::{Unit, UnitKind};
 use scriba_core::vault::VaultPath;
 
 use super::Row;
@@ -20,6 +20,8 @@ pub struct CodeBlock {
     pub origin: Option<VaultPath>,
     /// Falso dentro de um embed, onde nada é clicável.
     pub interactive: bool,
+    /// Um clique pode pôr o cursor no bloco: no Live, fora de um embed.
+    pub editable: bool,
     /// A posição do bloco entre as unidades da nota, que não muda enquanto se
     /// digita dentro dele. Só identifica o bloco quando `editing`.
     pub unit: usize,
@@ -54,9 +56,10 @@ impl MarkdownEditor {
         };
         let block = CodeBlock {
             language,
-            body: preview::code_body(&row.source[row.unit.range.clone()]).to_owned(),
+            body: row.unit.code(row.source),
             origin: row.origin.cloned(),
             interactive: row.keyed,
+            editable: row.keyed && self.mode == EditorMode::LivePreview,
             unit: row.ix,
             editing: row.revealed,
         };
@@ -107,7 +110,7 @@ impl MarkdownEditor {
         down: bool,
         window: &Window,
     ) -> Option<(usize, CaretAffinity)> {
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         if hit.unit != unit
             || !self.is_revealed(unit, window)
             || self.live_renderer(&self.units[unit]).is_none()

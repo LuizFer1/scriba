@@ -17,15 +17,6 @@ const MAX_BODY: usize = 100 * 1024;
 const DEADLINE: Duration = Duration::from_secs(5);
 /// Marcas que o `merman` escreveria no diagrama. `<br>` fica.
 const TAGS: [&str; 5] = ["b", "i", "strong", "em", "u"];
-/// Como começa o nome dos tipos em que `click`, `link` e `links` são instruções.
-const LINKED: [&str; 6] = [
-    "flowchart",
-    "graph",
-    "sequenceDiagram",
-    "classDiagram",
-    "stateDiagram",
-    "gantt",
-];
 
 /// A fonte de um texto medido, como o SVG a descreve.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,7 +38,7 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
         return Err(Failure::Empty);
     }
     let body = clean(body);
-    let svg = render(&body, palette, measure)?;
+    let svg = render(&body, palette, measure, DEADLINE)?;
     // O `<foreignObject>` não é desenhado: sairiam as caixas sem o texto.
     if svg.contains("<foreignObject") {
         return Err(Failure::Unsupported);
@@ -55,7 +46,12 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
     Ok(check(&svg))
 }
 
-fn render(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Failure> {
+pub(crate) fn render(
+    body: &str,
+    palette: &Palette,
+    measure: &Measure,
+    deadline: Duration,
+) -> Result<String, Failure> {
     let appearance = if palette.dark {
         Appearance::Dark
     } else {
@@ -73,7 +69,7 @@ fn render(body: &str, palette: &Palette, measure: &Measure) -> Result<String, Fa
     let mut hasher = DefaultHasher::new();
     (body, palette).hash(&mut hasher);
     request.options.diagram_id = Some(format!("mermaid-{:x}", hasher.finish()));
-    let control = OperationControl::new().with_deadline(DEADLINE);
+    let control = OperationControl::new().with_deadline(deadline);
     let output = renderer.render(RenderRequest::svg(body, control, request));
     match output.map_err(|error| Failure::new(error, body))? {
         RenderOutput::Svg(Some(svg)) => Ok(svg.svg().to_owned()),
@@ -122,31 +118,47 @@ fn renderer(measure: Measure) -> Result<Renderer, Failure> {
         .map_err(|error| Failure::Other(error.to_string()))
 }
 
-/// Tira os links e as marcas de HTML sem mudar o número das linhas.
+/// Tira os links e as marcas de HTML sem mudar o número das linhas. Com um link,
+/// o `merman` troca de desenho e deixa as cores do tema.
 fn clean(body: &str) -> String {
-    let linked =
-        first_word(body).is_some_and(|word| LINKED.iter().any(|kind| word.starts_with(kind)));
-    let lines: Vec<String> = body.lines().map(|line| clean_line(line, linked)).collect();
+    let kind = first_word(body).unwrap_or_default();
+    // Um rótulo entre aspas pode ter várias linhas.
+    let mut quoted = false;
+    let mut lines = Vec::new();
+    for line in body.lines() {
+        let link = !quoted && is_link(kind, line);
+        quoted ^= line.matches('"').count() % 2 == 1;
+        lines.push(if link { String::new() } else { unmarked(line) });
+    }
     lines.join("\n")
 }
 
-fn clean_line(line: &str, linked: bool) -> String {
+/// `click`, `link` e `links` também são nomes de nós: só a forma inteira da
+/// instrução, no tipo de diagrama que a tem, é um link.
+fn is_link(kind: &str, line: &str) -> bool {
     let mut words = line.split_whitespace();
-    let first = words.next();
-    // `link --> B` é uma ligação de um nó chamado `link`.
-    let target = words
-        .next()
-        .is_some_and(|word| !word.starts_with(['-', '=', '.', '<']));
-    // `link` e `links` também são nomes: só a forma da instrução as entrega.
-    let statement = match first {
-        Some("click") => true,
-        Some("link") => line.contains(['"', '@']),
-        Some("links") => line.contains('{'),
-        _ => false,
-    };
-    if linked && statement && target {
-        return String::new();
+    let (first, id) = (words.next(), words.next().unwrap_or_default());
+    let named = |word: &str| word.starts_with(|c: char| c.is_alphanumeric() || c == '_');
+    if !named(id) {
+        return false;
     }
+    let action = words.next().unwrap_or_default();
+    let text = |word: &str| word.starts_with('"');
+    let flow = kind.starts_with("flowchart") || kind.starts_with("graph");
+    match first {
+        Some("click") if flow || kind.starts_with("stateDiagram") || kind == "gantt" => {
+            text(action)
+                || matches!(action, "href" | "call")
+                // `click A funcao "dica"`
+                || flow && named(action) && words.next().is_none_or(text)
+        }
+        Some("link") if kind == "sequenceDiagram" => line.contains('@'),
+        Some("links") if kind == "sequenceDiagram" => line.contains('{'),
+        _ => false,
+    }
+}
+
+fn unmarked(line: &str) -> String {
     TAGS.iter().fold(line.to_owned(), |line, tag| {
         line.replace(&format!("<{tag}>"), "")
             .replace(&format!("</{tag}>"), "")

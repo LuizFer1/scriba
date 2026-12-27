@@ -616,3 +616,25 @@ fn spans_report_the_markers_around_nested_formatting() {
         ]
     );
 }
+
+#[test]
+fn the_code_of_a_block_leaves_the_fences_and_the_markers_around_it() {
+    for source in [
+        "```\na\n\n  b\n```\n",
+        "~~~rust\na\n\n  b\n~~~",
+        "```\r\na\r\n\r\n  b\r\n```\r\n",
+        "> [!note] Título\n> ```\n> a\n>\n>   b\n> ```\n",
+        "- ```\n  a\n\n    b\n  ```\n",
+        "```\na\n\n  b\n",
+    ] {
+        let units = units(source);
+        let code = units
+            .iter()
+            .find(|unit| matches!(unit.kind, UnitKind::Code { .. }))
+            .expect(source);
+        assert_eq!(code.code(source), "a\n\n  b\n", "{source:?}");
+    }
+    for source in ["```\n```\n", "```\n", "```"] {
+        assert_eq!(units(source)[0].code(source), "", "{source:?}");
+    }
+}

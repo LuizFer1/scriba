@@ -191,7 +191,7 @@ impl MarkdownEditor {
         }
         self.refresh_folds();
         // O cursor não fica numa unidade escondida.
-        if self.is_hidden(preview::unit_at(&self.units, self.cursor())) {
+        if self.is_hidden(self.cursor_unit()) {
             self.buffer.set_selection(start, start);
             self.after_move(cx);
         }
@@ -222,7 +222,7 @@ impl MarkdownEditor {
 
     /// Dobra ou desdobra a seção (ou o callout) mais próxima do cursor.
     pub fn toggle_fold_at_cursor(&mut self, cx: &mut Context<Self>) {
-        let at = preview::unit_at(&self.units, self.cursor());
+        let at = self.cursor_unit();
         let (source, units) = (&self.source, &self.units);
         let found = (0..=at).rev().find(|ix| {
             preview::fold_range(source, units, *ix)
@@ -368,7 +368,7 @@ impl MarkdownEditor {
 
     /// Se o cursor está numa unidade escondida por uma dobra.
     pub fn cursor_in_fold(&self) -> bool {
-        self.is_hidden(preview::unit_at(&self.units, self.cursor()))
+        self.is_hidden(self.cursor_unit())
     }
 
     /// Se a unidade está escondida por uma dobra. Na Fonte nada some.

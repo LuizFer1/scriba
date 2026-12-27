@@ -24,6 +24,9 @@ use crate::view;
 
 /// Desenhos guardados por janela.
 const CACHED: usize = 64;
+/// Os bytes que as imagens deles podem ocupar: cada pausa na digitação de um
+/// diagrama grande deixa uma.
+const CACHED_BYTES: usize = 128 * 1024 * 1024;
 /// A pausa na digitação antes de desenhar o bloco em edição.
 const TYPING_PAUSE: Duration = Duration::from_millis(300);
 /// Um desenho mais demorado que isto avisa que está a caminho.
@@ -94,6 +97,8 @@ pub struct Diagrams {
     /// Conta os quadros em que algum bloco foi desenhado.
     frame: u64,
     ticking: bool,
+    /// [`CACHED_BYTES`]; os testes o diminuem.
+    budget: usize,
     /// Ligado pelos testes: os desenhos pedidos não terminam.
     held: bool,
 }
@@ -102,7 +107,10 @@ pub fn register(cx: &mut Registrar) {
     register_blocks(cx, |_: &BlockContext, cx| {
         Box::new(Host(cx.new(|cx| {
             cx.on_release(Diagrams::release).detach();
-            Diagrams::default()
+            Diagrams {
+                budget: CACHED_BYTES,
+                ..Diagrams::default()
+            }
         })))
     });
 }
@@ -210,6 +218,11 @@ impl Diagrams {
         self.held = true;
     }
 
+    /// Muda o tanto de memória das imagens guardadas. Para os testes.
+    pub fn set_budget(&mut self, bytes: usize) {
+        self.budget = bytes;
+    }
+
     /// O tamanho natural do desenho pronto de `body`. Para os testes.
     pub fn natural_size(&self, body: &str) -> Option<(f32, f32)> {
         self.ready(body).map(|picture| picture.natural)
@@ -242,7 +255,7 @@ impl Diagrams {
         self.tick(cx);
         let key = (block.body.clone(), view::palette(cx.theme(), cx));
         // Dentro de um embed a unidade é a do arquivo embutido, não a da nota.
-        if block.interactive {
+        if block.editable {
             self.follow(tab, block, &key);
         }
         if block.body.trim().is_empty() {
@@ -305,6 +318,20 @@ impl Diagrams {
             }
             (None, _) => (None, None, false),
         }
+    }
+
+    /// O cursor da aba está em `unit`. O bloco de que ele saiu pode estar fora da
+    /// tela, onde [`Self::follow`] não o vê.
+    fn cursor_moved(&mut self, tab: u64, unit: usize) {
+        if self.editing.get(&tab).is_some_and(|slot| slot.unit != unit) {
+            self.editing.remove(&tab);
+        }
+    }
+
+    /// Esquece os desenhos que passaram do prazo, para tentar de novo.
+    fn retry(&mut self) {
+        self.cache
+            .retain(|_, entry| !matches!(entry.state, State::Failed(Failure::TooSlow)));
     }
 
     /// Acompanha o bloco em edição da aba. O pedido de um corpo que ficou para
@@ -479,11 +506,23 @@ impl Diagrams {
         });
     }
 
-    /// Tira os há mais tempo fora da tela até sobrarem [`CACHED`]. Os do último
+    /// A memória das imagens guardadas.
+    fn bytes(&self) -> usize {
+        let pixels = |entry: &Entry| match &entry.state {
+            State::Ready(picture) => {
+                let size = picture.image.size(0);
+                size.width.0 as usize * size.height.0 as usize
+            }
+            _ => 0,
+        };
+        self.cache.values().map(pixels).sum::<usize>() * 4
+    }
+
+    /// Tira os há mais tempo fora da tela até caberem nos limites. Os do último
     /// quadro e os de um bloco em edição ficam: sem isso, uma tela com mais
     /// blocos que o limite os desenharia em círculo.
     fn evict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        while self.cache.len() > CACHED {
+        while self.cache.len() > CACHED || self.bytes() > self.budget {
             let held = |key: &Key| {
                 self.editing
                     .values()
@@ -519,6 +558,14 @@ struct Host(Entity<Diagrams>);
 impl BlockHost for Host {
     /// O editor se refaz quando um desenho chega.
     fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App) {
+        // Abrir a nota de novo dá outra chance ao que passou do prazo.
+        self.0.update(cx, |diagrams, cx| {
+            diagrams.retry();
+            cx.observe(editor, move |diagrams, editor, cx| {
+                diagrams.cursor_moved(tab, editor.read(cx).cursor_unit());
+            })
+            .detach();
+        });
         let clicked = editor.downgrade();
         editor.update(cx, |editor, cx| {
             set_live_renderer(
@@ -543,15 +590,16 @@ impl BlockHost for Host {
         let renderer = cx.svg_renderer();
         let palette = view::palette(&theme::light_theme(cx), cx);
         let count = Cell::new(0);
-        let export = move |body: &str| match drawn(&renderer, body, &palette) {
-            Ok(svg) => {
-                count.set(count.get() + 1);
-                BlockResult::Drawing {
-                    svg: numbered(svg, count.get()),
-                    label: view::label(body).to_string(),
-                }
-            }
-            Err(failure) => BlockResult::Unavailable(view::sentence(&failure)),
+        let export = move |body: &str| {
+            let nth = count.replace(count.get() + 1);
+            let (renderer, palette, body) = (renderer.clone(), palette.clone(), body.to_owned());
+            BlockResult::Later(Box::new(move || match drawn(&renderer, &body, &palette) {
+                Ok(svg) => BlockResult::Drawing {
+                    svg: numbered(svg, nth),
+                    label: view::label(&body).to_string(),
+                },
+                Err(failure) => BlockResult::Unavailable(view::sentence(&failure)),
+            }))
         };
         vec![("mermaid", Box::new(export))]
     }
