@@ -21,6 +21,7 @@ use crate::{Identity, Repository, authorize, forms, service};
 const INTERVALS: [u32; 4] = [5, 15, 30, 60];
 const DEFAULT_INTERVAL: u32 = 15;
 const INTERVAL_WIDTH: f32 = 150.;
+const ADDRESS: &str = "git-settings-address";
 const ADDRESS_WIDTH: f32 = 260.;
 
 pub(crate) fn register(cx: &mut Registrar) {
@@ -112,15 +113,15 @@ fn address_row(address: Option<String>, busy: bool) -> Row {
     Row::option("git.settings.address", help, move |_, cx| {
         // O rótulo do botão não trunca nem muda de tamanho: o endereço vai à parte.
         let button = match &address {
-            Some(address) => control("git-settings-address", SharedString::default(), cx)
+            Some(address) => parts::button_box(ADDRESS, true, cx)
+                .debug_selector(|| ADDRESS.to_owned())
                 .accessibility_label(address.clone())
                 .child(
                     parts::mono(address.clone(), TEXT_SMALL, cx)
                         .max_w(zoomed(cx, ADDRESS_WIDTH))
-                        .text_center()
                         .truncate(),
                 ),
-            None => control("git-settings-address", t("git.give_address"), cx),
+            None => control(ADDRESS, t("git.give_address"), cx),
         };
         button
             .disabled(busy)

@@ -73,6 +73,34 @@ fn the_arrows_choose_an_answer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_deleted_note_offers_two_answers_and_stays_by_default(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n"), ("b.md", "dois\n")]);
+    let cx = rig.cx;
+    let vault = rig.root.path().join("a");
+    diverge(rig.root.path(), &["b.md"]);
+    // "a.md" apagada aqui e mudada lá; "b.md", na mesma linha.
+    write(&other(rig.root.path()).root, "a.md", "de lá\n");
+    send(&other(rig.root.path()));
+    fs::remove_file(vault.join("a.md")).unwrap();
+    run_from_palette(cx, "cmd.git_sync");
+
+    assert!(shown(cx, "git-choice-theirs"));
+    assert!(!shown(cx, "git-choice-both"));
+    click(cx, "git-resolve");
+    assert!(shown(cx, "git-choice-both"));
+    click(cx, "git-choice-ours");
+    click(cx, "git-resolve");
+    settle(cx);
+
+    assert!(!shown(cx, "git-ask-conflict"));
+    let read = |name| fs::read_to_string(vault.join(name)).unwrap();
+    assert_eq!(
+        (read("a.md"), read("b.md")),
+        ("de lá\n".into(), "daqui\n".into())
+    );
+}
+
+#[gpui_kit::test]
 fn a_long_difference_says_how_much_is_left_out(cx: &mut TestAppContext) {
     let rig = rig(cx, &[("a.md", "um\n")]);
     let cx = rig.cx;

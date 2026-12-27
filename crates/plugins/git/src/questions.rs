@@ -172,15 +172,16 @@ fn conflict(
     window: &mut Window,
     cx: &mut App,
 ) {
-    if conflicts.is_empty() {
+    let Some(first) = conflicts.first() else {
         return;
-    }
+    };
+    let chosen = offered(first)[0];
     let form = cx.new(|cx| ConflictForm {
         vault,
         mode,
         conflicts,
         choices: Vec::new(),
-        chosen: Choice::Both,
+        chosen,
         all: false,
         focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
         time: host::now(cx).strftime("%Y-%m-%d %H%M").to_string(),
@@ -191,6 +192,16 @@ fn conflict(
         form.update(cx, |form, cx| form.next(window, cx))
     };
     open(form, on_ok, window, cx);
+}
+
+/// As respostas para `conflict`; a primeira já vem escolhida e nunca apaga.
+/// Com um lado apagado, não há duas versões para guardar.
+fn offered(conflict: &Conflict) -> &'static [Choice] {
+    match (&conflict.ours, &conflict.theirs) {
+        (Side::Deleted, _) => &[Choice::Theirs, Choice::Ours],
+        (_, Side::Deleted) => &[Choice::Ours, Choice::Theirs],
+        _ => &[Choice::Both, Choice::Ours, Choice::Theirs],
+    }
 }
 
 /// Uma pergunta por nota; as respostas seguem juntas no fim.
@@ -226,9 +237,10 @@ impl ConflictForm {
             false => 1,
         };
         self.choices.extend(std::iter::repeat_n(self.chosen, count));
-        if self.choices.len() < self.conflicts.len() {
+        if let Some(conflict) = self.conflicts.get(self.choices.len()) {
+            let first = offered(conflict)[0];
             self.compared = None;
-            self.choose(Choice::Both, window, cx);
+            self.choose(first, window, cx);
             return false;
         }
         let job = Job::Resolve {
@@ -249,8 +261,12 @@ impl ConflictForm {
 
     /// As setas passam à opção vizinha.
     fn step(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let choices = [Choice::Both, Choice::Ours, Choice::Theirs];
-        let at = self.chosen as usize;
+        let Some(conflict) = self.conflicts.get(self.choices.len()) else {
+            return;
+        };
+        let choices = offered(conflict);
+        let at = choices.iter().position(|choice| *choice == self.chosen);
+        let at = at.unwrap_or_default();
         let next = match event.keystroke.key.as_str() {
             "up" => at.saturating_sub(1),
             "down" => (at + 1).min(choices.len() - 1),
@@ -358,53 +374,43 @@ impl ConflictForm {
         tf(key, &[("name", name)])
     }
 
+    /// O que acontece com o arquivo se `choice` é a resposta.
+    fn hint(&self, conflict: &Conflict, choice: Choice) -> SharedString {
+        match (&conflict.ours, &conflict.theirs, choice) {
+            (Side::Deleted, _, Choice::Ours) | (_, Side::Deleted, Choice::Theirs) => {
+                t("git.ask.deleted.gone")
+            }
+            (Side::Deleted, ..) => t("git.ask.deleted.theirs"),
+            (_, Side::Deleted, _) => t("git.ask.deleted.ours"),
+            (.., Choice::Both) => self.copied(&conflict.path),
+            (.., Choice::Ours) => t("git.ask.ours.hint"),
+            (.., Choice::Theirs) => t("git.ask.theirs.hint"),
+        }
+    }
+
     fn options(
         &self,
         conflict: &Conflict,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        // Apagado de um lado, guardar as duas é ficar com a que resta.
-        let (here, there) = (t("git.ask.deleted.ours"), t("git.ask.deleted.theirs"));
-        let [both, ours, theirs] = match (&conflict.ours, &conflict.theirs) {
-            (Side::Deleted, _) => [there.clone(), t("git.ask.deleted.gone"), there],
-            (_, Side::Deleted) => [here.clone(), here, t("git.ask.deleted.gone")],
-            _ => [
-                self.copied(&conflict.path),
-                t("git.ask.ours.hint"),
-                t("git.ask.theirs.hint"),
-            ],
-        };
+        let options = offered(conflict).iter().map(|choice| {
+            let (id, label) = match choice {
+                Choice::Both => ("git-choice-both", "git.ask.both"),
+                Choice::Ours => ("git-choice-ours", "git.ask.ours"),
+                Choice::Theirs => ("git-choice-theirs", "git.ask.theirs"),
+            };
+            let hint = self.hint(conflict, *choice);
+            self.option(id, *choice, label, hint, window, cx)
+        });
+        let options: Vec<_> = options.collect();
         div()
             .id("git-choices")
             .role(Role::RadioGroup)
             .on_key_down(cx.listener(|this, event, window, cx| this.step(event, window, cx)))
             .v_flex()
             .gap(zoomed(cx, SPACE_2))
-            .child(self.option(
-                "git-choice-both",
-                Choice::Both,
-                "git.ask.both",
-                both,
-                window,
-                cx,
-            ))
-            .child(self.option(
-                "git-choice-ours",
-                Choice::Ours,
-                "git.ask.ours",
-                ours,
-                window,
-                cx,
-            ))
-            .child(self.option(
-                "git-choice-theirs",
-                Choice::Theirs,
-                "git.ask.theirs",
-                theirs,
-                window,
-                cx,
-            ))
+            .children(options)
     }
 
     fn difference(&self, cx: &App) -> Option<Stateful<Div>> {
@@ -445,11 +451,11 @@ impl Render for ConflictForm {
         };
         let path = &conflict.path;
         let folder = path.parent().map(|folder| folder.to_string());
-        let (text, comparable) = match (&conflict.ours, &conflict.theirs) {
-            (Side::Deleted, _) => ("git.ask.deleted.here", false),
-            (_, Side::Deleted) => ("git.ask.deleted.there", false),
-            (Side::Text(_), Side::Text(_)) => ("git.ask.same_line", true),
-            _ => ("git.ask.binary", false),
+        let (heading, text, comparable) = match (&conflict.ours, &conflict.theirs) {
+            (Side::Deleted, _) => ("git.ask.deleted.here", "git.ask.deleted", false),
+            (_, Side::Deleted) => ("git.ask.deleted.there", "git.ask.deleted", false),
+            (Side::Text(_), Side::Text(_)) => ("git.ask.title", "git.ask.same_line", true),
+            _ => ("git.ask.title", "git.ask.binary", false),
         };
         let several = self.conflicts.len() - self.choices.len() > 1;
         let difference = match self.compared {
@@ -469,7 +475,7 @@ impl Render for ConflictForm {
             .v_flex()
             .debug_selector(|| "git-ask-conflict".to_owned())
             .gap(zoomed(cx, SPACE_3))
-            .child(title(tf("git.ask.title", &[("name", name_of(path))]), cx))
+            .child(title(tf(heading, &[("name", name_of(path))]), cx))
             .children(folder.map(|folder| {
                 paragraph(tf("git.ask.folder", &[("folder", &folder)]), cx)
                     .debug_selector(|| "git-ask-folder".to_owned())
