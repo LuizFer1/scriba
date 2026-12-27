@@ -250,13 +250,19 @@ impl Board {
                         }
                     });
                     let mut sheet = prepared.await;
-                    let Ok((view, scale)) = this.update(cx, |this, _| this.looking()) else {
+                    // Antes de enquadrar não há desenho na tela a manter.
+                    let shown = |this: &mut Self, _: &mut Context<Self>| {
+                        this.fitted.then(|| this.looking())
+                    };
+                    let Ok(shown) = this.update(cx, shown) else {
                         return;
                     };
                     // As imagens da vista são pintadas antes da troca, para o
                     // quadro não ficar vazio a cada mudança.
                     let painted = cx.background_executor().spawn(async move {
-                        pictures::paint_now(&mut sheet.layers, view, scale);
+                        if let Some((view, scale)) = shown {
+                            pictures::paint_now(&mut sheet.layers, view, scale);
+                        }
                         sheet
                     });
                     Ok(painted.await)
