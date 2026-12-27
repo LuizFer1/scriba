@@ -410,6 +410,67 @@ fn a_note_renamed_into_a_dot_folder_on_one_side_keeps_both_names() {
 }
 
 #[test]
+fn a_note_moved_to_a_dot_folder_on_one_side_asks_before_losing_text() {
+    let base = lines("n", "3");
+    let moved = lines("n", "movida");
+    let edited = base.replace("n 6", "viva");
+    let copy = format!(".trash/{}.md", copy("n"));
+    // Quem move é o de lá e depois o daqui. O nome oculto está livre ou já é
+    // de outro arquivo do outro lado.
+    for (mover_there, taken) in [(true, false), (false, false), (true, true), (false, true)] {
+        let sandbox = Sandbox::new();
+        let (server, a, b) = pair(&sandbox, &[("n.md", &base)]);
+        let (mover, editor) = if mover_there { (&a, &b) } else { (&b, &a) };
+        remove(mover, "n.md");
+        write(editor, "n.md", edited.as_bytes());
+        // Com o nome livre, os dois mudaram a nota, em linhas diferentes.
+        let (trashed, kept) = if taken {
+            write(mover, ".trash/n.md", base.as_bytes());
+            write(editor, ".trash/n.md", b"outro\n");
+            (&edited, "outro\n")
+        } else {
+            write(mover, ".trash/n.md", moved.as_bytes());
+            (&moved, &*edited)
+        };
+        sync(&a);
+
+        let found = conflicts(&b);
+        let [one] = &found[..] else {
+            panic!("{found:?}");
+        };
+        let (ours, theirs) = if mover_there {
+            (kept, &**trashed)
+        } else {
+            (&**trashed, kept)
+        };
+        assert_eq!(one.path.as_str(), ".trash/n.md");
+        assert_eq!((&one.ours, &one.theirs), (&text(ours), &text(theirs)));
+        resolve(&b, &found, &[Choice::Both]).unwrap();
+        assert_eq!(
+            texts(&b),
+            expected(&[(".trash/n.md", ours), (&copy, theirs)])
+        );
+        settle(&server, &a, &b);
+    }
+}
+
+#[test]
+fn names_that_differ_only_in_case_stop_before_any_question() {
+    let sandbox = Sandbox::new();
+    let (_, a, b) = pair(&sandbox, &[("n.md", "0\n")]);
+    for (git, name) in [(&a, "Ata.md"), (&b, "ata.md")] {
+        write(git, "n.md", name.as_bytes());
+        write(git, name, name.as_bytes());
+    }
+    sync(&a);
+    let result = b.sync(Mode::Asked, &mut |_| {});
+    assert!(
+        matches!(result, Err(Stop::Error(GitError::Other { .. }))),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn names_that_differ_only_in_case_stop_before_the_advance() {
     // Uma nota renomeada dos dois lados e, depois, duas notas novas.
     for (old, here, there) in [
@@ -477,6 +538,20 @@ fn other_shapes_of_conflict_stop_without_changing_anything() {
     write(&a, "a.md", b"outra\n");
     remove(&b, "n.md");
     write(&b, "a.md", lines("n", "aqui").as_bytes());
+    sync(&a);
+    commit(&b);
+    let before = head(&b);
+    stopped(&b, "collides with another path");
+    assert_eq!(head(&b), before);
+
+    // Movida para um nome oculto em uso, com a mesma linha mudada: o texto de
+    // um lado já viria com marcas.
+    let sandbox = Sandbox::new();
+    let (_, a, b) = pair(&sandbox, &[("n.md", &lines("n", "3"))]);
+    remove(&a, "n.md");
+    write(&a, ".trash/n.md", lines("n", "lá").as_bytes());
+    write(&b, "n.md", lines("n", "aqui").as_bytes());
+    write(&b, ".trash/n.md", b"outro\n");
     sync(&a);
     commit(&b);
     let before = head(&b);

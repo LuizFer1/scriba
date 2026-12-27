@@ -244,6 +244,8 @@ impl Git {
         merge.conflicted.retain(|path, _| !state.contains(path));
         let triage = self.triage(&merge, ours, theirs)?;
         if !triage.asked.is_empty() && !answers.cover(&triage.asked) {
+            // Com nomes que param a junção, as respostas seriam perdidas.
+            self.check_names(ours, &merge.tree)?;
             return Err(triage.question());
         }
         let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));
