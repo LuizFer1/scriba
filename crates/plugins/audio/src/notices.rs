@@ -85,7 +85,7 @@ fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
     };
     let mut notice = warning(problem.title, t(problem.text), cx);
     if problem.settings {
-        notice = notice.action(|_, _, cx| {
+        notice = notice.pr_0().action(|_, _, cx| {
             view::notice_button("open-microphone-settings", "audio.open_settings", cx).on_click(
                 cx.listener(|notification, _, window, cx| {
                     notification.dismiss(window, cx);
@@ -101,7 +101,8 @@ fn warning(title: &str, text: SharedString, cx: &App) -> Notification {
     card(IconName::MicOff, |theme| theme.warning, t(title), text, cx)
 }
 
-/// Um aviso com o desenho do canvas.
+/// Um aviso com o desenho do canvas. Com botão, quem chama tira a folga da
+/// direita: o componente já põe uma depois dele.
 fn card(
     icon: IconName,
     color: fn(&Theme) -> Hsla,
@@ -167,7 +168,7 @@ fn with_show(notice: Notification, take: &Take, saved: &Saved) -> Notification {
     let (workspace, vault) = (take.workspace.clone(), take.vault.clone());
     let (mode, note) = (take.mode, saved.attached.note.clone());
     let after = saved.attached.after;
-    notice.action(move |_, _, cx| {
+    notice.pr_0().action(move |_, _, cx| {
         let (workspace, vault, note) = (workspace.clone(), vault.clone(), note.clone());
         view::notice_button("show-recording", "audio.show_in_note", cx).on_click(cx.listener(
             move |notification, _, window, cx| {

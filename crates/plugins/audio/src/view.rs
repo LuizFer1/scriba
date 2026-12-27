@@ -273,8 +273,11 @@ impl Audio {
             .rounded(zoomed(cx, AUDIO_PLAY / 2.))
             .accessibility_label(t(label))
             .tab_stop(self.interactive)
-            .when(!playing, |button| button.text_color(cx.theme().foreground))
-            .child(Icon::new(icon).size(zoomed(cx, AUDIO_PLAY_ICON)));
+            .child(
+                Icon::new(icon)
+                    .size(zoomed(cx, AUDIO_PLAY_ICON))
+                    .when(!playing, |icon| icon.text_color(cx.theme().foreground)),
+            );
         let (now, owner, path) = (self.playing.clone(), self.owner, path.to_owned());
         button.when(self.interactive, |button| {
             button.on_click(move |_, _, cx| {
