@@ -20,6 +20,7 @@ use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::{header, run_command};
 use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
 
+use crate::diff_view::name_of;
 use crate::service::create;
 use crate::summary::{Row, Summary, kind_key, rows, summary};
 use crate::{ChangeKind, GitError, GitService, Repository, authorize, diff_view, shared, undo};
@@ -296,11 +297,7 @@ impl GitPanel {
         let (name, folder, kind) = match row {
             Row::Note(change) => {
                 let path = &change.path;
-                let name = if path.is_note() {
-                    path.stem()
-                } else {
-                    path.name()
-                };
+                let name = name_of(path);
                 let folder = path.parent().map(|folder| folder.to_string());
                 let color = match change.kind {
                     ChangeKind::New => theme.success,

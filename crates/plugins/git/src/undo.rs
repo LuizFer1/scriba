@@ -15,9 +15,10 @@ use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::fs::{FsError, VaultFs};
 
 use crate::diff::text;
+use crate::diff_view::name_of;
 use crate::{ChangeKind, Repository, shared};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Undo {
     /// O commit não a tem.
     Trash,
@@ -60,11 +61,23 @@ pub(crate) fn ask(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    if renamed(&path, cx) {
-        return;
+    if !renamed(&path, cx) {
+        review(path, None, workspace, window, cx);
     }
+}
+
+/// Lê o commit e o disco. Desfaz se ainda é o que a pessoa aceitou em `agreed`;
+/// senão pergunta: uma sincronização pode ter passado com a pergunta aberta.
+fn review(
+    path: VaultPath,
+    agreed: Option<(PathBuf, Undo)>,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    // Com a junção em curso, o arquivo é dela.
     let Some((vault, find)) = shared(cx).update(cx, |service, cx| service.ready(cx)) else {
-        return;
+        return workspace.toast_error(t("git.undo.failed"), window, cx);
     };
     // A nota com o que ainda não foi gravado: o que não é texto não se lê.
     let is_text = workspace.read_note(&path, cx).is_ok();
@@ -80,14 +93,23 @@ pub(crate) fn ask(
             let Some(fs) = open_vault(this, &vault, cx) else {
                 return;
             };
-            match committed {
-                Ok(committed) => {
-                    let there = on_disk(&fs, &path).is_some();
-                    if let Some(undo) = plan(committed, there, is_text) {
-                        confirm(vault, path, undo, window, cx);
-                    }
-                }
-                Err(_) => this.toast_error(t("git.undo.failed"), window, cx),
+            let there = on_disk(&fs, &path);
+            // Seguir um link escreveria na nota para onde ele aponta.
+            let link = there.as_ref().is_some_and(|full| full.is_symlink());
+            let Some(committed) = committed.ok().filter(|_| !link) else {
+                return this.toast_error(t("git.undo.failed"), window, cx);
+            };
+            let Some(undo) = plan(committed, there.is_some(), is_text) else {
+                return;
+            };
+            let agreed = agreed.is_some_and(|(root, agreed)| root == vault && agreed == undo);
+            if !agreed {
+                return confirm(vault, path, undo, window, cx);
+            }
+            if shared(cx).read(cx).is_syncing()
+                || apply(this, &fs, &path, undo, window, cx).is_err()
+            {
+                this.toast_error(t("git.undo.failed"), window, cx);
             }
         });
     })
@@ -100,8 +122,7 @@ fn plan(committed: Option<Vec<u8>>, there: bool, is_text: bool) -> Option<Undo> 
         None => return None,
         Some(bytes) if !there => Undo::Restore(bytes),
         Some(bytes) => match text(&bytes).filter(|_| is_text) {
-            // O editor e o disco guardam o BOM à parte.
-            Some(text) => Undo::Rewrite(text.trim_start_matches('\u{feff}').to_owned()),
+            Some(text) => Undo::Rewrite(text.to_owned()),
             None => Undo::Replace(bytes),
         },
     })
@@ -125,12 +146,7 @@ fn confirm(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    let name = if path.is_note() {
-        path.stem()
-    } else {
-        path.name()
-    };
-    let title = tf("git.undo.title", &[("name", name)]);
+    let title = tf("git.undo.title", &[("name", name_of(&path))]);
     let workspace = cx.weak_entity();
     window.open_alert_dialog(cx, move |dialog, _, _| {
         let (workspace, vault) = (workspace.clone(), vault.clone());
@@ -148,18 +164,12 @@ fn confirm(
                     .show_cancel(true),
             )
             .on_ok(move |_, window, cx| {
+                let agreed = Some((vault.clone(), undo.clone()));
+                // O desfazer corre depois que o diálogo fechar e devolver o foco:
+                // assim ele fica na nota, onde o Ctrl+Z é esperado.
                 workspace
                     .update(cx, |this, cx| {
-                        let Some(fs) = open_vault(this, &vault, cx) else {
-                            return;
-                        };
-                        // Com a junção em curso, o arquivo é dela.
-                        if shared(cx).read(cx).is_syncing() {
-                            return this.toast_error(t("git.undo.failed"), window, cx);
-                        }
-                        if apply(this, &fs, &path, undo.clone(), window, cx).is_err() {
-                            this.toast_error(t("git.undo.failed"), window, cx);
-                        }
+                        review(path.clone(), agreed, this, window, cx)
                     })
                     .ok();
                 true
@@ -186,7 +196,10 @@ fn apply(
             if workspace.active_path().as_ref() != Some(path) {
                 return Err(FsError::NotFound);
             }
-            return workspace.edit_note(path, |_| text, window, cx);
+            // O editor guarda o BOM à parte.
+            let typed = text.trim_start_matches('\u{feff}').to_owned();
+            workspace.edit_note(path, |_| typed, window, cx)?;
+            return restore_framing(workspace, fs, path, text.as_bytes(), window, cx);
         }
         Undo::Restore(bytes) => bytes,
         Undo::Replace(bytes) => {
@@ -197,5 +210,29 @@ fn apply(
     fs.create_file(path, &bytes)?;
     let full = fs.absolute(path)?;
     workspace.external_changed(vec![full], window, cx);
+    Ok(())
+}
+
+/// A gravação mantém o fim de linha e o BOM do arquivo que estava no disco: se
+/// só eles diferem do commit, grava os bytes dele.
+fn restore_framing(
+    workspace: &mut Workspace,
+    fs: &VaultFs,
+    path: &VaultPath,
+    committed: &[u8],
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<(), FsError> {
+    let unframed = |bytes: &[u8]| {
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        let kept = bytes.iter().copied().filter(|byte| *byte != b'\r');
+        kept.collect::<Vec<_>>()
+    };
+    let full = fs.absolute(path)?;
+    let disk = std::fs::read(&full).map_err(|_| FsError::Io)?;
+    if disk != committed && unframed(&disk) == unframed(committed) {
+        std::fs::write(&full, committed).map_err(|_| FsError::Io)?;
+        workspace.external_changed(vec![full], window, cx);
+    }
     Ok(())
 }

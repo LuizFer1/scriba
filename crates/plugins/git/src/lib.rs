@@ -1,6 +1,7 @@
 //! Git: guardar e sincronizar o vault num repositório do usuário, com o
 //! programa `git` instalado no computador.
 
+mod choices;
 mod command;
 mod conflict;
 mod create;

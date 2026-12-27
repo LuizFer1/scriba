@@ -1,18 +1,6 @@
 //! A aba da diferença e o desfazer.
 
-use gpui_kit::Modifiers;
-
 use super::*;
-
-fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
-    cx.debug_bounds(selector).is_some()
-}
-
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Modifiers::default());
-    settle(cx);
-}
 
 /// Aceita o diálogo aberto.
 fn accept(cx: &mut VisualTestContext) {
@@ -102,9 +90,6 @@ fn undoing_an_edit_keeps_the_unsaved_text_one_ctrl_z_away(cx: &mut TestAppContex
     assert_eq!(active(&shell, cx).as_deref(), Some("um\n"));
     assert_eq!(fs::read_to_string(vault.join("a.md")).unwrap(), "um\n");
 
-    on_shell(&shell, cx, |shell, window, cx| {
-        shell.focus_active(window, cx)
-    });
     keys(cx, "ctrl-z");
     assert_eq!(active(&shell, cx).as_deref(), Some(typed.as_str()));
 }
@@ -138,6 +123,41 @@ fn undoing_a_deleted_note_brings_it_back(cx: &mut TestAppContext) {
         fs::read_to_string(vault.join("pasta/a.md")).unwrap(),
         "um\n"
     );
+}
+
+#[gpui_kit::test]
+fn undoing_gives_back_the_line_endings_of_the_commit(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\r\ndois\r\n")]);
+    let cx = rig.cx;
+    let vault = rig.root.path().join("a");
+    write(&vault, "a.md", "um\ntrês\n");
+
+    undo_first_row(cx);
+    accept(cx);
+
+    assert_eq!(
+        fs::read_to_string(vault.join("a.md")).unwrap(),
+        "um\r\ndois\r\n"
+    );
+    run_from_palette(cx, "cmd.git_panel");
+    assert_eq!(changes(cx), 0);
+}
+
+#[gpui_kit::test]
+fn a_commit_made_while_asking_asks_again(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    let vault = rig.root.path().join("a");
+    write(&vault, "a.md", "dois\n");
+    undo_first_row(cx);
+    send(&git_testing::isolated(&vault, rig.root.path()));
+    write(&vault, "a.md", "três\n");
+
+    accept(cx);
+    assert_eq!(fs::read_to_string(vault.join("a.md")).unwrap(), "três\n");
+
+    accept(cx);
+    assert_eq!(fs::read_to_string(vault.join("a.md")).unwrap(), "dois\n");
 }
 
 #[gpui_kit::test]

@@ -21,9 +21,8 @@ use scriba_shell::plugins::{Plugin, Profile, Registrar};
 use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
 use scriba_shell::workspace::Workspace;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 
+use crate::choices::Choices;
 use crate::{
     Diff, Found, GitError, Language, Mode, Status, Step, Stop, Synced, diff_view, find,
     has_repository, panel, status_bar,
@@ -38,9 +37,6 @@ const IDLE_SECONDS: i64 = 30;
 /// Quanto fechar o app espera pela sincronização antes de encerrar o `git`.
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 const EXIT_POLL: Duration = Duration::from_millis(100);
-/// A chave das configurações do computador.
-const SETTING: &str = "git";
-
 pub const PLUGIN: Plugin = Plugin {
     id: "git",
     // Usa a rede com o conteúdo das notas: só ligado à mão.
@@ -81,37 +77,6 @@ fn finder(cx: &App) -> Option<Finder> {
     }
     let system = SYSTEM_GIT.load(Ordering::Relaxed);
     system.then(|| Arc::new(find) as Finder)
-}
-
-/// O que se escolhe para o Git neste computador, pelo caminho de cada vault:
-/// nunca em `.scriba/`, que viaja com ele.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Choices {
-    /// Os autorizados a chamar o `git`.
-    vaults: Vec<String>,
-    /// Os que sincronizam sozinhos, e a cada quantos minutos.
-    auto: BTreeMap<String, u32>,
-    #[serde(flatten)]
-    unknown: Map<String, Value>,
-}
-
-impl Choices {
-    fn read(cx: &App) -> Self {
-        host::setting(cx, SETTING)
-            .and_then(|value| serde_json::from_value(value).ok())
-            .unwrap_or_default()
-    }
-
-    fn authorized(&self, vault: &Path) -> bool {
-        vault_key(vault).is_some_and(|key| self.vaults.contains(&key))
-    }
-
-    fn interval(&self, vault: &Path) -> Option<Duration> {
-        let minutes = *self.auto.get(&vault_key(vault)?)?;
-        // Menos de 5 min só vem de um arquivo editado à mão.
-        Some(Duration::from_secs(u64::from(minutes.max(5)) * 60))
-    }
 }
 
 /// O que há do Git no vault aberto.
@@ -493,10 +458,7 @@ fn set_authorized(vault: &Path, allowed: bool, cx: &mut App) {
     if allowed {
         choices.vaults.push(key);
     }
-    let Ok(value) = serde_json::to_value(choices) else {
-        return;
-    };
-    host::set_setting(cx, SETTING, value);
+    choices.write(cx);
     shared(cx).update(cx, |service, cx| {
         if !allowed {
             service.cancel();

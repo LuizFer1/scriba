@@ -2,10 +2,6 @@
 
 use super::*;
 
-fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
-    cx.debug_bounds(selector).is_some()
-}
-
 fn status_bar(cx: &mut VisualTestContext) -> Option<&'static str> {
     [
         "status-git-clean",
@@ -15,12 +11,6 @@ fn status_bar(cx: &mut VisualTestContext) -> Option<&'static str> {
     ]
     .into_iter()
     .find(|selector| shown(cx, selector))
-}
-
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Default::default());
-    settle(cx);
 }
 
 #[gpui_kit::test]

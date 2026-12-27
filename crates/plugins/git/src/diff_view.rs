@@ -63,7 +63,7 @@ pub(crate) fn register(cx: &mut Registrar) {
     });
 }
 
-fn name_of(path: &VaultPath) -> &str {
+pub(crate) fn name_of(path: &VaultPath) -> &str {
     if path.is_note() {
         path.stem()
     } else {
@@ -152,12 +152,16 @@ impl DiffView {
         let Some(last) = self.rows.len().checked_sub(1) else {
             return;
         };
+        // As linhas iguais puladas não se escolhem.
+        let line = |at: &usize| matches!(self.rows[*at], DiffRow::Line(_));
         let next = match self.chosen {
-            None => 0,
-            Some((_, at)) if down => (at + 1).min(last),
-            Some((_, at)) => at.saturating_sub(1),
+            None => (0..=last).find(line),
+            Some((_, at)) if down => (at + 1..=last).find(line),
+            Some((_, at)) => (0..at).rev().find(line),
         };
-        self.choose(next, extend, cx);
+        if let Some(next) = next {
+            self.choose(next, extend, cx);
+        }
     }
 
     fn all(&mut self, cx: &mut Context<Self>) {
@@ -168,7 +172,10 @@ impl DiffView {
     fn copy(&self, cx: &mut Context<Self>) {
         if let Some(chosen) = self.chosen_range() {
             let text = text_of(&self.rows, chosen);
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            // Nada a copiar não apaga o que há na área de transferência.
+            if !text.is_empty() {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            }
         }
     }
 

@@ -42,7 +42,7 @@ impl Git {
         let file = self.root.join(&path);
         let now = contents(&file)?;
         let after = now.len() as u64;
-        let Some(before) = self.committed_size(&path)? else {
+        let Some((_, before)) = self.committed_entry(&path)? else {
             return Ok(match text(&now) {
                 Some(text) => Diff::Text(added(text)),
                 None => Diff::Binary { before: 0, after },
@@ -82,28 +82,36 @@ impl Git {
     }
 
     /// O arquivo como o último commit o escreveria no disco, com o fim de
-    /// linha daqui; nenhum se o commit não o tem.
+    /// linha daqui; nenhum se o commit não o tem. De um link simbólico é um
+    /// erro: o que se tem dele é o destino, não o que escrever.
     pub fn committed(&self, path: &VaultPath) -> Result<Option<Vec<u8>>, GitError> {
         let path = format!("{}{path}", self.prefix);
-        if self.committed_size(&path)?.is_none() {
-            return Ok(None);
+        match self.committed_entry(&path)? {
+            None => return Ok(None),
+            Some((true, _)) => return Err(std::io::Error::from(ErrorKind::Unsupported).into()),
+            Some((false, _)) => {}
         }
         let object = format!("HEAD:{path}");
         let output = self.run(["cat-file", "--filters", &object], Limits::READ)?;
         Ok(Some(output.stdout))
     }
 
-    /// O tamanho do arquivo no `HEAD`; nenhum se não está lá, ou se ainda não há
+    /// Se é um link simbólico no `HEAD`, e o tamanho lá; nenhum se não está lá, ou se ainda não há
     /// commit.
-    fn committed_size(&self, path: &str) -> Result<Option<u64>, GitError> {
+    fn committed_entry(&self, path: &str) -> Result<Option<(bool, u64)>, GitError> {
         // Sai com zero quando o caminho não está lá: nenhuma mensagem leva o
         // nome da nota, que se passaria por outra falha.
         let args = ["ls-tree", "-l", "-z", "HEAD", "--", path];
         match self.run(args, Limits::READ) {
-            Ok(output) => Ok(String::from_utf8_lossy(&output.stdout)
-                .split_whitespace()
-                .nth(3)
-                .and_then(|size| size.parse().ok())),
+            Ok(output) => {
+                let listed = String::from_utf8_lossy(&output.stdout);
+                let mut fields = listed.split_whitespace();
+                let link = fields.next() == Some("120000");
+                Ok(fields
+                    .nth(2)
+                    .and_then(|size| size.parse().ok())
+                    .map(|size| (link, size)))
+            }
             // A 128 é de qualquer erro fatal: só a falta do `HEAD` conta.
             Err(GitError::Other {
                 code: Some(128),
