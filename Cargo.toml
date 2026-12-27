@@ -56,3 +56,40 @@ saphyr = "=0.4.1"
 # Desenho do Mermaid em SVG (MIT ou Apache-2.0). Nunca `layout-elk` nem
 # `layout-mermaid-legacy`, que são EPL-2.0.
 merman = { version = "=0.14.0", features = ["parity-svg"] }
+
+# O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
+# tamanho, porque sozinho dobraria o executável.
+[profile.release.package.merman]
+opt-level = "z"
+[profile.release.package.merman-core]
+opt-level = "z"
+[profile.release.package.merman-core-flow]
+opt-level = "z"
+[profile.release.package.merman-core-graph]
+opt-level = "z"
+[profile.release.package.merman-core-preprocess]
+opt-level = "z"
+[profile.release.package.merman-core-sequence]
+opt-level = "z"
+[profile.release.package.merman-core-structured]
+opt-level = "z"
+[profile.release.package.merman-layout-shoal]
+opt-level = "z"
+[profile.release.package.merman-model]
+opt-level = "z"
+[profile.release.package.merman-render]
+opt-level = "z"
+[profile.release.package.merman-render-charts]
+opt-level = "z"
+[profile.release.package.merman-render-core]
+opt-level = "z"
+[profile.release.package.merman-render-flow]
+opt-level = "z"
+[profile.release.package.merman-render-graph]
+opt-level = "z"
+[profile.release.package.merman-render-sequence]
+opt-level = "z"
+[profile.release.package.merman-render-structured]
+opt-level = "z"
+[profile.release.package.merman-theme-contract]
+opt-level = "z"
