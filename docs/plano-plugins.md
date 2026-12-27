@@ -353,6 +353,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Plano B.** `mermaid-rs-renderer` (MIT, 23 tipos), se o `merman` não passar no protótipo.
 
+**O que mudou em relação a este plano.** Entram 46 crates com todos os tipos de diagrama, e não 125: o recurso padrão do `merman` com `parity-svg` basta. Um plugin que chega numa atualização precisou de um jeito próprio de entrar (desligado, com "Novo"), que a 0.2.7, a 0.2.8 e a 0.2.9 reaproveitam. O editor ganhou o bloco que aparece embaixo do código em edição. A exportação passou a calcular os blocos demorados fora da thread da interface. Links e `click` são tirados do texto antes do desenho, porque com eles o `merman` troca de desenho e perde as cores do tema.
+
 ### 0.2.7 — Notas de áudio
 
 **Objetivo.** Gravar pelo microfone para dentro da nota e ouvir ali mesmo.

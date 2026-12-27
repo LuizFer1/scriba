@@ -200,14 +200,14 @@ pub fn draw(body: &str, palette: &Palette, measure: &Measure) -> Result<String, 
 
 ## Tarefa 8: fechamento
 
-- [ ] **Código:** `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`.
-- [ ] **GP1 a GP4**, agora com 15.
-- [ ] **GP5:** abrir o vault de 10 mil notas não fica mais lento que na 0.2.5; uma nota com 20 diagramas abre sem travar a digitação.
-- [ ] **Telas:** por outro agente, contra `Mermaid-nota` e `Mermaid-estados`, nos dois temas, e as telas de sempre contra a 0.2.5. O traçado dos diagramas é o da biblioteca: compara-se o arranjo em volta.
-- [ ] **PDF:** os seis exemplos legíveis.
-- [ ] **Revisão (G7):** `/code-review` sobre o que mudou desde a 0.2.5.
-- [ ] **Documentos:** Spec (D32: Mermaid entra; LaTeX continua fora), README, avisos de licença do `merman`.
-- [ ] **Versão:** `0.2.6`, push, CI verde, tag.
+- [x] **Código:** `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`.
+- [x] **GP1 a GP4**, agora com 15.
+- [x] **GP5:** abrir o vault de 10 mil notas não fica mais lento que na 0.2.5; uma nota com 20 diagramas abre sem travar a digitação.
+- [x] **Telas:** por outro agente, contra `Mermaid-nota` e `Mermaid-estados`, nos dois temas, e as telas de sempre contra a 0.2.5. O traçado dos diagramas é o da biblioteca: compara-se o arranjo em volta.
+- [x] **PDF:** os seis exemplos legíveis.
+- [x] **Revisão (G7):** `/code-review` sobre o que mudou desde a 0.2.5.
+- [x] **Documentos:** Spec (D32: Mermaid entra; LaTeX continua fora), README, avisos de licença do `merman`.
+- [x] **Versão:** `0.2.6`, push, CI verde, tag.
 
 ## 3. Riscos
 

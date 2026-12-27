@@ -6,7 +6,7 @@
 
 **Arquitetura:** plugin novo no crate `scriba-plugin-audio`, em `crates/plugins/audio`. Gravar e tocar ficam atrás de duas interfaces (`Input` e `Output`), com o `rodio` de verdade no app e versões de mentira nos testes. A base ganha uma coisa só: um arquivo embutido na nota pode ser desenhado por um plugin.
 
-**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.7). Telas: `Audio-nota` e `Audio-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2. Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
+**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.7). Telas: `Audio-nota` e `Audio-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, com cópias locais em `target-referencia/canvas/telas/` (`.png` para ver, `.html` para medidas e textos exatos). Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
 
 > **O que foi conferido.** Li o código do Scriba, do `rodio` 0.23.0 e do `flacenc` 0.5.1. Nada foi compilado: a Tarefa 1 é o protótipo.
 
@@ -14,8 +14,8 @@
 
 ## 1. Decisões
 
-1. **Crates:** `rodio = "=0.23.0"` sem os padrões, com `playback`, `recording`, `flac`, `mp3`, `mp4`, `vorbis` e `wav`; `flacenc = "=0.5.1"`. O `symphonia`, que decodifica, é MPL-2.0: compatível com a Apache-2.0 do Scriba quando usado sem alteração, com o aviso de licença junto.
-2. **Formato gravado:** FLAC, mono, 16 bits, 16 kHz. O protótipo confirma a qualidade da redução de 48 kHz para 16 kHz; se ficar ruim, grava em 24 kHz.
+1. **Crates:** `rodio = "=0.23.0"` sem os padrões, com `playback`, `flac`, `mp3`, `mp4`, `vorbis` e `wav`; `flacenc = "=0.5.1"`. O `symphonia`, que decodifica, é MPL-2.0: compatível com a Apache-2.0 do Scriba quando usado sem alteração, com o aviso de licença junto.
+2. **Formato gravado:** FLAC, mono, 16 bits, 16 kHz, com o filtro próprio do protótipo. Microfone que já entrega 16 kHz ou menos fica na taxa dele.
 3. **Nada se perde.** O som vai para um WAV temporário a cada meio segundo, fora do vault, na pasta de dados do Scriba (`recordings/<id>.wav`, com `<id>.json` dizendo vault, nota, posição e início). Só depois de o FLAC estar no vault e o texto na nota os dois são apagados.
 4. **Onde entra:** na posição do cursor no começo da gravação, que acompanha as edições feitas enquanto isso. Se a nota foi fechada, mudou por fora ou sumiu: no fim dela, ou numa nota nova com o nome da gravação.
 5. **Nome:** `Gravação 2026-12-22 14.30.flac`, na pasta de anexos do vault, com número se já existir.
@@ -51,6 +51,17 @@ Na sessão principal, fora do repositório.
 - [ ] Erro que o Windows devolve com o microfone bloqueado nas configurações de privacidade e com nenhum microfone.
 - [ ] No Linux (CI): o executável abre sem `libasound`? Se não, confirmar a decisão 9.
 
+**Resultado (2026-12-26, `rodio` 0.23.0, `cpal` 0.18.2, `flacenc` 0.5.1).** Passa. Código em `target-referencia/proto-audio/src/main.rs`.
+
+- 65 crates compilam do zero em 1 min 37 s, com 2 tarefas. O executável do protótipo tem 2,5 MB.
+- **O conversor de taxa do `rodio` não serve:** um tom de 9 a 15 kHz volta inteiro como ruído audível. O filtro próprio (`Resampler`, polifásico, janela de Blackman, 48 passagens por lado na taxa de saída) preserva até 7 kHz e derruba o que passa de 9 kHz a 0,4%. Vale para 48 kHz e 44,1 kHz; 86 s de voz levam 0,7 s. No app ele roda em blocos, guardando o fim do bloco anterior.
+- **FLAC:** 86 s de voz sintética em 16 kHz caem de 2.690 KB (WAV) para 1.283 KB (48%), 0,9 MB por minuto, em 0,17 s. A codificação vai quadro a quadro com `encode_fixed_size_frame`, sem o arquivo inteiro na memória. A volta é idêntica, e o `ffmpeg` aceita o arquivo.
+- **O cabeçalho precisa de um acerto:** o `flacenc` escreve no STREAMINFO o tamanho do último bloco como mínimo, e o `symphonia` responde "end of stream". Depois de todos os quadros, `info.set_block_sizes(bloco, bloco)` e `set_total_samples`; o cabeçalho é regravado no fim.
+- Abrir com `Decoder::try_from(File)`: dá a duração sem decodificar. Pular para 40 s cai na amostra certa.
+- **O microfone é lido pelo `rodio::cpal`, não pelo `rodio::microphone`.** O do `rodio` guarda só 100 ms, descarta o que não couber e encerra a gravação para sempre em qualquer aviso, até numa falha passageira (`Xrun`). No nosso: a função do `cpal` só copia para uma fila de 10 s; `Xrun`, `DeviceChanged` e `RealtimeDenied` seguem gravando; `DeviceNotAvailable`, `StreamInvalidated` e `BackendError` encerram com `Lost`.
+- **Microfone bloqueado no Windows:** o `cpal` devolve `BackendError` com "(os error -2147024891)" na mensagem (`E_ACCESSDENIED`), então `Denied` é isso ou `ErrorKind::PermissionDenied`. Lido no código, não testado: bloquear o microfone mudaria uma configuração da máquina.
+- Linux: o `cpal` liga a `libasound` direto. A decisão 9 fica.
+
 ### Tarefa 2: arquivo embutido desenhado por plugin
 
 **Arquivos**
@@ -69,7 +80,7 @@ Na sessão principal, fora do repositório.
 - Criar: `crates/plugins/audio/{Cargo.toml,src/{lib,input,recorder,resample,flac,pending}.rs,src/tests/}`
 - Mudar: `Cargo.toml`, `Cargo.lock`
 
-- [ ] **Passo 1: `Input`:** `fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError>`; `Stream` entrega blocos de amostras, a taxa e os canais. `InputError { NoDevice, Denied, Lost, Other(String) }`. A versão de verdade usa `MicrophoneBuilder`.
+- [ ] **Passo 1: `Input`:** `fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError>`; `Stream` entrega blocos de amostras, a taxa e os canais. `InputError { NoDevice, Denied, Lost, Other(String) }`. A versão de verdade usa o `rodio::cpal`, como descrito na Tarefa 1.
 - [ ] **Passo 2: `Recorder`:** numa thread própria. Junta os canais, reduz a taxa, grava o WAV temporário e informa duração e nível (0 a 5) quatro vezes por segundo. `pause`, `resume` e `stop`. O cabeçalho do WAV é reescrito a cada meio segundo, então o arquivo é válido a qualquer momento.
 - [ ] **Passo 3: `flac::encode(wav, dest)`**, em segundo plano, por blocos, sem ler o arquivo inteiro para a memória. Grava em arquivo temporário e renomeia.
 - [ ] **Passo 4: `pending`:** lista as gravações que sobraram, com nota, início e duração. Um `.json` ilegível ainda deixa recuperar o WAV.

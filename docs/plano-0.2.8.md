@@ -6,16 +6,16 @@
 
 **Arquitetura:** plugin novo no crate `scriba-plugin-git`, em `crates/plugins/git`. Usa o programa `git` instalado; não entra crate novo. Uma parte sem janela (`repo`) fala com o `git` e devolve tipos nossos; a outra é painel, diferença, barra de status e perguntas.
 
-**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.8). Telas: `Git-painel` e `Git-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2. Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
+**De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.8). Telas: `Git-painel` e `Git-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, com cópias locais em `target-referencia/canvas/telas/` (`.png` para ver, `.html` para medidas e textos exatos). Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
 
-> **O que foi conferido.** Li o código do Scriba e a documentação do Git. Nada foi compilado.
+> **O que foi conferido.** Li o código do Scriba e a documentação do Git. Os comandos das decisões 2 a 6 foram testados no Git 2.53 em repositórios de teste (`target-referencia/proto-git/prova.sh` e `juncao.sh`); o código em Rust, não.
 
 ---
 
 ## 1. Decisões
 
 1. **Autorização por vault.** Um repositório pode mandar o `git` executar programas (ganchos, filtros, `core.fsmonitor`). Por isso, num vault que já é repositório, o Scriba não chama o `git` até a pessoa clicar em "Usar o Git neste vault". A escolha fica nas configurações do computador, pelo caminho do vault, e nunca em `.scriba/`, que viaja com ele. Só a existência da pasta `.git` é olhada antes disso.
-2. **Git 2.38 ou mais novo.** A junção é calculada com `git merge-tree --write-tree`, que não toca nos arquivos. Com conflito, nada mudou no vault nem no repositório. Versão antiga: aviso para atualizar.
+2. **Git 2.38 ou mais novo.** A junção inteira é montada fora do vault: `git merge-tree --write-tree` dá a árvore, um índice temporário (`GIT_INDEX_FILE`) recebe as respostas dos conflitos, `commit-tree` cria o commit com os dois pais, e só então `git merge --ff-only <commit>` avança. As notas nunca mostram marcas de conflito, uma queda no meio não deixa nada pela metade, e o que a pessoa preparou fora do vault continua preparado. Versão antiga: aviso para atualizar.
 3. **Sincronizar** é: gravar as abas; `add` e `commit` só do que está no vault; `fetch`; juntar; `push`. Se o envio é recusado porque o outro lado avançou, volta ao `fetch`, até três vezes. Nunca `--force`, `rebase`, `reset` nem `checkout` por cima de nota.
 4. **Conflito, por nota:** guardar as duas, ficar com a daqui ou com a de lá. "Guardar as duas" usa o nome das cópias de conflito que já existem (`conflict_name`). A resposta vale para uma nota; há "Usar em todas" quando são várias.
 5. **Repositório maior que o vault:** só a pasta do vault entra no `commit` (`commit --only -- <pasta>`), mesmo com outras coisas já preparadas pela pessoa. Mudanças fora do vault que impeçam a junção viram aviso.
@@ -74,7 +74,7 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 - [ ] `set_remote(url)`: aceita `https://`, `ssh://`, `git@…:…` e caminho local. Recusa `ext::` e o que começa com `-`.
 - [ ] `identity()` e `set_identity(nome, e-mail)`, só neste repositório.
 - [ ] `sync(mode, progress) -> Result<Synced, Stop>`: os passos da decisão 3. `Synced { saved, received, sent }`. `Stop::Conflicts(Vec<Conflict>)`, `Stop::OtherHistory` (o endereço já tem outro histórico) e `Stop::Error(GitError)`. Sem endereço, termina depois do commit.
-- [ ] A junção sem conflito usa `merge --no-edit`; se o Git recusar por mudança fora do vault, `Blocked` com os arquivos.
+- [ ] A junção segue a decisão 2, com ou sem conflito. Só do outro lado houve mudança: `merge --ff-only` direto. Se o avanço for recusado porque um arquivo mudou no meio ("would be overwritten by merge"), numa nota do vault volta ao passo do commit; fora do vault, `Blocked` com os arquivos.
 - [ ] Testes, com um repositório vazio local fazendo o papel do servidor: primeira vez; nada mudou; só enviar; só receber; os dois, em notas diferentes e em linhas diferentes da mesma nota; servidor avança no meio do envio (duas vezes, e quatro vezes); sem servidor; preparado fora do vault continua preparado e fora do commit; outro histórico; gancho `pre-commit` que falha vira erro com a mensagem dele.
 
 **Commit:** `Save, receive and send`
@@ -83,9 +83,9 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 
 **Arquivos:** criar `src/conflict.rs` e testes.
 
-- [ ] `Conflict { path, ours: Side, theirs: Side }`, `Side = Text | Binary | Deleted`, lido da saída do `merge-tree`, sem tocar no vault.
-- [ ] `resolve(conflicts, choices)`: `merge --no-commit --no-ff`, escreve cada escolha, `add`, `commit`. Qualquer falha: `merge --abort`, e o vault fica como estava. Antes de começar confere que os dois lados ainda são os mesmos da pergunta; se mudaram, devolve os conflitos novos.
-- [ ] Testes: as três escolhas; "guardar as duas" com o nome já usado; apagada de um lado e mudada no outro; imagem mudada nos dois lados; falha no meio volta tudo; **propriedade:** para textos aleatórios, com "guardar as duas", toda linha dos dois lados existe em algum arquivo depois.
+- [ ] `Conflict { path, ours: Side, theirs: Side }`, `Side = Text | Binary | Deleted`, lido da saída de `merge-tree --write-tree -z --messages` (saída 1 é conflito; as entradas `modo objeto estágio` são o ancestral, a daqui e a de lá), sem tocar no vault.
+- [ ] `resolve(conflicts, choices)`: `read-tree` da árvore calculada num índice temporário, `update-index --cacheinfo` com o objeto de cada escolha (o modo vem do estágio), `write-tree`, `commit-tree -p HEAD -p <lá>` e `merge --ff-only`. Qualquer falha antes do último passo não mudou nada; o índice temporário sai sempre. Antes de começar confere que os dois lados ainda são os mesmos da pergunta; se mudaram, devolve os conflitos novos.
+- [ ] Testes: as três escolhas; "guardar as duas" com o nome já usado; apagada de um lado e mudada no outro; imagem mudada nos dois lados; falha em cada passo deixa o vault e o `HEAD` como estavam; nenhum arquivo do vault chega a ter `<<<<<<<`; **propriedade:** para textos aleatórios, com "guardar as duas", toda linha dos dois lados existe em algum arquivo depois.
 
 **Commit:** `Resolve conflicts without losing text`
 

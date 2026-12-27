@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.5, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.6, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -72,8 +72,9 @@
 - **Calendário.** Visões de mês, semana e dia. Eventos são notas, com repetição e lembretes.
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
+- **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** A base é a nota; o resto são catorze partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins.** A base é a nota; o resto são quinze partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
@@ -110,9 +111,15 @@ A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ai
 
 ## Primeira abertura
 
-Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar cada parte depois, em *Configurações → Plugins*. Quem atualiza de uma versão anterior não vê a pergunta e continua com tudo ligado.
+Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar cada parte depois, em *Configurações → Plugins*. Quem atualiza de uma versão anterior não vê a pergunta e continua com tudo que já usava ligado; uma parte nova chega desligada, com a etiqueta “Novo”.
 
 <img alt="Tela Como você quer começar?, com as opções Só notas e Notas, tarefas e tempo, e o link Escolher um a um" src="docs/readme/primeira-abertura.png" width="100%">
+
+## Diagramas
+
+Um bloco de código `mermaid` aparece como diagrama no Live, na Leitura e no HTML ou PDF exportado: fluxograma, sequência, classes, estados, entidade-relacionamento, cronograma e outros tipos do [Mermaid](https://mermaid.js.org/intro/syntax-reference.html). Com o cursor no bloco, o desenho fica embaixo do código e acompanha a digitação. Se o texto tem um erro, uma linha diz onde ele está. Tudo é desenhado no seu computador, sem navegador e sem rede.
+
+<img alt="Nota com um fluxograma e um diagrama de sequência desenhados a partir de blocos mermaid" src="docs/readme/mermaid.png" width="100%">
 
 ## Consultas e Bases
 
@@ -258,8 +265,10 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.5, em que tudo além da nota é um plugin que liga e desliga, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.6, que desenha diagramas Mermaid na nota, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
 Apache-2.0. Veja [LICENSE](LICENSE).
+
+O executável inclui bibliotecas de outros autores, cada uma com a licença dela; a lista está em [Cargo.lock](Cargo.lock). Quatro são MPL-2.0 e entram sem nenhuma mudança. O código delas está em [`cssparser` e `cssparser-macros`](https://github.com/servo/rust-cssparser), [`dtoa-short`](https://github.com/upsuper/dtoa-short) e [`option-ext`](https://github.com/soc/option-ext).
