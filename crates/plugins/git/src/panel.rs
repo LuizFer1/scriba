@@ -428,9 +428,9 @@ impl GitPanel {
 }
 
 /// A nota da linha; nenhuma na das configurações.
-fn row_path(row: &Row) -> Option<VaultPath> {
+fn row_path(row: &Row) -> Option<&VaultPath> {
     match row {
-        Row::Note(change) => Some(change.path.clone()),
+        Row::Note(change) => Some(&change.path),
         Row::Settings => None,
     }
 }

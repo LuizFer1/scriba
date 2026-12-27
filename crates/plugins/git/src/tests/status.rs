@@ -140,8 +140,9 @@ fn names_survive_the_output_of_the_status() {
          2 RD {entry} R100 v/sumiu.md\0v/nome antigo.md\0\
          ? v/.scriba/config.json\0? fora.md\0"
     );
-    let (status, upstream) = parse(output.as_bytes(), "v/");
+    let (status, upstream, compared) = parse(output.as_bytes(), "v/");
     assert_eq!(upstream.as_deref(), Some("o/main"));
+    assert!(compared);
     assert_eq!((status.ahead, status.behind), (2, 13));
     assert_eq!(status.branch, None);
     assert_eq!(
@@ -305,4 +306,30 @@ fn without_a_branch_there_every_commit_is_to_be_sent() {
     run(&git, &["config", "branch.main.remote", "origin"]);
     run(&git, &["config", "branch.main.merge", "refs/heads/main"]);
     assert_eq!(git.status().unwrap().ahead, 1);
+}
+
+#[test]
+fn a_branch_there_that_is_not_followed_is_compared_too() {
+    let sandbox = Sandbox::new();
+    let server = sandbox.repository("servidor");
+    run(&server, &["config", "core.bare", "true"]);
+    let git = sandbox.repository("repo");
+    let address = server.root.to_str().unwrap();
+    run(&git, &["remote", "add", "origin", address]);
+    for text in ["um\n", "dois\n"] {
+        write(&git, "a.md", text.as_bytes());
+        commit(&git);
+    }
+    run(&git, &["push", "--quiet", "origin", "main"]);
+    assert_eq!(git.status().unwrap().ahead, 0);
+    // Só o estado deste computador: nada a enviar.
+    write(&git, ".scriba/session.json", b"{}");
+    commit(&git);
+    assert_eq!(git.status().unwrap().ahead, 0);
+    // O envio que falha deixa só o que é daqui.
+    write(&git, "a.md", "três\n".as_bytes());
+    commit(&git);
+    assert_eq!(git.status().unwrap().ahead, 2);
+    run(&git, &["checkout", "--quiet", "--detach"]);
+    assert_eq!(git.status().unwrap().ahead, 0);
 }

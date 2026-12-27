@@ -57,29 +57,43 @@ impl Git {
     /// Ramo, endereço, distância do outro lado e mudanças do vault.
     pub fn status(&self) -> Result<Status, GitError> {
         let output = self.porcelain()?;
-        let (mut status, upstream) = parse(&output.stdout, &self.prefix);
+        let (mut status, upstream, compared) = parse(&output.stdout, &self.prefix);
         let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
         status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
-        // Sem ramo de lá, o `git` não conta o que falta enviar.
-        let compared = output
-            .stdout
-            .split(|byte| *byte == 0)
-            .any(|record| record.starts_with(b"# branch.ab "));
-        if !compared && status.remote.is_some() && self.commit_of("HEAD")?.is_some() {
-            let count = self.line(["rev-list", "--count", "HEAD"])?;
-            status.ahead = count.parse().unwrap_or(u32::MAX);
-        }
+        let there = if compared {
+            Some("@{upstream}".to_owned())
+        } else {
+            self.count_unsent(&mut status)?
+        };
         // À frente só no estado de um computador não há o que enviar (veja
         // `sync`). Contado do ancestral comum: o que só o outro lado andou não é
         // daqui.
-        if compared
-            && status.ahead > 0
-            && let Some(base) = self.found(["merge-base", "@{upstream}", "HEAD"])?
+        if status.ahead > 0
+            && let Some(there) = there
+            && let Some(base) = self.found(["merge-base", &there, "HEAD"])?
             && self.differing(&base, "HEAD")?.is_empty()
         {
             status.ahead = 0;
         }
         Ok(status)
+    }
+
+    /// O que falta enviar quando o `status` não compara: o ramo de lá pode
+    /// existir sem ser acompanhado. Devolve a referência dele, se há uma.
+    fn count_unsent(&self, status: &mut Status) -> Result<Option<String>, GitError> {
+        // Sem ramo atual não há o que sincronizar.
+        if status.branch.is_none() || status.remote.is_none() || self.commit_of("HEAD")?.is_none() {
+            return Ok(None);
+        }
+        let tracking = self.upstream()?.tracking();
+        let there = self.commit_of(&tracking)?.map(|_| tracking);
+        let range = match &there {
+            Some(there) => format!("{there}..HEAD"),
+            None => "HEAD".to_owned(),
+        };
+        let count = self.line(["rev-list", "--count", &range])?;
+        status.ahead = count.parse().unwrap_or(0);
+        Ok(there)
     }
 
     fn porcelain(&self) -> Result<Output, GitError> {
@@ -140,11 +154,12 @@ pub(crate) fn without_state() -> impl Iterator<Item = String> {
         .map(|path| format!(":(top,exclude,glob){path}"))
 }
 
-/// A saída do `status` e o ramo do outro lado. Os caminhos vêm da raiz do
-/// repositório e saem contados do vault.
-pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
+/// A saída do `status`, o ramo do outro lado e se o `git` comparou com ele. Os
+/// caminhos vêm da raiz do repositório e saem contados do vault.
+pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>, bool) {
     let mut status = Status::default();
     let mut upstream = None;
+    let mut compared = false;
     let mut changes = BTreeMap::new();
     let mut records = output.split(|byte| *byte == 0).map(String::from_utf8_lossy);
     while let Some(record) = records.next() {
@@ -152,6 +167,7 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
             continue;
         };
         if tag == "#" {
+            compared |= rest.starts_with("branch.ab ");
             header(rest, &mut status, &mut upstream);
             continue;
         }
@@ -171,7 +187,7 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
         .into_iter()
         .map(|(path, kind)| Changed { path, kind })
         .collect();
-    (status, upstream)
+    (status, upstream, compared)
 }
 
 /// Em bytes: no Linux, um nome pode não ser UTF-8.

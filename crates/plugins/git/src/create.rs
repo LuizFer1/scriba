@@ -37,12 +37,18 @@ fn refuse_repository(vault: &Path) -> Result<(), GitError> {
 
 impl Git {
     pub(crate) fn init(&self) -> Result<(), GitError> {
+        self.new_repository()?;
+        self.save()?;
+        Ok(())
+    }
+
+    /// O repositório, ainda sem o primeiro commit.
+    pub(crate) fn new_repository(&self) -> Result<(), GitError> {
         refuse_repository(&self.root)?;
         self.run(["init", "--quiet", "-b", "main"], Limits::LOCAL)?;
         // O Git para Windows trocaria o fim de linha das notas recebidas.
-        self.run(["config", "core.autocrlf", "false"], Limits::LOCAL)?;
-        self.save()?;
-        Ok(())
+        self.run(["config", "core.autocrlf", "false"], Limits::LOCAL)
+            .map(drop)
     }
 
     /// Passa a sincronizar com `url`: `https://`, `ssh://`, `git@…:…` ou uma

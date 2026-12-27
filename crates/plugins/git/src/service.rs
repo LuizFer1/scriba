@@ -241,7 +241,11 @@ impl GitService {
             let Ok(Some((vault, find))) = this.update(cx, Self::ready) else {
                 return;
             };
-            let read = cx.background_spawn(async move { find(&vault)?.git.status() });
+            let read = cx.background_spawn(async move {
+                let git = find(&vault)?.git;
+                git.check_idle()?;
+                git.status()
+            });
             let repository = read
                 .await
                 .map_or_else(Repository::Failed, Repository::Ready);
@@ -270,22 +274,30 @@ impl GitService {
         let work = cx.background_spawn(async move {
             let mut git = find(&root)?.git;
             git.language = language;
-            git.init()
+            git.new_repository()?;
+            // Daqui em diante o repositório é do Scriba, com ou sem o commit.
+            Ok::<_, GitError>(git.save().err())
         });
         self.creating = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
-            // Sem quem assine, o repositório fica criado; o primeiro `sync` guarda.
-            // O `init` pode ter passado e só o primeiro commit falhado: o
-            // repositório que ficou é do Scriba.
-            let created = result.is_ok() || has_repository(&vault);
-            if created {
+            // Um repositório que apareceu entre o clique e o `init` não é do
+            // Scriba: só o que o `init` dele criou é autorizado.
+            if result.is_ok() {
                 cx.update(|cx| set_authorized(&vault, true, cx));
             }
             let _ = this.update(cx, |this, cx| {
                 this.creating = None;
                 match result {
-                    Err(error) if !created => this.show(Repository::Failed(error), cx),
-                    _ => this.refresh(cx),
+                    // Sem quem assine, o primeiro `sync` guarda.
+                    Ok(failed) => {
+                        let failed = failed.filter(|error| *error != GitError::Identity);
+                        this.stop = failed.map(Stop::Error);
+                        cx.notify();
+                    }
+                    Err(error) if !has_repository(&vault) => {
+                        this.show(Repository::Failed(error), cx)
+                    }
+                    Err(_) => this.refresh(cx),
                 }
             });
         }));

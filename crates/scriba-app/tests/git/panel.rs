@@ -49,6 +49,70 @@ fn a_vault_without_a_repository_offers_to_create_one(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_first_commit_that_fails_still_leaves_the_vault_authorized(cx: &mut TestAppContext) {
+    use scriba_plugin_git::{GitError, Stop};
+    let dir = vault(&[("a.md", "um\n")]);
+    let scratch = tempfile::tempdir().unwrap();
+    // Assinar com um programa que não existe derruba o commit.
+    let config = "[user]\n\tname = Ana\n\temail = ana@exemplo.org\n\
+                  [commit]\n\tgpgsign = true\n[gpg]\n\tprogram = nao-existe\n";
+    fs::write(scratch.path().join("gitconfig"), config).unwrap();
+    let (shell, cx) = window(cx, settings(&[], None));
+    let root = scratch.path().to_owned();
+    cx.update(|_, cx| {
+        let find = move |vault: &Path| git_testing::isolated(vault, &root).locate();
+        scriba_plugin_git::install_git(Arc::new(find), cx);
+    });
+    open_folder(&shell, cx, dir.path());
+    run_from_palette(cx, "cmd.git_panel");
+
+    click(cx, "git-action");
+
+    assert!(matches!(repository(cx), Repository::Ready(_)));
+    assert!(service(cx, |service| matches!(
+        service.stop(),
+        Some(Stop::Error(error)) if *error != GitError::Identity
+    )));
+}
+
+#[gpui_kit::test]
+fn a_repository_in_the_middle_of_a_merge_is_explained(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    write(&rig.root.path().join("a"), ".git/MERGE_HEAD", "");
+
+    run_from_palette(cx, "cmd.git_panel");
+
+    assert!(shown(cx, "git-state-failed"));
+    assert_eq!(status_bar(cx), None);
+}
+
+#[gpui_kit::test]
+fn the_selection_follows_the_note_when_the_list_changes(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    write(&vault, "c.md", "três\n");
+    write(&vault, "d.md", "quatro\n");
+    run_from_palette(cx, "cmd.git_panel");
+    keys(cx, "down");
+
+    write(&vault, "b.md", "dois\n");
+    run_from_palette(cx, "cmd.git_panel");
+    keys(cx, "enter");
+    let active = cx.update(|_, cx| shell.read(cx).active_text().map(str::to_owned));
+    assert_eq!(active.as_deref(), Some("três\n"));
+
+    // A escolhida sai da lista: nenhuma outra toma o lugar dela.
+    open_note(&shell, cx, "a.md");
+    fs::remove_file(vault.join("c.md")).unwrap();
+    run_from_palette(cx, "cmd.git_panel");
+    keys(cx, "enter");
+    let active = cx.update(|_, cx| shell.read(cx).active_text().map(str::to_owned));
+    assert_eq!(active.as_deref(), Some("um\n"));
+}
+
+#[gpui_kit::test]
 fn an_unauthorized_repository_shows_only_the_button(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     fs::create_dir(dir.path().join(".git")).unwrap();
