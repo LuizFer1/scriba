@@ -509,14 +509,19 @@ pub const CHIP_LINE_HEIGHT: f32 = 1.2;
 pub const TEXT_HEADING: f32 = 17.;
 
 /// Diagramas: até quanto um mais largo que o texto encolhe antes de rolar, o
-/// último desenho bom sob um erro, o texto e o ícone da linha de erro e o dos
-/// avisos de vazio e de espera.
+/// último desenho bom sob um erro, o texto e o ícone da linha de erro, o trecho
+/// destacado nela (0,93 do texto, com 1 px em cima e 5 px dos lados) e o texto
+/// dos avisos de vazio e de espera.
 pub const DIAGRAM_MIN_SCALE: f32 = 0.6;
 pub const DIAGRAM_STALE_OPACITY: f32 = 0.4;
 pub const DIAGRAM_ERROR_TEXT: f32 = 13.;
 pub const DIAGRAM_ERROR_ICON: f32 = 15.;
+pub const DIAGRAM_EXCERPT_TEXT: f32 = 12.;
+pub const DIAGRAM_EXCERPT_LINE: f32 = 1.;
+pub const DIAGRAM_EXCERPT_PADDING: f32 = 5.;
 pub const DIAGRAM_NOTE_TEXT: f32 = 14.;
-/// Sob um diagrama que rola: os 10 px de margem e os 6 px da barra.
+/// A barra de um diagrama que rola, e o espaço dela com os 10 px de margem.
+pub const DIAGRAM_BAR: f32 = 6.;
 pub const DIAGRAM_SCROLL_SPACE: f32 = 16.;
 
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.

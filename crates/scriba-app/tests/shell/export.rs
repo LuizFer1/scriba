@@ -184,7 +184,7 @@ fn an_export_under_way_finishes_when_the_plugin_leaves(cx: &mut TestAppContext) 
     assert_eq!(files_in(out.path()), ["destino.html", "dialogo.html"]);
 }
 
-const DIAGRAMS: &str = "```mermaid\nflowchart LR\n  A[Ação] --> B\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nnada disto\n```\n\n```mermaid\nflowchart LR\n  A[\"<script>x()</script>\"] -->|onclick=x| B\n  click A href \"https://evil.example\"\n  click B \"javascript:alert(1)\"\n```\n\n```mermaid\nstateDiagram-v2\n  A --> B\n```\n\n```mermaid\nclassDiagram\n  A <|-- B\n```\n";
+const DIAGRAMS: &str = "```mermaid\nflowchart LR\n  A[Ação] --> B\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nnada disto\n```\n\n```mermaid\nflowchart LR\n  A[\"<script>x()</script>\"] -->|onclick=x| B\n  click A href \"https://evil.example\"\n  click B \"javascript:alert(1)\"\n```\n\n```mermaid\nstateDiagram-v2\n  A --> B\n```\n\n```mermaid\nclassDiagram\n  A <|-- B\n```\n\n```mermaid\n```\n";
 
 /// Exporta `nota.md` com o Mermaid ligado ou não.
 fn exported(cx: &mut TestAppContext, mermaid: bool, theme: ThemeChoice) -> String {
@@ -229,6 +229,7 @@ fn diagrams_go_out_as_svg_with_their_own_ids_and_no_address(cx: &mut TestAppCont
         html.contains("<p class=\"unavailable\">"),
         "erro vira frase"
     );
+    assert!(html.contains("<p class=\"unavailable\">Diagrama vazio.</p>"));
     let found = ids(&html);
     let unique: std::collections::HashSet<_> = found.iter().collect();
     assert!(found.len() >= 3 && unique.len() == found.len(), "{found:?}");

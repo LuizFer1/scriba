@@ -10,13 +10,22 @@ use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
 use merman::{MermaidConfig, OperationControl, RenderError, RenderOutput, RenderRequest, Renderer};
 use serde_json::json;
 
-use crate::error::Failure;
+use crate::error::{Failure, first_word};
 use crate::palette::Palette;
 
 const MAX_BODY: usize = 100 * 1024;
 const DEADLINE: Duration = Duration::from_secs(5);
 /// Marcas que o `merman` escreveria no diagrama. `<br>` fica.
 const TAGS: [&str; 5] = ["b", "i", "strong", "em", "u"];
+/// Como começa o nome dos tipos em que `click`, `link` e `links` são instruções.
+const LINKED: [&str; 6] = [
+    "flowchart",
+    "graph",
+    "sequenceDiagram",
+    "classDiagram",
+    "stateDiagram",
+    "gantt",
+];
 
 /// A fonte de um texto medido, como o SVG a descreve.
 #[derive(Clone, Debug, PartialEq)]
@@ -115,15 +124,16 @@ fn renderer(measure: Measure) -> Result<Renderer, Failure> {
 
 /// Tira os links e as marcas de HTML sem mudar o número das linhas.
 fn clean(body: &str) -> String {
-    let lines: Vec<String> = body.lines().map(clean_line).collect();
+    let linked =
+        first_word(body).is_some_and(|word| LINKED.iter().any(|kind| word.starts_with(kind)));
+    let lines: Vec<String> = body.lines().map(|line| clean_line(line, linked)).collect();
     lines.join("\n")
 }
 
-fn clean_line(line: &str) -> String {
+fn clean_line(line: &str, linked: bool) -> String {
     let mut words = line.split_whitespace();
     let first = words.next();
     // `link --> B` é uma ligação de um nó chamado `link`.
-    // Sozinha, a palavra é um nó do mapa mental.
     let target = words
         .next()
         .is_some_and(|word| !word.starts_with(['-', '=', '.', '<']));
@@ -134,7 +144,7 @@ fn clean_line(line: &str) -> String {
         Some("links") => line.contains('{'),
         _ => false,
     };
-    if statement && target {
+    if linked && statement && target {
         return String::new();
     }
     TAGS.iter().fold(line.to_owned(), |line, tag| {

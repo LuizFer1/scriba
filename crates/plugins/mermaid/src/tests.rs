@@ -222,6 +222,9 @@ fn statements_that_only_look_like_links_stay() {
         "erDiagram\n  link ||--o{ nota : tem\n",
         "flowchart LR\n  link o--o nota\n",
         "flowchart LR\n  link --> B[\"nota\"]\n",
+        "mindmap\n  root\n    click nota\n",
+        "timeline\n  click nota : 2026\n",
+        "erDiagram\n  click {\n    string nota\n  }\n",
     ] {
         assert!(drawn(body).contains("nota"), "{body}");
     }

@@ -454,10 +454,13 @@ impl Diagrams {
             let svg = picture.svg.clone();
             picture.redraw = Some(Self::redraw(key.clone(), svg, picture.natural, scale, cx));
         }
+        // Em pixels de tela inteiros, como a imagem: um tamanho quebrado a
+        // esticaria, e o traço sairia borrado.
+        let side = |natural: f32| (natural * scale).ceil() / window.scale_factor();
         Some(Visual {
             image: picture.image.clone(),
-            width: picture.natural.0 * zoom,
-            height: picture.natural.1 * zoom,
+            width: side(picture.natural.0),
+            height: side(picture.natural.1),
         })
     }
 

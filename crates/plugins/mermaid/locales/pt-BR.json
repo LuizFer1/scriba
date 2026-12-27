@@ -1,5 +1,6 @@
 {
   "mermaid.empty": "Diagrama vazio. Clique para escrever.",
+  "mermaid.export.empty": "Diagrama vazio.",
   "mermaid.error.syntax": "Linha {line}: o Mermaid não entendeu este trecho: {excerpt}",
   "mermaid.error.unknown": "Tipo de diagrama desconhecido: “{word}”.",
   "mermaid.error.too_large": "Este diagrama é grande demais para ser desenhado.",

@@ -84,7 +84,7 @@ impl Colors {
                 foreground: s("#ececef"),
                 surface: s("#19191c"),
                 sidebar: s("#111113"),
-                muted: s("#0a0a0a"),
+                muted: s("#19191c"),
                 muted_foreground: s("#8e8e96"),
                 hover: s("#222226"),
                 border: s("#26262a"),

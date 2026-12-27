@@ -226,7 +226,7 @@ fn dragging_the_bar_of_a_wide_diagram_moves_only_it(cx: &mut TestAppContext) {
         panic!("{images:?}");
     };
     let start = cx.debug_bounds(second).expect(second);
-    // A barra só aceita o arraste depois de aparecer.
+    assert!(cx.debug_bounds("mermaid-bar").is_some(), "sempre à vista");
     cx.simulate_event(ScrollEvent {
         position: start.origin + point(px(100.), px(10.)),
         delta: ScrollDelta::Pixels(point(px(-20.), px(0.))),

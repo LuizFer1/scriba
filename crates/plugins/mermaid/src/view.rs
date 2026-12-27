@@ -2,7 +2,7 @@
 //! o código, e os avisos de vazio e de espera.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode, ScrollbarThumbStyle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,8 +12,10 @@ use scriba_shell::app::{self, zoomed};
 use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
-    DIAGRAM_ERROR_ICON, DIAGRAM_ERROR_TEXT, DIAGRAM_MIN_SCALE, DIAGRAM_NOTE_TEXT,
-    DIAGRAM_SCROLL_SPACE, DIAGRAM_STALE_OPACITY, RADIUS_MD, RADIUS_SM, SPACE_1, SPACE_2, SPACE_3,
+    DIAGRAM_BAR, DIAGRAM_ERROR_ICON, DIAGRAM_ERROR_TEXT, DIAGRAM_EXCERPT_LINE,
+    DIAGRAM_EXCERPT_PADDING, DIAGRAM_EXCERPT_TEXT, DIAGRAM_MIN_SCALE, DIAGRAM_NOTE_TEXT,
+    DIAGRAM_SCROLL_SPACE, DIAGRAM_STALE_OPACITY, HELP_LINE_HEIGHT, RADIUS_MD, RADIUS_SM, SPACE_0P5,
+    SPACE_1, SPACE_2, SPACE_3,
 };
 
 use crate::blocks::{Diagrams, Visual};
@@ -178,8 +180,8 @@ fn code(body: &str, cx: &App) -> AnyElement {
 }
 
 /// A frase do erro, em duas partes quando há um trecho entre elas, e o que o
-/// `merman` disse.
-fn message(failure: &Failure) -> (SharedString, Option<&str>, Option<&str>) {
+/// `merman` disse. A linha é a que se vê: com `editing`, a da cerca conta.
+fn message(failure: &Failure, editing: bool) -> (SharedString, Option<&str>, Option<&str>) {
     match failure {
         Failure::Empty => (t("mermaid.empty"), None, None),
         Failure::Unknown { word } => (tf("mermaid.error.unknown", &[("word", word)]), None, None),
@@ -188,7 +190,10 @@ fn message(failure: &Failure) -> (SharedString, Option<&str>, Option<&str>) {
             excerpt,
             detail,
         } => (
-            tf("mermaid.error.syntax", &[("line", &line.to_string())]),
+            tf(
+                "mermaid.error.syntax",
+                &[("line", &(line + usize::from(editing)).to_string())],
+            ),
             Some(excerpt),
             Some(detail),
         ),
@@ -198,21 +203,27 @@ fn message(failure: &Failure) -> (SharedString, Option<&str>, Option<&str>) {
     }
 }
 
-/// A frase do erro da tela, inteira, para onde não há como destacar o trecho.
+/// A frase do erro inteira, para o arquivo exportado: sem o destaque do trecho
+/// nem o convite a clicar.
 pub(crate) fn sentence(failure: &Failure) -> String {
-    let (text, excerpt, _) = message(failure);
+    if *failure == Failure::Empty {
+        return t("mermaid.export.empty").to_string();
+    }
+    let (text, excerpt, _) = message(failure, false);
     text.replace("{excerpt}", excerpt.unwrap_or_default())
 }
 
-fn error_line(failure: &Failure, unit: usize, cx: &App) -> AnyElement {
+fn error_line(failure: &Failure, block: &CodeBlock, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let (text, excerpt, detail) = message(failure);
+    let (text, excerpt, detail) = message(failure, block.editing);
     let (before, after) = text.split_once("{excerpt}").unwrap_or((&text, ""));
     let chip = excerpt.map(|excerpt| {
         div()
-            .px(px(SPACE_1))
+            .px(px(DIAGRAM_EXCERPT_PADDING))
+            .py(px(DIAGRAM_EXCERPT_LINE))
             .rounded(px(RADIUS_SM))
             .bg(theme.accent)
+            .text_size(zoomed(cx, DIAGRAM_EXCERPT_TEXT))
             .font_family(theme.mono_font_family.clone())
             .text_color(theme.foreground)
             .child(excerpt.to_owned())
@@ -228,16 +239,18 @@ fn error_line(failure: &Failure, unit: usize, cx: &App) -> AnyElement {
         .when(!after.is_empty(), |this| this.child(after.to_owned()));
     let detail = detail.map(|detail| SharedString::from(detail.to_owned()));
     div()
-        .id(("mermaid-error", unit))
+        .id(("mermaid-error", block.unit))
         .debug_selector(|| "mermaid-error".to_owned())
         .flex()
         .items_start()
         .gap(px(SPACE_2))
         .px(px(SPACE_3))
         .text_size(zoomed(cx, DIAGRAM_ERROR_TEXT))
+        .line_height(relative(HELP_LINE_HEIGHT))
         .text_color(theme.secondary_foreground)
         .child(
             Icon::new(IconName::TriangleAlert)
+                .mt(px(SPACE_0P5))
                 .size(zoomed(cx, DIAGRAM_ERROR_ICON))
                 .text_color(theme.warning),
         )
@@ -248,26 +261,16 @@ fn error_line(failure: &Failure, unit: usize, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// O desenho no tamanho natural até a largura do texto; mais largo, encolhe até
-/// [`DIAGRAM_MIN_SCALE`] e daí em diante rola.
-fn drawing(
-    visual: Visual,
-    block: &CodeBlock,
-    stale: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// A imagem, no tamanho natural até a largura do texto; mais larga, encolhe até
+/// [`DIAGRAM_MIN_SCALE`].
+fn picture(visual: Visual, block: &CodeBlock, stale: bool) -> impl IntoElement + use<> {
     let unit = block.unit;
-    let scroll = window
-        .use_keyed_state(("mermaid-scroll", unit), cx, |_, _| ScrollHandle::new())
-        .read(cx)
-        .clone();
     let selector = if stale {
         "mermaid-stale"
     } else {
         "mermaid-drawing"
     };
-    let picture = div()
+    div()
         .id(("mermaid", unit))
         .debug_selector(move || selector.to_owned())
         .role(Role::Image)
@@ -284,7 +287,22 @@ fn drawing(
                 .debug_selector(move || format!("mermaid-image-{unit}"))
                 .absolute()
                 .size_full(),
-        );
+        )
+}
+
+/// O desenho na largura do texto, com rolagem e barra se nem encolhido cabe.
+fn drawing(
+    visual: Visual,
+    block: &CodeBlock,
+    stale: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let unit = block.unit;
+    let scroll = window
+        .use_keyed_state(("mermaid-scroll", unit), cx, |_, _| ScrollHandle::new())
+        .read(cx)
+        .clone();
     let area = div()
         .id(("mermaid-area", unit))
         .w_full()
@@ -294,7 +312,7 @@ fn drawing(
         // A roda na vertical continua rolando a nota.
         .restrict_scroll_to_axis()
         .track_scroll(&scroll)
-        .child(picture);
+        .child(picture(visual, block, stale));
     let overflow = scroll.max_offset().x > px(0.);
     // A sobra só é conhecida depois do arranjo: se mudou, o editor se refaz.
     let measured = scroll.clone();
@@ -315,8 +333,48 @@ fn drawing(
         .when(overflow, |this| this.pb(px(DIAGRAM_SCROLL_SPACE)))
         .child(area)
         .child(probe.absolute())
-        .horizontal_scrollbar(&scroll)
+        .when(overflow, |this| this.child(bar(&scroll, unit, cx)))
         .into_any_element()
+}
+
+/// A barra de um diagrama que rola, sempre à vista: é ela que diz que há mais. A
+/// margem em cima dela também arrasta.
+fn bar(scroll: &ScrollHandle, unit: usize, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let thumb = theme.input;
+    let scrollbar = Scrollbar::horizontal(scroll)
+        .id(("mermaid-bar", unit))
+        .mode(ScrollbarMode::Always)
+        .viewport_from_layout()
+        .styles(|styles| {
+            let flat = |style: ScrollbarThumbStyle| {
+                style
+                    .bg(thumb)
+                    .width(px(DIAGRAM_BAR))
+                    .inset(px(0.))
+                    .radius(px(DIAGRAM_BAR / 2.))
+            };
+            styles
+                .track(|style| {
+                    style
+                        .bg(transparent_black())
+                        .width(px(DIAGRAM_SCROLL_SPACE))
+                })
+                .thumb(flat)
+                .thumb_hover(flat)
+                .thumb_active(flat)
+        });
+    let strip = || div().absolute().left_0().bottom_0().w_full();
+    strip()
+        .debug_selector(|| "mermaid-bar".to_owned())
+        .h(px(DIAGRAM_SCROLL_SPACE))
+        .child(
+            strip()
+                .h(px(DIAGRAM_BAR))
+                .rounded(px(DIAGRAM_BAR / 2.))
+                .bg(theme.accent),
+        )
+        .child(scrollbar)
 }
 
 impl Diagrams {
@@ -337,7 +395,7 @@ impl Diagrams {
                 if !block.editing {
                     parts.push(code(&block.body, cx));
                 }
-                parts.push(error_line(failure, block.unit, cx));
+                parts.push(error_line(failure, block, cx));
             }
             None if shown.picture.is_none() && shown.slow => {
                 parts.push(note(t("mermaid.drawing"), "mermaid-waiting", cx));
