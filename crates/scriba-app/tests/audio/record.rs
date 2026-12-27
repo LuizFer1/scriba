@@ -134,7 +134,7 @@ fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext
     }
     let picked = |cx: &App| app::settings(cx).audio.microphone.clone();
     let chosen = recording.rig.cx.update(|_, cx| picked(cx));
-    assert_eq!(chosen.as_deref(), Some(DEVICE_ID));
+    assert_eq!(chosen.map(|chosen| chosen.id).as_deref(), Some(DEVICE_ID));
 
     open_note(&shell, recording.rig.cx, "a.md");
     recording.start();

@@ -7,6 +7,7 @@ use gpui_kit::*;
 use scriba_shell::app;
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Registrar;
+use scriba_shell::settings::Microphone;
 use scriba_shell::settings_page::Vault;
 use scriba_shell::settings_page::model::{Page, Row, Section};
 use scriba_shell::settings_page::parts;
@@ -69,22 +70,16 @@ fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
     // O estado dura enquanto a linha é desenhada: a lista é lida a cada vez que
     // a página abre.
     let devices = window.use_keyed_state("audio-microphones", cx, |_, cx| Listed::read(input, cx));
-    let system = (
-        SharedString::default(),
-        t("settings.audio.microphone.system"),
-    );
-    let listed = devices.read(cx).0.iter().map(|device| {
-        let (id, name) = (device.id.clone(), device.name.clone());
-        (SharedString::from(id), SharedString::from(name))
-    });
-    let choices = std::iter::once(system).chain(listed).collect();
-    let current = app::settings(cx).audio.microphone.clone();
+    let pinned = app::settings(cx).audio.microphone.as_ref();
+    let choices = offered(&devices.read(cx).0, pinned);
+    let current = pinned.map(|microphone| microphone.id.clone());
+    let picked = choices.clone();
     let control = parts::select(
         "audio-microphone",
         SETTINGS_SELECT,
         choices,
         current.unwrap_or_default().into(),
-        choose,
+        move |id, cx| choose(id, &picked, cx),
         cx,
     );
     div()
@@ -92,8 +87,33 @@ fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
         .child(control)
 }
 
+/// O do sistema, os ligados e o fixado, que segue na lista com o nome guardado
+/// enquanto não aparece entre eles.
+pub(crate) fn offered(
+    listed: &[Device],
+    pinned: Option<&Microphone>,
+) -> Vec<(SharedString, SharedString)> {
+    let system = (
+        SharedString::default(),
+        t("settings.audio.microphone.system"),
+    );
+    let missing = pinned.filter(|pinned| listed.iter().all(|device| device.id != pinned.id));
+    let devices = listed
+        .iter()
+        .map(|device| (&device.id, &device.name))
+        .chain(missing.map(|pinned| (&pinned.id, &pinned.name)))
+        .map(|(id, name)| (id.clone().into(), name.clone().into()));
+    std::iter::once(system).chain(devices).collect()
+}
+
 /// O texto vazio volta ao microfone do sistema.
-fn choose(id: SharedString, cx: &mut App) {
-    let id = (!id.is_empty()).then(|| id.to_string());
-    app::update_settings(cx, |settings| settings.audio.microphone = id);
+fn choose(id: SharedString, choices: &[(SharedString, SharedString)], cx: &mut App) {
+    let microphone = choices
+        .iter()
+        .find(|(value, _)| !value.is_empty() && *value == id)
+        .map(|(id, name)| Microphone {
+            id: id.to_string(),
+            name: name.to_string(),
+        });
+    app::update_settings(cx, |settings| settings.audio.microphone = microphone);
 }

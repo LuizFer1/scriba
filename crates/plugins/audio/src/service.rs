@@ -190,7 +190,8 @@ impl Recording {
             note: note.as_str().to_owned(),
             position,
         };
-        let device = app::settings(cx).audio.microphone.clone();
+        let pinned = app::settings(cx).audio.microphone.as_ref();
+        let device = pinned.map(|microphone| microphone.id.clone());
         let started =
             pending::create(&folder, target, SystemTime::now()).and_then(|(wav, file)| {
                 let recorder = Recorder::start(input, device, file).inspect_err(|_| {

@@ -7,8 +7,11 @@ use std::sync::mpsc::sync_channel;
 use std::time::{Duration, Instant};
 
 use rodio::cpal::{Error, ErrorKind};
+use scriba_shell::settings::Microphone;
 
 use crate::input::{Queue, choices, ends_stream, open_error};
+use crate::settings::offered;
+use crate::testing::{DEVICE, DEVICE_ID};
 use crate::{Device, InputError};
 
 #[test]
@@ -80,4 +83,26 @@ fn each_device_is_offered_once_and_names_never_repeat() {
     let twins = devices(&[("wasapi:a", "USB"), ("wasapi:b", "USB")]);
     let numbered = devices(&[("wasapi:a", "USB"), ("wasapi:b", "USB (2)")]);
     assert_eq!(choices(twins), numbered);
+}
+
+#[test]
+fn a_pinned_microphone_out_of_the_list_keeps_its_name() {
+    let pinned = Microphone {
+        id: "alsa:plughw:CARD=Gone,DEV=0".to_owned(),
+        name: "Microfone da mesa".to_owned(),
+    };
+    let labels = |listed: &[Device]| -> Vec<(String, String)> {
+        let offered = offered(listed, Some(&pinned)).into_iter();
+        let offered = offered.map(|(id, name)| (id.to_string(), name.to_string()));
+        offered.skip(1).collect()
+    };
+    let kept = (pinned.id.clone(), pinned.name.clone());
+    // Antes de o driver responder, e com o aparelho desligado.
+    assert_eq!(labels(&[]), [kept.clone()]);
+    let listed = crate::testing::microphone().0.devices();
+    let usb = (DEVICE_ID.to_owned(), DEVICE.to_owned());
+    assert_eq!(labels(&listed), [usb, kept]);
+    // Ligado, aparece uma vez só.
+    let back = devices(&[(&pinned.id, &pinned.name)]);
+    assert_eq!(labels(&back).len(), 1);
 }

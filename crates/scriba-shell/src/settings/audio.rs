@@ -7,17 +7,25 @@ use serde_json::{Map, Value};
 pub const SPEED_RANGE: std::ops::RangeInclusive<f32> = 0.75..=2.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Microphone {
+    /// Com ele o microfone é aberto.
+    pub id: String,
+    /// O que se mostra, também com o aparelho desligado.
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
     /// Vale para todos os áudios.
     #[serde(deserialize_with = "lenient_speed")]
     pub speed: f32,
-    /// O identificador do microfone fixado; sem ele, o do sistema.
+    /// O microfone fixado; sem ele, o do sistema.
     #[serde(
         deserialize_with = "super::lenient",
         skip_serializing_if = "Option::is_none"
     )]
-    pub microphone: Option<String>,
+    pub microphone: Option<Microphone>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
