@@ -1,10 +1,13 @@
 //! O FLAC e as gravações que sobraram.
 
 use std::fs;
+use std::io::{self, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{decode, finish, near, start};
+use super::{Memory, decode, finish, near, start};
 use crate::pending::{self, Target};
 use crate::wav::WavWriter;
 use crate::{flac, pending::Pending};
@@ -114,4 +117,65 @@ fn lists_what_was_left_behind() {
     let found = pending::list(&recordings);
     assert_eq!(notes(&found), [None]);
     assert!(near(found[0].duration, 1.0));
+}
+
+/// Recusa escrever enquanto `broken` estiver ligado.
+struct Failing {
+    file: Memory,
+    broken: Arc<AtomicBool>,
+}
+
+impl Write for Failing {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.broken.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        self.file.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for Failing {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.file.seek(to)
+    }
+}
+
+#[test]
+fn a_failed_header_does_not_move_the_end() {
+    let file = Memory::new(usize::MAX);
+    let broken = Arc::new(AtomicBool::new(false));
+    let out = Failing {
+        file: file.clone(),
+        broken: broken.clone(),
+    };
+    let mut wav = WavWriter::new(out, 16_000).unwrap();
+    wav.write(&[1, 2]).unwrap();
+    broken.store(true, Ordering::Relaxed);
+    assert!(wav.update_header().is_err());
+    broken.store(false, Ordering::Relaxed);
+    wav.write(&[3]).unwrap();
+    assert_eq!(file.contents()[44..], [1, 0, 2, 0, 3, 0]);
+}
+
+#[test]
+fn a_recording_that_cannot_be_described_leaves_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    // Uma pasta no lugar do `.json`.
+    let meta = dir.path().join("rec-100000-0.json");
+    fs::create_dir(&meta).unwrap();
+    assert!(pending::create(dir.path(), target(), at(100)).is_err());
+    assert!(!meta.with_extension("wav").exists());
+}
+
+#[test]
+fn removing_a_recording_takes_both_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, out) = pending::create(dir.path(), target(), at(100)).unwrap();
+    drop(out);
+    pending::remove(&path).unwrap();
+    assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
 }

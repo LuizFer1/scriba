@@ -52,6 +52,20 @@ mod tests {
     }
 
     #[test]
+    fn a_write_that_fails_midway_keeps_the_old_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.flac");
+        write_atomic(&path, b"old").unwrap();
+        let result = write_atomic_with(&path, |file| {
+            file.write_all(b"half")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(names(dir.path()), ["a.flac"]);
+    }
+
+    #[test]
     fn missing_folder_errors_and_leaves_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("missing").join("a.json");

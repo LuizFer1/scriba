@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::Duration;
 
-use crate::input::{Input, InputError};
+use crate::input::{Input, InputError, QUEUE, Stream};
 use crate::resample::Resampler;
 use crate::wav::WavWriter;
 
@@ -123,13 +123,31 @@ fn record(
             Ok(_) => {}
             Err(error) => break Some(RecordError::Input(error)),
         }
-        if stop {
+        if stop && paused {
             break None;
+        }
+        if stop {
+            break drain(stream.as_mut(), &mut track).err().map(disk);
         }
     };
     drop(stream);
-    let closed = track.finish().map_err(disk);
-    (track.duration(), error.or(closed.err()))
+    // Depois de uma falha de disco, mais som entraria fora do lugar.
+    let closed = match error {
+        Some(RecordError::Disk(_)) => track.wav.update_header(),
+        _ => track.finish(),
+    };
+    (track.duration(), error.or(closed.map_err(disk).err()))
+}
+
+/// Grava o que já estava na fila ao parar: com o disco lento, são segundos.
+fn drain(stream: &mut dyn Stream, track: &mut Track<impl Write + Seek>) -> io::Result<()> {
+    for _ in 0..QUEUE {
+        match stream.read(Duration::ZERO) {
+            Ok(block) if !block.is_empty() => track.add(&block)?,
+            _ => break,
+        };
+    }
+    Ok(())
 }
 
 /// Atende os pedidos à espera; `true` se é para parar.
@@ -232,7 +250,7 @@ impl<W: Write + Seek> Track<W> {
     }
 }
 
-/// De 0 (silêncio, abaixo de -50 dB) a 5 (perto de -10 dB ou mais).
+/// De 0 (silêncio, abaixo de -50 dB) a 5 (acima de -18 dB).
 fn level(mean_square: f32) -> u8 {
     let decibels = 10. * mean_square.log10();
     ((decibels + 50.) / 8.).ceil().clamp(0., 5.) as u8

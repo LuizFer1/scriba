@@ -11,7 +11,7 @@ use rodio::cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rodio::cpal::{self, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
 /// Blocos na fila entre o driver e quem grava: uns 10 s.
-const QUEUE: usize = 1000;
+pub(crate) const QUEUE: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InputError {
@@ -60,8 +60,7 @@ impl Input for Microphone {
         .map_err(open_error)?;
         stream.play().map_err(open_error)?;
         Ok(Box::new(Capture {
-            blocks,
-            lost,
+            queue: Queue { blocks, lost },
             config,
             _stream: stream,
         }))
@@ -89,9 +88,14 @@ fn build<T: SizedSample>(
 where
     f32: FromSample<T>,
 {
+    let gone = lost.clone();
     device.build_input_stream(
         config,
         move |data: &[T], _: &_| {
+            // Perdido o microfone, o que ainda chega é de um aparelho trocado.
+            if gone.load(Ordering::Acquire) {
+                return;
+            }
             let block = data.iter().map(|sample| sample.to_sample::<f32>());
             // Fila cheia é quem grava parado há 10 s: não há o que fazer aqui.
             let _ = blocks.try_send(block.collect());
@@ -106,14 +110,14 @@ where
 }
 
 /// Falha passageira e troca de rota não param a gravação.
-fn ends_recording(kind: ErrorKind) -> bool {
+pub(crate) fn ends_recording(kind: ErrorKind) -> bool {
     !matches!(
         kind,
         ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied
     )
 }
 
-fn open_error(error: cpal::Error) -> InputError {
+pub(crate) fn open_error(error: cpal::Error) -> InputError {
     // No Windows, o microfone bloqueado chega como `BackendError` com o
     // E_ACCESSDENIED só na mensagem.
     let blocked = error
@@ -127,9 +131,29 @@ fn open_error(error: cpal::Error) -> InputError {
     }
 }
 
+/// O que o driver entregou e o aviso de que o microfone se foi.
+pub(crate) struct Queue {
+    pub(crate) blocks: Receiver<Vec<f32>>,
+    pub(crate) lost: Arc<AtomicBool>,
+}
+
+impl Queue {
+    /// Como [`Stream::read`].
+    pub(crate) fn read(&self, wait: Duration) -> Result<Vec<f32>, InputError> {
+        // Perdido, não se espera som novo: só se esvazia a fila.
+        if self.lost.load(Ordering::Acquire) {
+            return self.blocks.try_recv().map_err(|_| InputError::Lost);
+        }
+        match self.blocks.recv_timeout(wait) {
+            Ok(block) => Ok(block),
+            Err(RecvTimeoutError::Timeout) => Ok(Vec::new()),
+            Err(RecvTimeoutError::Disconnected) => Err(InputError::Lost),
+        }
+    }
+}
+
 struct Capture {
-    blocks: Receiver<Vec<f32>>,
-    lost: Arc<AtomicBool>,
+    queue: Queue,
     config: StreamConfig,
     _stream: cpal::Stream,
 }
@@ -144,12 +168,6 @@ impl Stream for Capture {
     }
 
     fn read(&mut self, wait: Duration) -> Result<Vec<f32>, InputError> {
-        match self.blocks.recv_timeout(wait) {
-            Ok(block) => Ok(block),
-            // Só depois de esvaziar a fila, para nada se perder.
-            Err(_) if self.lost.load(Ordering::Acquire) => Err(InputError::Lost),
-            Err(RecvTimeoutError::Timeout) => Ok(Vec::new()),
-            Err(RecvTimeoutError::Disconnected) => Err(InputError::Lost),
-        }
+        self.queue.read(wait)
     }
 }

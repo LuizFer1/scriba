@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{Memory, finish, frequency, near, start};
@@ -121,4 +123,76 @@ fn a_microphone_that_does_not_open_says_why() {
     assert_eq!(error, Some(RecordError::Input(InputError::Denied)));
     assert_eq!(duration, Duration::ZERO);
     assert!(out.contents().is_empty());
+}
+
+#[test]
+fn nothing_is_written_after_the_disk_fails() {
+    // Enche com um byte solto e logo volta a ter espaço.
+    let out = Memory::recovering(44 + 32_000 + 1);
+    let (recorder, feed) = start(out.clone());
+    feed.play(0, 1.0);
+    feed.push(super::tone(48_000, 4_800));
+    let (_, _, error) = finish(&recorder);
+    assert_eq!(
+        error,
+        Some(RecordError::Disk(std::io::ErrorKind::StorageFull))
+    );
+    assert_eq!(out.contents().len(), 44 + 32_000 + 1);
+}
+
+/// Um microfone mono que já tem tudo na fila, e só entrega o primeiro bloco
+/// depois do aviso do teste.
+struct Backlog {
+    rate: u32,
+    blocks: VecDeque<Vec<f32>>,
+    go: Receiver<()>,
+}
+
+struct Once(Mutex<Option<Backlog>>);
+
+impl Input for Once {
+    fn open(&self, _: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+        let backlog = self.0.lock().unwrap().take().ok_or(InputError::NoDevice)?;
+        Ok(Box::new(backlog))
+    }
+}
+
+impl Stream for Backlog {
+    fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    fn channels(&self) -> u16 {
+        1
+    }
+
+    fn read(&mut self, _: Duration) -> Result<Vec<f32>, InputError> {
+        // Depois do primeiro, o aviso já foi dado e o remetente sumiu.
+        let _ = self.go.recv();
+        Ok(self.blocks.pop_front().unwrap_or_default())
+    }
+}
+
+#[test]
+fn stopping_keeps_what_was_queued_and_a_low_rate_is_not_converted() {
+    for rate in [8_000, 16_000] {
+        let (go, gate) = channel();
+        let backlog = Backlog {
+            rate,
+            blocks: vec![vec![0.5; rate as usize / 100]; 100].into(),
+            go: gate,
+        };
+        let out = Memory::new(usize::MAX);
+        let input = Arc::new(Once(Mutex::new(Some(backlog))));
+        let recorder = Recorder::start(input, None, out.clone()).unwrap();
+        recorder.stop();
+        drop(go);
+        let (_, duration, error) = finish(&recorder);
+        assert_eq!(error, None);
+        assert!(near(duration, 1.0), "{rate}: {duration:?}");
+        let wav = out.contents();
+        assert_eq!(wav[24..28], rate.to_le_bytes());
+        assert_eq!(wav.len(), 44 + rate as usize * 2);
+        assert!(wav[44..].chunks(2).all(|s| s == 16_384i16.to_le_bytes()));
+    }
 }

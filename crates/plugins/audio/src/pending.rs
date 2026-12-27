@@ -43,8 +43,22 @@ pub fn create(dir: &Path, target: Target, started: SystemTime) -> io::Result<(Pa
     let since = started.duration_since(UNIX_EPOCH).unwrap_or_default();
     let (path, file) = new_file(dir, since.as_millis())?;
     let meta = serde_json::to_vec(&Meta { target, started })?;
-    scriba_core::atomic::write_atomic(&path.with_extension("json"), &meta)?;
+    if let Err(error) = scriba_core::atomic::write_atomic(&path.with_extension("json"), &meta) {
+        drop(file);
+        let _ = fs::remove_file(&path);
+        return Err(error);
+    }
     Ok((path, file))
+}
+
+/// Apaga uma gravação: a que já virou nota ou a que nunca teve som, que
+/// [`list`] não mostra.
+pub fn remove(wav: &Path) -> io::Result<()> {
+    fs::remove_file(wav)?;
+    match fs::remove_file(wav.with_extension("json")) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 fn new_file(dir: &Path, stamp: u128) -> io::Result<(PathBuf, File)> {

@@ -2,6 +2,7 @@
 //! bloco a bloco.
 
 mod files;
+mod input;
 mod recorder;
 mod resample;
 
@@ -108,6 +109,7 @@ pub fn finish(recorder: &Recorder) -> (Vec<Status>, Duration, Option<crate::Reco
 pub struct Memory {
     bytes: Arc<Mutex<Cursor<Vec<u8>>>>,
     capacity: usize,
+    recovers: bool,
 }
 
 impl Memory {
@@ -115,6 +117,15 @@ impl Memory {
         Self {
             bytes: Arc::default(),
             capacity,
+            recovers: false,
+        }
+    }
+
+    /// Falha uma vez ao encher, e o espaço volta.
+    pub fn recovering(capacity: usize) -> Self {
+        Self {
+            recovers: true,
+            ..Self::new(capacity)
         }
     }
 
@@ -128,6 +139,9 @@ impl Write for Memory {
         let mut bytes = self.bytes.lock().unwrap();
         let room = self.capacity.saturating_sub(bytes.position() as usize);
         if room == 0 && !data.is_empty() {
+            if self.recovers {
+                self.capacity = usize::MAX;
+            }
             return Err(io::ErrorKind::StorageFull.into());
         }
         bytes.write(&data[..data.len().min(room)])

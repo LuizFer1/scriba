@@ -35,8 +35,10 @@ impl<W: Write + Seek> WavWriter<W> {
     /// Declara no cabeçalho o que já foi escrito.
     pub fn update_header(&mut self) -> io::Result<()> {
         self.out.seek(SeekFrom::Start(0))?;
-        self.out.write_all(&header(self.rate, self.bytes))?;
+        let written = self.out.write_all(&header(self.rate, self.bytes));
+        // De volta ao fim mesmo na falha, para o que vier não cobrir o som.
         self.out.seek(SeekFrom::End(0))?;
+        written?;
         self.out.flush()
     }
 }
