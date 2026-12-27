@@ -132,6 +132,83 @@ fn a_hidden_file_in_conflict_under_a_new_name_keeps_this_side() {
 }
 
 #[test]
+fn a_hidden_file_renamed_here_in_a_folder_renamed_there_has_no_marks() {
+    let sandbox = Sandbox::new();
+    let text = |file: &str, first: &str| format!("{first}\n{file} 2\n{file} 3\n{file} 4\n");
+    let (app, state) = ("app", "state");
+    let base = [text(app, "1"), text(state, "1")];
+    let (server, a, b) = pair(
+        &sandbox,
+        &[
+            ("proj/n.md", "n\n"),
+            ("proj/.obsidian/c.json", &base[0]),
+            ("proj/.scriba/types/s.json", &base[1]),
+        ],
+    );
+    fs::rename(a.root.join("proj"), a.root.join("novo")).unwrap();
+    for (git, first, folder, name) in [
+        (&a, "de a", "novo", None),
+        (&b, "de b", "proj", Some("meu")),
+    ] {
+        for (file, old) in [(app, ".obsidian/c.json"), (state, ".scriba/types/s.json")] {
+            let old = git.root.join(folder).join(old);
+            let new = name.map_or(old.clone(), |name| {
+                old.with_file_name(format!("{name}.json"))
+            });
+            fs::remove_file(&old).unwrap();
+            fs::write(new, text(file, first)).unwrap();
+        }
+    }
+    sync(&a);
+    sync(&b);
+    sync(&a);
+    for git in [&a, &b] {
+        for (file, path) in [
+            (app, ".obsidian/meu.json"),
+            (state, ".scriba/types/meu.json"),
+        ] {
+            let found = fs::read_to_string(git.root.join("novo").join(path)).ok();
+            assert_eq!(found, Some(text(file, "de b")), "{:?} {path}", git.root);
+        }
+    }
+    idle(&server, &[&a, &b]);
+}
+
+#[test]
+fn notes_of_a_vault_in_a_hidden_folder_are_still_joined() {
+    let sandbox = Sandbox::new();
+    let server = server(&sandbox);
+    let prefix = ".casa/[v] ção/";
+    let lines = |first: &str, last: &str| format!("{first}\n2\n3\n4\n5\n6\n{last}\n");
+    let mut a = configured(sandbox.repository("a"), &server);
+    a.prefix = prefix.to_owned();
+    write(&a, &format!("{prefix}n.md"), lines("1", "7").as_bytes());
+    write(
+        &a,
+        &format!("{prefix}.obsidian/c.json"),
+        lines("1", "7").as_bytes(),
+    );
+    sync(&a);
+    let mut b = sandbox.git(&sandbox.dir("b"));
+    let clone = ["clone", "--quiet", server.root.to_str().unwrap(), "."];
+    run(&b, &clone);
+    b.prefix = prefix.to_owned();
+    let b = configured(b, &server);
+    for (git, contents) in [(&a, lines("um", "7")), (&b, lines("1", "sete"))] {
+        for file in ["n.md", ".obsidian/c.json"] {
+            write(git, &format!("{prefix}{file}"), contents.as_bytes());
+        }
+    }
+    sync(&a);
+    sync(&b);
+    let read = |file: &str| fs::read_to_string(b.root.join(prefix).join(file)).unwrap();
+    assert_eq!(read("n.md"), lines("um", "sete"));
+    assert_eq!(read(".obsidian/c.json"), lines("1", "sete"));
+    sync(&a);
+    idle(&server, &[&a, &b]);
+}
+
+#[test]
 fn what_only_the_other_side_advanced_is_not_counted_as_ahead() {
     let sandbox = Sandbox::new();
     let (_, a, b) = pair(&sandbox, &[("n.md", "1\n")]);

@@ -11,11 +11,12 @@ const OLDEST: (u32, u32) = (2, 38);
 
 /// Os arquivos que o `git` deixa na pasta dele enquanto algo está pela metade.
 const MARKS: [(&str, Operation); 6] = [
+    // Um `rebase` parado também deixa os outros.
+    ("rebase-merge", Operation::Rebase),
+    ("rebase-apply", Operation::Rebase),
     ("MERGE_HEAD", Operation::Merge),
     ("CHERRY_PICK_HEAD", Operation::Merge),
     ("REVERT_HEAD", Operation::Merge),
-    ("rebase-merge", Operation::Rebase),
-    ("rebase-apply", Operation::Rebase),
     ("index.lock", Operation::IndexLock),
 ];
 
@@ -27,7 +28,9 @@ pub struct Found {
 
 /// Se o vault está num repositório. Só olha as pastas: não executa nada.
 pub fn has_repository(root: &Path) -> bool {
-    root.ancestors().any(|dir| dir.join(".git").exists())
+    let above = |dir: &Path| dir.ancestors().any(|dir| dir.join(".git").exists());
+    // O `git` parte da pasta de verdade, a que um atalho aponta.
+    above(root) || root.canonicalize().is_ok_and(|real| above(&real))
 }
 
 /// O `git` instalado e o repositório do vault. Num repositório, chama o `git`

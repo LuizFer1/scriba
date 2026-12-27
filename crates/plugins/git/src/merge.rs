@@ -13,9 +13,19 @@ use crate::command::records;
 use crate::status::{relative, without_state};
 use crate::{Git, GitError, Limits, Mode, Stop};
 
-/// O que não é nota e se junta sozinho: o registro de tempo dos dois lados se
-/// soma, e um `.json` nunca sai meio de cada.
-const ATTRIBUTES: &str = "**/.scriba/time/*.md merge=union\n**/.scriba/*.json merge=binary\n";
+/// Como se junta o que não é nota: um arquivo oculto nunca sai meio de cada
+/// lado, e o registro de tempo dos dois se soma. As notas de um vault que está
+/// dentro de uma pasta com ponto não são ocultas, por isso o `prefix`.
+fn attributes(prefix: &str) -> String {
+    // Um espaço acabaria o padrão, e os outros têm sentido próprio nele.
+    let vault = prefix.replace([' ', '\t', '"', '\\', '*', '[', ']'], "?");
+    format!(
+        "**/.scriba/** merge=binary\n\
+         /{vault}**/.*/** merge=binary\n\
+         /{vault}**/.* merge=binary\n\
+         **/.scriba/time/*.md merge=union\n"
+    )
+}
 
 /// Os caminhos em conflito, cada um com o `modo,objeto` que o lado daqui tem
 /// nele, se tem. Se o outro lado o renomeou, o nome só existe no conflito.
@@ -28,7 +38,7 @@ pub struct Conflict {
 }
 
 /// Uma pasta nossa dentro da do Git, apagada ao sair.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -120,7 +130,7 @@ impl Git {
         Ok(self.line(args)?)
     }
 
-    fn scratch(&self) -> Result<Scratch, GitError> {
+    pub(crate) fn scratch(&self) -> Result<Scratch, GitError> {
         // O nome é sempre o mesmo, com uma operação por vez: a que uma queda
         // deixou some aqui.
         let path = self.line(["rev-parse", "--git-path", "scriba"])?;
@@ -138,7 +148,7 @@ impl Git {
         theirs: &str,
     ) -> Result<(String, Conflicted), GitError> {
         let attributes = scratch.0.join("attributes");
-        fs::write(&attributes, ATTRIBUTES)?;
+        fs::write(&attributes, self::attributes(&self.prefix))?;
         let mut config = OsString::from("core.attributesFile=");
         config.push(attributes);
         let merge = [
@@ -213,8 +223,6 @@ impl Git {
             let mut change = change.trim_start_matches(':').split(' ');
             let mode = change.next().unwrap_or_default();
             let object = change.nth(1).unwrap_or_default();
-            // O de `ours` vem primeiro: renomeado dos dois lados, o estágio 2
-            // traz marcas de conflito.
             let here = if mode == "000000" {
                 conflicted.get(&path).cloned().flatten()
             } else {

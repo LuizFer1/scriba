@@ -73,9 +73,10 @@ impl Limits {
         timeout: Duration::from_secs(30),
         optional_locks: true,
     };
-    /// Com rede, e o `commit`, que pode rodar ganchos e assinatura.
+    /// Com rede, em que a pessoa pode ter de entrar na conta; o `add`, que copia
+    /// cada nota nova; e o `commit`, que pode rodar ganchos e assinatura.
     pub const SLOW: Self = Self {
-        timeout: Duration::from_secs(120),
+        timeout: Duration::from_secs(600),
         ..Self::LOCAL
     };
 }
@@ -218,7 +219,10 @@ fn drain(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
 
 fn collect(chunks: Receiver<Vec<u8>>) -> Vec<u8> {
     let mut all = Vec::new();
-    while let Ok(chunk) = chunks.recv_timeout(DRAIN) {
+    let deadline = Instant::now() + DRAIN;
+    while let Some(left) = deadline.checked_duration_since(Instant::now())
+        && let Ok(chunk) = chunks.recv_timeout(left)
+    {
         all.extend(chunk);
     }
     all

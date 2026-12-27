@@ -345,6 +345,40 @@ fn a_change_of_session_alone_is_nothing_to_save() {
 }
 
 #[test]
+fn every_note_of_a_vault_deep_in_the_repository_is_saved() {
+    let sandbox = Sandbox::new();
+    let vaults = [
+        "notas/",
+        "Minhas anotações/",
+        "Minhas notas/Trabalho/",
+        ".casa/[v] ção/",
+        "a/b/c/d/e/f/g/h/",
+    ];
+    for (at, prefix) in vaults.into_iter().enumerate() {
+        let mut git = sandbox.repository(&format!("v{at}"));
+        git.set_identity("Ana", "ana@exemplo.org").unwrap();
+        git.prefix = prefix.to_owned();
+        let notes = [
+            "n.md",
+            "p q/r/s.md",
+            ".obsidian/c.json",
+            ".scriba/config.json",
+        ];
+        for file in notes
+            .iter()
+            .chain(&[".scriba/session.json", ".scriba/graph/g.json"])
+        {
+            write(&git, &format!("{prefix}{file}"), b"x\n");
+        }
+        write(&git, "fora.md", b"x\n");
+        assert_eq!(sync(&git).saved, files(&notes), "{prefix}");
+        let kept = asked(&git, &["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
+        assert_eq!(kept.trim_end_matches('\0').split('\0').count(), notes.len());
+        assert_eq!(sync(&git), Synced::default(), "{prefix}");
+    }
+}
+
+#[test]
 fn a_tracked_session_is_never_replaced_by_the_other_side() {
     let sandbox = Sandbox::new();
     let server = server(&sandbox);

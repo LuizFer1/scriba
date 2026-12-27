@@ -14,8 +14,9 @@ mod join;
 mod status;
 mod sync;
 
+use crate::error::without_secrets;
 use crate::find::{program, supported};
-use crate::{Git, GitError, Limits, Operation, find, has_repository};
+use crate::{Git, GitError, Limits, Operation, has_repository};
 
 struct Sandbox(TempDir);
 
@@ -113,7 +114,7 @@ fn the_vault_is_found_inside_its_repository() {
 fn a_vault_without_a_repository_stays_as_it_is() {
     let sandbox = Sandbox::new();
     let vault = sandbox.dir("solto");
-    let found = find(&vault).unwrap();
+    let found = sandbox.git(&vault).locate().unwrap();
     assert_eq!(found.git.root, vault);
     assert_eq!(found.git.prefix, "");
 }
@@ -135,9 +136,10 @@ fn a_git_inside_the_vault_is_never_chosen() {
         chosen.is_absolute() && !chosen.starts_with(&vault),
         "{chosen:?}"
     );
-    // Se o do vault rodasse, a versão não seria lida.
-    let found = find(&vault).unwrap();
-    assert!(!found.git.program.starts_with(&vault));
+    // Se fosse o do vault, a versão não seria lida.
+    let mut git = sandbox.git(&vault);
+    git.program = chosen;
+    assert!(git.locate().is_ok());
 }
 
 #[test]
@@ -173,6 +175,10 @@ fn an_operation_left_in_the_middle_is_busy() {
         assert_eq!(git.check_idle(), Err(GitError::Busy(operation)), "{mark}");
         fs::remove_file(dot.join(mark)).unwrap();
     }
+    let both = ["rebase-merge", "CHERRY_PICK_HEAD"].map(|mark| dot.join(mark));
+    both.iter().for_each(|mark| fs::write(mark, "").unwrap());
+    assert_eq!(git.check_idle(), Err(GitError::Busy(Operation::Rebase)));
+    both.iter().for_each(|mark| fs::remove_file(mark).unwrap());
     fs::write(dot.join("HEAD"), format!("{}\n", "1".repeat(40))).unwrap();
     let detached = Err(GitError::Busy(Operation::Detached));
     assert_eq!(git.check_idle(), detached);
@@ -197,6 +203,27 @@ fn a_password_in_an_address_never_reaches_the_error() {
 }
 
 #[test]
+fn only_the_password_leaves_an_address() {
+    for (address, clean) in [
+        (
+            "https://ana:ab/cd@host/x.git': não",
+            "https://…@host/x.git': não",
+        ),
+        ("https://ana:a@b@host:443/x", "https://…@host:443/x"),
+        (
+            "https://host:8443/@ana/x.git",
+            "https://host:8443/@ana/x.git",
+        ),
+        (
+            "https://host/a e ssh://ana@b/c",
+            "https://host/a e ssh://…@b/c",
+        ),
+    ] {
+        assert_eq!(without_secrets(address), clean);
+    }
+}
+
+#[test]
 fn failures_are_told_apart_by_the_message() {
     let read = |stderr: &str| GitError::from_exit(Some(1), stderr.as_bytes(), b"");
     assert_eq!(
@@ -205,6 +232,10 @@ fn failures_are_told_apart_by_the_message() {
     );
     assert_eq!(
         read("fatal: unable to access 'https://e/': Failed to connect to e port 443"),
+        GitError::Offline
+    );
+    assert_eq!(
+        read("ssh: connect to host e port 22: Operation timed out\nfatal: Could not read"),
         GitError::Offline
     );
     assert!(matches!(

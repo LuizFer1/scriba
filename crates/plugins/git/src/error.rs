@@ -23,7 +23,8 @@ pub enum GitError {
     Identity,
     Busy(Operation),
     Rejected,
-    /// Os arquivos que a junção trocaria por cima.
+    /// Os arquivos que a junção trocaria por cima; nenhum quando um deles sumiu
+    /// antes de ser guardado.
     Blocked(Vec<String>),
     /// O endereço informado não é de um tipo aceito.
     Address,
@@ -42,6 +43,8 @@ const IDENTITY: &[&str] = &[
     "no name was given",
 ];
 const BLOCKED: &[&str] = &["would be overwritten by"];
+/// Do `add`, e não do `commit`, que diz `known to git`.
+const GONE: &[&str] = &["did not match any files"];
 const REJECTED: &[&str] = &["(fetch first)", "(non-fast-forward)"];
 const INDEX_LOCK: &[&str] = &["index.lock': file exists"];
 const DENIED: &[&str] = &[
@@ -61,6 +64,8 @@ const OFFLINE: &[&str] = &[
     "couldn't connect",
     "connection refused",
     "connection timed out",
+    "operation timed out",
+    "no route to host",
     "network is unreachable",
 ];
 
@@ -79,6 +84,8 @@ impl GitError {
             Self::Identity
         } else if says(BLOCKED) {
             Self::Blocked(listed(&message))
+        } else if says(GONE) {
+            Self::Blocked(Vec::new())
         } else if says(REJECTED) {
             Self::Rejected
         } else if says(INDEX_LOCK) {
@@ -116,19 +123,27 @@ pub(crate) fn without_secrets(text: &str) -> String {
     let mut parts = text.split("://");
     let mut clean = parts.next().unwrap_or_default().to_owned();
     for part in parts {
-        let end = part
-            .find(|c: char| c == '/' || c.is_whitespace())
-            .unwrap_or(part.len());
-        let (authority, rest) = part.split_at(end);
+        let end = part.find(char::is_whitespace).unwrap_or(part.len());
+        let (address, rest) = part.split_at(end);
+        let (secret, address) = address.split_at(secret_end(address));
         clean.push_str("://");
-        match authority.rsplit_once('@') {
-            Some((_, host)) => {
-                clean.push_str("…@");
-                clean.push_str(host);
-            }
-            None => clean.push_str(authority),
+        if !secret.is_empty() {
+            clean.push('…');
         }
+        clean.push_str(address);
         clean.push_str(rest);
     }
     clean
+}
+
+/// Onde começa o `@` que separa a senha do servidor; zero sem senha.
+fn secret_end(address: &str) -> usize {
+    let authority = address.split('/').next().unwrap_or_default();
+    // Uma `/` na senha corta o endereço antes do `@`. Uma porta só tem números.
+    let cut = authority
+        .split_once(':')
+        .is_some_and(|(_, port)| !port.bytes().all(|byte| byte.is_ascii_digit()));
+    let at = authority.rfind('@');
+    at.or_else(|| address.rfind('@').filter(|_| cut))
+        .unwrap_or(0)
 }

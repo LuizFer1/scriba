@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use scriba_core::vault::VaultPath;
 
-use crate::command::records;
 use crate::error::without_secrets;
 use crate::{Git, GitError, Limits, Output};
 
@@ -91,16 +90,10 @@ impl Git {
         self.run(args, Limits::READ)
     }
 
-    /// Os repositórios dentro do vault que o Git não rastreia, para o `add` e o
-    /// `commit` os deixarem de fora.
-    pub(crate) fn inner_repositories(&self) -> Result<Vec<String>, GitError> {
-        let output = self.porcelain()?;
-        let folders = records(&output.stdout).filter_map(|record| {
-            let path = record.strip_prefix("? ")?;
-            path.ends_with('/')
-                .then(|| format!(":(top,exclude,literal){path}"))
-        });
-        Ok(folders.collect())
+    /// Os arquivos em que o `status` acusa algo, contados da raiz do repositório
+    /// e terminados por NUL. Os repositórios dentro do vault ficam de fora.
+    pub(crate) fn touched(&self) -> Result<Vec<u8>, GitError> {
+        Ok(touched(&self.porcelain()?.stdout))
     }
 
     /// Os caminhos do vault que o Git guarda: a pasta dele, menos o estado
@@ -168,6 +161,31 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
         .map(|(path, kind)| Changed { path, kind })
         .collect();
     (status, upstream)
+}
+
+/// Em bytes: no Linux, um nome pode não ser UTF-8.
+fn touched(output: &[u8]) -> Vec<u8> {
+    let mut list = Vec::new();
+    let mut records = output.split(|byte| *byte == 0);
+    while let Some(record) = records.next() {
+        let fields = match record.first() {
+            Some(b'?') => 2,
+            Some(b'1') => 9,
+            Some(b'2') => 10,
+            Some(b'u') => 11,
+            _ => continue,
+        };
+        let from = record.starts_with(b"2").then(|| records.next()).flatten();
+        // `1 <XY> S...`: um submódulo, que também é outro repositório.
+        let submodule = fields > 2 && record.get(5) == Some(&b'S');
+        let path = record.splitn(fields, |byte| *byte == b' ').last();
+        let path = path.filter(|path| !submodule && !path.ends_with(b"/"));
+        for path in path.into_iter().chain(from) {
+            list.extend(path);
+            list.push(0);
+        }
+    }
+    list
 }
 
 /// Renomeada, com outra criada no nome antigo: esse nome está no `HEAD`, e o

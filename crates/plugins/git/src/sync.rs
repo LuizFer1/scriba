@@ -2,6 +2,8 @@
 //! força o envio nem reescreve o histórico.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
 use std::path::Path;
 
 use scriba_core::vault::VaultPath;
@@ -143,17 +145,17 @@ impl Git {
     /// Guarda num commit o que mudou no vault e devolve os arquivos. O que a
     /// pessoa preparou fora dele continua preparado.
     pub(crate) fn save(&self) -> Result<Vec<VaultPath>, GitError> {
-        // Um repositório dentro do vault fica de fora, como no `status`: o `add`
-        // o levaria como um submódulo vazio, ou pararia num ainda sem commit.
-        let mut paths: Vec<_> = self.vault_paths().collect();
-        paths.extend(self.inner_repositories()?);
+        let touched = self.touched()?;
+        if touched.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.add(&touched)?;
         let on_vault = |args: &[&str]| {
             let args = args.iter().map(|arg| (*arg).to_owned());
             args.chain(["--".to_owned()])
-                .chain(paths.clone())
+                .chain(self.vault_paths())
                 .collect::<Vec<_>>()
         };
-        self.run(on_vault(&["add", "-A"]), Limits::SLOW)?;
         // Sem diferença no índice não há commit: com `autocrlf`, o `status`
         // acusa mudança numa nota igual, e o `add` a desfaz.
         let list = ["diff", "--cached", "--name-only", "-z", "--find-renames"];
@@ -174,6 +176,21 @@ impl Git {
         ];
         self.run(on_vault(&commit), Limits::SLOW)?;
         Ok(saved)
+    }
+
+    /// Leva ao índice os arquivos de `list`, terminados por NUL. A lista é exata
+    /// porque o `add` erra com `:(exclude)`: num vault em subpasta, o Git 2.53
+    /// corta o começo de cada exclusão, e uma delas passa a valer para tudo.
+    fn add(&self, list: &[u8]) -> Result<(), GitError> {
+        let scratch = self.scratch()?;
+        let file = scratch.0.join("paths");
+        fs::write(&file, list)?;
+        let mut from = OsString::from("--pathspec-from-file=");
+        from.push(file);
+        let args = ["add", "-A", "--pathspec-file-nul"].map(OsString::from);
+        self.with("GIT_LITERAL_PATHSPECS", "1")
+            .run(args.into_iter().chain([from]), Limits::SLOW)
+            .map(drop)
     }
 
     /// O ramo atual, o que ele já acompanha, ou `origin` com o mesmo nome.
