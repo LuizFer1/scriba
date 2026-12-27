@@ -8,7 +8,8 @@ use resvg::usvg::fontdb::Database;
 const EXCALIFONT: &[u8] = include_bytes!("../../assets/fonts/Excalifont.ttf");
 const VIRGIL: &[u8] = include_bytes!("../../assets/fonts/Virgil.ttf");
 
-/// Lidas no primeiro desenho com texto, que é fora da thread da interface.
+/// Lidas na primeira chamada de `raster`, de `outline_svg` ou de um `svg` com
+/// imagem SVG, mesmo sem texto. Demora: fora da thread da interface.
 static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
     let mut fonts = Database::new();
     fonts.load_font_data(EXCALIFONT.to_vec());

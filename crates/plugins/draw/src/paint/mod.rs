@@ -227,7 +227,8 @@ fn frame_clip(element: &Element, frame: &Element, id: usize) -> String {
 }
 
 /// Os elementos pedidos, na ordem dada, num SVG que cobre a `area` deles. Os
-/// apagados ficam de fora; o fundo do quadro é de quem mostra.
+/// apagados ficam de fora; o fundo do quadro é de quem mostra. Com uma imagem
+/// SVG, a primeira chamada lê as fontes do sistema: fora da thread da interface.
 pub fn svg(scene: &Scene, elements: &[&Element], theme: Theme, load: Load) -> String {
     let context = Context { scene, theme, load };
     let frames: HashMap<&str, &Element> = scene

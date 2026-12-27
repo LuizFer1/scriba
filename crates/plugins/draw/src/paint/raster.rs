@@ -14,6 +14,11 @@ const MAX_SIDE: f64 = 4096.;
 /// Uma imagem maior que isto não é aberta: poucos bytes podem pedir gigabytes.
 const MAX_IMAGE_PIXELS: usize = 64_000_000;
 
+/// `.svgz`: o `usvg` o descompacta sem teto, e poucos bytes pedem gigabytes.
+fn compressed(data: &[u8]) -> bool {
+    data.starts_with(&[0x1f, 0x8b])
+}
+
 fn options() -> Options<'static> {
     let decode = ImageHrefResolver::default_data_resolver();
     Options {
@@ -23,7 +28,7 @@ fn options() -> Options<'static> {
                 let size = imagesize::blob_size(&data);
                 let huge = size
                     .is_ok_and(|size| size.width.saturating_mul(size.height) > MAX_IMAGE_PIXELS);
-                if huge {
+                if huge || compressed(&data) {
                     return None::<ImageKind>;
                 }
                 decode(mime, data, options)
@@ -37,9 +42,7 @@ fn options() -> Options<'static> {
 /// Um SVG de fora reescrito pelo `usvg`: ficam os desenhos; script, evento e
 /// endereço externo não passam.
 pub(super) fn sanitize(data: &[u8]) -> Option<String> {
-    // Só XML: um `.svgz` pode crescer sem limite ao abrir.
-    let start = data.iter().find(|byte| !byte.is_ascii_whitespace());
-    if !matches!(start, Some(b'<' | 0xef)) {
+    if compressed(data) {
         return None;
     }
     let tree = Tree::from_data(data, &options()).ok()?;
@@ -47,7 +50,8 @@ pub(super) fn sanitize(data: &[u8]) -> Option<String> {
 }
 
 /// O desenho `svg` no `zoom`, inteiro ou só o `clip`, em unidades dele a partir
-/// do canto. Passando de 4096 px num lado, o zoom diminui até caber.
+/// do canto. Passando de 4096 px num lado, o zoom diminui até caber. A primeira
+/// chamada lê as fontes do sistema: fora da thread da interface.
 pub fn raster(svg: &str, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
     let tree = Tree::from_str(svg, &options()).ok()?;
     let size = tree.size();
@@ -76,14 +80,21 @@ pub fn raster(svg: &str, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
 }
 
 /// O `svg` dos elementos com o texto virado em contorno: abre igual sem as
-/// fontes. É o que se exporta.
+/// fontes. É o que se exporta. `id_prefix` começa todo `id`, para dois desenhos
+/// na mesma página não dividirem um recorte. A primeira chamada lê as fontes do
+/// sistema: fora da thread da interface.
 pub fn outline_svg(
     scene: &Scene,
     elements: &[&Element],
     theme: Theme,
     load: Load,
+    id_prefix: &str,
 ) -> Option<String> {
     let drawing = svg(scene, elements, theme, load);
     let tree = Tree::from_str(&drawing, &options()).ok()?;
-    Some(tree.to_string(&WriteOptions::default()))
+    let write = WriteOptions {
+        id_prefix: Some(id_prefix.to_owned()),
+        ..WriteOptions::default()
+    };
+    Some(tree.to_string(&write))
 }

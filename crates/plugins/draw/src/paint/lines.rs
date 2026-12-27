@@ -31,9 +31,34 @@ fn toward(from: Point, to: Point, distance: f64) -> Point {
     ]
 }
 
+fn distance(a: Point, b: Point) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
+}
+
+/// Os pontos sem os degraus curtos demais para se ver: menos de 1 px entre dois
+/// trechos no mesmo sentido, que o rough desenharia como um nó (`isJog`).
+fn without_jogs(points: &[Point]) -> Vec<Point> {
+    // O item `n` diz se há um degrau entre os pontos `n + 1` e `n + 2`.
+    let jogs: Vec<bool> = points
+        .windows(4)
+        .map(|four| {
+            let &[a, b, c, d] = four else {
+                return false;
+            };
+            let ahead = (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]);
+            distance(b, c) < 1. && distance(a, b) >= 1. && distance(c, d) >= 1. && ahead > 0.
+        })
+        .collect();
+    let jog = |ix: Option<usize>| ix.and_then(|ix| jogs.get(ix)) == Some(&true);
+    let kept = points.iter().enumerate();
+    kept.filter(|&(ix, _)| !jog(ix.checked_sub(1)) && !jog(ix.checked_sub(2)))
+        .map(|(_, point)| *point)
+        .collect()
+}
+
 /// Os trechos retos de uma seta em cotovelo, com os cantos arredondados.
 fn elbow(points: &[Point]) -> Vec<Op> {
-    let distance = |a: Point, b: Point| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let points = without_jogs(points);
     let mut ops: Vec<Op> = points.first().copied().map(Op::Move).into_iter().collect();
     for three in points.windows(3) {
         let &[before, corner, after] = three else {

@@ -1,5 +1,7 @@
 //! As pontas das setas (`getArrowheadPoints` e `getArrowheadShapes`): a direção
-//! sai da curva já tremida do risco.
+//! sai da curva já tremida do risco. Falta o `getArrowheadSizeBeyondLastSegment`:
+//! numa seta de três pontos ou mais com o último trecho curto, a ponta sai menor
+//! que no Excalidraw.
 
 use serde_json::Value;
 

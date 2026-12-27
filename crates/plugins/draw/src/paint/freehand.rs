@@ -37,9 +37,10 @@ fn streamline(element: &Element) -> f64 {
 
 /// A largura varia com a pressão, gravada ou simulada pela velocidade.
 fn pressured(element: &Element, points: &[Point]) -> Vec<Point> {
-    let flag = element.raw.get("simulatePressure").and_then(Value::as_bool);
-    let simulate = flag.unwrap_or(true);
     let pressures = element.raw.get("pressures").and_then(Value::as_array);
+    let flag = element.raw.get("simulatePressure").and_then(Value::as_bool);
+    // Sem o campo, as pressões gravadas valem.
+    let simulate = flag.unwrap_or_else(|| pressures.is_none_or(Vec::is_empty));
     let input: Vec<InputPoint> = points
         .iter()
         .enumerate()
