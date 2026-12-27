@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::*;
 use scriba_shell::app::{self, AppState};
@@ -72,6 +72,14 @@ pub(crate) enum Length {
     Broken(PlayError),
 }
 
+/// A versão do arquivo de que uma duração foi contada: a data e o tamanho.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp(path: &Path) -> Stamp {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
 struct Current {
     owner: Owner,
     playback: Playback,
@@ -82,7 +90,9 @@ struct Current {
 pub struct NowPlaying {
     player: Option<Player>,
     current: Option<Current>,
-    lengths: HashMap<PathBuf, Length>,
+    lengths: HashMap<PathBuf, (Length, Stamp)>,
+    /// Confere se os arquivos de `lengths` mudaram.
+    checking: Option<Task<()>>,
     /// Um aviso de falha que ainda não apareceu na tela.
     failure: Option<String>,
     windows: HashMap<EntityId, Subscription>,
@@ -124,20 +134,21 @@ impl NowPlaying {
 
     /// A duração de `path`, contada em segundo plano na primeira pergunta.
     pub(crate) fn length(&mut self, path: &Path, cx: &mut Context<Self>) -> Length {
-        if let Some(length) = self.lengths.get(path) {
+        if let Some((length, _)) = self.lengths.get(path) {
             return length.clone();
         }
-        self.lengths.insert(path.to_owned(), Length::Counting);
+        let counting = (Length::Counting, None);
+        self.lengths.insert(path.to_owned(), counting);
         let path = path.to_owned();
         cx.spawn(async move |this, cx| {
             let counted = path.clone();
-            let found = cx
+            let (stamp, found) = cx
                 .background_executor()
-                .spawn(async move { duration(&counted) })
+                .spawn(async move { (stamp(&counted), duration(&counted)) })
                 .await;
             let length = found.map_or_else(Length::Broken, Length::Known);
             this.update(cx, |this, cx| {
-                this.lengths.insert(path, length);
+                this.lengths.insert(path, (length, stamp));
                 cx.notify();
             })
             .ok();
@@ -149,7 +160,42 @@ impl NowPlaying {
     /// Abrir uma nota dá outra chance ao arquivo que não abriu.
     fn retry(&mut self) {
         self.lengths
-            .retain(|_, length| !matches!(length, Length::Broken(_)));
+            .retain(|_, (length, _)| !matches!(length, Length::Broken(_)));
+    }
+
+    /// Algo mudou no vault: esquece a duração dos arquivos trocados.
+    fn recheck(&mut self, cx: &mut Context<Self>) {
+        let known: Vec<(PathBuf, Stamp)> = self
+            .lengths
+            .iter()
+            .filter(|(_, (length, _))| !matches!(length, Length::Counting))
+            .map(|(path, (_, stamp))| (path.clone(), *stamp))
+            .collect();
+        if known.is_empty() {
+            return;
+        }
+        self.checking = Some(cx.spawn(async move |this, cx| {
+            let changed: Vec<PathBuf> = cx
+                .background_executor()
+                .spawn(async move {
+                    let changed = known.into_iter().filter(|(path, old)| stamp(path) != *old);
+                    changed.map(|(path, _)| path).collect()
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                for path in &changed {
+                    this.lengths.remove(path);
+                    // Parado, o tocador ainda diria a duração de antes.
+                    if this.playback_of(path).is_some_and(|now| !now.playing) {
+                        this.stop(cx);
+                    }
+                }
+                if !changed.is_empty() {
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 
     /// Pausa o que estiver tocando.
@@ -222,7 +268,7 @@ impl NowPlaying {
             player.set_speed(app::settings(cx).audio.speed);
             player.play_from(path.to_owned(), from);
             let duration = match self.lengths.get(path) {
-                Some(Length::Known(duration)) => Some(*duration),
+                Some((Length::Known(duration), _)) => Some(*duration),
                 _ => None,
             };
             let playback = Playback {
@@ -336,13 +382,16 @@ impl NowPlaying {
         if current.playback.path != update.path {
             return;
         }
-        match &update.error {
-            Some(PlayError::Output(error)) => self.failure = Some(error.clone()),
-            Some(error) => {
-                let broken = Length::Broken(error.clone());
-                self.lengths.insert(update.path.clone(), broken);
+        let learned = match (&update.error, update.duration) {
+            (Some(PlayError::Output(error)), _) => {
+                self.failure = Some(error.clone());
+                None
             }
-            None => {}
+            (Some(error), _) => Some(Length::Broken(error.clone())),
+            (None, duration) => duration.map(Length::Known),
+        };
+        if let (Some(learned), Some((length, _))) = (learned, self.lengths.get_mut(&update.path)) {
+            *length = learned;
         }
         // A tela só mostra segundos: entre um e outro nada muda.
         let shown = |p: &Playback| (p.playing, p.position.as_secs(), p.duration, p.error.clone());
@@ -391,6 +440,11 @@ pub fn register(cx: &mut Registrar) {
         }
         Box::new(Host(cx.new(|cx| {
             cx.observe(&playing, |_, _, cx| cx.notify()).detach();
+            // O vigia do vault passa pelo índice.
+            cx.observe(&context.panel.index, |this: &mut Embeds, _, cx| {
+                this.playing.update(cx, |playing, cx| playing.recheck(cx));
+            })
+            .detach();
             Embeds {
                 playing,
                 vault: context.panel.vault.clone(),

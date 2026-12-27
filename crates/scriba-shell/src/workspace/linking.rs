@@ -24,9 +24,9 @@ use crate::editor::{EmbedSource, MarkdownEditor};
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
-const ATTACHMENTS: [&str; 17] = [
+const ATTACHMENTS: [&str; 18] = [
     "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif", "pdf", "mp3", "m4a", "wav", "ogg",
-    "mp4", "webm", "mov", "canvas",
+    "flac", "mp4", "webm", "mov", "canvas",
 ];
 
 /// Liga os resolvedores de imagem e de embed da nota. `location` acompanha a
@@ -45,8 +45,12 @@ pub(crate) fn install_resolvers(
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
         let (files, opened) = (data.clone(), location.clone());
-        editor
-            .set_file_resolver(move |target| files.borrow().resolve_any(&opened.borrow(), target));
+        editor.set_file_resolver(move |target, origin| {
+            let opened = opened.borrow();
+            files
+                .borrow()
+                .resolve_any(origin.unwrap_or(&opened), target)
+        });
         editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
         editor.set_completion_provider(completer(data.clone(), location.clone(), store, requests));
         editor.set_image_resolver(move |target| {

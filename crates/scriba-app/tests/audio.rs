@@ -59,11 +59,14 @@ struct Rig<'a> {
     deck: Arc<Deck>,
 }
 
-/// A janela com `a.md`, cujo texto é `note`, aberta; `a.wav` e `c.wav` duram
-/// 20 s.
+/// A janela com `a.md`, cujo texto é `note`, aberta; os WAV duram 20 s.
 fn rig<'a>(cx: &'a mut TestAppContext, note: &str) -> Rig<'a> {
-    let dir = vault(&[("a.md", note), ("b.md", "# B\n\n![[c.wav]]\n\nfim\n")]);
-    for name in ["a.wav", "c.wav"] {
+    let dir = vault(&[
+        ("a.md", note),
+        ("b.md", "# B\n\n![[c.wav]]\n\nfim\n"),
+        ("sub/d.md", "# D\n\n![](d.wav)\n\nfim\n"),
+    ]);
+    for name in ["a.wav", "c.wav", "sub/d.wav"] {
         std::fs::write(dir.path().join(name), wav(20)).unwrap();
     }
     std::fs::write(dir.path().join("x.ogg"), "isto não é som").unwrap();
@@ -249,6 +252,25 @@ fn a_player_inside_an_embedded_note_does_not_play(cx: &mut TestAppContext) {
     rig.cx.executor().advance_clock(Duration::from_secs(1));
     settle(rig.cx);
     assert!(rig.open_tapes().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_file_is_looked_for_from_the_note_that_embeds_it(cx: &mut TestAppContext) {
+    let mut rig = rig(cx, "# Nota\n\n![[d]]\n\nfim\n");
+    rig.shows("audio-stopped-d.wav");
+    rig.shows("audio-time-0:00 / 0:20");
+}
+
+#[gpui_kit::test]
+fn a_replaced_file_gets_its_new_length(cx: &mut TestAppContext) {
+    let mut rig = rig(cx, "# Nota\n\n![[a.wav]]\n\n![[x.ogg]]\n\nfim\n");
+    rig.shows("audio-time-0:00 / 0:20");
+    rig.shows("audio-unplayable-x.ogg");
+    std::fs::write(rig.file("a.wav"), wav(65)).unwrap();
+    std::fs::write(rig.file("x.ogg"), wav(3)).unwrap();
+    refresh(&rig.shell.clone(), rig.cx);
+    rig.shows("audio-time-0:00 / 1:05");
+    rig.shows("audio-stopped-x.ogg");
 }
 
 #[gpui_kit::test]

@@ -108,7 +108,7 @@ Na sessão principal, fora do repositório.
 - Mudar: `crates/scriba-app/src/{main,lib}.rs`, `theme/metrics.rs`
 
 - [ ] Extensões `flac`, `wav`, `mp3`, `m4a` e `ogg`. Aparência e textos de `Audio-estados`, coluna 1. O nome mostrado é o rótulo, se houver, ou o nome do arquivo.
-- [ ] Teclado: Tab chega ao tocar, à barra e à velocidade; na barra, setas pulam 5 s; Espaço toca e pausa.
+- [ ] Teclado, na Leitura: Tab chega ao tocar, à barra e à velocidade; na barra, setas pulam 5 s; Espaço toca e pausa. Em Live, Tab é do texto: o tocador recebe o foco por clique.
 - [ ] A velocidade vale para todos e fica em `settings.audio.speed`.
 - [ ] O áudio continua se a nota sair da tela; fechar a aba, desligar o plugin ou apagar o arquivo o para.
 - [ ] Testes: os três estados; pular pela barra; só um toca; arquivo ausente; desligar no meio.

@@ -172,10 +172,20 @@ fn a_recording_that_cannot_be_described_leaves_no_file() {
 }
 
 #[test]
-fn removing_a_recording_takes_both_files() {
+fn removing_a_recording_takes_every_copy_of_it() {
     let dir = tempfile::tempdir().unwrap();
     let (path, out) = pending::create(dir.path(), target(), at(100)).unwrap();
     drop(out);
+    // O que fica se o app cair enquanto compacta.
+    fs::write(path.with_extension("flac"), "som").unwrap();
+    fs::write(path.with_extension("flac.12.tmp"), "so").unwrap();
+    let (other, out) = pending::create(dir.path(), target(), at(100)).unwrap();
+    drop(out);
     pending::remove(&path).unwrap();
-    assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
+    let mut left: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    left.sort();
+    assert_eq!(left, [other.with_extension("json"), other]);
 }

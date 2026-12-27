@@ -11,6 +11,7 @@ use gpui_kit::*;
 use scriba_core::dates::format_date;
 use scriba_core::index::IndexData;
 use scriba_core::links::LinkStyle;
+use scriba_core::preview::{self, UnitKind};
 use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
 use super::Workspace;
@@ -108,6 +109,13 @@ fn create_attachment(
     fs.create_file(&place(&name)?, bytes)
 }
 
+/// Apaga o anexo que acabou de ser criado e nenhuma nota recebeu.
+fn undo_attachment(fs: &VaultFs, path: &VaultPath) {
+    if let Ok(file) = fs.absolute(path) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
 /// O texto que embute em `note` o arquivo `path`.
 fn embed_of(data: &IndexData, config: &VaultConfig, note: &VaultPath, path: &VaultPath) -> String {
     // Sem texto alternativo: `![](caminho)`; o wikilink não leva alias.
@@ -142,6 +150,26 @@ impl Placed {
     }
 }
 
+/// `at`, ou o fim do bloco que uma linha no meio partiria: as propriedades, um
+/// bloco de código, uma tabela ou HTML.
+fn outside_block(text: &str, at: usize) -> usize {
+    let units = preview::units(text);
+    let Some(unit) = units.iter().find(|unit| unit.range.contains(&at)) else {
+        return at;
+    };
+    let breaks = match unit.kind {
+        // Nada pode vir antes das propriedades.
+        UnitKind::Frontmatter => true,
+        UnitKind::Code { .. } | UnitKind::Table | UnitKind::Raw => at > unit.range.start,
+        _ => false,
+    };
+    if !breaks {
+        return at;
+    }
+    let block = &text[unit.range.clone()];
+    at.max(unit.range.start + block.trim_end_matches(['\r', '\n']).len())
+}
+
 /// `text` com `line` em `at` (sem posição, no fim), sozinha num parágrafo: só
 /// assim um embed é desenhado.
 fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
@@ -151,6 +179,7 @@ fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
     {
         at -= 1;
     }
+    at = outside_block(text, at);
     let (before, rest) = text.split_at(at);
     let blank = eol.repeat(2);
     let (lead, tail) = match before.strip_suffix('\n') {
@@ -215,16 +244,19 @@ pub fn attach_to_disk(item: &Deferred) -> Result<Attached, FsError> {
     let path = create_attachment(&fs, &config, item.mode, item.note, file, item.bytes)?;
     // Sem o índice daquele vault, o link sai com o caminho inteiro.
     let embed = embed_of(&IndexData::default(), &config, item.note, &path);
-    match fs.read(item.note) {
+    let attached = match fs.read(item.note) {
         Ok(found) => {
             let placed = with_line(&found.content, None, &embed);
-            fs.write(item.note, &placed.text, &found.stamp)?;
-            let (note, after) = (item.note.clone(), placed.after);
-            Ok(Attached { note, after })
+            fs.write(item.note, &placed.text, &found.stamp)
+                .map(|_| Attached {
+                    note: item.note.clone(),
+                    after: placed.after,
+                })
         }
         Err(FsError::NotFound | FsError::NotUtf8) => note_of_its_own(&fs, item, &embed),
         Err(error) => Err(error),
-    }
+    };
+    attached.inspect_err(|_| undo_attachment(&fs, &path))
 }
 
 impl Workspace {
@@ -388,13 +420,18 @@ impl Workspace {
             }
             // Sumiu, mudou por fora bem na hora ou espera uma decisão.
             Ok(()) | Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
-                let made = note_of_its_own(&fs, item, &embed)?;
+                let made = note_of_its_own(&fs, item, &embed)
+                    .inspect_err(|_| undo_attachment(&fs, &path))?;
                 self.index
                     .update(cx, |index, cx| index.note_saved(&made.note, &embed, cx));
                 self.refresh_tree(cx);
                 Ok(made)
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                undo_attachment(&fs, &path);
+                self.refresh_tree(cx);
+                Err(error)
+            }
         }
     }
 
@@ -443,7 +480,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::with_line;
+    use super::{Deferred, VaultMode, VaultPath, attach_to_disk, with_line};
 
     /// O texto, e o que vem depois do cursor de quem estava em `at`.
     fn put(text: &str, at: usize) -> (String, String) {
@@ -472,6 +509,41 @@ mod tests {
             put("um\n\n\n\ndois", 4),
             is("um\n\n![[a]]\n\n\n\ndois", "\n\ndois")
         );
+    }
+
+    #[test]
+    fn a_block_is_not_split() {
+        let placed = |text: &str, at| with_line(text, Some(at), "![[a]]").text;
+        let note = "---\nestado: aberto\n---\n# Nota\n";
+        let kept = "---\nestado: aberto\n---\n\n![[a]]\n\n# Nota\n";
+        for at in [0, 10, "---\nestado: aberto\n---".len()] {
+            assert_eq!(placed(note, at), kept, "{at}");
+        }
+        let code = "um\n\n```rust\nlet a = 1;\n```\n\nfim\n";
+        let kept = "um\n\n```rust\nlet a = 1;\n```\n\n![[a]]\n\nfim\n";
+        assert_eq!(placed(code, code.find("let").unwrap() + 3), kept);
+        let table = "| a |\n|---|\n| b |\n";
+        assert_eq!(placed(table, 9), "| a |\n|---|\n| b |\n\n![[a]]\n");
+        // Antes do bloco, a linha entra antes dele.
+        assert_eq!(placed("```\nx\n```\n", 0), "![[a]]\n\n```\nx\n```\n");
+    }
+
+    #[test]
+    fn a_note_that_cannot_be_written_leaves_no_attachment() {
+        let dir = tempfile::tempdir().unwrap();
+        // Uma pasta no lugar da nota: não dá para ler nem escrever.
+        std::fs::create_dir(dir.path().join("a.md")).unwrap();
+        let item = Deferred {
+            vault: dir.path(),
+            mode: VaultMode::Normal,
+            note: &VaultPath::new("a.md").unwrap(),
+            anchor: None,
+            name: "som",
+            extension: "flac",
+            bytes: b"som",
+        };
+        assert!(attach_to_disk(&item).is_err());
+        assert!(!dir.path().join("som.flac").exists());
     }
 
     #[test]

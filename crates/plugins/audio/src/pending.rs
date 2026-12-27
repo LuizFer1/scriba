@@ -55,17 +55,31 @@ pub fn create(dir: &Path, target: Target, started: SystemTime) -> io::Result<(Pa
 /// [`list`] não mostra.
 pub fn remove(wav: &Path) -> io::Result<()> {
     fs::remove_file(wav)?;
-    match fs::remove_file(wav.with_extension("json")) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+    remove_companions(wav)
+}
+
+/// Apaga o que fica ao lado do WAV: o `.json` e, se o app caiu ao compactar, o
+/// FLAC inteiro ou pela metade, que também é o som.
+fn remove_companions(wav: &Path) -> io::Result<()> {
+    let (Some(dir), Some(stem)) = (wav.parent(), wav.file_stem()) else {
+        return Ok(());
+    };
+    let prefix = format!("{}.", stem.to_string_lossy());
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name.starts_with(&prefix) && path != wav {
+            fs::remove_file(&path)?;
+        }
     }
+    Ok(())
 }
 
 /// Joga fora uma gravação: o som vai para a lixeira do sistema.
 pub(crate) fn discard(wav: &Path) -> Result<(), trash::Error> {
     trash::delete(wav)?;
-    // Sem o WAV, o `.json` que ficar não é mais listado.
-    let _ = fs::remove_file(wav.with_extension("json"));
+    // Sem o WAV, o que ficar não é mais listado.
+    let _ = remove_companions(wav);
     Ok(())
 }
 

@@ -86,7 +86,10 @@ impl MarkdownEditor {
 
     /// Como achar no vault o arquivo de um embed desenhado por
     /// [`Self::set_embed_renderer`]: recebe o caminho escrito (já sem `%20`).
-    pub fn set_file_resolver(&mut self, resolver: impl Fn(&str) -> Option<VaultPath> + 'static) {
+    pub fn set_file_resolver(
+        &mut self,
+        resolver: impl Fn(&str, Option<&VaultPath>) -> Option<VaultPath> + 'static,
+    ) {
         self.resources.set_file_resolver(resolver);
         self.list.remeasure();
     }

@@ -146,7 +146,7 @@ fn draw_xyz(editor: &Editor, cx: &mut VisualTestContext) -> Drawn {
             .into_any_element()
     });
     editor.update(cx, |editor, cx| {
-        editor.set_file_resolver(|target| {
+        editor.set_file_resolver(|target, _| {
             VaultPath::new(target)
                 .ok()
                 .filter(|_| !target.starts_with("falta"))

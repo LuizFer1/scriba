@@ -14,13 +14,18 @@ use super::render::{CodeRenderer, EmbedRenderer};
 
 type ImageResolver = Box<dyn Fn(&str) -> Option<PathBuf>>;
 type EmbedResolver = Box<dyn Fn(&str) -> Option<EmbedSource>>;
+/// Recebe o alvo escrito e a nota embutida onde está escrito (`None` é a nota
+/// aberta).
+type FileResolver = Box<dyn Fn(&str, Option<&VaultPath>) -> Option<VaultPath>>;
 /// Recebe o alvo escrito, se é um wikilink e a nota embutida onde está escrito
 /// (`None` é a nota aberta).
-type FileResolver = Box<dyn Fn(&str) -> Option<VaultPath>>;
 type LinkResolver = Box<dyn Fn(&str, bool, Option<&VaultPath>) -> bool>;
 
 /// Alvo, se é wikilink e a nota embutida onde está escrito.
 type LinkKey = (String, bool, Option<VaultPath>);
+
+/// Alvo e a nota embutida onde está escrito.
+type FileKey = (String, Option<VaultPath>);
 
 /// O Markdown de uma nota embutida e de onde ele veio.
 pub struct EmbedSource {
@@ -49,7 +54,7 @@ pub(super) struct Resources {
     embed_resolver: Option<EmbedResolver>,
     link_resolver: Option<LinkResolver>,
     file_resolver: Option<FileResolver>,
-    files: RefCell<HashMap<String, Option<VaultPath>>>,
+    files: RefCell<HashMap<FileKey, Option<VaultPath>>>,
     images: RefCell<HashMap<String, Option<PathBuf>>>,
     embeds: RefCell<HashMap<String, Option<Rc<Embed>>>>,
     links: RefCell<HashMap<LinkKey, bool>>,
@@ -86,20 +91,22 @@ impl Resources {
         self.links.get_mut().clear();
     }
 
-    pub fn set_file_resolver(&mut self, resolver: impl Fn(&str) -> Option<VaultPath> + 'static) {
+    pub fn set_file_resolver(
+        &mut self,
+        resolver: impl Fn(&str, Option<&VaultPath>) -> Option<VaultPath> + 'static,
+    ) {
         self.file_resolver = Some(Box::new(resolver));
         self.files.get_mut().clear();
     }
 
-    pub fn file(&self, target: &str) -> Option<VaultPath> {
+    pub fn file(&self, target: &str, origin: Option<&VaultPath>) -> Option<VaultPath> {
         let resolver = self.file_resolver.as_ref()?;
-        if let Some(found) = self.files.borrow().get(target) {
+        let key = (target.to_owned(), origin.cloned());
+        if let Some(found) = self.files.borrow().get(&key) {
             return found.clone();
         }
-        let found = resolver(target);
-        self.files
-            .borrow_mut()
-            .insert(target.to_owned(), found.clone());
+        let found = resolver(target, origin);
+        self.files.borrow_mut().insert(key, found.clone());
         found
     }
 

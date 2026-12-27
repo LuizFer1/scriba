@@ -240,6 +240,37 @@ fn another_vault_is_not_asked_about_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn switching_vaults_with_the_question_open_asks_only_once(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    crashed(&mut recording, None);
+    recording.rig.shows("recording-ask");
+    let root = open_root(&mut recording);
+    let other = vault(&[("o.md", "o\n")]);
+    switch_to(&mut recording, other.path().to_owned());
+    assert!(!has_dialog(recording.rig.cx));
+    switch_to(&mut recording, root);
+    recording.rig.click("recording-recover");
+    recording.saved();
+    assert!(!has_dialog(recording.rig.cx));
+}
+
+#[gpui_kit::test]
+fn recovering_while_another_records_says_so_and_keeps_it(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    let left = crashed(&mut recording, None);
+    recording.rig.shows("recording-ask");
+    let shell = recording.rig.shell.clone();
+    open_note(&shell, recording.rig.cx, "a.md");
+    on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
+        scriba_app::commands::shell::run(workspace, "audio.record", window, cx)
+    });
+    recording.rig.shows("status-recording");
+    recording.rig.click("recording-recover");
+    assert_eq!(notices(&mut recording.rig), 1);
+    assert!(left.exists());
+}
+
+#[gpui_kit::test]
 fn a_note_opened_on_its_own_is_asked_about_too(cx: &mut TestAppContext) {
     let mut recording = rig(cx);
     crashed(&mut recording, None);
@@ -252,12 +283,13 @@ fn a_note_opened_on_its_own_is_asked_about_too(cx: &mut TestAppContext) {
     recording.rig.shows("recording-ask");
 }
 
-#[gpui_kit::test]
-fn an_unreadable_target_still_recovers_the_sound(cx: &mut TestAppContext) {
+/// Recupera depois de trocar o `.json`: o áudio ganha uma nota só dele.
+fn recovered_on_its_own(cx: &mut TestAppContext, damage: impl Fn(&str) -> String) {
     let mut recording = rig(cx);
-    let left = crashed(&mut recording, None);
+    let json = crashed(&mut recording, None).with_extension("json");
     keys(recording.rig.cx, "escape");
-    std::fs::write(left.with_extension("json"), "?").unwrap();
+    let meta = std::fs::read_to_string(&json).unwrap();
+    std::fs::write(&json, damage(&meta)).unwrap();
     reopen(&mut recording);
     recording.rig.click("recording-recover");
     let embed = recording.saved();
@@ -267,6 +299,20 @@ fn an_unreadable_target_still_recovers_the_sound(cx: &mut TestAppContext) {
         format!("{embed}\n\n")
     );
     assert_eq!(recording.on_disk(), NOTE);
+}
+
+#[gpui_kit::test]
+fn an_unreadable_target_still_recovers_the_sound(cx: &mut TestAppContext) {
+    recovered_on_its_own(cx, |_| "?".to_owned());
+}
+
+#[gpui_kit::test]
+fn a_target_outside_the_vault_still_recovers_the_sound(cx: &mut TestAppContext) {
+    recovered_on_its_own(cx, |meta| {
+        let changed = meta.replace("\"note\":\"", "\"note\":\"../");
+        assert_ne!(changed, meta);
+        changed
+    });
 }
 
 /// Pede para gravar num microfone que não abre.

@@ -8,9 +8,9 @@ use super::{Link, LinkKind, NoteData, TagUse, percent_decode};
 use crate::frontmatter::{self, IndexedProperties};
 
 /// Extensões que tornam o destino de um link Markdown um arquivo do vault.
-const LOCAL_EXTENSIONS: [&str; 15] = [
+const LOCAL_EXTENSIONS: [&str; 16] = [
     "md", "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "pdf", "mp3", "mp4", "wav", "webm",
-    "ogg", "m4a",
+    "ogg", "m4a", "flac",
 ];
 
 /// Número e texto da linha de uma posição, para mostrar o contexto.

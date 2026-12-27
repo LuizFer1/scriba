@@ -142,7 +142,7 @@ impl MarkdownEditor {
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
         let file = EmbedFile {
-            path: self.resources.file(&target),
+            path: self.resources.file(&target, row.origin),
             label: label.cloned().unwrap_or_default(),
             interactive: row.keyed,
             target,

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::notification::Notification;
@@ -25,24 +25,50 @@ use crate::{notices, view};
 /// As que ainda falta perguntar.
 type Left = VecDeque<Pending>;
 
+/// A gravação perguntada e as que faltam, até a primeira resposta.
+type Asked = RefCell<Option<(Pending, Left)>>;
+
+/// A última pergunta aberta; o diálogo a segura enquanto está na tela.
+struct OnScreen(Weak<Asked>);
+
+impl Global for OnScreen {}
+
 pub(crate) fn vault_changed(_: Option<&Path>, cx: &mut App) {
     // O serviço é chamado no meio da troca: a pergunta vem depois dela.
     cx.defer(offer);
 }
 
-/// Pergunta pelo que sobrou do vault aberto. A raiz vem da janela: a que o
-/// serviço recebe é `None` no modo avulso, onde também se grava.
+/// Pergunta pelo que sobrou do vault aberto, no lugar da pergunta do anterior.
 fn offer(cx: &mut App) {
+    let left = left_behind(cx).unwrap_or_default();
+    host::with_workspace(cx, |_, window, cx| {
+        // A janela está em uso aqui: a pergunta abre depois.
+        window.defer(cx, |window, cx| {
+            withdraw(window, cx);
+            ask(left, window, cx);
+        });
+    });
+}
+
+/// Fecha a pergunta que ainda está na tela, sem resposta.
+fn withdraw(window: &mut Window, cx: &mut App) {
+    let asked = cx
+        .try_global::<OnScreen>()
+        .and_then(|last| last.0.upgrade());
+    if asked.is_some_and(|asked| asked.borrow_mut().take().is_some()) {
+        window.close_dialog(cx);
+    }
+}
+
+/// O que sobrou do vault aberto. A raiz vem da janela: a que o serviço recebe é
+/// `None` no modo avulso, onde também se grava.
+fn left_behind(cx: &App) -> Option<Left> {
     // Uma gravação em andamento está na mesma pasta, e não sobrou.
     if !is_on(cx, "audio") || !service::idle(cx) {
-        return;
+        return None;
     }
-    let workspace = host::workspace(cx).and_then(|workspace| workspace.upgrade());
-    let fs = workspace.and_then(|workspace| workspace.read(cx).fs(cx));
-    let (Some(fs), Some(folder)) = (fs, service::folder(cx)) else {
-        return;
-    };
-    let left: Left = pending::list(&folder)
+    let fs = host::workspace(cx)?.upgrade()?.read(cx).fs(cx)?;
+    let left = pending::list(&service::folder(cx)?)
         .into_iter()
         .filter(|found| {
             found
@@ -51,10 +77,7 @@ fn offer(cx: &mut App) {
                 .is_none_or(|target| target.vault == fs.root())
         })
         .collect();
-    host::with_workspace(cx, |_, window, cx| {
-        // A janela está em uso aqui: a pergunta abre depois.
-        window.defer(cx, |window, cx| ask(left, window, cx));
-    });
+    Some(left)
 }
 
 fn ask(mut left: Left, window: &mut Window, cx: &mut App) {
@@ -63,7 +86,8 @@ fn ask(mut left: Left, window: &mut Window, cx: &mut App) {
     };
     let question = question_of(&found, cx);
     // A primeira resposta leva a gravação e as que faltam.
-    let asked = Rc::new(RefCell::new(Some((found, left))));
+    let asked: Rc<Asked> = Rc::new(RefCell::new(Some((found, left))));
+    cx.set_global(OnScreen(Rc::downgrade(&asked)));
     let ok = question.ok.clone();
     let buttons = {
         let asked = asked.clone();
@@ -136,10 +160,14 @@ fn discard(found: &Pending, left: Left, window: &mut Window, cx: &mut App) {
 fn recover(found: Pending, left: Left, window: &mut Window, cx: &mut App) {
     let Some(take) = take_of(&found, window, cx) else {
         notices::fail("audio.error.save", window, cx);
+        ask(left, window, cx);
         return;
     };
     let recording = Recording::shared(cx);
     let Some(saving) = recording.update(cx, |recording, cx| recording.recover(take, cx)) else {
+        // Outra gravação está em andamento; esta continua guardada.
+        notices::fail("audio.error.save", window, cx);
+        ask(left, window, cx);
         return;
     };
     window
@@ -156,13 +184,15 @@ fn take_of(found: &Pending, window: &Window, cx: &App) -> Option<Take> {
     let zone = host::now(cx).time_zone().clone();
     let started = Timestamp::try_from(found.started).ok()?;
     let name = service::recording_name(started.to_zoned(zone).datetime());
-    let (vault, note) = match &found.target {
-        Some(target) => (target.vault.clone(), VaultPath::new(&target.note).ok()?),
+    let vault = match &found.target {
+        Some(target) => target.vault.clone(),
+        None => open.fs(cx)?.root().to_owned(),
+    };
+    let target = found.target.as_ref();
+    let note = match target.and_then(|target| VaultPath::new(&target.note).ok()) {
+        Some(note) => note,
         // Sem saber para onde ia, ganha uma nota com o nome dela.
-        None => {
-            let note = VaultPath::new(&format!("{name}.md")).ok()?;
-            (open.fs(cx)?.root().to_owned(), note)
-        }
+        None => VaultPath::new(&format!("{name}.md")).ok()?,
     };
     Some(Take {
         wav: found.wav.clone(),
