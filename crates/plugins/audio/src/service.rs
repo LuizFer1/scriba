@@ -5,26 +5,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{Icon, WindowExt as _};
 use gpui_kit::*;
+use jiff::civil::DateTime;
 use scriba_core::dates::format_date;
 use scriba_core::vault::VaultPath;
 use scriba_shell::app::{self, AppState};
 use scriba_shell::editor::{Anchor, EditorMode};
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::plugins::is_on;
+use scriba_shell::plugins::{Question, is_on};
 use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Attached, Deferred, Workspace, attach_to_disk, clock};
 
 use crate::blocks::{NowPlaying, system_devices};
-use crate::input::{Input, Microphone};
+use crate::input::{Input, InputError, Microphone};
 use crate::pending::{self, Target};
-use crate::recorder::{Recorder, Status};
+use crate::recorder::{RecordError, Recorder, Status};
 use crate::wav::WavReader;
-use crate::{flac, view};
+use crate::{flac, notices};
 
 /// De onde o som vem e onde fica o que ainda não virou nota.
 #[derive(Clone)]
@@ -54,6 +53,11 @@ fn microphones(cx: &App) -> Option<Microphones> {
     })
 }
 
+/// Onde ficam os temporários das gravações.
+pub(crate) fn folder(cx: &App) -> Option<PathBuf> {
+    microphones(cx).map(|microphones| microphones.folder)
+}
+
 /// O que a barra de status mostra de uma gravação em andamento.
 pub(crate) struct Live {
     recorder: Recorder,
@@ -74,28 +78,31 @@ pub(crate) enum Stage {
 }
 
 /// O que se guarda do começo de uma gravação até ela entrar na nota.
-struct Take {
-    wav: PathBuf,
-    vault: PathBuf,
-    mode: VaultMode,
-    note: VaultPath,
-    anchor: Anchor,
+pub(crate) struct Take {
+    pub wav: PathBuf,
+    pub vault: PathBuf,
+    pub mode: VaultMode,
+    pub note: VaultPath,
+    /// `None` numa gravação recuperada, que vai para o fim da nota.
+    pub anchor: Option<Anchor>,
     /// O nome do arquivo, sem a extensão.
-    name: String,
-    window: AnyWindowHandle,
-    workspace: WeakEntity<Workspace>,
+    pub name: String,
+    pub window: AnyWindowHandle,
+    pub workspace: WeakEntity<Workspace>,
 }
 
 /// A gravação que entrou numa nota.
-struct Saved {
-    attached: Attached,
-    bytes: usize,
-    duration: Duration,
+pub(crate) struct Saved {
+    pub attached: Attached,
+    pub bytes: usize,
+    pub duration: Duration,
 }
 
 #[derive(Default)]
 pub(crate) struct Recording {
     pub stage: Stage,
+    /// Quem espera a gravação acabar; soltar o remetente avisa.
+    waiting: Vec<async_channel::Sender<()>>,
 }
 
 struct Shared(Entity<Recording>);
@@ -121,6 +128,9 @@ impl Recording {
     }
 
     fn set(&mut self, stage: Stage, cx: &mut Context<Self>) {
+        if matches!(stage, Stage::Idle) {
+            self.waiting.clear();
+        }
         self.stage = stage;
         // A barra de status de todas as janelas mostra a gravação.
         cx.refresh_windows();
@@ -165,7 +175,7 @@ impl Recording {
             return;
         };
         let Some(Microphones { input, folder }) = microphones(cx) else {
-            fail("audio.error.record", window, cx);
+            notices::fail("audio.error.record", window, cx);
             return;
         };
         let vault = fs.root().to_owned();
@@ -183,17 +193,16 @@ impl Recording {
                 Ok((wav, recorder))
             });
         let Ok((wav, recorder)) = started else {
-            fail("audio.error.record", window, cx);
+            notices::fail("audio.error.record", window, cx);
             return;
         };
         NowPlaying::shared(cx).update(cx, |playing, cx| playing.pause(cx));
-        let date = format_date("YYYY-MM-DD HH.mm", clock::now());
         let take = Take {
             wav,
             vault,
             mode: workspace.vault().read(cx).mode,
-            anchor: editor.update(cx, |editor, _| editor.anchor()),
-            name: tf("audio.recording_name", &[("date", &date)]).to_string(),
+            anchor: Some(editor.update(cx, |editor, _| editor.anchor())),
+            name: recording_name(clock::now()),
             window: window.window_handle(),
             workspace: handle,
             note,
@@ -236,18 +245,50 @@ impl Recording {
                     }
                 }
             }
-            // Também quando ela acaba sozinha: o microfone sumiu, o disco encheu.
-            let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
             // Sem o fim, a thread caiu no meio: também é uma falha.
-            let failed = ended.as_ref().is_none_or(|(_, error)| error.is_some());
-            let saved = save(&take, ended.map(|(duration, _)| duration), cx).await;
-            let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
-            let _ = take.window.update(cx, |_, window, cx| {
-                tell(&take, saved, failed, window, cx);
-            });
+            let (heard, failure) = match ended {
+                Some((duration, error)) => (Some(duration), error),
+                None => {
+                    let died = InputError::Other("the recorder stopped".into());
+                    (None, Some(RecordError::Input(died)))
+                }
+            };
+            conclude(this, take, heard, failure, cx).await;
         })
         .detach();
     }
+
+    /// Põe na nota uma gravação que sobrou. `None` com outra em andamento.
+    pub(crate) fn recover(&mut self, take: Take, cx: &mut Context<Self>) -> Option<Task<()>> {
+        if !matches!(self.stage, Stage::Idle) {
+            return None;
+        }
+        self.set(Stage::Saving, cx);
+        Some(cx.spawn(async move |this, cx| conclude(this, take, None, None, cx).await))
+    }
+}
+
+/// O nome do arquivo de uma gravação começada em `at`, sem a extensão.
+pub(crate) fn recording_name(at: DateTime) -> String {
+    let date = format_date("YYYY-MM-DD HH.mm", at);
+    tf("audio.recording_name", &[("date", &date)]).to_string()
+}
+
+/// Também quando ela acaba sozinha (o microfone sumiu, o disco encheu): salva,
+/// libera a próxima e avisa.
+async fn conclude(
+    this: WeakEntity<Recording>,
+    take: Take,
+    heard: Option<Duration>,
+    failure: Option<RecordError>,
+    cx: &mut AsyncApp,
+) {
+    let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
+    let saved = save(&take, heard, cx).await;
+    let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
+    let _ = take.window.update(cx, |_, window, cx| {
+        notices::tell(&take, saved, failure, window, cx);
+    });
 }
 
 /// Compacta e põe na nota; só então os temporários são apagados. `None` se não
@@ -287,7 +328,7 @@ async fn save(
         vault: &take.vault,
         mode: take.mode,
         note: &take.note,
-        anchor: &take.anchor,
+        anchor: take.anchor.as_ref(),
         name: &take.name,
         extension: "flac",
         bytes: &bytes,
@@ -313,61 +354,6 @@ async fn save(
     }))
 }
 
-fn fail(key: &str, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::error(t(key)).title(t("error.title")), cx);
-}
-
-/// Os avisos do fim de uma gravação.
-fn tell(
-    take: &Take,
-    saved: Result<Option<Saved>, ()>,
-    failed: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if failed {
-        fail("audio.error.record", window, cx);
-    }
-    match saved {
-        Ok(Some(saved)) => tell_saved(take, saved, window, cx),
-        Ok(None) => {}
-        Err(()) => fail("audio.error.save", window, cx),
-    }
-}
-
-fn tell_saved(take: &Take, saved: Saved, window: &mut Window, cx: &mut App) {
-    let note = saved.attached.note;
-    let title = tf("audio.saved_in", &[("note", note.stem())]);
-    let length = view::spelled(saved.duration);
-    let message = format!("{length} · {}", view::size(saved.bytes));
-    let (workspace, vault) = (take.workspace.clone(), take.vault.clone());
-    let (mode, after) = (take.mode, saved.attached.after);
-    let notification = Notification::new()
-        .icon(Icon::new(IconName::Mic))
-        .title(title)
-        .message(message)
-        .action(move |_, _, cx| {
-            let (workspace, vault, note) = (workspace.clone(), vault.clone(), note.clone());
-            Button::new("show-recording")
-                .debug_selector(|| "show-recording".to_owned())
-                .outline()
-                .label(t("audio.show_in_note"))
-                .on_click(cx.listener(move |notification, _, window, cx| {
-                    notification.dismiss(window, cx);
-                    let _ = workspace.update(cx, |workspace, cx| {
-                        let open = workspace.fs(cx).is_some_and(|fs| fs.root() == vault);
-                        if open {
-                            workspace.open_at(&note, Some(after..after), window, cx);
-                        } else {
-                            let (vault, note) = (vault.clone(), Some(note.clone()));
-                            workspace.switch_vault(vault, mode, note, window, cx);
-                        }
-                    });
-                }))
-        });
-    window.push_notification(notification, cx);
-}
-
 /// `audio.record`: começa a gravar; gravando, para.
 pub(crate) fn record(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let handle = cx.weak_entity();
@@ -382,4 +368,42 @@ pub(crate) fn record(workspace: &mut Workspace, window: &mut Window, cx: &mut Co
 /// `audio.pause`: pausa a gravação, ou continua.
 pub(crate) fn pause(_: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>) {
     Recording::shared(cx).update(cx, |recording, cx| recording.toggle_pause(cx));
+}
+
+/// Antes de fechar, sair ou trocar de vault: para, e avisa quando a gravação
+/// tiver entrado na nota.
+pub(crate) fn leaving(cx: &mut App) -> Option<Task<()>> {
+    let recording = cx.try_global::<Shared>()?.0.clone();
+    recording.update(cx, |recording, cx| {
+        recording.stop(cx);
+        if matches!(recording.stage, Stage::Idle) {
+            return None;
+        }
+        let (waiting, done) = async_channel::bounded::<()>(1);
+        recording.waiting.push(waiting);
+        Some(cx.spawn(async move |_, _| {
+            // Só termina quando o remetente é solto.
+            let _ = done.recv().await;
+        }))
+    })
+}
+
+/// Se não há gravação em andamento nem sendo salva.
+pub(crate) fn idle(cx: &App) -> bool {
+    cx.try_global::<Shared>()
+        .is_none_or(|shared| matches!(shared.0.read(cx).stage, Stage::Idle))
+}
+
+/// Desligar o plugin gravando pergunta antes; a resposta para e salva.
+pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
+    let recording = cx.try_global::<Shared>()?.0.read(cx);
+    let Stage::Recording(live) = &recording.stage else {
+        return None;
+    };
+    Some(Question {
+        title: t("audio.off.title"),
+        text: tf("audio.off.text", &[("note", &live.note)]),
+        ok: t("audio.off.ok"),
+        strong: Some(live.note.clone().into()),
+    })
 }

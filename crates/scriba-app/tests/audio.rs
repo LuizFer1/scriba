@@ -1,7 +1,10 @@
 //! O tocador dos áudios embutidos na nota, sobre um vault temporário e com uma
 //! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
-//! com um microfone de mentira, está em `audio/record.rs`.
+//! com um microfone de mentira, está em `audio/record.rs`; fechar, recuperar e
+//! os avisos, em `audio/leaving.rs`.
 
+#[path = "audio/leaving.rs"]
+mod leaving;
 #[path = "audio/record.rs"]
 mod record;
 
@@ -30,7 +33,7 @@ use tempfile::TempDir;
 const RATE: u32 = 8_000;
 
 /// `seconds` de silêncio em WAV, mono e 16 bits.
-fn wav(seconds: u32) -> Vec<u8> {
+pub(crate) fn wav(seconds: u32) -> Vec<u8> {
     let data = RATE * 2 * seconds;
     let mut bytes = Vec::new();
     bytes.extend(b"RIFF");
@@ -82,7 +85,7 @@ fn rig<'a>(cx: &'a mut TestAppContext, note: &str) -> Rig<'a> {
 
 impl Rig<'_> {
     /// Espera o que depende da thread do tocador, que anda no tempo de verdade.
-    fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+    pub(crate) fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             self.cx.executor().advance_clock(Duration::from_millis(100));
@@ -95,11 +98,11 @@ impl Rig<'_> {
         }
     }
 
-    fn shows(&mut self, selector: &'static str) {
+    pub(crate) fn shows(&mut self, selector: &'static str) {
         self.until(selector, |rig| rig.cx.debug_bounds(selector).is_some());
     }
 
-    fn click(&mut self, selector: &'static str) {
+    pub(crate) fn click(&mut self, selector: &'static str) {
         self.shows(selector);
         let bounds = self.cx.debug_bounds(selector).expect(selector);
         self.cx

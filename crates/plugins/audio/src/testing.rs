@@ -14,6 +14,19 @@ use crate::{Input, InputError, Output, Sink, Stream};
 pub const RATE: u32 = 48_000;
 const TONE: f32 = 440.;
 
+struct Broken(InputError);
+
+/// Um microfone que não abre, e diz por quê.
+pub fn broken_microphone(error: InputError) -> Arc<dyn Input> {
+    Arc::new(Broken(error))
+}
+
+impl Input for Broken {
+    fn open(&self, _: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+        Err(self.0.clone())
+    }
+}
+
 /// Um tom de 440 Hz em dois canais, do quadro `from` em diante.
 pub fn tone(from: usize, frames: usize) -> Vec<f32> {
     (from..from + frames)
@@ -28,6 +41,8 @@ type Block = Result<Vec<f32>, InputError>;
 
 /// A falha que, em vez de chegar como erro, derruba a thread que grava.
 const CRASH: &str = "crash";
+/// A leitura que não volta, como a de um driver travado.
+const STALL: &str = "stall";
 
 struct Fake(Mutex<Option<Receiver<Block>>>);
 
@@ -65,6 +80,11 @@ impl Feed {
         self.0.send(Err(error)).unwrap();
     }
 
+    /// A leitura trava até o `Feed` ser solto.
+    pub fn stall(&self) {
+        self.fail(InputError::Other(STALL.into()));
+    }
+
     /// Como num pânico do driver: a gravação acaba sem se despedir.
     pub fn crash(&self) {
         self.fail(InputError::Other(CRASH.into()));
@@ -90,6 +110,10 @@ impl Stream for FakeStream {
     fn read(&mut self, wait: Duration) -> Result<Vec<f32>, InputError> {
         match self.0.recv_timeout(wait) {
             Ok(Err(InputError::Other(error))) if error == CRASH => panic!("{CRASH}"),
+            Ok(Err(InputError::Other(error))) if error == STALL => {
+                while self.0.recv().is_ok() {}
+                Err(InputError::Lost)
+            }
             Ok(block) => block,
             Err(RecvTimeoutError::Timeout) => Ok(Vec::new()),
             Err(RecvTimeoutError::Disconnected) => Err(InputError::Lost),

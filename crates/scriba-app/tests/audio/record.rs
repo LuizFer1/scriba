@@ -7,7 +7,6 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Modifiers, TestAppContext, Window};
 use scriba_app::plugins::turn_off;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_app::workspace::panels::VaultMode;
 use scriba_plugin_audio::testing::{Feed, microphone};
 use scriba_plugin_audio::{InputError, duration, install_input};
 use scriba_shell::testing::{self, *};
@@ -15,17 +14,17 @@ use tempfile::TempDir;
 
 use super::{Rig, rig as player_rig};
 
-const NOTE: &str = "# Nota\n\num\n\ndois\n";
+pub(super) const NOTE: &str = "# Nota\n\num\n\ndois\n";
 
-struct Recording<'a> {
-    rig: Rig<'a>,
+pub(super) struct Recording<'a> {
+    pub rig: Rig<'a>,
     /// Onde ficam os temporários.
-    pending: TempDir,
-    feed: Feed,
+    pub pending: TempDir,
+    pub feed: Feed,
 }
 
 /// A janela com `a.md` aberta e o cursor depois de `um`.
-fn rig<'a>(cx: &'a mut TestAppContext) -> Recording<'a> {
+pub(super) fn rig<'a>(cx: &'a mut TestAppContext) -> Recording<'a> {
     rig_with(cx, NOTE)
 }
 
@@ -47,7 +46,7 @@ fn select(rig: &mut Rig, at: usize) {
     settle(rig.cx);
 }
 
-fn flacs(folder: &std::path::Path) -> Vec<PathBuf> {
+pub(super) fn flacs(folder: &std::path::Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
@@ -60,7 +59,7 @@ fn flacs(folder: &std::path::Path) -> Vec<PathBuf> {
     found
 }
 
-fn notices(rig: &mut Rig) -> usize {
+pub(super) fn notices(rig: &mut Rig) -> usize {
     let shown = |window: &mut Window, cx: &mut App| window.notifications(cx).len();
     rig.cx.update(shown)
 }
@@ -71,7 +70,7 @@ impl Recording<'_> {
     }
 
     /// Começa a gravar e ouve um segundo e meio.
-    fn start(&mut self) {
+    pub(super) fn start(&mut self) {
         self.command("cmd.audio_record");
         self.rig.shows("status-recording");
         self.feed.play(0, 1.5);
@@ -79,7 +78,7 @@ impl Recording<'_> {
     }
 
     /// Espera a gravação entrar em alguma nota e devolve o embed dela.
-    fn saved(&mut self) -> String {
+    pub(super) fn saved(&mut self) -> String {
         self.rig.until("os temporários saírem", |rig| {
             rig.cx.debug_bounds("status-saving").is_none()
         });
@@ -107,7 +106,7 @@ impl Recording<'_> {
         self.saved()
     }
 
-    fn on_disk(&self) -> String {
+    pub(super) fn on_disk(&self) -> String {
         content(&self.rig.dir, "a.md")
     }
 }
@@ -246,34 +245,6 @@ fn a_closed_note_gets_it_at_the_end(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn another_vault_does_not_get_it(cx: &mut TestAppContext) {
-    let mut recording = rig(cx);
-    recording.start();
-    let other = vault(&[("a.md", "outra\n")]);
-    let root = other.path().to_owned();
-    let shell = recording.rig.shell.clone();
-    on_shell(&shell, recording.rig.cx, |shell, window, cx| {
-        shell.switch_vault(root, VaultMode::Normal, None, window, cx);
-    });
-    testing::open_note(&shell, recording.rig.cx, "a.md");
-
-    let embed = recording.stop();
-    // O link sai com o caminho do arquivo, sem o índice daquele vault.
-    let target = format!("./{}", &embed[3..embed.len() - 2]);
-    let text = recording.on_disk();
-    assert_eq!(text, format!("{NOTE}\n![[{target}]]\n\n"));
-    assert_eq!(content(&other, "a.md"), "outra\n");
-    assert!(flacs(other.path()).is_empty());
-    // De volta ao vault de antes, o link toca.
-    let root = recording.rig.dir.path().to_owned();
-    on_shell(&shell, recording.rig.cx, |shell, window, cx| {
-        shell.switch_vault(root, VaultMode::Normal, None, window, cx);
-    });
-    testing::open_note(&shell, recording.rig.cx, "a.md");
-    recording.draws_player(&format!("![[{target}]]"));
-}
-
-#[gpui_kit::test]
 fn a_deleted_note_gives_way_to_a_new_one(cx: &mut TestAppContext) {
     let mut recording = rig(cx);
     recording.start();
@@ -403,8 +374,9 @@ fn a_microphone_that_goes_away_keeps_what_it_heard(cx: &mut TestAppContext) {
     recording.feed.fail(InputError::Lost);
     let embed = recording.saved();
     assert!(recording.on_disk().contains(&embed));
-    // O erro e o "salva".
-    assert_eq!(notices(&mut recording.rig), 2);
+    // Um aviso só: parou, e o que se ouviu está na nota.
+    assert_eq!(notices(&mut recording.rig), 1);
+    assert!(recording.rig.cx.debug_bounds("show-recording").is_some());
 }
 
 #[gpui_kit::test]

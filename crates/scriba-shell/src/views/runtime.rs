@@ -37,6 +37,10 @@ pub struct Service {
     /// O plugin foi desligado: encerra o que corre. Depois vêm
     /// `vault_changed(None)` e `quit`.
     pub off: fn(&mut App),
+    /// A janela vai fechar, o app sair ou o vault trocar: começa a terminar o
+    /// que precisa dela. A tarefa acaba quando terminou, e largá-la não
+    /// interrompe. `None` se não há nada.
+    pub leaving: fn(&mut App) -> Option<Task<()>>,
 }
 
 impl Service {
@@ -49,6 +53,7 @@ impl Service {
         woke: |_| {},
         quit: |_| {},
         off: |_| {},
+        leaving: |_| None,
     };
 }
 
@@ -137,6 +142,19 @@ fn sync_services(cx: &mut App) {
         (service.start)(cx);
         (service.vault_changed)(root.as_deref(), cx);
     }
+}
+
+/// O que falta terminar antes de sair. Pergunta a todos: quem acabou de ser
+/// desligado pode ainda estar terminando.
+pub(crate) fn leaving(cx: &mut App) -> Vec<Task<()>> {
+    if !cx.has_global::<Runtime>() {
+        return Vec::new();
+    }
+    let services = services_of(cx, |_| true);
+    services
+        .iter()
+        .filter_map(|service| (service.leaving)(cx))
+        .collect()
 }
 
 fn anything_running(cx: &App) -> bool {

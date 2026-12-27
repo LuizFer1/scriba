@@ -61,6 +61,14 @@ pub fn remove(wav: &Path) -> io::Result<()> {
     }
 }
 
+/// Joga fora uma gravação: o som vai para a lixeira do sistema.
+pub(crate) fn discard(wav: &Path) -> Result<(), trash::Error> {
+    trash::delete(wav)?;
+    // Sem o WAV, o `.json` que ficar não é mais listado.
+    let _ = fs::remove_file(wav.with_extension("json"));
+    Ok(())
+}
+
 fn new_file(dir: &Path, stamp: u128) -> io::Result<(PathBuf, File)> {
     let mut number = 0;
     loop {

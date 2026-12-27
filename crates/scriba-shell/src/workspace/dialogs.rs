@@ -9,7 +9,7 @@ use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter, DialogTitle};
+use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _};
@@ -22,6 +22,7 @@ use super::tabs::{Tab, Then};
 use super::{Workspace, cause};
 use crate::i18n::{t, tf};
 use crate::plugins::{self, Question};
+use crate::ui::question;
 
 /// Recebe o nome digitado; `false` mantém o diálogo aberto.
 pub(super) type Accept =
@@ -431,7 +432,7 @@ impl Workspace {
 
 /// O interruptor de um plugin. Desligar pergunta antes quando há algo em curso
 /// ou quem dependa dele; ligar avisa o que foi ligado junto.
-pub(crate) fn switch_plugin(id: &'static str, on: bool, window: &mut Window, cx: &mut App) {
+pub fn switch_plugin(id: &'static str, on: bool, window: &mut Window, cx: &mut App) {
     if on {
         let joined = plugins::turn_on(cx, id);
         if !joined.is_empty() {
@@ -480,89 +481,24 @@ fn question_before_off(cx: &App, id: &str) -> Option<Question> {
     })
 }
 
-fn ask_before_off(id: &'static str, question: Question, window: &mut Window, cx: &mut App) {
-    let question = Rc::new(question);
-    window.open_dialog(cx, move |dialog, _, cx| {
-        let question = question.clone();
-        dialog
-            .w(zoomed(cx, QUESTION_WIDTH))
-            .p(zoomed(cx, SPACE_5))
-            .rounded(px(QUESTION_RADIUS))
-            .bg(cx.theme().popover)
-            .border_color(cx.theme().input)
-            .close_button(false)
-            .content(move |content, _, cx| content.child(question_body(id, &question, cx)))
-            .on_ok(move |_, _, cx| {
+fn ask_before_off(id: &'static str, asked: Question, window: &mut Window, cx: &mut App) {
+    let ok = asked.ok.clone();
+    let buttons = move |cx: &App| {
+        let cancel = question::button("plugin-ask-cancel", t("dialog.cancel"), cx)
+            .ghost()
+            .text_color(cx.theme().secondary_foreground)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        let ok = question::button("plugin-ask-ok", ok.clone(), cx)
+            .primary()
+            .font_semibold()
+            .on_click(move |_, window, cx| {
+                window.close_dialog(cx);
                 plugins::turn_off(cx, id);
-                true
-            })
-    });
-}
-
-fn question_body(id: &'static str, question: &Question, cx: &App) -> Div {
-    let theme = cx.theme();
-    let strong = question.strong.as_ref().and_then(|strong| {
-        let start = question.text.find(strong.as_ref())?;
-        let style = HighlightStyle {
-            color: Some(theme.foreground),
-            font_weight: Some(FontWeight::SEMIBOLD),
-            ..HighlightStyle::default()
-        };
-        Some((start..start + strong.len(), style))
-    });
-    let cancel = question_button("plugin-ask-cancel", t("dialog.cancel"), cx)
-        .ghost()
-        .text_color(theme.secondary_foreground)
-        .on_click(|_, window, cx| window.close_dialog(cx));
-    let ok = question_button("plugin-ask-ok", question.ok.clone(), cx)
-        .primary()
-        .font_semibold()
-        .on_click(move |_, window, cx| {
-            window.close_dialog(cx);
-            plugins::turn_off(cx, id);
-        });
-    div()
-        .v_flex()
-        .debug_selector(|| "plugin-ask".to_owned())
-        .gap(zoomed(cx, SPACE_3))
-        .child(
-            DialogTitle::new()
-                .text_size(zoomed(cx, TEXT_HEADING))
-                .line_height(relative(CANVAS_LINE_HEIGHT))
-                .child(question.title.clone()),
-        )
-        .child(
-            div()
-                .text_size(zoomed(cx, TEXT_BODY))
-                .line_height(relative(PLUGIN_OFF_LINE_HEIGHT))
-                .text_color(theme.secondary_foreground)
-                .child(StyledText::new(question.text.clone()).with_highlights(strong)),
-        )
-        .child(
-            div()
-                .h_flex()
-                .justify_end()
-                .gap(zoomed(cx, SPACE_2))
-                .mt(zoomed(cx, SPACE_2))
-                .child(
-                    div()
-                        .debug_selector(|| "plugin-ask-cancel".to_owned())
-                        .child(cancel),
-                )
-                .child(
-                    div()
-                        .debug_selector(|| "plugin-ask-ok".to_owned())
-                        .child(ok),
-                ),
-        )
-}
-
-fn question_button(id: &'static str, label: SharedString, cx: &App) -> Button {
-    let button = Button::new(id)
-        .h(zoomed(cx, BUTTON_HEIGHT))
-        .px(zoomed(cx, SPACE_3))
-        .rounded(px(RADIUS_MD));
-    labeled(button, label, cx)
+            });
+        vec![("plugin-ask-cancel", cancel), ("plugin-ask-ok", ok)]
+    };
+    let turn_off = move |_: &mut Window, cx: &mut App| plugins::turn_off(cx, id);
+    question::ask("plugin-ask", asked, buttons, turn_off, window, cx);
 }
 
 /// O aviso de que ligar `id` ligou também o que ele precisa.

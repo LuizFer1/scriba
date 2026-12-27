@@ -6,10 +6,12 @@
 mod blocks;
 pub mod flac;
 mod input;
+mod notices;
 mod output;
 pub mod pending;
 mod player;
 mod recorder;
+mod recover;
 mod resample;
 mod service;
 mod status;
@@ -30,6 +32,7 @@ use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::Locales;
 use scriba_shell::plugins::{Plugin, Profile, Registrar};
+use scriba_shell::views::runtime::{Service, register_service};
 
 pub const PLUGIN: Plugin = Plugin {
     id: "audio",
@@ -41,13 +44,19 @@ pub const PLUGIN: Plugin = Plugin {
     register,
     about: None,
     needs: &[],
-    ask: None,
+    ask: Some(service::ask_before_off),
     arrives_off: true,
 };
 
 fn register(cx: &mut Registrar) {
     blocks::register(cx);
     status::register(cx);
+    let service = Service {
+        vault_changed: recover::vault_changed,
+        leaving: service::leaving,
+        ..Service::IDLE
+    };
+    register_service(cx, service);
     let commands: [(&str, &str, Handler); 2] = [
         ("audio.record", "cmd.audio_record", service::record),
         ("audio.pause", "cmd.audio_pause", service::pause),

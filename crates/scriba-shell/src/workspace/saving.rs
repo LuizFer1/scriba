@@ -11,6 +11,7 @@ use super::tabs::{AUTOSAVE_DELAY, Content, Tab, Then};
 use super::{Workspace, cause};
 use crate::app;
 use crate::i18n::{t, tf};
+use crate::views::runtime;
 
 impl Workspace {
     /// (Re)começa a contagem do salvamento automático.
@@ -259,12 +260,28 @@ impl Workspace {
         }
     }
 
-    /// Resposta ao botão de fechar da janela: `true` deixa fechar já.
+    /// Resposta ao botão de fechar da janela: `true` deixa fechar já. Com um
+    /// serviço por terminar, a janela fecha quando ele acabar.
     pub(crate) fn request_window_close(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let pending = runtime::leaving(cx);
+        if pending.is_empty() {
+            return self.close_if_saved(window, cx);
+        }
+        let close = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            if this.close_if_saved(window, cx) {
+                window.remove_window();
+            }
+        };
+        self.after(pending, window, cx, Box::new(close));
+        false
+    }
+
+    /// `true` se dá para fechar já; senão pergunta, e fecha depois da resposta.
+    fn close_if_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let ids = self.tab_ids();
         if app::settings(cx).autosave {
             for id in &ids {

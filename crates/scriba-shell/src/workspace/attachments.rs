@@ -67,8 +67,9 @@ pub struct Deferred<'a> {
     pub vault: &'a Path,
     pub mode: VaultMode,
     pub note: &'a VaultPath,
-    /// Onde o cursor estava, no editor daquela nota.
-    pub anchor: &'a Anchor,
+    /// Onde o cursor estava, no editor daquela nota; `None` se ele já não
+    /// existe, e o anexo vai para o fim.
+    pub anchor: Option<&'a Anchor>,
     /// Sem a extensão. É também o nome da nota criada se a outra sumiu.
     pub name: &'a str,
     pub extension: &'a str,
@@ -341,14 +342,15 @@ impl Workspace {
             return attach_to_disk(item);
         };
         // A posição vale mais que o caminho: a nota pode ter sido renomeada.
-        let note = self
-            .anchored(item.anchor, cx)
+        let note = item
+            .anchor
+            .and_then(|anchor| self.anchored(anchor, cx))
             .map_or_else(|| item.note.clone(), |(note, ..)| note);
         // A aba pode ainda não saber que o arquivo mudou ou sumiu.
         if let Some(id) = self.tab_showing(&note) {
             self.check_disk(id, window, cx);
         }
-        let anchored = self.anchored(item.anchor, cx);
+        let anchored = item.anchor.and_then(|anchor| self.anchored(anchor, cx));
         let config = self.store.read(cx).config().clone();
         let file = (item.name, item.extension);
         let path = create_attachment(&fs, &config, item.mode, &note, file, item.bytes)?;
@@ -374,7 +376,9 @@ impl Workspace {
                 // A troca de linhas não sabe para onde vai quem seguiu
                 // escrevendo na linha que foi partida.
                 if let Some((editor, selection)) = selected
-                    && editor.read(cx).anchored(item.anchor).is_some()
+                    && item
+                        .anchor
+                        .is_some_and(|anchor| editor.read(cx).anchored(anchor).is_some())
                 {
                     let selection = placed.selection(selection);
                     editor.update(cx, |editor, cx| editor.select(selection, cx));

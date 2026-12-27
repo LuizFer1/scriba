@@ -7558,12 +7558,14 @@ dependencies = [
  "async-channel",
  "flacenc",
  "gpui-kit",
+ "jiff 0.2.46",
  "rodio",
  "scriba-core",
  "scriba-shell",
  "serde",
  "serde_json",
  "tempfile",
+ "trash",
 ]
 
 [[package]]

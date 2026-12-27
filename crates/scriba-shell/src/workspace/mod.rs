@@ -23,6 +23,7 @@ pub mod history;
 mod hover_preview;
 pub mod index;
 pub mod inline_title;
+mod leaving;
 mod link_complete;
 mod link_target;
 pub mod linking;
@@ -45,7 +46,7 @@ mod saving;
 mod session;
 mod sidebars;
 mod status_bar;
-pub(crate) use dialogs::switch_plugin;
+pub use dialogs::switch_plugin;
 pub(crate) use rail::rail_items;
 pub mod status_items;
 pub(crate) use status_items::status_items;
@@ -352,9 +353,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved(
             window,
             cx,
             Box::new(move |this, window, cx| {
@@ -442,9 +441,7 @@ impl Workspace {
         if self.fs(cx).is_none() {
             return;
         }
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved(
             window,
             cx,
             Box::new(|this, window, cx| {
@@ -527,16 +524,13 @@ impl Workspace {
     }
 
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.tab_ids();
-        self.with_saved(ids, window, cx, Box::new(|_, _, cx| cx.quit()));
+        self.with_all_saved(window, cx, Box::new(|_, _, cx| cx.quit()));
     }
 
     /// Sai como [`Self::quit`], perguntando pelo que não foi salvo, e abre de
     /// novo já na versão baixada.
     pub fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved(
             window,
             cx,
             Box::new(|_, _, cx| {
