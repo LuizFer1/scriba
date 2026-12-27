@@ -104,6 +104,26 @@ impl fmt::Display for VaultPath {
     }
 }
 
+/// Nome da cópia de conflito de um arquivo.
+pub fn conflict_name(stem: &str, label: &str, time: &str, extension: Option<&str>) -> String {
+    let name = format!("{stem} ({label} {time})");
+    match extension {
+        Some(extension) => format!("{name}.{extension}"),
+        None => name,
+    }
+}
+
+/// O nome na tentativa `number`: a primeira é ele mesmo, as outras o numeram.
+pub fn numbered_name(name: &str, number: u32) -> String {
+    if number < 2 {
+        return name.to_owned();
+    }
+    match name.rsplit_once('.') {
+        Some((stem, extension)) => format!("{stem} {number}.{extension}"),
+        None => format!("{name} {number}"),
+    }
+}
+
 /// Caractere que nenhum nome novo pode ter: controle ou um de `<>:"|?*\/#^[]`.
 pub fn is_forbidden_name_char(c: char) -> bool {
     c.is_control() || "<>:\"|?*\\/#^[]".contains(c)

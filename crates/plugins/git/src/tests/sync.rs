@@ -8,7 +8,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Sandbox;
 use super::status::{commit, run, write};
-use crate::{Conflict, Git, GitError, Language, Limits, Mode, Step, Stop, Synced};
+use crate::{Conflict, Git, GitError, Language, Limits, Mode, Side, Step, Stop, Synced};
 
 pub(super) fn server(sandbox: &Sandbox) -> Git {
     let git = sandbox.git(&sandbox.dir("servidor.git"));
@@ -205,8 +205,12 @@ fn a_note_changed_in_the_same_place_stops_without_touching_anything() {
     write(&b, "n.md", b"de b\n");
     sync(&a);
     let (result, _) = watched(&b, |_| {});
-    let path = VaultPath::new("n.md").unwrap();
-    assert_eq!(result, Err(Stop::Conflicts(vec![Conflict { path }])));
+    let conflict = Conflict {
+        path: VaultPath::new("n.md").unwrap(),
+        ours: Side::Text("de b\n".into()),
+        theirs: Side::Text("de a\n".into()),
+    };
+    assert_eq!(result, Err(Stop::Conflicts(vec![conflict])));
     assert_eq!(read(&b, "n.md"), "de b\n");
     assert!(!b.root.join("nova.md").exists());
     assert_eq!(kept(&b, "n.md"), "de b");

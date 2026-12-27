@@ -255,6 +255,21 @@ fn write_returns_a_stamp_usable_for_the_next_write() {
 }
 
 #[test]
+fn conflict_copies_are_named_after_the_file() {
+    let name = conflict_name("Diário", "conflito", "2026-12-09 14.30.05", Some("md"));
+    assert_eq!(name, "Diário (conflito 2026-12-09 14.30.05).md");
+    assert_eq!(numbered_name(&name, 1), name);
+    assert_eq!(
+        numbered_name(&name, 2),
+        "Diário (conflito 2026-12-09 14.30.05) 2.md"
+    );
+    assert_eq!(
+        numbered_name(&conflict_name("LEIA", "conflict", "t", None), 3),
+        "LEIA (conflict t) 3"
+    );
+}
+
+#[test]
 fn writes_conflict_copy_next_to_the_note_without_overwriting() {
     let (dir, vault) = vault();
     put(&dir, "sub/a.md", b"disk");

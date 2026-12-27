@@ -54,6 +54,9 @@ pub struct Git {
     /// Isola os testes da configuração desta máquina.
     #[cfg(test)]
     pub(crate) env: Vec<(&'static str, PathBuf)>,
+    /// Nos testes, o subcomando que falha, sem rodar.
+    #[cfg(test)]
+    pub(crate) fails: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,6 +99,8 @@ impl Git {
             own: Vec::new(),
             #[cfg(test)]
             env: Vec::new(),
+            #[cfg(test)]
+            fails: None,
         }
     }
 
@@ -126,6 +131,15 @@ impl Git {
     ) -> Result<Output, GitError> {
         let mut command = self.command(limits);
         command.args(args);
+        #[cfg(test)]
+        if let Some(name) = self.fails
+            && command.get_args().any(|arg| arg == name)
+        {
+            return Err(GitError::Other {
+                code: None,
+                message: format!("{name} falhou"),
+            });
+        }
         let mut child = command.spawn().map_err(|error| self.not_started(error))?;
         let stdout = child.stdout.take().map(drain);
         let stderr = child.stderr.take().map(drain);

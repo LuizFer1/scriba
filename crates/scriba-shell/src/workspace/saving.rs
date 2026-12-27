@@ -3,9 +3,9 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{VaultPath, conflict_name};
 
-use super::document::{DiskChange, conflict_name};
+use super::document::DiskChange;
 use super::fs::FsError;
 use super::tabs::{AUTOSAVE_DELAY, Content, Tab, Then};
 use super::{Workspace, cause};
@@ -87,7 +87,7 @@ impl Workspace {
         let fs = self.fs(cx)?;
         let note = self.note_mut(id)?;
         let time = jiff::Zoned::now().strftime("%Y-%m-%d %H%M%S").to_string();
-        let name = conflict_name(note.path.stem(), &t("conflict.label"), &time);
+        let name = conflict_name(note.path.stem(), &t("conflict.label"), &time, Some("md"));
         let copy = fs.write_conflict_copy(&note.path, &name, content).ok()?;
         self.index
             .update(cx, |index, cx| index.note_saved(&copy, content, cx));

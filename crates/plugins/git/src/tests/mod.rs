@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
+mod conflict;
 mod create;
 mod diff;
 mod join;

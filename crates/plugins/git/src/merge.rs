@@ -2,7 +2,7 @@
 //! num índice temporário, o commit pronto, e só então o avanço. As notas nunca
 //! mostram marcas de conflito, e uma queda no meio não deixa nada pela metade.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use scriba_core::vault::VaultPath;
 
 use crate::command::records;
-use crate::status::{relative, without_state};
+use crate::conflict::Answers;
+use crate::status::without_state;
 use crate::{Git, GitError, Limits, Mode, Stop};
 
 /// Como se junta o que não é nota: um arquivo oculto nunca sai meio de cada
@@ -27,14 +28,96 @@ fn attributes(prefix: &str) -> String {
     )
 }
 
-/// Os caminhos em conflito, cada um com o `modo,objeto` que o lado daqui tem
-/// nele, se tem. Se o outro lado o renomeou, o nome só existe no conflito.
-type Conflicted = BTreeMap<String, Option<String>>;
+/// Os conflitos que uma resposta por nota resolve. Os de qualquer outra forma
+/// (pasta contra arquivo, submódulo, renomeação que bate em outra) param.
+const ANSWERABLE: [&str; 5] = [
+    "CONFLICT (contents)",
+    "CONFLICT (binary)",
+    "CONFLICT (modify/delete)",
+    "CONFLICT (rename/delete)",
+    "CONFLICT (rename/rename)",
+];
 
-/// Uma nota mudada no mesmo trecho dos dois lados.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Conflict {
-    pub path: VaultPath,
+/// O que o `merge-tree` diz de uma junção.
+#[derive(Default)]
+pub(crate) struct Merge {
+    /// A árvore calculada, com marcas nos arquivos em conflito.
+    tree: String,
+    pub(crate) conflicted: BTreeMap<String, Stages>,
+    /// Os dois nomes de cada nota renomeada dos dois lados. O objeto de um
+    /// estágio neles pode já ser uma mistura, com marcas.
+    pub(crate) renamed_twice: BTreeSet<String>,
+    /// O nome que um caminho tinha num lado antes de seguir a pasta que o
+    /// outro renomeou.
+    pub(crate) moved: BTreeMap<String, String>,
+    /// Os conflitos fora de [`ANSWERABLE`]: os caminhos e a mensagem do Git.
+    pub(crate) other: Vec<(Vec<String>, String)>,
+}
+
+/// O que há num caminho em conflito: o ancestral e o `modo,objeto` de cada lado.
+/// Se o outro lado o renomeou, o nome só existe no conflito.
+#[derive(Default)]
+pub(crate) struct Stages {
+    pub(crate) base: bool,
+    pub(crate) ours: Option<String>,
+    pub(crate) theirs: Option<String>,
+}
+
+impl Merge {
+    /// A saída de `merge-tree --write-tree -z --messages`: a árvore, um registro
+    /// `<modo> <objeto> <estágio>\t<caminho>` por lado, um campo vazio e, de
+    /// cada mensagem, quantos caminhos, os caminhos, o tipo e o texto.
+    fn parse(output: &[u8]) -> Self {
+        let mut fields = output
+            .split(|byte| *byte == 0)
+            .map(|field| String::from_utf8_lossy(field).into_owned());
+        let mut merge = Self {
+            tree: fields.next().unwrap_or_default(),
+            ..Self::default()
+        };
+        for record in fields.by_ref().take_while(|field| !field.is_empty()) {
+            merge.stage(&record);
+        }
+        while let Some(count) = fields.next().and_then(|count| count.parse().ok()) {
+            let paths = fields.by_ref().take(count).collect();
+            let kind = fields.next().unwrap_or_default();
+            let message = fields.next().unwrap_or_default();
+            merge.message(&kind, paths, &message);
+        }
+        merge
+    }
+
+    fn stage(&mut self, record: &str) {
+        let Some((entry, path)) = record.split_once('\t') else {
+            return;
+        };
+        let Some((entry, stage)) = entry.rsplit_once(' ') else {
+            return;
+        };
+        let stages = self.conflicted.entry(path.to_owned()).or_default();
+        let entry = Some(entry.replace(' ', ","));
+        match stage {
+            "1" => stages.base = true,
+            "2" => stages.ours = entry,
+            "3" => stages.theirs = entry,
+            _ => {}
+        }
+    }
+
+    fn message(&mut self, kind: &str, paths: Vec<String>, message: &str) {
+        match (kind, paths.as_slice()) {
+            ("CONFLICT (rename/rename)", [_, ours, theirs]) => {
+                self.renamed_twice.extend([ours.clone(), theirs.clone()]);
+            }
+            ("Path updated due to directory rename", [new, old]) => {
+                self.moved.insert(new.clone(), old.clone());
+            }
+            _ if kind.starts_with("CONFLICT") && !ANSWERABLE.contains(&kind) => {
+                self.other.push((paths, message.trim().to_owned()));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Uma pasta nossa dentro da do Git, apagada ao sair.
@@ -48,8 +131,13 @@ impl Drop for Scratch {
 
 impl Git {
     /// Junta `theirs` ao ramo atual e devolve os arquivos do vault que mudaram
-    /// aqui. Com conflito numa nota, nada muda.
-    pub(crate) fn join(&self, theirs: &str, mode: Mode) -> Result<Vec<VaultPath>, Stop> {
+    /// aqui. Com um conflito de nota sem resposta, nada muda.
+    pub(crate) fn join(
+        &self,
+        theirs: &str,
+        mode: Mode,
+        answers: &Answers,
+    ) -> Result<Vec<VaultPath>, Stop> {
         let head = self.found(["rev-parse", "--verify", "--quiet", "HEAD"])?;
         let common = match &head {
             Some(head) => self.found(["merge-base", head, theirs])?,
@@ -72,7 +160,7 @@ impl Git {
         let target = if head == common && state.is_empty() {
             theirs.to_owned()
         } else {
-            self.merged(head.as_deref(), &ours, theirs, &state)?
+            self.merged(head.as_deref(), &ours, theirs, &state, answers)?
         };
         let received = self.in_vault(self.differing(&ours, &target)?);
         let args = [
@@ -108,18 +196,32 @@ impl Git {
         ours: &str,
         theirs: &str,
         state: &[String],
+        answers: &Answers,
     ) -> Result<String, Stop> {
         let scratch = self.scratch()?;
-        let (tree, mut conflicted) = match head {
+        let mut merge = match head {
             Some(head) => self.merge_tree(&scratch, head, theirs)?,
-            None => (theirs.to_owned(), Conflicted::new()),
+            None => Merge {
+                tree: theirs.to_owned(),
+                ..Merge::default()
+            },
         };
         // O estado volta ao daqui logo abaixo: em nenhum vault para a junção.
-        conflicted.retain(|path, _| !state.contains(path));
-        let kept = self.triage(conflicted.keys())?;
+        merge.conflicted.retain(|path, _| !state.contains(path));
+        let triage = self.triage(&merge, ours, theirs)?;
+        if !triage.asked.is_empty() && !answers.cover(&triage.asked) {
+            return Err(triage.question());
+        }
         let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));
-        index.run(["read-tree", &tree], Limits::LOCAL)?;
-        index.keep_ours(ours, &tree, self.state_paths().chain(kept), &conflicted)?;
+        index.run(["read-tree", &merge.tree], Limits::LOCAL)?;
+        let kept = self.state_paths().chain(triage.kept);
+        index.keep_ours(ours, &merge.tree, kept, &merge.conflicted)?;
+        for (path, entry) in &triage.settled {
+            index.put(path, entry.as_deref())?;
+        }
+        for (asked, choice) in triage.asked.iter().zip(answers.choices) {
+            index.answer(asked, *choice, answers.time)?;
+        }
         let tree = index.line(["write-tree"])?;
         let mut args = vec!["-c", "user.useConfigOnly=true", "commit-tree", &tree];
         args.extend(["-m", self.language.joined()]);
@@ -140,13 +242,8 @@ impl Git {
         Ok(scratch)
     }
 
-    /// A árvore da junção e os caminhos em conflito.
-    fn merge_tree(
-        &self,
-        scratch: &Scratch,
-        head: &str,
-        theirs: &str,
-    ) -> Result<(String, Conflicted), GitError> {
+    /// A junção calculada, sem tocar em nada.
+    fn merge_tree(&self, scratch: &Scratch, head: &str, theirs: &str) -> Result<Merge, GitError> {
         let attributes = scratch.0.join("attributes");
         fs::write(&attributes, self::attributes(&self.prefix))?;
         let mut config = OsString::from("core.attributesFile=");
@@ -159,7 +256,7 @@ impl Git {
             "merge-tree",
             "--write-tree",
             "-z",
-            "--no-messages",
+            "--messages",
             "--allow-unrelated-histories",
             head,
             theirs,
@@ -167,44 +264,7 @@ impl Git {
         let args = [OsString::from("-c"), config];
         let args = args.into_iter().chain(merge.map(OsString::from));
         let output = self.run_or(args, Limits::LOCAL, 1)?;
-        let mut fields = records(&output.stdout);
-        let tree = fields.next().unwrap_or_default();
-        let mut conflicted = Conflicted::new();
-        // Um registro por lado, `<modo> <objeto> <estágio>\t<caminho>`; o daqui
-        // é o estágio 2.
-        for field in fields {
-            let Some((entry, path)) = field.split_once('\t') else {
-                continue;
-            };
-            let here = conflicted.entry(path.to_owned()).or_default();
-            if let Some(entry) = entry.strip_suffix(" 2") {
-                *here = Some(entry.replace(' ', ","));
-            }
-        }
-        Ok((tree, conflicted))
-    }
-
-    /// Nota em conflito vira pergunta; fora do vault, aviso. O resto, em pasta
-    /// com ponto, fica com o daqui: devolve os caminhos.
-    fn triage<'a>(
-        &self,
-        conflicted: impl Iterator<Item = &'a String>,
-    ) -> Result<Vec<String>, Stop> {
-        let (mut asked, mut outside, mut kept) = (Vec::new(), Vec::new(), Vec::new());
-        for path in conflicted {
-            match relative(path, &self.prefix) {
-                None => outside.push(path.clone()),
-                Some(file) if file.is_hidden() => kept.push(format!(":(top,literal){path}")),
-                Some(file) => asked.push(Conflict { path: file }),
-            }
-        }
-        if !outside.is_empty() {
-            return Err(GitError::Blocked(outside).into());
-        }
-        if !asked.is_empty() {
-            return Err(Stop::Conflicts(asked));
-        }
-        Ok(kept)
+        Ok(Merge::parse(&output.stdout))
     }
 
     /// No índice temporário, devolve os caminhos ao que são em `ours`: o que só
@@ -215,7 +275,7 @@ impl Git {
         ours: &str,
         tree: &str,
         paths: impl Iterator<Item = String>,
-        conflicted: &Conflicted,
+        conflicted: &BTreeMap<String, Stages>,
     ) -> Result<(), GitError> {
         let mut fields = self.tree_diff("--raw", ours, tree, paths)?.into_iter();
         while let (Some(change), Some(path)) = (fields.next(), fields.next()) {
@@ -224,18 +284,23 @@ impl Git {
             let mode = change.next().unwrap_or_default();
             let object = change.nth(1).unwrap_or_default();
             let here = if mode == "000000" {
-                conflicted.get(&path).cloned().flatten()
+                conflicted.get(&path).and_then(|stages| stages.ours.clone())
             } else {
                 Some(format!("{mode},{object}"))
             };
-            let entry = here.map(|here| format!("{here},{path}"));
-            let args = match &entry {
-                Some(entry) => ["update-index", "--add", "--cacheinfo", entry],
-                None => ["update-index", "--force-remove", "--", &path],
-            };
-            self.run(args, Limits::LOCAL)?;
+            self.put(&path, here.as_deref())?;
         }
         Ok(())
+    }
+
+    /// Põe no índice o `modo,objeto` no caminho, ou o tira.
+    pub(crate) fn put(&self, path: &str, entry: Option<&str>) -> Result<(), GitError> {
+        let entry = entry.map(|entry| format!("{entry},{path}"));
+        let args = match &entry {
+            Some(entry) => ["update-index", "--add", "--cacheinfo", entry],
+            None => ["update-index", "--force-remove", "--", path],
+        };
+        self.run(args, Limits::LOCAL).map(drop)
     }
 
     /// Os campos do `diff-tree` entre duas árvores, no formato pedido.

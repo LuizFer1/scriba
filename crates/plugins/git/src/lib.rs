@@ -2,6 +2,7 @@
 //! programa `git` instalado no computador.
 
 mod command;
+mod conflict;
 mod create;
 mod diff;
 mod error;
@@ -13,10 +14,10 @@ mod sync;
 mod tests;
 
 pub use command::{Git, Limits, Output};
+pub use conflict::{Choice, Conflict, Side};
 pub use create::{Identity, create};
 pub use diff::{Diff, Hunk, Line};
 pub use error::{GitError, Operation};
 pub use find::{Found, find, has_repository};
-pub use merge::Conflict;
 pub use status::{ChangeKind, Changed, Status};
 pub use sync::{Language, Mode, Step, Stop, Synced};

@@ -27,7 +27,7 @@ pub use attachments::{AttachmentLocation, attachment_path};
 pub use config::{CONFIG_FILE, SCRIBA_DIR, VaultConfig};
 pub use exclude::ExcludedFolders;
 pub use locate::{Marker, known_vault, marked_root};
-pub use path::{VaultPath, is_forbidden_name_char};
+pub use path::{VaultPath, conflict_name, is_forbidden_name_char, numbered_name};
 pub use tree::{Entry, EntryKind, TreeSort};
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
@@ -341,10 +341,6 @@ impl Vault {
             return Err(VaultError::InvalidName(name.to_owned()));
         }
         let parent = original.parent();
-        let (stem, extension) = match name.rsplit_once('.') {
-            Some((stem, extension)) => (stem, format!(".{extension}")),
-            None => (name, String::new()),
-        };
         let mut candidate = name.to_owned();
         let mut number = 1;
         loop {
@@ -360,7 +356,7 @@ impl Vault {
                 }
             }
             number += 1;
-            candidate = format!("{stem} {number}{extension}");
+            candidate = numbered_name(name, number);
         }
     }
 

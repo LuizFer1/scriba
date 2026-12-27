@@ -114,7 +114,7 @@ fn contents(file: &Path) -> Result<Vec<u8>, GitError> {
     }
 }
 
-fn text(bytes: &[u8]) -> Option<&str> {
+pub(crate) fn text(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes)
         .ok()
         .filter(|text| !text.contains('\0'))

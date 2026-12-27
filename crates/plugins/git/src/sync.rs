@@ -9,6 +9,7 @@ use std::path::Path;
 use scriba_core::vault::VaultPath;
 
 use crate::command::records;
+use crate::conflict::Answers;
 use crate::status::relative;
 use crate::{Conflict, Git, GitError, Limits};
 
@@ -80,7 +81,7 @@ pub(crate) struct Upstream {
 
 impl Upstream {
     /// Onde o `fetch` deixa o que há do lado de lá.
-    fn tracking(&self) -> String {
+    pub(crate) fn tracking(&self) -> String {
         format!("refs/remotes/{}/{}", self.remote, self.branch)
     }
 }
@@ -122,7 +123,9 @@ impl Git {
             .map_err(|error| unreachable_folder(&address).unwrap_or(error))?;
         let theirs = self.commit_of(&upstream.tracking())?;
         if let Some(theirs) = &theirs {
-            synced.received.extend(self.join(theirs, mode)?);
+            synced
+                .received
+                .extend(self.join(theirs, mode, &Answers::default())?);
         }
         // Depois da junção, o que há de diferente é o que falta enviar. O estado
         // de um computador não conta: cada lado junta mantendo o seu, e enviar
@@ -253,7 +256,7 @@ impl Git {
             .map(drop)
     }
 
-    fn commit_of(&self, name: &str) -> Result<Option<String>, GitError> {
+    pub(crate) fn commit_of(&self, name: &str) -> Result<Option<String>, GitError> {
         self.found(["rev-parse", "--verify", "--quiet", name])
     }
 
