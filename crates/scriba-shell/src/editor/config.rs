@@ -4,12 +4,13 @@ use std::path::PathBuf;
 
 use gpui_kit::*;
 use scriba_core::preview;
+use scriba_core::vault::VaultPath;
 
 use crate::theme::metrics::CARET_WIDTH;
 
 use super::{
-    CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle,
-    MarkdownEditor,
+    CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedRenderer, EmbedSource,
+    LeafStyle, MarkdownEditor,
 };
 
 impl MarkdownEditor {
@@ -83,6 +84,19 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
+    /// Como achar no vault o arquivo de um embed desenhado por
+    /// [`Self::set_embed_renderer`]: recebe o caminho escrito (já sem `%20`).
+    pub fn set_file_resolver(&mut self, resolver: impl Fn(&str) -> Option<VaultPath> + 'static) {
+        self.resources.set_file_resolver(resolver);
+        self.list.remeasure();
+    }
+
+    /// Desenha com `renderer` os arquivos embutidos com a extensão `extension`.
+    pub fn set_embed_renderer(&mut self, extension: &str, renderer: EmbedRenderer) {
+        self.resources.set_embed_renderer(extension, renderer);
+        self.list.remeasure();
+    }
+
     /// Desenha os blocos de código de `language` com `renderer` quando não
     /// estão revelados; o texto da nota não muda.
     pub fn set_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
@@ -99,10 +113,10 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
-    /// Esquece quem desenha blocos de código: até outro se instalar, eles
-    /// aparecem como código.
-    pub fn clear_code_renderers(&mut self) {
-        self.resources.clear_code_renderers();
+    /// Esquece quem desenha blocos de código e arquivos embutidos: até outro
+    /// se instalar, eles aparecem como texto.
+    pub fn clear_renderers(&mut self) {
+        self.resources.clear_renderers();
         self.list.remeasure();
     }
 

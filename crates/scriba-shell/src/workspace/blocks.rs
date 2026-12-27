@@ -26,6 +26,10 @@ pub struct BlockContext {
 pub trait BlockHost {
     /// Liga o desenho ao editor da aba `tab`.
     fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App);
+    /// As extensões dos arquivos embutidos que este hóspede desenha.
+    fn extensions(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// As abas que ainda existem.
     fn keep_tabs(&self, _tabs: &[u64], _cx: &mut App) {}
     /// O texto da aba mudou.

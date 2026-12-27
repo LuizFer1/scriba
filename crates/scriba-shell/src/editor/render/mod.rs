@@ -27,6 +27,7 @@ use super::properties::properties;
 use super::{ChipContext, EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
 use crate::theme::metrics::{CANVAS_TEXT, CARET_WIDTH, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
+pub use media::{EmbedFile, EmbedRenderer};
 
 /// Uma folha de texto de uma unidade.
 pub(super) struct Part {

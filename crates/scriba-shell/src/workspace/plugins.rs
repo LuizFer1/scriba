@@ -35,7 +35,7 @@ impl Workspace {
             .filter_map(|tab| Some((tab.id, tab.note()?)))
         {
             let editor = note.view.read(cx).editor().clone();
-            editor.update(cx, |editor, _| editor.clear_code_renderers());
+            editor.update(cx, |editor, _| editor.clear_renderers());
             for host in &self.blocks {
                 host.install(id, &editor, cx);
             }

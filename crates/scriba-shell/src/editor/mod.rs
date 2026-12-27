@@ -66,7 +66,7 @@ pub use inline_fields::{Chip, ChipContext, InlineFields, register_inline_fields}
 pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
-pub use render::{CodeBlock, CodeRenderer};
+pub use render::{CodeBlock, CodeRenderer, EmbedFile, EmbedRenderer};
 pub use resources::EmbedSource;
 use resources::Resources;
 

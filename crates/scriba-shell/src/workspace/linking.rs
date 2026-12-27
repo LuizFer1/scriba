@@ -44,6 +44,9 @@ pub(crate) fn install_resolvers(
     editor.update(cx, |editor, cx| {
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
+        let (files, opened) = (data.clone(), location.clone());
+        editor
+            .set_file_resolver(move |target| files.borrow().resolve_any(&opened.borrow(), target));
         editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
         editor.set_completion_provider(completer(data.clone(), location.clone(), store, requests));
         editor.set_image_resolver(move |target| {

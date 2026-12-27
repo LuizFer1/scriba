@@ -1,12 +1,14 @@
 //! Imagens e notas incorporadas.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::{EMBED_DEPTH, percent_decode};
 use scriba_core::preview::{Image, UnitKind};
+use scriba_core::vault::VaultPath;
 
 use super::Row;
 use crate::editor::MarkdownEditor;
@@ -15,6 +17,21 @@ use crate::editor::resources::Embed;
 const EMBED_LIMIT: usize = 100;
 /// Separa os identificadores dos elementos de cada embed.
 const EMBED_IDS: usize = 1_000_003;
+
+/// Um arquivo embutido que um plugin desenha.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmbedFile {
+    /// `None` se o arquivo não existe.
+    pub path: Option<VaultPath>,
+    /// O alvo escrito, já sem `%20`.
+    pub target: String,
+    /// O texto depois de `|`; vazio se não há.
+    pub label: String,
+    /// Falso dentro de uma nota embutida.
+    pub interactive: bool,
+}
+
+pub type EmbedRenderer = Rc<dyn Fn(&EmbedFile, &mut Window, &mut App) -> AnyElement>;
 
 pub(super) fn is_image_path(target: &str) -> bool {
     let target = target.to_ascii_lowercase();
@@ -60,6 +77,9 @@ impl MarkdownEditor {
                 .child(SharedString::from(source.to_owned()))
                 .into_any_element()
         };
+        if let Some(element) = self.render_file(row, image, window, cx) {
+            return element;
+        }
         if image.embed && !is_image_path(&image.target) {
             if row.depth >= EMBED_DEPTH {
                 return div()
@@ -97,6 +117,30 @@ impl MarkdownEditor {
             }
             None => missing(cx),
         }
+    }
+
+    /// O arquivo desenhado por um plugin, se a extensão dele foi registrada.
+    fn render_file(
+        &self,
+        row: &Row,
+        image: &Image,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        if is_image_path(&image.target) || image.target.contains("://") {
+            return None;
+        }
+        let target = percent_decode(&image.target);
+        let renderer = self.resources.embed_renderer(&target)?;
+        // Sem `|`, o texto alternativo é o próprio alvo.
+        let label = Some(&image.alt).filter(|alt| **alt != image.target);
+        let file = EmbedFile {
+            path: self.resources.file(&target),
+            label: label.cloned().unwrap_or_default(),
+            interactive: row.keyed,
+            target,
+        };
+        Some(renderer(&file, window, cx))
     }
 
     fn render_embed(

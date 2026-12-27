@@ -10,12 +10,13 @@ use scriba_core::preview::{self, Unit};
 use scriba_core::vault::VaultPath;
 
 use super::MarkdownEditor;
-use super::render::CodeRenderer;
+use super::render::{CodeRenderer, EmbedRenderer};
 
 type ImageResolver = Box<dyn Fn(&str) -> Option<PathBuf>>;
 type EmbedResolver = Box<dyn Fn(&str) -> Option<EmbedSource>>;
 /// Recebe o alvo escrito, se é um wikilink e a nota embutida onde está escrito
 /// (`None` é a nota aberta).
+type FileResolver = Box<dyn Fn(&str) -> Option<VaultPath>>;
 type LinkResolver = Box<dyn Fn(&str, bool, Option<&VaultPath>) -> bool>;
 
 /// Alvo, se é wikilink e a nota embutida onde está escrito.
@@ -47,10 +48,14 @@ pub(super) struct Resources {
     image_resolver: Option<ImageResolver>,
     embed_resolver: Option<EmbedResolver>,
     link_resolver: Option<LinkResolver>,
+    file_resolver: Option<FileResolver>,
+    files: RefCell<HashMap<String, Option<VaultPath>>>,
     images: RefCell<HashMap<String, Option<PathBuf>>>,
     embeds: RefCell<HashMap<String, Option<Rc<Embed>>>>,
     links: RefCell<HashMap<LinkKey, bool>>,
     code_renderers: HashMap<String, Registered>,
+    /// Por extensão, em minúsculas.
+    embed_renderers: HashMap<String, EmbedRenderer>,
 }
 
 struct Registered {
@@ -81,6 +86,34 @@ impl Resources {
         self.links.get_mut().clear();
     }
 
+    pub fn set_file_resolver(&mut self, resolver: impl Fn(&str) -> Option<VaultPath> + 'static) {
+        self.file_resolver = Some(Box::new(resolver));
+        self.files.get_mut().clear();
+    }
+
+    pub fn file(&self, target: &str) -> Option<VaultPath> {
+        let resolver = self.file_resolver.as_ref()?;
+        if let Some(found) = self.files.borrow().get(target) {
+            return found.clone();
+        }
+        let found = resolver(target);
+        self.files
+            .borrow_mut()
+            .insert(target.to_owned(), found.clone());
+        found
+    }
+
+    pub fn set_embed_renderer(&mut self, extension: &str, renderer: EmbedRenderer) {
+        self.embed_renderers
+            .insert(extension.to_lowercase(), renderer);
+    }
+
+    /// Quem desenha o arquivo de `target`, pela extensão.
+    pub fn embed_renderer(&self, target: &str) -> Option<EmbedRenderer> {
+        let (_, extension) = target.rsplit_once('.')?;
+        self.embed_renderers.get(&extension.to_lowercase()).cloned()
+    }
+
     /// Se o link leva a algum lugar; sem resolvedor, todos levam.
     pub fn link_resolves(&self, target: &str, wiki: bool, origin: Option<&VaultPath>) -> bool {
         let Some(resolver) = self.link_resolver.as_ref() else {
@@ -100,8 +133,9 @@ impl Resources {
             .insert(language, Registered { renderer, live });
     }
 
-    pub fn clear_code_renderers(&mut self) {
+    pub fn clear_renderers(&mut self) {
         self.code_renderers.clear();
+        self.embed_renderers.clear();
     }
 
     pub fn code_renderer(&self, language: &str) -> Option<CodeRenderer> {
@@ -156,6 +190,7 @@ impl Resources {
     pub fn clear(&mut self) -> Vec<PathBuf> {
         self.embeds.get_mut().clear();
         self.links.get_mut().clear();
+        self.files.get_mut().clear();
         self.images
             .get_mut()
             .drain()
