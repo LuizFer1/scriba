@@ -1,0 +1,215 @@
+//! Trazer o que veio do outro lado. A junção é montada fora do vault: a árvore
+//! num índice temporário, o commit pronto, e só então o avanço. As notas nunca
+//! mostram marcas de conflito, e uma queda no meio não deixa nada pela metade.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::PathBuf;
+
+use scriba_core::vault::VaultPath;
+
+use crate::command::records;
+use crate::status::relative;
+use crate::{Git, GitError, Limits, Mode, Stop};
+
+/// O que não é nota e se junta sozinho: o registro de tempo dos dois lados se
+/// soma, e um `.json` nunca sai meio de cada.
+const ATTRIBUTES: &str = "**/.scriba/time/*.md merge=union\n**/.scriba/*.json merge=binary\n";
+
+/// Uma nota mudada no mesmo trecho dos dois lados.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Conflict {
+    pub path: VaultPath,
+}
+
+/// Uma pasta nossa dentro da do Git, apagada ao sair.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Git {
+    /// Junta `theirs` ao ramo atual e devolve os arquivos do vault que mudaram
+    /// aqui. Com conflito numa nota, nada muda.
+    pub(crate) fn join(&self, theirs: &str, mode: Mode) -> Result<Vec<VaultPath>, Stop> {
+        let head = self.found(["rev-parse", "--verify", "--quiet", "HEAD"])?;
+        let common = match &head {
+            Some(head) => self.found(["merge-base", head, theirs])?,
+            None => None,
+        };
+        if common.as_deref() == Some(theirs) {
+            return Ok(Vec::new());
+        }
+        if head.is_some() && common.is_none() && mode != Mode::JoinHistories {
+            return Err(Stop::OtherHistory);
+        }
+        // Sem nenhum commit, o lado daqui é a árvore vazia.
+        let ours = match &head {
+            Some(head) => head.clone(),
+            None => self.empty_tree()?,
+        };
+        // Só o outro lado andou, sem tocar no estado deste computador: o commit
+        // dele serve como está.
+        let state = self.tree_diff("--name-only", &ours, theirs, self.state_paths())?;
+        let target = if head == common && state.is_empty() {
+            theirs.to_owned()
+        } else {
+            self.merged(head.as_deref(), &ours, theirs)?
+        };
+        let received = self.differing(&ours, &target)?;
+        let args = [
+            "merge",
+            "--quiet",
+            "--ff-only",
+            // Guardar de lado e devolver poria marcas de conflito nas notas.
+            "--no-autostash",
+            // Uma nota ignorada seria trocada sem aviso.
+            "--no-overwrite-ignore",
+            &target,
+        ];
+        self.run(args, Limits::SLOW)?;
+        Ok(received)
+    }
+
+    /// Os arquivos do vault que diferem entre dois commits.
+    pub(crate) fn differing(&self, from: &str, to: &str) -> Result<Vec<VaultPath>, GitError> {
+        let paths = self.tree_diff("--name-only", from, to, std::iter::empty())?;
+        Ok(self.in_vault(paths))
+    }
+
+    pub(crate) fn empty_tree(&self) -> Result<String, GitError> {
+        // A entrada do `git` é fechada: não há o que ler.
+        self.line(["hash-object", "-t", "tree", "--stdin"])
+    }
+
+    /// O commit da junção, sem tocar no vault nem no índice da pessoa.
+    fn merged(&self, head: Option<&str>, ours: &str, theirs: &str) -> Result<String, Stop> {
+        let scratch = self.scratch()?;
+        let (tree, conflicted) = match head {
+            Some(head) => self.merge_tree(&scratch, head, theirs)?,
+            None => (theirs.to_owned(), Vec::new()),
+        };
+        let kept = self.triage(conflicted)?;
+        let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));
+        index.run(["read-tree", &tree], Limits::LOCAL)?;
+        index.keep_ours(ours, &tree, self.state_paths().chain(kept))?;
+        let tree = index.line(["write-tree"])?;
+        let mut args = vec!["-c", "user.useConfigOnly=true", "commit-tree", &tree];
+        args.extend(["-m", self.language.joined()]);
+        if let Some(head) = head {
+            args.extend(["-p", head]);
+        }
+        args.extend(["-p", theirs]);
+        Ok(self.line(args)?)
+    }
+
+    fn scratch(&self) -> Result<Scratch, GitError> {
+        let name = format!("scriba-{}", std::process::id());
+        let path = self.line(["rev-parse", "--git-path", &name])?;
+        // A de uma queda some aqui.
+        let scratch = Scratch(self.root.join(path));
+        let _ = fs::remove_dir_all(&scratch.0);
+        fs::create_dir_all(&scratch.0)?;
+        Ok(scratch)
+    }
+
+    /// A árvore da junção e os caminhos em conflito.
+    fn merge_tree(
+        &self,
+        scratch: &Scratch,
+        head: &str,
+        theirs: &str,
+    ) -> Result<(String, Vec<String>), GitError> {
+        let attributes = scratch.0.join("attributes");
+        fs::write(&attributes, ATTRIBUTES)?;
+        let mut config = OsString::from("core.attributesFile=");
+        config.push(attributes);
+        let merge = [
+            "merge-tree",
+            "--write-tree",
+            "-z",
+            "--name-only",
+            "--no-messages",
+            "--allow-unrelated-histories",
+            head,
+            theirs,
+        ];
+        let args = [OsString::from("-c"), config];
+        let args = args.into_iter().chain(merge.map(OsString::from));
+        let (output, _) = self.run_or(args, Limits::LOCAL, 1)?;
+        let mut fields = records(&output.stdout);
+        let tree = fields.next().unwrap_or_default();
+        Ok((tree, fields.collect()))
+    }
+
+    /// Nota em conflito vira pergunta; fora do vault, aviso. O resto, em pasta
+    /// com ponto, fica com o daqui: devolve os caminhos.
+    fn triage(&self, conflicted: Vec<String>) -> Result<Vec<String>, Stop> {
+        let (mut asked, mut outside, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+        for path in conflicted {
+            match relative(&path, &self.prefix) {
+                None => outside.push(path),
+                Some(file) if file.is_hidden() => kept.push(format!(":(top,literal){path}")),
+                Some(file) => asked.push(Conflict { path: file }),
+            }
+        }
+        if !outside.is_empty() {
+            return Err(GitError::Blocked(outside).into());
+        }
+        if !asked.is_empty() {
+            return Err(Stop::Conflicts(asked));
+        }
+        Ok(kept)
+    }
+
+    /// No índice temporário, devolve os caminhos ao que são em `ours`: o que só
+    /// a árvore tem sai.
+    fn keep_ours(
+        &self,
+        ours: &str,
+        tree: &str,
+        paths: impl Iterator<Item = String>,
+    ) -> Result<(), GitError> {
+        let mut fields = self.tree_diff("--raw", ours, tree, paths)?.into_iter();
+        while let (Some(change), Some(path)) = (fields.next(), fields.next()) {
+            // `:<modo daqui> <modo de lá> <objeto daqui> <objeto de lá> <letra>`
+            let mut change = change.trim_start_matches(':').split(' ');
+            let mode = change.next().unwrap_or_default();
+            let object = change.nth(1).unwrap_or_default();
+            let entry = format!("{mode},{object},{path}");
+            let args = if mode == "000000" {
+                ["update-index", "--force-remove", "--", &path]
+            } else {
+                ["update-index", "--add", "--cacheinfo", &entry]
+            };
+            self.run(args, Limits::LOCAL)?;
+        }
+        Ok(())
+    }
+
+    /// Os campos do `diff-tree` entre duas árvores, no formato pedido.
+    fn tree_diff(
+        &self,
+        format: &str,
+        from: &str,
+        to: &str,
+        paths: impl Iterator<Item = String>,
+    ) -> Result<Vec<String>, GitError> {
+        let args = [
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            format,
+            from,
+            to,
+            "--",
+        ];
+        let args = args.map(str::to_owned).into_iter().chain(paths);
+        let output = self.run(args, Limits::READ)?;
+        Ok(records(&output.stdout).collect())
+    }
+}

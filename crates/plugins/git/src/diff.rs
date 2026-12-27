@@ -109,10 +109,7 @@ fn contents(file: &Path) -> Result<Vec<u8>, GitError> {
         Err(_) => fs::read(file),
     };
     match read {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(GitError::Other {
-            code: None,
-            message: error.to_string(),
-        }),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
         read => Ok(read.unwrap_or_default()),
     }
 }

@@ -25,6 +25,8 @@ pub enum GitError {
     Rejected,
     /// Os arquivos que a junção trocaria por cima.
     Blocked(Vec<String>),
+    /// O endereço informado não é de um tipo aceito.
+    Address,
     Timeout,
     Other {
         code: Option<i32>,
@@ -87,6 +89,15 @@ impl GitError {
             Self::Offline
         } else {
             Self::Other { code, message }
+        }
+    }
+}
+
+impl From<std::io::Error> for GitError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Other {
+            code: None,
+            message: error.to_string(),
         }
     }
 }

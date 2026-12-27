@@ -1,7 +1,7 @@
 //! Uma chamada ao `git`: sem janela de console, sem pergunta no terminal, com o
 //! ambiente limpo e com prazo.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::GitError;
+use crate::{GitError, Language};
 
 /// Valem por cima da configuração do repositório e da pessoa. O `fsmonitor` e o
 /// protocolo `ext` mandariam o `git` executar um programa.
@@ -47,6 +47,10 @@ pub struct Git {
     pub root: PathBuf,
     /// A pasta do vault dentro da raiz, terminada em `/`; vazia quando é a raiz.
     pub prefix: String,
+    /// A das mensagens de commit.
+    pub language: Language,
+    /// Variáveis de uma chamada, postas depois de tiradas as herdadas.
+    own: Vec<(&'static str, OsString)>,
     /// Isola os testes da configuração desta máquina.
     #[cfg(test)]
     pub(crate) env: Vec<(&'static str, PathBuf)>,
@@ -87,9 +91,18 @@ impl Git {
             program,
             root: vault.to_path_buf(),
             prefix: String::new(),
+            language: Language::default(),
+            own: Vec::new(),
             #[cfg(test)]
             env: Vec::new(),
         }
+    }
+
+    /// O mesmo `git` com mais uma variável no ambiente.
+    pub(crate) fn with(&self, name: &'static str, value: impl Into<OsString>) -> Self {
+        let mut git = self.clone();
+        git.own.push((name, value.into()));
+        git
     }
 
     /// Roda o `git` e espera. Saída diferente de zero é erro. Bloqueia: chamar
@@ -99,6 +112,18 @@ impl Git {
         args: impl IntoIterator<Item = S>,
         limits: Limits,
     ) -> Result<Output, GitError> {
+        self.run_or(args, limits, 0).map(|(output, _)| output)
+    }
+
+    /// Como [`Git::run`], mas a saída `answer` com algo escrito na saída
+    /// normal também vale: é como o `merge-tree` diz que há conflito. Devolve
+    /// se foi ela.
+    pub(crate) fn run_or<S: AsRef<OsStr>>(
+        &self,
+        args: impl IntoIterator<Item = S>,
+        limits: Limits,
+        answer: i32,
+    ) -> Result<(Output, bool), GitError> {
         let mut command = self.command(limits);
         command.args(args);
         let mut child = command.spawn().map_err(|error| self.not_started(error))?;
@@ -106,11 +131,35 @@ impl Git {
         let stderr = child.stderr.take().map(drain);
         let status = wait(&mut child, limits.timeout)?;
         let stdout = stdout.map(collect).unwrap_or_default();
-        if status.success() {
-            return Ok(Output { stdout });
+        let answered = status.code() == Some(answer) && !stdout.is_empty();
+        if status.success() || answered {
+            return Ok((Output { stdout }, !status.success()));
         }
         let stderr = stderr.map(collect).unwrap_or_default();
         Err(GitError::from_exit(status.code(), &stderr, &stdout))
+    }
+
+    /// A saída, sem o fim de linha, de um comando que responde numa linha.
+    pub(crate) fn line<S: AsRef<OsStr>>(
+        &self,
+        args: impl IntoIterator<Item = S>,
+    ) -> Result<String, GitError> {
+        let output = self.run(args, Limits::READ)?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .trim_end_matches(['\r', '\n'])
+            .to_owned())
+    }
+
+    /// Como [`Git::line`], para quem sai com 1 quando não há o que dizer:
+    /// `config --get`, `rev-parse --verify --quiet` e `merge-base`.
+    pub(crate) fn found<S: AsRef<OsStr>>(
+        &self,
+        args: impl IntoIterator<Item = S>,
+    ) -> Result<Option<String>, GitError> {
+        match self.line(args) {
+            Err(GitError::Other { code: Some(1), .. }) => Ok(None),
+            line => line.map(Some),
+        }
     }
 
     fn command(&self, limits: Limits) -> Command {
@@ -120,6 +169,7 @@ impl Git {
         for name in INHERITED {
             command.env_remove(name);
         }
+        command.envs(self.own.iter().map(|(name, value)| (name, value)));
         command
             .current_dir(&self.root)
             .env("LC_ALL", "C")
@@ -140,11 +190,16 @@ impl Git {
         if error.kind() == std::io::ErrorKind::NotFound && !self.program.is_file() {
             return GitError::NotInstalled;
         }
-        GitError::Other {
-            code: None,
-            message: error.to_string(),
-        }
+        error.into()
     }
+}
+
+/// Os campos de uma saída separada por NUL (`-z`).
+pub(crate) fn records(output: &[u8]) -> impl Iterator<Item = String> {
+    output
+        .split(|byte| *byte == 0)
+        .filter(|field| !field.is_empty())
+        .map(|field| String::from_utf8_lossy(field).into_owned())
 }
 
 /// Lê o cano noutra thread: cheio, ele pararia o `git`.
@@ -182,10 +237,7 @@ fn wait(child: &mut Child, timeout: Duration) -> Result<ExitStatus, GitError> {
             }
             Err(error) => {
                 kill_tree(child);
-                return Err(GitError::Other {
-                    code: None,
-                    message: error.to_string(),
-                });
+                return Err(error.into());
             }
         }
     }

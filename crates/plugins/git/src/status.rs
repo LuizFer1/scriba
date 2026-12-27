@@ -85,7 +85,13 @@ impl Git {
         std::iter::once(vault).chain(state)
     }
 
-    fn address(&self, remote: &str) -> Result<Option<String>, GitError> {
+    /// O estado deste computador, em qualquer pasta do repositório.
+    pub(crate) fn state_paths(&self) -> impl Iterator<Item = String> {
+        STATE.iter().map(|path| format!(":(top,glob){path}"))
+    }
+
+    /// O endereço de um `remote`, sem a senha; nenhum se não há um com o nome.
+    pub(crate) fn address(&self, remote: &str) -> Result<Option<String>, GitError> {
         match self.run(["remote", "get-url", remote], Limits::READ) {
             Ok(output) => {
                 let url = String::from_utf8_lossy(&output.stdout);
@@ -150,7 +156,7 @@ fn recreated(changes: &mut BTreeMap<VaultPath, ChangeKind>) {
     }
 }
 
-fn relative(path: &str, prefix: &str) -> Option<VaultPath> {
+pub(crate) fn relative(path: &str, prefix: &str) -> Option<VaultPath> {
     VaultPath::new(path.strip_prefix(prefix)?).ok()
 }
 
