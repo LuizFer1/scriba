@@ -2,7 +2,10 @@
 //! `Drawing` e, antes dela, listas que o plugin põe acima do que está no JSON.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::Range;
+
+use super::{MAX_BYTES, Problem, packed};
 
 /// O tamanho de cada bloco do texto compactado, como o plugin grava.
 const CHUNK: usize = 256;
@@ -68,15 +71,20 @@ impl Block {
         })
     }
 
-    /// O JSON da cena; `None` se o texto compactado está estragado.
-    pub fn json<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
-        let body = text.get(self.body.clone())?;
+    /// O JSON da cena. O compactado é medido antes, para não passar do limite.
+    pub fn json<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Problem> {
+        let body = text.get(self.body.clone()).unwrap_or_default();
         if !self.compressed {
-            return Some(Cow::Borrowed(body));
+            return Ok(Cow::Borrowed(body));
         }
         let packed: String = body.split_whitespace().collect();
-        let units = lz_str::decompress_from_base64(&packed)?;
-        String::from_utf16(&units).ok().map(Cow::Owned)
+        if packed::exceeds(&packed, MAX_BYTES) {
+            return Err(Problem::TooLarge);
+        }
+        lz_str::decompress_from_base64(&packed)
+            .and_then(|units| String::from_utf16(&units).ok())
+            .map(Cow::Owned)
+            .ok_or(Problem::BadCompression)
     }
 
     /// O novo miolo da cerca, na forma em que foi lido.
@@ -130,6 +138,11 @@ impl Section {
         }
     }
 
+    fn is_title(self, line: &str) -> bool {
+        // Desenhos antigos escrevem o das imagens com `f` minúsculo.
+        is_heading(line, self.title()) || self == Self::Files && is_heading(line, "Embedded files")
+    }
+
     fn line(self, id: &str, value: &str) -> String {
         match self {
             Self::Texts => format!("{value} ^{id}"),
@@ -139,17 +152,13 @@ impl Section {
 
     /// Onde a seção começa (o título) e onde está o miolo dela.
     fn find(self, text: &str) -> Option<(usize, Range<usize>)> {
-        let limit = Block::find(text)?.heading;
+        let limit = drawing_start(text)?;
         let before = || lines(text).take_while(move |(at, _)| *at < limit);
-        let (heading, title) = before()
-            .filter(|(_, line)| is_heading(line, self.title()))
-            .last()?;
+        let (heading, title) = before().filter(|(_, line)| self.is_title(line)).last()?;
         let start = heading + title.len();
         let end = before()
             .skip_while(|(at, _)| *at < start)
-            .find(|(_, line)| {
-                line.starts_with("%%") || Self::ALL.iter().any(|one| is_heading(line, one.title()))
-            })
+            .find(|(_, line)| Self::ALL.iter().any(|one| one.is_title(line)))
             .map_or(limit, |(at, _)| at);
         Some((heading, start..end))
     }
@@ -160,6 +169,8 @@ struct Entry<'a> {
     id: &'a str,
     value: &'a str,
     span: Range<usize>,
+    /// Onde o item é reescrito: depois do prefixo antigo do plugin, se houver.
+    from: usize,
 }
 
 fn is_id(id: &str) -> bool {
@@ -169,34 +180,63 @@ fn is_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn parse(body: &str, section: Section) -> Vec<Entry<'_>> {
-    let mut found = Vec::new();
+/// Como o plugin antigo escrevia o link de um texto, antes dele.
+fn skip_old_link(value: &str) -> &str {
+    value
+        .strip_prefix("%%***>>>text element-link:")
+        .and_then(|rest| rest.split_once("<<<***%%"))
+        .map_or(value, |(_, text)| text)
+}
+
+/// Os itens de um miolo. `ids` são os dos elementos da cena.
+fn parse<'a>(body: &'a str, section: Section, ids: &HashSet<&str>) -> Vec<Entry<'a>> {
+    let mut found: Vec<Entry> = Vec::new();
     // Um texto pode ter várias linhas: começa na primeira e acaba na do `^id`.
     let mut start = None;
     for (at, line) in lines(body) {
         let line = line.trim_end();
         if section != Section::Texts {
+            // As linhas de uma equação já estão no item dela.
+            if found.last().is_some_and(|last| at < last.span.end) {
+                continue;
+            }
             if let Some((id, value)) = line.split_once(": ").filter(|(id, _)| is_id(id)) {
-                let span = at..at + line.len();
-                found.push(Entry { id, value, span });
+                let start = at + id.len() + 2;
+                // Uma equação (`$$…$$`) vai até a linha que a fecha.
+                let end = value
+                    .strip_prefix("$$")
+                    .and_then(|_| body.get(start + 2..)?.find("$$"))
+                    .map_or(at + line.len(), |close| start + close + 4);
+                found.push(Entry {
+                    id,
+                    value: body.get(start..end).unwrap_or_default(),
+                    span: at..end,
+                    from: at,
+                });
             }
             continue;
         }
         if start.is_none() && line.is_empty() {
             continue;
         }
-        let from = *start.get_or_insert(at);
+        let begin = *start.get_or_insert(at);
         let Some((head, id)) = line.rsplit_once('^') else {
             continue;
         };
-        if !is_id(id) || !(head.is_empty() || head.ends_with(' ')) {
+        // O plugin fecha um item num id de 8 letras quaisquer; o de um elemento
+        // pode ser maior. Um `^2` no meio de um texto não é nenhum dos dois.
+        let closes = id.chars().count() == 8 || ids.contains(id);
+        if !closes || !(head.is_empty() || head.ends_with(char::is_whitespace)) {
             continue;
         }
-        let value_end = at + head.strip_suffix(' ').unwrap_or(head).len();
+        let value_end = at + head.strip_suffix(char::is_whitespace).unwrap_or(head).len();
+        let listed = body.get(begin..value_end).unwrap_or_default();
+        let value = skip_old_link(listed);
         found.push(Entry {
             id,
-            value: body.get(from..value_end).unwrap_or_default(),
-            span: from..at + line.len(),
+            value,
+            span: begin..at + line.len(),
+            from: begin + listed.len() - value.len(),
         });
         start = None;
     }
@@ -204,31 +244,36 @@ fn parse(body: &str, section: Section) -> Vec<Entry<'_>> {
 }
 
 /// Os pares `id` e valor de uma seção, na ordem da nota.
-pub(super) fn entries(text: &str, section: Section) -> Vec<(String, String)> {
+pub(super) fn entries(text: &str, section: Section, ids: &HashSet<&str>) -> Vec<(String, String)> {
     let Some(body) = section.find(text).and_then(|(_, body)| text.get(body)) else {
         return Vec::new();
     };
-    parse(body, section)
+    parse(body, section, ids)
         .into_iter()
         .map(|entry| (entry.id.to_owned(), entry.value.replace("\r\n", "\n")))
         .collect()
 }
 
-/// Onde uma seção que falta é criada: antes da seguinte, ou do `%%` que
-/// esconde o desenho, ou do título dele.
-fn anchor(text: &str, section: Section) -> Option<usize> {
-    let later = Section::ALL.iter().skip_while(|one| **one != section);
-    if let Some((heading, _)) = later.skip(1).find_map(|one| one.find(text)) {
-        return Some(heading);
-    }
-    let drawing = Block::find(text)?.heading;
-    let last = lines(text.get(..drawing)?)
+/// Onde acaba o que vem antes do desenho: no `%%` que o esconde, se houver, ou
+/// no título dele. Um `%%` no meio das seções é texto.
+fn drawing_start(text: &str) -> Option<usize> {
+    let heading = Block::find(text)?.heading;
+    let last = lines(text.get(..heading)?)
         .filter(|(_, line)| !line.trim().is_empty())
         .last();
     Some(match last {
         Some((at, line)) if line.trim_end() == "%%" => at,
-        _ => drawing,
+        _ => heading,
     })
+}
+
+/// Onde uma seção que falta é criada: antes da seguinte, ou do desenho.
+fn anchor(text: &str, section: Section) -> Option<usize> {
+    let later = Section::ALL.iter().skip_while(|one| **one != section);
+    match later.skip(1).find_map(|one| one.find(text)) {
+        Some((heading, _)) => Some(heading),
+        None => drawing_start(text),
+    }
 }
 
 /// Aplica a uma seção as mudanças: um valor novo, ou `None` para tirar o item.
@@ -236,6 +281,7 @@ pub(super) fn update(
     mut text: String,
     section: Section,
     changes: &[(String, Option<String>)],
+    ids: &HashSet<&str>,
 ) -> String {
     if changes.is_empty() {
         return text;
@@ -250,13 +296,13 @@ pub(super) fn update(
     let mut new = body.to_owned();
     let mut pending: Vec<_> = changes.iter().collect();
     // Do fim para o começo; num id repetido vale o último, como no plugin.
-    for entry in parse(body, section).into_iter().rev() {
+    for entry in parse(body, section, ids).into_iter().rev() {
         let Some((id, value)) = changes.iter().find(|(id, _)| id == entry.id) else {
             continue;
         };
         match value {
             Some(value) if pending.iter().any(|(other, _)| other == id) => {
-                new.replace_range(entry.span, &written(id, value));
+                new.replace_range(entry.from..entry.span.end, &written(id, value));
             }
             Some(_) => {}
             None => {

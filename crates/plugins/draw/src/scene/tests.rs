@@ -36,7 +36,24 @@ fn edit(file: &str, change: impl FnOnce(&mut Scene)) -> String {
 
 /// O JSON da cena, descompactado se preciso.
 fn json_of(file: &str) -> String {
-    Source::open(file).unwrap().json.into_owned()
+    Source::open(split_bom(file).1).unwrap().json.into_owned()
+}
+
+/// O arquivo como veio, com as quebras do Windows e com a marca no começo.
+fn variants(file: &str) -> [String; 3] {
+    [
+        file.to_owned(),
+        file.replace('\n', "\r\n"),
+        format!("\u{feff}{file}"),
+    ]
+}
+
+/// Uma edição não mistura as quebras de linha nem perde a marca.
+fn assert_same_shape(file: &str, new: &str) {
+    assert_eq!(new.starts_with('\u{feff}'), file.starts_with('\u{feff}'));
+    if file.contains("\r\n") {
+        assert!(!new.replace("\r\n", "").contains('\n'), "{new:?}");
+    }
 }
 
 /// As linhas que mudaram entre dois textos com o mesmo número de linhas.
@@ -79,11 +96,7 @@ fn both_formats_are_read() {
 #[test]
 fn writing_without_changes_gives_the_same_bytes() {
     for file in ALL {
-        for file in [
-            file.to_owned(),
-            file.replace('\n', "\r\n"),
-            format!("\u{feff}{file}"),
-        ] {
+        for file in variants(file) {
             assert_eq!(read(&file).write(&file, STAMP).unwrap(), file);
         }
     }
@@ -98,26 +111,27 @@ fn moving_an_element_changes_only_its_fields() {
         "\"versionNonce\": ",
         "\"updated\": 1766800000000,",
     ];
-    for file in ALL {
-        let new = edit(file, moved);
-        let lines = changed_lines(&json_of(file), &json_of(&new))
-            .iter()
-            .map(|line| line.to_string())
-            .collect::<Vec<_>>();
+    for file in ALL.iter().flat_map(|file| variants(file)) {
+        let new = edit(&file, moved);
+        assert_same_shape(&file, &new);
+        let (old, now) = (json_of(&file), json_of(&new));
+        let lines = changed_lines(&old, &now);
         assert_eq!(lines.len(), expected.len(), "{lines:?}");
         for (line, start) in lines.iter().zip(expected) {
             assert!(line.starts_with(start), "{line}");
         }
+        // Na nota, nada fora da cerca muda.
+        if Block::find(&file).is_some() {
+            assert_eq!(outside_the_block(&new), outside_the_block(&file));
+        }
     }
-    // Na nota, nada fora da cerca muda; compactado continua compactado.
-    for file in [PLAIN, PACKED] {
-        let new = edit(file, moved);
-        assert_eq!(outside_the_block(&new), outside_the_block(file));
+    // Compactado continua compactado.
+    for file in variants(PACKED) {
+        let new = edit(&file, moved);
+        let body = new[Block::find(&new).unwrap().body].replace("\r\n", "\n");
+        assert!(body.lines().all(|line| line.len() <= 256), "{body}");
+        assert!(body.contains("\n\n"), "{body}");
     }
-    let new = edit(PACKED, moved);
-    let body = &new[Block::find(&new).unwrap().body];
-    assert!(body.lines().all(|line| line.len() <= 256), "{body}");
-    assert!(body.contains("\n\n"), "{body}");
 }
 
 #[test]
@@ -227,13 +241,15 @@ fn elements_can_enter_and_leave() {
 
 #[test]
 fn the_lists_of_the_note_follow_the_scene() {
-    for file in [PLAIN, PACKED] {
-        let new = edit(file, |scene| {
+    for file in [PLAIN, PACKED].iter().flat_map(|file| variants(file)) {
+        let new = edit(&file, |scene| {
             element(scene, "Tx81kLpQ").set_source_text("Pronto\nenfim");
             element(scene, "Tx2mNvB4").is_deleted = true;
             element(scene, "Rc3fQm9aTz").link = Some("[[Outra]]".into());
             scene.embedded.insert("ff00".into(), "[[nova.png]]".into());
         });
+        assert_same_shape(&file, &new);
+        let new = new.replace("\r\n", "\n");
         assert!(
             new.contains("## Text Elements\nPronto\nenfim ^Tx81kLpQ\n\n## Element Links\n"),
             "{new}"
@@ -271,6 +287,129 @@ fn the_lists_win_over_the_json() {
         Some("[[Outro]]")
     );
     assert_eq!(scene.write(&file, STAMP).unwrap(), file);
+}
+
+#[test]
+fn a_link_to_an_address_follows_the_edit() {
+    let file = PLAIN.replace("Tx2mNvB4: [[Plano]]", "Tx2mNvB4: https://a.com");
+    for link in [Some("https://b.com"), None] {
+        let new = edit(&file, |scene| {
+            element(scene, "Tx2mNvB4").link = link.map(String::from);
+        });
+        assert_eq!(element(&mut read(&new), "Tx2mNvB4").link.as_deref(), link);
+        assert!(!new.contains("https://a.com"), "{new}");
+        assert_eq!(new.contains("Tx2mNvB4: https://b.com"), link.is_some());
+    }
+}
+
+/// Lê, move o texto, grava e relê: o texto continua inteiro, e uma edição dele
+/// não deixa a linha antiga para trás.
+fn assert_text_survives(file: &str, id: &str, text: &str) {
+    assert_eq!(element(&mut read(file), id).source_text(), Some(text));
+    let moved = edit(file, |scene| element(scene, id).x += 1.);
+    assert_eq!(element(&mut read(&moved), id).source_text(), Some(text));
+    let new = edit(&moved, |scene| element(scene, id).set_source_text("Depois"));
+    assert_eq!(element(&mut read(&new), id).source_text(), Some("Depois"));
+    assert!(new.contains(&format!("Depois ^{id}\n")), "{new}");
+    assert_eq!(new.matches(&format!("^{id}")).count(), 1, "{new}");
+}
+
+#[test]
+fn carets_and_percents_inside_a_text_are_text() {
+    for first in ["E = mc ^2", "%% nota"] {
+        let file = PLAIN.replace("Linha um", first);
+        let text = format!("{first}\nLinha dois ção");
+        assert_text_survives(&file, "Tx2mNvB4", &text);
+        assert_eq!(
+            element(&mut read(&file), "Tx2mNvB4").link.as_deref(),
+            Some("[[Plano]]")
+        );
+    }
+    // O id de um elemento pode ter mais que as 8 letras do plugin.
+    let long = "Tx81kLpQ-um-id-comprido";
+    assert_text_survives(&PLAIN.replace("Tx81kLpQ", long), long, "Revisão 🚀");
+}
+
+#[test]
+fn what_the_plugin_puts_around_a_text_stays_out_of_it() {
+    let dummy = PLAIN.replace("## Text Elements\n", "## Text Elements\n^_dummy!_\n\n");
+    assert_text_survives(&dummy, "Tx81kLpQ", "Revisão 🚀");
+    let prefix = "%%***>>>text element-link:[[Plano]]<<<***%%";
+    let old = PLAIN.replace("\nLinha um\n", &format!("\n{prefix}Linha um\n"));
+    let text = "Linha um\nLinha dois ção";
+    assert_eq!(
+        element(&mut read(&old), "Tx2mNvB4").source_text(),
+        Some(text)
+    );
+    let new = edit(&old, |scene| {
+        element(scene, "Tx2mNvB4").set_source_text("Depois");
+    });
+    assert!(
+        new.contains(&format!("{prefix}Depois ^Tx2mNvB4\n")),
+        "{new}"
+    );
+}
+
+#[test]
+fn old_and_long_items_of_the_images_are_whole() {
+    let formula = "$$\\sum x\ny: 2$$";
+    let file = PLAIN
+        .replace("## Embedded Files", "## Embedded files")
+        .replace("a1b2c3d4e5: ", &format!("eq01: {formula}\n\na1b2c3d4e5: "));
+    let scene = read(&file);
+    assert_eq!(scene.embedded["eq01"], formula);
+    assert_eq!(scene.embedded["a1b2c3d4e5"], "[[imagem.png]]");
+    let new = edit(&file, |scene| {
+        scene.embedded.remove("eq01");
+        scene.embedded.insert("ff00".into(), "[[nova.png]]".into());
+    });
+    assert!(!new.contains("sum") && !new.contains("y: 2"), "{new}");
+    assert_eq!(new.matches("## Embedded").count(), 1, "{new}");
+    assert_eq!(read(&new).embedded.len(), 2);
+}
+
+/// Um bloco feito para estourar: cada código pede a entrada que ainda está
+/// sendo criada, uma letra maior que a anterior.
+fn growing(codes: usize, close: bool) -> String {
+    let mut bits = Vec::new();
+    let mut put = |number: usize, width: u32| {
+        bits.extend((0..width).map(|at| number >> at & 1));
+    };
+    let width = |code: usize| usize::BITS - code.leading_zeros();
+    put(0, 2);
+    put(usize::from(b'a'), 8);
+    for code in 4..4 + codes {
+        put(code, width(code));
+    }
+    if close {
+        // Uma letra a mais, porque o `lz-str` a busca antes de usar o último bit.
+        put(2, width(4 + codes));
+        put(0, 6);
+    }
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    bits.chunks(6)
+        .map(|six| (0..6).fold(0, |number, at| number << 1 | six.get(at).unwrap_or(&0)))
+        .map(|number| char::from(LETTERS[number]))
+        .collect()
+}
+
+#[test]
+fn a_block_that_grows_too_much_is_not_unpacked() {
+    let small = growing(300, true);
+    let length = lz_str::decompress_from_base64(&small).unwrap().len();
+    assert_eq!(length, 301 * 302 / 2);
+    let real = [PACKED, REAL_PACKED].map(|file| {
+        let block = Block::find(file).unwrap();
+        file[block.body].split_whitespace().collect::<String>()
+    });
+    for packed in real.iter().chain([&small]) {
+        let length = lz_str::decompress_from_base64(packed).unwrap().len();
+        assert!(packed::exceeds(packed, length - 1));
+        assert!(!packed::exceeds(packed, length));
+    }
+    let bomb = growing(20_000, false);
+    let note = format!("## Drawing\n```compressed-json\n{bomb}\n```\n");
+    assert_eq!(Scene::read(&note).unwrap_err().problem, Problem::TooLarge);
 }
 
 #[test]

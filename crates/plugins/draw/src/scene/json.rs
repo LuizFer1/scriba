@@ -107,10 +107,15 @@ fn span(src: &str, part: &RawValue) -> Range<usize> {
 /// Aplica as trocas, dadas do começo para o fim.
 fn splice(src: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(range, _)| range.start);
-    let mut out = src.to_owned();
-    for (range, text) in edits.into_iter().rev() {
-        out.replace_range(range, &text);
+    // Montado do começo ao fim: trocar no lugar empurraria o resto a cada vez.
+    let mut out = String::with_capacity(src.len());
+    let mut at = 0;
+    for (range, text) in edits {
+        out.push_str(src.get(at..range.start).unwrap_or_default());
+        out.push_str(&text);
+        at = range.end;
     }
+    out.push_str(src.get(at..).unwrap_or_default());
     out
 }
 

@@ -4,9 +4,10 @@
 mod container;
 mod element;
 mod json;
+mod packed;
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use serde_json::{Map, Value};
 
@@ -87,9 +88,7 @@ impl<'a> Source<'a> {
         let lines = text.lines().count().max(1);
         let block = Block::find(text).ok_or(error(lines, Problem::NoDrawingBlock))?;
         let fence = block.fence_line(text);
-        let json = block
-            .json(text)
-            .ok_or(error(fence, Problem::BadCompression))?;
+        let json = block.json(text).map_err(|problem| error(fence, problem))?;
         if json.len() > MAX_BYTES {
             return Err(error(fence, Problem::TooLarge));
         }
@@ -177,9 +176,14 @@ impl Scene {
 
     /// O que as listas da nota dizem vale mais que o JSON, como no plugin.
     fn apply_note(&mut self, text: &str) {
-        let pairs =
-            |section| -> HashMap<_, _> { container::entries(text, section).into_iter().collect() };
+        let ids = self.ids();
+        let pairs = |section| -> HashMap<_, _> {
+            container::entries(text, section, &ids)
+                .into_iter()
+                .collect()
+        };
         let (texts, links) = (pairs(Section::Texts), pairs(Section::Links));
+        let embedded = container::entries(text, Section::Files, &ids);
         for element in &mut self.elements {
             if let Some(link) = links.get(&element.id) {
                 element.link = Some(link.clone());
@@ -191,9 +195,7 @@ impl Scene {
                 element.set_source_text(listed);
             }
         }
-        self.embedded = container::entries(text, Section::Files)
-            .into_iter()
-            .collect();
+        self.embedded = embedded.into_iter().collect();
     }
 
     /// `original`, o texto de onde a cena veio, com o que mudou desde então.
@@ -210,6 +212,8 @@ impl Scene {
             return Ok(format!("{bom}{new_json}"));
         };
         let mut out = text.to_owned();
+        // As listas se dividem como na leitura, pelos ids que o arquivo tem.
+        let ids = base.ids();
         if new_json != source.json {
             out.replace_range(block.body.clone(), &block.encode(text, &new_json));
         }
@@ -218,7 +222,7 @@ impl Scene {
             (Section::Links, base.links(), self.links()),
             (Section::Files, base.files_listed(), self.files_listed()),
         ] {
-            out = container::update(out, section, &changes(&old, &new));
+            out = container::update(out, section, &changes(&old, &new), &ids);
         }
         Ok(format!("{bom}{out}"))
     }
@@ -288,6 +292,10 @@ impl Scene {
             .collect()
     }
 
+    fn ids(&self) -> HashSet<&str> {
+        self.elements.iter().map(|one| one.id.as_str()).collect()
+    }
+
     fn live(&self) -> impl Iterator<Item = &Element> {
         self.elements.iter().filter(|element| !element.is_deleted)
     }
@@ -298,11 +306,12 @@ impl Scene {
             .collect()
     }
 
-    /// Só os links para notas vão para a lista; um endereço fica no JSON.
+    /// Todo link vai para a lista, como no plugin: ela vale mais que o JSON, e
+    /// um item velho desfaria a mudança na leitura.
     fn links(&self) -> Vec<(&str, &str)> {
         self.live()
             .filter_map(|element| Some((element.id.as_str(), element.link.as_deref()?)))
-            .filter(|(_, link)| link.starts_with("[["))
+            .filter(|(_, link)| !link.is_empty())
             .collect()
     }
 
