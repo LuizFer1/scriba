@@ -1,0 +1,185 @@
+//! O que mudou no vault desde o último commit, lido de
+//! `status --porcelain=v2 -z`.
+
+use std::collections::BTreeMap;
+
+use scriba_core::vault::VaultPath;
+
+use crate::error::without_secrets;
+use crate::{Git, GitError, Limits};
+
+/// O que o Scriba grava para este computador só: não é guardado nem enviado.
+const STATE: [&str; 6] = [
+    "**/.scriba/session.json",
+    "**/.scriba/graph/**",
+    "**/.scriba/time/running",
+    "**/.scriba/**/*.tmp",
+    "**/.scriba/**/*.bak",
+    "**/.scriba-*.tmp",
+];
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Status {
+    /// Nenhum quando não há ramo atual.
+    pub branch: Option<String>,
+    /// O endereço para onde o vault vai, sem a senha.
+    pub remote: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    /// Em ordem de caminho.
+    pub changes: Vec<Changed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changed {
+    pub path: VaultPath,
+    pub kind: ChangeKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChangeKind {
+    Edited,
+    New,
+    Deleted,
+    Renamed { from: VaultPath },
+}
+
+impl Changed {
+    /// Em pasta começada por ponto, como `.scriba`: não é uma nota.
+    pub fn is_settings(&self) -> bool {
+        self.path
+            .as_str()
+            .split('/')
+            .any(|part| part.starts_with('.'))
+    }
+}
+
+impl Git {
+    /// Ramo, endereço, distância do outro lado e mudanças do vault.
+    pub fn status(&self) -> Result<Status, GitError> {
+        let args = [
+            "status",
+            "--porcelain=v2",
+            "-z",
+            "--branch",
+            "--untracked-files=all",
+            "--",
+        ];
+        let args = args
+            .map(str::to_owned)
+            .into_iter()
+            .chain(self.vault_paths());
+        let output = self.run(args, Limits::READ)?;
+        let (mut status, upstream) = parse(&output.stdout, &self.prefix);
+        let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
+        status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
+        Ok(status)
+    }
+
+    /// Os caminhos do vault que o Git guarda: a pasta dele, menos o estado
+    /// deste computador.
+    pub(crate) fn vault_paths(&self) -> impl Iterator<Item = String> {
+        let vault = format!(":(top,literal){}", self.prefix);
+        let state = STATE.map(|path| format!(":(top,exclude,glob){path}"));
+        std::iter::once(vault).chain(state)
+    }
+
+    fn address(&self, remote: &str) -> Result<Option<String>, GitError> {
+        match self.run(["remote", "get-url", remote], Limits::READ) {
+            Ok(output) => {
+                let url = String::from_utf8_lossy(&output.stdout);
+                Ok(Some(without_secrets(url.trim())))
+            }
+            // Não há um com esse nome.
+            Err(GitError::Other { code: Some(2), .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// A saída do `status` e o ramo do outro lado. Os caminhos vêm da raiz do
+/// repositório e saem contados do vault.
+pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
+    let mut status = Status::default();
+    let mut upstream = None;
+    let mut changes = BTreeMap::new();
+    let mut records = output.split(|byte| *byte == 0).map(String::from_utf8_lossy);
+    while let Some(record) = records.next() {
+        let Some((tag, rest)) = record.split_once(' ') else {
+            continue;
+        };
+        if tag == "#" {
+            header(rest, &mut status, &mut upstream);
+            continue;
+        }
+        // O nome antigo vem no registro seguinte.
+        let from = (tag == "2").then(|| records.next()).flatten();
+        let from = from.and_then(|from| relative(&from, prefix));
+        let Some((path, kind)) = entry(tag, rest, from, prefix) else {
+            continue;
+        };
+        // Tirado do índice e ainda no disco aparece duas vezes.
+        if changes.insert(path.clone(), kind).is_some() {
+            changes.insert(path, ChangeKind::Edited);
+        }
+    }
+    status.changes = changes
+        .into_iter()
+        .map(|(path, kind)| Changed { path, kind })
+        .collect();
+    (status, upstream)
+}
+
+fn relative(path: &str, prefix: &str) -> Option<VaultPath> {
+    VaultPath::new(path.strip_prefix(prefix)?).ok()
+}
+
+/// O caminho e o que houve com ele, de um registro de mudança. `from` é o nome
+/// antigo de um renomeado.
+fn entry(
+    tag: &str,
+    rest: &str,
+    from: Option<VaultPath>,
+    prefix: &str,
+) -> Option<(VaultPath, ChangeKind)> {
+    // O caminho é o último campo, e pode ter espaços.
+    let path = |fields| relative(rest.splitn(fields, ' ').nth(fields - 1)?, prefix);
+    match tag {
+        "?" => Some((relative(rest, prefix)?, ChangeKind::New)),
+        "1" => Some((path(8)?, edited(rest.get(..2)?)?)),
+        // Renomeado e apagado em seguida: quem sumiu foi o nome antigo.
+        "2" if rest.get(..2)?.ends_with('D') => Some((from?, ChangeKind::Deleted)),
+        "2" => Some((path(9)?, ChangeKind::Renamed { from: from? })),
+        "u" => Some((path(10)?, ChangeKind::Edited)),
+        _ => None,
+    }
+}
+
+fn header(line: &str, status: &mut Status, upstream: &mut Option<String>) {
+    match line.split_once(' ') {
+        Some(("branch.head", name)) if name != "(detached)" => {
+            status.branch = Some(name.to_owned());
+        }
+        Some(("branch.upstream", name)) => *upstream = Some(name.to_owned()),
+        Some(("branch.ab", counts)) => {
+            let mut counts = counts
+                .split(' ')
+                .map(|count| count.get(1..).and_then(|n| n.parse().ok()).unwrap_or(0));
+            status.ahead = counts.next().unwrap_or(0);
+            status.behind = counts.next().unwrap_or(0);
+        }
+        _ => {}
+    }
+}
+
+/// O que as duas letras, do índice e do disco, dizem em relação ao `HEAD`.
+fn edited(codes: &str) -> Option<ChangeKind> {
+    match (codes.starts_with('A'), codes.ends_with('D')) {
+        // Preparada e apagada antes de entrar num commit.
+        (true, true) => None,
+        (true, false) => Some(ChangeKind::New),
+        (false, true) => Some(ChangeKind::Deleted),
+        _ if codes.starts_with('D') => Some(ChangeKind::Deleted),
+        _ => Some(ChangeKind::Edited),
+    }
+}

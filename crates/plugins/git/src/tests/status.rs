@@ -1,0 +1,244 @@
+use std::fs;
+use std::time::{Duration, Instant};
+
+use super::Sandbox;
+use crate::status::parse;
+use crate::{ChangeKind, Changed, Git, Limits, Status};
+
+pub(super) fn write(git: &Git, path: &str, contents: &[u8]) {
+    let file = git.root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, contents).unwrap();
+}
+
+pub(super) fn run(git: &Git, args: &[&str]) {
+    let who = ["-c", "user.name=a", "-c", "user.email=a@a"];
+    git.run(who.iter().chain(args), Limits::LOCAL).unwrap();
+}
+
+pub(super) fn commit(git: &Git) {
+    run(git, &["add", "-A"]);
+    run(git, &["commit", "--quiet", "-m", "c"]);
+}
+
+fn listed(changes: &[Changed]) -> Vec<(&str, ChangeKind)> {
+    changes
+        .iter()
+        .map(|change| (change.path.as_str(), change.kind.clone()))
+        .collect()
+}
+
+fn renamed(from: &str) -> ChangeKind {
+    ChangeKind::Renamed {
+        from: scriba_core::vault::VaultPath::new(from).unwrap(),
+    }
+}
+
+#[test]
+fn every_kind_of_change_is_told() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    for name in ["muda.md", "sai.md", "antiga.md", "solta.md", "igual.md"] {
+        write(&git, name, format!("conteúdo de {name}\n").as_bytes());
+    }
+    commit(&git);
+    write(&git, "muda.md", b"outra coisa\n");
+    fs::remove_file(git.root.join("sai.md")).unwrap();
+    run(&git, &["mv", "antiga.md", "nova.md"]);
+    write(&git, "pasta/criada.md", b"x\n");
+    run(&git, &["rm", "--quiet", "--cached", "solta.md"]);
+    write(&git, "passou.md", b"x\n");
+    run(&git, &["add", "passou.md"]);
+    fs::remove_file(git.root.join("passou.md")).unwrap();
+
+    let status = git.status().unwrap();
+    assert_eq!(status.branch.as_deref(), Some("main"));
+    assert_eq!(status.remote, None);
+    assert_eq!(
+        listed(&status.changes),
+        [
+            ("muda.md", ChangeKind::Edited),
+            ("nova.md", renamed("antiga.md")),
+            ("pasta/criada.md", ChangeKind::New),
+            ("sai.md", ChangeKind::Deleted),
+            ("solta.md", ChangeKind::Edited),
+        ]
+    );
+}
+
+#[test]
+fn a_repository_without_commits_has_everything_new() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    write(&git, "solta.md", b"a\n");
+    write(&git, "preparada.md", b"b\n");
+    run(&git, &["add", "preparada.md"]);
+    let status = git.status().unwrap();
+    assert_eq!(status.branch.as_deref(), Some("main"));
+    assert_eq!(
+        listed(&status.changes),
+        [
+            ("preparada.md", ChangeKind::New),
+            ("solta.md", ChangeKind::New)
+        ]
+    );
+}
+
+#[test]
+fn names_survive_the_output_of_the_status() {
+    let zeros = "0".repeat(40);
+    let entry = format!("N... 100644 100644 100644 {zeros} {zeros}");
+    let output = format!(
+        "# branch.oid {zeros}\0# branch.head (detached)\0# branch.upstream o/main\0\
+         # branch.ab +2 -13\0\
+         1 .M {entry} v/com espaço \"e aspas\"\nem duas.md\0\
+         2 R. {entry} R100 v/para cá.md\0v/de\nlá.md\0\
+         u UU N... 100644 100644 100644 100644 {zeros} {zeros} {zeros} v/em conflito.md\0\
+         2 RD {entry} R100 v/sumiu.md\0v/nome antigo.md\0\
+         ? v/.scriba/config.json\0? fora.md\0"
+    );
+    let (status, upstream) = parse(output.as_bytes(), "v/");
+    assert_eq!(upstream.as_deref(), Some("o/main"));
+    assert_eq!((status.ahead, status.behind), (2, 13));
+    assert_eq!(status.branch, None);
+    assert_eq!(
+        listed(&status.changes),
+        [
+            (".scriba/config.json", ChangeKind::New),
+            ("com espaço \"e aspas\"\nem duas.md", ChangeKind::Edited),
+            ("em conflito.md", ChangeKind::Edited),
+            ("nome antigo.md", ChangeKind::Deleted),
+            ("para cá.md", renamed("de\nlá.md")),
+        ]
+    );
+    let settings: Vec<_> = status.changes.iter().map(Changed::is_settings).collect();
+    assert_eq!(settings, [true, false, false, false, false]);
+}
+
+#[test]
+fn real_names_are_read_as_they_are() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    let mut names = vec!["Lançamento e ação.md", "d'água [1].md"];
+    if cfg!(unix) {
+        names.extend(["aspas \"duplas\".md", "duas\nlinhas.md", "a*.md"]);
+    }
+    names.sort_unstable();
+    for name in &names {
+        write(&git, name, b"a\n");
+    }
+    commit(&git);
+    for name in &names {
+        write(&git, name, b"b\n");
+    }
+    let status = git.status().unwrap();
+    let found: Vec<_> = status.changes.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(found, names);
+}
+
+#[test]
+fn the_state_of_this_computer_is_left_out() {
+    let state = [
+        ".scriba/session.json",
+        ".scriba/graph/g.json",
+        ".scriba/time/running",
+        ".scriba/config.json.1.tmp",
+        ".scriba/time/2026-12.md.bak",
+        ".scriba-1-2.tmp",
+        "sub/.scriba-3.tmp",
+    ];
+    let sandbox = Sandbox::new();
+    for (repository, inside) in [("raiz", ""), ("maior", "Meu [vault] x/")] {
+        let mut git = sandbox.repository(repository);
+        let at = |path: &str| format!("{inside}{path}");
+        write(&git, &at(".scriba/config.json"), b"{}");
+        for path in state {
+            write(&git, &at(path), b"1");
+        }
+        git.prefix = inside.to_owned();
+        // Sem rastrear, só a configuração aparece.
+        let status = git.status().unwrap();
+        assert_eq!(
+            listed(&status.changes),
+            [(".scriba/config.json", ChangeKind::New)],
+            "{inside}"
+        );
+        // Rastreados por alguém e mudados, continuam fora.
+        commit(&git);
+        write(&git, &at(".scriba/config.json"), b"{ }");
+        for path in state {
+            write(&git, &at(path), b"2");
+        }
+        let status = git.status().unwrap();
+        assert_eq!(
+            listed(&status.changes),
+            [(".scriba/config.json", ChangeKind::Edited)],
+            "{inside}"
+        );
+    }
+}
+
+#[test]
+fn a_folder_with_pattern_characters_is_taken_literally() {
+    let sandbox = Sandbox::new();
+    let mut git = sandbox.repository("repo");
+    // O Windows não aceita `*` num nome.
+    let vault = if cfg!(windows) { "n [x]" } else { "n [x]*" };
+    write(&git, &format!("{vault}/dentro.md"), b"a\n");
+    for outside in ["n x", "n [x] 2"] {
+        write(&git, &format!("{outside}/fora.md"), b"a\n");
+    }
+    git.prefix = format!("{vault}/");
+    let status = git.status().unwrap();
+    assert_eq!(listed(&status.changes), [("dentro.md", ChangeKind::New)]);
+}
+
+#[test]
+fn the_distance_and_the_address_of_the_other_side_are_read() {
+    let sandbox = Sandbox::new();
+    let server = sandbox.repository("servidor");
+    write(&server, "n.md", b"a\n");
+    commit(&server);
+    let git = sandbox.git(&sandbox.dir("copia"));
+    let address = server.root.to_str().unwrap();
+    run(&git, &["clone", "--quiet", address, "."]);
+    write(&server, "n.md", b"b\n");
+    commit(&server);
+    write(&git, "outra.md", b"a\n");
+    commit(&git);
+    run(&git, &["fetch", "--quiet"]);
+    let status = git.status().unwrap();
+    assert_eq!((status.ahead, status.behind), (1, 1));
+    assert!(status.changes.is_empty());
+    assert!(status.remote.unwrap().ends_with("servidor"));
+
+    let secret = "https://ana:segredo@exemplo.org/n.git";
+    run(&git, &["remote", "set-url", "origin", secret]);
+    let remote = git.status().unwrap().remote.unwrap();
+    assert_eq!(remote, "https://…@exemplo.org/n.git");
+}
+
+#[test]
+fn ten_thousand_notes_are_read_in_under_a_second() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    for folder in 0..100 {
+        for note in 0..100 {
+            write(&git, &format!("{folder}/{note}.md"), b"nota\n");
+        }
+    }
+    let timed = || -> (Status, Duration) {
+        let started = Instant::now();
+        let status = git.status().unwrap();
+        (status, started.elapsed())
+    };
+    let (status, untracked) = timed();
+    assert_eq!(status.changes.len(), 10_000);
+    commit(&git);
+    write(&git, "0/0.md", b"outra\n");
+    let (status, committed) = timed();
+    assert_eq!(status.changes.len(), 1);
+    println!("sem commit: {untracked:?}; com commit: {committed:?}");
+    assert!(untracked < Duration::from_secs(1), "{untracked:?}");
+    assert!(committed < Duration::from_secs(1), "{committed:?}");
+}

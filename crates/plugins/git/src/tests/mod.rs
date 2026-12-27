@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
+mod diff;
+mod status;
+
 use crate::find::{program, supported};
 use crate::{Git, GitError, Limits, Operation, find, has_repository};
 

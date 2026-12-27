@@ -101,7 +101,7 @@ fn listed(message: &str) -> Vec<String> {
 }
 
 /// Troca `usuário:senha@` por `…@` em todo endereço do texto.
-fn without_secrets(text: &str) -> String {
+pub(crate) fn without_secrets(text: &str) -> String {
     let mut parts = text.split("://");
     let mut clean = parts.next().unwrap_or_default().to_owned();
     for part in parts {
