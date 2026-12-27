@@ -290,8 +290,15 @@ pub(crate) fn plugin_row(
         .child(switch)
 }
 
-/// A etiqueta de quem chegou numa atualização.
+/// A etiqueta de quem chegou numa atualização. No claro o fundo é opaco e mais
+/// fraco: sobre a linha escolhida, os 18% do escuro tirariam o contraste do texto.
 fn new_label(id: &'static str, cx: &App) -> Div {
+    let theme = cx.theme();
+    let background = if theme.is_dark() {
+        theme.ring.opacity(0.18)
+    } else {
+        theme.background.blend(theme.ring.opacity(0.08))
+    };
     div()
         .debug_selector(move || format!("plugin-new-{id}"))
         .h_flex()
@@ -301,8 +308,8 @@ fn new_label(id: &'static str, cx: &App) -> Div {
         .rounded_full()
         .text_size(zoomed(cx, TEXT_CAPTION))
         .font_semibold()
-        .bg(cx.theme().ring.opacity(0.18))
-        .text_color(cx.theme().link)
+        .bg(background)
+        .text_color(theme.link)
         .child(t("settings.plugins.new"))
 }
 
