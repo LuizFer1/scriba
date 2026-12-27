@@ -71,6 +71,7 @@ const XYZ: FileKind = FileKind {
         })))
     },
     embed: |content| format!("embutido: {content}"),
+    named_when_off: false,
 };
 
 const XYZ_NOTE: FileKind = FileKind {

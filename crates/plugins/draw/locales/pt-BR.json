@@ -1,0 +1,21 @@
+{
+  "plugin.draw.title": "Quadro",
+  "plugin.draw.file_title": "O Quadro está desligado",
+  "plugin.draw.file_text": "Este arquivo é um desenho. Ligue o plugin para ver, ou abra como texto.",
+  "draw.label": "Desenho",
+  "draw.empty": "Quadro vazio.",
+  "draw.zoom.out": "Diminuir",
+  "draw.zoom.in": "Aumentar",
+  "draw.zoom.reset": "Voltar a 100%",
+  "draw.zoom.fit": "Ver tudo",
+  "draw.error.title": "Este desenho não pôde ser aberto",
+  "draw.error.show_text": "Ver como texto",
+  "draw.error.detail": "Linha {line}: {reason}. O arquivo está como estava.",
+  "draw.error.too_large": "o arquivo passa de 50 MB",
+  "draw.error.not_json": "o JSON tem um erro",
+  "draw.error.not_a_drawing": "o conteúdo não é um desenho",
+  "draw.error.no_block": "falta a seção Drawing",
+  "draw.error.bad_compression": "o desenho compactado está danificado",
+  "draw.error.too_many_elements": "há mais de 20 mil elementos",
+  "draw.error.too_many_points": "um traço tem mais de 100 mil pontos"
+}

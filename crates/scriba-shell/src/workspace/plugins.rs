@@ -15,6 +15,8 @@ impl Workspace {
     /// Chamado quando a preferência de plugins muda.
     pub(super) fn plugins_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_views(window, cx);
+        // Antes dos blocos: o que um embed mostra depende de quem está ligado.
+        self.refresh_resolvers(cx);
         self.rebuild_blocks(cx);
         self.rebuild_file_views(window, cx);
         self.after_tab_change(window, cx);

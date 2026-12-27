@@ -115,10 +115,16 @@ impl Resources {
             .insert(extension.to_lowercase(), renderer);
     }
 
-    /// Quem desenha o arquivo de `target`, pela extensão.
-    pub fn embed_renderer(&self, target: &str) -> Option<EmbedRenderer> {
-        let (_, extension) = target.rsplit_once('.')?;
-        self.embed_renderers.get(&extension.to_lowercase()).cloned()
+    /// Quem desenha o arquivo de `name`, pela extensão: entre duas que servem,
+    /// como `md` e `excalidraw.md`, a mais longa.
+    pub fn embed_renderer(&self, name: &str) -> Option<EmbedRenderer> {
+        let name = name.to_lowercase();
+        let serving = self.embed_renderers.iter().filter(|(extension, _)| {
+            let rest = name.strip_suffix(extension.as_str());
+            rest.is_some_and(|rest| rest.ends_with('.'))
+        });
+        let (_, renderer) = serving.max_by_key(|(extension, _)| extension.len())?;
+        Some(renderer.clone())
     }
 
     /// Se o link leva a algum lugar; sem resolvedor, todos levam.

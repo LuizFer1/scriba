@@ -344,6 +344,7 @@ impl Harness<'_> {
 mod alarms;
 mod bases;
 mod calendar;
+mod draw;
 mod graph;
 mod plugins;
 mod report_sessions;

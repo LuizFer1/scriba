@@ -1,0 +1,21 @@
+{
+  "plugin.draw.title": "Drawing board",
+  "plugin.draw.file_title": "The drawing board is off",
+  "plugin.draw.file_text": "This file is a drawing. Turn the plugin on to see it, or open it as text.",
+  "draw.label": "Drawing",
+  "draw.empty": "Empty board.",
+  "draw.zoom.out": "Zoom out",
+  "draw.zoom.in": "Zoom in",
+  "draw.zoom.reset": "Back to 100%",
+  "draw.zoom.fit": "Show everything",
+  "draw.error.title": "This drawing could not be opened",
+  "draw.error.show_text": "View as text",
+  "draw.error.detail": "Line {line}: {reason}. The file is as it was.",
+  "draw.error.too_large": "the file is larger than 50 MB",
+  "draw.error.not_json": "the JSON has an error",
+  "draw.error.not_a_drawing": "the content is not a drawing",
+  "draw.error.no_block": "the Drawing section is missing",
+  "draw.error.bad_compression": "the compressed drawing is damaged",
+  "draw.error.too_many_elements": "there are more than 20,000 elements",
+  "draw.error.too_many_points": "a stroke has more than 100,000 points"
+}

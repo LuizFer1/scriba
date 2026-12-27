@@ -21,7 +21,8 @@ use serde_json::Value;
 
 use crate::scene::{Element, Kind, Scene};
 
-pub use raster::{Pixels, outline_svg, raster};
+pub use images::linked_files;
+pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;
 
 /// Além disto um número do arquivo não é desenho, e prenderia o programa.
@@ -51,6 +52,25 @@ struct Context<'a> {
     scene: &'a Scene,
     theme: Theme,
     load: Load<'a>,
+    /// As molduras por id, que recortam o que está nelas.
+    frames: HashMap<&'a str, &'a Element>,
+}
+
+impl<'a> Context<'a> {
+    fn new(scene: &'a Scene, theme: Theme, load: Load<'a>) -> Self {
+        let frames = scene
+            .elements
+            .iter()
+            .filter(|one| one.kind == Kind::Frame && !one.is_deleted)
+            .map(|one| (one.id.as_str(), one))
+            .collect();
+        Self {
+            scene,
+            theme,
+            load,
+            frames,
+        }
+    }
 }
 
 /// O SVG em montagem. `id` separa os recortes de cada elemento.
@@ -230,17 +250,24 @@ fn frame_clip(element: &Element, frame: &Element, id: usize) -> String {
 /// apagados ficam de fora; o fundo do quadro é de quem mostra. Com uma imagem
 /// SVG, a primeira chamada lê as fontes do sistema: fora da thread da interface.
 pub fn svg(scene: &Scene, elements: &[&Element], theme: Theme, load: Load) -> String {
-    let context = Context { scene, theme, load };
-    let frames: HashMap<&str, &Element> = scene
-        .elements
-        .iter()
-        .filter(|one| one.kind == Kind::Frame && !one.is_deleted)
-        .map(|one| (one.id.as_str(), one))
-        .collect();
+    document(&Context::new(scene, theme, load), elements)
+}
+
+/// Um `svg` para cada elemento que não foi apagado, na ordem da cena, com a
+/// `area` dele. Fora da thread da interface, como o `svg`.
+pub fn layers(scene: &Scene, theme: Theme, load: Load) -> Vec<(Rect, String)> {
+    let context = Context::new(scene, theme, load);
+    let elements = scene.elements.iter().filter(|one| !one.is_deleted);
+    elements
+        .map(|one| (area(&[one]), document(&context, &[one])))
+        .collect()
+}
+
+fn document(context: &Context, elements: &[&Element]) -> String {
     let mut out = Out::default();
     for (id, element) in live(elements).enumerate() {
         out.id = id;
-        let frame = text_field(element, "frameId").and_then(|id| frames.get(id));
+        let frame = text_field(element, "frameId").and_then(|id| context.frames.get(id));
         if let Some(frame) = frame {
             out.defs.push_str(&frame_clip(element, frame, id));
             let _ = write!(
@@ -256,7 +283,7 @@ pub fn svg(scene: &Scene, elements: &[&Element], theme: Theme, load: Load) -> St
             "<g transform=\"translate({x} {y}){}\" opacity=\"{opacity}\">",
             turn(element, center(element))
         );
-        draw(&context, element, &mut out);
+        draw(context, element, &mut out);
         out.body.push_str("</g>");
         if frame.is_some() {
             out.body.push_str("</g>");

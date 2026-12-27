@@ -7509,6 +7509,7 @@ dependencies = [
  "scriba-plugin-audio",
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
+ "scriba-plugin-draw",
  "scriba-plugin-git",
  "scriba-plugin-graph",
  "scriba-plugin-mermaid",
@@ -7611,10 +7612,14 @@ name = "scriba-plugin-draw"
 version = "0.2.8"
 dependencies = [
  "base64 0.22.1",
+ "gpui-kit",
+ "image",
  "imagesize",
  "lz-str",
  "perfect_freehand",
  "resvg",
+ "scriba-core",
+ "scriba-shell",
  "serde",
  "serde_json",
  "svgtypes",

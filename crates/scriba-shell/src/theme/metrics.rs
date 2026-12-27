@@ -150,6 +150,12 @@ pub const GRAPH_LEGEND_ROW: f32 = 28.;
 pub const GRAPH_LEGEND_MARK: f32 = 22.;
 pub const GRAPH_CORNER: f32 = 34.;
 pub const GRAPH_ZOOM_VALUE: f32 = 48.;
+/// A barra de zoom do quadro (canvas `Quadro`) e o ponto da grade.
+pub const DRAW_BAR_BUTTON: f32 = 30.;
+pub const DRAW_BAR_ICON: f32 = 16.;
+pub const DRAW_BAR_PADDING: f32 = 3.;
+pub const DRAW_ZOOM_VALUE: f32 = 46.;
+pub const DRAW_GRID_DOT: f32 = 2.;
 /// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
 pub const GRAPH_CARD: [f32; 2] = [220., 56.];
 pub const GRAPH_CARD_CHECK: f32 = 17.;

@@ -10,7 +10,7 @@ use scriba_shell::commands::shell::{Handler, register_command_after};
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Registrar;
 use scriba_shell::workspace::Workspace;
-use scriba_shell::workspace::file_kinds::{FileKind, FileView, register_file_kind};
+use scriba_shell::workspace::file_kinds::{FileKind, FileView, fenced, register_file_kind};
 use scriba_shell::workspace::note_view::NoteView;
 use scriba_shell::workspace::panels::PanelContext;
 
@@ -24,6 +24,7 @@ pub fn register(cx: &mut Registrar) {
             icon: IconName::Table,
             open,
             embed,
+            named_when_off: false,
         },
     );
     blocks::register(cx);
@@ -98,15 +99,7 @@ fn open(
 /// A tabela sai do bloco `base`, sem interação (T12). O fragmento (a vista, no
 /// Obsidian) é ignorado: o embed mostra a base inteira.
 fn embed(content: &str) -> String {
-    let ticks = content
-        .split(|c| c != '`')
-        .map(str::len)
-        .max()
-        .unwrap_or(0)
-        .max(2)
-        + 1;
-    let fence = "`".repeat(ticks);
-    format!("{fence}base\n{}\n{fence}", content.trim_end())
+    fenced("base", content)
 }
 
 struct Host(Entity<BaseView>);

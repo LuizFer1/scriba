@@ -1,0 +1,311 @@
+//! O que a aba mostra: o desenho com a grade, a barra de zoom e a tela de erro.
+//! Roda desloca, Ctrl+roda dá zoom no ponteiro, Espaço ou o botão do meio
+//! arrastam.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use scriba_shell::app::zoomed;
+use scriba_shell::i18n::t;
+use scriba_shell::theme::metrics::*;
+use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::panel_parts::action_button;
+
+use super::{Board, Sheet, pictures};
+use crate::files;
+use crate::scene::Error;
+
+const CONTEXT: &str = "DrawBoard";
+/// Pontos da grade mais juntos que isto viram um borrão: pula de cinco em cinco.
+const GRID_APART: f32 = 8.;
+
+actions!(draw_board, [ActualSize, FitAll]);
+
+pub(crate) fn bind_keys(cx: &mut App) {
+    let context = Some(CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-0", ActualSize, context),
+        KeyBinding::new("shift-1", FitAll, context),
+        // Onde o sistema entrega o caractere no lugar da tecla.
+        KeyBinding::new("!", FitAll, context),
+    ]);
+}
+
+impl Board {
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let delta = event.delta.pixel_delta(window.line_height());
+        let [x, y] = [delta.x, delta.y].map(|side| f64::from(f32::from(side)));
+        if event.modifiers.secondary(cx) {
+            let zoom = self.camera.zoom * (y / 500.).exp();
+            self.zoom_to(zoom, self.local(event.position), cx);
+        } else {
+            self.camera.pan_by([x, y]);
+            cx.notify();
+        }
+    }
+
+    fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus.clone(), cx);
+        if event.button == MouseButton::Middle || self.space {
+            self.dragging = Some(event.position);
+            cx.notify();
+        }
+    }
+
+    fn moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(last) = self.dragging else {
+            return;
+        };
+        // O botão foi solto fora da janela.
+        if event.pressed_button.is_none() {
+            return self.release_drag(cx);
+        }
+        let delta = event.position - last;
+        self.camera
+            .pan_by([delta.x, delta.y].map(|side| f64::from(f32::from(side))));
+        self.dragging = Some(event.position);
+        cx.notify();
+    }
+
+    fn release_drag(&mut self, cx: &mut Context<Self>) {
+        if self.dragging.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn hold_space(&mut self, held: bool, key: &str, cx: &mut Context<Self>) {
+        if key == "space" && self.space != held {
+            self.space = held;
+            cx.notify();
+        }
+    }
+
+    /// Os pontos da grade e as imagens, do fundo para a frente.
+    fn paint(&self, window: &mut Window, cx: &App) {
+        let Some(Ok(sheet)) = &self.sheet else {
+            return;
+        };
+        if let Some(grid) = sheet.grid {
+            self.paint_grid(grid, window, cx);
+        }
+        let area = self.bounds;
+        for (image, covers) in pictures::images(&sheet.layers) {
+            let at = self.camera.to_screen(covers);
+            let bounds = Bounds::new(
+                area.origin + point(px(at.x as f32), px(at.y as f32)),
+                size(px(at.width as f32), px(at.height as f32)),
+            );
+            if bounds.intersects(&area) {
+                // A falha é da placa de vídeo: o próximo quadro tenta de novo.
+                let _ =
+                    window.paint_image(bounds, bounds, Corners::default(), image.clone(), 0, false);
+            }
+        }
+    }
+
+    fn paint_grid(&self, grid: f64, window: &mut Window, cx: &App) {
+        let mut step = (grid * self.camera.zoom) as f32;
+        while step > 0. && step < GRID_APART {
+            step *= 5.;
+        }
+        let area = self.bounds;
+        let [start_x, start_y] = self.camera.pan.map(|pan| (pan as f32).rem_euclid(step));
+        let color = cx.theme().input;
+        let mut x = start_x;
+        while x < f32::from(area.size.width) {
+            let mut y = start_y;
+            while y < f32::from(area.size.height) {
+                let dot = Bounds::new(
+                    area.origin + point(px(x), px(y)),
+                    size(px(DRAW_GRID_DOT), px(DRAW_GRID_DOT)),
+                );
+                window.paint_quad(fill(dot, color));
+                y += step;
+            }
+            x += step;
+        }
+    }
+
+    fn surface(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let board = cx.entity();
+        let painter = board.clone();
+        canvas(
+            move |bounds, window, cx| {
+                let density = window.scale_factor();
+                if board.update(cx, |board, cx| board.placed(bounds, density, cx)) {
+                    let id = board.entity_id();
+                    window.defer(cx, move |_, cx| cx.notify(id));
+                }
+            },
+            move |_, _, window, cx| painter.read(cx).paint(window, cx),
+        )
+        .absolute()
+        .size_full()
+    }
+
+    /// Menos, o valor, mais e "Ver tudo", no canto de baixo.
+    fn zoom_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let button = |id: &'static str, icon, label: SharedString, cx: &App| {
+            let button = icon_button(id, icon, DRAW_BAR_BUTTON, DRAW_BAR_ICON, false, cx)
+                .tooltip(label.clone())
+                .accessibility_label(label);
+            (button, div().debug_selector(move || id.to_owned()))
+        };
+        let (less, less_box) = button("draw-zoom-out", IconName::Minus, t("draw.zoom.out"), cx);
+        let (more, more_box) = button("draw-zoom-in", IconName::Plus, t("draw.zoom.in"), cx);
+        let (all, all_box) = button("draw-zoom-fit", IconName::Maximize, t("draw.zoom.fit"), cx);
+        let percent = format!("{:.0}%", self.camera.zoom * 100.);
+        let value = Button::new("draw-zoom-reset")
+            .ghost()
+            .h(zoomed(cx, DRAW_BAR_BUTTON))
+            .min_w(zoomed(cx, DRAW_ZOOM_VALUE))
+            .px_0()
+            .text_color(cx.theme().secondary_foreground)
+            .accessibility_label(t("draw.zoom.reset"))
+            .tooltip(t("draw.zoom.reset"))
+            .child(div().text_size(zoomed(cx, TEXT_SMALL)).child(percent))
+            .on_click(cx.listener(|this, _, _, cx| this.zoom_middle(1., cx)));
+        let theme = cx.theme();
+        div()
+            .absolute()
+            .left(px(SPACE_3))
+            .bottom(px(SPACE_3))
+            .h_flex()
+            .p(px(DRAW_BAR_PADDING))
+            .rounded(px(RADIUS_LG))
+            .border_1()
+            .border_color(theme.input)
+            .bg(theme.popover)
+            .occlude()
+            .child(
+                less_box
+                    .child(less.on_click(cx.listener(|this, _, _, cx| this.zoom_step(false, cx)))),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "draw-zoom-reset".to_owned())
+                    .child(value),
+            )
+            .child(
+                more_box
+                    .child(more.on_click(cx.listener(|this, _, _, cx| this.zoom_step(true, cx)))),
+            )
+            .child(all_box.child(all.on_click(cx.listener(|this, _, _, cx| this.show_all(cx)))))
+    }
+
+    fn board(&self, cx: &mut Context<Self>) -> AnyElement {
+        let empty = matches!(&self.sheet, Some(Ok(Sheet { layers, .. })) if layers.is_empty());
+        let cursor = match (self.dragging, self.space) {
+            (Some(_), _) => Some(CursorStyle::ClosedHand),
+            (None, true) => Some(CursorStyle::OpenHand),
+            _ => None,
+        };
+        let surface = self.surface(cx);
+        let bar = self.zoom_bar(cx);
+        div()
+            .id("draw-board")
+            .debug_selector(|| "draw-board".to_owned())
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .bg(cx.theme().background)
+            .when_some(cursor, |this, cursor| this.cursor(cursor))
+            .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.zoom_middle(1., cx)))
+            .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
+            .on_scroll(cx.listener(Self::wheel))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                this.hold_space(true, &event.keystroke.key, cx)
+            }))
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                this.hold_space(false, &event.keystroke.key, cx)
+            }))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::press))
+            .on_mouse_move(cx.listener(|this, event, _, cx| this.moved(event, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.release_drag(cx)),
+            )
+            .on_mouse_up(
+                MouseButton::Middle,
+                cx.listener(|this, _, _, cx| this.release_drag(cx)),
+            )
+            .child(surface)
+            .when(empty, |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "draw-empty".to_owned())
+                        .absolute()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(zoomed(cx, TEXT_BODY))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(t("draw.empty")),
+                )
+            })
+            .child(bar)
+            .into_any_element()
+    }
+
+    /// O arquivo que não abre: o motivo, a linha e o texto a um botão.
+    fn failed(&self, error: Error, cx: &mut Context<Self>) -> AnyElement {
+        let show_text = action_button("draw-show-text", t("draw.error.show_text"), cx)
+            .track_focus(&self.focus)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.shows_text = true;
+                this.note.update(cx, |note, cx| note.focus(window, cx));
+                cx.notify();
+            }));
+        div()
+            .debug_selector(|| "draw-error".to_owned())
+            .v_flex()
+            .items_start()
+            .size_full()
+            .px(zoomed(cx, SPACE_5))
+            .pt(zoomed(cx, DISABLED_FILE_TOP))
+            .gap(zoomed(cx, SPACE_1P5))
+            .child(
+                div()
+                    .text_size(zoomed(cx, TEXT_HEADING))
+                    .font_semibold()
+                    .child(t("draw.error.title")),
+            )
+            .child(
+                div()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .line_height(relative(PLUGIN_OFF_LINE_HEIGHT))
+                    .text_color(cx.theme().secondary_foreground)
+                    .child(files::reason(error)),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "draw-show-text".to_owned())
+                    .mt(zoomed(cx, SPACE_2P5))
+                    .child(show_text),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for Board {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.shows_text {
+            return div()
+                .size_full()
+                .child(self.note.clone())
+                .into_any_element();
+        }
+        self.follow(cx);
+        match self.error() {
+            Some(error) => self.failed(error, cx),
+            None => self.board(cx),
+        }
+    }
+}

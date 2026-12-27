@@ -23,6 +23,23 @@ pub struct FileKind {
     pub open: fn(&Entity<NoteView>, &PanelContext, &mut Window, &mut App) -> Box<dyn FileView>,
     /// O Markdown que um embed do arquivo mostra.
     pub embed: fn(&str) -> String,
+    /// Sem o plugin, o embed mostra o que está escrito na nota, e não o
+    /// conteúdo: para o que não se lê como texto.
+    pub named_when_off: bool,
+}
+
+/// `content` num bloco de código de `language`, com a cerca mais longa que as
+/// de dentro dele: o `embed` de um tipo desenhado por um bloco.
+pub fn fenced(language: &str, content: &str) -> String {
+    let ticks = content
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0)
+        .max(2)
+        + 1;
+    let fence = "`".repeat(ticks);
+    format!("{fence}{language}\n{}\n{fence}", content.trim_end())
 }
 
 /// A vista própria de um arquivo numa aba; o texto dele fica no [`NoteView`].
@@ -164,6 +181,7 @@ mod tests {
                 icon: IconName::File,
                 open: |note, _, _, cx| disabled_file::open(note, "bases", cx),
                 embed: str::to_owned,
+                named_when_off: false,
             };
             (kind, None)
         };

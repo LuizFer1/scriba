@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::colors::color;
 use super::shapes;
 use super::{Context, Out, bounded, number, raster, text_field};
-use crate::scene::Element;
+use crate::scene::{Element, Scene};
 
 /// O alvo de um item de `## Embedded Files` que é um arquivo do vault: nada da
 /// rede, nem equação.
@@ -21,6 +21,12 @@ fn target(listed: &str) -> Option<&str> {
     let name = inner.split_once("]]")?.0;
     let name = name.split(['|', '#']).next()?.trim();
     (!name.is_empty() && !name.contains("://")).then_some(name)
+}
+
+/// Os arquivos do vault que a cena mostra: os nomes que [`Load`](super::Load)
+/// vai receber.
+pub fn linked_files(scene: &Scene) -> impl Iterator<Item = &str> {
+    scene.embedded.values().filter_map(|listed| target(listed))
 }
 
 fn bytes(context: &Context, element: &Element) -> Option<Vec<u8>> {

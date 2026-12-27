@@ -84,6 +84,9 @@ pub fn embed_source(
         data.resolve_any(location, &file)?
     };
     if let Some(kind) = kinds.of(&found) {
+        if kind.named_when_off && kinds.owner_off(&found).is_some() {
+            return None;
+        }
         let content = data.embedded(vault, &found)?;
         return Some(EmbedSource {
             text: (kind.embed)(&content),

@@ -2,7 +2,8 @@
 //! `usvg` não lê arquivo nenhum nem a rede: só o que vem em `data:`.
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{ImageHrefResolver, ImageKind, Options, Tree, WriteOptions};
+pub use resvg::usvg::Tree;
+use resvg::usvg::{ImageHrefResolver, ImageKind, Options, WriteOptions};
 
 use super::{Load, Rect, Theme, fonts, svg};
 use crate::scene::{Element, Scene};
@@ -10,7 +11,8 @@ use crate::scene::{Element, Scene};
 /// A imagem pintada, com o canal alfa pré-multiplicado.
 pub type Pixels = Pixmap;
 
-const MAX_SIDE: f64 = 4096.;
+/// O lado maior de uma imagem pintada, em pixels.
+pub const MAX_SIDE: f64 = 4096.;
 /// Uma imagem maior que isto não é aberta: poucos bytes podem pedir gigabytes.
 const MAX_IMAGE_PIXELS: usize = 64_000_000;
 
@@ -49,11 +51,20 @@ pub(super) fn sanitize(data: &[u8]) -> Option<String> {
     Some(tree.to_string(&WriteOptions::default()))
 }
 
-/// O desenho `svg` no `zoom`, inteiro ou só o `clip`, em unidades dele a partir
-/// do canto. Passando de 4096 px num lado, o zoom diminui até caber. A primeira
-/// chamada lê as fontes do sistema: fora da thread da interface.
+/// O `svg` lido, para pintar mais de uma vez. A primeira chamada lê as fontes
+/// do sistema: fora da thread da interface.
+pub fn parse(svg: &str) -> Option<Tree> {
+    Tree::from_str(svg, &options()).ok()
+}
+
+/// O desenho `svg` no `zoom`, como em [`render`].
 pub fn raster(svg: &str, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
-    let tree = Tree::from_str(svg, &options()).ok()?;
+    render(&parse(svg)?, zoom, clip)
+}
+
+/// O desenho no `zoom`, inteiro ou só o `clip`, em unidades dele a partir do
+/// canto. Passando de 4096 px num lado, o zoom diminui até caber.
+pub fn render(tree: &Tree, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
     let size = tree.size();
     let view = clip.unwrap_or(Rect {
         x: 0.,
@@ -75,7 +86,7 @@ pub fn raster(svg: &str, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
         (-view.x * zoom) as f32,
         (-view.y * zoom) as f32,
     );
-    resvg::render(&tree, transform, &mut pixels.as_mut());
+    resvg::render(tree, transform, &mut pixels.as_mut());
     Some(pixels)
 }
 

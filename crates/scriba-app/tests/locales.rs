@@ -21,10 +21,11 @@ const CRATES: &[&str] = &[
     "plugins/mermaid",
     "plugins/audio",
     "plugins/git",
+    "plugins/draw",
 ];
 
 /// Quantas chaves há em cada idioma, somando os crates.
-const TOTAL_KEYS: usize = 1604;
+const TOTAL_KEYS: usize = 1623;
 
 const LANGS: [&str; 2] = ["pt-BR", "en"];
 

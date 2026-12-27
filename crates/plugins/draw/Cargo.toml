@@ -7,6 +7,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+scriba-core.workspace = true
+scriba-shell.workspace = true
+gpui-kit.workspace = true
+# A imagem pintada vai para o GPUI como um quadro do `image`, que ele já traz.
+image.workspace = true
 serde.workspace = true
 # `preserve_order` mantém a ordem dos campos, `raw_value` dá o trecho de cada um
 # e `float_roundtrip` faz um número gravado voltar igual.

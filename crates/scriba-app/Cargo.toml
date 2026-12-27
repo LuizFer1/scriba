@@ -20,6 +20,7 @@ scriba-mcp.workspace = true
 scriba-plugin-audio.workspace = true
 scriba-plugin-bases.workspace = true
 scriba-plugin-calendar.workspace = true
+scriba-plugin-draw.workspace = true
 scriba-plugin-git.workspace = true
 scriba-plugin-graph.workspace = true
 scriba-plugin-mermaid.workspace = true
