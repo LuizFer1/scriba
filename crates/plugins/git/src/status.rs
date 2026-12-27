@@ -61,8 +61,12 @@ impl Git {
         let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
         status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
         // À frente só no estado de um computador não há o que enviar (veja
-        // `sync`).
-        if status.ahead > 0 && self.differing("@{upstream}", "HEAD")?.is_empty() {
+        // `sync`). Contado do ancestral comum: o que só o outro lado andou não é
+        // daqui.
+        if status.ahead > 0
+            && let Some(base) = self.found(["merge-base", "@{upstream}", "HEAD"])?
+            && self.differing(&base, "HEAD")?.is_empty()
+        {
             status.ahead = 0;
         }
         Ok(status)

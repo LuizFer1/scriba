@@ -2,6 +2,7 @@
 //! num índice temporário, o commit pronto, e só então o avanço. As notas nunca
 //! mostram marcas de conflito, e uma queda no meio não deixa nada pela metade.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -15,6 +16,10 @@ use crate::{Git, GitError, Limits, Mode, Stop};
 /// O que não é nota e se junta sozinho: o registro de tempo dos dois lados se
 /// soma, e um `.json` nunca sai meio de cada.
 const ATTRIBUTES: &str = "**/.scriba/time/*.md merge=union\n**/.scriba/*.json merge=binary\n";
+
+/// Os caminhos em conflito, cada um com o `modo,objeto` que o lado daqui tem
+/// nele, se tem. Se o outro lado o renomeou, o nome só existe no conflito.
+type Conflicted = BTreeMap<String, Option<String>>;
 
 /// Uma nota mudada no mesmo trecho dos dois lados.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,14 +102,14 @@ impl Git {
         let scratch = self.scratch()?;
         let (tree, mut conflicted) = match head {
             Some(head) => self.merge_tree(&scratch, head, theirs)?,
-            None => (theirs.to_owned(), Vec::new()),
+            None => (theirs.to_owned(), Conflicted::new()),
         };
         // O estado volta ao daqui logo abaixo: em nenhum vault para a junção.
-        conflicted.retain(|path| !state.contains(path));
-        let kept = self.triage(conflicted)?;
+        conflicted.retain(|path, _| !state.contains(path));
+        let kept = self.triage(conflicted.keys())?;
         let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));
         index.run(["read-tree", &tree], Limits::LOCAL)?;
-        index.keep_ours(ours, &tree, self.state_paths().chain(kept))?;
+        index.keep_ours(ours, &tree, self.state_paths().chain(kept), &conflicted)?;
         let tree = index.line(["write-tree"])?;
         let mut args = vec!["-c", "user.useConfigOnly=true", "commit-tree", &tree];
         args.extend(["-m", self.language.joined()]);
@@ -131,7 +136,7 @@ impl Git {
         scratch: &Scratch,
         head: &str,
         theirs: &str,
-    ) -> Result<(String, Vec<String>), GitError> {
+    ) -> Result<(String, Conflicted), GitError> {
         let attributes = scratch.0.join("attributes");
         fs::write(&attributes, ATTRIBUTES)?;
         let mut config = OsString::from("core.attributesFile=");
@@ -144,7 +149,6 @@ impl Git {
             "merge-tree",
             "--write-tree",
             "-z",
-            "--name-only",
             "--no-messages",
             "--allow-unrelated-histories",
             head,
@@ -155,16 +159,31 @@ impl Git {
         let output = self.run_or(args, Limits::LOCAL, 1)?;
         let mut fields = records(&output.stdout);
         let tree = fields.next().unwrap_or_default();
-        Ok((tree, fields.collect()))
+        let mut conflicted = Conflicted::new();
+        // Um registro por lado, `<modo> <objeto> <estágio>\t<caminho>`; o daqui
+        // é o estágio 2.
+        for field in fields {
+            let Some((entry, path)) = field.split_once('\t') else {
+                continue;
+            };
+            let here = conflicted.entry(path.to_owned()).or_default();
+            if let Some(entry) = entry.strip_suffix(" 2") {
+                *here = Some(entry.replace(' ', ","));
+            }
+        }
+        Ok((tree, conflicted))
     }
 
     /// Nota em conflito vira pergunta; fora do vault, aviso. O resto, em pasta
     /// com ponto, fica com o daqui: devolve os caminhos.
-    fn triage(&self, conflicted: Vec<String>) -> Result<Vec<String>, Stop> {
+    fn triage<'a>(
+        &self,
+        conflicted: impl Iterator<Item = &'a String>,
+    ) -> Result<Vec<String>, Stop> {
         let (mut asked, mut outside, mut kept) = (Vec::new(), Vec::new(), Vec::new());
         for path in conflicted {
-            match relative(&path, &self.prefix) {
-                None => outside.push(path),
+            match relative(path, &self.prefix) {
+                None => outside.push(path.clone()),
                 Some(file) if file.is_hidden() => kept.push(format!(":(top,literal){path}")),
                 Some(file) => asked.push(Conflict { path: file }),
             }
@@ -179,12 +198,14 @@ impl Git {
     }
 
     /// No índice temporário, devolve os caminhos ao que são em `ours`: o que só
-    /// a árvore tem sai.
+    /// a árvore tem sai, a não ser um conflito que o lado daqui tem com outro
+    /// nome em `ours`.
     fn keep_ours(
         &self,
         ours: &str,
         tree: &str,
         paths: impl Iterator<Item = String>,
+        conflicted: &Conflicted,
     ) -> Result<(), GitError> {
         let mut fields = self.tree_diff("--raw", ours, tree, paths)?.into_iter();
         while let (Some(change), Some(path)) = (fields.next(), fields.next()) {
@@ -192,11 +213,17 @@ impl Git {
             let mut change = change.trim_start_matches(':').split(' ');
             let mode = change.next().unwrap_or_default();
             let object = change.nth(1).unwrap_or_default();
-            let entry = format!("{mode},{object},{path}");
-            let args = if mode == "000000" {
-                ["update-index", "--force-remove", "--", &path]
+            // O de `ours` vem primeiro: renomeado dos dois lados, o estágio 2
+            // traz marcas de conflito.
+            let here = if mode == "000000" {
+                conflicted.get(&path).cloned().flatten()
             } else {
-                ["update-index", "--add", "--cacheinfo", &entry]
+                Some(format!("{mode},{object}"))
+            };
+            let entry = here.map(|here| format!("{here},{path}"));
+            let args = match &entry {
+                Some(entry) => ["update-index", "--add", "--cacheinfo", entry],
+                None => ["update-index", "--force-remove", "--", &path],
             };
             self.run(args, Limits::LOCAL)?;
         }

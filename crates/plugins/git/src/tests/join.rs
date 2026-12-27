@@ -5,6 +5,7 @@ use std::fs;
 use super::Sandbox;
 use super::status::{commit, run, write};
 use super::sync::{asked, configured, files, idle, kept, pair, server, sync, synced};
+use crate::Git;
 
 #[test]
 fn a_note_created_in_a_renamed_folder_follows_it() {
@@ -68,4 +69,78 @@ fn a_repository_inside_the_vault_is_left_out() {
     let tree = ["ls-tree", "-r", "--name-only", "HEAD"];
     assert_eq!(asked(&server, &tree), "n.md");
     idle(&server, &[&a]);
+}
+
+#[test]
+fn a_hidden_file_in_conflict_under_a_new_name_keeps_this_side() {
+    let sandbox = Sandbox::new();
+    // Linhas próprias de cada um: senão o Git trocaria os pares.
+    let text = |file: &str, first: &str| format!("{first}\n{file} 2\n{file} 3\n{file} 4\n");
+    let (app, state, copy) = ("app", "state", "copy");
+    let base = [text(app, "1"), text(state, "1"), text(copy, "1")];
+    let (server, a, b) = pair(
+        &sandbox,
+        &[
+            ("proj/n.md", "n\n"),
+            ("proj/.obsidian/app.json", &base[0]),
+            (".scriba/a.json", &base[1]),
+            (".obsidian/c.json", &base[2]),
+        ],
+    );
+    let moved = |git: &Git, from: &str, to: &str| {
+        fs::rename(git.root.join(from), git.root.join(to)).unwrap();
+    };
+    // De a: a pasta e um arquivo mudam de nome, e o outro cada lado renomeia
+    // de um jeito.
+    moved(&a, "proj", "novo");
+    moved(&a, ".scriba/a.json", ".scriba/b.json");
+    moved(&a, ".obsidian/c.json", ".obsidian/dele.json");
+    moved(&b, ".obsidian/c.json", ".obsidian/meu.json");
+    for (git, first, folder, state_file, copy_file) in [
+        (&a, "de a", "novo", ".scriba/b.json", ".obsidian/dele.json"),
+        (&b, "de b", "proj", ".scriba/a.json", ".obsidian/meu.json"),
+    ] {
+        let folder = format!("{folder}/.obsidian");
+        write(
+            git,
+            &format!("{folder}/app.json"),
+            text(app, first).as_bytes(),
+        );
+        write(git, &format!("{folder}/novo.json"), first.as_bytes());
+        write(git, state_file, text(state, first).as_bytes());
+        write(git, copy_file, text(copy, first).as_bytes());
+    }
+    sync(&a);
+    sync(&b);
+    sync(&a);
+    let here = [
+        ("novo/.obsidian/app.json", text(app, "de b")),
+        ("novo/.obsidian/novo.json", "de b".to_owned()),
+        (".scriba/b.json", text(state, "de b")),
+        (".obsidian/meu.json", text(copy, "de b")),
+    ];
+    for git in [&a, &b] {
+        for (path, contents) in &here {
+            let found = fs::read_to_string(git.root.join(path)).ok();
+            assert_eq!(found.as_ref(), Some(contents), "{:?} {path}", git.root);
+        }
+        for gone in ["proj", ".scriba/a.json", ".obsidian/dele.json"] {
+            assert!(!git.root.join(gone).exists(), "{:?} {gone}", git.root);
+        }
+    }
+    idle(&server, &[&a, &b]);
+}
+
+#[test]
+fn what_only_the_other_side_advanced_is_not_counted_as_ahead() {
+    let sandbox = Sandbox::new();
+    let (_, a, b) = pair(&sandbox, &[("n.md", "1\n")]);
+    write(&b, ".scriba/session.json", b"de b\n");
+    // Outra ferramenta a guardou, e depois buscou o que há do outro lado.
+    commit(&b);
+    write(&a, "n.md", b"2\n");
+    sync(&a);
+    run(&b, &["fetch", "--quiet"]);
+    let status = b.status().unwrap();
+    assert_eq!((status.ahead, status.behind), (0, 1));
 }
