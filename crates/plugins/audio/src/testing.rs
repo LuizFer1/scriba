@@ -52,25 +52,41 @@ pub const DEVICE_ID: &str = "alsa:plughw:CARD=USB,DEV=0";
 /// O identificador com que o microfone foi aberto.
 type Asked = Arc<Mutex<Option<String>>>;
 
-struct Fake(Mutex<Option<Receiver<Block>>>, Asked);
+/// Os microfones ligados.
+type Plugged = Arc<Mutex<Vec<Device>>>;
+
+struct Fake(Mutex<Option<Receiver<Block>>>, Asked, Plugged);
 
 struct FakeStream(Receiver<Block>);
 
 /// O lado do teste de um microfone de mentira.
-pub struct Feed(SyncSender<Block>, Asked);
+pub struct Feed(SyncSender<Block>, Asked, Plugged);
+
+fn device(id: &str, name: &str) -> Device {
+    Device {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    }
+}
 
 /// Um microfone que abre uma vez e ouve o que o teste empurrar.
 pub fn microphone() -> (Arc<dyn Input>, Feed) {
     let (send, blocks) = sync_channel(0);
     let asked = Asked::default();
-    let fake = Fake(Mutex::new(Some(blocks)), asked.clone());
-    (Arc::new(fake), Feed(send, asked))
+    let plugged = Arc::new(Mutex::new(vec![device(DEVICE_ID, DEVICE)]));
+    let fake = Fake(Mutex::new(Some(blocks)), asked.clone(), plugged.clone());
+    (Arc::new(fake), Feed(send, asked, plugged))
 }
 
 impl Feed {
     /// Qual microfone foi pedido; `None` é o do sistema.
     pub fn asked(&self) -> Option<String> {
         self.1.lock().unwrap().clone()
+    }
+
+    /// Liga mais um microfone no computador.
+    pub fn plug(&self, id: &str, name: &str) {
+        self.2.lock().unwrap().push(device(id, name));
     }
 
     /// Entrega o bloco e só volta depois de ele ter sido tratado: a fila não
@@ -114,10 +130,7 @@ impl Input for Fake {
     }
 
     fn devices(&self) -> Vec<Device> {
-        vec![Device {
-            id: DEVICE_ID.to_owned(),
-            name: DEVICE.to_owned(),
-        }]
+        self.2.lock().unwrap().clone()
     }
 }
 

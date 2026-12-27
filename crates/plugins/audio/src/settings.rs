@@ -1,6 +1,7 @@
 //! A página "Notas de áudio" das configurações: o microfone que grava.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
@@ -42,49 +43,67 @@ fn page(_: &Vault, _: &App) -> Page {
     Page::new("plugin.audio.title", IconName::Mic, vec![card])
 }
 
-/// Os microfones ligados. Perguntar ao driver pode demorar, então é fora da
-/// interface.
-struct Listed(Vec<Device>);
+/// De quanto em quanto tempo a página aberta procura um microfone novo.
+pub const DEVICES_CHECK: Duration = Duration::from_secs(2);
+
+/// Os microfones ligados; `None` até a primeira resposta. Perguntar ao driver
+/// pode demorar, então é fora da interface.
+struct Listed {
+    devices: Option<Vec<Device>>,
+    /// Acaba quando a página sai da tela.
+    _follow: Option<Task<()>>,
+}
 
 impl Listed {
-    fn read(input: Option<Arc<dyn Input>>, cx: &mut Context<Self>) -> Self {
-        if let Some(input) = input {
-            let listed = cx
-                .background_executor()
-                .spawn(async move { input.devices() });
-            cx.spawn(async move |this, cx| {
-                let devices = listed.await;
-                let _ = this.update(cx, |this, cx| {
-                    this.0 = devices;
-                    cx.notify();
+    fn follow(input: Option<Arc<dyn Input>>, cx: &mut Context<Self>) -> Self {
+        let Some(input) = input else {
+            return Self {
+                devices: Some(Vec::new()),
+                _follow: None,
+            };
+        };
+        let follow = cx.spawn(async move |this, cx| {
+            loop {
+                let input = input.clone();
+                let listed = cx.background_executor();
+                let devices = listed.spawn(async move { input.devices() }).await;
+                let told = this.update(cx, |this, cx| {
+                    if this.devices.as_ref() != Some(&devices) {
+                        this.devices = Some(devices);
+                        cx.notify();
+                    }
                 });
-            })
-            .detach();
+                if told.is_err() {
+                    return;
+                }
+                cx.background_executor().timer(DEVICES_CHECK).await;
+            }
+        });
+        Self {
+            devices: None,
+            _follow: Some(follow),
         }
-        Self(Vec::new())
     }
 }
 
 fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
     let input = service::input(cx);
-    // O estado dura enquanto a linha é desenhada: a lista é lida a cada vez que
-    // a página abre.
-    let devices = window.use_keyed_state("audio-microphones", cx, |_, cx| Listed::read(input, cx));
+    // O estado dura enquanto a linha é desenhada.
+    let listed = window.use_keyed_state("audio-microphones", cx, |_, cx| Listed::follow(input, cx));
+    let devices = listed.read(cx).devices.as_deref();
     let pinned = app::settings(cx).audio.microphone.as_ref();
-    let choices = offered(&devices.read(cx).0, pinned);
+    let choices = offered(devices.unwrap_or_default(), pinned);
     let current = pinned.map(|microphone| microphone.id.clone());
-    let picked = choices.clone();
-    let control = parts::select(
-        "audio-microphone",
-        SETTINGS_SELECT,
-        choices,
-        current.unwrap_or_default().into(),
-        move |id, cx| choose(id, &picked, cx),
-        cx,
-    );
-    div()
-        .debug_selector(|| "audio-microphone".to_owned())
-        .child(control)
+    let current = SharedString::from(current.unwrap_or_default());
+    let id = "audio-microphone";
+    let control = if devices.is_some() {
+        let picked = choices.clone();
+        let pick = move |id, cx: &mut App| choose(id, &picked, cx);
+        parts::select(id, SETTINGS_SELECT, choices, current, pick, cx)
+    } else {
+        parts::select_waiting(id, SETTINGS_SELECT, &choices, &current, cx)
+    };
+    div().debug_selector(|| id.to_owned()).child(control)
 }
 
 /// O do sistema, os ligados e o fixado, que segue na lista com o nome guardado

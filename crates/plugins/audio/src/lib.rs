@@ -28,6 +28,7 @@ pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
 pub use service::install_input;
+pub use settings::DEVICES_CHECK;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::commands::Command;

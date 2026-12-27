@@ -8,7 +8,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -250,21 +250,9 @@ fn control_box(cx: &App) -> Div {
         .border_color(theme.input)
 }
 
-/// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
-pub fn select(
-    id: impl Into<ElementId>,
-    width: f32,
-    choices: Vec<(SharedString, SharedString)>,
-    current: SharedString,
-    pick: impl Fn(SharedString, &mut App) + 'static,
-    cx: &App,
-) -> AnyElement {
+/// A caixa fechada de um seletor, com o rótulo da opção atual.
+fn select_box(id: ElementId, width: f32, label: SharedString, cx: &App) -> Button {
     let theme = cx.theme();
-    let label = choices
-        .iter()
-        .find(|(value, _)| *value == current)
-        .map_or(current.clone(), |(_, label)| label.clone());
-    let pick = Rc::new(pick);
     Button::new(id)
         .outline()
         .w(zoomed(cx, width))
@@ -289,6 +277,41 @@ pub fn select(
                         .text_color(theme.muted_foreground),
                 ),
         )
+}
+
+fn label_of(choices: &[(SharedString, SharedString)], current: &SharedString) -> SharedString {
+    choices
+        .iter()
+        .find(|(value, _)| value == current)
+        .map_or(current.clone(), |(_, label)| label.clone())
+}
+
+/// Como [`select`], enquanto as opções são lidas: não abre, porque um menu
+/// aberto não ganha as opções que chegam depois.
+pub fn select_waiting(
+    id: impl Into<ElementId>,
+    width: f32,
+    choices: &[(SharedString, SharedString)],
+    current: &SharedString,
+    cx: &App,
+) -> AnyElement {
+    select_box(id.into(), width, label_of(choices, current), cx)
+        .disabled(true)
+        .into_any_element()
+}
+
+/// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
+pub fn select(
+    id: impl Into<ElementId>,
+    width: f32,
+    choices: Vec<(SharedString, SharedString)>,
+    current: SharedString,
+    pick: impl Fn(SharedString, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let label = label_of(&choices, &current);
+    let pick = Rc::new(pick);
+    select_box(id.into(), width, label, cx)
         .dropdown_menu(move |menu, _, _| {
             let menu = choices.iter().fold(menu, |menu, (value, label)| {
                 let (value, pick) = (value.clone(), pick.clone());

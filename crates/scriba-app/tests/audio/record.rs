@@ -10,7 +10,7 @@ use scriba_app::plugins::turn_off;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_plugin_audio::testing::{DEVICE_ID, Feed, microphone};
-use scriba_plugin_audio::{InputError, duration, install_input};
+use scriba_plugin_audio::{DEVICES_CHECK, InputError, duration, install_input};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
@@ -113,9 +113,8 @@ impl Recording<'_> {
     }
 }
 
-#[gpui_kit::test]
-fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
-    let mut recording = rig(cx);
+/// Abre as configurações na linha do microfone.
+fn microphone_row(recording: &mut Recording) {
     let shell = recording.rig.shell.clone();
     on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
         scriba_app::commands::shell::run(workspace, "settings.open", window, cx)
@@ -127,6 +126,35 @@ fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext
     recording.rig.cx.update(|window, cx| {
         view.update(cx, |view, cx| view.set_query("microfone", window, cx));
     });
+}
+
+#[gpui_kit::test]
+fn a_microphone_plugged_with_the_page_open_joins_the_list(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    microphone_row(&mut recording);
+    recording.rig.shows("audio-microphone");
+    recording.feed.plug("wasapi:new", "Microfone novo");
+    recording.rig.cx.executor().advance_clock(DEVICES_CHECK);
+    settle(recording.rig.cx);
+    recording.rig.click("audio-microphone");
+    for key in ["down", "down", "down", "enter"] {
+        keys(recording.rig.cx, key);
+    }
+    let chosen = recording
+        .rig
+        .cx
+        .update(|_, cx| app::settings(cx).audio.microphone.clone());
+    assert_eq!(
+        chosen.map(|chosen| chosen.id).as_deref(),
+        Some("wasapi:new")
+    );
+}
+
+#[gpui_kit::test]
+fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    let shell = recording.rig.shell.clone();
+    microphone_row(&mut recording);
     recording.rig.click("audio-microphone");
     // "Padrão do sistema" e, abaixo, o que a entrada lista.
     for key in ["down", "down", "enter"] {
