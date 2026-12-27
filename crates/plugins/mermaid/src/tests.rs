@@ -72,6 +72,19 @@ fn the_samples_draw_with_accents_and_the_theme_text_colour() {
     }
 }
 
+/// O fundo é o de quem mostra: a nota, um callout ou a página exportada.
+#[test]
+fn the_background_is_transparent() {
+    for (body, _) in SAMPLES {
+        let svg = drawn(body).to_ascii_lowercase();
+        let canvas = svg.split('<').find(|tag| tag.contains("\"canvas\""));
+        assert!(
+            canvas.is_none_or(|tag| !tag.contains("#0b0b0c")),
+            "{canvas:?}"
+        );
+    }
+}
+
 #[test]
 fn light_and_dark_differ() {
     let (body, _) = SAMPLES[0];

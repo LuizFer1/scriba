@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
+use merman::theme::{Appearance, Color, ThemeCompiler, ThemeSelection};
 use merman::{MermaidConfig, OperationControl, RenderError, RenderOutput, RenderRequest, Renderer};
 use serde_json::json;
 
@@ -64,7 +64,9 @@ pub(crate) fn render(
     // O pedido vem do desenhista: o `SvgRequest::default()` pede outro perfil.
     let mut request = renderer
         .default_svg_request()
-        .with_native_theme(ThemeSelection::compiled(theme));
+        .with_native_theme(ThemeSelection::compiled(theme))
+        // O bloco pode estar sobre a cor de um callout.
+        .with_background(Color::TRANSPARENT);
     // Dois diagramas na mesma página não podem repetir `id`.
     let mut hasher = DefaultHasher::new();
     (body, palette).hash(&mut hasher);

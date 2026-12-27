@@ -56,8 +56,11 @@ blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--bord
 .drawing svg { max-width: 100%; height: auto; }
 ";
 
-const PRINT: &str =
-    "@media print { body { max-width: none; padding: 0; } .drawing { break-inside: avoid; } }\n";
+/// Um desenho não se parte entre duas páginas, nem deixa o título dele para trás.
+const PRINT: &str = "\
+@media print { body { max-width: none; padding: 0; } .drawing { break-inside: avoid; } \
+h1, h2, h3, h4, h5, h6 { break-after: avoid; } }
+";
 
 fn callout_rules() -> String {
     let mut out = String::new();
