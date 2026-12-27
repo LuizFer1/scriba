@@ -102,6 +102,7 @@ pub(crate) fn spelled(duration: Duration) -> String {
     let seconds = duration.as_secs();
     match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
         (0, 0, seconds) => format!("{seconds} s"),
+        (0, minutes, 0) => format!("{minutes} min"),
         (0, minutes, seconds) => format!("{minutes} min {seconds} s"),
         (hours, minutes, _) => format!("{hours} h {minutes} min"),
     }
@@ -272,6 +273,7 @@ impl Audio {
             .rounded(zoomed(cx, AUDIO_PLAY / 2.))
             .accessibility_label(t(label))
             .tab_stop(self.interactive)
+            .when(!playing, |button| button.text_color(cx.theme().foreground))
             .child(Icon::new(icon).size(zoomed(cx, AUDIO_PLAY_ICON)));
         let (now, owner, path) = (self.playing.clone(), self.owner, path.to_owned());
         button.when(self.interactive, |button| {
@@ -394,6 +396,7 @@ impl Audio {
             .px(zoomed(cx, AUDIO_SPEED_PADDING))
             .rounded(px(AUDIO_SPEED_RADIUS))
             .border_color(theme.input)
+            .bg(transparent_black())
             .accessibility_label(t("audio.speed"))
             .tab_stop(self.interactive)
             .child(
@@ -421,18 +424,8 @@ impl Audio {
     }
 
     fn unplayable(&self, path: PathBuf, cx: &App) -> AnyElement {
-        let theme = cx.theme();
         let name = file_name(&self.target);
-        let open = Button::new("open-outside")
-            .outline()
-            .flex_none()
-            .h(zoomed(cx, AUDIO_NOTICE_BUTTON))
-            .px(zoomed(cx, AUDIO_GAP))
-            .rounded(px(RADIUS_MD))
-            .border_color(theme.input)
-            .bg(theme.popover)
-            .text_color(theme.foreground)
-            .label(t("audio.open_outside"))
+        let open = notice_button("open-outside", "audio.open_outside", cx)
             .on_click(move |_, _, cx| cx.open_with_system(&path));
         notice(tf("audio.unplayable", &[("name", name)]), cx)
             .debug_selector(self.selector("unplayable"))
@@ -442,6 +435,30 @@ impl Audio {
             })
             .into_any_element()
     }
+}
+
+/// O botão de um aviso.
+pub(crate) fn notice_button(id: &'static str, label: &str, cx: &App) -> Button {
+    let theme = cx.theme();
+    Button::new(id)
+        .outline()
+        .debug_selector(move || id.to_owned())
+        .flex_none()
+        .max_w_full()
+        .h(zoomed(cx, AUDIO_NOTICE_BUTTON))
+        .px(zoomed(cx, AUDIO_GAP))
+        .rounded(px(RADIUS_MD))
+        .border_color(theme.input)
+        .bg(theme.popover)
+        .text_color(theme.foreground)
+        .accessibility_label(t(label))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(zoomed(cx, AUDIO_NAME_TEXT))
+                .child(t(label)),
+        )
 }
 
 /// A linha de um arquivo que não dá para tocar.
@@ -541,6 +558,7 @@ mod tests {
         assert_eq!(clock_time(lasting(3723)), "1:02:03");
         assert_eq!(spelled(lasting(760)), "12 min 40 s");
         assert_eq!(spelled(lasting(40)), "40 s");
+        assert_eq!(spelled(lasting(600)), "10 min");
         // O separador depende do idioma em que o teste roda.
         assert_eq!(size(10_276_045).replace(',', "."), "9.8 MB");
         assert_eq!(size(2000), "2 KB");

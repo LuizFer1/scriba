@@ -146,5 +146,9 @@ fn button(id: &'static str, icon: IconName, label: &str, cx: &App) -> Button {
         .px_0()
         .accessibility_label(t(label))
         .tooltip(t(label))
-        .child(Icon::new(icon).size(zoomed(cx, STATUS_ICON)))
+        .child(
+            Icon::new(icon)
+                .size(zoomed(cx, STATUS_ICON))
+                .text_color(cx.theme().foreground),
+        )
 }

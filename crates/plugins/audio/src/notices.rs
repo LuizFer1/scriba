@@ -3,11 +3,15 @@
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, Theme, WindowExt as _};
 use gpui_kit::*;
+use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
+use scriba_shell::theme::metrics::{
+    AUDIO_GAP, AUDIO_LINE_HEIGHT, AUDIO_NAME_TEXT, AUDIO_NOTICE_PADDING, AUDIO_TIME_TEXT,
+    AUDIO_TOAST_ICON, AUDIO_TOAST_PADDING_X,
+};
 
 use crate::input::InputError;
 use crate::recorder::RecordError;
@@ -82,24 +86,56 @@ fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
     let mut notice = warning(problem.title, t(problem.text), cx);
     if problem.settings {
         notice = notice.action(|_, _, cx| {
-            Button::new("open-microphone-settings")
-                .debug_selector(|| "open-microphone-settings".to_owned())
-                .outline()
-                .label(t("audio.open_settings"))
-                .on_click(cx.listener(|notification, _, window, cx| {
+            view::notice_button("open-microphone-settings", "audio.open_settings", cx).on_click(
+                cx.listener(|notification, _, window, cx| {
                     notification.dismiss(window, cx);
                     cx.open_url("ms-settings:privacy-microphone");
-                }))
+                }),
+            )
         });
     }
     window.push_notification(notice, cx);
 }
 
 fn warning(title: &str, text: SharedString, cx: &App) -> Notification {
+    card(IconName::MicOff, |theme| theme.warning, t(title), text, cx)
+}
+
+/// Um aviso com o desenho do canvas.
+fn card(
+    icon: IconName,
+    color: fn(&Theme) -> Hsla,
+    title: SharedString,
+    text: SharedString,
+    cx: &App,
+) -> Notification {
     Notification::new()
-        .icon(Icon::new(IconName::MicOff).text_color(cx.theme().warning))
-        .title(t(title))
-        .message(text)
+        .border_color(cx.theme().input)
+        .px(zoomed(cx, AUDIO_TOAST_PADDING_X))
+        .py(zoomed(cx, AUDIO_NOTICE_PADDING))
+        .content(move |_, _, cx| {
+            let theme = cx.theme();
+            let icon = Icon::new(icon)
+                .flex_none()
+                .size(zoomed(cx, AUDIO_TOAST_ICON))
+                .text_color(color(theme));
+            let title = div()
+                .text_size(zoomed(cx, AUDIO_NAME_TEXT))
+                .font_semibold()
+                .child(title.clone());
+            let text = div()
+                .text_size(zoomed(cx, AUDIO_TIME_TEXT))
+                .text_color(theme.secondary_foreground)
+                .child(text.clone());
+            div()
+                .flex()
+                .items_center()
+                .gap(zoomed(cx, AUDIO_GAP))
+                .line_height(relative(AUDIO_LINE_HEIGHT))
+                .child(icon)
+                .child(div().flex_1().min_w_0().child(title).child(text))
+                .into_any_element()
+        })
 }
 
 fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
@@ -111,10 +147,14 @@ fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
 
 fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
     let title = tf("audio.saved_in", &[("note", saved.attached.note.stem())]);
-    let notice = Notification::new()
-        .icon(Icon::new(IconName::Mic))
-        .title(title)
-        .message(summary(saved.duration, saved.bytes));
+    let text = summary(saved.duration, saved.bytes).into();
+    let notice = card(
+        IconName::Mic,
+        |theme| theme.secondary_foreground,
+        title,
+        text,
+        cx,
+    );
     window.push_notification(with_show(notice, take, saved), cx);
 }
 
@@ -129,11 +169,8 @@ fn with_show(notice: Notification, take: &Take, saved: &Saved) -> Notification {
     let after = saved.attached.after;
     notice.action(move |_, _, cx| {
         let (workspace, vault, note) = (workspace.clone(), vault.clone(), note.clone());
-        Button::new("show-recording")
-            .debug_selector(|| "show-recording".to_owned())
-            .outline()
-            .label(t("audio.show_in_note"))
-            .on_click(cx.listener(move |notification, _, window, cx| {
+        view::notice_button("show-recording", "audio.show_in_note", cx).on_click(cx.listener(
+            move |notification, _, window, cx| {
                 notification.dismiss(window, cx);
                 let _ = workspace.update(cx, |workspace, cx| {
                     let open = workspace.fs(cx).is_some_and(|fs| fs.root() == vault);
@@ -144,7 +181,8 @@ fn with_show(notice: Notification, take: &Take, saved: &Saved) -> Notification {
                         workspace.switch_vault(vault, mode, note, window, cx);
                     }
                 });
-            }))
+            },
+        ))
     })
 }
 

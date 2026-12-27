@@ -95,6 +95,7 @@ fn ask(mut left: Left, window: &mut Window, cx: &mut App) {
             let (delete, recover_it) = (asked.clone(), asked.clone());
             let discard = question::button("recording-discard", t("audio.recover.delete"), cx)
                 .outline()
+                .bg(cx.theme().popover)
                 .text_color(cx.theme().danger)
                 .on_click(move |_, window, cx| {
                     window.close_dialog(cx);

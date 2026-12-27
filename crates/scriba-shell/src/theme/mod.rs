@@ -128,9 +128,10 @@ impl Colors {
                 overlay: s("#00000033"),
                 scrollbar_thumb: s("#a1a1aa99"),
                 highlight: s("#fff1a1"),
-                success: s("#00bc7d"),
-                warning: s("#fe9a00"),
-                danger: s("#fb2c36"),
+                // Mais escuras que as do outro modo, para aparecer no branco.
+                success: s("#007f55"),
+                warning: s("#a65200"),
+                danger: s("#d11f2a"),
                 info: s("#2b7fff"),
                 callouts: Default::default(),
             }
@@ -193,7 +194,7 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 /// A configuração de tema de um modo, a partir das cores já resolvidas.
 fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeConfig {
     let primary = palette.primary.clone();
-    let on_primary = parse_hex(&primary).map_or("#ffffff", readable_foreground);
+    let on = |color: &str| parse_hex(color).map_or("#ffffff", readable_foreground);
     let selection = format!("{}4d", palette.selection);
     let transparent = "#00000000";
     let colors: serde_json::Map<String, serde_json::Value> = [
@@ -214,7 +215,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("popover.foreground", palette.foreground.as_str()),
         ("group_box.background", palette.surface.as_str()),
         ("primary.background", primary.as_str()),
-        ("primary.foreground", on_primary),
+        ("primary.foreground", on(&primary)),
         ("ring", palette.ring.as_str()),
         ("caret", palette.ring.as_str()),
         ("link", palette.link.as_str()),
@@ -224,7 +225,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("danger.background", palette.danger.as_str()),
         ("info.background", palette.info.as_str()),
         ("success.foreground", "#ffffff"),
-        ("warning.foreground", "#000000"),
+        ("warning.foreground", on(&palette.warning)),
         ("danger.foreground", "#ffffff"),
         ("info.foreground", "#ffffff"),
         ("sidebar.background", palette.sidebar.as_str()),

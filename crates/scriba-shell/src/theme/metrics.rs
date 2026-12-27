@@ -549,6 +549,9 @@ pub const AUDIO_SPEED_MENU: f32 = 132.;
 pub const AUDIO_NOTICE_PADDING: f32 = 12.;
 pub const AUDIO_NOTICE_ICON: f32 = 16.;
 pub const AUDIO_NOTICE_BUTTON: f32 = 28.;
+/// O aviso flutuante de uma gravação.
+pub const AUDIO_TOAST_PADDING_X: f32 = 14.;
+pub const AUDIO_TOAST_ICON: f32 = 18.;
 /// A entrelinha da interface, que o editor não deve impor ao tocador.
 pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 

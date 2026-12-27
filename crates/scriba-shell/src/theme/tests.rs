@@ -78,6 +78,10 @@ fn the_design_tokens_reach_the_active_theme(cx: &mut TestAppContext) {
         assert_eq!(theme.primary, rgb(0xc2410c).into());
         assert_eq!(theme.link, rgb(0xc2410c).into());
         assert_eq!(opaque(theme.list_active), rgb(0xe1e1de).into());
+        assert_eq!(theme.success, rgb(0x007f55).into());
+        assert_eq!(theme.warning, rgb(0xa65200).into());
+        assert_eq!(theme.warning_foreground, rgb(0xffffff).into());
+        assert_eq!(theme.danger, rgb(0xd11f2a).into());
     });
 }
 
