@@ -1,0 +1,18 @@
+[package]
+name = "scriba-plugin-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scriba-core.workspace = true
+rodio.workspace = true
+flacenc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-channel.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

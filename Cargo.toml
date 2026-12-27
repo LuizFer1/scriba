@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio"]
 
 [workspace.package]
 version = "0.2.6"
@@ -56,6 +56,10 @@ saphyr = "=0.4.1"
 # Desenho do Mermaid em SVG (MIT ou Apache-2.0). Nunca `layout-elk` nem
 # `layout-mermaid-legacy`, que são EPL-2.0.
 merman = { version = "=0.14.0", features = ["parity-svg"] }
+# Notas de áudio. O `rodio` toca e traz o `cpal`, que grava; o `symphonia` que
+# decodifica é MPL-2.0, usado sem alteração. O `flacenc` compacta em FLAC.
+rodio = { version = "=0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
+flacenc = { version = "=0.5.1", default-features = false }
 
 # O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
 # tamanho, porque sozinho dobraria o executável.
