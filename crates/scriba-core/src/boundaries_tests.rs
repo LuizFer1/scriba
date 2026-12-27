@@ -314,3 +314,14 @@ fn no_epl_layout_is_compiled_in() {
     );
     assert!(!lock.contains("merman-elk-layered"));
 }
+
+/// R4: a cena do quadro é lógica, testada sem janela.
+#[test]
+fn the_drawing_scene_has_no_window() {
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/draw/src/scene");
+    let texts = texts(&scene);
+    assert!(!texts.is_empty(), "{scene:?} não foi lido");
+    for (file, text) in texts {
+        assert!(!text.contains("gpui"), "{file} usa o GPUI");
+    }
+}

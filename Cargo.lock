@@ -4606,6 +4606,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lz-str"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39f3d72d77227090eed75ea331285a53726e78374a1f357ff5757702c23c70cc"
+
+[[package]]
 name = "mac"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7591,6 +7597,15 @@ dependencies = [
  "scriba-plugin-tasks",
  "scriba-plugin-tracking",
  "scriba-shell",
+ "serde_json",
+]
+
+[[package]]
+name = "scriba-plugin-draw"
+version = "0.2.8"
+dependencies = [
+ "lz-str",
+ "serde",
  "serde_json",
 ]
 
