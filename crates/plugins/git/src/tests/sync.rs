@@ -8,10 +8,11 @@ use scriba_core::vault::VaultPath;
 
 use super::Sandbox;
 use super::status::{commit, run, write};
+use crate::testing::bare;
 use crate::{Conflict, Git, GitError, Language, Limits, Mode, Side, Step, Stop, Synced};
 
 pub(super) fn server(sandbox: &Sandbox) -> Git {
-    let git = sandbox.git(&sandbox.dir("servidor.git"));
+    let git = bare(&sandbox.dir("servidor.git"), sandbox.0.path());
     let init = ["init", "--quiet", "--bare", "-b", "main"];
     git.run(init, Limits::LOCAL).unwrap();
     git

@@ -136,6 +136,19 @@ fn append_creates_folders_and_respects_existing_line_endings() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_month_that_is_a_link_to_outside_is_not_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::NamedTempFile::new().unwrap();
+    let month = dir.path().join(month_path(2026, 12));
+    fs::create_dir_all(month.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(outside.path(), &month).unwrap();
+    let s = session("2026-12-09T14:00:00-03:00", "2026-12-09T14:25:00-03:00");
+    assert!(append_session(dir.path(), &s).is_err());
+    assert_eq!(fs::read_to_string(outside.path()).unwrap(), "");
+}
+
 #[test]
 fn reads_sessions_around_a_range_and_ignores_missing_files() {
     let dir = tempfile::tempdir().unwrap();

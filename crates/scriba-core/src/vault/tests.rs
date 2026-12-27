@@ -412,6 +412,36 @@ fn refuses_symlinks_that_leave_the_vault() {
     assert!(vault.tree().unwrap().is_empty());
 }
 
+/// Um link de pasta; no Windows, uma junção, que não pede privilégio.
+fn link_folder(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "mklink", "/J"]).arg(link).arg(target);
+        assert!(command.output().unwrap().status.success());
+    }
+}
+
+#[test]
+fn the_folder_of_the_app_never_leads_outside() {
+    let outside = TempDir::new().unwrap();
+    put(&outside, "config.json", br#"{"daily_folder": "de fora"}"#);
+    let (dir, _) = vault();
+    let month = ".scriba/time/2026-12.md";
+    assert_eq!(
+        path_inside(dir.path(), month).unwrap(),
+        dir.path().join(month)
+    );
+
+    link_folder(outside.path(), &dir.path().join(".scriba"));
+
+    assert!(path_inside(dir.path(), ".scriba/config.json").is_err());
+    assert!(path_inside(dir.path(), ".scriba/novo.json").is_err());
+    assert_eq!(VaultConfig::read(dir.path()), VaultConfig::default());
+}
+
 #[test]
 fn allows_dot_folders_used_by_the_app() {
     let (dir, vault) = vault();

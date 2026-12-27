@@ -9,7 +9,8 @@ use crate::command::records;
 use crate::error::without_secrets;
 use crate::{Git, GitError, Limits, Output};
 
-/// O que o Scriba grava para este computador só: não é guardado nem enviado.
+/// O que o Scriba grava para este computador só: não é guardado nem enviado. Em
+/// qualquer caixa, que no Windows dá no mesmo arquivo.
 const STATE: [&str; 6] = [
     "**/.scriba/session.json",
     "**/.scriba/graph/**",
@@ -149,7 +150,7 @@ impl Git {
 
     /// O estado deste computador, em qualquer pasta do repositório.
     pub(crate) fn state_paths(&self) -> impl Iterator<Item = String> {
-        STATE.iter().map(|path| format!(":(top,glob){path}"))
+        STATE.iter().map(|path| format!(":(top,glob,icase){path}"))
     }
 
     /// O endereço de um `remote`, sem a senha; nenhum se não há um com o nome.
@@ -170,7 +171,7 @@ impl Git {
 pub(crate) fn without_state() -> impl Iterator<Item = String> {
     STATE
         .iter()
-        .map(|path| format!(":(top,exclude,glob){path}"))
+        .map(|path| format!(":(top,exclude,glob,icase){path}"))
 }
 
 /// A saída do `status`, o ramo do outro lado e, se o `git` comparou com ele,

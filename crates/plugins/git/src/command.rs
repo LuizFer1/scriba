@@ -14,8 +14,10 @@ use std::time::{Duration, Instant};
 use crate::{GitError, Language};
 
 /// Valem por cima da configuração do repositório e da pessoa. O `fsmonitor` e o
-/// protocolo `ext` mandariam o `git` executar um programa.
-const CONFIG: [&str; 8] = [
+/// protocolo `ext` mandariam o `git` executar um programa, e um repositório sem
+/// `.git`, que pode chegar como arquivos do vault, traria uma configuração que
+/// também manda.
+const CONFIG: [&str; 10] = [
     "-c",
     "core.quotepath=false",
     "-c",
@@ -24,6 +26,8 @@ const CONFIG: [&str; 8] = [
     "core.longpaths=true",
     "-c",
     "protocol.ext.allow=never",
+    "-c",
+    "safe.bareRepository=explicit",
 ];
 
 /// Herdadas de quem abriu o Scriba, levariam o comando a outro repositório.

@@ -2,17 +2,18 @@
 //! num índice temporário, o commit pronto, e só então o avanço. As notas nunca
 //! mostram marcas de conflito, e uma queda no meio não deixa nada pela metade.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use scriba_core::vault::VaultPath;
+use scriba_core::vault::{SCRIBA_DIR, VaultPath};
 
 use crate::command::records;
 use crate::conflict::Answers;
-use crate::status::{relative, without_state};
+use crate::diff::LINK;
+use crate::status::without_state;
 use crate::{Git, GitError, Limits, Mode, Stop};
 
 /// O registro de tempo dos dois lados se soma, e um arquivo oculto nunca sai
@@ -180,7 +181,7 @@ impl Git {
         } else {
             self.merged(head.as_deref(), &ours, theirs, &state, answers)?
         };
-        self.check_names(&ours, &target, |_| false)?;
+        self.check_arrivals(&ours, &target, |_| false)?;
         let received = self.in_vault(self.differing(&ours, &target)?);
         let args = [
             "merge",
@@ -202,36 +203,53 @@ impl Git {
         self.tree_diff("--name-only", from, to, without_state())
     }
 
-    /// Dois nomes que só diferem em maiúsculas são um arquivo só no Windows e
-    /// no macOS, e o avanço ficaria com o texto de um deles. Um par que este
-    /// lado já tem não para nada, nem um caminho que `open` diz que ainda muda.
-    fn check_names(
+    /// Para no que não pode chegar ao disco. Dois nomes que só diferem em
+    /// maiúsculas são um arquivo só no Windows e no macOS, e o avanço ficaria com
+    /// o texto de um deles. Um link em `.scriba` levaria o que o Scriba lê e
+    /// grava ali para fora do vault. O que este lado já tem não para nada, nem um
+    /// caminho que `open` diz que ainda muda.
+    fn check_arrivals(
         &self,
         ours: &str,
         target: &str,
         open: impl Fn(&str) -> bool,
     ) -> Result<(), GitError> {
-        let list = |commit| {
-            let args = ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit];
-            let output = self.run(args, Limits::READ)?;
-            Ok::<_, GitError>(records(&output.stdout).collect::<BTreeSet<_>>())
+        let stop = |message| {
+            Err(GitError::Other {
+                code: None,
+                message,
+            })
         };
-        let before = list(ours)?;
+        let before = self.files_of(ours)?;
+        let vault = self.prefix.to_lowercase();
         let mut names = BTreeMap::new();
-        for path in list(target)? {
-            if open(&path) || relative(&path, &self.prefix).is_none() {
+        for (path, link) in self.files_of(target)? {
+            let ours = before.get(&path);
+            if open(&path) || !path.to_lowercase().starts_with(&vault) {
                 continue;
             }
+            let own = |part: &str| part.eq_ignore_ascii_case(SCRIBA_DIR);
+            if link && ours != Some(&true) && path.split('/').any(own) {
+                return stop(format!("symbolic link: {path}"));
+            }
             if let Some(other) = names.insert(path.to_lowercase(), path.clone())
-                && !(before.contains(&other) && before.contains(&path))
+                && !(before.contains_key(&other) && ours.is_some())
             {
-                return Err(GitError::Other {
-                    code: None,
-                    message: format!("CONFLICT (name case): {other} / {path}"),
-                });
+                return stop(format!("CONFLICT (name case): {other} / {path}"));
             }
         }
         Ok(())
+    }
+
+    /// Os arquivos de um commit ou árvore, cada um com se é um link simbólico.
+    fn files_of(&self, tree: &str) -> Result<BTreeMap<String, bool>, GitError> {
+        let args = ["ls-tree", "-r", "-z", "--full-tree", tree];
+        let output = self.run(args, Limits::READ)?;
+        let file = |record: String| {
+            let (entry, path) = record.split_once('\t')?;
+            Some((path.to_owned(), entry.starts_with(LINK)))
+        };
+        Ok(records(&output.stdout).filter_map(file).collect())
     }
 
     pub(crate) fn empty_tree(&self) -> Result<String, GitError> {
@@ -262,7 +280,7 @@ impl Git {
         let triage = self.triage(&merge, ours, theirs)?;
         if !triage.asked.is_empty() && !answers.cover(&triage.asked) {
             // Com nomes que param a junção com qualquer resposta, não se pergunta.
-            self.check_names(ours, &merge.tree, |path| {
+            self.check_arrivals(ours, &merge.tree, |path| {
                 let settled = triage.settled.iter().any(|(one, _)| one == path);
                 let conflicted = merge.conflicted.contains_key(path) && !settled;
                 conflicted || state.iter().any(|one| one == path)

@@ -50,7 +50,7 @@ fn run(git: &Git, args: &[&str]) -> String {
 }
 
 fn server(root: &Path) -> Git {
-    git_testing::isolated(&root.join("servidor.git"), root)
+    git_testing::bare(&root.join("servidor.git"), root)
 }
 
 /// Um vault com repositório, ligado ao servidor.

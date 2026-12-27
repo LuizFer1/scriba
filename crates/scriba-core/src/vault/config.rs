@@ -6,7 +6,7 @@ use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{AttachmentLocation, TreeSort};
+use super::{AttachmentLocation, TreeSort, path_inside};
 use crate::lenient::lenient;
 use crate::links::{LinkFormat, LinkStyle};
 
@@ -98,7 +98,8 @@ impl VaultConfig {
     /// Lê `<root>/.scriba/config.json`; qualquer erro dá o padrão. Nunca grava,
     /// nem um `.bak`: é a leitura de quem não escreve em `.scriba/` (C6, C7).
     pub fn read(root: &Path) -> Self {
-        std::fs::read(root.join(SCRIBA_DIR).join(CONFIG_FILE))
+        path_inside(root, Path::new(SCRIBA_DIR).join(CONFIG_FILE))
+            .and_then(std::fs::read)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()

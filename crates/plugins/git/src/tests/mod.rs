@@ -12,6 +12,7 @@ use tempfile::TempDir;
 mod conflict;
 mod create;
 mod diff;
+mod hostile;
 mod join;
 mod renamed;
 mod status;

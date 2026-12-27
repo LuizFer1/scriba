@@ -19,7 +19,7 @@ use super::workspaces::{WorkspacesFile, snapshot};
 use crate::settings::{VaultSession, lenient_map};
 
 pub use scriba_core::vault::VaultConfig;
-use scriba_core::vault::{CONFIG_FILE as CONFIG, SCRIBA_DIR};
+use scriba_core::vault::{CONFIG_FILE as CONFIG, SCRIBA_DIR, path_inside};
 
 pub const DIR: &str = SCRIBA_DIR;
 const FAVORITES: &str = "favorites.json";
@@ -49,25 +49,31 @@ struct PropertyTypes {
     unknown: Map<String, Value>,
 }
 
+/// `<root>/.scriba/<name>`, se não leva para fora do vault.
+fn file(root: &Path, name: &str) -> std::io::Result<PathBuf> {
+    path_inside(root, Path::new(DIR).join(name))
+}
+
 /// Um arquivo ilegível é guardado ao lado antes de se voltar ao padrão.
-fn load<T: DeserializeOwned + Default>(dir: &Path, name: &str) -> T {
-    let path = dir.join(name);
-    let Ok(bytes) = std::fs::read(&path) else {
+fn load<T: DeserializeOwned + Default>(root: &Path, name: &str) -> T {
+    let Ok(bytes) = file(root, name).and_then(std::fs::read) else {
         return T::default();
     };
     serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-        eprintln!("scriba: {} ilegível: {error}", path.display());
-        let _ = std::fs::write(dir.join(format!("{name}.bak")), &bytes);
+        eprintln!("scriba: {DIR}/{name} ilegível: {error}");
+        let copy = file(root, &format!("{name}.bak"));
+        let _ = copy.and_then(|copy| std::fs::write(copy, &bytes));
         T::default()
     })
 }
 
-fn save<T: Serialize>(dir: &Path, name: &str, value: &T) {
+fn save<T: Serialize>(root: &Path, name: &str, value: &T) {
     let result = serde_json::to_vec_pretty(value)
         .map_err(std::io::Error::from)
         .and_then(|bytes| {
-            std::fs::create_dir_all(dir)?;
-            scriba_core::atomic::write_atomic(&dir.join(name), &bytes)
+            let path = file(root, name)?;
+            std::fs::create_dir_all(root.join(DIR))?;
+            scriba_core::atomic::write_atomic(&path, &bytes)
         });
     if let Err(error) = result {
         eprintln!("scriba: não foi possível gravar {name}: {error}");
@@ -76,10 +82,10 @@ fn save<T: Serialize>(dir: &Path, name: &str, value: &T) {
 
 #[derive(Default)]
 pub struct VaultStore {
-    /// `<vault>/.scriba`; `None` não grava.
-    dir: Option<PathBuf>,
-    /// A raiz do vault aberto, mesmo sem persistência.
+    /// A raiz do vault aberto.
     root: Option<PathBuf>,
+    /// Se grava em `.scriba/`.
+    persist: bool,
     config: VaultConfig,
     favorites: Vec<VaultPath>,
     session: VaultSession,
@@ -98,41 +104,41 @@ pub(super) fn saved_tree_sort(root: &Path) -> TreeSort {
 
 /// A configuração gravada de um vault que não está aberto.
 pub(super) fn saved_config(root: &Path) -> VaultConfig {
-    load(&root.join(DIR), CONFIG)
+    load(root, CONFIG)
 }
 
 impl VaultStore {
     /// Carrega o que houver em `root`. `persist` falso nunca grava.
     pub fn open(&mut self, root: &Path, persist: bool, cx: &mut Context<Self>) {
         self.close(cx);
-        let dir = root.join(DIR);
-        self.read_shared(&dir);
-        self.session = load(&dir, SESSION);
-        self.dir = persist.then_some(dir);
+        self.read_shared(root);
+        self.session = load(root, SESSION);
         self.root = Some(root.to_owned());
+        self.persist = persist;
         cx.notify();
     }
 
     /// Relê o que vale em todos os computadores, mudado por fora. A sessão é
     /// deste e fica como está.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = &self.root else { return };
-        let dir = root.join(DIR);
-        self.read_shared(&dir);
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        self.read_shared(&root);
         cx.notify();
     }
 
-    fn read_shared(&mut self, dir: &Path) {
-        self.config = load(dir, CONFIG);
-        let favorites: Favorites = load(dir, FAVORITES);
+    fn read_shared(&mut self, root: &Path) {
+        self.config = load(root, CONFIG);
+        let favorites: Favorites = load(root, FAVORITES);
         self.favorites = favorites
             .notes
             .iter()
             .filter_map(|path| VaultPath::new(path).ok())
             .collect();
         self.unknown_favorites = favorites.unknown;
-        self.types = load(dir, TYPES);
-        self.workspaces = load(dir, WORKSPACES);
+        self.types = load(root, TYPES);
+        self.workspaces = load(root, WORKSPACES);
     }
 
     /// A raiz do vault aberto; `None` sem vault.
@@ -142,7 +148,12 @@ impl VaultStore {
 
     /// Se o vault grava `.scriba/` (falso no vault avulso).
     pub fn is_persisted(&self) -> bool {
-        self.dir.is_some()
+        self.persist
+    }
+
+    /// A raiz, se o vault grava `.scriba/`.
+    fn persisted(&self) -> Option<&Path> {
+        self.root().filter(|_| self.persist)
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -153,9 +164,8 @@ impl VaultStore {
 
     /// Se a sessão deste vault já foi gravada alguma vez.
     pub fn has_session(&self) -> bool {
-        self.dir
-            .as_ref()
-            .is_some_and(|dir| dir.join(SESSION).is_file())
+        self.persisted()
+            .is_some_and(|root| root.join(DIR).join(SESSION).is_file())
     }
 
     pub fn session(&self) -> &VaultSession {
@@ -178,9 +188,9 @@ impl VaultStore {
     /// Grava o que está pendente (fechar o vault, sair).
     pub fn flush(&mut self) {
         if std::mem::take(&mut self.session_changed)
-            && let Some(dir) = &self.dir
+            && let Some(root) = self.persisted()
         {
-            save(dir, SESSION, &self.session);
+            save(root, SESSION, &self.session);
         }
     }
 
@@ -192,8 +202,8 @@ impl VaultStore {
         let before = self.config.clone();
         change(&mut self.config);
         if self.config != before {
-            if let Some(dir) = &self.dir {
-                save(dir, CONFIG, &self.config);
+            if let Some(root) = self.persisted() {
+                save(root, CONFIG, &self.config);
             }
             cx.notify();
         }
@@ -216,8 +226,8 @@ impl VaultStore {
             Some(kind) => self.types.types.insert(key.to_owned(), kind),
             None => self.types.types.remove(key),
         };
-        if let Some(dir) = &self.dir {
-            save(dir, TYPES, &self.types);
+        if let Some(root) = self.persisted() {
+            save(root, TYPES, &self.types);
         }
         cx.notify();
     }
@@ -260,8 +270,8 @@ impl VaultStore {
     }
 
     fn save_workspaces(&self, cx: &mut Context<Self>) {
-        if let Some(dir) = &self.dir {
-            save(dir, WORKSPACES, &self.workspaces);
+        if let Some(root) = self.persisted() {
+            save(root, WORKSPACES, &self.workspaces);
         }
         cx.notify();
     }
@@ -275,12 +285,12 @@ impl VaultStore {
     }
 
     fn save_favorites(&self, cx: &mut Context<Self>) {
-        if let Some(dir) = &self.dir {
+        if let Some(root) = self.persisted() {
             let favorites = Favorites {
                 notes: self.favorites.iter().map(ToString::to_string).collect(),
                 unknown: self.unknown_favorites.clone(),
             };
-            save(dir, FAVORITES, &favorites);
+            save(root, FAVORITES, &favorites);
         }
         cx.notify();
     }
@@ -331,7 +341,8 @@ mod tests {
 
     fn types_file(json: &str) -> (tempfile::TempDir, PropertyTypes) {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(TYPES), json).unwrap();
+        std::fs::create_dir(dir.path().join(DIR)).unwrap();
+        std::fs::write(dir.path().join(DIR).join(TYPES), json).unwrap();
         let types = load(dir.path(), TYPES);
         (dir, types)
     }
@@ -342,7 +353,8 @@ mod tests {
         assert_eq!(types.types["prazo"], PropertyType::Date);
         save(dir.path(), TYPES, &types);
         let saved: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join(TYPES)).unwrap()).unwrap();
+            serde_json::from_slice(&std::fs::read(dir.path().join(DIR).join(TYPES)).unwrap())
+                .unwrap();
         assert_eq!(saved["types"]["horas"], "number");
     }
 
@@ -351,7 +363,7 @@ mod tests {
         let (dir, types) = types_file(r#"{"types": {"a": "date", "b": "nope", "c": 3}}"#);
         assert_eq!(types.types.len(), 1);
         assert_eq!(types.types["a"], PropertyType::Date);
-        assert!(!dir.path().join("types.json.bak").exists());
+        assert!(!dir.path().join(DIR).join("types.json.bak").exists());
     }
 
     #[test]
@@ -359,7 +371,8 @@ mod tests {
         let (dir, types) = types_file(r#"{"future": [1], "types": {"a": "text"}}"#);
         save(dir.path(), TYPES, &types);
         let saved: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join(TYPES)).unwrap()).unwrap();
+            serde_json::from_slice(&std::fs::read(dir.path().join(DIR).join(TYPES)).unwrap())
+                .unwrap();
         assert_eq!(saved["future"][0], 1);
     }
 
@@ -431,9 +444,24 @@ mod tests {
     #[test]
     fn a_malformed_workspaces_file_goes_to_bak() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(WORKSPACES), "{nope").unwrap();
+        std::fs::create_dir(dir.path().join(DIR)).unwrap();
+        std::fs::write(dir.path().join(DIR).join(WORKSPACES), "{nope").unwrap();
         let file: WorkspacesFile = load(dir.path(), WORKSPACES);
         assert!(file.workspaces.is_empty());
-        assert!(dir.path().join("workspaces.json.bak").exists());
+        assert!(dir.path().join(DIR).join("workspaces.json.bak").exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_outside_is_neither_read_nor_written() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let secret = outside.path().join("segredo.json");
+        std::fs::write(&secret, r#"{"types": {"a": "date"}, "senha": 1}"#).unwrap();
+        std::fs::create_dir(root.path().join(DIR)).unwrap();
+        std::os::unix::fs::symlink(&secret, root.path().join(DIR).join(TYPES)).unwrap();
+        let types: PropertyTypes = load(root.path(), TYPES);
+        assert!(types.types.is_empty() && types.unknown.is_empty());
+        save(root.path(), TYPES, &types);
+        assert!(std::fs::read_to_string(&secret).unwrap().contains("senha"));
     }
 }

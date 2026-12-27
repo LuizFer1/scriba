@@ -21,6 +21,12 @@ pub fn isolated(vault: &Path, scratch: &Path) -> Git {
     git
 }
 
+/// Como [`isolated`], num repositório sem `.git`: o que faz papel de servidor.
+/// O Scriba só usa um desses quando lhe dizem qual é.
+pub fn bare(folder: &Path, scratch: &Path) -> Git {
+    isolated(folder, scratch).with("GIT_DIR", ".")
+}
+
 /// Um `git` que é o programa dado.
 pub fn with_program(program: PathBuf, vault: &Path) -> Git {
     Git::new(program, vault)

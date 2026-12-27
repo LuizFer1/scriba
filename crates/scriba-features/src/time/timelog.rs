@@ -44,12 +44,13 @@
 //! no instante atual sem perguntar, pois o tempo com o app fechado contaria.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use scriba_core::vault::path_inside;
 
 use super::{Stamp, TimeError};
 
@@ -330,11 +331,11 @@ pub fn plan_append(session: &Session) -> Result<Append, TimeError> {
 /// Devolve o caminho completo do arquivo.
 pub fn append_session(vault_root: &Path, session: &Session) -> Result<PathBuf, TimeError> {
     let append = plan_append(session)?;
-    let path = vault_root.join(append.path);
+    let path = path_inside(vault_root, append.path)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let existing = read_if_exists(&path)?.unwrap_or_default();
+    let existing = if_exists(fs::read(&path))?.unwrap_or_default();
     let eol = if existing.windows(2).any(|pair| pair == b"\r\n") {
         "\r\n"
     } else {
@@ -377,17 +378,17 @@ pub fn replace_session_in(
     old: &Session,
     new: Session,
 ) -> Result<PathBuf, TimeError> {
-    let path = vault_root.join(plan_append(old)?.path);
-    let bytes = read_if_exists(&path)?.ok_or(TimeError::InvalidValue("session"))?;
+    let path = path_inside(vault_root, plan_append(old)?.path)?;
+    let bytes = if_exists(fs::read(&path))?.ok_or(TimeError::InvalidValue("session"))?;
     let mut log = LogFile::parse(&String::from_utf8_lossy(&bytes));
     log.replace_session(old, new)?;
     scriba_core::atomic::write_atomic(&path, log.to_text().as_bytes())?;
     Ok(path)
 }
 
-fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, TimeError> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
+fn if_exists<T>(result: io::Result<T>) -> Result<Option<T>, TimeError> {
+    match result {
+        Ok(found) => Ok(Some(found)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
@@ -402,7 +403,8 @@ pub fn read_range(vault_root: &Path, from: Date, to: Date) -> Result<Vec<Session
     for month in index(from) - 1..=index(to) + 1 {
         let year = i16::try_from(month.div_euclid(12)).map_err(|_| TimeError::OutOfRange)?;
         let month = i8::try_from(month.rem_euclid(12) + 1).map_err(|_| TimeError::OutOfRange)?;
-        if let Some(bytes) = read_if_exists(&vault_root.join(month_path(year, month)))? {
+        let path = path_inside(vault_root, month_path(year, month));
+        if let Some(bytes) = if_exists(path.and_then(fs::read))? {
             let log = LogFile::parse(&String::from_utf8_lossy(&bytes));
             sessions.extend(log.lines.into_iter().filter_map(|line| line.session));
         }
@@ -524,12 +526,12 @@ impl RunningSession {
     }
 }
 
-fn running_path(vault_root: &Path) -> PathBuf {
-    vault_root.join(time_dir()).join("running")
+fn running_path(vault_root: &Path) -> io::Result<PathBuf> {
+    path_inside(vault_root, time_dir().join("running"))
 }
 
 pub fn save_running(vault_root: &Path, running: &RunningSession) -> Result<(), TimeError> {
-    let path = running_path(vault_root);
+    let path = running_path(vault_root)?;
     fs::create_dir_all(vault_root.join(time_dir()))?;
     let temporary = path.with_extension("tmp");
     fs::write(&temporary, format!("{}\n", running.format()?))?;
@@ -540,7 +542,7 @@ pub fn save_running(vault_root: &Path, running: &RunningSession) -> Result<(), T
 /// `Ok(None)` quando não há sessão aberta. Um arquivo ilegível é erro, para a
 /// interface não perder o registro sem avisar.
 pub fn load_running(vault_root: &Path) -> Result<Option<RunningSession>, TimeError> {
-    match read_if_exists(&running_path(vault_root))? {
+    match if_exists(running_path(vault_root).and_then(fs::read))? {
         None => Ok(None),
         Some(bytes) => std::str::from_utf8(&bytes)
             .ok()
@@ -551,10 +553,7 @@ pub fn load_running(vault_root: &Path) -> Result<Option<RunningSession>, TimeErr
 }
 
 pub fn clear_running(vault_root: &Path) -> Result<(), TimeError> {
-    match fs::remove_file(running_path(vault_root)) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
-        _ => Ok(()),
-    }
+    if_exists(running_path(vault_root).and_then(fs::remove_file)).map(drop)
 }
 
 #[cfg(test)]

@@ -13,6 +13,9 @@ use scriba_core::vault::VaultPath;
 use crate::merge::Scratch;
 use crate::{Git, GitError, Limits};
 
+/// O modo de um link simbólico num commit.
+pub(crate) const LINK: &str = "120000";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Diff {
     Text(Vec<Hunk>),
@@ -142,7 +145,7 @@ impl Git {
             Ok(output) => {
                 let listed = String::from_utf8_lossy(&output.stdout);
                 let mut fields = listed.split_whitespace();
-                let link = fields.next() == Some("120000");
+                let link = fields.next() == Some(LINK);
                 Ok(fields
                     .nth(2)
                     .and_then(|size| size.parse().ok())
