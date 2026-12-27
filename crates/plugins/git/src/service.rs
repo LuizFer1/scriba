@@ -275,7 +275,9 @@ impl GitService {
         self.creating = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             // Sem quem assine, o repositório fica criado; o primeiro `sync` guarda.
-            let created = matches!(result, Ok(()) | Err(GitError::Identity));
+            // O `init` pode ter passado e só o primeiro commit falhado: o
+            // repositório que ficou é do Scriba.
+            let created = result.is_ok() || has_repository(&vault);
             if created {
                 cx.update(|cx| set_authorized(&vault, true, cx));
             }

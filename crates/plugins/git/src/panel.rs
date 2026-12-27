@@ -7,12 +7,13 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use scriba_core::vault::VaultPath;
 use scriba_shell::app::zoomed;
 use scriba_shell::commands::shell;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Registrar;
 use scriba_shell::theme::metrics::*;
-use scriba_shell::views::header::content;
+use scriba_shell::views::header::{content, outline_button, primary_button};
 use scriba_shell::views::host;
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::chrome::icon_button;
@@ -84,10 +85,12 @@ impl GitPanel {
             Repository::Ready(status) => (rows(status), status.changes.len()),
             _ => (Vec::new(), 0),
         };
-        self.selected = self
-            .selected
-            .filter(|_| !rows.is_empty())
-            .map(|selected| selected.min(rows.len() - 1));
+        // A seleção segue a nota, não o lugar dela na lista.
+        let selected = self.selected.and_then(|at| self.rows.get(at));
+        self.selected = selected.and_then(|selected| {
+            let path = row_path(selected);
+            rows.iter().position(|row| row_path(row) == path)
+        });
         (self.rows, self.total) = (rows, total);
         cx.notify();
     }
@@ -212,7 +215,9 @@ impl GitPanel {
                     .child(
                         Icon::new(summary.line_icon)
                             .flex_none()
-                            .size(zoomed(cx, STATUS_ICON)),
+                            .size(zoomed(cx, STATUS_ICON))
+                            .mt(zoomed(cx, 2.))
+                            .text_color(theme.muted_foreground),
                     )
                     .child(
                         div()
@@ -304,7 +309,7 @@ impl GitPanel {
             .child(
                 Icon::new(IconName::FileText)
                     .flex_none()
-                    .size(zoomed(cx, 14.))
+                    .size(zoomed(cx, 15.))
                     .text_color(muted),
             )
             .child(
@@ -316,7 +321,8 @@ impl GitPanel {
                     .overflow_hidden()
                     .child(
                         div()
-                            .min_w_0()
+                            .flex_shrink_0()
+                            .max_w_full()
                             .truncate()
                             .text_color(if selected {
                                 theme.foreground
@@ -327,7 +333,9 @@ impl GitPanel {
                     )
                     .children(folder.map(|folder| {
                         div()
-                            .flex_none()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .text_size(zoomed(cx, TEXT_CAPTION))
                             .text_color(muted)
                             .child(SharedString::from(folder))
@@ -383,26 +391,25 @@ impl GitPanel {
         let body = match repository {
             Repository::Unknown | Repository::Ready(_) => return None,
             Repository::Missing => {
-                let button = primary("git-create", IconName::FolderGit2, "git.create", cx)
+                let label = t("git.create");
+                let button = primary_button("git-create", IconName::FolderGit2, label, cx)
+                    .px(zoomed(cx, SPACE_3))
                     .on_click(|_, _, cx| create(cx));
                 let text = t("git.missing");
                 self.explain("git-state-missing", text, Some(button), cx)
             }
             Repository::Unauthorized => {
-                let button = primary("git-authorize", IconName::GitBranch, "git.use", cx)
+                let label = t("git.use");
+                let button = primary_button("git-authorize", IconName::GitBranch, label, cx)
+                    .px(zoomed(cx, SPACE_3))
                     .on_click(|_, _, cx| authorize(true, cx));
                 let text = t("git.unauthorized");
                 self.explain("git-state-unauthorized", text, Some(button), cx)
             }
             Repository::Failed(GitError::NotInstalled) => {
-                let theme = cx.theme();
-                let button = Button::new("git-download")
-                    .outline()
-                    .h(zoomed(cx, BUTTON_HEIGHT))
-                    .bg(theme.popover)
-                    .border_color(theme.input);
-                let icon = Some(IconName::ExternalLink);
-                let button = content(button, icon, t("git.open_page"), TEXT_BODY, cx)
+                let label = t("git.open_page");
+                let button = outline_button("git-download", IconName::ExternalLink, label, cx)
+                    .px(zoomed(cx, SPACE_3))
                     .on_click(|_, _, cx| cx.open_url(DOWNLOADS));
                 let text = t("git.not_installed");
                 self.explain("git-state-no-git", text, Some(button), cx)
@@ -420,13 +427,12 @@ impl GitPanel {
     }
 }
 
-/// O botão cheio de um estado sem lista.
-fn primary(id: &'static str, icon: IconName, label: &str, cx: &App) -> Button {
-    let button = Button::new(id)
-        .primary()
-        .h(zoomed(cx, BUTTON_HEIGHT))
-        .font_semibold();
-    content(button, Some(icon), t(label), TEXT_BODY, cx)
+/// A nota da linha; nenhuma na das configurações.
+fn row_path(row: &Row) -> Option<VaultPath> {
+    match row {
+        Row::Note(change) => Some(change.path.clone()),
+        Row::Settings => None,
+    }
 }
 
 impl Render for GitPanel {

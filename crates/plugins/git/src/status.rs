@@ -24,6 +24,7 @@ pub struct Status {
     pub branch: Option<String>,
     /// O endereço para onde o vault vai, sem a senha.
     pub remote: Option<String>,
+    /// Os commits por enviar; sem um ramo de lá com que comparar, todos.
     pub ahead: u32,
     pub behind: u32,
     /// Em ordem de caminho.
@@ -59,10 +60,20 @@ impl Git {
         let (mut status, upstream) = parse(&output.stdout, &self.prefix);
         let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
         status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
+        // Sem ramo de lá, o `git` não conta o que falta enviar.
+        let compared = output
+            .stdout
+            .split(|byte| *byte == 0)
+            .any(|record| record.starts_with(b"# branch.ab "));
+        if !compared && status.remote.is_some() && self.commit_of("HEAD")?.is_some() {
+            let count = self.line(["rev-list", "--count", "HEAD"])?;
+            status.ahead = count.parse().unwrap_or(u32::MAX);
+        }
         // À frente só no estado de um computador não há o que enviar (veja
         // `sync`). Contado do ancestral comum: o que só o outro lado andou não é
         // daqui.
-        if status.ahead > 0
+        if compared
+            && status.ahead > 0
             && let Some(base) = self.found(["merge-base", "@{upstream}", "HEAD"])?
             && self.differing(&base, "HEAD")?.is_empty()
         {

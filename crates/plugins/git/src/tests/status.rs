@@ -288,3 +288,21 @@ fn ten_thousand_notes_are_read_in_under_a_second() {
     assert!(untracked < Duration::from_secs(1), "{untracked:?}");
     assert!(committed < Duration::from_secs(1), "{committed:?}");
 }
+
+#[test]
+fn without_a_branch_there_every_commit_is_to_be_sent() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    run(
+        &git,
+        &["remote", "add", "origin", "git@exemplo.org:notas.git"],
+    );
+    assert_eq!(git.status().unwrap().ahead, 0);
+    write(&git, "a.md", b"um\n");
+    commit(&git);
+    assert_eq!(git.status().unwrap().ahead, 1);
+    // Configurado, sem nunca ter chegado nada de lá.
+    run(&git, &["config", "branch.main.remote", "origin"]);
+    run(&git, &["config", "branch.main.merge", "refs/heads/main"]);
+    assert_eq!(git.status().unwrap().ahead, 1);
+}

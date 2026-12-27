@@ -63,17 +63,40 @@ fn an_unauthorized_repository_shows_only_the_button(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_missing_git_is_explained(cx: &mut TestAppContext) {
+    use scriba_plugin_git::GitError;
+    a_failure_is_explained(cx, GitError::NotInstalled, "git-state-no-git");
+}
+
+#[gpui_kit::test]
+fn an_old_git_is_explained(cx: &mut TestAppContext) {
+    use scriba_plugin_git::GitError;
+    let error = GitError::TooOld("2.30.0".to_owned());
+    a_failure_is_explained(cx, error, "git-state-failed");
+}
+
+#[gpui_kit::test]
+fn a_busy_repository_is_explained(cx: &mut TestAppContext) {
+    use scriba_plugin_git::{GitError, Operation};
+    let error = GitError::Busy(Operation::IndexLock);
+    a_failure_is_explained(cx, error, "git-state-failed");
+}
+
+fn a_failure_is_explained(
+    cx: &mut TestAppContext,
+    error: scriba_plugin_git::GitError,
+    state: &'static str,
+) {
     let dir = vault(&[("a.md", "x\n")]);
     fs::create_dir(dir.path().join(".git")).unwrap();
     let (shell, cx) = window(cx, settings(&[dir.path().to_owned()], None));
     cx.update(|_, cx| {
-        let find = |_: &Path| Err(scriba_plugin_git::GitError::NotInstalled);
+        let find = move |_: &Path| Err(error.clone());
         scriba_plugin_git::install_git(Arc::new(find), cx);
     });
     open_folder(&shell, cx, dir.path());
     run_from_palette(cx, "cmd.git_panel");
 
-    assert!(shown(cx, "git-state-no-git"));
+    assert!(shown(cx, state));
     assert_eq!(status_bar(cx), None);
 }
 
@@ -144,4 +167,74 @@ fn the_keyboard_walks_the_changes_and_opens_a_note(cx: &mut TestAppContext) {
 
     let active = cx.update(|_, cx| shell.read(cx).active_text().map(str::to_owned));
     assert_eq!(active.as_deref(), Some("três\n"));
+}
+
+/// A janela em "a", autorizado, sem o ramo de lá e sem o servidor.
+fn never_sent<'a>(
+    cx: &'a mut TestAppContext,
+    root: &Path,
+    remote: bool,
+) -> (Shell, &'a mut VisualTestContext) {
+    let a = computer(root, "a");
+    if !remote {
+        run(&a, &["remote", "remove", "origin"]);
+    }
+    write(&a.root, "a.md", "um\n");
+    let (shell, cx) = window(cx, settings(std::slice::from_ref(&a.root), None));
+    let scratch = root.to_owned();
+    cx.update(|_, cx| {
+        let find = move |vault: &Path| git_testing::isolated(vault, &scratch).locate();
+        scriba_plugin_git::install_git(Arc::new(find), cx);
+    });
+    open_folder(&shell, cx, &a.root);
+    (shell, cx)
+}
+
+#[gpui_kit::test]
+fn a_first_sync_without_the_server_leaves_it_to_send(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let (_, cx) = never_sent(cx, root.path(), true);
+
+    run_from_palette(cx, "cmd.git_sync");
+    run_from_palette(cx, "cmd.git_panel");
+
+    assert!(service(cx, |service| service.stop().is_some()));
+    assert!(shown(cx, "git-state-pending"));
+    assert_eq!(status_bar(cx), Some("status-git-pending"));
+}
+
+#[gpui_kit::test]
+fn an_address_given_after_saving_leaves_it_to_send(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let (_, cx) = never_sent(cx, root.path(), false);
+    run_from_palette(cx, "cmd.git_sync");
+    run_from_palette(cx, "cmd.git_panel");
+    assert!(shown(cx, "git-state-no-remote"));
+
+    let a = git_testing::isolated(&root.path().join("a"), root.path());
+    a.set_remote(root.path().join("servidor.git").to_str().unwrap())
+        .unwrap();
+    run_from_palette(cx, "cmd.git_panel");
+
+    assert!(shown(cx, "git-state-pending"));
+    assert_eq!(status_bar(cx), Some("status-git-pending"));
+}
+
+#[gpui_kit::test]
+fn settings_and_deleted_notes_open_nothing(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n"), ("b.md", "dois\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    open_note(&shell, cx, "a.md");
+    fs::remove_file(vault.join("b.md")).unwrap();
+    write(&vault, ".scriba/types.json", "{}");
+    run_from_palette(cx, "cmd.git_panel");
+
+    // A nota apagada e, depois dela, as configurações.
+    for row in ["git-row-0", "git-row-1"] {
+        click(cx, row);
+        keys(cx, "enter");
+        let active = cx.update(|_, cx| shell.read(cx).active_text().map(str::to_owned));
+        assert_eq!(active.as_deref(), Some("um\n"), "{row}");
+    }
 }
