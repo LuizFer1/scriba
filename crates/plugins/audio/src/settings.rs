@@ -8,12 +8,12 @@ use scriba_shell::app;
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Registrar;
 use scriba_shell::settings_page::Vault;
-use scriba_shell::settings_page::model::{Page, Row, Section, keywords};
+use scriba_shell::settings_page::model::{Page, Row, Section};
 use scriba_shell::settings_page::parts;
 use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settings_page};
 use scriba_shell::theme::metrics::SETTINGS_SELECT;
 
-use crate::input::Input;
+use crate::input::{Device, Input};
 use crate::service;
 
 /// O do Windows se chama assim; nos outros, "do sistema".
@@ -36,26 +36,25 @@ pub(crate) fn register(cx: &mut Registrar) {
 }
 
 fn page(_: &Vault, _: &App) -> Page {
-    let words = keywords("settings.audio.microphone", Some(HELP));
-    let row = Row::new(words, microphone_row);
+    let row = Row::option("settings.audio.microphone", Some(HELP), microphone_control);
     let card = Section::card("settings.audio.recording", vec![row]);
     Page::new("plugin.audio.title", IconName::Mic, vec![card])
 }
 
 /// Os microfones ligados. Perguntar ao driver pode demorar, então é fora da
 /// interface.
-struct Names(Vec<String>);
+struct Listed(Vec<Device>);
 
-impl Names {
+impl Listed {
     fn read(input: Option<Arc<dyn Input>>, cx: &mut Context<Self>) -> Self {
         if let Some(input) = input {
             let listed = cx
                 .background_executor()
                 .spawn(async move { input.devices() });
             cx.spawn(async move |this, cx| {
-                let names = listed.await;
+                let devices = listed.await;
                 let _ = this.update(cx, |this, cx| {
-                    this.0 = names;
+                    this.0 = devices;
                     cx.notify();
                 });
             })
@@ -65,18 +64,18 @@ impl Names {
     }
 }
 
-fn microphone_row(window: &mut Window, cx: &mut App) -> Div {
+fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
     let input = service::input(cx);
     // O estado dura enquanto a linha é desenhada: a lista é lida a cada vez que
     // a página abre.
-    let names = window.use_keyed_state("audio-microphones", cx, |_, cx| Names::read(input, cx));
+    let devices = window.use_keyed_state("audio-microphones", cx, |_, cx| Listed::read(input, cx));
     let system = (
         SharedString::default(),
         t("settings.audio.microphone.system"),
     );
-    let listed = names.read(cx).0.iter().map(|name| {
-        let name = SharedString::from(name.clone());
-        (name.clone(), name)
+    let listed = devices.read(cx).0.iter().map(|device| {
+        let (id, name) = (device.id.clone(), device.name.clone());
+        (SharedString::from(id), SharedString::from(name))
     });
     let choices = std::iter::once(system).chain(listed).collect();
     let current = app::settings(cx).audio.microphone.clone();
@@ -88,16 +87,13 @@ fn microphone_row(window: &mut Window, cx: &mut App) -> Div {
         choose,
         cx,
     );
-    let help = parts::help(t(HELP), cx).into_any_element();
-    let control = div()
+    div()
         .debug_selector(|| "audio-microphone".to_owned())
         .child(control)
-        .into_any_element();
-    parts::option_row(t("settings.audio.microphone"), Some(help), control, cx)
 }
 
 /// O texto vazio volta ao microfone do sistema.
-fn choose(name: SharedString, cx: &mut App) {
-    let name = (!name.is_empty()).then(|| name.to_string());
-    app::update_settings(cx, |settings| settings.audio.microphone = name);
+fn choose(id: SharedString, cx: &mut App) {
+    let id = (!id.is_empty()).then(|| id.to_string());
+    app::update_settings(cx, |settings| settings.audio.microphone = id);
 }

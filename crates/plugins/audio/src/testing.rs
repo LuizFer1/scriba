@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::{Input, InputError, Output, Sink, Stream};
+use crate::{Device, Input, InputError, Output, Sink, Stream};
 
 /// Quadros por segundo do microfone de mentira, que tem dois canais.
 pub const RATE: u32 = 48_000;
@@ -46,8 +46,10 @@ const STALL: &str = "stall";
 
 /// O nome do microfone de mentira que se pode fixar.
 pub const DEVICE: &str = "Microfone USB";
+/// O identificador dele, que é o que se guarda.
+pub const DEVICE_ID: &str = "alsa:plughw:CARD=USB,DEV=0";
 
-/// O nome com que o microfone foi aberto.
+/// O identificador com que o microfone foi aberto.
 type Asked = Arc<Mutex<Option<String>>>;
 
 struct Fake(Mutex<Option<Receiver<Block>>>, Asked);
@@ -111,8 +113,11 @@ impl Input for Fake {
         Ok(Box::new(FakeStream(blocks)))
     }
 
-    fn devices(&self) -> Vec<String> {
-        vec![DEVICE.to_owned()]
+    fn devices(&self) -> Vec<Device> {
+        vec![Device {
+            id: DEVICE_ID.to_owned(),
+            name: DEVICE.to_owned(),
+        }]
     }
 }
 

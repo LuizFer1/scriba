@@ -57,6 +57,7 @@ fn warning_of(failure: &RecordError, windows: bool) -> Option<Warning> {
         return None;
     };
     let (title, text, settings) = match error {
+        InputError::Unplugged => ("audio.unplugged.title", "audio.unplugged.text", false),
         InputError::NoDevice | InputError::Lost => (
             "audio.no_microphone.title",
             "audio.no_microphone.text",
@@ -161,6 +162,8 @@ mod tests {
         let none = Some(("audio.no_microphone.title", false));
         assert_eq!(of(InputError::NoDevice, true), none);
         assert_eq!(of(InputError::Lost, false), none);
+        let unplugged = Some(("audio.unplugged.title", false));
+        assert_eq!(of(InputError::Unplugged, true), unplugged);
         let windows = Some(("audio.denied.title", true));
         assert_eq!(of(InputError::Denied, true), windows);
         let linux = Some(("audio.denied.title_linux", false));

@@ -36,6 +36,8 @@
   "audio.speed": "Velocidade",
   "audio.stop_recording": "Parar e pôr na nota",
   "audio.unplayable": "{name}: o Scriba não toca este formato.",
+  "audio.unplugged.text": "Ligue-o ou escolha outro em Configurações > Notas de áudio.",
+  "audio.unplugged.title": "O microfone escolhido não está ligado",
   "cmd.audio_pause": "Pausar ou continuar a gravação",
   "cmd.audio_record": "Gravar áudio",
   "plugin.audio.about": "Grava o que o microfone ouve, guarda em FLAC na pasta de anexos e põe um tocador na nota.",

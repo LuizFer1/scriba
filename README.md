@@ -271,4 +271,4 @@ O Scriba está na versão 0.2.6, que desenha diagramas Mermaid na nota, e segue 
 
 Apache-2.0. Veja [LICENSE](LICENSE).
 
-O executável inclui bibliotecas de outros autores, cada uma com a licença dela; a lista está em [Cargo.lock](Cargo.lock). Quatro são MPL-2.0 e entram sem nenhuma mudança. O código delas está em [`cssparser` e `cssparser-macros`](https://github.com/servo/rust-cssparser), [`dtoa-short`](https://github.com/upsuper/dtoa-short) e [`option-ext`](https://github.com/soc/option-ext).
+O executável inclui bibliotecas de outros autores, cada uma com a licença dela; a lista está em [Cargo.lock](Cargo.lock). As que são MPL-2.0 ([`cssparser` e `cssparser-macros`](https://github.com/servo/rust-cssparser), [`dtoa-short`](https://github.com/upsuper/dtoa-short), [`option-ext`](https://github.com/soc/option-ext) e os crates do [Symphonia](https://github.com/pdeljanov/Symphonia)) entram sem nenhuma mudança; as versões estão em [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

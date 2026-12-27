@@ -36,6 +36,8 @@
   "audio.speed": "Speed",
   "audio.stop_recording": "Stop and add to note",
   "audio.unplayable": "{name}: Scriba can't play this format.",
+  "audio.unplugged.text": "Plug it in or pick another in Settings > Audio notes.",
+  "audio.unplugged.title": "The chosen microphone isn't connected",
   "cmd.audio_pause": "Pause or resume recording",
   "cmd.audio_record": "Record audio",
   "plugin.audio.about": "Records what the microphone hears, keeps it as FLAC in the attachments folder and puts a player in the note.",

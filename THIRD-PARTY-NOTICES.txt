@@ -1,6 +1,17 @@
 Componentes de terceiros distribuídos dentro do executável do Scriba
 Third-party components distributed inside the Scriba executable
 
+cssparser, dtoa-short e option-ext
+Licença / License: Mozilla Public License 2.0 (MPL-2.0)
+https://www.mozilla.org/MPL/2.0/
+
+Usados sem alteração / Used unmodified.
+
+  cssparser 0.38.0         https://github.com/servo/rust-cssparser
+  cssparser-macros 0.7.1   https://github.com/servo/rust-cssparser
+  dtoa-short 0.3.5         https://github.com/upsuper/dtoa-short
+  option-ext 0.2.0         https://github.com/soc/option-ext
+
 Symphonia (decodificação de áudio / audio decoding)
 Licença / License: Mozilla Public License 2.0 (MPL-2.0)
 https://www.mozilla.org/MPL/2.0/

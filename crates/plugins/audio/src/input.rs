@@ -15,8 +15,10 @@ pub(crate) const QUEUE: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InputError {
-    /// Nenhum microfone, ou o escolhido não está ligado.
+    /// Nenhum microfone.
     NoDevice,
+    /// O escolhido nas configurações não está ligado.
+    Unplugged,
     /// O sistema não deixa usar o microfone.
     Denied,
     /// Parou no meio.
@@ -24,11 +26,20 @@ pub enum InputError {
     Other(String),
 }
 
+/// Um microfone que se pode escolher.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    /// O que se guarda e com que se abre.
+    pub id: String,
+    /// O que se mostra.
+    pub name: String,
+}
+
 pub trait Input: Send + Sync {
-    /// Abre o microfone de nome `device`, ou o do sistema.
+    /// Abre o microfone de identificador `device`, ou o do sistema.
     fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError>;
-    /// Os nomes que [`Self::open`] aceita; vazio se não dá para listar.
-    fn devices(&self) -> Vec<String> {
+    /// Os microfones que [`Self::open`] aceita; vazio se não dá para listar.
+    fn devices(&self) -> Vec<Device> {
         Vec::new()
     }
 }
@@ -47,8 +58,14 @@ pub struct Microphone;
 
 impl Input for Microphone {
     fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+        let chosen = device.is_some();
+        // O escolhido pode sumir entre ser achado e ser aberto.
+        let failed = |error| match open_error(error) {
+            InputError::NoDevice if chosen => InputError::Unplugged,
+            error => error,
+        };
         let device = find(device)?;
-        let supported = device.default_input_config().map_err(open_error)?;
+        let supported = device.default_input_config().map_err(failed)?;
         let config = supported.config();
         let (send, blocks) = sync_channel(QUEUE);
         let lost = Arc::new(AtomicBool::new(false));
@@ -61,8 +78,8 @@ impl Input for Microphone {
             SampleFormat::U8 => build::<u8>(&device, config, send, flag),
             format => return Err(InputError::Other(format!("sample format {format}"))),
         }
-        .map_err(open_error)?;
-        stream.play().map_err(open_error)?;
+        .map_err(failed)?;
+        stream.play().map_err(failed)?;
         Ok(Box::new(Capture {
             queue: Queue { blocks, lost },
             config,
@@ -70,27 +87,58 @@ impl Input for Microphone {
         }))
     }
 
-    fn devices(&self) -> Vec<String> {
+    fn devices(&self) -> Vec<Device> {
         let devices = cpal::default_host().input_devices();
-        devices.map_or_else(|_| Vec::new(), |all| all.filter_map(name_of).collect())
+        devices.map_or_else(
+            |_| Vec::new(),
+            |all| choices(all.filter_map(listed).collect()),
+        )
     }
 }
 
-fn name_of(device: cpal::Device) -> Option<String> {
-    let description = device.description().ok()?;
-    Some(description.name().to_owned())
+fn listed(device: cpal::Device) -> Option<Device> {
+    let id = device.id().ok()?.to_string();
+    let name = device.description().ok()?.name().to_owned();
+    Some(Device { id, name })
 }
 
-fn find(name: Option<&str>) -> Result<cpal::Device, InputError> {
-    let host = cpal::default_host();
-    let device = match name {
-        None => host.default_input_device(),
-        Some(name) => host
-            .input_devices()
-            .map_err(open_error)?
-            .find(|device| name_of(device.clone()).is_some_and(|found| found == name)),
+/// Uma opção por aparelho. O ALSA lista o mesmo várias vezes com o mesmo nome
+/// (`sysdefault`, `front`, `hw`, `plughw`): fica o `plughw`, que converte taxa
+/// e formato, e de preferência o que leva o nome da placa, que não muda quando
+/// a ordem das placas muda. Aparelhos diferentes de mesmo nome são numerados.
+pub(crate) fn choices(all: Vec<Device>) -> Vec<Device> {
+    let card = |device: &Device| {
+        let card = device.id.strip_prefix("alsa:plughw:CARD=")?;
+        Some(card.starts_with(|first: char| first.is_ascii_digit()))
     };
-    device.ok_or(InputError::NoDevice)
+    let mut kept: Vec<Device> = all
+        .iter()
+        .filter(|device| {
+            let mut same = all.iter().filter(|other| other.name == device.name);
+            let first = same.find_map(card);
+            first.is_none() || card(device) == first
+        })
+        .cloned()
+        .collect();
+    let names: Vec<String> = kept.iter().map(|device| device.name.clone()).collect();
+    for (at, device) in kept.iter_mut().enumerate() {
+        let before = names[..at].iter().filter(|name| **name == device.name);
+        let number = before.count() + 1;
+        if number > 1 {
+            device.name = format!("{} ({number})", device.name);
+        }
+    }
+    kept
+}
+
+fn find(id: Option<&str>) -> Result<cpal::Device, InputError> {
+    let host = cpal::default_host();
+    let Some(id) = id else {
+        return host.default_input_device().ok_or(InputError::NoDevice);
+    };
+    let mut all = host.input_devices().map_err(open_error)?;
+    let found = all.find(|device| device.id().is_ok_and(|found| found.to_string() == id));
+    found.ok_or(InputError::Unplugged)
 }
 
 fn build<T: SizedSample>(

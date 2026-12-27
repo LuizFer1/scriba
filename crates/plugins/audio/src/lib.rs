@@ -23,7 +23,7 @@ mod view;
 mod wav;
 
 pub use blocks::{install, use_system_devices};
-pub use input::{Input, InputError, Microphone, Stream};
+pub use input::{Device, Input, InputError, Microphone, Stream};
 pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
