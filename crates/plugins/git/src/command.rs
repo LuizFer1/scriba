@@ -1,0 +1,226 @@
+//! Uma chamada ao `git`: sem janela de console, sem pergunta no terminal, com o
+//! ambiente limpo e com prazo.
+
+use std::ffi::OsStr;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::GitError;
+
+/// Valem por cima da configuração do repositório e da pessoa. O `fsmonitor` e o
+/// protocolo `ext` mandariam o `git` executar um programa.
+const CONFIG: [&str; 8] = [
+    "-c",
+    "core.quotepath=false",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.longpaths=true",
+    "-c",
+    "protocol.ext.allow=never",
+];
+
+/// Herdadas de quem abriu o Scriba, levariam o comando a outro repositório.
+const INHERITED: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+];
+
+const POLL: Duration = Duration::from_millis(10);
+/// Quanto esperar mais saída depois que o `git` acabou: um programa que um
+/// gancho deixou rodando pode segurar o cano aberto para sempre.
+const DRAIN: Duration = Duration::from_secs(2);
+
+/// O `git` num repositório.
+#[derive(Clone, Debug)]
+pub struct Git {
+    pub program: PathBuf,
+    /// Raiz do repositório, onde todo comando roda; sem repositório, o vault.
+    pub root: PathBuf,
+    /// A pasta do vault dentro da raiz, terminada em `/`; vazia quando é a raiz.
+    pub prefix: String,
+    /// Isola os testes da configuração desta máquina.
+    #[cfg(test)]
+    pub(crate) env: Vec<(&'static str, PathBuf)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub timeout: Duration,
+    /// Sem eles, uma leitura não disputa o `index.lock` com o Git da pessoa.
+    pub optional_locks: bool,
+}
+
+impl Limits {
+    /// `status`, `diff` e outras leituras.
+    pub const READ: Self = Self {
+        optional_locks: false,
+        ..Self::LOCAL
+    };
+    pub const LOCAL: Self = Self {
+        timeout: Duration::from_secs(30),
+        optional_locks: true,
+    };
+    /// Com rede, e o `commit`, que pode rodar ganchos e assinatura.
+    pub const SLOW: Self = Self {
+        timeout: Duration::from_secs(120),
+        ..Self::LOCAL
+    };
+}
+
+#[derive(Debug)]
+pub struct Output {
+    pub stdout: Vec<u8>,
+}
+
+impl Git {
+    pub(crate) fn new(program: PathBuf, vault: &Path) -> Self {
+        Self {
+            program,
+            root: vault.to_path_buf(),
+            prefix: String::new(),
+            #[cfg(test)]
+            env: Vec::new(),
+        }
+    }
+
+    /// Roda o `git` e espera. Saída diferente de zero é erro. Bloqueia: chamar
+    /// fora da thread da interface.
+    pub fn run<S: AsRef<OsStr>>(
+        &self,
+        args: impl IntoIterator<Item = S>,
+        limits: Limits,
+    ) -> Result<Output, GitError> {
+        let mut command = self.command(limits);
+        command.args(args);
+        let mut child = command.spawn().map_err(|error| self.not_started(error))?;
+        let stdout = child.stdout.take().map(drain);
+        let stderr = child.stderr.take().map(drain);
+        let status = wait(&mut child, limits.timeout)?;
+        let stdout = stdout.map(collect).unwrap_or_default();
+        if status.success() {
+            return Ok(Output { stdout });
+        }
+        let stderr = stderr.map(collect).unwrap_or_default();
+        Err(GitError::from_exit(status.code(), &stderr, &stdout))
+    }
+
+    fn command(&self, limits: Limits) -> Command {
+        let mut command = Command::new(&self.program);
+        #[cfg(test)]
+        command.envs(self.env.iter().map(|(name, value)| (name, value)));
+        for name in INHERITED {
+            command.env_remove(name);
+        }
+        command
+            .current_dir(&self.root)
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args(CONFIG)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if !limits.optional_locks {
+            command.env("GIT_OPTIONAL_LOCKS", "0");
+        }
+        isolate(&mut command);
+        command
+    }
+
+    fn not_started(&self, error: std::io::Error) -> GitError {
+        // `NotFound` também é o que vem quando a pasta de trabalho sumiu.
+        if error.kind() == std::io::ErrorKind::NotFound && !self.program.is_file() {
+            return GitError::NotInstalled;
+        }
+        GitError::Other {
+            code: None,
+            message: error.to_string(),
+        }
+    }
+}
+
+/// Lê o cano noutra thread: cheio, ele pararia o `git`.
+fn drain(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buffer = [0; 8192];
+        while let Ok(read @ 1..) = pipe.read(&mut buffer) {
+            let chunk = buffer.iter().take(read).copied().collect();
+            if sender.send(chunk).is_err() {
+                break;
+            }
+        }
+    });
+    receiver
+}
+
+fn collect(chunks: Receiver<Vec<u8>>) -> Vec<u8> {
+    let mut all = Vec::new();
+    while let Ok(chunk) = chunks.recv_timeout(DRAIN) {
+        all.extend(chunk);
+    }
+    all
+}
+
+fn wait(child: &mut Child, timeout: Duration) -> Result<ExitStatus, GitError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
+            Ok(None) => {
+                kill_tree(child);
+                return Err(GitError::Timeout);
+            }
+            Err(error) => {
+                kill_tree(child);
+                return Err(GitError::Other {
+                    code: None,
+                    message: error.to_string(),
+                });
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn isolate(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Um grupo próprio, para encerrar o `git` junto com o que ele chamou.
+#[cfg(unix)]
+fn isolate(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+/// Encerra o `git` e os filhos dele (ganchos, `ssh`, assinatura).
+fn kill_tree(child: &mut Child) {
+    let id = child.id();
+    #[cfg(windows)]
+    let (program, args) = ("taskkill", ["/T", "/F", "/PID", &id.to_string()]);
+    #[cfg(unix)]
+    let (program, args) = ("kill", ["-KILL", "--", &format!("-{id}")]);
+    let mut killer = Command::new(program);
+    killer
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    isolate(&mut killer);
+    // Se o de fora falhar, ao menos o `git` acaba.
+    let _ = killer.status();
+    let _ = child.kill();
+    let _ = child.wait();
+}
