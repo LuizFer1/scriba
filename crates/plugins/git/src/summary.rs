@@ -29,12 +29,10 @@ pub(crate) fn badge(status: &Status, step: Option<Step>, stop: Option<&Stop>) ->
     }
 }
 
-/// As mudanças por guardar ou, sem nenhuma, os envios que faltam.
+/// Os arquivos por guardar e os guardados por enviar, cada um uma vez.
 fn pending(status: &Status) -> usize {
-    match (status.changes.len(), &status.remote) {
-        (0, Some(_)) => status.ahead as usize,
-        (changes, _) => changes,
-    }
+    let saved = status.unsent.iter();
+    status.changes.len() + saved.filter(|path| status.kind(path).is_none()).count()
 }
 
 impl Badge {
@@ -51,7 +49,7 @@ impl Badge {
 }
 
 /// `chave.one` ou `chave.other`, com o número.
-fn counted(key: &str, count: usize) -> String {
+pub(crate) fn counted(key: &str, count: usize) -> String {
     let form = if count == 1 { "one" } else { "other" };
     tf(&format!("{key}.{form}"), &[("count", &count.to_string())]).to_string()
 }
@@ -122,12 +120,8 @@ pub(crate) fn summary(
                 line,
             )
         }
-        Badge::Pending(_) => {
-            let line = match status.changes.len() {
-                0 => t("git.saved_to_send").to_string(),
-                changes => counted("git.to_send", changes),
-            };
-            let line = with_last(line, last, now);
+        Badge::Pending(count) => {
+            let line = with_last(counted("git.to_send", count), last, now);
             sync("git-state-pending", true, IconName::Clock, line)
         }
         _ => {
@@ -193,14 +187,15 @@ mod tests {
     use super::{Badge, Row, badge, rows, summary};
     use crate::{ChangeKind, Changed, Status, Step, Stop};
 
-    fn status(remote: bool, ahead: u32, paths: &[&str]) -> Status {
+    fn status(remote: bool, unsent: &[&str], paths: &[&str]) -> Status {
+        let unsent = unsent.iter().map(|path| VaultPath::new(path).unwrap());
         let changes = paths.iter().map(|path| Changed {
             path: VaultPath::new(path).unwrap(),
             kind: ChangeKind::Edited,
         });
         Status {
             remote: remote.then(|| "git@exemplo.org:notas.git".to_owned()),
-            ahead,
+            unsent: unsent.collect(),
             changes: changes.collect(),
             ..Status::default()
         }
@@ -224,8 +219,8 @@ mod tests {
         i18n::add(crate::PLUGIN.locales);
         i18n::set_language(Lang::PtBr);
         let last: Zoned = "2026-12-22T14:02:00+00:00[UTC]".parse().unwrap();
-        let four = status(true, 0, &["a.md", "b.md", "c.md", "d.md"]);
-        let clean = status(true, 0, &[]);
+        let four = status(true, &["b.md", "d.md"], &["a.md", "b.md", "c.md"]);
+        let clean = status(true, &[], &[]);
         assert_eq!(
             said(&four, None, Some(&last)),
             texts(
@@ -238,7 +233,7 @@ mod tests {
             texts("Sincronizar agora", "Tudo enviado.")
         );
         assert_eq!(
-            said(&status(false, 0, &[]), None, None),
+            said(&status(false, &[], &[]), None, None),
             texts("Guardar agora", "Guardado só neste computador.")
         );
         assert_eq!(
@@ -256,10 +251,8 @@ mod tests {
         i18n::set_language(Lang::PtBr);
         let conflicts = Stop::Conflicts(Vec::new());
         let of = |status: &Status| badge(status, None, Some(&conflicts)).text();
-        assert_eq!(of(&status(true, 0, &[])), "Em dia");
-        assert_eq!(of(&status(true, 2, &[])), "2 para enviar");
-        // Sem endereço, o que já foi guardado não falta enviar.
-        assert_eq!(of(&status(false, 2, &[])), "Em dia");
+        assert_eq!(of(&status(true, &[], &[])), "Em dia");
+        assert_eq!(of(&status(true, &["a.md", "b.md"], &[])), "2 para enviar");
         assert_eq!(Badge::Conflicts(1).text(), "1 nota em conflito");
         assert_eq!(Badge::Syncing.text(), "Sincronizando…");
     }
@@ -268,7 +261,7 @@ mod tests {
     fn hidden_folders_share_one_row() {
         let changed = status(
             true,
-            0,
+            &[],
             &[".scriba/config.json", ".scriba/types.json", "a.md"],
         );
         let rows = rows(&changed);

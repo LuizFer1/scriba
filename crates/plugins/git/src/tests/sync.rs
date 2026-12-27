@@ -25,7 +25,7 @@ pub(super) fn configured(git: Git, server: &Git) -> Git {
 
 pub(super) fn computer(sandbox: &Sandbox, name: &str, server: &Git) -> Git {
     let git = sandbox.git(&sandbox.dir(name));
-    git.init().unwrap();
+    git.new_repository().unwrap();
     configured(git, server)
 }
 
@@ -92,7 +92,8 @@ pub(super) fn idle(server: &Git, computers: &[&Git]) {
     for _ in 0..2 {
         for git in computers {
             assert_eq!(sync(git), Synced::default(), "{:?}", git.root);
-            assert_eq!(git.status().unwrap().ahead, 0, "{:?}", git.root);
+            let unsent = git.status().unwrap().unsent;
+            assert_eq!(unsent, files(&[]), "{:?}", git.root);
         }
     }
     assert_eq!(head(server), before);
@@ -140,7 +141,7 @@ fn the_first_time_sends_everything_and_then_nothing_changes() {
         "Scriba: dois e mais 1"
     );
     let status = git.status().unwrap();
-    assert_eq!((status.ahead, status.behind), (0, 0));
+    assert_eq!(status.unsent, files(&[]));
     assert!(status.changes.is_empty());
     let upstream = ["rev-parse", "--abbrev-ref", "main@{upstream}"];
     assert_eq!(asked(&git, &upstream), "origin/main");
@@ -256,7 +257,7 @@ fn a_server_that_moves_during_the_send_is_tried_three_times() {
 fn without_an_address_or_a_server_the_work_is_still_saved() {
     let sandbox = Sandbox::new();
     let git = sandbox.git(&sandbox.dir("a"));
-    git.init().unwrap();
+    git.new_repository().unwrap();
     git.set_identity("Ana", "ana@exemplo.org").unwrap();
     write(&git, "n.md", b"1\n");
     let (result, steps) = watched(&git, |_| {});

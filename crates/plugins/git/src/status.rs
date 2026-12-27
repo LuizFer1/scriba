@@ -1,10 +1,11 @@
 //! O que mudou no vault desde o último commit, lido de
 //! `status --porcelain=v2 -z`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use scriba_core::vault::VaultPath;
 
+use crate::command::records;
 use crate::error::without_secrets;
 use crate::{Git, GitError, Limits, Output};
 
@@ -24,9 +25,8 @@ pub struct Status {
     pub branch: Option<String>,
     /// O endereço para onde o vault vai, sem a senha.
     pub remote: Option<String>,
-    /// Os commits por enviar; sem um ramo de lá com que comparar, todos.
-    pub ahead: u32,
-    pub behind: u32,
+    /// Os arquivos do vault já guardados e por enviar; nenhum sem endereço.
+    pub unsent: BTreeSet<VaultPath>,
     /// Em ordem de caminho.
     pub changes: Vec<Changed>,
 }
@@ -45,6 +45,24 @@ pub enum ChangeKind {
     Renamed { from: VaultPath },
 }
 
+impl Status {
+    /// O que houve com `path`; nenhum se não está nas mudanças.
+    pub fn kind(&self, path: &VaultPath) -> Option<&ChangeKind> {
+        let at = self
+            .changes
+            .binary_search_by(|change| change.path.cmp(path));
+        self.changes.get(at.ok()?).map(|change| &change.kind)
+    }
+
+    /// O nome que `path` tinha no último commit, se foi renomeado.
+    pub(crate) fn renamed_from(&self, path: &VaultPath) -> Option<&VaultPath> {
+        match self.kind(path)? {
+            ChangeKind::Renamed { from } => Some(from),
+            _ => None,
+        }
+    }
+}
+
 impl Changed {
     /// Alguma parte do caminho começa por ponto, como `.scriba`: não é uma
     /// nota.
@@ -54,46 +72,47 @@ impl Changed {
 }
 
 impl Git {
-    /// Ramo, endereço, distância do outro lado e mudanças do vault.
+    /// Ramo, endereço, o que falta enviar e as mudanças do vault.
     pub fn status(&self) -> Result<Status, GitError> {
         let output = self.porcelain()?;
-        let (mut status, upstream, compared) = parse(&output.stdout, &self.prefix);
+        let (mut status, upstream, ahead) = parse(&output.stdout, &self.prefix);
         let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
         status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
-        let there = if compared {
-            Some("@{upstream}".to_owned())
-        } else {
-            self.count_unsent(&mut status)?
-        };
-        // À frente só no estado de um computador não há o que enviar (veja
-        // `sync`). Contado do ancestral comum: o que só o outro lado andou não é
-        // daqui.
-        if status.ahead > 0
-            && let Some(there) = there
-            && let Some(base) = self.found(["merge-base", &there, "HEAD"])?
-            && self.differing(&base, "HEAD")?.is_empty()
-        {
-            status.ahead = 0;
-        }
+        status.unsent = self.unsent(&status, ahead)?;
         Ok(status)
     }
 
-    /// O que falta enviar quando o `status` não compara: o ramo de lá pode
-    /// existir sem ser acompanhado. Devolve a referência dele, se há uma.
-    fn count_unsent(&self, status: &mut Status) -> Result<Option<String>, GitError> {
-        // Sem ramo atual não há o que sincronizar.
-        if status.branch.is_none() || status.remote.is_none() || self.commit_of("HEAD")?.is_none() {
-            return Ok(None);
+    /// `ahead` é a distância que o `status` contou; nenhuma se não comparou, e
+    /// o ramo de lá ainda pode existir sem ser acompanhado.
+    fn unsent(&self, status: &Status, ahead: Option<u32>) -> Result<BTreeSet<VaultPath>, GitError> {
+        // Sem ramo atual ou endereço não há o que sincronizar.
+        let nowhere = status.branch.is_none() || status.remote.is_none();
+        if nowhere || ahead == Some(0) || self.commit_of("HEAD")?.is_none() {
+            return Ok(BTreeSet::new());
         }
+        // Do ancestral comum: o que só o outro lado andou não é daqui.
         let tracking = self.upstream()?.tracking();
-        let there = self.commit_of(&tracking)?.map(|_| tracking);
-        let range = match &there {
-            Some(there) => format!("{there}..HEAD"),
-            None => "HEAD".to_owned(),
+        let base = match self.commit_of(&tracking)? {
+            Some(there) => self.found(["merge-base", &there, "HEAD"])?,
+            None => None,
         };
-        let count = self.line(["rev-list", "--count", &range])?;
-        status.ahead = count.parse().unwrap_or(0);
-        Ok(there)
+        let base = match base {
+            Some(base) => base,
+            None => self.empty_tree()?,
+        };
+        let args = [
+            "diff-tree",
+            "-r",
+            "-z",
+            "--find-renames",
+            "--name-only",
+            &base,
+            "HEAD",
+            "--",
+        ];
+        let args = args.map(str::to_owned).into_iter();
+        let output = self.run(args.chain(self.vault_paths()), Limits::READ)?;
+        Ok(self.in_vault(records(&output.stdout)).into_iter().collect())
     }
 
     fn porcelain(&self) -> Result<Output, GitError> {
@@ -154,12 +173,13 @@ pub(crate) fn without_state() -> impl Iterator<Item = String> {
         .map(|path| format!(":(top,exclude,glob){path}"))
 }
 
-/// A saída do `status`, o ramo do outro lado e se o `git` comparou com ele. Os
-/// caminhos vêm da raiz do repositório e saem contados do vault.
-pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>, bool) {
+/// A saída do `status`, o ramo do outro lado e, se o `git` comparou com ele,
+/// quantos commits só há aqui. Os caminhos vêm da raiz do repositório e saem
+/// contados do vault.
+pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>, Option<u32>) {
     let mut status = Status::default();
     let mut upstream = None;
-    let mut compared = false;
+    let mut ahead = None;
     let mut changes = BTreeMap::new();
     let mut records = output.split(|byte| *byte == 0).map(String::from_utf8_lossy);
     while let Some(record) = records.next() {
@@ -167,8 +187,14 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>, boo
             continue;
         };
         if tag == "#" {
-            compared |= rest.starts_with("branch.ab ");
-            header(rest, &mut status, &mut upstream);
+            match rest.split_once(' ') {
+                Some(("branch.head", name)) if name != "(detached)" => {
+                    status.branch = Some(name.to_owned());
+                }
+                Some(("branch.upstream", name)) => upstream = Some(name.to_owned()),
+                Some(("branch.ab", counts)) => ahead = ahead_of(counts),
+                _ => {}
+            }
             continue;
         }
         // O nome antigo vem no registro seguinte.
@@ -187,7 +213,7 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>, boo
         .into_iter()
         .map(|(path, kind)| Changed { path, kind })
         .collect();
-    (status, upstream, compared)
+    (status, upstream, ahead)
 }
 
 /// Em bytes: no Linux, um nome pode não ser UTF-8.
@@ -267,21 +293,9 @@ fn entry(
     }
 }
 
-fn header(line: &str, status: &mut Status, upstream: &mut Option<String>) {
-    match line.split_once(' ') {
-        Some(("branch.head", name)) if name != "(detached)" => {
-            status.branch = Some(name.to_owned());
-        }
-        Some(("branch.upstream", name)) => *upstream = Some(name.to_owned()),
-        Some(("branch.ab", counts)) => {
-            let mut counts = counts
-                .split(' ')
-                .map(|count| count.get(1..).and_then(|n| n.parse().ok()).unwrap_or(0));
-            status.ahead = counts.next().unwrap_or(0);
-            status.behind = counts.next().unwrap_or(0);
-        }
-        _ => {}
-    }
+/// O primeiro número de `+2 -13`.
+fn ahead_of(counts: &str) -> Option<u32> {
+    counts.split(' ').next()?.strip_prefix('+')?.parse().ok()
 }
 
 /// O que as duas letras, do índice e do disco, dizem em relação ao `HEAD`.

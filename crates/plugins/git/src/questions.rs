@@ -19,10 +19,11 @@ use scriba_shell::theme::metrics::*;
 use scriba_shell::ui::question::{self, button};
 use scriba_shell::views::host;
 
-use crate::diff_rows::{DiffRow, rows};
+use crate::diff_rows::{DiffRow, cut, rows};
 use crate::diff_view::{equal_row, line_row, name_of};
 use crate::forms::signer;
 use crate::service::{self, Job};
+use crate::summary::counted;
 use crate::{Choice, Conflict, GitError, Mode, Side, Stop, shared};
 
 /// A largura das perguntas com campos ou opções.
@@ -200,8 +201,9 @@ struct ConflictForm {
     /// A resposta vale para as que faltam.
     all: bool,
     time: String,
-    /// A diferença entre os dois lados, se pedida.
-    compared: Option<Vec<DiffRow>>,
+    /// A diferença entre os dois lados, se pedida, e quantas linhas dela ficaram
+    /// de fora.
+    compared: Option<(Vec<DiffRow>, usize)>,
     /// A leitura dela, largada ao responder.
     comparing: Option<Task<()>>,
 }
@@ -269,8 +271,8 @@ impl ConflictForm {
                     && this.choices.len() == asked
                 {
                     let mut compared = rows(&hunks);
-                    compared.truncate(DIFF_LINES);
-                    this.compared = Some(compared);
+                    let left_out = cut(&mut compared, DIFF_LINES);
+                    this.compared = Some((compared, left_out));
                     cx.notify();
                 }
             });
@@ -346,7 +348,12 @@ impl ConflictForm {
     }
 
     fn difference(&self, cx: &App) -> Option<Stateful<Div>> {
-        let compared = self.compared.as_ref()?;
+        let (compared, left_out) = self.compared.as_ref()?;
+        let note = |text, cx| paragraph(text, cx).px(zoomed(cx, SPACE_2));
+        let left_out = (*left_out > 0).then(|| {
+            let text = counted("git.ask.diff.left_out", *left_out);
+            note(text.into(), cx).debug_selector(|| "git-ask-left-out".to_owned())
+        });
         let lines = compared.iter().enumerate().map(|(index, row)| match row {
             DiffRow::Equal(count) => equal_row(*count, cx).into_any_element(),
             DiffRow::Line(line) => line_row(index, line, false, cx).into_any_element(),
@@ -360,8 +367,9 @@ impl ConflictForm {
                 .border_1()
                 .border_color(cx.theme().input)
                 .rounded(cx.theme().radius)
-                .child(paragraph(t("git.ask.diff.sides"), cx).px(zoomed(cx, SPACE_2)))
-                .children(lines),
+                .child(note(t("git.ask.diff.sides"), cx))
+                .children(lines)
+                .children(left_out),
         )
     }
 }

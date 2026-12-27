@@ -20,6 +20,7 @@ use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, registe
 
 use crate::diff_rows::{DiffRow, counts, note_line, rows, text_of};
 use crate::service::existing;
+use crate::summary::counted;
 use crate::{ChangeKind, Diff, GitService, Line, Repository, shared, undo};
 
 const VIEW: &str = "git-diff";
@@ -139,6 +140,10 @@ impl DiffView {
     }
 
     fn choose(&mut self, index: usize, extend: bool, cx: &mut Context<Self>) {
+        // As linhas podem ter sido relidas depois do quadro em que se clicou.
+        if index >= self.rows.len() {
+            return;
+        }
         let from = self
             .chosen
             .filter(|_| extend)
@@ -153,7 +158,7 @@ impl DiffView {
             return;
         };
         // As linhas iguais puladas não se escolhem.
-        let line = |at: &usize| matches!(self.rows[*at], DiffRow::Line(_));
+        let line = |at: &usize| matches!(self.rows.get(*at), Some(DiffRow::Line(_)));
         let next = match self.chosen {
             None => (0..=last).find(line),
             Some((_, at)) if down => (at + 1..=last).find(line),
@@ -179,20 +184,14 @@ impl DiffView {
         }
     }
 
-    /// O que houve com a nota; nenhum se não está nas alterações.
-    fn kind(&self, cx: &App) -> Option<ChangeKind> {
-        let Repository::Ready(status) = self.service.read(cx).repository() else {
-            return None;
-        };
-        let path = self.path.as_ref()?;
-        let change = status.changes.iter().find(|change| change.path == *path)?;
-        Some(change.kind.clone())
+    fn kind<'a>(&self, cx: &'a App) -> Option<&'a ChangeKind> {
+        self.service.read(cx).kind(self.path.as_ref()?)
     }
 
     /// Há nota de texto para abrir.
     fn opens(&self, cx: &App) -> bool {
         let binary = matches!(self.service.read(cx).diff(), Some(Ok(Diff::Binary { .. })));
-        !binary && self.kind(cx) != Some(ChangeKind::Deleted)
+        !binary && self.kind(cx) != Some(&ChangeKind::Deleted)
     }
 
     /// Abre a nota na linha escolhida.
@@ -238,7 +237,7 @@ impl DiffView {
         let (success, danger) = (theme.success, theme.danger);
         let (added, removed) = counts(&self.rows);
         let folder = path.parent().map(|folder| folder.to_string());
-        let undoable = self.kind(cx).is_some_and(|kind| undo::offered(&kind));
+        let undoable = self.kind(cx).is_some_and(undo::offered);
         let undo = undoable.then(|| {
             let button = outline_button("git-undo", IconName::Undo2, t("git.undo"), cx);
             let button = button.h(zoomed(cx, BUTTON_HEIGHT - 4.));
@@ -327,7 +326,12 @@ impl DiffView {
                     ("after", &after.to_string()),
                 ],
             ),
-            Some(Ok(Diff::Text(_))) if self.rows.is_empty() => t("git.diff.none"),
+            Some(Ok(Diff::Text(_))) if self.rows.is_empty() => match self.kind(cx) {
+                Some(ChangeKind::Renamed { from }) => {
+                    tf("git.diff.renamed", &[("path", from.as_str())])
+                }
+                _ => t("git.diff.none"),
+            },
             Some(Ok(Diff::Text(_))) => {
                 let row = cx.processor(|this, index, _, cx| this.render_row(index, cx));
                 return list(self.list.clone(), row).size_full().into_any_element();
@@ -344,8 +348,6 @@ impl DiffView {
 
 pub(crate) fn equal_row(count: u32, cx: &App) -> Div {
     let theme = cx.theme();
-    let form = if count == 1 { "one" } else { "other" };
-    let count = count.to_string();
     div()
         .h_flex()
         .h(zoomed(cx, PANEL_ROW))
@@ -353,7 +355,7 @@ pub(crate) fn equal_row(count: u32, cx: &App) -> Div {
         .bg(theme.sidebar)
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(theme.muted_foreground)
-        .child(tf(&format!("git.diff.equal.{form}"), &[("count", &count)]))
+        .child(counted("git.diff.equal", count as usize))
 }
 
 pub(crate) fn line_row(index: usize, line: &Line, chosen: bool, cx: &App) -> Stateful<Div> {

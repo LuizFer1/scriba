@@ -16,7 +16,7 @@ use scriba_shell::workspace::fs::{FsError, VaultFs};
 
 use crate::diff::text;
 use crate::diff_view::name_of;
-use crate::{ChangeKind, Repository, shared};
+use crate::{ChangeKind, shared};
 
 #[derive(Clone, PartialEq)]
 enum Undo {
@@ -45,15 +45,6 @@ pub(crate) fn offered(kind: &ChangeKind) -> bool {
     !matches!(kind, ChangeKind::Renamed { .. })
 }
 
-fn renamed(path: &VaultPath, cx: &mut App) -> bool {
-    let service = shared(cx);
-    let Repository::Ready(status) = service.read(cx).repository() else {
-        return false;
-    };
-    let mut changes = status.changes.iter();
-    changes.any(|change| change.path == *path && !offered(&change.kind))
-}
-
 /// Lê a nota no último commit e pergunta, dizendo o que vai acontecer.
 pub(crate) fn ask(
     path: VaultPath,
@@ -61,7 +52,8 @@ pub(crate) fn ask(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    if !renamed(&path, cx) {
+    let renamed = |kind| !offered(kind);
+    if !shared(cx).read(cx).kind(&path).is_some_and(renamed) {
         review(path, None, workspace, window, cx);
     }
 }

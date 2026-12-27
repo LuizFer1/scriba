@@ -7,7 +7,7 @@ use super::status::{commit, run, write};
 use crate::{ChangeKind, Diff, Git, Line};
 
 fn diff(git: &Git, path: &str) -> Diff {
-    git.diff(&VaultPath::new(path).unwrap()).unwrap()
+    git.diff(&VaultPath::new(path).unwrap(), None).unwrap()
 }
 
 /// Cada bloco como as linhas puladas e `(antigo, novo, texto)`.
@@ -113,12 +113,44 @@ fn a_note_out_of_the_index_is_compared_with_the_disk() {
 }
 
 #[test]
+fn a_renamed_note_is_compared_with_its_old_name() {
+    let sandbox = Sandbox::new();
+    let mut git = sandbox.repository("repo");
+    write(&git, "v/antiga.md", b"a\nb\n");
+    commit(&git);
+    run(&git, &["mv", "v/antiga.md", "v/nova.md"]);
+    git.prefix = "v/".to_owned();
+    let nova = VaultPath::new("nova.md").unwrap();
+    let from = |git: &Git| git.status().unwrap().renamed_from(&nova).cloned();
+    let old = from(&git);
+    assert_eq!(old, VaultPath::new("antiga.md").ok());
+    let hunks = |git: &Git| git.diff(&nova, old.as_ref()).unwrap();
+    assert_eq!(hunks(&git), Diff::Text(Vec::new()));
+    write(&git, "v/nova.md", b"a\nb\nc\n");
+    let Diff::Text(changed) = hunks(&git) else {
+        panic!("não é texto");
+    };
+    let line = |old, new, text: &str| Line {
+        old,
+        new,
+        text: text.to_owned(),
+    };
+    let expected = [
+        line(Some(1), Some(1), "a"),
+        line(Some(2), Some(2), "b"),
+        line(None, Some(3), "c"),
+    ];
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].lines, expected);
+}
+
+#[test]
 fn a_broken_repository_is_an_error_and_not_a_new_note() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
     write(&git, "n.md", b"a\n");
     fs::remove_dir_all(git.root.join(".git")).unwrap();
-    assert!(git.diff(&VaultPath::new("n.md").unwrap()).is_err());
+    assert!(git.diff(&VaultPath::new("n.md").unwrap(), None).is_err());
 }
 
 #[test]

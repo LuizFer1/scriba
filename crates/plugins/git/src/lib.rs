@@ -29,7 +29,7 @@ mod warnings;
 
 pub use command::{Git, Limits, Output};
 pub use conflict::{Choice, Conflict, Side};
-pub use create::{Identity, create};
+pub use create::Identity;
 pub use diff::{Diff, Hunk, Line};
 pub use error::{GitError, Operation};
 pub use find::{Found, find, has_repository};

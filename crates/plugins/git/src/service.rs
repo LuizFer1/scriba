@@ -32,8 +32,8 @@ pub(crate) use job::{Job, run};
 
 use crate::choices::Choices;
 use crate::{
-    Diff, Found, GitError, Identity, Language, Mode, Status, Step, Stop, diff_view, find,
-    has_repository, panel, settings, status_bar,
+    ChangeKind, Diff, Found, GitError, Identity, Language, Mode, Status, Step, Stop, diff_view,
+    find, has_repository, panel, settings, status_bar,
 };
 
 /// Quanto esperar depois da última gravação para reler o estado.
@@ -246,6 +246,14 @@ impl GitService {
         self.diff.as_ref()
     }
 
+    /// O que houve com `path`; nenhum se não está nas alterações.
+    pub(crate) fn kind(&self, path: &VaultPath) -> Option<&ChangeKind> {
+        match &self.repository {
+            Repository::Ready(status) => status.kind(path),
+            _ => None,
+        }
+    }
+
     pub(crate) fn set_diffed(&mut self, path: VaultPath, cx: &mut Context<Self>) {
         if self.diffed.as_ref() != Some(&path) {
             (self.diffed, self.diff) = (Some(path), None);
@@ -315,9 +323,10 @@ impl GitService {
             let read = cx.background_spawn(async move {
                 let git = find(&vault)?.git;
                 git.check_idle()?;
-                let diff = diffed.map(|path| git.diff(&path));
+                let status = git.status()?;
+                let diff = diffed.map(|path| git.diff(&path, status.renamed_from(&path)));
                 let identity = git.identity()?;
-                Ok((git.status()?, diff, !git.prefix.is_empty(), identity))
+                Ok((status, diff, !git.prefix.is_empty(), identity))
             });
             let (repository, diff, nested, identity) = match read.await {
                 Ok((status, diff, nested, identity)) => {

@@ -209,7 +209,7 @@ fn notes_of_a_vault_in_a_hidden_folder_are_still_joined() {
 }
 
 #[test]
-fn what_only_the_other_side_advanced_is_not_counted_as_ahead() {
+fn what_only_the_other_side_advanced_is_not_left_to_send() {
     let sandbox = Sandbox::new();
     let (_, a, b) = pair(&sandbox, &[("n.md", "1\n")]);
     write(&b, ".scriba/session.json", b"de b\n");
@@ -218,6 +218,5 @@ fn what_only_the_other_side_advanced_is_not_counted_as_ahead() {
     write(&a, "n.md", b"2\n");
     sync(&a);
     run(&b, &["fetch", "--quiet"]);
-    let status = b.status().unwrap();
-    assert_eq!((status.ahead, status.behind), (0, 1));
+    assert!(b.status().unwrap().unsent.is_empty());
 }

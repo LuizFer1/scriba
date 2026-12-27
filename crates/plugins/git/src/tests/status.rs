@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::time::{Duration, Instant};
 
 use super::Sandbox;
+use super::sync::pair;
 use crate::status::parse;
 use crate::{ChangeKind, Changed, Git, Limits, Status};
 
@@ -26,6 +28,11 @@ fn listed(changes: &[Changed]) -> Vec<(&str, ChangeKind)> {
         .iter()
         .map(|change| (change.path.as_str(), change.kind.clone()))
         .collect()
+}
+
+fn unsent(git: &Git) -> Vec<String> {
+    let unsent = git.status().unwrap().unsent;
+    unsent.iter().map(ToString::to_string).collect()
 }
 
 fn renamed(from: &str) -> ChangeKind {
@@ -66,7 +73,8 @@ fn every_kind_of_change_is_told() {
 
     let status = git.status().unwrap();
     assert_eq!(status.branch.as_deref(), Some("main"));
-    assert_eq!(status.remote, None);
+    // Sem endereço, o que já foi guardado não falta enviar.
+    assert_eq!((status.remote, status.unsent), (None, BTreeSet::new()));
     assert_eq!(
         listed(&status.changes),
         [
@@ -140,10 +148,9 @@ fn names_survive_the_output_of_the_status() {
          2 RD {entry} R100 v/sumiu.md\0v/nome antigo.md\0\
          ? v/.scriba/config.json\0? fora.md\0"
     );
-    let (status, upstream, compared) = parse(output.as_bytes(), "v/");
+    let (status, upstream, ahead) = parse(output.as_bytes(), "v/");
     assert_eq!(upstream.as_deref(), Some("o/main"));
-    assert!(compared);
-    assert_eq!((status.ahead, status.behind), (2, 13));
+    assert_eq!(ahead, Some(2));
     assert_eq!(status.branch, None);
     assert_eq!(
         listed(&status.changes),
@@ -238,7 +245,7 @@ fn a_folder_with_pattern_characters_is_taken_literally() {
 }
 
 #[test]
-fn the_distance_and_the_address_of_the_other_side_are_read() {
+fn what_is_left_to_send_and_the_address_are_read() {
     let sandbox = Sandbox::new();
     let server = sandbox.repository("servidor");
     write(&server, "n.md", b"a\n");
@@ -252,7 +259,7 @@ fn the_distance_and_the_address_of_the_other_side_are_read() {
     commit(&git);
     run(&git, &["fetch", "--quiet"]);
     let status = git.status().unwrap();
-    assert_eq!((status.ahead, status.behind), (1, 1));
+    assert_eq!(unsent(&git), ["outra.md"]);
     assert!(status.changes.is_empty());
     assert!(status.remote.unwrap().ends_with("servidor"));
 
@@ -291,21 +298,21 @@ fn ten_thousand_notes_are_read_in_under_a_second() {
 }
 
 #[test]
-fn without_a_branch_there_every_commit_is_to_be_sent() {
+fn without_a_branch_there_every_note_is_to_be_sent() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
     run(
         &git,
         &["remote", "add", "origin", "git@exemplo.org:notas.git"],
     );
-    assert_eq!(git.status().unwrap().ahead, 0);
+    assert!(unsent(&git).is_empty());
     write(&git, "a.md", b"um\n");
     commit(&git);
-    assert_eq!(git.status().unwrap().ahead, 1);
+    assert_eq!(unsent(&git), ["a.md"]);
     // Configurado, sem nunca ter chegado nada de lá.
     run(&git, &["config", "branch.main.remote", "origin"]);
     run(&git, &["config", "branch.main.merge", "refs/heads/main"]);
-    assert_eq!(git.status().unwrap().ahead, 1);
+    assert_eq!(unsent(&git), ["a.md"]);
 }
 
 #[test]
@@ -321,17 +328,28 @@ fn a_branch_there_that_is_not_followed_is_compared_too() {
         commit(&git);
     }
     run(&git, &["push", "--quiet", "origin", "main"]);
-    assert_eq!(git.status().unwrap().ahead, 0);
+    assert!(unsent(&git).is_empty());
     // Só o estado deste computador: nada a enviar.
     write(&git, ".scriba/session.json", b"{}");
     commit(&git);
-    assert_eq!(git.status().unwrap().ahead, 0);
+    assert!(unsent(&git).is_empty());
     // Buscado e não enviado: o que só está lá não conta.
     run(&git, &["push", "--quiet", "origin", "main"]);
     run(&git, &["reset", "--quiet", "--hard", "HEAD~1"]);
     write(&git, "a.md", "três\n".as_bytes());
     commit(&git);
-    assert_eq!(git.status().unwrap().ahead, 1);
+    assert_eq!(unsent(&git), ["a.md"]);
     run(&git, &["checkout", "--quiet", "--detach"]);
-    assert_eq!(git.status().unwrap().ahead, 0);
+    assert!(unsent(&git).is_empty());
+}
+
+#[test]
+fn a_note_saved_twice_and_renamed_is_sent_once() {
+    let sandbox = Sandbox::new();
+    let (_, git, _) = pair(&sandbox, &[("a.md", "um\ndois\ntrês\n"), ("b.md", "b\n")]);
+    run(&git, &["mv", "a.md", "nova.md"]);
+    commit(&git);
+    write(&git, "nova.md", "um\ndois\ntrês\nquatro\n".as_bytes());
+    commit(&git);
+    assert_eq!(unsent(&git), ["nova.md"]);
 }

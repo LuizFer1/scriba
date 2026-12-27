@@ -56,6 +56,28 @@ fn an_asked_conflict_asks_and_keeps_both(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_long_difference_says_how_much_is_left_out(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    let root = rig.root.path();
+    let lines = |text: &str| format!("{text}\n").repeat(200);
+    write(&other(root).root, "a.md", &lines("de lá"));
+    write(&root.join("a"), "a.md", &lines("daqui"));
+    send(&other(root));
+    run_from_palette(cx, "cmd.git_sync");
+
+    click(cx, "git-ask-diff");
+
+    // 400 linhas mudadas, e a pergunta mostra 300.
+    assert!(shown(cx, "git-ask-left-out"));
+    let saw = |id: &'static str| shown(cx, id);
+    assert_eq!(
+        ["git-diff-line-299", "git-diff-line-300"].map(saw),
+        [true, false]
+    );
+}
+
+#[gpui_kit::test]
 fn a_conflict_left_for_later_is_asked_on_the_next_sync(cx: &mut TestAppContext) {
     let rig = rig(cx, &[(".trash/a.md", "um\n")]);
     let cx = rig.cx;

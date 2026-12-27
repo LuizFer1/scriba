@@ -211,3 +211,15 @@ fn an_image_shows_its_sizes_and_goes_back(cx: &mut TestAppContext) {
 
     assert_eq!(fs::read(&image).unwrap(), b"\x89PNG\0um");
 }
+
+#[gpui_kit::test]
+fn a_new_file_that_is_not_a_note_opens_its_sizes(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    fs::write(rig.root.path().join("a/foto.png"), b"\x89PNG\0um").unwrap();
+    run_from_palette(cx, "cmd.git_panel");
+
+    click(cx, "git-row-0");
+
+    assert!(shown(cx, "git-diff"));
+}

@@ -2,37 +2,13 @@
 
 use std::path::Path;
 
-use crate::{Git, GitError, Language, Limits, find, has_repository};
+use crate::{Git, GitError, Limits, has_repository};
 
 /// Quem assina as mudanças.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
     pub name: String,
     pub email: String,
-}
-
-/// Cria o repositório de um vault que não está em nenhum, com o primeiro
-/// commit. Sem quem assine, o repositório fica criado e o erro é
-/// [`GitError::Identity`]: o primeiro `sync` guarda.
-pub fn create(vault: &Path, language: Language) -> Result<Git, GitError> {
-    // Antes do `find`, que chamaria o `git` num repositório não autorizado.
-    refuse_repository(vault)?;
-    let mut git = find(vault)?.git;
-    git.language = language;
-    git.init()?;
-    Ok(git)
-}
-
-/// Um vault dentro de um repositório maior não ganha outro: é o caso de
-/// autorizar o que já existe.
-fn refuse_repository(vault: &Path) -> Result<(), GitError> {
-    if !has_repository(vault) {
-        return Ok(());
-    }
-    Err(GitError::Other {
-        code: None,
-        message: "the vault is already in a repository".to_owned(),
-    })
 }
 
 /// Por que `url` não serve de endereço, como a chave do texto que o diz.
@@ -52,15 +28,15 @@ pub(crate) fn refusal(url: &str) -> Option<&'static str> {
 }
 
 impl Git {
-    pub(crate) fn init(&self) -> Result<(), GitError> {
-        self.new_repository()?;
-        self.save()?;
-        Ok(())
-    }
-
-    /// O repositório, ainda sem o primeiro commit.
+    /// Cria o repositório, ainda sem commit. Um vault dentro de um repositório
+    /// maior não ganha outro: é o caso de autorizar o que já existe.
     pub(crate) fn new_repository(&self) -> Result<(), GitError> {
-        refuse_repository(&self.root)?;
+        if has_repository(&self.root) {
+            return Err(GitError::Other {
+                code: None,
+                message: "the vault is already in a repository".to_owned(),
+            });
+        }
         self.run(["init", "--quiet", "-b", "main"], Limits::LOCAL)?;
         // O Git para Windows trocaria o fim de linha das notas recebidas.
         self.run(["config", "core.autocrlf", "false"], Limits::LOCAL)

@@ -22,6 +22,15 @@ pub(crate) fn rows(hunks: &[Hunk]) -> Vec<DiffRow> {
     rows
 }
 
+/// Fica com as primeiras `max` e diz quantas linhas do texto saíram.
+pub(crate) fn cut(rows: &mut Vec<DiffRow>, max: usize) -> usize {
+    let left_out = rows.drain(max.min(rows.len())..).map(|row| match row {
+        DiffRow::Equal(count) => count as usize,
+        DiffRow::Line(_) => 1,
+    });
+    left_out.sum()
+}
+
 /// Quantas linhas entraram e quantas saíram.
 pub(crate) fn counts(rows: &[DiffRow]) -> (usize, usize) {
     let lines = rows.iter().filter_map(line);
@@ -59,7 +68,7 @@ fn line(row: &DiffRow) -> Option<&Line> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DiffRow, counts, note_line, rows, text_of};
+    use super::{DiffRow, counts, cut, note_line, rows, text_of};
     use crate::{Hunk, Line};
 
     #[test]
@@ -78,12 +87,16 @@ mod tests {
                 line(Some(6), None, "fim"),
             ],
         };
-        let rows = rows(&[hunk]);
+        let mut rows = rows(&[hunk]);
 
         assert_eq!(rows.first(), Some(&DiffRow::Equal(3)));
         assert_eq!(counts(&rows), (1, 2));
         assert_eq!(note_line(&rows, 2), Some(5));
         assert_eq!(note_line(&rows, 4), Some(5));
         assert_eq!(text_of(&rows, 0..=2), "a\nsaiu");
+        assert_eq!(cut(&mut rows, 9), 0);
+        rows.push(DiffRow::Equal(7));
+        assert_eq!(cut(&mut rows, 3), 9);
+        assert_eq!(rows.len(), 3);
     }
 }

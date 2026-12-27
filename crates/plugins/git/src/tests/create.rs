@@ -2,7 +2,7 @@ use std::fs;
 
 use super::Sandbox;
 use super::status::write;
-use crate::{Git, GitError, Identity, Language, Limits, create, has_repository};
+use crate::{Git, GitError, Identity, Limits, has_repository};
 
 fn asked(git: &Git, args: &[&str]) -> String {
     let output = git.run(args, Limits::READ).unwrap();
@@ -24,23 +24,22 @@ fn a_new_repository_keeps_line_endings_and_starts_with_the_vault() {
     let identity = "[user]\n\tname = Ana\n\temail = ana@exemplo.org\n";
     fs::write(sandbox.0.path().join("gitconfig"), identity).unwrap();
     let git = vault(&sandbox);
-    git.init().unwrap();
+    git.new_repository().unwrap();
+    git.save().unwrap();
     assert_eq!(asked(&git, &["symbolic-ref", "HEAD"]), "refs/heads/main\n");
     let autocrlf = ["config", "--local", "core.autocrlf"];
     assert_eq!(asked(&git, &autocrlf), "false\n");
     let kept = asked(&git, &["ls-tree", "-r", "--name-only", "HEAD"]);
     assert_eq!(kept, ".scriba/config.json\nn.md\n");
     assert_eq!(asked(&git, &["log", "--format=%s"]), "Scriba: n\n");
-    // Já é um repositório: não ganha outro.
-    assert!(matches!(git.init(), Err(GitError::Other { .. })));
 }
 
 #[test]
 fn without_a_signer_the_repository_waits_for_the_first_commit() {
     let sandbox = Sandbox::new();
     let git = vault(&sandbox);
-    assert_eq!(git.init(), Err(GitError::Identity));
-    assert!(has_repository(&git.root));
+    git.new_repository().unwrap();
+    assert_eq!(git.save(), Err(GitError::Identity));
     assert_eq!(git.identity(), Ok(None));
     // Um valor começado por `-` não vira opção.
     git.set_identity("-Ana", "ana@exemplo.org").unwrap();
@@ -56,12 +55,11 @@ fn without_a_signer_the_repository_waits_for_the_first_commit() {
 fn an_empty_folder_becomes_a_repository() {
     let sandbox = Sandbox::new();
     let folder = sandbox.dir("vazio");
-    let git = create(&folder, Language::English).unwrap();
+    sandbox.git(&folder).new_repository().unwrap();
     assert!(has_repository(&folder));
-    assert_eq!(git.language, Language::English);
     // Nem a pasta nem uma dentro dela ganham outro repositório.
     for vault in [folder.clone(), sandbox.dir("vazio/notas")] {
-        let refused = create(&vault, Language::English);
+        let refused = sandbox.git(&vault).new_repository();
         assert!(matches!(refused, Err(GitError::Other { .. })), "{vault:?}");
     }
     assert!(!folder.join("notas/.git").exists());

@@ -166,10 +166,10 @@ fn repository(cx: &mut VisualTestContext) -> Repository {
     service(cx, |service| service.repository().clone())
 }
 
-/// Quantas mudanças e quantos commits por enviar o estado mostra.
-fn pending(cx: &mut VisualTestContext) -> (usize, u32) {
+/// Quantas mudanças e quantas notas guardadas por enviar o estado mostra.
+fn pending(cx: &mut VisualTestContext) -> (usize, usize) {
     match repository(cx) {
-        Repository::Ready(status) => (status.changes.len(), status.ahead),
+        Repository::Ready(status) => (status.changes.len(), status.unsent.len()),
         other => panic!("sem estado: {other:?}"),
     }
 }

@@ -41,13 +41,15 @@ pub struct Line {
 }
 
 impl Git {
-    /// A diferença entre o último commit e o arquivo no disco.
-    pub fn diff(&self, path: &VaultPath) -> Result<Diff, GitError> {
+    /// A diferença entre o último commit e o arquivo no disco. `from` é o nome
+    /// que uma nota renomeada tinha lá.
+    pub fn diff(&self, path: &VaultPath, from: Option<&VaultPath>) -> Result<Diff, GitError> {
+        let old = format!("{}{}", self.prefix, from.unwrap_or(path));
         let path = format!("{}{path}", self.prefix);
         let file = self.root.join(&path);
         let now = contents(&file)?;
         let after = now.len() as u64;
-        let Some((_, before)) = self.committed_entry(&path)? else {
+        let Some((_, before)) = self.committed_entry(&old)? else {
             return Ok(match text(&now) {
                 Some(text) => Diff::Text(added(text)),
                 None => Diff::Binary { before: 0, after },
@@ -56,7 +58,7 @@ impl Git {
         // `diff HEAD` dá por apagado o que saiu do índice e continua no disco:
         // o que está no disco é comparado direto com o objeto do commit.
         let committed = match file.symlink_metadata() {
-            Ok(_) => format!("HEAD:{path}"),
+            Ok(_) => format!("HEAD:{old}"),
             Err(_) => "HEAD".to_owned(),
         };
         let pathspec = format!(":(top,literal){path}");

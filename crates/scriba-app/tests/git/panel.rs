@@ -270,6 +270,11 @@ fn an_address_given_after_saving_leaves_it_to_send(cx: &mut TestAppContext) {
     run_from_palette(cx, "cmd.git_sync");
     run_from_palette(cx, "cmd.git_panel");
     assert!(shown(cx, "git-state-no-remote"));
+    // O atalho da linha pede só o endereço.
+    click(cx, "git-address");
+    assert!(shown(cx, "git-ask-address"));
+    keys(cx, "escape");
+    settle(cx);
 
     let a = git_testing::isolated(&root.path().join("a"), root.path());
     a.set_remote(root.path().join("servidor.git").to_str().unwrap())

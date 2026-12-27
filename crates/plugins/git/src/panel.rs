@@ -23,7 +23,9 @@ use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, registe
 use crate::diff_view::name_of;
 use crate::service::create;
 use crate::summary::{Row, Summary, kind_key, rows, summary};
-use crate::{ChangeKind, GitError, GitService, Repository, authorize, diff_view, shared, undo};
+use crate::{
+    ChangeKind, GitError, GitService, Repository, authorize, diff_view, forms, shared, undo,
+};
 
 pub(crate) const VIEW: &str = "git";
 const DOWNLOADS: &str = "https://git-scm.com/downloads";
@@ -102,7 +104,7 @@ impl GitPanel {
         cx.notify();
     }
 
-    /// Abre a diferença da nota da linha, ou a nota, se ela é nova; o que foi
+    /// Abre a diferença do arquivo da linha, ou a nota, se ela é nova; o que foi
     /// apagado não tem o que abrir.
     fn open(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Row::Note(change)) = self.rows.get(index) else {
@@ -111,7 +113,7 @@ impl GitPanel {
         let (path, kind) = (change.path.clone(), change.kind.clone());
         self.workspace
             .update(cx, |workspace, cx| match kind {
-                ChangeKind::New => workspace.go_to_note(&path, false, window, cx),
+                ChangeKind::New if path.is_note() => workspace.go_to_note(&path, false, window, cx),
                 ChangeKind::Deleted => {}
                 _ => diff_view::show(workspace, path, window, cx),
             })
@@ -228,7 +230,6 @@ impl GitPanel {
             cx,
         )
         .on_click(run_command("git.sync", &self.workspace));
-        let workspace = &self.workspace;
         div()
             .v_flex()
             .flex_none()
@@ -237,41 +238,7 @@ impl GitPanel {
             .pt(zoomed(cx, SPACE_1P5))
             .pb(zoomed(cx, SPACE_3))
             .child(div().debug_selector(move || state.to_owned()).child(button))
-            .child(
-                div()
-                    .h_flex()
-                    .items_start()
-                    .gap(zoomed(cx, SPACE_1P5))
-                    .text_size(zoomed(cx, TEXT_SMALL))
-                    .line_height(relative(CANVAS_LINE_HEIGHT))
-                    .text_color(theme.secondary_foreground)
-                    .child(
-                        Icon::new(summary.line_icon)
-                            .flex_none()
-                            .size(zoomed(cx, STATUS_ICON))
-                            .mt(zoomed(cx, 2.))
-                            .text_color(theme.muted_foreground),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .flex_wrap()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_x(zoomed(cx, SPACE_1))
-                            .child(summary.line)
-                            .when(link, |this| {
-                                this.child(
-                                    div()
-                                        .id("git-address")
-                                        .cursor_pointer()
-                                        .text_color(theme.link)
-                                        .child(t("git.give_address"))
-                                        .on_click(run_command("settings.open", workspace)),
-                                )
-                            }),
-                    ),
-            )
+            .child(state_line(summary.line_icon, summary.line, link, cx))
     }
 
     fn render_list(&self, cx: &mut Context<Self>) -> Div {
@@ -307,29 +274,23 @@ impl GitPanel {
     fn render_row(&self, index: usize, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let selected = self.selected == Some(index);
-        let (name, folder, kind) = match row {
+        let (name, folder) = match row {
             Row::Note(change) => {
-                let path = &change.path;
-                let name = name_of(path);
-                let folder = path.parent().map(|folder| folder.to_string());
-                let color = match change.kind {
-                    ChangeKind::New => theme.success,
-                    ChangeKind::Deleted => theme.danger,
-                    _ => theme.secondary_foreground,
-                };
-                let kind = (t(kind_key(&change.kind)), color);
-                (SharedString::from(name.to_owned()), folder, Some(kind))
+                let name = name_of(&change.path).to_owned();
+                let folder = change.path.parent().map(|folder| folder.to_string());
+                (SharedString::from(name), folder)
             }
-            Row::Settings => (t("git.vault_settings"), None, None),
+            Row::Settings => (t("git.vault_settings"), None),
         };
-        let (hover, muted) = (theme.accent, theme.muted_foreground);
-        let undoable = match row {
+        // O botão de desfazer toma o lugar da etiqueta.
+        let end = match row {
             Row::Note(change) if selected && undo::offered(&change.kind) => {
-                Some(change.path.clone())
+                Some(self.undo_button(change.path.clone(), cx))
             }
-            _ => None,
+            Row::Note(change) => Some(kind_label(&change.kind, cx)),
+            Row::Settings => None,
         };
-        let kind = kind.filter(|_| undoable.is_none());
+        let hover = theme.accent;
         let line = div()
             .id(("git-row", index))
             .debug_selector(move || format!("git-row-{index}"))
@@ -346,45 +307,10 @@ impl GitPanel {
                 Icon::new(IconName::FileText)
                     .flex_none()
                     .size(zoomed(cx, 15.))
-                    .text_color(muted),
+                    .text_color(theme.muted_foreground),
             )
-            .child(
-                div()
-                    .h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(zoomed(cx, SPACE_1))
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .max_w_full()
-                            .truncate()
-                            .text_color(if selected {
-                                theme.foreground
-                            } else {
-                                theme.secondary_foreground
-                            })
-                            .child(name),
-                    )
-                    .children(folder.map(|folder| {
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(zoomed(cx, TEXT_CAPTION))
-                            .text_color(muted)
-                            .child(SharedString::from(folder))
-                    })),
-            )
-            .children(kind.map(|(label, color)| {
-                div()
-                    .flex_none()
-                    .text_size(zoomed(cx, TEXT_CAPTION))
-                    .text_color(color)
-                    .child(label)
-            }))
-            .children(undoable.map(|path| self.undo_button(path, cx)))
+            .child(row_name(name, folder, selected, cx))
+            .children(end)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.focus.focus(window, cx);
                 this.select(index, cx);
@@ -462,6 +388,89 @@ impl GitPanel {
         };
         Some(body)
     }
+}
+
+/// A linha de estado, com o atalho para o endereço se `link`.
+fn state_line(icon: IconName, line: String, link: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let icon = Icon::new(icon)
+        .flex_none()
+        .size(zoomed(cx, STATUS_ICON))
+        .mt(zoomed(cx, 2.))
+        .text_color(theme.muted_foreground);
+    let address = || {
+        div()
+            .id("git-address")
+            .debug_selector(|| "git-address".to_owned())
+            .cursor_pointer()
+            .text_color(theme.link)
+            .child(t("git.give_address"))
+            .on_click(|_, window, cx| forms::edit_address(None, window, cx))
+    };
+    let text = div()
+        .h_flex()
+        .flex_wrap()
+        .flex_1()
+        .min_w_0()
+        .gap_x(zoomed(cx, SPACE_1))
+        .child(line)
+        .children(link.then(address));
+    div()
+        .h_flex()
+        .items_start()
+        .gap(zoomed(cx, SPACE_1P5))
+        .text_size(zoomed(cx, TEXT_SMALL))
+        .line_height(relative(CANVAS_LINE_HEIGHT))
+        .text_color(theme.secondary_foreground)
+        .child(icon)
+        .child(text)
+}
+
+/// O nome e, com o que sobrar da largura, a pasta.
+fn row_name(name: SharedString, folder: Option<String>, selected: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    let color = match selected {
+        true => theme.foreground,
+        false => theme.secondary_foreground,
+    };
+    let name = div()
+        .flex_shrink_0()
+        .max_w_full()
+        .truncate()
+        .text_color(color)
+        .child(name);
+    let folder = folder.map(|folder| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_size(zoomed(cx, TEXT_CAPTION))
+            .text_color(theme.muted_foreground)
+            .child(SharedString::from(folder))
+    });
+    div()
+        .h_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(zoomed(cx, SPACE_1))
+        .overflow_hidden()
+        .child(name)
+        .children(folder)
+}
+
+/// A etiqueta do que houve com a nota.
+fn kind_label(kind: &ChangeKind, cx: &App) -> Div {
+    let theme = cx.theme();
+    let color = match kind {
+        ChangeKind::New => theme.success,
+        ChangeKind::Deleted => theme.danger,
+        _ => theme.secondary_foreground,
+    };
+    div()
+        .flex_none()
+        .text_size(zoomed(cx, TEXT_CAPTION))
+        .text_color(color)
+        .child(t(kind_key(kind)))
 }
 
 /// A nota da linha; nenhuma na das configurações.

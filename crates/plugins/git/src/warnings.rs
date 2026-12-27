@@ -9,11 +9,12 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _};
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
-use scriba_shell::i18n::{t, tf};
+use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::views::header::content;
 use scriba_shell::views::host;
 
+use crate::summary::counted;
 use crate::{GitError, Mode, Stop, questions, shared};
 
 /// Um aviso do Git por vez na janela.
@@ -64,14 +65,30 @@ pub(crate) fn waiting(stop: &Stop) -> Option<Warning> {
         }
         _ => return None,
     };
-    Some(Warning {
+    Some(alert(
         state,
-        icon: IconName::TriangleAlert,
+        IconName::TriangleAlert,
+        title,
+        t(text),
+        Some(Action::Retry),
+    ))
+}
+
+fn alert(
+    state: &'static str,
+    icon: IconName,
+    title: &str,
+    text: SharedString,
+    action: Option<Action>,
+) -> Warning {
+    Warning {
+        state,
+        icon,
         alert: true,
         title: t(title),
-        text: t(text),
-        action: Some(Action::Retry),
-    })
+        text,
+        action,
+    }
 }
 
 /// O aviso de uma parada; nenhum se ela é uma pergunta, ou se não há o que a
@@ -80,75 +97,61 @@ pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
     let Stop::Error(error) = stop else {
         return None;
     };
-    let warn = |state, icon, title: &str, text, action| Warning {
-        state,
-        icon,
-        alert: true,
-        title: t(title),
-        text,
-        action: Some(action),
-    };
-    let failed = |text, action| {
-        let icon = IconName::TriangleAlert;
-        warn("git-warn-failed", icon, "git.warn.failed", text, action)
-    };
-    Some(match error {
+    let retry = Some(Action::Retry);
+    let (state, icon, title, text, action) = match error {
         GitError::Identity | GitError::Cancelled | GitError::NotInstalled | GitError::TooOld(_) => {
             return None;
         }
         GitError::Offline => {
             let text = match unsent {
                 0 => t("git.warn.offline.later"),
-                _ => {
-                    let form = if unsent == 1 { "one" } else { "other" };
-                    let count = unsent.to_string();
-                    tf(&format!("git.warn.offline.{form}"), &[("count", &count)])
-                }
+                _ => counted("git.warn.offline", unsent).into(),
             };
-            warn(
-                "git-warn-offline",
-                IconName::CloudOff,
-                "git.warn.offline",
-                text,
-                Action::Retry,
-            )
+            let icon = IconName::CloudOff;
+            ("git-warn-offline", icon, "git.warn.offline", text, retry)
         }
-        GitError::Denied(message) => warn(
-            "git-warn-denied",
-            IconName::Key,
-            "git.warn.denied",
-            t("git.warn.denied.text"),
-            Action::Response(message.clone().into()),
-        ),
-        GitError::Rejected => warn(
-            "git-warn-rejected",
-            IconName::RefreshCw,
-            "git.warn.advanced",
-            t("git.warn.advanced.later"),
-            Action::Retry,
-        ),
+        GitError::Denied(message) => {
+            let text = t("git.warn.denied.text");
+            let action = response_of(message);
+            let icon = IconName::Key;
+            ("git-warn-denied", icon, "git.warn.denied", text, action)
+        }
+        GitError::Rejected => {
+            let text = t("git.warn.advanced.later");
+            let icon = IconName::RefreshCw;
+            ("git-warn-rejected", icon, "git.warn.advanced", text, retry)
+        }
         GitError::Blocked(files) => {
             let text = match files.is_empty() {
                 true => t("git.warn.blocked.changed"),
                 false => files.join("\n").into(),
             };
             let icon = IconName::TriangleAlert;
-            warn(
-                "git-warn-blocked",
-                icon,
-                "git.warn.blocked",
-                text,
-                Action::Retry,
-            )
+            ("git-warn-blocked", icon, "git.warn.blocked", text, retry)
         }
-        GitError::Busy(_) => failed(t("git.busy"), Action::Retry),
-        GitError::Address => failed(t("git.warn.address"), Action::Retry),
-        GitError::Timeout => failed(t("git.warn.timeout"), Action::Retry),
-        GitError::Other { message, .. } => failed(
-            t("git.warn.failed.text"),
-            Action::Response(message.clone().into()),
-        ),
-    })
+        error => {
+            let (text, response) = reason(error);
+            let icon = IconName::TriangleAlert;
+            let action = response.or(retry);
+            ("git-warn-failed", icon, "git.warn.failed", text, action)
+        }
+    };
+    Some(alert(state, icon, title, text, action))
+}
+
+fn response_of(message: &str) -> Option<Action> {
+    Some(Action::Response(message.to_owned().into()))
+}
+
+/// Por que uma operação falhou e, se há, o que o Git respondeu.
+fn reason(error: &GitError) -> (SharedString, Option<Action>) {
+    match error {
+        GitError::Busy(_) => (t("git.busy"), None),
+        GitError::Address => (t("git.warn.address"), None),
+        GitError::Timeout => (t("git.warn.timeout"), None),
+        GitError::Other { message, .. } => (t("git.warn.failed.text"), response_of(message)),
+        _ => (t("git.warn.failed.text"), None),
+    }
 }
 
 /// O de uma configuração que não foi gravada, por `error` ou, sem ele, por
@@ -156,23 +159,16 @@ pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
 pub(crate) fn not_saved(error: Option<&GitError>) -> Warning {
     let (text, action) = match error {
         None => (t("git.warn.not_saved.syncing"), None),
-        Some(GitError::Address) => (t("git.warn.address"), None),
-        Some(GitError::Busy(_)) => (t("git.busy"), None),
-        Some(GitError::Timeout) => (t("git.warn.timeout"), None),
-        Some(GitError::Other { message, .. }) => (
-            t("git.warn.failed.text"),
-            Some(Action::Response(message.clone().into())),
-        ),
-        Some(_) => (t("git.warn.failed.text"), None),
+        Some(error) => reason(error),
     };
-    Warning {
-        state: "git-warn-not-saved",
-        icon: IconName::TriangleAlert,
-        alert: true,
-        title: t("git.warn.not_saved"),
+    let icon = IconName::TriangleAlert;
+    alert(
+        "git-warn-not-saved",
+        icon,
+        "git.warn.not_saved",
         text,
         action,
-    }
+    )
 }
 
 /// Troca o aviso do Git na janela, ou o tira.
