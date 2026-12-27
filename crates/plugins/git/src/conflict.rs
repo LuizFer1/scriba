@@ -129,7 +129,12 @@ impl Git {
         }
         let mut triage = Triage::default();
         for (path, stages) in &merge.conflicted {
-            let Some(file) = note(path) else {
+            // Uma nota renomeada dos dois lados fica com os dois nomes, mesmo
+            // que um deles seja em pasta com ponto.
+            let mut sources = merge.renamed_twice.get(path).into_iter().flatten();
+            let renamed = sources.any(|source| source.as_ref().and_then(note).is_some());
+            let file = relative(path, &self.prefix).filter(|file| renamed || !file.is_hidden());
+            let Some(file) = file else {
                 triage.kept.push(format!(":(top,literal){path}"));
                 continue;
             };
@@ -166,11 +171,12 @@ impl Git {
     ) -> Result<[Option<String>; 2], GitError> {
         let mut sides = [stages.ours.clone(), stages.theirs.clone()];
         // O objeto do estágio é o que o lado tem, e já vem com o que o Git
-        // juntou de uma renomeação. Menos na renomeada dos dois lados.
-        if merge.renamed_twice.contains(path) {
+        // juntou de uma renomeação. Menos no lado que deu este nome a um
+        // arquivo renomeado dos dois lados.
+        if let Some(sources) = merge.renamed_twice.get(path) {
             let old = merge.moved.get(path);
-            for (side, commit) in sides.iter_mut().zip(commits) {
-                if side.is_some() {
+            for ((side, commit), source) in sides.iter_mut().zip(commits).zip(sources) {
+                if side.is_some() && source.is_some() {
                     *side = Some(self.entry_in(commit, old, path)?);
                 }
             }

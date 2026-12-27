@@ -11,7 +11,7 @@ use scriba_core::vault::VaultPath;
 
 use crate::command::records;
 use crate::conflict::Answers;
-use crate::status::without_state;
+use crate::status::{relative, without_state};
 use crate::{Git, GitError, Limits, Mode, Stop};
 
 /// Como se junta o que não é nota: um arquivo oculto nunca sai meio de cada
@@ -44,9 +44,10 @@ pub(crate) struct Merge {
     /// A árvore calculada, com marcas nos arquivos em conflito.
     tree: String,
     pub(crate) conflicted: BTreeMap<String, Stages>,
-    /// Os dois nomes de cada nota renomeada dos dois lados. O objeto de um
-    /// estágio neles pode já ser uma mistura, com marcas.
-    pub(crate) renamed_twice: BTreeSet<String>,
+    /// Os nomes novos de cada arquivo renomeado dos dois lados, com o nome
+    /// antigo na posição do lado que deu o novo: `[daqui, de lá]`. O objeto do
+    /// estágio desse lado pode já ser uma mistura, com marcas.
+    pub(crate) renamed_twice: BTreeMap<String, [Option<String>; 2]>,
     /// O nome que um caminho tinha num lado antes de seguir a pasta que o
     /// outro renomeou.
     pub(crate) moved: BTreeMap<String, String>,
@@ -106,8 +107,13 @@ impl Merge {
 
     fn message(&mut self, kind: &str, paths: Vec<String>, message: &str) {
         match (kind, paths.as_slice()) {
-            ("CONFLICT (rename/rename)", [_, ours, theirs]) => {
-                self.renamed_twice.extend([ours.clone(), theirs.clone()]);
+            ("CONFLICT (rename/rename)", [from, ours, theirs]) => {
+                for (side, name) in [ours, theirs].into_iter().enumerate() {
+                    let sources = self.renamed_twice.entry(name.clone()).or_default();
+                    if let Some(source) = sources.get_mut(side) {
+                        *source = Some(from.clone());
+                    }
+                }
             }
             ("Path updated due to directory rename", [new, old]) => {
                 self.moved.insert(new.clone(), old.clone());
@@ -162,6 +168,7 @@ impl Git {
         } else {
             self.merged(head.as_deref(), &ours, theirs, &state, answers)?
         };
+        self.check_names(&ours, &target)?;
         let received = self.in_vault(self.differing(&ours, &target)?);
         let args = [
             "merge",
@@ -181,6 +188,33 @@ impl Git {
     /// deste computador.
     pub(crate) fn differing(&self, from: &str, to: &str) -> Result<Vec<String>, GitError> {
         self.tree_diff("--name-only", from, to, without_state())
+    }
+
+    /// Dois nomes que só diferem em maiúsculas são um arquivo só no Windows e
+    /// no macOS, e o avanço ficaria com o texto de um deles. Um par que este
+    /// lado já tem não para nada.
+    fn check_names(&self, ours: &str, target: &str) -> Result<(), GitError> {
+        let list = |commit| {
+            let args = ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit];
+            let output = self.run(args, Limits::READ)?;
+            Ok::<_, GitError>(records(&output.stdout).collect::<BTreeSet<_>>())
+        };
+        let before = list(ours)?;
+        let mut names = BTreeMap::new();
+        for path in list(target)? {
+            if relative(&path, &self.prefix).is_none() {
+                continue;
+            }
+            if let Some(other) = names.insert(path.to_lowercase(), path.clone())
+                && !(before.contains(&other) && before.contains(&path))
+            {
+                return Err(GitError::Other {
+                    code: None,
+                    message: format!("CONFLICT (name case): {other} / {path}"),
+                });
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn empty_tree(&self) -> Result<String, GitError> {

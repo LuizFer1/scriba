@@ -354,6 +354,100 @@ fn a_collision_of_renames_takes_the_other_sides_merged_lines() {
 }
 
 #[test]
+fn a_rename_on_both_sides_keeps_the_lines_merged_from_another_rename() {
+    let sandbox = Sandbox::new();
+    let (first, second) = (lines("a", "3"), lines("b", "3"));
+    let (server, a, b) = pair(&sandbox, &[("a.md", &first), ("b.md", &second)]);
+    // Lá as duas são renomeadas, uma para o nome que a primeira ganha aqui.
+    fs::rename(a.root.join("a.md"), a.root.join("d.md")).unwrap();
+    remove(&a, "b.md");
+    write(&a, "c.md", second.replace("b 6", "lá").as_bytes());
+    fs::rename(b.root.join("a.md"), b.root.join("c.md")).unwrap();
+    write(&b, "b.md", lines("b", "aqui").as_bytes());
+    sync(&a);
+
+    let found = conflicts(&b);
+    let [one] = &found[..] else {
+        panic!("{found:?}");
+    };
+    let merged = lines("b", "aqui").replace("b 6", "lá");
+    assert_eq!(one.path.as_str(), "c.md");
+    assert_eq!((&one.ours, &one.theirs), (&text(&first), &text(&merged)));
+    resolve(&b, &found, &[Choice::Both]).unwrap();
+    assert_eq!(
+        texts(&b),
+        expected(&[
+            ("c.md", &first),
+            ("d.md", &first),
+            (&format!("{}.md", copy("c")), &merged),
+        ])
+    );
+    settle(&server, &a, &b);
+}
+
+#[test]
+fn a_note_renamed_into_a_dot_folder_on_one_side_keeps_both_names() {
+    // Quem manda para a lixeira é o de lá e depois o daqui.
+    for trash_there in [true, false] {
+        let sandbox = Sandbox::new();
+        let (server, a, b) = pair(&sandbox, &[("n.md", &lines("n", "3"))]);
+        let (trash, named) = if trash_there { (&a, &b) } else { (&b, &a) };
+        remove(trash, "n.md");
+        write(trash, ".trash/n.md", lines("n", "lixo").as_bytes());
+        remove(named, "n.md");
+        write(named, "m.md", lines("n", "nota").as_bytes());
+        sync(&a);
+        sync(&b);
+        assert_eq!(
+            texts(&b),
+            expected(&[
+                (".trash/n.md", &lines("n", "lixo")),
+                ("m.md", &lines("n", "nota")),
+            ])
+        );
+        settle(&server, &a, &b);
+    }
+}
+
+#[test]
+fn names_that_differ_only_in_case_stop_before_the_advance() {
+    // Uma nota renomeada dos dois lados e, depois, duas notas novas.
+    for (old, here, there) in [
+        (Some("n.md"), "Reuniao.md", "reuniao.md"),
+        (None, "Ênio.md", "ênio.md"),
+    ] {
+        let sandbox = Sandbox::new();
+        let base = lines("n", "3");
+        let (server, a, b) = pair(&sandbox, &[("n.md", &base)]);
+        for (git, name, third) in [(&a, there, "lá"), (&b, here, "aqui")] {
+            if let Some(old) = old {
+                remove(git, old);
+            }
+            write(git, name, lines("n", third).as_bytes());
+        }
+        sync(&a);
+        commit(&b);
+        let before = snapshot(&b);
+        let result = b.sync(Mode::Asked, &mut |_| {});
+        let Err(Stop::Error(GitError::Other { message, .. })) = &result else {
+            panic!("{result:?}");
+        };
+        assert!(
+            message.contains(here) && message.contains(there),
+            "{message}"
+        );
+        assert_eq!(snapshot(&b), before);
+        texts(&b);
+        // Com outro nome aqui, os dois textos chegam.
+        fs::rename(b.root.join(here), b.root.join("outra.md")).unwrap();
+        settle(&server, &a, &b);
+        let after = texts(&b);
+        assert_eq!(after.get("outra.md"), Some(&lines("n", "aqui")));
+        assert_eq!(after.get(there), Some(&lines("n", "lá")));
+    }
+}
+
+#[test]
 fn other_shapes_of_conflict_stop_without_changing_anything() {
     let stopped = |git: &Git, said: &str| {
         let before = snapshot(git);
@@ -393,10 +487,15 @@ fn other_shapes_of_conflict_stop_without_changing_anything() {
 #[test]
 fn a_failure_in_any_step_leaves_the_vault_and_head_as_they_were() {
     let sandbox = Sandbox::new();
-    let (server, a, b) = pair(&sandbox, &[("n.md", "0\n")]);
+    let renamed = lines("r", "3");
+    let (server, a, b) = pair(&sandbox, &[("n.md", "0\n"), ("r.md", &renamed)]);
     write(&a, "n.md", b"a\n");
     write(&a, "nova.md", b"de a\n");
     write(&b, "n.md", b"b\n");
+    // Uma renomeada dos dois lados é relida de cada commit.
+    for (git, name) in [(&a, "de a.md"), (&b, "de b.md")] {
+        fs::rename(git.root.join("r.md"), git.root.join(name)).unwrap();
+    }
     sync(&a);
     let found = conflicts(&b);
     let before = snapshot(&b);
@@ -407,8 +506,11 @@ fn a_failure_in_any_step_leaves_the_vault_and_head_as_they_were() {
         texts(&b);
     };
     for step in [
+        "rev-parse",
         "merge-base",
+        "diff-tree",
         "merge-tree",
+        "ls-tree",
         "cat-file",
         "read-tree",
         "update-index",
