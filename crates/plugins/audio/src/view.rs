@@ -142,7 +142,8 @@ impl RenderOnce for Audio {
         let shown = Shown {
             playing: now.is_some_and(|now| now.playing),
             position: now.map_or(Duration::ZERO, |now| now.position),
-            length: length.or_else(|| now.and_then(|now| now.duration)),
+            // A do tocador é a do arquivo que está aberto agora.
+            length: now.and_then(|now| now.duration).or(length),
         };
         self.player(&path, shown, window, cx)
     }
@@ -295,6 +296,11 @@ impl Audio {
             .debug_selector(self.selector("bar"))
             .role(Role::Slider)
             .aria_label(t("audio.position"))
+            .aria_numeric_value(shown.position.as_secs() as f64)
+            .aria_min_numeric_value(0.)
+            .when_some(shown.length, |bar, length| {
+                bar.aria_max_numeric_value(length.as_secs() as f64)
+            })
             .relative()
             .h(zoomed(cx, AUDIO_BAR_HIT))
             .flex()
@@ -312,7 +318,6 @@ impl Audio {
         let seek = move |to: Duration, cx: &mut App| {
             now.update(cx, |now, cx| now.seek(owner, &file, to, cx));
         };
-        let jump = seek.clone();
         let (now, file) = (self.playing.clone(), path.to_owned());
         bar.cursor_pointer()
             .track_focus(&focus)
@@ -323,16 +328,20 @@ impl Audio {
                     return;
                 };
                 let at = (event.position.x - area.left()) / area.size.width;
-                jump(length.mul_f32(at.clamp(0., 1.)), cx);
+                seek(length.mul_f32(at.clamp(0., 1.)), cx);
             })
             .on_key_down(move |event, _, cx| {
-                let end = shown.length.unwrap_or(shown.position);
-                match event.keystroke.key.as_str() {
-                    "left" => seek(shown.position.saturating_sub(STEP), cx),
-                    "right" => seek((shown.position + STEP).min(end), cx),
-                    "space" => now.update(cx, |now, cx| now.toggle(owner, &file, cx)),
-                    _ => return,
+                let back = |at: Duration| at.saturating_sub(STEP);
+                let forward = |at: Duration| (at + STEP).min(shown.length.unwrap_or(at));
+                let key = event.keystroke.key.as_str();
+                if !matches!(key, "left" | "right" | "space") {
+                    return;
                 }
+                now.update(cx, |now, cx| match key {
+                    "left" => now.seek_from_here(owner, &file, back, cx),
+                    "right" => now.seek_from_here(owner, &file, forward, cx),
+                    _ => now.toggle(owner, &file, cx),
+                });
                 cx.stop_propagation();
             })
             .into_any_element()

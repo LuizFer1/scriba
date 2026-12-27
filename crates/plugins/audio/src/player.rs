@@ -10,6 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use rodio::{Decoder, Source as _};
+use scriba_shell::settings::SPEED_RANGE;
 
 use crate::output::{Output, Sink};
 use crate::stretch::Stretch;
@@ -160,7 +161,14 @@ impl Engine {
                     };
                     self.seek(to);
                 }
-                Ok(request) => self.obey(request),
+                Ok(request) => {
+                    // Quem pede para tocar já mostra que toca: a resposta vai
+                    // mesmo igual à anterior, como numa saída que falha de novo.
+                    if matches!(request, Request::Play(..) | Request::Resume) {
+                        told = None;
+                    }
+                    self.obey(request);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.advance();
@@ -223,10 +231,11 @@ impl Engine {
     }
 
     fn set_speed(&mut self, speed: f32) {
-        if !speed.is_finite() || speed.clamp(0.75, 2.) == self.speed {
+        let limited = speed.clamp(*SPEED_RANGE.start(), *SPEED_RANGE.end());
+        if !speed.is_finite() || limited == self.speed {
             return;
         }
-        self.speed = speed.clamp(0.75, 2.);
+        self.speed = limited;
         // A saída já tem som na velocidade antiga: recomeça de onde está.
         if self.voice.is_some() {
             self.halt();

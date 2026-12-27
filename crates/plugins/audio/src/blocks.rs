@@ -176,6 +176,19 @@ impl NowPlaying {
         cx.notify();
     }
 
+    /// Pula a partir de onde está agora, e não de onde o último desenho viu.
+    pub(crate) fn seek_from_here(
+        &mut self,
+        owner: Owner,
+        path: &Path,
+        to: impl FnOnce(Duration) -> Duration,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.playback_of(path);
+        let at = now.map_or(Duration::ZERO, |now| now.position);
+        self.seek(owner, path, to(at), cx);
+    }
+
     fn current_of(&mut self, path: &Path) -> Option<(&mut Current, &Player)> {
         let current = self.current.as_mut()?;
         let player = self.player.as_ref()?;
@@ -251,6 +264,7 @@ impl NowPlaying {
         let id = window.entity_id();
         self.windows.entry(id).or_insert_with(|| {
             cx.observe_release(window, move |this, _, cx| {
+                this.windows.remove(&id);
                 this.stop_if(|owner| owner.window == id, cx);
             })
         });

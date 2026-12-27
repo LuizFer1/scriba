@@ -6,13 +6,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
-    App, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext, Window, point, px,
+    App, AppContext as _, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext,
+    Window, point, px,
 };
 use scriba_app::app;
 use scriba_app::plugins::{turn_off, turn_on};
 use scriba_app::settings::Settings;
+use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_plugin_audio::install;
 use scriba_plugin_audio::testing::{Deck, FakeOutput};
@@ -221,12 +224,15 @@ fn a_missing_or_broken_file_says_so(cx: &mut TestAppContext) {
 fn an_output_that_fails_is_told(cx: &mut TestAppContext) {
     let mut rig = rig(cx, NOTE);
     rig.deck.broken.store(true, Ordering::SeqCst);
-    rig.click("audio-play-a.wav");
-    rig.until("o aviso", |rig| {
-        let shown = |window: &mut Window, cx: &mut App| window.notifications(cx).len();
-        rig.cx.update(shown) == 1
-    });
-    rig.shows("audio-stopped-a.wav");
+    // A segunda falha é igual à primeira, e é dita de novo.
+    for told in 1..=2 {
+        rig.click("audio-play-a.wav");
+        rig.until("o aviso", |rig| {
+            let shown = |window: &mut Window, cx: &mut App| window.notifications(cx).len();
+            rig.cx.update(shown) == told
+        });
+        rig.shows("audio-stopped-a.wav");
+    }
 }
 
 #[gpui_kit::test]
@@ -275,6 +281,34 @@ fn closing_the_tab_stops_the_sound(cx: &mut TestAppContext) {
     rig.start();
     keys(rig.cx, "ctrl-w");
     rig.silent();
+}
+
+#[gpui_kit::test]
+fn closing_the_window_that_plays_stops_the_sound(cx: &mut TestAppContext) {
+    let mut rig = rig(cx, NOTE);
+    let folder = rig.dir.path().to_owned();
+    let mut app = rig.cx.cx.clone();
+    let mut slot = None;
+    let (_, second) = app.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        slot = Some(workspace.clone());
+        Root::new(workspace, window, cx)
+    });
+    let shell: Shell = slot.take().expect("segunda janela");
+    second.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_external(&folder, window, cx));
+    });
+    settle(second);
+    open_note(&shell, second, "b.md");
+    drop(shell);
+    let play = second.debug_bounds("audio-play-c.wav").expect("botão");
+    second.simulate_click(play.center(), Modifiers::default());
+    rig.sounding();
+
+    second.update(|window, _| window.remove_window());
+    rig.silent();
+    // A outra janela segue tocando o que quiser.
+    rig.start();
 }
 
 #[gpui_kit::test]
