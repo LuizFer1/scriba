@@ -39,7 +39,8 @@ impl Git {
     /// A diferença entre o último commit e o arquivo no disco.
     pub fn diff(&self, path: &VaultPath) -> Result<Diff, GitError> {
         let path = format!("{}{path}", self.prefix);
-        let now = contents(&self.root.join(&path))?;
+        let file = self.root.join(&path);
+        let now = contents(&file)?;
         let after = now.len() as u64;
         let Some(before) = self.committed_size(&path)? else {
             return Ok(match text(&now) {
@@ -47,16 +48,22 @@ impl Git {
                 None => Diff::Binary { before: 0, after },
             });
         };
-        let file = format!(":(top,literal){path}");
+        // `diff HEAD` dá por apagado o que saiu do índice e continua no disco:
+        // o que está no disco é comparado direto com o objeto do commit.
+        let committed = match file.symlink_metadata() {
+            Ok(_) => format!("HEAD:{path}"),
+            Err(_) => "HEAD".to_owned(),
+        };
+        let pathspec = format!(":(top,literal){path}");
         let args = [
             "diff",
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
             "-U3",
-            "HEAD",
+            &committed,
             "--",
-            &file,
+            &pathspec,
         ];
         let output = self.run(args, Limits::READ)?;
         let binary = output
@@ -81,9 +88,11 @@ impl Git {
                 .split_whitespace()
                 .nth(3)
                 .and_then(|size| size.parse().ok())),
+            // A 128 é de qualquer erro fatal: só a falta do `HEAD` conta.
             Err(GitError::Other {
-                code: Some(128), ..
-            }) => Ok(None),
+                code: Some(128),
+                message,
+            }) if message.contains("Not a valid object name HEAD") => Ok(None),
             Err(error) => Err(error),
         }
     }

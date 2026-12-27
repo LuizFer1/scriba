@@ -50,6 +50,10 @@ fn every_kind_of_change_is_told() {
     write(&git, "passou.md", b"x\n");
     run(&git, &["add", "passou.md"]);
     fs::remove_file(git.root.join("passou.md")).unwrap();
+    write(&git, "anunciada.md", "só anunciada\n".as_bytes());
+    run(&git, &["add", "-N", "anunciada.md"]);
+    run(&git, &["rm", "--quiet", "--cached", "igual.md"]);
+    run(&git, &["add", "-N", "igual.md"]);
 
     let status = git.status().unwrap();
     assert_eq!(status.branch.as_deref(), Some("main"));
@@ -57,11 +61,36 @@ fn every_kind_of_change_is_told() {
     assert_eq!(
         listed(&status.changes),
         [
+            ("anunciada.md", ChangeKind::New),
+            ("igual.md", ChangeKind::Edited),
             ("muda.md", ChangeKind::Edited),
             ("nova.md", renamed("antiga.md")),
             ("pasta/criada.md", ChangeKind::New),
             ("sai.md", ChangeKind::Deleted),
             ("solta.md", ChangeKind::Edited),
+        ]
+    );
+}
+
+#[test]
+fn a_copy_is_new_and_another_repository_is_not_a_note() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    run(&git, &["config", "diff.renames", "copies"]);
+    run(&git, &["config", "status.renames", "copies"]);
+    let text: String = (1..30).map(|n| format!("{n}\n")).collect();
+    write(&git, "base.md", text.as_bytes());
+    commit(&git);
+    write(&git, "copia.md", text.as_bytes());
+    write(&git, "base.md", format!("{text}mais\n").as_bytes());
+    run(&git, &["add", "-A"]);
+    let inner = sandbox.repository("repo/sub");
+    write(&inner, "n.md", b"a\n");
+    assert_eq!(
+        listed(&git.status().unwrap().changes),
+        [
+            ("base.md", ChangeKind::Edited),
+            ("copia.md", ChangeKind::New)
         ]
     );
 }

@@ -101,6 +101,27 @@ fn new_and_deleted_notes_are_whole() {
 }
 
 #[test]
+fn a_note_out_of_the_index_is_compared_with_the_disk() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    write(&git, "pasta/solta [1].md", b"a\n");
+    commit(&git);
+    run(&git, &["rm", "--quiet", "--cached", "-r", "pasta"]);
+    write(&git, "pasta/solta [1].md", b"a\nb\n");
+    let added = [(0, lines(&[(1, 1, "a"), (0, 2, "b")]))];
+    assert_eq!(blocks(&git, "pasta/solta [1].md"), added);
+}
+
+#[test]
+fn a_broken_repository_is_an_error_and_not_a_new_note() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    write(&git, "n.md", b"a\n");
+    fs::remove_dir_all(git.root.join(".git")).unwrap();
+    assert!(git.diff(&VaultPath::new("n.md").unwrap()).is_err());
+}
+
+#[test]
 fn line_endings_and_a_missing_one_are_not_text() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");

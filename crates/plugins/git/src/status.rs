@@ -45,12 +45,10 @@ pub enum ChangeKind {
 }
 
 impl Changed {
-    /// Em pasta começada por ponto, como `.scriba`: não é uma nota.
+    /// Alguma parte do caminho começa por ponto, como `.scriba`: não é uma
+    /// nota.
     pub fn is_settings(&self) -> bool {
-        self.path
-            .as_str()
-            .split('/')
-            .any(|part| part.starts_with('.'))
+        self.path.is_hidden()
     }
 }
 
@@ -63,6 +61,9 @@ impl Git {
             "-z",
             "--branch",
             "--untracked-files=all",
+            // Com `copies` na configuração da pessoa, uma cópia sairia como
+            // renomeação de uma nota que continua no lugar.
+            "--renames",
             "--",
         ];
         let args = args
@@ -145,6 +146,8 @@ fn entry(
     // O caminho é o último campo, e pode ter espaços.
     let path = |fields| relative(rest.splitn(fields, ' ').nth(fields - 1)?, prefix);
     match tag {
+        // Terminado em `/` é outro repositório dentro do vault, não uma nota.
+        "?" if rest.ends_with('/') => None,
         "?" => Some((relative(rest, prefix)?, ChangeKind::New)),
         "1" => Some((path(8)?, edited(rest.get(..2)?)?)),
         // Renomeado e apagado em seguida: quem sumiu foi o nome antigo.
@@ -174,6 +177,13 @@ fn header(line: &str, status: &mut Status, upstream: &mut Option<String>) {
 
 /// O que as duas letras, do índice e do disco, dizem em relação ao `HEAD`.
 fn edited(codes: &str) -> Option<ChangeKind> {
+    match codes {
+        // Só anunciado, com `add -N`: o `HEAD` não o tem.
+        ".A" => return Some(ChangeKind::New),
+        // Tirado do índice e anunciado de novo: o `HEAD` o tem.
+        "DA" => return Some(ChangeKind::Edited),
+        _ => {}
+    }
     match (codes.starts_with('A'), codes.ends_with('D')) {
         // Preparada e apagada antes de entrar num commit.
         (true, true) => None,

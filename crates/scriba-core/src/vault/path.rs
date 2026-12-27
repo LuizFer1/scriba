@@ -67,6 +67,11 @@ impl VaultPath {
         }
     }
 
+    /// Se alguma parte do caminho começa por ponto.
+    pub fn is_hidden(&self) -> bool {
+        self.0.split('/').any(|part| part.starts_with('.'))
+    }
+
     pub fn is_note(&self) -> bool {
         self.has_extension("md")
     }
