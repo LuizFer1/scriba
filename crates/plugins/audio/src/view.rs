@@ -87,6 +87,41 @@ pub(crate) fn time(duration: Duration) -> String {
     }
 }
 
+/// O tempo de uma gravação: `02:14`, e `1:02:14` a partir de uma hora.
+pub(crate) fn clock_time(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds < 3600 {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    } else {
+        time(duration)
+    }
+}
+
+/// `12 min 40 s`.
+pub(crate) fn spelled(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
+        (0, 0, seconds) => format!("{seconds} s"),
+        (0, minutes, seconds) => format!("{minutes} min {seconds} s"),
+        (hours, minutes, _) => format!("{hours} h {minutes} min"),
+    }
+}
+
+/// `9,8 MB`, e em KB abaixo de um.
+pub(crate) fn size(bytes: usize) -> String {
+    let megabytes = bytes as f64 / f64::from(1 << 20);
+    if megabytes < 1. {
+        return format!("{} KB", bytes.div_ceil(1024));
+    }
+    let text = format!("{megabytes:.1} MB");
+    text.replace('.', &t("settings.decimal_separator"))
+}
+
+/// Algarismos da mesma largura, para o tempo não tremer.
+pub(crate) fn tabular() -> FontFeatures {
+    FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
+
 /// `1,5×`, com o separador decimal do idioma.
 fn speed_label(speed: f32) -> SharedString {
     let text = format!("{speed}×");
@@ -268,7 +303,7 @@ impl Audio {
                     .debug_selector(move || format!("audio-time-{clock}"))
                     .flex_none()
                     .text_size(zoomed(cx, AUDIO_TIME_TEXT))
-                    .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+                    .font_features(tabular())
                     .text_color(theme.secondary_foreground)
                     .child(times),
             )
@@ -477,7 +512,7 @@ fn speed_menu(menu: PopupMenu, now: &Entity<NowPlaying>, cx: &App) -> PopupMenu 
 #[cfg(test)]
 mod tests {
     // Sem `*`: o `test` do GPUI tomaria o lugar do padrão.
-    use super::{Duration, name, time};
+    use super::{Duration, clock_time, name, size, spelled, time};
 
     #[test]
     fn times_and_names_read_like_the_canvas() {
@@ -488,5 +523,17 @@ mod tests {
         assert_eq!(name("a/Gravação 14.30.flac", ""), "Gravação 14.30");
         assert_eq!(name("Entrevista.mp3", ""), "Entrevista.mp3");
         assert_eq!(name("Entrevista.mp3", "Ana"), "Ana");
+    }
+
+    #[test]
+    fn a_recording_reads_like_the_canvas() {
+        let lasting = Duration::from_secs;
+        assert_eq!(clock_time(lasting(134)), "02:14");
+        assert_eq!(clock_time(lasting(3723)), "1:02:03");
+        assert_eq!(spelled(lasting(760)), "12 min 40 s");
+        assert_eq!(spelled(lasting(40)), "40 s");
+        // O separador depende do idioma em que o teste roda.
+        assert_eq!(size(10_276_045).replace(',', "."), "9.8 MB");
+        assert_eq!(size(2000), "2 KB");
     }
 }

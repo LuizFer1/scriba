@@ -1,11 +1,26 @@
 {
   "audio.error.output": "Não foi possível tocar o áudio: {error}",
+  "audio.error.record": "A gravação falhou. Confira o microfone e o espaço em disco.",
+  "audio.error.save": "A gravação não foi salva na nota. O som continua guardado no computador.",
   "audio.missing": "{name} não está no vault.",
+  "audio.needs_note": "Abra uma nota em Live preview ou Fonte para gravar.",
   "audio.open_outside": "Abrir fora do Scriba",
   "audio.pause": "Pausar",
+  "audio.pause_recording": "Pausar a gravação",
+  "audio.paused_in": "Gravação em pausa em {note}",
   "audio.play": "Tocar",
   "audio.position": "Posição",
+  "audio.recording_in": "Gravando em {note}",
+  "audio.recording_name": "Gravação {date}",
+  "audio.resume_recording": "Continuar a gravação",
+  "audio.saved_in": "Gravação salva em {note}",
+  "audio.saving": "Salvando a gravação…",
+  "audio.show_in_note": "Ver na nota",
   "audio.speed": "Velocidade",
+  "audio.stop_recording": "Parar e pôr na nota",
   "audio.unplayable": "{name}: o Scriba não toca este formato.",
-  "plugin.audio.title": "Notas de áudio"
+  "cmd.audio_pause": "Pausar ou continuar a gravação",
+  "cmd.audio_record": "Gravar áudio",
+  "plugin.audio.title": "Notas de áudio",
+  "settings.keyboard.area.audio": "Áudio"
 }

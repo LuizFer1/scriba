@@ -35,6 +35,10 @@ pub fn use_system_devices() {
     SYSTEM_DEVICES.store(true, Ordering::Relaxed);
 }
 
+pub(crate) fn system_devices() -> bool {
+    SYSTEM_DEVICES.load(Ordering::Relaxed)
+}
+
 /// Por onde o som sai neste app.
 struct Devices(Arc<dyn Output>);
 
@@ -48,7 +52,7 @@ pub fn install(output: Arc<dyn Output>, cx: &mut App) {
 fn output(cx: &App) -> Option<Arc<dyn Output>> {
     match cx.try_global::<Devices>() {
         Some(devices) => Some(devices.0.clone()),
-        None if SYSTEM_DEVICES.load(Ordering::Relaxed) => Some(Arc::new(Speakers)),
+        None if system_devices() => Some(Arc::new(Speakers)),
         None => None,
     }
 }
@@ -91,7 +95,7 @@ struct Shared(Entity<NowPlaying>);
 impl Global for Shared {}
 
 impl NowPlaying {
-    fn shared(cx: &mut App) -> Entity<Self> {
+    pub(crate) fn shared(cx: &mut App) -> Entity<Self> {
         if let Some(shared) = cx.try_global::<Shared>() {
             return shared.0.clone();
         }
@@ -146,6 +150,15 @@ impl NowPlaying {
     fn retry(&mut self) {
         self.lengths
             .retain(|_, length| !matches!(length, Length::Broken(_)));
+    }
+
+    /// Pausa o que estiver tocando.
+    pub(crate) fn pause(&mut self, cx: &mut Context<Self>) {
+        if let (Some(current), Some(player)) = (&mut self.current, &self.player) {
+            player.pause();
+            current.playback.playing = false;
+            cx.notify();
+        }
     }
 
     /// Toca ou pausa `path`.

@@ -550,6 +550,13 @@ pub const AUDIO_NOTICE_BUTTON: f32 = 28.;
 /// A entrelinha da interface, que o editor não deve impor ao tocador.
 pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 
+/// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
+pub const RECORD_DOT: f32 = 8.;
+pub const RECORD_BUTTON: f32 = 22.;
+pub const RECORD_LEVEL_WIDTH: f32 = 3.;
+pub const RECORD_LEVEL_GAP: f32 = 2.;
+pub const RECORD_LEVEL_HEIGHTS: [f32; 5] = [4., 6., 8., 10., 12.];
+
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;
 #[allow(dead_code)]

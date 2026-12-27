@@ -1,11 +1,26 @@
 {
   "audio.error.output": "Couldn't play the audio: {error}",
+  "audio.error.record": "Recording failed. Check the microphone and the disk space.",
+  "audio.error.save": "The recording wasn't saved to the note. The sound is still kept on this computer.",
   "audio.missing": "{name} is not in the vault.",
+  "audio.needs_note": "Open a note in Live preview or Source to record.",
   "audio.open_outside": "Open outside Scriba",
   "audio.pause": "Pause",
+  "audio.pause_recording": "Pause recording",
+  "audio.paused_in": "Recording paused in {note}",
   "audio.play": "Play",
   "audio.position": "Position",
+  "audio.recording_in": "Recording in {note}",
+  "audio.recording_name": "Recording {date}",
+  "audio.resume_recording": "Resume recording",
+  "audio.saved_in": "Recording saved in {note}",
+  "audio.saving": "Saving the recording…",
+  "audio.show_in_note": "Show in note",
   "audio.speed": "Speed",
+  "audio.stop_recording": "Stop and add to note",
   "audio.unplayable": "{name}: Scriba can't play this format.",
-  "plugin.audio.title": "Audio notes"
+  "cmd.audio_pause": "Pause or resume recording",
+  "cmd.audio_record": "Record audio",
+  "plugin.audio.title": "Audio notes",
+  "settings.keyboard.area.audio": "Audio"
 }

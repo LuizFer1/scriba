@@ -309,3 +309,21 @@ fn a_block_id_hides_until_the_cursor_enters_its_line(cx: &mut TestAppContext) {
     set_cursor(&editor, cx, 8);
     assert!(shown(&editor, cx).contains("^decisao"));
 }
+
+#[gpui_kit::test]
+fn an_anchor_follows_typing_and_goes_with_the_text(cx: &mut TestAppContext) {
+    let (editor, cx) = open(cx, "um\ndois\n");
+    set_cursor(&editor, cx, 3);
+    let anchor = editor.update(cx, |editor, _| editor.anchor());
+    let at = |editor: &Editor, cx: &mut VisualTestContext| {
+        editor.read_with(cx, |editor, _| editor.anchored(&anchor))
+    };
+    set_cursor(&editor, cx, 0);
+    type_text(cx, "antes ");
+    assert_eq!(at(&editor, cx), Some(9));
+    keys(cx, "ctrl-z");
+    assert_eq!(at(&editor, cx), Some(3));
+    // Uma mudança de fora troca o texto inteiro: a posição já não vale.
+    editor.update(cx, |editor, cx| editor.set_text("outro\n", cx));
+    assert_eq!(at(&editor, cx), None);
+}

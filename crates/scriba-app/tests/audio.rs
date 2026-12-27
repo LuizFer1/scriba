@@ -1,5 +1,9 @@
 //! O tocador dos áudios embutidos na nota, sobre um vault temporário e com uma
-//! saída de som de mentira, que "toca" só o que o teste deixa.
+//! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
+//! com um microfone de mentira, está em `audio/record.rs`.
+
+#[path = "audio/record.rs"]
+mod record;
 
 use std::path::Path;
 use std::sync::Arc;

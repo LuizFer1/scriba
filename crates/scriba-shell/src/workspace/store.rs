@@ -93,7 +93,12 @@ pub struct VaultStore {
 
 /// A ordem da árvore gravada em `root`, sem abrir o store.
 pub(super) fn saved_tree_sort(root: &Path) -> TreeSort {
-    load::<VaultConfig>(&root.join(DIR), CONFIG).tree_sort
+    saved_config(root).tree_sort
+}
+
+/// A configuração gravada de um vault que não está aberto.
+pub(super) fn saved_config(root: &Path) -> VaultConfig {
+    load(&root.join(DIR), CONFIG)
 }
 
 impl VaultStore {

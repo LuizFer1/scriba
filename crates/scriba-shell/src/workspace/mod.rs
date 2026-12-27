@@ -2,6 +2,7 @@
 
 mod api;
 mod attachments;
+pub use attachments::{Attached, Deferred, attach_to_disk};
 mod bar_menu;
 mod block_complete;
 pub mod block_focus;

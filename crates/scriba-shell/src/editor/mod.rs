@@ -15,6 +15,7 @@
 //! cx.subscribe(&editor, |this, editor, event, cx| { /* … */ }).detach();
 //! ```
 
+mod anchor;
 mod blocks;
 mod buffer;
 mod clipboard;
@@ -55,6 +56,7 @@ use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 use scriba_core::vault::VaultPath;
 
+pub use anchor::Anchor;
 use buffer::{Buffer, EditKind};
 use complete::Completion;
 pub use complete::CompletionItem;

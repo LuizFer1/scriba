@@ -1,6 +1,7 @@
 //! Notas de áudio: grava o microfone para um WAV temporário, que sobrevive a
 //! uma queda, e depois o compacta em FLAC. Toca um áudio de cada vez, em
-//! qualquer velocidade. Na nota, um áudio embutido vira um tocador.
+//! qualquer velocidade. Na nota, um áudio embutido vira um tocador; o que se
+//! grava pelo app entra na nota em foco.
 
 mod blocks;
 pub mod flac;
@@ -10,6 +11,8 @@ pub mod pending;
 mod player;
 mod recorder;
 mod resample;
+mod service;
+mod status;
 mod stretch;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -21,9 +24,12 @@ pub use input::{Input, InputError, Microphone, Stream};
 pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
+pub use service::install_input;
 
+use scriba_shell::commands::Command;
+use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Profile};
+use scriba_shell::plugins::{Plugin, Profile, Registrar};
 
 pub const PLUGIN: Plugin = Plugin {
     id: "audio",
@@ -32,12 +38,26 @@ pub const PLUGIN: Plugin = Plugin {
         pt_br: include_str!("../locales/pt-BR.json"),
         en: include_str!("../locales/en.json"),
     },
-    register: blocks::register,
+    register,
     about: None,
     needs: &[],
     ask: None,
     arrives_off: true,
 };
+
+fn register(cx: &mut Registrar) {
+    blocks::register(cx);
+    status::register(cx);
+    let commands: [(&str, &str, Handler); 2] = [
+        ("audio.record", "cmd.audio_record", service::record),
+        ("audio.pause", "cmd.audio_pause", service::pause),
+    ];
+    for (id, title, run) in commands {
+        let mut command = Command::new(id, title, &[], run);
+        command.group = Some("editor");
+        register_command(cx, command);
+    }
+}
 
 #[cfg(test)]
 mod tests;

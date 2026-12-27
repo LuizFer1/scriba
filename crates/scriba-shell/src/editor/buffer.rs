@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use super::anchor::Anchors;
 use super::indent;
 use scriba_core::preview::{ListMarker, line_prefix};
 use unicode_segmentation::GraphemeCursor;
@@ -40,15 +41,23 @@ pub enum EditKind {
 }
 
 /// Uma substituição já aplicada; `at` vale no texto daquele momento.
-struct Edit {
-    at: usize,
-    removed: String,
-    inserted: String,
+pub(super) struct Edit {
+    pub(super) at: usize,
+    pub(super) removed: String,
+    pub(super) inserted: String,
 }
 
 impl Edit {
+    pub(super) fn new(at: usize, removed: &str, inserted: &str) -> Self {
+        Self {
+            at,
+            removed: removed.to_owned(),
+            inserted: inserted.to_owned(),
+        }
+    }
+
     /// Tira o começo e o fim que o que saiu e o que entrou têm em comum.
-    fn minimize(&mut self) {
+    pub(super) fn minimize(&mut self) {
         let same = |(a, b): &(char, char)| a == b;
         let tail: usize = self
             .inserted
@@ -92,6 +101,8 @@ pub struct Buffer {
     grouping: bool,
     /// A composição aberta já tem seu passo na pilha.
     group_started: bool,
+    /// As posições que acompanham as edições.
+    pub(super) anchors: Anchors,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -182,11 +193,8 @@ impl Buffer {
         if range.is_empty() && new.is_empty() {
             return;
         }
-        let edit = Edit {
-            at: range.start,
-            removed: self.text[range.clone()].to_owned(),
-            inserted: new.to_owned(),
-        };
+        let edit = Edit::new(range.start, &self.text[range.clone()], new);
+        self.anchors.replaced(edit.at, &edit.removed, new);
         let join = if self.grouping {
             self.group_started
         } else {
@@ -407,6 +415,7 @@ impl Buffer {
         // Anda para trás no histórico, com o texto de cada estado sem o trecho.
         let mut text = self.text.clone();
         self.text.insert_str(at, new);
+        self.anchors.replaced(at, "", new);
         self.selection = shifted(self.selection, at);
         self.redo.clear();
         self.coalesce = false;
@@ -465,6 +474,8 @@ impl Buffer {
             return false;
         };
         for edit in transaction.edits.iter().rev() {
+            self.anchors
+                .replaced(edit.at, &edit.inserted, &edit.removed);
             self.text
                 .replace_range(edit.at..edit.at + edit.inserted.len(), &edit.removed);
         }
@@ -480,6 +491,8 @@ impl Buffer {
             return false;
         };
         for edit in &transaction.edits {
+            self.anchors
+                .replaced(edit.at, &edit.removed, &edit.inserted);
             self.text
                 .replace_range(edit.at..edit.at + edit.removed.len(), &edit.inserted);
         }
