@@ -50,6 +50,24 @@ pub(crate) fn load(files: &Files) -> impl Fn(&str) -> Option<Vec<u8>> {
     |name| std::fs::read(files.get(name)?).ok()
 }
 
+/// Os bytes dos arquivos citados, pelo nome.
+pub(crate) type Contents = HashMap<String, Vec<u8>>;
+
+/// Lê todos de uma vez, para o quadro desenhar de novo sem voltar ao disco.
+/// Fora da thread da interface.
+pub(crate) fn contents(files: &Files) -> Contents {
+    let load = load(files);
+    let read = files
+        .keys()
+        .filter_map(|name| Some((name.clone(), load(name)?)));
+    read.collect()
+}
+
+/// Como [`load`], do que já foi lido.
+pub(crate) fn cached(contents: &Contents) -> impl Fn(&str) -> Option<Vec<u8>> {
+    |name| contents.get(name).cloned()
+}
+
 pub(crate) fn theme(cx: &App) -> Theme {
     if cx.theme().mode.is_dark() {
         Theme::Dark

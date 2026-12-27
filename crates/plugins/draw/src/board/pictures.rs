@@ -3,16 +3,17 @@
 //! maior que a janela vira imagem só nessa parte, com menos folga quando o lado
 //! ou a memória não dão. Sem janela.
 
-use std::collections::HashSet;
+mod changed;
+
 use std::sync::Arc;
 
 use gpui_kit::RenderImage;
-use serde_json::Value;
 
-use crate::edit::Changes;
 use crate::files::render_image;
-use crate::paint::{Load, MAX_SIDE, Rect, Theme, Tree, area, layers, parse, render, svg};
-use crate::scene::{Kind, Scene};
+use crate::paint::{Load, MAX_SIDE, Rect, Theme, Tree, layers, parse, render};
+use crate::scene::{Element, Scene};
+
+pub(super) use changed::{change, copy, redraw};
 
 /// O que as imagens fora da vista podem ocupar junto com as de dentro.
 const KEPT_BYTES: usize = 128 * 1024 * 1024;
@@ -28,6 +29,10 @@ pub(super) struct Layer {
     area: Rect,
     tree: Arc<Tree>,
     picture: Option<Picture>,
+    /// Sobe a cada mudança de um gesto: uma pintura pedida antes chega atrasada.
+    version: u64,
+    /// O `tree` é de antes de um gesto: falta desenhar de novo.
+    stale: bool,
 }
 
 /// O que foi pintado de um elemento. Sem `image`, a pintura falhou, e não é
@@ -49,6 +54,19 @@ pub(super) struct Job {
     scale: f64,
     /// A parte da resolução pedida que a imagem tem, até 1.
     sharpness: f64,
+    /// A versão da camada quando o pedido foi feito.
+    version: u64,
+    /// O elemento a desenhar de novo antes de pintar.
+    redraw: Option<Element>,
+}
+
+/// Uma imagem pronta e de que camada, como ela estava no pedido.
+pub(super) struct Painted {
+    index: usize,
+    version: u64,
+    area: Rect,
+    tree: Arc<Tree>,
+    picture: Picture,
 }
 
 /// Das cenas às camadas, na ordem de desenho. Fora da thread da interface.
@@ -62,63 +80,11 @@ pub(super) fn read(scene: &Scene, theme: Theme, load: Load) -> Vec<Layer> {
             area,
             tree: Arc::new(parse(&svg)?),
             picture: None,
+            version: 0,
+            stale: false,
         })
     });
     parsed.collect()
-}
-
-/// Leva às camadas o que um gesto mudou e devolve as imagens que saíram. O que
-/// só andou leva a imagem junto; o resto é desenhado de novo, como o que está
-/// numa moldura mudada ou anda dentro de uma, por causa do recorte dela.
-pub(super) fn change(
-    layers: &mut [Layer],
-    scene: &Scene,
-    changes: &Changes,
-    theme: Theme,
-    load: Load,
-) -> Vec<Arc<RenderImage>> {
-    let changed = changes.elements.iter();
-    let changed = changed.filter_map(|&ix| scene.elements.get(ix));
-    let frames: HashSet<&str> = changed
-        .filter(|one| one.kind == Kind::Frame)
-        .map(|one| one.id.as_str())
-        .collect();
-    let mut gone = Vec::new();
-    for layer in layers {
-        let Some(element) = scene.elements.get(layer.element) else {
-            continue;
-        };
-        let frame = element.raw.get("frameId").and_then(Value::as_str);
-        let clipped = frame.is_some_and(|id| frames.contains(id));
-        if !clipped && changes.elements.binary_search(&layer.element).is_err() {
-            continue;
-        }
-        if let Some([x, y]) = changes.shift.filter(|_| frame.is_none()) {
-            layer.area.x += x;
-            layer.area.y += y;
-            if let Some(picture) = &mut layer.picture {
-                picture.covers.x += x;
-                picture.covers.y += y;
-            }
-        } else if let Some(tree) = parse(&svg(scene, &[element], theme, load)) {
-            gone.extend(layer.picture.take().and_then(|picture| picture.image));
-            layer.tree = Arc::new(tree);
-            layer.area = area(&[element]);
-        }
-    }
-    gone
-}
-
-/// Pinta na hora o que um gesto deixou sem imagem, para não piscar, e devolve
-/// as imagens que saíram.
-pub(super) fn repaint(layers: &mut [Layer], view: Rect, scale: f64) -> Vec<Arc<RenderImage>> {
-    let mut jobs = wanted(layers, view, scale);
-    jobs.retain(|job| {
-        let layer = layers.get(job.index);
-        layer.is_some_and(|layer| layer.picture.is_none())
-    });
-    let painted = run(jobs);
-    put(layers, painted, view)
 }
 
 fn overlap(a: Rect, b: Rect) -> Option<Rect> {
@@ -205,9 +171,10 @@ pub(super) fn wanted(layers: &[Layer], view: Rect, scale: f64) -> Vec<Job> {
             (layer.area, 1.)
         };
         let seen = overlap(layer.area, view);
-        let fresh = layer.picture.as_ref().is_some_and(|picture| {
-            picture.scale == scale && seen.is_none_or(|seen| contains(picture.covers, seen))
-        });
+        let fresh = !layer.stale
+            && layer.picture.as_ref().is_some_and(|picture| {
+                picture.scale == scale && seen.is_none_or(|seen| contains(picture.covers, seen))
+            });
         (!fresh).then(|| Job {
             index,
             area: layer.area,
@@ -215,6 +182,8 @@ pub(super) fn wanted(layers: &[Layer], view: Rect, scale: f64) -> Vec<Job> {
             region,
             scale,
             sharpness,
+            version: layer.version,
+            redraw: None,
         })
     });
     jobs.collect()
@@ -247,8 +216,15 @@ fn paint(job: &Job) -> Picture {
 }
 
 /// Pinta os pedidos. Fora da thread da interface.
-pub(super) fn run(jobs: Vec<Job>) -> Vec<(usize, Picture)> {
-    jobs.iter().map(|job| (job.index, paint(job))).collect()
+pub(super) fn run(jobs: Vec<Job>) -> Vec<Painted> {
+    let painted = jobs.into_iter().map(|job| Painted {
+        picture: paint(&job),
+        index: job.index,
+        version: job.version,
+        area: job.area,
+        tree: job.tree,
+    });
+    painted.collect()
 }
 
 fn bytes(image: &RenderImage) -> usize {
@@ -266,15 +242,27 @@ pub(super) fn paint_now(layers: &mut [Layer], view: Rect, scale: f64) {
 /// e, passando de [`KEPT_BYTES`], as que estão longe de `view`.
 pub(super) fn put(
     layers: &mut [Layer],
-    painted: Vec<(usize, Picture)>,
+    painted: Vec<Painted>,
     view: Rect,
 ) -> Vec<Arc<RenderImage>> {
     let mut gone = Vec::new();
-    for (index, picture) in painted {
-        if let Some(layer) = layers.get_mut(index) {
-            let old = layer.picture.replace(picture);
-            gone.extend(old.and_then(|old| old.image));
+    for one in painted {
+        let Some(layer) = layers.get_mut(one.index) else {
+            continue;
+        };
+        let mut picture = one.picture;
+        if layer.version == one.version {
+            layer.tree = one.tree;
+            layer.stale = false;
+        } else if picture.image.is_some() {
+            // Um gesto mexeu nela durante a pintura: a imagem vai para onde o
+            // elemento está agora.
+            picture.covers = changed::stretched(picture.covers, one.area, layer.area);
+        } else {
+            continue;
         }
+        let old = layer.picture.replace(picture);
+        gone.extend(old.and_then(|old| old.image));
     }
     let mut total: usize = images(layers).map(|(image, _)| bytes(image)).sum();
     let near = around(view);
@@ -339,6 +327,8 @@ mod tests {
             area,
             tree: Arc::new(parse(svg).unwrap()),
             picture: None,
+            version: 0,
+            stale: false,
         }
     }
 
@@ -407,34 +397,6 @@ mod tests {
         assert_eq!(many[0].region, view);
         assert!(many[0].sharpness < 1.);
         assert!(bytes(&many) <= LARGE_BYTES as f64 * 1.001);
-    }
-
-    #[test]
-    fn what_a_resized_frame_clips_is_drawn_again_and_what_moved_keeps_its_picture() {
-        let text = r#"{"elements": [
-            {"id": "f", "type": "frame", "width": 100, "height": 100},
-            {"id": "a", "type": "rectangle", "width": 20, "height": 20, "frameId": "f"},
-            {"id": "b", "type": "rectangle", "width": 20, "height": 20}
-        ]}"#;
-        let scene = Scene::read(text).unwrap();
-        let view = rect(-100., -100., 400., 400.);
-        let mut layers = read(&scene, Theme::Light, &|_| None);
-        paint_now(&mut layers, view, 1.);
-        let changes = |elements, shift| Changes {
-            elements,
-            shift,
-            done: false,
-        };
-        let resized = changes(vec![0], None);
-        let gone = change(&mut layers, &scene, &resized, Theme::Light, &|_| None);
-        assert_eq!(gone.len(), 2);
-        assert!(repaint(&mut layers, view, 1.).is_empty());
-        assert_eq!(images(&layers).count(), 3);
-
-        let before = images(&layers).last().unwrap().1;
-        let moved = changes(vec![2], Some([5., 0.]));
-        assert!(change(&mut layers, &scene, &moved, Theme::Light, &|_| None).is_empty());
-        assert_eq!(images(&layers).last().unwrap().1.x, before.x + 5.);
     }
 
     #[test]

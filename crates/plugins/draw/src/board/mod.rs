@@ -18,7 +18,7 @@ use scriba_shell::workspace::panels::PanelContext;
 use serde_json::Value;
 
 use crate::edit::Editor;
-use crate::files::{self, Files};
+use crate::files::{self, Contents, Files};
 use crate::paint::{Rect, Theme};
 use crate::scene::{Error, Scene};
 use camera::ZOOM_STEP;
@@ -47,6 +47,8 @@ struct Sheet {
     /// Os arquivos que o desenho cita, e onde foram achados.
     names: Vec<String>,
     files: Files,
+    /// O que há neles, lido com o desenho: um gesto não volta ao disco.
+    contents: Arc<Contents>,
 }
 
 fn grid(scene: &Scene) -> Option<f64> {
@@ -276,7 +278,8 @@ impl Board {
                         return;
                     };
                     let prepared = cx.background_executor().spawn(async move {
-                        let layers = pictures::read(&scene, theme, &files::load(&files));
+                        let contents = Arc::new(files::contents(&files));
+                        let layers = pictures::read(&scene, theme, &files::cached(&contents));
                         Sheet {
                             layers,
                             grid: grid(&scene),
@@ -285,6 +288,7 @@ impl Board {
                             revision,
                             names,
                             files,
+                            contents,
                         }
                     });
                     let mut sheet = prepared.await;
@@ -370,14 +374,25 @@ impl Board {
             return;
         }
         let (view, scale) = self.looking();
-        let jobs = pictures::wanted(self.layers(), view, scale);
+        let Some(Ok(sheet)) = &self.sheet else {
+            return;
+        };
+        let mut jobs = pictures::wanted(&sheet.layers, view, scale);
         if jobs.is_empty() {
             return;
         }
+        // Uma pintura por vez: o que um gesto mudar enquanto ela corre vai na
+        // seguinte, como estiver então.
+        let around = pictures::copy(sheet.editor.scene(), &sheet.layers, &mut jobs);
+        let (theme, contents) = (sheet.theme, sheet.contents.clone());
         self.painting = Some(cx.spawn(async move |this, cx| {
             let painted = cx
                 .background_executor()
-                .spawn(async move { pictures::run(jobs) })
+                .spawn(async move {
+                    let load = files::cached(&contents);
+                    pictures::redraw(&mut jobs, &around, theme, &load);
+                    pictures::run(jobs)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 let (view, _) = this.looking();

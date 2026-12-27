@@ -10,7 +10,6 @@ use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
 
 use super::{Board, pictures};
 use crate::edit::{self, Event, Grip, PAD, Point as ScenePoint, Quad};
-use crate::files;
 use crate::scene::Stamp;
 
 /// A pausa depois do último gesto até a cena ir para o texto.
@@ -46,7 +45,6 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (view, scale) = self.looking();
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };
@@ -57,15 +55,8 @@ impl Board {
         let changes = sheet.editor.pointer(event, modifiers);
         if !changes.elements.is_empty() {
             self.edits += 1;
-            // A pintura em curso era das camadas como estavam.
-            self.painting = None;
-            let load = files::load(&sheet.files);
-            let scene = sheet.editor.scene();
-            let mut gone = pictures::change(&mut sheet.layers, scene, &changes, sheet.theme, &load);
-            gone.extend(pictures::repaint(&mut sheet.layers, view, scale));
-            for image in gone {
-                cx.drop_image(image, Some(&mut *window));
-            }
+            // Aqui só a geometria; o desenho de novo vai com a próxima pintura.
+            pictures::change(&mut sheet.layers, sheet.editor.scene(), &changes);
         }
         if changes.done {
             self.schedule(window, cx);
@@ -161,11 +152,15 @@ impl Board {
         }));
     }
 
+    /// O texto a escrever, se há um gesto por escrever; ele deixa de estar
+    /// pendente.
+    fn take_unsaved(&mut self, cx: &App) -> Option<String> {
+        self.unsaved.take().and_then(|_| self.written(cx))
+    }
+
     /// Escreve o que falta como uma edição, que a janela grava.
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.unsaved.take().is_some()
-            && let Some(text) = self.written(cx)
-        {
+        if let Some(text) = self.take_unsaved(cx) {
             self.note
                 .update(cx, |note, cx| note.edit_text(&text, window, cx));
             self.wrote(cx);
@@ -174,9 +169,7 @@ impl Board {
 
     /// Como [`Board::save`], para quando a janela já vai usar o texto.
     pub(super) fn flush(&mut self, cx: &mut Context<Self>) {
-        if self.unsaved.take().is_some()
-            && let Some(text) = self.written(cx)
-        {
+        if let Some(text) = self.take_unsaved(cx) {
             self.note.update(cx, |note, cx| note.set_text(&text, cx));
             self.wrote(cx);
         }

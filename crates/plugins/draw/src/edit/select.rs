@@ -15,27 +15,29 @@ pub(super) fn pickable(element: &Element) -> bool {
 }
 
 /// A forma ou seta em que um texto está escrito.
-fn container(element: &Element) -> Option<&str> {
+pub(super) fn container(element: &Element) -> Option<&str> {
     element.raw.get("containerId").and_then(Value::as_str)
 }
 
-/// O elemento de cima em `at`. Um texto escrito numa forma conta como ela.
+/// O elemento de cima em `at`. Um texto escrito numa forma conta como ela: com
+/// a forma presa, o clique passa para o que está debaixo; apagada, fica o texto.
 pub(super) fn topmost(scene: &Scene, at: Point, zoom: f64) -> Option<usize> {
     let elements = scene.elements.iter().enumerate().rev();
-    let (ix, found) = elements
-        .filter(|(_, one)| pickable(one))
-        .find(|(_, one)| hit(one, at, zoom))?;
-    let Some(id) = container(found) else {
-        return Some(ix);
-    };
-    match scene.elements.iter().position(|one| one.id == id) {
-        Some(around) => scene
-            .elements
-            .get(around)
-            .is_some_and(pickable)
-            .then_some(around),
-        None => Some(ix),
-    }
+    let mut under = elements.filter(|(_, one)| pickable(one) && hit(one, at, zoom));
+    under.find_map(|(ix, found)| {
+        let around = container(found).and_then(|id| {
+            let mut all = scene.elements.iter();
+            all.position(|one| one.id == id && !one.is_deleted)
+        });
+        match around {
+            Some(around) => scene
+                .elements
+                .get(around)
+                .is_some_and(pickable)
+                .then_some(around),
+            None => Some(ix),
+        }
+    })
 }
 
 /// O grupo que um clique no elemento pega: o de fora, ou o seguinte para dentro

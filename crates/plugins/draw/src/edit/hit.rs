@@ -4,7 +4,9 @@
 use std::f64::consts::TAU;
 
 use super::{Grip, Point};
-use crate::paint::{Theme, bounded, color, extent, is_loop, points, rotate};
+use crate::paint::{
+    Theme, bounded, color, extent, flatten, is_loop, points, rotate, segment_distance_sq, spline,
+};
 use crate::scene::{Element, Kind};
 
 /// A folga para pegar uma borda, em pixels de tela.
@@ -18,8 +20,8 @@ const TURN_GAP: f64 = 28.;
 const REACH: f64 = 7.;
 /// Um lado menor que isto, na tela, não tem alça no meio.
 const SIDE_ROOM: f64 = 32.;
-/// Os pontos por trecho de uma curva e os de uma elipse.
-const CURVE_STEPS: u32 = 12;
+/// Quanto a curva em retas pode se afastar, e os pontos de uma elipse.
+const FLATNESS: f64 = 1.;
 const ELLIPSE_STEPS: u32 = 48;
 
 /// Um retângulo girado em torno do meio.
@@ -130,31 +132,6 @@ fn closed(mut points: Vec<Point>) -> Vec<Point> {
     points
 }
 
-/// A curva que passa pelos pontos, como a do rough, em trechos retos.
-fn smoothed(points: &[Point]) -> Vec<Point> {
-    let at = |ix: usize| points.get(ix.min(points.len().saturating_sub(1)));
-    let mut out: Vec<Point> = points.first().copied().into_iter().collect();
-    for ix in 0..points.len().saturating_sub(1) {
-        let four = (at(ix.saturating_sub(1)), at(ix), at(ix + 1), at(ix + 2));
-        let (Some(&a), Some(&b), Some(&c), Some(&d)) = four else {
-            continue;
-        };
-        for step in 1..=CURVE_STEPS {
-            let t = f64::from(step) / f64::from(CURVE_STEPS);
-            let u = 1. - t;
-            out.push([0, 1].map(|axis| {
-                let first = b[axis] + (c[axis] - a[axis]) / 6.;
-                let second = c[axis] - (d[axis] - b[axis]) / 6.;
-                u * u * u * b[axis]
-                    + 3. * u * u * t * first
-                    + 3. * u * t * t * second
-                    + t * t * t * c[axis]
-            }));
-        }
-    }
-    out
-}
-
 /// O risco do elemento, a partir de `x`, `y`, sem o giro.
 fn outline(element: &Element) -> Vec<Point> {
     let [w, h] = [element.width, element.height].map(bounded);
@@ -164,7 +141,8 @@ fn outline(element: &Element) -> Vec<Point> {
             let curved = element.kind != Kind::Freedraw && element.roundness.is_some();
             match points.as_slice() {
                 &[one] => vec![one, one],
-                [_, _, _, ..] if curved => smoothed(&points),
+                // A mesma curva que o rough risca, em trechos retos.
+                [_, _, _, ..] if curved => flatten(&spline(&points), FLATNESS),
                 _ => points,
             }
         }
@@ -192,17 +170,6 @@ fn filled(element: &Element) -> bool {
     }
 }
 
-fn distance(at: Point, a: Point, b: Point) -> f64 {
-    let (side, to) = ([b[0] - a[0], b[1] - a[1]], [at[0] - a[0], at[1] - a[1]]);
-    let length = side[0] * side[0] + side[1] * side[1];
-    let part = if length > 0. {
-        ((to[0] * side[0] + to[1] * side[1]) / length).clamp(0., 1.)
-    } else {
-        0.
-    };
-    (to[0] - side[0] * part).hypot(to[1] - side[1] * part)
-}
-
 /// Um ponto está dentro se uma reta dele para a direita cruza o contorno um
 /// número ímpar de vezes.
 fn surrounds(outline: &[Point], at: Point) -> bool {
@@ -223,6 +190,6 @@ pub(super) fn hit(element: &Element, at: Point, zoom: f64) -> bool {
     let outline = outline(element);
     let near = outline
         .windows(2)
-        .any(|side| matches!(side, &[a, b] if distance(at, a, b) <= reach));
+        .any(|side| matches!(side, &[a, b] if segment_distance_sq(at, a, b) <= reach * reach));
     near || (filled(element) && surrounds(&outline, at))
 }

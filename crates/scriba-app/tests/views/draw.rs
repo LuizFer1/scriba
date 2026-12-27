@@ -556,3 +556,109 @@ fn a_gesture_made_while_the_drawing_is_read_again_is_kept(cx: &mut TestAppContex
     let text = shell.read_with(cx, |shell, _| shell.active_text().unwrap().to_owned());
     assert_eq!(rectangle(&text), [101.25, 80.]);
 }
+
+fn active_text(shell: &Shell, cx: &mut VisualTestContext) -> String {
+    shell.read_with(cx, |shell, _| shell.active_text().unwrap().to_owned())
+}
+
+#[gpui_kit::test]
+fn a_pulled_handle_resizes_the_element_and_its_picture(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let zoom = camera(&shell, cx).zoom;
+    let inside = on_screen(&shell, cx, [120., 100.]);
+    cx.simulate_click(inside, Modifiers::default());
+    settle(cx);
+    let board = board(&shell, cx);
+    let before = board.read_with(cx, |board, _| board.first_image()).unwrap();
+
+    // A alça do canto de baixo, 8 px para fora do retângulo.
+    let pad = 8. / zoom;
+    let corner = on_screen(&shell, cx, [340.25 + pad, 200. + pad]);
+    let end = corner + point(px(40.), px(30.));
+    cx.simulate_mouse_down(corner, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let after = board.read_with(cx, |board, _| board.first_image()).unwrap();
+    assert!(after.size(0).width > before.size(0).width);
+
+    cx.executor().advance_clock(Duration::from_millis(300));
+    settle(cx);
+    let scene = Scene::read(&active_text(&shell, cx)).unwrap();
+    let found = scene.elements.iter().find(|one| one.id == "Rc3fQm9aTz");
+    let found = found.unwrap();
+    assert_eq!([found.x, found.y], [100.25, 80.]);
+    let expected = [240. + 40. / zoom, 120. + 30. / zoom];
+    assert!(
+        (found.width - expected[0]).abs() < 0.01 && (found.height - expected[1]).abs() < 0.01,
+        "{} {} {expected:?}",
+        found.width,
+        found.height
+    );
+}
+
+#[gpui_kit::test]
+fn losing_the_focus_in_a_drag_ends_the_gesture_where_it_is(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
+    let zoom = camera(&shell, cx).zoom;
+    let start = on_screen(&shell, cx, [120., 100.]);
+    let end = start + point(px(40.), px(30.));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    // O botão continua apertado, mas o gesto já acabou.
+    let further = end + point(px(50.), px(0.));
+    cx.simulate_mouse_move(further, MouseButton::Left, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(300));
+    settle(cx);
+    let moved = rectangle(&active_text(&shell, cx));
+    let expected = [100.25 + 40. / zoom, 80. + 30. / zoom];
+    assert!(
+        (moved[0] - expected[0]).abs() < 0.01 && (moved[1] - expected[1]).abs() < 0.01,
+        "{moved:?} {expected:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_dragged_frame_takes_its_child_and_keeps_the_pictures(cx: &mut TestAppContext) {
+    const FRAMED: &str = r#"{"type": "excalidraw", "version": 2, "elements": [
+        {"id": "f", "type": "frame", "x": 0, "y": 0, "width": 200, "height": 200},
+        {"id": "a", "type": "rectangle", "x": 50, "y": 50, "width": 20, "height": 20, "frameId": "f"}
+    ]}"#;
+    let dir = vault(&[("moldura.excalidraw", FRAMED)]);
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "moldura.excalidraw");
+    let zoom = camera(&shell, cx).zoom;
+    let board = board(&shell, cx);
+    let image = board.read_with(cx, |board, _| board.first_image()).unwrap();
+
+    let edge = on_screen(&shell, cx, [0., 100.]);
+    let end = edge + point(px(40.), px(30.));
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(300));
+    settle(cx);
+
+    let same = board.read_with(cx, |board, _| board.first_image()).unwrap();
+    assert!(Arc::ptr_eq(&image, &same));
+    assert_eq!(board.read_with(cx, |board, _| board.painted()), 2);
+    let scene = Scene::read(&active_text(&shell, cx)).unwrap();
+    let [x, y] = [40. / zoom, 30. / zoom];
+    for (element, start) in scene.elements.iter().zip([0., 50.]) {
+        assert!(
+            (element.x - start - x).abs() < 0.01 && (element.y - start - y).abs() < 0.01,
+            "{} {} {}",
+            element.id,
+            element.x,
+            element.y
+        );
+    }
+}

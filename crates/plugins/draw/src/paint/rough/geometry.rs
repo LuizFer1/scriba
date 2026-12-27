@@ -28,6 +28,11 @@ pub(super) fn through(points: &[Point]) -> Vec<Point> {
     if let [a, b, c] = points {
         return vec![*a, *b, *c, *c];
     }
+    spline(points)
+}
+
+/// Os de [`through`] sem o caso de três pontos: a curva passa por todos.
+pub(crate) fn spline(points: &[Point]) -> Vec<Point> {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
         return Vec::new();
     };
@@ -52,7 +57,7 @@ fn distance_sq(a: Point, b: Point) -> f64 {
 }
 
 /// Os pontos de uma sequência de curvas cúbicas.
-pub(super) fn flatten(controls: &[Point], tolerance: f64) -> Vec<Point> {
+pub(crate) fn flatten(controls: &[Point], tolerance: f64) -> Vec<Point> {
     let mut out = Vec::new();
     for four in controls.windows(4).step_by(3) {
         if let &[a, b, c, d] = four {
@@ -138,7 +143,7 @@ pub(in crate::paint) fn simplify(points: &[Point], distance: f64) -> Vec<Point> 
     out
 }
 
-fn segment_distance_sq(p: Point, a: Point, b: Point) -> f64 {
+pub(crate) fn segment_distance_sq(p: Point, a: Point, b: Point) -> f64 {
     let length = distance_sq(a, b);
     if length == 0. {
         return distance_sq(p, a);

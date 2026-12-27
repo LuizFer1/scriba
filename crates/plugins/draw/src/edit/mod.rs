@@ -290,6 +290,10 @@ impl Editor {
         };
         if !drag.started {
             if let Some(click) = drag.click {
+                // Um clique no vazio sai também do grupo.
+                if click.is_empty() {
+                    self.entered = None;
+                }
                 self.selected = click;
             }
             return Changes::default();
@@ -311,7 +315,8 @@ impl Editor {
                 self.entered = None;
             }
             State::Lasso { kept, .. } => self.selected = kept,
-            State::Drag(drag) => {
+            // Sem arrasto nada mudou.
+            State::Drag(drag) if drag.started => {
                 for (ix, before) in drag.before {
                     if let Some(element) = self.scene.elements.get_mut(ix) {
                         *element = before;
@@ -319,6 +324,7 @@ impl Editor {
                     }
                 }
             }
+            State::Drag(_) => {}
         }
         changes
     }

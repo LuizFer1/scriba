@@ -438,3 +438,66 @@ fn the_selection_survives_reading_the_scene_again() {
     again.keep(&first);
     assert_eq!(chosen(&again), ["a"]);
 }
+
+#[test]
+fn a_click_goes_past_a_text_in_a_locked_shape_and_takes_one_whose_shape_is_gone() {
+    let label = |container: &str| json!({ "id": "t", "type": "text", "containerId": container, "x": 10, "y": 10, "width": 40, "height": 20 });
+    let mut locked = editor(json!([
+        rect("livre", [0., 0., 100., 100.], json!({})),
+        rect("presa", [0., 0., 100., 100.], json!({ "locked": true })),
+        label("presa"),
+    ]));
+    click(&mut locked, [20., 20.], NONE);
+    assert_eq!(chosen(&locked), ["livre"]);
+
+    let gone = json!({ "isDeleted": true });
+    let mut deleted = editor(json!([
+        rect("ida", [0., 0., 100., 100.], gone),
+        label("ida")
+    ]));
+    click(&mut deleted, [20., 20.], NONE);
+    assert_eq!(chosen(&deleted), ["t"]);
+}
+
+#[test]
+fn a_click_on_nothing_inside_the_box_also_leaves_the_group() {
+    let groups = |ids: &[&str]| json!({ "groupIds": ids });
+    let mut editor = editor(json!([
+        rect("a", [0., 0., 50., 50.], groups(&["dentro", "fora"])),
+        rect("b", [100., 0., 50., 50.], groups(&["dentro", "fora"])),
+        rect("c", [200., 0., 50., 50.], groups(&["fora"])),
+    ]));
+    click(&mut editor, [25., 25.], NONE);
+    down(&mut editor, [25., 25.], NONE, 2);
+    up(&mut editor);
+    assert_eq!(chosen(&editor), ["a", "b"]);
+    click(&mut editor, [75., 25.], NONE);
+    assert!(chosen(&editor).is_empty());
+    click(&mut editor, [25., 25.], NONE);
+    assert_eq!(chosen(&editor), ["a", "b", "c"]);
+}
+
+#[test]
+fn escape_before_dragging_changes_nothing() {
+    let mut editor = editor(json!([rect("a", [0., 0., 100., 50.], json!({}))]));
+    down(&mut editor, [50., 25.], NONE, 1);
+    assert!(editor.pointer(Event::Cancel, NONE).elements.is_empty());
+    assert!(!editor.busy());
+    assert_eq!(chosen(&editor), ["a"]);
+}
+
+#[test]
+fn a_turned_arrow_takes_its_label_along_without_turning_it() {
+    let mut editor = editor(json!([
+        { "id": "s", "type": "arrow", "x": 0, "y": 0, "width": 100, "height": 0, "points": [[0, 0], [100, 0]] },
+        { "id": "r", "type": "text", "containerId": "s", "x": 30, "y": -30, "width": 40, "height": 20 },
+    ]));
+    click(&mut editor, [10., 0.], NONE);
+    assert_eq!(chosen(&editor), ["s"]);
+    let from = grip(&editor, Grip::Turn);
+    drag(&mut editor, from, [200., 0.], NONE);
+    assert!((element(&editor, "s").angle - FRAC_PI_2).abs() < 1e-9);
+    let label = element(&editor, "r");
+    assert_eq!(label.angle, 0.);
+    assert!(near([label.x, label.y], [50., -10.]), "{:?}", bounds(label));
+}
