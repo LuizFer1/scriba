@@ -296,6 +296,38 @@ fn another_audio_stops_the_previous_one() {
 }
 
 #[test]
+fn seeks_in_a_row_open_only_the_last_one() {
+    let rig = rig();
+    rig.player.play(fixture("tone.wav"));
+    rig.until(|now| now.playing);
+    // Com as fitas presas a thread não anda, e os pulos se acumulam.
+    let held = rig.deck.tapes.lock().unwrap();
+    for step in 1..=20 {
+        rig.player.seek(millis(step * 50));
+    }
+    drop(held);
+    rig.until(|now| now.position == millis(1_000));
+    // O primeiro pulo pode ter sido atendido antes de os outros chegarem.
+    let opened = rig.tapes().len();
+    assert!(opened <= 3, "{opened}");
+    // A velocidade que já está não abre de novo.
+    rig.player.set_speed(1.);
+    rig.player.pause();
+    rig.until(|now| !now.playing);
+    assert_eq!(rig.tapes().len(), opened);
+}
+
+#[test]
+fn seeking_past_the_end_before_it_is_known_is_the_end() {
+    let rig = rig();
+    rig.player.play(fixture("headerless.mp3"));
+    rig.player.seek(millis(9_000));
+    let end = rig.until(|now| !now.playing && now.duration.is_some());
+    assert_eq!(end.error, None);
+    assert_eq!(Some(end.position), end.duration);
+}
+
+#[test]
 fn an_mp3_without_a_header_is_counted_in_the_background() {
     let rig = rig();
     rig.player.play(fixture("headerless.mp3"));

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use rodio::cpal::{Error, ErrorKind};
 
 use crate::InputError;
-use crate::input::{Queue, ends_recording, open_error};
+use crate::input::{Queue, ends_stream, open_error};
 
 #[test]
 fn a_lost_microphone_empties_the_queue_without_waiting() {
@@ -45,9 +45,9 @@ fn a_blocked_or_missing_microphone_says_so() {
 fn only_a_real_failure_ends_the_recording() {
     use ErrorKind::*;
     for kind in [Xrun, DeviceChanged, RealtimeDenied] {
-        assert!(!ends_recording(kind), "{kind:?}");
+        assert!(!ends_stream(kind), "{kind:?}");
     }
     for kind in [DeviceNotAvailable, StreamInvalidated, BackendError] {
-        assert!(ends_recording(kind), "{kind:?}");
+        assert!(ends_stream(kind), "{kind:?}");
     }
 }

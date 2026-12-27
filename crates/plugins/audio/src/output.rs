@@ -9,7 +9,7 @@ use std::time::Duration;
 use rodio::cpal;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
 
-use crate::input::ends_recording;
+use crate::input::ends_stream;
 
 /// O que o driver ainda segura depois de pedir o som: só então foi ouvido.
 const LATENCY: Duration = Duration::from_millis(100);
@@ -41,7 +41,7 @@ impl Output for Speakers {
         let mut device = DeviceSinkBuilder::from_default_device()
             .map_err(|error| error.to_string())?
             .with_error_callback(move |error: cpal::Error| {
-                if ends_recording(error.kind()) {
+                if ends_stream(error.kind()) {
                     flag.store(true, Ordering::Release);
                 }
             })
@@ -49,7 +49,7 @@ impl Output for Speakers {
             .map_err(|error| error.to_string())?;
         device.log_on_drop(false);
         let (blocks, queue) = channel();
-        let pulled = Arc::new(AtomicU64::new(0));
+        let pulled = Arc::new(Pulled::default());
         device
             .mixer()
             .add(Queued::new(queue, pulled.clone(), count, hertz));
@@ -62,7 +62,6 @@ impl Output for Speakers {
             lost,
             channels,
             latency,
-            written: 0,
         }))
     }
 }
@@ -70,17 +69,14 @@ impl Output for Speakers {
 struct Speaker {
     _device: MixerDeviceSink,
     blocks: Sender<Vec<f32>>,
-    /// Amostras que o driver pediu desde a primeira de som.
-    pulled: Arc<AtomicU64>,
+    pulled: Arc<Pulled>,
     lost: Arc<AtomicBool>,
     channels: u64,
     latency: u64,
-    written: u64,
 }
 
 impl Sink for Speaker {
     fn write(&mut self, block: Vec<f32>) {
-        self.written += block.len() as u64;
         // O outro lado vive enquanto o aparelho estiver aberto.
         let _ = self.blocks.send(block);
     }
@@ -89,11 +85,37 @@ impl Sink for Speaker {
         if self.lost.load(Ordering::Acquire) {
             return Err("the output device is gone".into());
         }
-        let heard = self
-            .pulled
-            .load(Ordering::Acquire)
-            .saturating_sub(self.latency);
-        Ok(heard.min(self.written) / self.channels)
+        Ok(self.pulled.heard(self.latency) / self.channels)
+    }
+}
+
+/// O que o driver já pediu: as amostras de som e o silêncio depois da última.
+#[derive(Default)]
+pub(crate) struct Pulled {
+    sound: AtomicU64,
+    silence: AtomicU64,
+    heard: AtomicU64,
+}
+
+impl Pulled {
+    fn count(&self, sound: bool) {
+        if sound {
+            // Uma falta de dados no meio não é som que saiu.
+            self.silence.store(0, Ordering::Relaxed);
+            self.sound.fetch_add(1, Ordering::Release);
+        } else {
+            self.silence.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    /// Amostras de som que já passaram pelos `latency` do driver; o silêncio
+    /// do fim só serve para empurrar as últimas. Nunca anda para trás.
+    pub(crate) fn heard(&self, latency: u64) -> u64 {
+        // Nesta ordem, ler no meio de uma contagem só dá a menos.
+        let sound = self.sound.load(Ordering::Acquire);
+        let silence = self.silence.load(Ordering::Acquire);
+        let heard = (sound + silence).saturating_sub(latency).min(sound);
+        self.heard.fetch_max(heard, Ordering::Relaxed).max(heard)
     }
 }
 
@@ -104,7 +126,7 @@ pub(crate) struct Queued {
     /// Silêncio que falta para fechar o quadro: um quadro pela metade
     /// trocaria os canais.
     silence: u16,
-    pulled: Arc<AtomicU64>,
+    pulled: Arc<Pulled>,
     channels: ChannelCount,
     rate: SampleRate,
 }
@@ -112,7 +134,7 @@ pub(crate) struct Queued {
 impl Queued {
     pub(crate) fn new(
         blocks: Receiver<Vec<f32>>,
-        pulled: Arc<AtomicU64>,
+        pulled: Arc<Pulled>,
         channels: ChannelCount,
         rate: SampleRate,
     ) -> Self {
@@ -149,11 +171,7 @@ impl Iterator for Queued {
 
     fn next(&mut self) -> Option<f32> {
         let sound = self.sound();
-        // Antes do primeiro som nada conta; depois, o silêncio também, para o
-        // fim passar pelo atraso do driver.
-        if sound.is_some() || self.pulled.load(Ordering::Relaxed) > 0 {
-            self.pulled.fetch_add(1, Ordering::Release);
-        }
+        self.pulled.count(sound.is_some());
         Some(sound.unwrap_or(0.))
     }
 }

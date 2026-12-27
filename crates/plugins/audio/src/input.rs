@@ -101,7 +101,7 @@ where
             let _ = blocks.try_send(block.collect());
         },
         move |error: cpal::Error| {
-            if ends_recording(error.kind()) {
+            if ends_stream(error.kind()) {
                 lost.store(true, Ordering::Release);
             }
         },
@@ -109,8 +109,10 @@ where
     )
 }
 
-/// Falha passageira e troca de rota não param a gravação nem o que toca.
-pub(crate) fn ends_recording(kind: ErrorKind) -> bool {
+/// Se o erro encerra a gravação ou o que toca. Falha passageira não encerra,
+/// nem a troca de aparelho que o driver refaz sozinho; no Windows ele não
+/// refaz: o fluxo morre, e quem toca pode continuar de onde parou.
+pub(crate) fn ends_stream(kind: ErrorKind) -> bool {
     !matches!(
         kind,
         ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied

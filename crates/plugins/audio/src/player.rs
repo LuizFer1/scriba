@@ -92,7 +92,8 @@ impl Player {
         self.ask(Request::Speed(speed));
     }
 
-    /// Um aviso a cada mudança.
+    /// Um aviso a cada mudança. Há um só ouvinte: cada aviso vai para um
+    /// receptor só, e o que não é lido se acumula.
     pub fn playback(&self) -> async_channel::Receiver<Playback> {
         self.playback.clone()
     }
@@ -133,14 +134,27 @@ impl Engine {
 
     fn run(mut self, asked: &Receiver<Request>, tell: &async_channel::Sender<Playback>) {
         let mut told = None;
+        let mut waiting = None;
         loop {
             // Parada, a thread só acorda com um pedido.
-            let request = match &self.voice {
-                Some(_) => asked.recv_timeout(TICK),
-                None => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            let request = match (waiting.take(), &self.voice) {
+                (Some(request), _) => Ok(request),
+                (None, Some(_)) => asked.recv_timeout(TICK),
+                (None, None) => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match request {
                 Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => return,
+                // Arrastar a barra enfileira muitos pulos, e cada um reabre o
+                // arquivo: só o último vale.
+                Ok(Request::Seek(mut to)) => {
+                    waiting = loop {
+                        match asked.try_recv() {
+                            Ok(Request::Seek(later)) => to = later,
+                            other => break other.ok(),
+                        }
+                    };
+                    self.seek(to);
+                }
                 Ok(request) => self.obey(request),
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -176,6 +190,7 @@ impl Engine {
             Request::Counted(path, duration) => {
                 if let Some(now) = self.now.as_mut().filter(|now| now.path == path) {
                     now.duration = Some(duration);
+                    now.position = now.position.min(duration);
                 }
             }
             Request::Quit => {}
@@ -202,7 +217,7 @@ impl Engine {
     }
 
     fn set_speed(&mut self, speed: f32) {
-        if !speed.is_finite() {
+        if !speed.is_finite() || speed.clamp(0.75, 2.) == self.speed {
             return;
         }
         self.speed = speed.clamp(0.75, 2.);
@@ -224,7 +239,11 @@ impl Engine {
         now.error = None;
         if now.duration.is_none_or(|end| from < end) {
             match Voice::start(self.output.as_ref(), &now.path, from, self.speed) {
-                Ok(voice) => self.voice = Some(voice),
+                Ok(Some(voice)) => self.voice = Some(voice),
+                // Sem a duração não há como limitar o pulo: passar do fim é
+                // chegar a ele.
+                Ok(None) if now.duration.is_none() => {}
+                Ok(None) => now.error = Some(PlayError::Format),
                 Err(error) => now.error = Some(error),
             }
         }
@@ -301,18 +320,19 @@ struct Voice {
 }
 
 impl Voice {
+    /// `None` se não deu para pular até `from`.
     fn start(
         output: &dyn Output,
         path: &Path,
         from: Duration,
         speed: f32,
-    ) -> Result<Self, PlayError> {
+    ) -> Result<Option<Self>, PlayError> {
         let mut audio = open(path)?;
-        if !from.is_zero() {
-            guarded(|| audio.try_seek(from).map_err(|_| PlayError::Format))?;
+        if !from.is_zero() && !guarded(|| Ok(audio.try_seek(from).is_ok()))? {
+            return Ok(None);
         }
         let (rate, channels) = (audio.sample_rate().get(), audio.channels().get());
-        Ok(Self {
+        Ok(Some(Self {
             stretch: Stretch::new(rate, channels, speed),
             sink: output.open(rate, channels).map_err(PlayError::Output)?,
             audio,
@@ -322,7 +342,7 @@ impl Voice {
             channels: usize::from(channels),
             written: 0,
             drained: false,
-        })
+        }))
     }
 
     /// Completa a fila da saída. Devolve a posição no arquivo do que já saiu
