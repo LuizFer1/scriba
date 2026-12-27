@@ -96,6 +96,7 @@ impl Workspace {
             }
             return Ok(());
         };
+        self.flush_and_schedule(id, window, cx);
         let note = self.tab(id).and_then(Tab::note).ok_or(FsError::NotFound)?;
         // Escrever por cima apagaria a escolha que o usuário ainda deve.
         if note.blocked || note.failed {

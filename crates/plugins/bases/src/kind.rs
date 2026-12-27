@@ -20,7 +20,7 @@ pub fn register(cx: &mut Registrar) {
     register_file_kind(
         cx,
         FileKind {
-            extension: EXTENSION,
+            suffix: EXTENSION,
             icon: IconName::Table,
             open,
             embed,

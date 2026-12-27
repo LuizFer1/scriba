@@ -15,7 +15,9 @@ use crate::plugins::{Registrar, is_on};
 /// Um tipo de arquivo, além da nota, que o Scriba sabe abrir.
 #[derive(Clone, Copy)]
 pub struct FileKind {
-    pub extension: &'static str,
+    /// O fim do nome, sem o primeiro ponto: `base`, ou composto como
+    /// `excalidraw.md`. O que termina em `.md` continua a ser nota.
+    pub suffix: &'static str,
     pub icon: IconName,
     /// A vista que toma o lugar do editor na aba.
     pub open: fn(&Entity<NoteView>, &PanelContext, &mut Window, &mut App) -> Box<dyn FileView>,
@@ -30,6 +32,14 @@ pub trait FileView {
     fn shows_text(&self, cx: &App) -> bool;
     fn toggle_source(&self, cx: &mut App);
     fn focus(&self, window: &mut Window, cx: &mut App);
+    /// Escreve no [`NoteView`] que a vista recebeu o que ela ainda não
+    /// escreveu; sem nada pendente, não mexe no texto. É chamado no meio de uma
+    /// atualização do [`Workspace`]: não pode chamar de volta a ele.
+    ///
+    /// Fora daqui a vista muda o texto com [`NoteView::edit_text`] ou
+    /// [`Workspace::edit_note`]: o `set_text` não avisa a janela, e a mudança
+    /// não seria gravada.
+    fn flush(&self, _: &mut App) {}
 }
 
 /// Cada tipo com o plugin que o trouxe.
@@ -44,10 +54,12 @@ impl Global for KindRegistry {}
 pub struct FileKinds(Rc<[(FileKind, Option<&'static str>)]>);
 
 impl FileKinds {
+    /// O tipo de `path`: entre dois que servem, o do sufixo mais longo.
     fn entry(&self, path: &VaultPath) -> Option<(FileKind, Option<&'static str>)> {
         self.0
             .iter()
-            .find(|(kind, _)| path.has_extension(kind.extension))
+            .filter(|(kind, _)| path.has_extension(kind.suffix))
+            .max_by_key(|(kind, _)| kind.suffix.len())
             .copied()
     }
 
@@ -61,10 +73,17 @@ impl FileKinds {
         self.entry(path)?.1
     }
 
-    /// Todas as extensões registradas: um arquivo não some da árvore porque o
+    /// Todos os sufixos registrados: um arquivo não some da árvore porque o
     /// plugin foi desligado.
     pub fn extensions(&self) -> Vec<&'static str> {
-        self.0.iter().map(|(kind, _)| kind.extension).collect()
+        self.0.iter().map(|(kind, _)| kind.suffix).collect()
+    }
+
+    /// O nome do arquivo sem o sufixo do tipo; sem tipo, sem a extensão.
+    pub fn display_name<'a>(&self, path: &'a VaultPath) -> &'a str {
+        self.of(path)
+            .and_then(|kind| path.without_extension(kind.suffix))
+            .unwrap_or_else(|| path.stem())
     }
 
     /// O ícone: o do tipo, o de nota, ou o de arquivo comum se o plugin está
@@ -118,10 +137,47 @@ impl Workspace {
 
     /// Alterna o arquivo em foco entre a vista própria e o texto.
     pub fn toggle_file_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.active_tab_id() {
+            self.flush_and_schedule(id, window, cx);
+        }
         let Some(custom) = self.active_note().and_then(|note| note.custom.as_ref()) else {
             return;
         };
         custom.toggle_source(cx);
         self.focus_active(window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::assets::IconName;
+    use scriba_core::vault::VaultPath;
+
+    use super::{FileKind, FileKinds, disabled_file};
+    use crate::workspace::fs::Node;
+
+    #[test]
+    fn the_tree_hides_the_suffix_of_a_note_only() {
+        let kind = |suffix| {
+            let kind = FileKind {
+                suffix,
+                icon: IconName::File,
+                open: |note, _, _, cx| disabled_file::open(note, "bases", cx),
+                embed: str::to_owned,
+            };
+            (kind, None)
+        };
+        let kinds = FileKinds([kind("xyz.md"), kind("base")].into());
+        let label = |path: &str| {
+            let node = Node {
+                path: VaultPath::new(path).unwrap(),
+                is_dir: false,
+                children: Vec::new(),
+            };
+            node.label(&kinds).to_owned()
+        };
+        assert_eq!(label("p/a.xyz.md"), "a");
+        assert_eq!(label("p/a.md"), "a");
+        assert_eq!(label("p/a.base"), "a.base");
     }
 }

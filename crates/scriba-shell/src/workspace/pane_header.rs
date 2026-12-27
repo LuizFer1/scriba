@@ -8,6 +8,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::chrome::{icon_button, segmented_sized};
+use super::file_kinds::file_kinds;
 use super::note_view::NoteMode;
 use super::{Workspace, disabled_file};
 use crate::app;
@@ -181,7 +182,7 @@ impl Workspace {
             );
             crumbs.push(crumb_chevron(cx));
         }
-        let stem = path.stem().to_owned();
+        let stem = file_kinds(cx).display_name(path).to_owned();
         let selector = format!("header-crumb-{stem}");
         crumbs.push(
             div()

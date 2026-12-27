@@ -46,6 +46,10 @@ impl Workspace {
     /// Troca a vista própria das abas de tipo registrado cujo plugin ligou ou
     /// desligou. O texto e o que falta salvar são da aba e ficam como estão.
     fn rebuild_file_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A vista que vai sair entrega antes o que tem.
+        for id in self.tab_ids() {
+            self.flush_and_schedule(id, window, cx);
+        }
         let kinds = file_kinds(cx);
         let context = self.panel_context(cx);
         for tab in self.panes.iter_mut() {

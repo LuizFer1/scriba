@@ -204,7 +204,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let current = if is_dir { path.name() } else { path.stem() }.to_owned();
+        let kinds = file_kinds(cx);
+        let current = if is_dir {
+            path.name()
+        } else {
+            kinds.display_name(&path)
+        }
+        .to_owned();
         let title = tf("dialog.rename.title", &[("name", &current)]);
         let accept: Accept =
             Rc::new(move |this, name, window, cx| this.rename(&path, name, is_dir, window, cx));
@@ -237,7 +243,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = if is_dir { path.name() } else { path.stem() }.to_owned();
+        let kinds = file_kinds(cx);
+        let name = if is_dir {
+            path.name()
+        } else {
+            kinds.display_name(&path)
+        }
+        .to_owned();
         let body = t(if is_dir {
             "dialog.delete.folder"
         } else {
@@ -348,10 +360,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let kinds = file_kinds(cx);
         let names = ids
             .iter()
             .filter_map(|id| self.tab(*id).and_then(Tab::note))
-            .map(|note| note.path.stem().to_owned())
+            .map(|note| kinds.display_name(&note.path).to_owned())
             .collect::<Vec<_>>()
             .join(", ");
         let title = tf("unsaved.title", &[("name", &names)]);

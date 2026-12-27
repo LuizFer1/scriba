@@ -5,7 +5,7 @@ use super::*;
 
 const BLOCK: &str = "tag:#x -y";
 
-fn note_with(block: &str) -> String {
+pub(super) fn note_with(block: &str) -> String {
     format!("# Painel\n\n```query\n{block}\n```\n\nfim\n")
 }
 
@@ -18,7 +18,7 @@ fn dir_with(block: &str) -> TempDir {
     ])
 }
 
-fn shown(shell: &Shell, cx: &mut VisualTestContext, body: &str) -> Option<Vec<String>> {
+pub(super) fn shown(shell: &Shell, cx: &mut VisualTestContext, body: &str) -> Option<Vec<String>> {
     // O corpo chega ao renderizador com a quebra de linha antes da cerca.
     let body = format!("{body}\n");
     shell.read_with(cx, |shell, cx| {

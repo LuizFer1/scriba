@@ -70,7 +70,7 @@ impl Tab {
 
     pub fn title(&self, cx: &App) -> SharedString {
         match &self.content {
-            Content::Note(note) => note.path.stem().to_owned().into(),
+            Content::Note(note) => file_kinds(cx).display_name(&note.path).to_owned().into(),
             Content::View(id) => host::view_title(id, cx).unwrap_or_else(|| {
                 panels::view(cx, id).map_or_else(SharedString::default, |spec| t(spec.title_key))
             }),
@@ -231,8 +231,8 @@ impl Workspace {
         };
         let document = Document::new(fs.read(path)?);
         let appearance = app::settings(cx).editor.clone();
-        let view =
-            cx.new(|cx| NoteView::new(document.text(), mode, appearance, path.stem(), window, cx));
+        let name = kinds.display_name(path);
+        let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, name, window, cx));
         let folded = self
             .store
             .read(cx)

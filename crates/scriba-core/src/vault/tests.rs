@@ -62,6 +62,10 @@ fn normalizes_paths() {
     assert!(!p("a.png").is_note());
     assert!(p("x.BASE").has_extension("base"));
     assert!(!p("x.md").has_extension("base") && !p("base").has_extension("base"));
+    assert!(p("Ação.Xyz.MD").has_extension("xyz.md"));
+    assert_eq!(p("Ação.Xyz.MD").without_extension("xyz.md"), Some("Ação"));
+    assert!(!p("xyz.md").has_extension("xyz.md") && !p("axyz.md").has_extension("xyz.md"));
+    assert!(!p(".base").has_extension("base") && !p("é").has_extension("x"));
 }
 
 #[test]

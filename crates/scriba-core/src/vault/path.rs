@@ -76,10 +76,20 @@ impl VaultPath {
         self.has_extension("md")
     }
 
-    /// Se a extensão é `extension` (sem o ponto), sem diferenciar maiúsculas.
+    /// Se o nome termina em `.extension`, sem diferenciar maiúsculas. A
+    /// extensão vem sem o primeiro ponto e pode ser composta: `a.b.md` tem as
+    /// extensões `md` e `b.md`.
     pub fn has_extension(&self, extension: &str) -> bool {
-        self.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+        self.without_extension(extension).is_some()
+    }
+
+    /// O nome sem `.extension`, se termina nela e sobra algo antes.
+    pub fn without_extension(&self, extension: &str) -> Option<&str> {
+        let name = self.name();
+        let dot = name.len().checked_sub(extension.len() + 1)?;
+        let tail = name.get(dot..)?.strip_prefix('.')?;
+        let matches = dot > 0 && tail.eq_ignore_ascii_case(extension);
+        name.get(..dot).filter(|_| matches)
     }
 
     /// Pasta que contém o caminho; `None` na raiz do vault.

@@ -6,14 +6,54 @@ use gpui_kit::*;
 use scriba_core::vault::{VaultPath, conflict_name};
 
 use super::document::DiskChange;
+use super::file_kinds::file_kinds;
 use super::fs::FsError;
-use super::tabs::{AUTOSAVE_DELAY, Content, Tab, Then};
+use super::tabs::{AUTOSAVE_DELAY, Content, OpenNote, Tab, Then};
 use super::{Workspace, cause};
 use crate::app;
 use crate::i18n::{t, tf};
 use crate::views::runtime;
 
+impl OpenNote {
+    /// Leva ao documento o que a vista própria ainda não tinha escrito.
+    pub(super) fn flush(&mut self, cx: &mut App) {
+        let Some(custom) = &self.custom else { return };
+        let before = self.view.read(cx).text(cx);
+        custom.flush(cx);
+        let after = self.view.read(cx).text(cx);
+        // Só o que saiu agora: o que o usuário descartou não volta.
+        if after != before {
+            self.document.set_text(after);
+        }
+    }
+}
+
 impl Workspace {
+    pub(super) fn flush_tab(&mut self, id: u64, cx: &mut App) {
+        if let Some(note) = self.note_mut(id) {
+            note.flush(cx);
+        }
+    }
+
+    pub(super) fn flush_tabs(&mut self, cx: &mut App) {
+        for id in self.tab_ids() {
+            self.flush_tab(id, cx);
+        }
+    }
+
+    /// [`Self::flush_tab`] para quando nenhuma gravação vem logo a seguir.
+    pub(super) fn flush_and_schedule(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.flush_tab(id, cx);
+        if app::settings(cx).autosave {
+            self.schedule_save(id, window, cx);
+        }
+    }
+
     /// (Re)começa a contagem do salvamento automático.
     pub(crate) fn schedule_save(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(note) = self.note_mut(id) else {
@@ -39,6 +79,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(fs) = self.fs(cx) else { return true };
+        self.flush_tab(id, cx);
         let Some(note) = self.note_mut(id) else {
             return true;
         };
@@ -92,9 +133,16 @@ impl Workspace {
     /// Grava `content` num arquivo novo ao lado da nota da aba.
     fn write_copy(&mut self, id: u64, content: &str, cx: &mut Context<Self>) -> Option<VaultPath> {
         let fs = self.fs(cx)?;
+        let kinds = file_kinds(cx);
         let note = self.note_mut(id)?;
         let time = jiff::Zoned::now().strftime("%Y-%m-%d %H%M%S").to_string();
-        let name = conflict_name(note.path.stem(), &t("conflict.label"), &time, Some("md"));
+        // A cópia é uma nota; a de um tipo que já é nota continua desse tipo.
+        let suffix = kinds
+            .of(&note.path)
+            .filter(|_| note.path.is_note())
+            .map_or("md", |kind| kind.suffix);
+        let stem = kinds.display_name(&note.path);
+        let name = conflict_name(stem, &t("conflict.label"), &time, Some(suffix));
         let copy = fs.write_conflict_copy(&note.path, &name, content).ok()?;
         self.index
             .update(cx, |index, cx| index.note_saved(&copy, content, cx));
@@ -154,6 +202,8 @@ impl Workspace {
     /// Confere a nota da aba contra o arquivo.
     pub(crate) fn check_disk(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(fs) = self.fs(cx) else { return };
+        // O que a vista ainda não escreveu também é texto local.
+        self.flush_tab(id, cx);
         let Some(note) = self.note_mut(id) else {
             return;
         };
@@ -237,6 +287,9 @@ impl Workspace {
         cx: &mut Context<Self>,
         then: Then,
     ) {
+        for id in &ids {
+            self.flush_tab(*id, cx);
+        }
         if app::settings(cx).autosave {
             for id in &ids {
                 self.save_tab(*id, window, cx);
@@ -290,6 +343,7 @@ impl Workspace {
     /// `true` se dá para fechar já; senão pergunta, e fecha depois da resposta.
     fn close_if_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let ids = self.tab_ids();
+        self.flush_tabs(cx);
         if app::settings(cx).autosave {
             self.save_all(window, cx);
         }
@@ -311,6 +365,7 @@ impl Workspace {
 
     /// Última chance ao sair sem passar pela janela.
     pub(crate) fn flush_on_quit(&mut self, cx: &mut Context<Self>) {
+        self.flush_tabs(cx);
         if !app::settings(cx).autosave {
             return;
         }
