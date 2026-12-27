@@ -413,7 +413,13 @@ fn state_line(icon: IconName, line: String, link: bool, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .gap_x(zoomed(cx, SPACE_1))
-        .child(line)
+        // Sem isto, a frase não quebra na borda do painel.
+        .child(
+            div()
+                .debug_selector(|| "git-state-text".to_owned())
+                .min_w_0()
+                .child(line),
+        )
         .children(link.then(address));
     div()
         .h_flex()

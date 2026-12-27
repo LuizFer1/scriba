@@ -350,6 +350,8 @@ pub(crate) fn equal_row(count: u32, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .h_flex()
+        .debug_selector(|| "git-diff-equal".to_owned())
+        .w_full()
         .h(zoomed(cx, PANEL_ROW))
         .px(zoomed(cx, 20.))
         .bg(theme.sidebar)

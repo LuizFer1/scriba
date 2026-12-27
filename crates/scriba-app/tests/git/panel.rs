@@ -39,6 +39,19 @@ fn a_vault_without_a_repository_offers_to_create_one(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_state_wraps_inside_the_panel(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let cx = rig.cx;
+    run_from_palette(cx, "cmd.git_sync");
+    write(&rig.root.path().join("a"), "a.md", "dois\n");
+    run_from_palette(cx, "cmd.git_panel");
+
+    // "1 nota para enviar. Última vez hoje, 12:00." passa da largura.
+    let mut right = |id| cx.debug_bounds(id).unwrap().right();
+    assert!(right("git-state-text") <= right("git-state-pending"));
+}
+
+#[gpui_kit::test]
 fn a_first_commit_that_fails_still_leaves_the_vault_authorized(cx: &mut TestAppContext) {
     use scriba_plugin_git::{GitError, Stop};
     let dir = vault(&[("a.md", "um\n")]);

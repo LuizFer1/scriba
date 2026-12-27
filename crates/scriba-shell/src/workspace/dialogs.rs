@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use crate::app::zoomed;
 use crate::theme::metrics::*;
 use crate::views::header::labeled;
 use gpui_kit::assets::IconName;
@@ -12,7 +11,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogButtonProps, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
@@ -22,7 +21,7 @@ use super::tabs::{Tab, Then};
 use super::{Workspace, cause};
 use crate::i18n::{t, tf};
 use crate::plugins::{self, Question};
-use crate::ui::question;
+use crate::ui::{notice, question};
 
 /// Recebe o nome digitado; `false` mantém o diálogo aberto.
 pub(super) type Accept =
@@ -510,34 +509,13 @@ fn tell_joined(id: &str, joined: &[&str], window: &mut Window, cx: &mut App) {
     let text = counted(joined, "plugin.joined.text.one", "plugin.joined.text.other");
     let title = tf("plugin.joined.title", &[("name", &name)]);
     let text = tf(text, &[("others", &names(joined))]);
-    let notice = Notification::new()
-        .px(zoomed(cx, JOINED_PAD_X))
-        .py(zoomed(cx, SPACE_3))
-        .border_color(cx.theme().input)
-        .content(move |_, _, cx| joined_body(title.clone(), text.clone(), cx).into_any_element());
+    let notice = notice::card(
+        "plugin-joined",
+        IconName::Blocks,
+        |theme| theme.secondary_foreground,
+        title,
+        text,
+        cx,
+    );
     window.push_notification(notice, cx);
-}
-
-fn joined_body(title: SharedString, text: SharedString, cx: &App) -> Div {
-    let muted = cx.theme().secondary_foreground;
-    let icon = Icon::new(IconName::Blocks)
-        .size(zoomed(cx, NOTICE_ICON))
-        .flex_none()
-        .text_color(muted);
-    let title = div()
-        .text_size(zoomed(cx, TEXT_BODY))
-        .line_height(relative(CANVAS_LINE_HEIGHT))
-        .font_semibold()
-        .child(title);
-    let text = div()
-        .text_size(zoomed(cx, TEXT_SMALL))
-        .line_height(relative(JOINED_LINE_HEIGHT))
-        .text_color(muted)
-        .child(text);
-    div()
-        .h_flex()
-        .debug_selector(|| "plugin-joined".to_owned())
-        .gap(zoomed(cx, NOTICE_GAP))
-        .child(icon)
-        .child(div().v_flex().flex_1().min_w_0().child(title).child(text))
 }

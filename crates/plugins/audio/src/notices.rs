@@ -3,15 +3,11 @@
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, Theme, WindowExt as _};
 use gpui_kit::*;
-use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::theme::metrics::{
-    AUDIO_GAP, AUDIO_LINE_HEIGHT, AUDIO_NAME_TEXT, AUDIO_NOTICE_PADDING, AUDIO_TIME_TEXT,
-    AUDIO_TOAST_ICON, AUDIO_TOAST_PADDING_X,
-};
+use scriba_shell::ui::notice::{card, card_button};
 
 use crate::input::InputError;
 use crate::recorder::RecordError;
@@ -86,7 +82,7 @@ fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
     let mut notice = warning(problem.title, t(problem.text), cx);
     if problem.settings {
         notice = notice.pr_0().action(|_, _, cx| {
-            view::notice_button("open-microphone-settings", "audio.open_settings", cx).on_click(
+            card_button("open-microphone-settings", t("audio.open_settings"), cx).on_click(
                 cx.listener(|notification, _, window, cx| {
                     notification.dismiss(window, cx);
                     cx.open_url("ms-settings:privacy-microphone");
@@ -98,45 +94,14 @@ fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
 }
 
 fn warning(title: &str, text: SharedString, cx: &App) -> Notification {
-    card(IconName::MicOff, |theme| theme.warning, t(title), text, cx)
-}
-
-/// Um aviso com o desenho do canvas. Com botão, quem chama tira a folga da
-/// direita: o componente já põe uma depois dele.
-fn card(
-    icon: IconName,
-    color: fn(&Theme) -> Hsla,
-    title: SharedString,
-    text: SharedString,
-    cx: &App,
-) -> Notification {
-    Notification::new()
-        .border_color(cx.theme().input)
-        .px(zoomed(cx, AUDIO_TOAST_PADDING_X))
-        .py(zoomed(cx, AUDIO_NOTICE_PADDING))
-        .content(move |_, _, cx| {
-            let theme = cx.theme();
-            let icon = Icon::new(icon)
-                .flex_none()
-                .size(zoomed(cx, AUDIO_TOAST_ICON))
-                .text_color(color(theme));
-            let title = div()
-                .text_size(zoomed(cx, AUDIO_NAME_TEXT))
-                .font_semibold()
-                .child(title.clone());
-            let text = div()
-                .text_size(zoomed(cx, AUDIO_TIME_TEXT))
-                .text_color(theme.secondary_foreground)
-                .child(text.clone());
-            div()
-                .flex()
-                .items_center()
-                .gap(zoomed(cx, AUDIO_GAP))
-                .line_height(relative(AUDIO_LINE_HEIGHT))
-                .child(icon)
-                .child(div().flex_1().min_w_0().child(title).child(text))
-                .into_any_element()
-        })
+    card(
+        "audio-warning",
+        IconName::MicOff,
+        |theme| theme.warning,
+        t(title),
+        text,
+        cx,
+    )
 }
 
 fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
@@ -150,6 +115,7 @@ fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
     let title = tf("audio.saved_in", &[("note", saved.attached.note.stem())]);
     let text = summary(saved.duration, saved.bytes).into();
     let notice = card(
+        "audio-saved",
         IconName::Mic,
         |theme| theme.secondary_foreground,
         title,
@@ -170,7 +136,7 @@ fn with_show(notice: Notification, take: &Take, saved: &Saved) -> Notification {
     let after = saved.attached.after;
     notice.pr_0().action(move |_, _, cx| {
         let (workspace, vault, note) = (workspace.clone(), vault.clone(), note.clone());
-        view::notice_button("show-recording", "audio.show_in_note", cx).on_click(cx.listener(
+        card_button("show-recording", t("audio.show_in_note"), cx).on_click(cx.listener(
             move |notification, _, window, cx| {
                 notification.dismiss(window, cx);
                 let _ = workspace.update(cx, |workspace, cx| {

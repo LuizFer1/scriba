@@ -6,12 +6,10 @@ use std::path::{Path, PathBuf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Icon, WindowExt as _};
+use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::*;
-use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
-use scriba_shell::theme::metrics::*;
-use scriba_shell::views::header::content;
+use scriba_shell::ui::notice::{card, card_button};
 use scriba_shell::views::host;
 
 use crate::summary::counted;
@@ -176,45 +174,30 @@ pub(crate) fn show(warning: Option<Warning>, window: &mut Window, cx: &mut App) 
     let Some(warning) = warning else {
         return window.remove_notification::<GitNotice>(cx);
     };
-    let color = match warning.alert {
-        true => cx.theme().warning,
-        false => cx.theme().secondary_foreground,
+    let color: fn(&Theme) -> Hsla = match warning.alert {
+        true => |theme| theme.warning,
+        false => |theme| theme.secondary_foreground,
     };
-    let note = Notification::new()
+    let (state, icon, title, text) = (warning.state, warning.icon, warning.title, warning.text);
+    let mut note = card(state, icon, color, title, text, cx)
         .id::<GitNotice>()
-        .icon(Icon::new(warning.icon).text_color(color))
-        .title(warning.title)
-        .message(warning.text)
         // Com um botão, fica até a pessoa ver.
         .autohide(warning.action.is_none());
-    let (state, action) = (warning.state, warning.action);
-    let vault = shared(cx).read(cx).vault().map(Path::to_owned);
-    let note = note.content(move |_, _, cx| {
-        let button = action
-            .clone()
-            .map(|action| button(action, vault.clone(), cx));
-        div()
-            .debug_selector(move || state.to_owned())
-            .children(button)
-            .into_any_element()
-    });
+    if let Some(action) = warning.action {
+        let vault = shared(cx).read(cx).vault().map(Path::to_owned);
+        note = note
+            .pr_0()
+            .action(move |_, _, cx| button(action.clone(), vault.clone(), cx));
+    }
     window.push_notification(note, cx);
 }
 
-fn button(action: Action, vault: Option<PathBuf>, cx: &mut Context<Notification>) -> Div {
-    let theme = cx.theme();
+fn button(action: Action, vault: Option<PathBuf>, cx: &mut Context<Notification>) -> Button {
     let label = t(match action {
         Action::Retry => "git.warn.retry",
         Action::Response(_) => "git.response.show",
     });
-    let button = Button::new("git-warning-action")
-        .outline()
-        .bg(theme.popover)
-        .border_color(theme.input)
-        .h(zoomed(cx, BUTTON_HEIGHT - 4.))
-        .px(zoomed(cx, SPACE_3))
-        .mt(zoomed(cx, SPACE_2));
-    let button = content(button, None, label, TEXT_BODY, cx).on_click(cx.listener(
+    card_button("git-warning-action", label, cx).on_click(cx.listener(
         move |note, _, window, cx| match &action {
             Action::Retry => {
                 note.dismiss(window, cx);
@@ -231,10 +214,7 @@ fn button(action: Action, vault: Option<PathBuf>, cx: &mut Context<Notification>
             }
             Action::Response(message) => questions::response(message.clone(), window, cx),
         },
-    ));
-    div()
-        .debug_selector(|| "git-warning-action".to_owned())
-        .child(button)
+    ))
 }
 
 #[cfg(test)]

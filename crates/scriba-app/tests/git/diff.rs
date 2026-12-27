@@ -12,6 +12,21 @@ fn active(shell: &Shell, cx: &mut VisualTestContext) -> Option<String> {
     cx.update(|_, cx| shell.read(cx).active_text().map(str::to_owned))
 }
 
+#[gpui_kit::test]
+fn the_skipped_lines_fill_the_width(cx: &mut TestAppContext) {
+    let same = "igual\n".repeat(20);
+    let rig = rig(cx, &[("a.md", &format!("um\n{same}dois\n"))]);
+    let cx = rig.cx;
+    let text = format!("1\n{same}2\n");
+    write(&rig.root.path().join("a"), "a.md", &text);
+    run_from_palette(cx, "cmd.git_panel");
+
+    click(cx, "git-row-0");
+
+    let mut width = |id| cx.debug_bounds(id).unwrap().size.width;
+    assert_eq!(width("git-diff-equal"), width("git-diff-line-0"));
+}
+
 /// Abre o painel, escolhe a primeira linha e pede para desfazer.
 fn undo_first_row(cx: &mut VisualTestContext) {
     run_from_palette(cx, "cmd.git_panel");

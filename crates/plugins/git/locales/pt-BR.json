@@ -137,5 +137,6 @@
   "plugin.git.summary": "Guarda e sincroniza o vault num repositório seu",
   "plugin.git.sync": "Comando Sincronizar agora",
   "plugin.git.title": "Git",
+  "settings.keyboard.area.git": "Git",
   "view.git": "Git"
 }

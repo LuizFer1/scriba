@@ -118,9 +118,6 @@ pub const UNFINISHED_RADIO: f32 = 16.;
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
 pub const QUESTION_RADIUS: f32 = 10.;
-/// O aviso de que um plugin ligou outro: margem lateral e entrelinha da frase.
-pub const JOINED_PAD_X: f32 = 14.;
-pub const JOINED_LINE_HEIGHT: f32 = 1.45;
 /// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
 pub const ALARM_DIALOG_HEADER: f32 = 48.;
@@ -309,6 +306,9 @@ pub const NOTICE_INSET: f32 = 24.;
 pub const NOTICE_LIFT: f32 = 20.;
 pub const NOTICE_GAP: f32 = 12.;
 pub const NOTICE_ICON: f32 = 18.;
+pub const NOTICE_PADDING_X: f32 = 14.;
+pub const NOTICE_LINE_HEIGHT: f32 = 1.45;
+pub const NOTICE_BUTTON: f32 = 28.;
 
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
@@ -548,10 +548,6 @@ pub const AUDIO_SPEED_RADIUS: f32 = 5.;
 pub const AUDIO_SPEED_MENU: f32 = 132.;
 pub const AUDIO_NOTICE_PADDING: f32 = 12.;
 pub const AUDIO_NOTICE_ICON: f32 = 16.;
-pub const AUDIO_NOTICE_BUTTON: f32 = 28.;
-/// O aviso flutuante de uma gravação.
-pub const AUDIO_TOAST_PADDING_X: f32 = 14.;
-pub const AUDIO_TOAST_ICON: f32 = 18.;
 /// A entrelinha da interface, que o editor não deve impor ao tocador.
 pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 

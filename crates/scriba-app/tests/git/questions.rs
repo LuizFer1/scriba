@@ -56,6 +56,23 @@ fn an_asked_conflict_asks_and_keeps_both(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_arrows_choose_an_answer(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n"), ("b.md", "dois\n")]);
+    let cx = rig.cx;
+    let vault = rig.root.path().join("a");
+    diverge(rig.root.path(), &["a.md", "b.md"]);
+    run_from_palette(cx, "cmd.git_sync");
+    click(cx, "git-choice-both");
+
+    // A nota seguinte começa de "Guardar as duas".
+    keys(cx, "down enter down down down up enter");
+    settle(cx);
+
+    assert!(!shown(cx, "git-ask-conflict"));
+    assert_eq!(notes(&vault), ["daqui\n", "daqui\n"]);
+}
+
+#[gpui_kit::test]
 fn a_long_difference_says_how_much_is_left_out(cx: &mut TestAppContext) {
     let rig = rig(cx, &[("a.md", "um\n")]);
     let cx = rig.cx;

@@ -4,13 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::ButtonVariant;
-use gpui_kit::component::dialog::DialogButtonProps;
+use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::theme::metrics::RADIUS_XL;
+use scriba_shell::plugins::Question;
+use scriba_shell::ui::question::{self, button};
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::fs::{FsError, VaultFs};
 
@@ -138,35 +138,39 @@ fn confirm(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    let title = tf("git.undo.title", &[("name", name_of(&path))]);
+    let question = Question {
+        title: tf("git.undo.title", &[("name", name_of(&path))]),
+        text: undo.question(),
+        ok: t("git.undo.confirm"),
+        strong: None,
+    };
     let workspace = cx.weak_entity();
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let (workspace, vault) = (workspace.clone(), vault.clone());
-        let (path, undo) = (path.clone(), undo.clone());
-        dialog
-            .rounded(px(RADIUS_XL))
-            .title(title.clone())
-            .description(undo.question())
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text(t("git.undo.confirm"))
-                    .ok_variant(ButtonVariant::Danger)
-                    .cancel_text(t("dialog.cancel"))
-                    .cancel_variant(ButtonVariant::Ghost)
-                    .show_cancel(true),
-            )
-            .on_ok(move |_, window, cx| {
-                let agreed = Some((vault.clone(), undo.clone()));
-                // O desfazer corre depois que o diálogo fechar e devolver o foco:
-                // assim ele fica na nota, onde o Ctrl+Z é esperado.
-                workspace
-                    .update(cx, |this, cx| {
-                        review(path.clone(), agreed, this, window, cx)
-                    })
-                    .ok();
-                true
+    // O desfazer corre depois que o diálogo fechar e devolver o foco: assim ele
+    // fica na nota, onde o Ctrl+Z é esperado.
+    let accept = move |window: &mut Window, cx: &mut App| {
+        let agreed = Some((vault.clone(), undo.clone()));
+        workspace
+            .update(cx, |this, cx| {
+                review(path.clone(), agreed, this, window, cx)
             })
-    });
+            .is_ok()
+    };
+    let clicked = accept.clone();
+    let buttons = move |cx: &App| {
+        let accept = clicked.clone();
+        let cancel = button("git-undo-cancel", t("dialog.cancel"), cx)
+            .ghost()
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        let ok = button("git-undo-ok", t("git.undo.confirm"), cx)
+            .outline()
+            .text_color(cx.theme().danger)
+            .on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                accept(window, cx);
+            });
+        vec![("git-undo-cancel", cancel), ("git-undo-ok", ok)]
+    };
+    question::ask("git-ask-undo", question, buttons, accept, window, cx);
 }
 
 fn apply(

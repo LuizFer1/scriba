@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::DialogTitle;
-use gpui_kit::component::radio::Radio;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::conflict_name;
@@ -17,7 +16,9 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Question;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::ui::question::{self, button};
+use scriba_shell::views::header::labeled;
 use scriba_shell::views::host;
+use scriba_shell::workspace::chrome::radio;
 
 use crate::diff_rows::{DiffRow, cut, rows};
 use crate::diff_view::{equal_row, line_row, name_of};
@@ -181,12 +182,13 @@ fn conflict(
         choices: Vec::new(),
         chosen: Choice::Both,
         all: false,
+        focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
         time: host::now(cx).strftime("%Y-%m-%d %H%M").to_string(),
         compared: None,
         comparing: None,
     });
-    let on_ok = |form: &Entity<ConflictForm>, _: &mut Window, cx: &mut App| {
-        form.update(cx, ConflictForm::next)
+    let on_ok = |form: &Entity<ConflictForm>, window: &mut Window, cx: &mut App| {
+        form.update(cx, |form, cx| form.next(window, cx))
     };
     open(form, on_ok, window, cx);
 }
@@ -200,6 +202,8 @@ struct ConflictForm {
     chosen: Choice,
     /// A resposta vale para as que faltam.
     all: bool,
+    /// O foco de cada opção, na ordem de `Choice`.
+    focus: [FocusHandle; 3],
     time: String,
     /// A diferença entre os dois lados, se pedida, e quantas linhas dela ficaram
     /// de fora.
@@ -211,7 +215,7 @@ struct ConflictForm {
 impl ConflictForm {
     /// Guarda a resposta e passa à próxima nota; sem próxima, envia tudo e diz
     /// que o diálogo pode fechar.
-    fn next(&mut self, cx: &mut Context<Self>) -> bool {
+    fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         // Um segundo clique, com o diálogo fechando.
         if self.choices.len() >= self.conflicts.len() {
             return false;
@@ -223,8 +227,8 @@ impl ConflictForm {
         };
         self.choices.extend(std::iter::repeat_n(self.chosen, count));
         if self.choices.len() < self.conflicts.len() {
-            (self.chosen, self.compared) = (Choice::Both, None);
-            cx.notify();
+            self.compared = None;
+            self.choose(Choice::Both, window, cx);
             return false;
         }
         let job = Job::Resolve {
@@ -237,9 +241,23 @@ impl ConflictForm {
         true
     }
 
-    fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {
+    fn choose(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
         self.chosen = choice;
+        self.focus[choice as usize].focus(window, cx);
         cx.notify();
+    }
+
+    /// As setas passam à opção vizinha.
+    fn step(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let choices = [Choice::Both, Choice::Ours, Choice::Theirs];
+        let at = self.chosen as usize;
+        let next = match event.keystroke.key.as_str() {
+            "up" => at.saturating_sub(1),
+            "down" => (at + 1).min(choices.len() - 1),
+            _ => return,
+        };
+        self.choose(choices[next], window, cx);
+        cx.stop_propagation();
     }
 
     fn compare(&mut self, cx: &mut Context<Self>) {
@@ -285,35 +303,56 @@ impl ConflictForm {
         choice: Choice,
         label: &str,
         hint: SharedString,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let checked = self.chosen == choice;
-        let border = if checked { theme.primary } else { theme.input };
-        let radio = Radio::new(id)
-            .label(t(label))
-            .checked(checked)
+        let focus = &self.focus[choice as usize];
+        let ring = focus.is_focused(window) && window.last_input_was_keyboard();
+        let texts = div()
+            .flex_1()
+            .min_w_0()
+            .line_height(relative(CANVAS_LINE_HEIGHT))
+            .child(div().text_size(zoomed(cx, TEXT_BODY)).child(t(label)))
             .child(
                 div()
                     .text_size(zoomed(cx, TEXT_SMALL))
                     .text_color(theme.muted_foreground)
-                    .child(hint),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(choice, cx)));
+                    .child(hint.clone()),
+            );
         div()
-            .id((id, 0usize))
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(choice, cx)))
-            .cursor_pointer()
+            .id(id)
             .debug_selector(move || id.to_owned())
-            .px(zoomed(cx, SPACE_3))
+            .role(Role::RadioButton)
+            .aria_toggled(if checked {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+            .aria_label(t(label))
+            .aria_description(hint)
+            .track_focus(focus)
+            .cursor_pointer()
+            .flex()
+            .gap(zoomed(cx, SPACE_3))
+            .px(zoomed(cx, CHOICE_GAP))
             .py(zoomed(cx, SPACE_3))
             .border_1()
-            .border_color(border)
-            .rounded(cx.theme().radius_lg)
-            .child(radio)
+            .border_color(if checked { theme.ring } else { theme.input })
+            .rounded(theme.radius_lg)
+            .child(radio(checked, THEME_RADIO, cx).mt(zoomed(cx, SPACE_0P5)))
+            .child(texts)
+            .when(ring, |this| this.focus_ring_style(window, cx))
+            .on_click(cx.listener(move |this, _, window, cx| this.choose(choice, window, cx)))
     }
 
-    fn options(&self, conflict: &Conflict, cx: &mut Context<Self>) -> Div {
+    fn options(
+        &self,
+        conflict: &Conflict,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let note = &conflict.path;
         let deleted = conflict.ours == Side::Deleted || conflict.theirs == Side::Deleted;
         let both = match deleted {
@@ -328,14 +367,25 @@ impl ConflictForm {
             }
         };
         div()
+            .id("git-choices")
+            .role(Role::RadioGroup)
+            .on_key_down(cx.listener(|this, event, window, cx| this.step(event, window, cx)))
             .v_flex()
             .gap(zoomed(cx, SPACE_2))
-            .child(self.option("git-choice-both", Choice::Both, "git.ask.both", both, cx))
+            .child(self.option(
+                "git-choice-both",
+                Choice::Both,
+                "git.ask.both",
+                both,
+                window,
+                cx,
+            ))
             .child(self.option(
                 "git-choice-ours",
                 Choice::Ours,
                 "git.ask.ours",
                 t("git.ask.ours.hint"),
+                window,
                 cx,
             ))
             .child(self.option(
@@ -343,13 +393,18 @@ impl ConflictForm {
                 Choice::Theirs,
                 "git.ask.theirs",
                 t("git.ask.theirs.hint"),
+                window,
                 cx,
             ))
     }
 
     fn difference(&self, cx: &App) -> Option<Stateful<Div>> {
         let (compared, left_out) = self.compared.as_ref()?;
-        let note = |text, cx| paragraph(text, cx).px(zoomed(cx, SPACE_2));
+        let note = |text, cx| {
+            paragraph(text, cx)
+                .px(zoomed(cx, 20.))
+                .py(zoomed(cx, SPACE_2))
+        };
         let left_out = (*left_out > 0).then(|| {
             let text = counted("git.ask.diff.left_out", *left_out);
             note(text.into(), cx).debug_selector(|| "git-ask-left-out".to_owned())
@@ -375,7 +430,7 @@ impl ConflictForm {
 }
 
 impl Render for ConflictForm {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(conflict) = self.conflicts.get(self.choices.len()).cloned() else {
             return div();
         };
@@ -395,7 +450,7 @@ impl Render for ConflictForm {
             .primary()
             .font_semibold()
             .on_click(cx.listener(|this, _, window, cx| {
-                if this.next(cx) {
+                if this.next(window, cx) {
                     window.close_dialog(cx);
                 }
             }));
@@ -410,17 +465,15 @@ impl Render for ConflictForm {
                     .debug_selector(|| "git-ask-folder".to_owned())
             }))
             .child(paragraph(t(text), cx))
-            .child(self.options(&conflict, cx))
+            .child(self.options(&conflict, window, cx))
             .when(comparable, |this| {
-                this.child(
-                    div()
-                        .id("git-ask-diff")
-                        .debug_selector(|| "git-ask-diff".to_owned())
-                        .cursor_pointer()
-                        .text_color(cx.theme().link)
-                        .child(t(difference))
-                        .on_click(cx.listener(|this, _, _, cx| this.compare(cx))),
-                )
+                let link = Button::new("git-ask-diff").link().text_decoration_0();
+                let link = labeled(link, t(difference), cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.compare(cx)));
+                let link = div()
+                    .debug_selector(|| "git-ask-diff".to_owned())
+                    .child(link);
+                this.child(div().flex().child(link))
             })
             .children(self.difference(cx))
             .when(several, |this| {

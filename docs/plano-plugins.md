@@ -402,6 +402,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Pronto quando.** Duas cópias do mesmo vault trocam notas, e um conflito na mesma linha não perde nenhum dos dois textos.
 
+**O que mudou em relação a este plano.** A junção é feita fora do vault, com o `git merge-tree`, e só entra pronta: nenhuma nota chega a ter marcas de conflito, e o `git` precisa ser o 2.38 ou mais novo. Os arquivos de estado do Scriba (abas abertas, posição do grafo, relógio correndo) ficam fora do que é guardado, senão entrariam em conflito a cada vez; o registro de tempo dos dois lados é somado. Mudanças em trechos diferentes da mesma nota se juntam sem pergunta. Um repositório ou um link que chegue de outra pessoa junto com as notas para a junção, porque poderia executar programas ou gravar fora do vault. Um rascunho fechado sem salvar não existe em arquivo e não é sincronizado.
+
 ### 0.2.9 — Excalidraw nativo
 
 **Prioridade baixa (PL15).** Fica descrito aqui para não se perder, e é revisto antes de começar.

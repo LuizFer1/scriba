@@ -18,11 +18,12 @@ use scriba_shell::editor::EmbedFile;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
     AUDIO_BAR, AUDIO_BAR_HIT, AUDIO_GAP, AUDIO_KNOB, AUDIO_LINE_HEIGHT, AUDIO_MIDDLE,
-    AUDIO_NAME_GAP, AUDIO_NAME_TEXT, AUDIO_NOTICE_BUTTON, AUDIO_NOTICE_ICON, AUDIO_NOTICE_PADDING,
-    AUDIO_PADDING_X, AUDIO_PADDING_Y, AUDIO_PLAY, AUDIO_PLAY_ICON, AUDIO_ROW_GAP,
-    AUDIO_SPEED_HEIGHT, AUDIO_SPEED_MENU, AUDIO_SPEED_PADDING, AUDIO_SPEED_RADIUS, AUDIO_TIME_TEXT,
-    RADIUS_LG, RADIUS_MD,
+    AUDIO_NAME_GAP, AUDIO_NAME_TEXT, AUDIO_NOTICE_ICON, AUDIO_NOTICE_PADDING, AUDIO_PADDING_X,
+    AUDIO_PADDING_Y, AUDIO_PLAY, AUDIO_PLAY_ICON, AUDIO_ROW_GAP, AUDIO_SPEED_HEIGHT,
+    AUDIO_SPEED_MENU, AUDIO_SPEED_PADDING, AUDIO_SPEED_RADIUS, AUDIO_TIME_TEXT, RADIUS_LG,
+    RADIUS_MD,
 };
+use scriba_shell::ui::notice::card_button;
 
 use crate::blocks::{Length, NowPlaying, Owner};
 use crate::player::PlayError;
@@ -428,7 +429,7 @@ impl Audio {
 
     fn unplayable(&self, path: PathBuf, cx: &App) -> AnyElement {
         let name = file_name(&self.target);
-        let open = notice_button("open-outside", "audio.open_outside", cx)
+        let open = card_button("open-outside", t("audio.open_outside"), cx)
             .on_click(move |_, _, cx| cx.open_with_system(&path));
         notice(tf("audio.unplayable", &[("name", name)]), cx)
             .debug_selector(self.selector("unplayable"))
@@ -438,30 +439,6 @@ impl Audio {
             })
             .into_any_element()
     }
-}
-
-/// O botão de um aviso.
-pub(crate) fn notice_button(id: &'static str, label: &str, cx: &App) -> Button {
-    let theme = cx.theme();
-    Button::new(id)
-        .outline()
-        .debug_selector(move || id.to_owned())
-        .flex_none()
-        .max_w_full()
-        .h(zoomed(cx, AUDIO_NOTICE_BUTTON))
-        .px(zoomed(cx, AUDIO_GAP))
-        .rounded(px(RADIUS_MD))
-        .border_color(theme.input)
-        .bg(theme.popover)
-        .text_color(theme.foreground)
-        .accessibility_label(t(label))
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_size(zoomed(cx, AUDIO_NAME_TEXT))
-                .child(t(label)),
-        )
 }
 
 /// A linha de um arquivo que não dá para tocar.
