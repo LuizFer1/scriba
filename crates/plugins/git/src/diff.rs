@@ -4,6 +4,8 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::process;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use scriba_core::vault::VaultPath;
 
@@ -85,7 +87,10 @@ impl Git {
     /// A diferença entre dois textos que o repositório já tem, como os dois
     /// lados de um conflito. Nada é escrito nele.
     pub(crate) fn compare(&self, before: &str, after: &str) -> Result<Vec<Hunk>, GitError> {
-        let scratch = self.scratch()?;
+        // Lida enquanto uma junção pode correr: a pasta dela fica intocada.
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let scratch = self.scratch_named(&format!("scriba-diff-{}-{number}", process::id()))?;
         let object = |name: &str, text: &str| {
             let file = scratch.0.join(name);
             fs::write(&file, text)?;

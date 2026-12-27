@@ -241,6 +241,8 @@ impl GitService {
         self.creating = None;
         self.since = Some(host::now(cx).timestamp());
         self.settling = None;
+        // O aviso era do vault de antes.
+        job::tell_later(None, cx);
         self.refresh(cx);
         cx.notify();
     }
@@ -413,6 +415,8 @@ fn set_authorized(vault: &Path, allowed: bool, cx: &mut App) {
             service.cancel();
             service.stop = None;
             service.diff = None;
+            service.warned = None;
+            job::tell_later(None, cx);
         }
         service.refresh(cx);
     });

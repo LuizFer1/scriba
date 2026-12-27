@@ -1,5 +1,5 @@
 //! As perguntas e os avisos: quem pediu vê a pergunta, a sincronização sozinha
-//! só deixa o aviso no painel.
+//! só deixa o aviso na janela.
 
 use gpui_kit::component::WindowExt as _;
 use scriba_plugin_git::{GitError, Stop};
@@ -247,7 +247,94 @@ fn a_send_refused_three_times_starts_over_and_then_warns(cx: &mut TestAppContext
 
     assert!(retried.get());
     assert_eq!(stop(cx), Some(Stop::Error(GitError::Rejected)));
-    assert!(shown(cx, "git-warn-advanced"));
+    assert!(shown(cx, "git-warn-rejected"));
+}
+
+#[gpui_kit::test]
+fn a_send_refused_on_its_own_is_warned_once(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    hook(
+        &vault,
+        "pre-push",
+        "#!/bin/sh\necho '! [rejected] main -> main (fetch first)' >&2\nexit 1\n",
+    );
+    write(&vault, "a.md", "dois\n");
+
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(shown(cx, "git-warn-rejected"));
+
+    dismiss_notices(cx);
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(!shown(cx, "git-warn-rejected"));
+    assert!(!shown(cx, "git-warn-advanced"));
+}
+
+#[gpui_kit::test]
+fn another_history_found_on_its_own_is_warned(cx: &mut TestAppContext) {
+    let root = repositories(&[("b.md", "de lá\n")]);
+    fs::remove_dir_all(root.path().join("a")).unwrap();
+    let (shell, cx) = never_sent(cx, root.path(), true);
+
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(!shown(cx, "git-ask-history"));
+    assert!(shown(cx, "git-warn-history"));
+
+    click(cx, "git-warning-action");
+    assert!(shown(cx, "git-ask-history"));
+
+    // Enter não junta, nem com o foco em "Cancelar".
+    keys(cx, "tab");
+    keys(cx, "enter");
+    assert!(!root.path().join("a/b.md").exists());
+}
+
+#[gpui_kit::test]
+fn a_missing_signer_found_on_its_own_is_warned(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    let git = git_testing::isolated(&vault, rig.root.path());
+    run(&git, &["config", "--unset", "user.name"]);
+    run(&git, &["config", "--unset", "user.email"]);
+    write(&vault, "a.md", "dois\n");
+
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(!shown(cx, "git-ask-signer"));
+    assert!(shown(cx, "git-warn-signer"));
+
+    click(cx, "git-warning-action");
+    assert!(shown(cx, "git-ask-signer"));
+
+    // Deixada para depois, é avisada uma vez.
+    click(cx, "git-later");
+    dismiss_notices(cx);
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(shown(cx, "git-warn-signer"));
+    dismiss_notices(cx);
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(!shown(cx, "git-warn-signer"));
+}
+
+#[gpui_kit::test]
+fn another_vault_takes_the_notice_away(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let (shell, cx) = never_sent(cx, root.path(), true);
+    run_from_palette(cx, "cmd.git_sync");
+    assert!(shown(cx, "git-warn-offline"));
+    let elsewhere = testing::vault(&[("c.md", "c\n")]);
+
+    open_folder(&shell, cx, elsewhere.path());
+    wait(cx, 2);
+
+    assert!(!shown(cx, "git-warn-offline"));
 }
 
 #[gpui_kit::test]

@@ -239,6 +239,29 @@ fn a_note_deleted_on_one_side_asks_which_one_to_keep() {
 }
 
 #[test]
+fn the_two_sides_of_a_conflict_are_compared() {
+    let sandbox = Sandbox::new();
+    let (_, a, b) = pair(&sandbox, &[("a.md", "um\n")]);
+    write(&a, "a.md", "de lá\n".as_bytes());
+    write(&b, "a.md", b"daqui\n");
+    sync(&a);
+    let found = conflicts(&b);
+
+    let hunks = b.compare("daqui\n", "de lá\n").unwrap();
+
+    let lines: Vec<_> = hunks[0]
+        .lines
+        .iter()
+        .map(|line| (line.old, line.new, line.text.as_str()))
+        .collect();
+    assert_eq!(lines, [(Some(1), None, "daqui"), (None, Some(1), "de lá")]);
+    assert_eq!(found.len(), 1);
+    let left = fs::read_dir(b.root.join(".git")).unwrap();
+    let mut names = left.map(|entry| entry.unwrap().file_name());
+    assert!(!names.any(|name| name.to_string_lossy().starts_with("scriba")));
+}
+
+#[test]
 fn an_image_changed_on_both_sides_keeps_its_extension_in_the_copy() {
     let sandbox = Sandbox::new();
     let (server, a, b) = pair(&sandbox, &[("foto.png", "\0 0")]);

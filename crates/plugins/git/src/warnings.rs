@@ -1,6 +1,8 @@
 //! Os avisos da janela sobre o que parou a sincronização. O que é pergunta
 //! fica em `questions`.
 
+use std::path::{Path, PathBuf};
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
@@ -12,7 +14,7 @@ use scriba_shell::theme::metrics::*;
 use scriba_shell::views::header::content;
 use scriba_shell::views::host;
 
-use crate::{GitError, Mode, Stop, questions};
+use crate::{GitError, Mode, Stop, questions, shared};
 
 /// Um aviso do Git por vez na janela.
 struct GitNotice;
@@ -48,8 +50,32 @@ pub(crate) fn advanced() -> Warning {
     }
 }
 
-/// O aviso de uma parada; nenhum se ela é uma pergunta, ou se o painel já a
-/// explica. `unsent` é quantos arquivos foram guardados e não foram enviados.
+/// O de uma pergunta que não abriu, para a sincronização não parar calada. O
+/// conflito não precisa: a barra de status o mostra.
+pub(crate) fn waiting(stop: &Stop) -> Option<Warning> {
+    let (state, title, text) = match stop {
+        Stop::OtherHistory => (
+            "git-warn-history",
+            "git.warn.history",
+            "git.warn.history.text",
+        ),
+        Stop::Error(GitError::Identity) => {
+            ("git-warn-signer", "git.warn.signer", "git.warn.signer.text")
+        }
+        _ => return None,
+    };
+    Some(Warning {
+        state,
+        icon: IconName::TriangleAlert,
+        alert: true,
+        title: t(title),
+        text: t(text),
+        action: Some(Action::Retry),
+    })
+}
+
+/// O aviso de uma parada; nenhum se ela é uma pergunta, ou se não há o que a
+/// pessoa fazer aqui. `unsent` é quantos arquivos foram guardados e não foram enviados.
 pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
     let Stop::Error(error) = stop else {
         return None;
@@ -95,7 +121,7 @@ pub(crate) fn of(stop: &Stop, unsent: usize) -> Option<Warning> {
             Action::Response(message.clone().into()),
         ),
         GitError::Rejected => warn(
-            "git-warn-advanced",
+            "git-warn-rejected",
             IconName::RefreshCw,
             "git.warn.advanced",
             t("git.warn.advanced.later"),
@@ -142,8 +168,11 @@ pub(crate) fn show(warning: Option<Warning>, window: &mut Window, cx: &mut App) 
         // Com um botão, fica até a pessoa ver.
         .autohide(warning.action.is_none());
     let (state, action) = (warning.state, warning.action);
+    let vault = shared(cx).read(cx).vault().map(Path::to_owned);
     let note = note.content(move |_, _, cx| {
-        let button = action.clone().map(|action| button(action, cx));
+        let button = action
+            .clone()
+            .map(|action| button(action, vault.clone(), cx));
         div()
             .debug_selector(move || state.to_owned())
             .children(button)
@@ -152,7 +181,7 @@ pub(crate) fn show(warning: Option<Warning>, window: &mut Window, cx: &mut App) 
     window.push_notification(note, cx);
 }
 
-fn button(action: Action, cx: &mut Context<Notification>) -> Div {
+fn button(action: Action, vault: Option<PathBuf>, cx: &mut Context<Notification>) -> Div {
     let theme = cx.theme();
     let label = t(match action {
         Action::Retry => "git.warn.retry",
@@ -169,6 +198,10 @@ fn button(action: Action, cx: &mut Context<Notification>) -> Div {
         move |note, _, window, cx| match &action {
             Action::Retry => {
                 note.dismiss(window, cx);
+                // Só o vault que falhou é sincronizado de novo.
+                if shared(cx).read(cx).vault() != vault.as_deref() {
+                    return;
+                }
                 // Depois do clique: dentro dele a janela já está em uso.
                 cx.defer(|cx| {
                     host::with_workspace(cx, |workspace, window, cx| {

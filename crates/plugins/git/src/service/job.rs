@@ -34,15 +34,20 @@ impl GitService {
     /// nenhuma abre nem o mesmo aviso se repete.
     fn tell(&mut self, mode: Mode, cx: &mut App) {
         let asked = mode != Mode::Automatic;
-        if asked && self.stop.as_ref().is_some_and(questions::asks) {
-            ask_later(cx);
-        }
+        let question = asked && self.stop.as_ref().is_some_and(questions::asks);
         if asked || self.stop != self.warned {
-            let stop = self.stop.as_ref();
-            let warning = stop.and_then(|stop| warnings::of(stop, self.unsent.1));
+            let warning = self.stop.as_ref().and_then(|stop| {
+                let waiting = || warnings::waiting(stop).filter(|_| !asked);
+                warnings::of(stop, self.unsent.1).or_else(waiting)
+            });
             tell_later(warning, cx);
         }
-        self.warned = self.stop.clone();
+        // Depois do aviso: se a pergunta não abrir, o dela fica.
+        if question {
+            ask_later(cx);
+        }
+        // Uma pergunta deixada para depois ainda é avisada uma vez, sozinho.
+        self.warned = self.stop.clone().filter(|_| !question);
     }
 
     pub(super) fn start(
@@ -116,7 +121,10 @@ impl GitService {
             // Voltar a guardar depois de enviar é uma nova tentativa.
             if step == Step::Saving && self.step == Some(Step::Sending) {
                 self.retrying = true;
-                tell_later(Some(warnings::advanced()), cx);
+                // Sozinho, só o aviso do fim, que não se repete.
+                if self.mode != Some(Mode::Automatic) {
+                    tell_later(Some(warnings::advanced()), cx);
+                }
             }
             if let Step::Receiving { saved } = step {
                 self.unsent.1 = self.unsent.0 + saved;
@@ -165,19 +173,23 @@ fn reread(vault: &Path, cx: &mut App) {
     });
 }
 
-/// Abre a pergunta do que parou, se não há outro diálogo aberto.
+/// Abre a pergunta do que parou; com outro diálogo aberto, deixa só o aviso.
 fn ask_later(cx: &mut App) {
     cx.defer(|cx| {
         host::with_workspace(cx, |_, window, cx| {
             if !window.has_active_dialog(cx) {
-                questions::ask(window, cx);
+                return questions::ask(window, cx);
+            }
+            let waiting = shared(cx).read(cx).stop().and_then(warnings::waiting);
+            if waiting.is_some() {
+                warnings::show(waiting, window, cx);
             }
         });
     });
 }
 
 /// Troca o aviso do Git na janela por `warning`, ou o tira.
-fn tell_later(warning: Option<Warning>, cx: &mut App) {
+pub(super) fn tell_later(warning: Option<Warning>, cx: &mut App) {
     cx.defer(|cx| {
         host::with_workspace(cx, |_, window, cx| warnings::show(warning, window, cx));
     });

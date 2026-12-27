@@ -281,7 +281,12 @@ impl Git {
     pub(crate) fn scratch(&self) -> Result<Scratch, GitError> {
         // O nome é sempre o mesmo, com uma operação por vez: a que uma queda
         // deixou some aqui.
-        let path = self.line(["rev-parse", "--git-path", "scriba"])?;
+        self.scratch_named("scriba")
+    }
+
+    /// Para quem corre ao lado das operações, um nome só dele.
+    pub(crate) fn scratch_named(&self, name: &str) -> Result<Scratch, GitError> {
+        let path = self.line(["rev-parse", "--git-path", name])?;
         let scratch = Scratch(self.root.join(path));
         let _ = fs::remove_dir_all(&scratch.0);
         fs::create_dir_all(&scratch.0)?;

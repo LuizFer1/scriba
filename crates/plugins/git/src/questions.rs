@@ -92,7 +92,9 @@ fn other_history(vault: PathBuf, window: &mut Window, cx: &mut App) {
             });
         vec![("git-join-cancel", cancel), ("git-join", ok)]
     };
-    let on_ok = move |_: &mut Window, cx: &mut App| join(cx);
+    // Juntar só no botão: a pergunta abre sozinha, no meio da digitação, e um
+    // Enter dado na nota não pode misturar os históricos.
+    let on_ok = |_: &mut Window, _: &mut App| {};
     question::ask("git-ask-history", question, buttons, on_ok, window, cx);
 }
 
@@ -171,6 +173,7 @@ fn conflict(
         all: false,
         time: host::now(cx).strftime("%Y-%m-%d %H%M").to_string(),
         compared: None,
+        comparing: None,
     });
     let on_ok = |form: &Entity<ConflictForm>, _: &mut Window, cx: &mut App| {
         form.update(cx, ConflictForm::next)
@@ -190,14 +193,21 @@ struct ConflictForm {
     time: String,
     /// A diferença entre os dois lados, se pedida.
     compared: Option<Vec<DiffRow>>,
+    /// A leitura dela, largada ao responder.
+    comparing: Option<Task<()>>,
 }
 
 impl ConflictForm {
     /// Guarda a resposta e passa à próxima nota; sem próxima, envia tudo e diz
     /// que o diálogo pode fechar.
     fn next(&mut self, cx: &mut Context<Self>) -> bool {
+        // Um segundo clique, com o diálogo fechando.
+        if self.choices.len() >= self.conflicts.len() {
+            return false;
+        }
+        self.comparing = None;
         let count = match self.all {
-            true => self.conflicts.len() - self.choices.len(),
+            true => self.conflicts.len().saturating_sub(self.choices.len()),
             false => 1,
         };
         self.choices.extend(std::iter::repeat_n(self.chosen, count));
@@ -225,6 +235,9 @@ impl ConflictForm {
         if self.compared.take().is_some() {
             return cx.notify();
         }
+        if self.comparing.is_some() {
+            return;
+        }
         let Some(Conflict {
             ours: Side::Text(ours),
             theirs: Side::Text(theirs),
@@ -238,21 +251,21 @@ impl ConflictForm {
             return;
         };
         let read = cx.background_spawn(async move { find(&vault)?.git.compare(&ours, &theirs) });
-        cx.spawn(async move |this, cx| {
-            let Ok(hunks) = read.await else {
-                return;
-            };
+        self.comparing = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
             let _ = this.update(cx, |this, cx| {
+                this.comparing = None;
                 // A pergunta pode já ser a de outra nota.
-                if this.choices.len() == asked {
+                if let Ok(hunks) = read
+                    && this.choices.len() == asked
+                {
                     let mut compared = rows(&hunks);
                     compared.truncate(DIFF_LINES);
                     this.compared = Some(compared);
                     cx.notify();
                 }
             });
-        })
-        .detach();
+        }));
     }
 
     fn option(
