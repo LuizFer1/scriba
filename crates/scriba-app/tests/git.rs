@@ -465,3 +465,6 @@ fn closing_the_app_waits_for_the_sync(cx: &mut TestAppContext) {
     assert!(cx.windows().is_empty());
     assert_ne!(head(&server(rig.root.path())), remote);
 }
+
+#[path = "git/panel.rs"]
+mod panel;

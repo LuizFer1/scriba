@@ -8,8 +8,11 @@ mod diff;
 mod error;
 mod find;
 mod merge;
+mod panel;
 mod service;
 mod status;
+mod status_bar;
+mod summary;
 mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;

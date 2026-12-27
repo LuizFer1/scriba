@@ -24,7 +24,10 @@ use scriba_shell::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Found, GitError, Language, Mode, Status, Step, Stop, Synced, find, has_repository};
+use crate::{
+    Found, GitError, Language, Mode, Status, Step, Stop, Synced, find, has_repository, panel,
+    status_bar,
+};
 
 /// Quanto esperar depois da última gravação para reler o estado.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -134,6 +137,12 @@ pub struct GitService {
     stop: Option<Stop>,
     /// Quando o vault foi aberto ou sincronizado, para o intervalo.
     since: Option<jiff::Timestamp>,
+    /// Quando a última sincronização do vault aberto terminou bem.
+    last: Option<jiff::Zoned>,
+    /// O comando pediu o painel: ele pega o teclado ao ser desenhado.
+    focus_panel: bool,
+    /// A criação do repositório em curso.
+    creating: Option<Task<()>>,
     /// As operações em curso, também de vaults já fechados, cada uma com o que a
     /// manda largar a rede.
     running: BTreeMap<PathBuf, Arc<AtomicBool>>,
@@ -182,11 +191,21 @@ impl GitService {
         self.stop.as_ref()
     }
 
+    pub fn last_sync(&self) -> Option<&jiff::Zoned> {
+        self.last.as_ref()
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> bool {
+        std::mem::take(&mut self.focus_panel)
+    }
+
     fn open(&mut self, vault: Option<PathBuf>, cx: &mut Context<Self>) {
         self.vault = vault;
         self.repository = Repository::Unknown;
         self.step = None;
         self.stop = None;
+        self.last = None;
+        self.creating = None;
         self.since = Some(host::now(cx).timestamp());
         self.settling = None;
         self.refresh(cx);
@@ -238,6 +257,38 @@ impl GitService {
         }));
     }
 
+    fn create(&mut self, cx: &mut Context<Self>) {
+        let (Some(vault), Some(find)) = (self.vault.clone(), finder(cx)) else {
+            return;
+        };
+        // Um repositório que já existe é caso de autorizar, não de criar.
+        if self.creating.is_some() || has_repository(&vault) {
+            return;
+        }
+        let language = commit_language();
+        let root = vault.clone();
+        let work = cx.background_spawn(async move {
+            let mut git = find(&root)?.git;
+            git.language = language;
+            git.init()
+        });
+        self.creating = Some(cx.spawn(async move |this, cx| {
+            let result = work.await;
+            // Sem quem assine, o repositório fica criado; o primeiro `sync` guarda.
+            let created = matches!(result, Ok(()) | Err(GitError::Identity));
+            if created {
+                cx.update(|cx| set_authorized(&vault, true, cx));
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.creating = None;
+                match result {
+                    Err(error) if !created => this.show(Repository::Failed(error), cx),
+                    _ => this.refresh(cx),
+                }
+            });
+        }));
+    }
+
     fn start(&mut self, vault: PathBuf, find: Finder, mode: Mode, cx: &mut Context<Self>) {
         let cancel = Arc::new(AtomicBool::new(false));
         self.running.insert(vault.clone(), cancel.clone());
@@ -247,10 +298,7 @@ impl GitService {
         self.step = Some(Step::Saving);
         self.stop = None;
         self.since = Some(host::now(cx).timestamp());
-        let language = match language() {
-            Lang::PtBr => Language::Portuguese,
-            Lang::En => Language::English,
-        };
+        let language = commit_language();
         let (say, said) = async_channel::unbounded();
         let root = vault.clone();
         let work = cx.background_spawn(async move {
@@ -293,6 +341,9 @@ impl GitService {
         }
         if self.vault.as_deref() == Some(vault) {
             self.step = None;
+            if result.is_ok() {
+                self.last = Some(host::now(cx));
+            }
             self.stop = result.err();
             self.refresh(cx);
         }
@@ -323,6 +374,13 @@ impl GitService {
         for cancel in self.running.values() {
             cancel.store(true, Ordering::Relaxed);
         }
+    }
+}
+
+fn commit_language() -> Language {
+    match language() {
+        Lang::PtBr => Language::Portuguese,
+        Lang::En => Language::English,
     }
 }
 
@@ -363,8 +421,19 @@ pub fn sync(
 
 /// Autoriza o Git no vault aberto, ou tira a autorização sem apagar nada.
 pub fn authorize(allowed: bool, cx: &mut App) {
-    let service = shared(cx);
-    let Some(key) = service.read(cx).vault.as_deref().and_then(vault_key) else {
+    let vault = shared(cx).read(cx).vault.clone();
+    if let Some(vault) = vault {
+        set_authorized(&vault, allowed, cx);
+    }
+}
+
+/// Cria o repositório do vault aberto, que não está em nenhum, e o autoriza.
+pub fn create(cx: &mut App) {
+    shared(cx).update(cx, GitService::create);
+}
+
+fn set_authorized(vault: &Path, allowed: bool, cx: &mut App) {
+    let Some(key) = vault_key(vault) else {
         return;
     };
     let mut choices = Choices::read(cx);
@@ -376,7 +445,7 @@ pub fn authorize(allowed: bool, cx: &mut App) {
         return;
     };
     host::set_setting(cx, SETTING, value);
-    service.update(cx, |service, cx| {
+    shared(cx).update(cx, |service, cx| {
         if !allowed {
             service.cancel();
             service.stop = None;
@@ -438,7 +507,16 @@ fn sync_asked(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<W
     sync(workspace, Mode::Asked, window, cx);
 }
 
-/// O painel e a diferença ainda não têm tela: os comandos relêem o estado.
+fn open_panel(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.open_view(panel::VIEW, window, cx);
+    shared(cx).update(cx, |service, cx| {
+        service.focus_panel = true;
+        cx.notify();
+    });
+    reread_status(workspace, window, cx);
+}
+
+/// A diferença ainda não tem tela: o comando relê o estado.
 fn reread_status(_: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>) {
     shared(cx).update(cx, GitService::refresh);
 }
@@ -464,9 +542,11 @@ fn register(cx: &mut Registrar) {
         ..Service::IDLE
     };
     register_service(cx, service);
+    panel::register(cx);
+    status_bar::register(cx);
     let commands: [(&str, &str, Handler); 3] = [
         ("git.sync", "cmd.git_sync", sync_asked),
-        ("git.panel", "cmd.git_panel", reread_status),
+        ("git.panel", "cmd.git_panel", open_panel),
         ("git.diff", "cmd.git_diff", reread_status),
     ];
     for (id, title, run) in commands {

@@ -63,7 +63,7 @@ pub fn labeled(button: Button, label: SharedString, cx: &App) -> Button {
 }
 
 /// `labeled` com o ícone antes do rótulo, a 8 px, e o rótulo em `size` px.
-pub(crate) fn content(
+pub fn content(
     button: Button,
     icon: Option<IconName>,
     label: SharedString,
