@@ -83,6 +83,11 @@ fn a_repository_in_the_middle_of_a_merge_is_explained(cx: &mut TestAppContext) {
 
     run_from_palette(cx, "cmd.git_panel");
 
+    use scriba_plugin_git::GitError;
+    assert!(matches!(
+        repository(cx),
+        Repository::Failed(GitError::Busy(_))
+    ));
     assert!(shown(cx, "git-state-failed"));
     assert_eq!(status_bar(cx), None);
 }

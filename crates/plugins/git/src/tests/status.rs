@@ -326,10 +326,12 @@ fn a_branch_there_that_is_not_followed_is_compared_too() {
     write(&git, ".scriba/session.json", b"{}");
     commit(&git);
     assert_eq!(git.status().unwrap().ahead, 0);
-    // O envio que falha deixa só o que é daqui.
+    // Buscado e não enviado: o que só está lá não conta.
+    run(&git, &["push", "--quiet", "origin", "main"]);
+    run(&git, &["reset", "--quiet", "--hard", "HEAD~1"]);
     write(&git, "a.md", "três\n".as_bytes());
     commit(&git);
-    assert_eq!(git.status().unwrap().ahead, 2);
+    assert_eq!(git.status().unwrap().ahead, 1);
     run(&git, &["checkout", "--quiet", "--detach"]);
     assert_eq!(git.status().unwrap().ahead, 0);
 }
