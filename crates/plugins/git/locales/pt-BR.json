@@ -80,7 +80,7 @@
   "git.settings.leave.help": "O Scriba deixa de usar o Git aqui. Nada é apagado.",
   "git.settings.minutes": "{count} minutos",
   "git.settings.open": "Ao abrir o vault",
-  "git.settings.open.help": "Recebe as mudanças de lá",
+  "git.settings.open.help": "Recebe as mudanças de lá e envia as daqui",
   "git.settings.scope": "Valem para o vault aberto.",
   "git.settings.signer": "Quem assina",
   "git.settings.signer.help": "Nome e e-mail nas mudanças deste vault",

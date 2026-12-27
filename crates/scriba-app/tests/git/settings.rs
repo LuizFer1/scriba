@@ -130,6 +130,51 @@ fn the_address_is_written_only_when_changed(cx: &mut TestAppContext) {
     assert!(!asking(cx));
     assert_eq!(url(&a), "git@exemplo.org:outras.git");
     assert!(service(cx, |service| service.last_sync().is_none()));
+    // O servidor novo ainda não recebeu nada.
+    assert!(pending(cx).1 > 0);
+    assert!(shown(cx, "status-git-pending"));
+}
+
+#[gpui_kit::test]
+fn an_address_is_not_saved_during_a_sync(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let a = git_testing::isolated(&rig.root.path().join("a"), rig.root.path());
+    let url = run(&a, &["config", "--get", "remote.origin.url"]);
+    open_git_page(&shell, cx, "git-settings-address");
+    click(cx, "git-settings-address");
+    retype(cx, "git@exemplo.org:outras.git");
+
+    // Sozinha, ela não tira o aviso ao terminar.
+    sync_alone(&shell, cx);
+    keys(cx, "enter");
+    settle(cx);
+
+    assert!(asking(cx));
+    assert!(shown(cx, "git-warn-not-saved"));
+    assert!(!shown(cx, "git-warning-action"));
+    assert_eq!(run(&a, &["config", "--get", "remote.origin.url"]), url);
+}
+
+#[gpui_kit::test]
+fn a_new_address_forgets_why_the_old_one_stopped(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let a = git_testing::isolated(&rig.root.path().join("a"), rig.root.path());
+    let gone = rig.root.path().join("sumiu.git");
+    run(&a, &["remote", "set-url", "origin", gone.to_str().unwrap()]);
+    run_from_palette(cx, "cmd.git_sync");
+    assert!(service(cx, |service| service.stop().is_some()));
+    assert!(shown(cx, "git-warn-offline"));
+    open_git_page(&shell, cx, "git-settings-address");
+
+    click(cx, "git-settings-address");
+    retype(cx, "git@exemplo.org:outras.git");
+    click(cx, "git-address-save");
+    wait(cx, 2);
+
+    assert!(service(cx, |service| service.stop().is_none()));
+    assert!(!shown(cx, "git-warn-offline"));
 }
 
 #[gpui_kit::test]
@@ -198,8 +243,12 @@ fn a_vault_set_to_receive_does_so_when_opened(cx: &mut TestAppContext) {
     open_folder(&shell, cx, elsewhere.path());
     write(&other(rig.root.path()).root, "a.md", "de lá\n");
     send(&other(rig.root.path()));
+    write(&vault, "meu.md", "daqui\n");
 
     open_folder(&shell, cx, &vault);
 
-    assert_eq!(notes(&vault), ["de lá\n"]);
+    assert_eq!(fs::read_to_string(vault.join("a.md")).unwrap(), "de lá\n");
+    // E o que mudou aqui vai junto, como a ajuda da opção diz.
+    let a = git_testing::isolated(&vault, rig.root.path());
+    assert_eq!(head(&server(rig.root.path())), head(&a));
 }

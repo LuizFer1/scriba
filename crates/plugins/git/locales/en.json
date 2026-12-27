@@ -80,7 +80,7 @@
   "git.settings.leave.help": "Scriba stops using Git here. Nothing is deleted.",
   "git.settings.minutes": "{count} minutes",
   "git.settings.open": "When the vault opens",
-  "git.settings.open.help": "Receives the changes from there",
+  "git.settings.open.help": "Receives the changes from there and sends yours",
   "git.settings.scope": "These apply to the open vault.",
   "git.settings.signer": "Who signs",
   "git.settings.signer.help": "Name and email on this vault's changes",

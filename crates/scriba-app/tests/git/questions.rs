@@ -16,14 +16,6 @@ fn diverge(root: &Path, notes: &[&str]) {
     send(&other(root));
 }
 
-fn sync_alone(shell: &Shell, cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        shell.update(cx, |shell: &mut Workspace, cx| {
-            scriba_plugin_git::sync(shell, Mode::Automatic, window, cx)
-        })
-    });
-}
-
 fn stop(cx: &mut VisualTestContext) -> Option<Stop> {
     service(cx, |service| service.stop().cloned())
 }

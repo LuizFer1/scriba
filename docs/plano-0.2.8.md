@@ -135,7 +135,7 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 ### Tarefa 7: página do plugin e configurações
 
 - [ ] `About`: grupo "Para fora do Scriba", o primeiro; ícone `GitBranch`; resumo "Guarda e sincroniza o vault num repositório seu"; "Usa o Git instalado no computador. O histórico fica na pasta do vault, e só vai para o endereço que você informar."; traz "Painel Git", "Diferença por nota", "Comando Sincronizar agora". Ao desligar: "O painel some e nada mais é enviado nem recebido. O repositório e o histórico continuam na pasta do vault."
-- [ ] Configurações, seção "Git", por vault: as linhas do canvas, mais nome e e-mail de quem assina. Sair do Git neste vault tira a autorização, sem apagar nada.
+- [ ] Configurações, seção "Git", por vault: as linhas do canvas, mais nome e e-mail de quem assina. Sair do Git neste vault tira a autorização, sem apagar nada. Diferença do canvas: a ajuda de "Ao abrir o vault" diz "Recebe as mudanças de lá e envia as daqui", porque abrir o vault faz a sincronização inteira.
 
 **Rodar:** `T-shell`, `T-app shell`, `T-app locales`. **Commit:** `Git joins the Plugins page`
 

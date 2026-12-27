@@ -147,6 +147,14 @@ fn ask_sync(shell: &Shell, cx: &mut VisualTestContext) {
     });
 }
 
+fn sync_alone(shell: &Shell, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell: &mut Workspace, cx| {
+            scriba_plugin_git::sync(shell, Mode::Automatic, window, cx)
+        })
+    });
+}
+
 fn service<R>(cx: &mut VisualTestContext, read: impl FnOnce(&GitService) -> R) -> R {
     cx.update(|_, cx| {
         let service = scriba_plugin_git::shared(cx);

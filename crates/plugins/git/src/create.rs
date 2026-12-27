@@ -75,12 +75,29 @@ impl Git {
         if refusal(url).is_some() {
             return Err(GitError::Address);
         }
-        let remote = self.upstream()?.remote;
-        let action = match self.address(&remote)? {
-            Some(_) => "set-url",
-            None => "add",
-        };
-        self.run(["remote", action, &remote, url], Limits::LOCAL)
+        let upstream = self.upstream()?;
+        let remote = upstream.remote.as_str();
+        if self.address(remote)?.is_none() {
+            return self
+                .run(["remote", "add", remote, url], Limits::LOCAL)
+                .map(drop);
+        }
+        let key = format!("remote.{remote}.url");
+        if self.found(["config", "--get", &key])?.as_deref() == Some(url) {
+            return Ok(());
+        }
+        self.run(["remote", "set-url", remote, url], Limits::LOCAL)?;
+        // Um `pushurl` mandaria o envio ainda ao endereço de antes.
+        let key = format!("remote.{remote}.pushurl");
+        match self.run(["config", "--local", "--unset-all", &key], Limits::LOCAL) {
+            // Sai com 5 quando não há o que tirar.
+            Ok(_) | Err(GitError::Other { code: Some(5), .. }) => {}
+            Err(error) => return Err(error),
+        }
+        // O que se conhecia do lado de lá era do outro servidor: com ele, o
+        // estado diria que não há o que enviar.
+        let tracking = upstream.tracking();
+        self.run(["update-ref", "-d", &tracking], Limits::LOCAL)
             .map(drop)
     }
 

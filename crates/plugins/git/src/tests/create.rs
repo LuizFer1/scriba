@@ -78,6 +78,18 @@ fn a_refused_address_says_why() {
 }
 
 #[test]
+fn a_new_address_also_takes_the_pushes() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    git.set_remote("https://exemplo.org/n.git").unwrap();
+    let push = "https://exemplo.org/envio.git";
+    asked(&git, &["config", "remote.origin.pushurl", push]);
+    git.set_remote("https://exemplo.org/outro.git").unwrap();
+    let pushed = asked(&git, &["remote", "get-url", "--push", "origin"]);
+    assert_eq!(pushed.trim_end(), "https://exemplo.org/outro.git");
+}
+
+#[test]
 fn only_addresses_that_run_nothing_are_accepted() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
