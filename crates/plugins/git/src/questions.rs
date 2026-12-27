@@ -205,6 +205,10 @@ fn offered(conflict: &Conflict) -> &'static [Choice] {
     }
 }
 
+fn one_deleted(conflict: &Conflict) -> bool {
+    conflict.ours == Side::Deleted || conflict.theirs == Side::Deleted
+}
+
 /// Se `choice` apaga um arquivo que o outro lado mudou.
 fn deletes(conflict: &Conflict, choice: Choice) -> bool {
     match choice {
@@ -414,6 +418,11 @@ impl ConflictForm {
                 Choice::Ours => ("git-choice-ours", "git.ask.ours"),
                 Choice::Theirs => ("git-choice-theirs", "git.ask.theirs"),
             };
+            let label = match one_deleted(conflict) {
+                true if deletes(conflict, *choice) => "git.ask.delete",
+                true => "git.ask.keep",
+                false => label,
+            };
             let hint = self.hint(conflict, *choice);
             self.option(id, *choice, label, hint, window, cx)
         });
@@ -472,8 +481,7 @@ impl Render for ConflictForm {
             _ => ("git.ask.title", "git.ask.binary", false),
         };
         // A resposta sobre um arquivo apagado só vale para ele.
-        let deleted = conflict.ours == Side::Deleted || conflict.theirs == Side::Deleted;
-        let several = !deleted && self.conflicts.len() - self.choices.len() > 1;
+        let several = !one_deleted(&conflict) && self.conflicts.len() - self.choices.len() > 1;
         let difference = match self.compared {
             Some(_) => "git.ask.diff.hide",
             None => "git.ask.diff",

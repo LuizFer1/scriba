@@ -146,7 +146,7 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 - [x] Código, GP1 a GP5 e revisão (G7), como nas versões anteriores. Mais `/security-review` no crate `git`.
 - [x] **De ponta a ponta:** dois vaults e um repositório local entre eles, no app de verdade, com notas trocadas e um conflito de cada tipo.
 - [ ] **Depende de uma pessoa:** sincronizar com um servidor de verdade, com a conta dela. Se ninguém tiver testado até a tag, as notas da versão dizem isso.
-- [x] **Telas:** por outro agente, contra o canvas, nos dois temas. Diferença do canvas: as contagens dizem "4 mudanças para enviar" e "1 arquivo em conflito", não "notas", porque uma imagem ou uma nota apagada também conta. Com o arquivo apagado de um lado, a pergunta oferece só as duas respostas que existem, e a que apaga nunca vem escolhida. "Usar em todas" não aparece nessa pergunta, e uma resposta dada para todas ainda pergunta antes de apagar um arquivo.
+- [x] **Telas:** por outro agente, contra o canvas, nos dois temas. Diferença do canvas: as contagens dizem "4 mudanças para enviar" e "1 arquivo em conflito", não "notas", porque uma imagem ou uma nota apagada também conta. Com o arquivo apagado de um lado, a pergunta oferece só "Manter o arquivo" e "Apagar o arquivo", e a que apaga nunca vem escolhida. "Usar em todas" não aparece nessa pergunta, e uma resposta dada para todas ainda pergunta antes de apagar um arquivo.
 - [x] Spec, README com uma seção "Sincronizar com Git" e o que sai do computador. Versão `0.2.8`, push, CI verde, tag.
 
 ## 3. Riscos
