@@ -14,9 +14,10 @@ use crate::conflict::Answers;
 use crate::status::{relative, without_state};
 use crate::{Git, GitError, Limits, Mode, Stop};
 
-/// Como se junta o que não é nota: um arquivo oculto nunca sai meio de cada
-/// lado, e o registro de tempo dos dois se soma. As notas de um vault que está
-/// dentro de uma pasta com ponto não são ocultas, por isso o `prefix`.
+/// O registro de tempo dos dois lados se soma, e um arquivo oculto nunca sai
+/// meio de cada: nem uma configuração, nem uma nota que um lado mandou para a
+/// `.trash` e o outro mudou. As notas de um vault que está dentro de uma pasta
+/// com ponto não são ocultas, por isso o `prefix`.
 fn attributes(prefix: &str) -> String {
     // Um espaço acabaria o padrão, e os outros têm sentido próprio nele.
     let vault = prefix.replace([' ', '\t', '"', '\\', '*', '[', ']'], "?");
@@ -168,7 +169,7 @@ impl Git {
         } else {
             self.merged(head.as_deref(), &ours, theirs, &state, answers)?
         };
-        self.check_names(&ours, &target)?;
+        self.check_names(&ours, &target, |_| false)?;
         let received = self.in_vault(self.differing(&ours, &target)?);
         let args = [
             "merge",
@@ -192,8 +193,13 @@ impl Git {
 
     /// Dois nomes que só diferem em maiúsculas são um arquivo só no Windows e
     /// no macOS, e o avanço ficaria com o texto de um deles. Um par que este
-    /// lado já tem não para nada.
-    fn check_names(&self, ours: &str, target: &str) -> Result<(), GitError> {
+    /// lado já tem não para nada, nem um caminho que `open` diz que ainda muda.
+    fn check_names(
+        &self,
+        ours: &str,
+        target: &str,
+        open: impl Fn(&str) -> bool,
+    ) -> Result<(), GitError> {
         let list = |commit| {
             let args = ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit];
             let output = self.run(args, Limits::READ)?;
@@ -202,7 +208,7 @@ impl Git {
         let before = list(ours)?;
         let mut names = BTreeMap::new();
         for path in list(target)? {
-            if relative(&path, &self.prefix).is_none() {
+            if open(&path) || relative(&path, &self.prefix).is_none() {
                 continue;
             }
             if let Some(other) = names.insert(path.to_lowercase(), path.clone())
@@ -244,8 +250,12 @@ impl Git {
         merge.conflicted.retain(|path, _| !state.contains(path));
         let triage = self.triage(&merge, ours, theirs)?;
         if !triage.asked.is_empty() && !answers.cover(&triage.asked) {
-            // Com nomes que param a junção, as respostas seriam perdidas.
-            self.check_names(ours, &merge.tree)?;
+            // Com nomes que param a junção com qualquer resposta, não se pergunta.
+            self.check_names(ours, &merge.tree, |path| {
+                let settled = triage.settled.iter().any(|(one, _)| one == path);
+                let conflicted = merge.conflicted.contains_key(path) && !settled;
+                conflicted || state.iter().any(|one| one == path)
+            })?;
             return Err(triage.question());
         }
         let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));

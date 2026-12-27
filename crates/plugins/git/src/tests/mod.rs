@@ -12,6 +12,7 @@ mod conflict;
 mod create;
 mod diff;
 mod join;
+mod renamed;
 mod status;
 mod sync;
 

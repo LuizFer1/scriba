@@ -2,11 +2,8 @@
 //! junção calculada, sem tocar no vault. A resposta entra no índice temporário,
 //! então nenhum texto se perde e nenhuma nota leva marcas de conflito.
 
-use std::collections::BTreeSet;
-
 use scriba_core::vault::{VaultPath, conflict_name, numbered_name};
 
-use crate::command::records;
 use crate::diff::text;
 use crate::merge::{Merge, Stages};
 use crate::status::relative;
@@ -66,7 +63,7 @@ pub(crate) struct Asked {
 /// O que fazer com cada caminho em conflito.
 #[derive(Default)]
 pub(crate) struct Triage {
-    /// Arquivos ocultos, que nunca foram notas: ficam como são aqui.
+    /// As configurações: ficam como são aqui.
     pub(crate) kept: Vec<String>,
     /// Sem pergunta, cada um com o `modo,objeto` que passa a ter, se algum.
     pub(crate) settled: Vec<(String, Option<String>)>,
@@ -77,6 +74,13 @@ impl Triage {
     pub(crate) fn question(self) -> Stop {
         Stop::Conflicts(self.asked.into_iter().map(|one| one.conflict).collect())
     }
+}
+
+/// Se é configuração, e não texto da pessoa. Só o caminho decide: uma nota que
+/// um lado levou para a `.trash`, de qualquer jeito, continua sendo uma nota.
+fn is_setting(file: &VaultPath) -> bool {
+    let folder = |part: &str| part == ".scriba" || part.starts_with(".obsidian");
+    file.as_str().split('/').any(folder) || (file.name().starts_with('.') && !file.is_note())
 }
 
 impl Git {
@@ -106,13 +110,13 @@ impl Git {
         Ok(synced)
     }
 
-    /// Nota em conflito vira pergunta; fora do vault, aviso. Arquivo oculto
-    /// fica com o daqui. `ours` e `theirs` são os dois lados.
+    /// Nota em conflito vira pergunta; fora do vault, aviso. Configuração fica
+    /// com o daqui. `ours` e `theirs` são os dois lados.
     pub(crate) fn triage(&self, merge: &Merge, ours: &str, theirs: &str) -> Result<Triage, Stop> {
         let unanswerable = merge
             .other
             .iter()
-            .find(|(paths, _)| paths.iter().any(|path| self.note(path).is_some()));
+            .find(|(paths, _)| paths.iter().any(|path| self.askable(path).is_some()));
         if let Some((_, message)) = unanswerable {
             return Err(GitError::Other {
                 code: Some(1),
@@ -129,16 +133,9 @@ impl Git {
         if !outside.is_empty() {
             return Err(GitError::Blocked(outside).into());
         }
-        let moved = self.moved_notes(merge, [ours, theirs])?;
         let mut triage = Triage::default();
         for (path, stages) in &merge.conflicted {
-            // Uma nota que ganhou um nome oculto continua sendo texto da
-            // pessoa, renomeada de um lado ou dos dois.
-            let mut sources = merge.renamed_twice.get(path).into_iter().flatten();
-            let was_note = moved.contains(path)
-                || sources.any(|source| source.as_ref().and_then(|old| self.note(old)).is_some());
-            let file = relative(path, &self.prefix).filter(|file| was_note || !file.is_hidden());
-            let Some(file) = file else {
+            let Some(file) = self.askable(path) else {
                 triage.kept.push(format!(":(top,literal){path}"));
                 continue;
             };
@@ -164,42 +161,10 @@ impl Git {
         Ok(triage)
     }
 
-    /// A nota no caminho do repositório: no vault e sem parte oculta.
-    fn note(&self, path: &str) -> Option<VaultPath> {
-        relative(path, &self.prefix).filter(|file| !file.is_hidden())
-    }
-
-    /// Os nomes que um dos lados deu a uma nota ao renomeá-la. Só importam num
-    /// conflito em nome oculto: sem um, nem são procurados.
-    fn moved_notes(&self, merge: &Merge, sides: [&str; 2]) -> Result<BTreeSet<String>, GitError> {
-        let mut moved = BTreeSet::new();
-        if merge
-            .conflicted
-            .keys()
-            .all(|path| self.note(path).is_some())
-        {
-            return Ok(moved);
-        }
-        let [ours, theirs] = sides;
-        let Some(base) = self.found(["merge-base", ours, theirs])? else {
-            return Ok(moved);
-        };
-        for side in sides {
-            // Sem limite: uma renomeação não vista seria texto perdido.
-            let args = ["diff-tree", "-r", "-z", "-M", "-l0", "--diff-filter=R"];
-            let args = args.into_iter().chain(["--name-status", &base, side]);
-            let output = self.run(args, Limits::READ)?;
-            // `R<semelhança>`, o nome antigo e o novo.
-            let mut fields = records(&output.stdout);
-            while let (Some(_), Some(old), Some(new)) =
-                (fields.next(), fields.next(), fields.next())
-            {
-                if self.note(&old).is_some() {
-                    moved.insert(new);
-                }
-            }
-        }
-        Ok(moved)
+    /// O arquivo do vault num caminho do repositório, se um conflito nele vira
+    /// pergunta.
+    fn askable(&self, path: &str) -> Option<VaultPath> {
+        relative(path, &self.prefix).filter(|file| !is_setting(file))
     }
 
     /// O `modo,objeto` de cada lado num caminho em conflito. `commits` são os
