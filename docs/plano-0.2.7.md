@@ -24,6 +24,7 @@
 8. **Fora:** transcrição, forma de onda, edição do áudio e áudio dentro do HTML exportado, que continua levando o nome do arquivo.
 9. **Linux:** a `libasound` passa a ser exigida para abrir o Scriba, mesmo com o plugin desligado, porque o `cpal` a liga no executável. O instalador confere e avisa. O protótipo mede se dá para evitar.
 10. **Chegada:** desligado para quem atualiza, com "Novo"; ligado em instalação nova. O microfone só é aberto pelo comando de gravar.
+11. **Testes sem aparelho de som:** nenhum teste abre o microfone nem a saída de som de verdade, porque rodam na máquina de quem desenvolve e em CI sem placa de som. `Input` e `Output` de mentira entram pelo `install` do plugin, e o app só liga os de verdade no `main`.
 
 ## 2. Mapa
 
