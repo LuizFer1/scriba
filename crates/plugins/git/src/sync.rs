@@ -122,18 +122,20 @@ impl Git {
         if let Some(theirs) = &theirs {
             synced.received.extend(self.join(theirs, mode)?);
         }
-        // Depois da junção, o que há de diferente é o que falta enviar.
-        if let Some(head) = self.commit_of("HEAD")?
-            && theirs.as_ref() != Some(&head)
-        {
-            progress(Step::Sending);
-            let theirs = match theirs {
-                Some(theirs) => theirs,
+        // Depois da junção, o que há de diferente é o que falta enviar. O estado
+        // de um computador não conta: cada lado junta mantendo o seu, e enviar
+        // só por isso faria o outro juntar e devolver, sem fim.
+        if let Some(head) = self.commit_of("HEAD")? {
+            let from = match &theirs {
+                Some(theirs) => theirs.clone(),
                 None => self.empty_tree()?,
             };
-            let sent = self.differing(&theirs, &head)?;
-            network.push(&upstream, &head)?;
-            synced.sent.extend(sent);
+            let pending = self.differing(&from, &head)?;
+            if theirs.is_none() || !pending.is_empty() {
+                progress(Step::Sending);
+                network.push(&upstream, &head)?;
+                synced.sent.extend(self.in_vault(pending));
+            }
         }
         Ok(self.follow(&upstream)?)
     }
@@ -141,7 +143,10 @@ impl Git {
     /// Guarda num commit o que mudou no vault e devolve os arquivos. O que a
     /// pessoa preparou fora dele continua preparado.
     pub(crate) fn save(&self) -> Result<Vec<VaultPath>, GitError> {
-        let paths: Vec<_> = self.vault_paths().collect();
+        // Um repositório dentro do vault fica de fora, como no `status`: o `add`
+        // o levaria como um submódulo vazio, ou pararia num ainda sem commit.
+        let mut paths: Vec<_> = self.vault_paths().collect();
+        paths.extend(self.inner_repositories()?);
         let on_vault = |args: &[&str]| {
             let args = args.iter().map(|arg| (*arg).to_owned());
             args.chain(["--".to_owned()])

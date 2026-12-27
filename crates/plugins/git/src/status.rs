@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use scriba_core::vault::VaultPath;
 
+use crate::command::records;
 use crate::error::without_secrets;
-use crate::{Git, GitError, Limits};
+use crate::{Git, GitError, Limits, Output};
 
 /// O que o Scriba grava para este computador só: não é guardado nem enviado.
 const STATE: [&str; 6] = [
@@ -55,6 +56,19 @@ impl Changed {
 impl Git {
     /// Ramo, endereço, distância do outro lado e mudanças do vault.
     pub fn status(&self) -> Result<Status, GitError> {
+        let output = self.porcelain()?;
+        let (mut status, upstream) = parse(&output.stdout, &self.prefix);
+        let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
+        status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
+        // À frente só no estado de um computador não há o que enviar (veja
+        // `sync`).
+        if status.ahead > 0 && self.differing("@{upstream}", "HEAD")?.is_empty() {
+            status.ahead = 0;
+        }
+        Ok(status)
+    }
+
+    fn porcelain(&self) -> Result<Output, GitError> {
         let args = [
             "status",
             "--porcelain=v2",
@@ -70,19 +84,26 @@ impl Git {
             .map(str::to_owned)
             .into_iter()
             .chain(self.vault_paths());
-        let output = self.run(args, Limits::READ)?;
-        let (mut status, upstream) = parse(&output.stdout, &self.prefix);
-        let remote = upstream.as_deref().and_then(|name| name.split_once('/'));
-        status.remote = self.address(remote.map_or("origin", |(remote, _)| remote))?;
-        Ok(status)
+        self.run(args, Limits::READ)
+    }
+
+    /// Os repositórios dentro do vault que o Git não rastreia, para o `add` e o
+    /// `commit` os deixarem de fora.
+    pub(crate) fn inner_repositories(&self) -> Result<Vec<String>, GitError> {
+        let output = self.porcelain()?;
+        let folders = records(&output.stdout).filter_map(|record| {
+            let path = record.strip_prefix("? ")?;
+            path.ends_with('/')
+                .then(|| format!(":(top,exclude,literal){path}"))
+        });
+        Ok(folders.collect())
     }
 
     /// Os caminhos do vault que o Git guarda: a pasta dele, menos o estado
     /// deste computador.
     pub(crate) fn vault_paths(&self) -> impl Iterator<Item = String> {
         let vault = format!(":(top,literal){}", self.prefix);
-        let state = STATE.map(|path| format!(":(top,exclude,glob){path}"));
-        std::iter::once(vault).chain(state)
+        std::iter::once(vault).chain(without_state())
     }
 
     /// O estado deste computador, em qualquer pasta do repositório.
@@ -102,6 +123,13 @@ impl Git {
             Err(error) => Err(error),
         }
     }
+}
+
+/// O que tira de um comando o estado deste computador.
+pub(crate) fn without_state() -> impl Iterator<Item = String> {
+    STATE
+        .iter()
+        .map(|path| format!(":(top,exclude,glob){path}"))
 }
 
 /// A saída do `status` e o ramo do outro lado. Os caminhos vêm da raiz do

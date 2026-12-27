@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use scriba_core::vault::VaultPath;
 
 use crate::command::records;
-use crate::status::relative;
+use crate::status::{relative, without_state};
 use crate::{Git, GitError, Limits, Mode, Stop};
 
 /// O que não é nota e se junta sozinho: o registro de tempo dos dois lados se
@@ -57,9 +57,9 @@ impl Git {
         let target = if head == common && state.is_empty() {
             theirs.to_owned()
         } else {
-            self.merged(head.as_deref(), &ours, theirs)?
+            self.merged(head.as_deref(), &ours, theirs, &state)?
         };
-        let received = self.differing(&ours, &target)?;
+        let received = self.in_vault(self.differing(&ours, &target)?);
         let args = [
             "merge",
             "--quiet",
@@ -74,10 +74,10 @@ impl Git {
         Ok(received)
     }
 
-    /// Os arquivos do vault que diferem entre dois commits.
-    pub(crate) fn differing(&self, from: &str, to: &str) -> Result<Vec<VaultPath>, GitError> {
-        let paths = self.tree_diff("--name-only", from, to, std::iter::empty())?;
-        Ok(self.in_vault(paths))
+    /// Os caminhos do repositório que diferem entre dois commits, fora o estado
+    /// deste computador.
+    pub(crate) fn differing(&self, from: &str, to: &str) -> Result<Vec<String>, GitError> {
+        self.tree_diff("--name-only", from, to, without_state())
     }
 
     pub(crate) fn empty_tree(&self) -> Result<String, GitError> {
@@ -85,13 +85,22 @@ impl Git {
         self.line(["hash-object", "-t", "tree", "--stdin"])
     }
 
-    /// O commit da junção, sem tocar no vault nem no índice da pessoa.
-    fn merged(&self, head: Option<&str>, ours: &str, theirs: &str) -> Result<String, Stop> {
+    /// O commit da junção, sem tocar no vault nem no índice da pessoa. `state`
+    /// são os caminhos de estado que diferem entre os dois lados.
+    fn merged(
+        &self,
+        head: Option<&str>,
+        ours: &str,
+        theirs: &str,
+        state: &[String],
+    ) -> Result<String, Stop> {
         let scratch = self.scratch()?;
-        let (tree, conflicted) = match head {
+        let (tree, mut conflicted) = match head {
             Some(head) => self.merge_tree(&scratch, head, theirs)?,
             None => (theirs.to_owned(), Vec::new()),
         };
+        // O estado volta ao daqui logo abaixo: em nenhum vault para a junção.
+        conflicted.retain(|path| !state.contains(path));
         let kept = self.triage(conflicted)?;
         let index = self.with("GIT_INDEX_FILE", scratch.0.join("index"));
         index.run(["read-tree", &tree], Limits::LOCAL)?;
@@ -107,9 +116,9 @@ impl Git {
     }
 
     fn scratch(&self) -> Result<Scratch, GitError> {
-        let name = format!("scriba-{}", std::process::id());
-        let path = self.line(["rev-parse", "--git-path", &name])?;
-        // A de uma queda some aqui.
+        // O nome é sempre o mesmo, com uma operação por vez: a que uma queda
+        // deixou some aqui.
+        let path = self.line(["rev-parse", "--git-path", "scriba"])?;
         let scratch = Scratch(self.root.join(path));
         let _ = fs::remove_dir_all(&scratch.0);
         fs::create_dir_all(&scratch.0)?;
@@ -128,6 +137,10 @@ impl Git {
         let mut config = OsString::from("core.attributesFile=");
         config.push(attributes);
         let merge = [
+            // Uma nota criada numa pasta que o outro lado renomeou vai para a
+            // nova: por padrão o Git perguntaria.
+            "-c",
+            "merge.directoryRenames=true",
             "merge-tree",
             "--write-tree",
             "-z",
@@ -139,7 +152,7 @@ impl Git {
         ];
         let args = [OsString::from("-c"), config];
         let args = args.into_iter().chain(merge.map(OsString::from));
-        let (output, _) = self.run_or(args, Limits::LOCAL, 1)?;
+        let output = self.run_or(args, Limits::LOCAL, 1)?;
         let mut fields = records(&output.stdout);
         let tree = fields.next().unwrap_or_default();
         Ok((tree, fields.collect()))

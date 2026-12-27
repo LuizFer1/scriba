@@ -112,18 +112,17 @@ impl Git {
         args: impl IntoIterator<Item = S>,
         limits: Limits,
     ) -> Result<Output, GitError> {
-        self.run_or(args, limits, 0).map(|(output, _)| output)
+        self.run_or(args, limits, 0)
     }
 
     /// Como [`Git::run`], mas a saída `answer` com algo escrito na saída
-    /// normal também vale: é como o `merge-tree` diz que há conflito. Devolve
-    /// se foi ela.
+    /// normal também vale: é como o `merge-tree` diz que há conflito.
     pub(crate) fn run_or<S: AsRef<OsStr>>(
         &self,
         args: impl IntoIterator<Item = S>,
         limits: Limits,
         answer: i32,
-    ) -> Result<(Output, bool), GitError> {
+    ) -> Result<Output, GitError> {
         let mut command = self.command(limits);
         command.args(args);
         let mut child = command.spawn().map_err(|error| self.not_started(error))?;
@@ -133,7 +132,7 @@ impl Git {
         let stdout = stdout.map(collect).unwrap_or_default();
         let answered = status.code() == Some(answer) && !stdout.is_empty();
         if status.success() || answered {
-            return Ok((Output { stdout }, !status.success()));
+            return Ok(Output { stdout });
         }
         let stderr = stderr.map(collect).unwrap_or_default();
         Err(GitError::from_exit(status.code(), &stderr, &stdout))

@@ -10,27 +10,27 @@ use super::Sandbox;
 use super::status::{commit, run, write};
 use crate::{Conflict, Git, GitError, Language, Limits, Mode, Step, Stop, Synced};
 
-fn server(sandbox: &Sandbox) -> Git {
+pub(super) fn server(sandbox: &Sandbox) -> Git {
     let git = sandbox.git(&sandbox.dir("servidor.git"));
     let init = ["init", "--quiet", "--bare", "-b", "main"];
     git.run(init, Limits::LOCAL).unwrap();
     git
 }
 
-fn configured(git: Git, server: &Git) -> Git {
+pub(super) fn configured(git: Git, server: &Git) -> Git {
     git.set_identity("Ana", "ana@exemplo.org").unwrap();
     git.set_remote(server.root.to_str().unwrap()).unwrap();
     git
 }
 
-fn computer(sandbox: &Sandbox, name: &str, server: &Git) -> Git {
+pub(super) fn computer(sandbox: &Sandbox, name: &str, server: &Git) -> Git {
     let git = sandbox.git(&sandbox.dir(name));
     git.init().unwrap();
     configured(git, server)
 }
 
 /// Dois computadores com os mesmos arquivos já sincronizados.
-fn pair(sandbox: &Sandbox, files: &[(&str, &str)]) -> (Git, Git, Git) {
+pub(super) fn pair(sandbox: &Sandbox, files: &[(&str, &str)]) -> (Git, Git, Git) {
     let server = server(sandbox);
     let a = computer(sandbox, "a", &server);
     let b = computer(sandbox, "b", &server);
@@ -42,7 +42,7 @@ fn pair(sandbox: &Sandbox, files: &[(&str, &str)]) -> (Git, Git, Git) {
     (server, a, b)
 }
 
-fn sync(git: &Git) -> Synced {
+pub(super) fn sync(git: &Git) -> Synced {
     git.sync(Mode::Asked, &mut |_| {}).unwrap()
 }
 
@@ -60,30 +60,42 @@ fn read(git: &Git, path: &str) -> String {
     fs::read_to_string(git.root.join(path)).unwrap()
 }
 
-fn asked(git: &Git, args: &[&str]) -> String {
+pub(super) fn asked(git: &Git, args: &[&str]) -> String {
     let output = git.run(args, Limits::READ).unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
-fn head(git: &Git) -> String {
+pub(super) fn head(git: &Git) -> String {
     asked(git, &["rev-parse", "HEAD"])
 }
 
-fn kept(git: &Git, path: &str) -> String {
+pub(super) fn kept(git: &Git, path: &str) -> String {
     asked(git, &["show", &format!("HEAD:{path}")])
 }
 
-fn files(paths: &[&str]) -> BTreeSet<VaultPath> {
+pub(super) fn files(paths: &[&str]) -> BTreeSet<VaultPath> {
     let paths = paths.iter().map(|path| VaultPath::new(path).unwrap());
     paths.collect()
 }
 
-fn synced(saved: &[&str], received: &[&str], sent: &[&str]) -> Synced {
+pub(super) fn synced(saved: &[&str], received: &[&str], sent: &[&str]) -> Synced {
     Synced {
         saved: files(saved),
         received: files(received),
         sent: files(sent),
     }
+}
+
+/// Sem nada novo, ninguém guarda, recebe, envia nem fica com algo a enviar.
+pub(super) fn idle(server: &Git, computers: &[&Git]) {
+    let before = head(server);
+    for _ in 0..2 {
+        for git in computers {
+            assert_eq!(sync(git), Synced::default(), "{:?}", git.root);
+            assert_eq!(git.status().unwrap().ahead, 0, "{:?}", git.root);
+        }
+    }
+    assert_eq!(head(server), before);
 }
 
 fn count(steps: &[Step], wanted: fn(&Step) -> bool) -> usize {
@@ -359,6 +371,14 @@ fn a_tracked_session_is_never_replaced_by_the_other_side() {
     assert_eq!(sync(&b).received, files(&["de a.md"]));
     assert_eq!(read(&b, ".scriba/session.json"), "aberta em b\n");
     assert_eq!(kept(&b, ".scriba/session.json"), "de b");
+    idle(&server, &[&a, &b]);
+
+    // Uma nota de quem juntou leva a junção, e o outro lado não a devolve.
+    write(&b, "de b.md", b"b\n");
+    let note = ["de b.md"];
+    assert_eq!(sync(&b), synced(&note, &[], &note));
+    assert_eq!(sync(&a), synced(&[], &note, &[]));
+    idle(&server, &[&a, &b]);
 }
 
 #[test]
@@ -378,6 +398,7 @@ fn a_session_added_by_the_other_side_is_not_written_here() {
     }
     assert_eq!(read(&b, ".scriba/session.json"), "de b\n");
     assert!(!c.root.join(".scriba/session.json").exists());
+    idle(&server, &[&a, &b, &c]);
 }
 
 #[test]

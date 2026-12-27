@@ -10,6 +10,7 @@ use tempfile::TempDir;
 
 mod create;
 mod diff;
+mod join;
 mod status;
 mod sync;
 
