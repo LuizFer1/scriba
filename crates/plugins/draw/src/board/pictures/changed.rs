@@ -76,6 +76,7 @@ pub(in crate::board) fn copy(scene: &Scene, layers: &[Layer], jobs: &mut [Job]) 
         app_state: scene.app_state.clone(),
         ..Scene::default()
     };
+    let mut needed = false;
     for job in jobs {
         let stale = layers.get(job.index).filter(|layer| layer.stale);
         let Some(element) = stale.and_then(|layer| scene.elements.get(layer.element)) else {
@@ -89,11 +90,12 @@ pub(in crate::board) fn copy(scene: &Scene, layers: &[Layer], jobs: &mut [Job]) 
                 around.embedded.insert(id.to_owned(), listed.clone());
             }
         }
-        if around.elements.is_empty() {
-            let frames = scene.elements.iter().filter(|one| one.kind == Kind::Frame);
-            around.elements = frames.cloned().collect();
-        }
         job.redraw = Some(element.clone());
+        needed = true;
+    }
+    if needed {
+        let frames = scene.elements.iter().filter(|one| one.kind == Kind::Frame);
+        around.elements = frames.cloned().collect();
     }
     around
 }
