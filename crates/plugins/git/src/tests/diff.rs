@@ -156,6 +156,29 @@ fn autocrlf_may_list_a_note_that_has_no_difference() {
 }
 
 #[test]
+fn a_note_committed_with_crlf_is_not_rewritten_by_autocrlf() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    run(&git, &["config", "core.autocrlf", "false"]);
+    let text = numbered(1..=20).replace('\n', "\r\n");
+    write(&git, "n.md", text.as_bytes());
+    commit(&git);
+    run(&git, &["config", "core.autocrlf", "true"]);
+    write(&git, "n.md", text.replace("\n10\r", "\ndez\r").as_bytes());
+    let around = [
+        (7, 7, "7"),
+        (8, 8, "8"),
+        (9, 9, "9"),
+        (10, 0, "10"),
+        (0, 10, "dez"),
+        (11, 11, "11"),
+        (12, 12, "12"),
+        (13, 13, "13"),
+    ];
+    assert_eq!(blocks(&git, "n.md"), [(6, lines(&around))]);
+}
+
+#[test]
 fn what_is_not_text_is_told_by_its_sizes() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");

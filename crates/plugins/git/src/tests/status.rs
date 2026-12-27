@@ -38,13 +38,22 @@ fn renamed(from: &str) -> ChangeKind {
 fn every_kind_of_change_is_told() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
-    for name in ["muda.md", "sai.md", "antiga.md", "solta.md", "igual.md"] {
+    for name in [
+        "muda.md",
+        "sai.md",
+        "antiga.md",
+        "solta.md",
+        "igual.md",
+        "repetida.md",
+    ] {
         write(&git, name, format!("conteúdo de {name}\n").as_bytes());
     }
     commit(&git);
     write(&git, "muda.md", b"outra coisa\n");
     fs::remove_file(git.root.join("sai.md")).unwrap();
     run(&git, &["mv", "antiga.md", "nova.md"]);
+    run(&git, &["mv", "repetida.md", "movida.md"]);
+    write(&git, "repetida.md", b"outra com o mesmo nome\n");
     write(&git, "pasta/criada.md", b"x\n");
     run(&git, &["rm", "--quiet", "--cached", "solta.md"]);
     write(&git, "passou.md", b"x\n");
@@ -63,9 +72,11 @@ fn every_kind_of_change_is_told() {
         [
             ("anunciada.md", ChangeKind::New),
             ("igual.md", ChangeKind::Edited),
+            ("movida.md", ChangeKind::New),
             ("muda.md", ChangeKind::Edited),
             ("nova.md", renamed("antiga.md")),
             ("pasta/criada.md", ChangeKind::New),
+            ("repetida.md", ChangeKind::Edited),
             ("sai.md", ChangeKind::Deleted),
             ("solta.md", ChangeKind::Edited),
         ]
@@ -86,13 +97,16 @@ fn a_copy_is_new_and_another_repository_is_not_a_note() {
     run(&git, &["add", "-A"]);
     let inner = sandbox.repository("repo/sub");
     write(&inner, "n.md", b"a\n");
-    assert_eq!(
-        listed(&git.status().unwrap().changes),
-        [
-            ("base.md", ChangeKind::Edited),
-            ("copia.md", ChangeKind::New)
-        ]
-    );
+    let expected = [
+        ("base.md", ChangeKind::Edited),
+        ("copia.md", ChangeKind::New),
+    ];
+    assert_eq!(listed(&git.status().unwrap().changes), expected);
+    // Rastreado por um `add -A`, vira submódulo.
+    commit(&inner);
+    run(&git, &["add", "-A"]);
+    write(&inner, "n.md", b"b\n");
+    assert_eq!(listed(&git.status().unwrap().changes), expected);
 }
 
 #[test]

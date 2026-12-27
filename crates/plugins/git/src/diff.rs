@@ -61,6 +61,10 @@ impl Git {
             "--no-ext-diff",
             "--no-textconv",
             "-U3",
+            // Com `autocrlf`, `HEAD:<caminho>` compara um commit em CRLF com o
+            // disco já em LF. `Line` não leva o fim de linha: nota em que só ele
+            // mudou sai sem blocos.
+            "--ignore-cr-at-eol",
             &committed,
             "--",
             &pathspec,

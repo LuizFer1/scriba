@@ -124,11 +124,30 @@ pub(crate) fn parse(output: &[u8], prefix: &str) -> (Status, Option<String>) {
             changes.insert(path, ChangeKind::Edited);
         }
     }
+    recreated(&mut changes);
     status.changes = changes
         .into_iter()
         .map(|(path, kind)| Changed { path, kind })
         .collect();
     (status, upstream)
+}
+
+/// Renomeada, com outra criada no nome antigo: esse nome está no `HEAD`, e o
+/// novo é que não está.
+fn recreated(changes: &mut BTreeMap<VaultPath, ChangeKind>) {
+    let pairs: Vec<_> = changes
+        .iter()
+        .filter_map(|(path, kind)| match kind {
+            ChangeKind::Renamed { from } if changes.get(from) == Some(&ChangeKind::New) => {
+                Some((path.clone(), from.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (path, from) in pairs {
+        changes.insert(path, ChangeKind::New);
+        changes.insert(from, ChangeKind::Edited);
+    }
 }
 
 fn relative(path: &str, prefix: &str) -> Option<VaultPath> {
@@ -145,7 +164,14 @@ fn entry(
 ) -> Option<(VaultPath, ChangeKind)> {
     // O caminho é o último campo, e pode ter espaços.
     let path = |fields| relative(rest.splitn(fields, ' ').nth(fields - 1)?, prefix);
+    // Um submódulo é outro repositório, rastreado: também não é uma nota.
+    let submodule = || {
+        rest.split(' ')
+            .nth(1)
+            .is_some_and(|sub| sub.starts_with('S'))
+    };
     match tag {
+        "1" | "2" | "u" if submodule() => None,
         // Terminado em `/` é outro repositório dentro do vault, não uma nota.
         "?" if rest.ends_with('/') => None,
         "?" => Some((relative(rest, prefix)?, ChangeKind::New)),
