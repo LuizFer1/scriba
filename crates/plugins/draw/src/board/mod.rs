@@ -17,7 +17,7 @@ use scriba_shell::workspace::panels::PanelContext;
 use serde_json::Value;
 
 use crate::files::{self, Files};
-use crate::paint::Theme;
+use crate::paint::{Rect, Theme};
 use crate::scene::{Error, Scene};
 use camera::ZOOM_STEP;
 use pictures::Layer;
@@ -28,6 +28,9 @@ pub(crate) use view::bind_keys;
 const SETTLE: Duration = Duration::from_millis(100);
 /// A distância entre os pontos da grade num desenho que não a diz.
 const GRID: f64 = 20.;
+/// Pontos mais juntos que isto na tela viram um borrão, e milhares por quadro:
+/// pula de cinco em cinco.
+const GRID_APART: f32 = 16.;
 
 /// O desenho lido.
 struct Sheet {
@@ -43,6 +46,15 @@ fn grid(scene: &Scene) -> Option<f64> {
     let asked = scene.app_state.get("gridModeEnabled");
     let size = scene.app_state.get("gridSize").and_then(Value::as_f64);
     (asked == Some(&Value::Bool(true))).then(|| size.filter(|size| *size >= 1.).unwrap_or(GRID))
+}
+
+/// A distância na tela entre os pontos de uma grade de `grid`.
+fn dot_step(grid: f64, zoom: f64) -> f32 {
+    let mut step = (grid * zoom) as f32;
+    while step > 0. && step < GRID_APART {
+        step *= 5.;
+    }
+    step
 }
 
 pub struct Board {
@@ -67,17 +79,17 @@ pub struct Board {
     painting: Option<Task<()>>,
     /// O zoom acabou de mudar: as imagens antigas ficam esticadas.
     settling: Option<Task<()>>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 pub(crate) fn open(
     note: &Entity<NoteView>,
     context: &PanelContext,
-    _: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Box<dyn FileView> {
     let (note, context) = (note.clone(), context.clone());
-    Box::new(Host(cx.new(|cx| Board::new(note, context, cx))))
+    Box::new(Host(cx.new(|cx| Board::new(note, context, window, cx))))
 }
 
 struct Host(Entity<Board>);
@@ -111,7 +123,13 @@ impl FileView for Host {
 }
 
 impl Board {
-    fn new(note: Entity<NoteView>, context: PanelContext, cx: &mut Context<Self>) -> Self {
+    fn new(
+        note: Entity<NoteView>,
+        context: PanelContext,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
         let editor = note.read(cx).editor().clone();
         let subscriptions = [
             cx.observe(&editor, |this: &mut Self, editor, cx| {
@@ -122,12 +140,14 @@ impl Board {
             }),
             // Uma imagem citada pode ter aparecido ou mudado de lugar.
             cx.observe(&context.index, |this: &mut Self, _, cx| this.relink(cx)),
+            // Vale também para a janela desativada.
+            cx.on_blur(&focus, window, |this, _, cx| this.let_go(cx)),
         ];
         cx.on_release(|this, cx| this.drop_images(cx)).detach();
         Self {
             note,
             context,
-            focus: cx.focus_handle(),
+            focus,
             shows_text: false,
             sheet: None,
             asked: None,
@@ -229,7 +249,17 @@ impl Board {
                             files,
                         }
                     });
-                    Ok(prepared.await)
+                    let mut sheet = prepared.await;
+                    let Ok((view, scale)) = this.update(cx, |this, _| this.looking()) else {
+                        return;
+                    };
+                    // As imagens da vista são pintadas antes da troca, para o
+                    // quadro não ficar vazio a cada mudança.
+                    let painted = cx.background_executor().spawn(async move {
+                        pictures::paint_now(&mut sheet.layers, view, scale);
+                        sheet
+                    });
+                    Ok(painted.await)
                 }
             };
             this.update(cx, |this, cx| this.show(sheet, cx)).ok();
@@ -272,12 +302,17 @@ impl Board {
         changed || fit
     }
 
+    /// A parte da cena à vista e os pixels de tela por unidade dela.
+    fn looking(&self) -> (Rect, f64) {
+        let view = self.camera.visible(self.size());
+        (view, self.camera.zoom * self.density)
+    }
+
     fn sharpen(&mut self, cx: &mut Context<Self>) {
         if self.painting.is_some() || self.settling.is_some() {
             return;
         }
-        let view = self.camera.visible(self.size());
-        let scale = self.camera.zoom * self.density;
+        let (view, scale) = self.looking();
         let jobs = pictures::wanted(self.layers(), view, scale);
         if jobs.is_empty() {
             return;
@@ -288,7 +323,7 @@ impl Board {
                 .spawn(async move { pictures::run(jobs) })
                 .await;
             this.update(cx, |this, cx| {
-                let view = this.camera.visible(this.size());
+                let (view, _) = this.looking();
                 if let Some(Ok(sheet)) = &mut this.sheet {
                     for gone in pictures::put(&mut sheet.layers, painted, view) {
                         cx.drop_image(gone, None);
@@ -344,5 +379,42 @@ impl Board {
             })
             .ok();
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Importação explícita: `use super::*` traria o `test` do GPUI.
+    use super::{GRID, GRID_APART, Scene, dot_step, grid};
+
+    #[test]
+    fn the_grid_shows_only_when_the_file_asks_for_it() {
+        let read = |state: &str| {
+            let text = format!(
+                "{{\"type\": \"excalidraw\", \"elements\": [], \"appState\": {{{state}}}}}"
+            );
+            grid(&Scene::read(&text).unwrap())
+        };
+        assert_eq!(read(""), None);
+        assert_eq!(read("\"gridSize\": 10"), None);
+        assert_eq!(read("\"gridModeEnabled\": false, \"gridSize\": 10"), None);
+        assert_eq!(
+            read("\"gridModeEnabled\": true, \"gridSize\": 10"),
+            Some(10.)
+        );
+        assert_eq!(read("\"gridModeEnabled\": true"), Some(GRID));
+        assert_eq!(
+            read("\"gridModeEnabled\": true, \"gridSize\": 0"),
+            Some(GRID)
+        );
+    }
+
+    #[test]
+    fn dots_too_close_on_screen_skip_five_by_five() {
+        assert_eq!(dot_step(20., 1.), 20.);
+        assert_eq!(dot_step(20., 0.1), 50.);
+        for (size, zoom) in [(1., 0.1), (1., 1.), (20., 0.5), (20., 30.)] {
+            assert!(dot_step(size, zoom) >= GRID_APART, "{size} {zoom}");
+        }
     }
 }

@@ -4,6 +4,7 @@
   "plugin.draw.file_text": "Este arquivo é um desenho. Ligue o plugin para ver, ou abra como texto.",
   "draw.label": "Desenho",
   "draw.empty": "Quadro vazio.",
+  "draw.unpainted": "Não foi possível desenhar este quadro.",
   "draw.zoom.out": "Diminuir",
   "draw.zoom.in": "Aumentar",
   "draw.zoom.reset": "Voltar a 100%",

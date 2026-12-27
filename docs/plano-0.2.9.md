@@ -162,6 +162,7 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 - Criar: `src/edit/{create,eraser}.rs`, `src/board/toolbar.rs`
 
 - [ ] **Passo 1:** a barra do canvas (`Quadro`): Seleção (V ou 1), Mão (H), Retângulo (R ou 2), Losango (D ou 3), Elipse (O ou 4), Seta (A ou 5), Linha (L ou 6), Traço livre (P ou 7), Texto (T ou 8), Imagem (9), Borracha (E ou 0) e o cadeado, que mantém a ferramenta (Q). As letras valem só com o foco no quadro, então não entram na lista de atalhos.
+- [ ] **Passo 1b:** o seletor "Quadro | Texto" do canvas, na barra da aba, sobre `Workspace::toggle_file_source`. Ficou da Tarefa 5: depois de "Ver como texto", ou num desenho que abre bem, hoje a troca só existe pelo comando `base.toggle_source`, do plugin Bases.
 - [ ] **Passo 2:** arrastar cria a forma; Shift faz quadrado, círculo e linha em passos de 15 graus. Linha e seta também por cliques, ponto a ponto, com Enter ou duplo clique para terminar. Depois de criar, volta à Seleção com o elemento escolhido.
 - [ ] **Passo 3:** o traço livre guarda a pressão da caneta, se houver, e simplifica os pontos ao soltar.
 - [ ] **Passo 4:** a borracha apaga o que toca; Alt desmarca. O que vai ser apagado fica com 20% de opacidade até soltar.

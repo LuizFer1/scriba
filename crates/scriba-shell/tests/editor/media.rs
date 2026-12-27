@@ -220,6 +220,47 @@ fn a_drawn_file_gets_its_label_and_decoded_path(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_fragment_does_not_change_who_draws_the_file(cx: &mut TestAppContext) {
+    let source = "![[a.xyz#^frame=1|rótulo]]\n\nfim";
+    let (editor, _, cx) = open_with_resources(cx, source, &[]);
+    set_cursor(&editor, cx, source.len());
+    let drawn = draw_xyz(&editor, cx);
+    let expected = EmbedFile {
+        path: VaultPath::new("a.xyz").ok(),
+        ..file("a.xyz#^frame=1", "rótulo", true)
+    };
+    assert_eq!(last(&drawn), expected);
+}
+
+#[gpui_kit::test]
+fn between_two_extensions_that_serve_the_longer_one_draws(cx: &mut TestAppContext) {
+    let source = "![[a.abc.xyz]]\n\n![[b.xyz]]\n\nfim";
+    let (editor, _, cx) = open_with_resources(cx, source, &[]);
+    set_cursor(&editor, cx, source.len());
+    let short = draw_xyz(&editor, cx);
+    let long: Drawn = Rc::default();
+    let seen = long.clone();
+    editor.update(cx, |editor, cx| {
+        let renderer: EmbedRenderer = Rc::new(move |file, _, _| {
+            seen.borrow_mut().push(file.clone());
+            div().into_any_element()
+        });
+        editor.set_embed_renderer("abc.xyz", renderer);
+        short.borrow_mut().clear();
+        cx.notify();
+    });
+    settle(cx);
+    let targets = |drawn: &Drawn| {
+        let mut all: Vec<String> = drawn.borrow().iter().map(|f| f.target.clone()).collect();
+        all.sort();
+        all.dedup();
+        all
+    };
+    assert_eq!(targets(&long), ["a.abc.xyz"]);
+    assert_eq!(targets(&short), ["b.xyz"]);
+}
+
+#[gpui_kit::test]
 fn a_file_inside_an_embedded_note_is_not_interactive(cx: &mut TestAppContext) {
     let (editor, _, cx) = open_with_resources(cx, "![[nota]]\n\nfim", &[("nota", "![[a.xyz]]")]);
     set_cursor(&editor, cx, "![[nota]]\n\n".len());

@@ -4,6 +4,7 @@
   "plugin.draw.file_text": "This file is a drawing. Turn the plugin on to see it, or open it as text.",
   "draw.label": "Drawing",
   "draw.empty": "Empty board.",
+  "draw.unpainted": "This board could not be drawn.",
   "draw.zoom.out": "Zoom out",
   "draw.zoom.in": "Zoom in",
   "draw.zoom.reset": "Back to 100%",

@@ -138,11 +138,13 @@ impl MarkdownEditor {
             return None;
         }
         let target = percent_decode(&image.target);
-        let renderer = self.resources.embed_renderer(&target)?;
+        // O fragmento (`#^frame=…`) não muda o arquivo nem quem o desenha.
+        let name = target.split('#').next().unwrap_or_default().trim_end();
+        let renderer = self.resources.embed_renderer(name)?;
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
         let file = EmbedFile {
-            path: self.resources.file(&target, row.origin),
+            path: self.resources.file(name, row.origin),
             label: label.cloned().unwrap_or_default(),
             interactive: row.keyed,
             target,

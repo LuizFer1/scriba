@@ -42,6 +42,8 @@ enum Drawn {
     Picture(Picture),
     Empty,
     Failed(Error),
+    /// O arquivo foi lido, mas não virou imagem.
+    Unpainted,
 }
 
 /// Com o que a imagem é pintada, além do texto do arquivo.
@@ -93,7 +95,7 @@ fn paint(scene: &Scene, theme: Theme, files: &Files, width: Option<u32>, sizing:
             width: wanted as f32,
             height: (wanted * size.height / size.width) as f32,
         }),
-        None => Drawn::Empty,
+        None => Drawn::Unpainted,
     }
 }
 
@@ -258,6 +260,16 @@ impl Embeds {
         cx.notify();
     }
 
+    /// Enquanto a imagem de `key` não chega, uma pronta do mesmo arquivo, com
+    /// outra largura ou outro tema.
+    fn earlier(&self, key: &Key) -> Option<Drawn> {
+        let ready = self.cache.iter().filter(|(own, entry)| {
+            own.path == key.path && matches!(entry.drawn, Some(Drawn::Picture(_)))
+        });
+        let closest = ready.max_by_key(|(own, _)| (own.width == key.width, own.dark == key.dark));
+        closest?.1.drawn.clone()
+    }
+
     fn view(
         &mut self,
         tab: u64,
@@ -284,10 +296,12 @@ impl Embeds {
             dark: files::theme(cx) == Theme::Dark,
             width: file.label.trim().parse().ok(),
         };
-        let shown = match self.drawn(tab, &key, text, window, cx) {
+        let drawn = self.drawn(tab, &key, text, window, cx);
+        let shown = match drawn.or_else(|| self.earlier(&key)) {
             None => note(written, "draw-embed-waiting", cx),
             Some(Drawn::Empty) => note(t("draw.empty"), "draw-embed-empty", cx),
             Some(Drawn::Failed(error)) => note(files::reason(error), "draw-embed-error", cx),
+            Some(Drawn::Unpainted) => note(t("draw.unpainted"), "draw-embed-unpainted", cx),
             Some(Drawn::Picture(picture)) => image(picture),
         };
         let workspace = self.panel.workspace.clone();

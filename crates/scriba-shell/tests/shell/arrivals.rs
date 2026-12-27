@@ -151,3 +151,24 @@ fn the_first_opening_writes_every_plugin(cx: &mut TestAppContext) {
         assert!(!state(cx).1);
     }
 }
+
+/// `quiet` não tem cartão: não aparece na página Plugins.
+fn init_quiet(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
+    let plugins = [listed_plugin("early"), plugin("quiet", |_| {})];
+    app::init(cx, settings, dir, &plugins);
+}
+
+#[gpui_kit::test]
+fn a_plugin_without_a_card_is_not_asked_about_nor_saved(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let settings = Settings {
+        choose_plugins: true,
+        ..Settings::default()
+    };
+    let (_shell, cx) = testing::open(cx, init_quiet, settings, dir.path());
+    let asked = cx.update(|_, cx| profile(cx, false));
+    assert_eq!(asked.keys().collect::<Vec<_>>(), ["early"]);
+    cx.update(|_, cx| choose(cx, &asked));
+    assert_eq!(saved(cx), asked);
+    assert!(cx.update(|_, cx| is_on(cx, "quiet")));
+}

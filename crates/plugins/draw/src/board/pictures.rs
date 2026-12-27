@@ -1,6 +1,7 @@
 //! Uma imagem por elemento: quem precisa de uma nova, a pintura e a memória.
 //! Só o que está à vista, com meia janela de folga, tem imagem; um elemento
-//! maior que a janela vira imagem só nessa parte. Sem janela.
+//! maior que a janela vira imagem só nessa parte, com menos folga quando o lado
+//! ou a memória não dão. Sem janela.
 
 use std::sync::Arc;
 
@@ -12,6 +13,9 @@ use crate::scene::Scene;
 
 /// O que as imagens fora da vista podem ocupar junto com as de dentro.
 const KEPT_BYTES: usize = 128 * 1024 * 1024;
+/// O que as imagens dos elementos grandes ocupam no máximo: além disto saem com
+/// menos resolução, para cem traços sobrepostos não pedirem gigabytes.
+const LARGE_BYTES: usize = 4 * KEPT_BYTES;
 
 /// Um elemento da cena, pronto para pintar.
 pub(super) struct Layer {
@@ -38,6 +42,8 @@ pub(super) struct Job {
     tree: Arc<Tree>,
     region: Rect,
     scale: f64,
+    /// A parte da resolução pedida que a imagem tem, até 1.
+    sharpness: f64,
 }
 
 /// Das cenas às camadas, na ordem de desenho. Fora da thread da interface.
@@ -74,32 +80,79 @@ fn contains(outer: Rect, inner: Rect) -> bool {
         && outer.y + outer.height + SLACK >= inner.y + inner.height
 }
 
+/// `view` com `x` de folga em cada lado e `y` em cima e embaixo.
+fn widened(view: Rect, x: f64, y: f64) -> Rect {
+    Rect {
+        x: view.x - x,
+        y: view.y - y,
+        width: view.width + 2. * x,
+        height: view.height + 2. * y,
+    }
+}
+
 /// A vista com meia janela de folga de cada lado.
 fn around(view: Rect) -> Rect {
-    Rect {
-        x: view.x - view.width / 2.,
-        y: view.y - view.height / 2.,
-        width: view.width * 2.,
-        height: view.height * 2.,
-    }
+    widened(view, view.width / 2., view.height / 2.)
+}
+
+/// Maior que a vista, ou que a maior imagem em `scale`: ganha imagem só da parte
+/// perto da vista.
+fn large(area: Rect, view: Rect, scale: f64) -> bool {
+    let side = MAX_SIDE / scale;
+    area.width > view.width.min(side) || area.height > view.height.min(side)
+}
+
+/// Os bytes das imagens dos elementos grandes, cada uma da parte dele em
+/// `window`.
+fn large_bytes(layers: &[Layer], view: Rect, window: Rect, scale: f64) -> f64 {
+    let large = layers.iter().filter(|layer| large(layer.area, view, scale));
+    let parts = large.filter_map(|layer| overlap(layer.area, window));
+    let side = |length: f64| (length * scale).min(MAX_SIDE);
+    parts
+        .map(|part| side(part.width) * side(part.height) * 4.)
+        .sum()
+}
+
+/// A janela de que os elementos grandes ganham imagem, e a parte da resolução
+/// que elas têm. A folga é de até meia vista, sem passar de [`MAX_SIDE`] pixels
+/// nem cortar a vista; ela encolhe até caber em [`KEPT_BYTES`], e só então, além
+/// de [`LARGE_BYTES`], a resolução.
+fn budget(layers: &[Layer], view: Rect, scale: f64) -> (Rect, f64) {
+    let slack = |share: f64, length: f64| {
+        let room = (MAX_SIDE / scale - length) / 2.;
+        (share * length / 2.).min(room).max(0.)
+    };
+    let shares = [1., 0.5, 0.25].into_iter();
+    let mut windows =
+        shares.map(|share| widened(view, slack(share, view.width), slack(share, view.height)));
+    let fits = |window: &Rect| large_bytes(layers, view, *window, scale) <= KEPT_BYTES as f64;
+    let window = windows.find(fits).unwrap_or(view);
+    let over = large_bytes(layers, view, window, scale) / LARGE_BYTES as f64;
+    (window, over.max(1.).sqrt().recip())
 }
 
 /// O que precisa de imagem nova para `view` em `scale` pixels por unidade.
 pub(super) fn wanted(layers: &[Layer], view: Rect, scale: f64) -> Vec<Job> {
     let near = around(view);
+    let (window, reduced) = budget(layers, view, scale);
     let jobs = layers.iter().enumerate().filter_map(|(index, layer)| {
-        let near = overlap(layer.area, near)?;
+        let (region, sharpness) = if large(layer.area, view, scale) {
+            (overlap(layer.area, window)?, reduced)
+        } else {
+            overlap(layer.area, near)?;
+            (layer.area, 1.)
+        };
         let seen = overlap(layer.area, view);
         let fresh = layer.picture.as_ref().is_some_and(|picture| {
             picture.scale == scale && seen.is_none_or(|seen| contains(picture.covers, seen))
         });
-        let large = layer.area.width > view.width || layer.area.height > view.height;
         (!fresh).then(|| Job {
             index,
             area: layer.area,
             tree: layer.tree.clone(),
-            region: if large { near } else { layer.area },
+            region,
             scale,
+            sharpness,
         })
     });
     jobs.collect()
@@ -107,10 +160,12 @@ pub(super) fn wanted(layers: &[Layer], view: Rect, scale: f64) -> Vec<Job> {
 
 fn paint(job: &Job) -> Picture {
     let region = job.region;
+    // Só uma vista maior que `MAX_SIDE` pixels ainda pede menos zoom aqui.
     let zoom = job
         .scale
         .min(MAX_SIDE / region.width)
-        .min(MAX_SIDE / region.height);
+        .min(MAX_SIDE / region.height)
+        * job.sharpness;
     let clip = Rect {
         x: region.x - job.area.x,
         y: region.y - job.area.y,
@@ -137,6 +192,12 @@ pub(super) fn run(jobs: Vec<Job>) -> Vec<(usize, Picture)> {
 fn bytes(image: &RenderImage) -> usize {
     let size = image.size(0);
     size.width.0 as usize * size.height.0 as usize * 4
+}
+
+/// Pinta na hora o que falta para `view`. Fora da thread da interface.
+pub(super) fn paint_now(layers: &mut [Layer], view: Rect, scale: f64) {
+    let painted = run(wanted(layers, view, scale));
+    put(layers, painted, view);
 }
 
 /// Põe as imagens novas, todas de uma vez, e devolve as que saíram: as trocadas
@@ -243,6 +304,46 @@ mod tests {
         assert!(wanted(&layers, view, 1.).is_empty());
         assert_eq!(wanted(&layers, view, 2.).len(), 1);
         assert_eq!(wanted(&layers, rect(400., 0., 100., 100.), 1.).len(), 1);
+    }
+
+    #[test]
+    fn a_large_element_keeps_the_asked_scale_on_a_wide_view() {
+        let view = rect(1000., 0., 3500., 2000.);
+        let mut layers = [layer(rect(0., 100., 30_000., 10.))];
+        let painted = run(wanted(&layers, view, 1.));
+        put(&mut layers, painted, view);
+        let (image, covers) = images(&layers).next().unwrap();
+        let sharpness = f64::from(image.size(0).width.0) / covers.width;
+        assert!((sharpness - 1.).abs() < 1e-3, "{sharpness}");
+        assert!(
+            contains(covers, rect(1000., 100., 3500., 10.)),
+            "{covers:?}"
+        );
+        assert!(wanted(&layers, view, 1.).is_empty());
+    }
+
+    /// Só os pedidos: pintar tudo isto gastaria gigabytes.
+    #[test]
+    fn many_large_elements_get_less_slack_and_then_less_resolution() {
+        let view = rect(0., 0., 1000., 1000.);
+        let bytes = |jobs: &[Job]| -> f64 {
+            let side = |job: &Job, length: f64| length * job.scale * job.sharpness;
+            let one = |job| side(job, job.region.width) * side(job, job.region.height) * 4.;
+            jobs.iter().map(one).sum()
+        };
+        let stack = |count| -> Vec<Layer> {
+            let one = || layer(rect(-5000., -5000., 11_000., 11_000.));
+            std::iter::repeat_with(one).take(count).collect()
+        };
+        let few = wanted(&stack(10), view, 1.);
+        assert_eq!(few[0].region, rect(-250., -250., 1500., 1500.));
+        assert_eq!(few[0].sharpness, 1.);
+        assert!(bytes(&few) <= KEPT_BYTES as f64);
+
+        let many = wanted(&stack(300), view, 1.);
+        assert_eq!(many[0].region, view);
+        assert!(many[0].sharpness < 1.);
+        assert!(bytes(&many) <= LARGE_BYTES as f64 * 1.001);
     }
 
     #[test]

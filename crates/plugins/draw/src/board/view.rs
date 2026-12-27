@@ -13,13 +13,11 @@ use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
-use super::{Board, Sheet, pictures};
+use super::{Board, Sheet, dot_step, pictures};
 use crate::files;
 use crate::scene::Error;
 
 const CONTEXT: &str = "DrawBoard";
-/// Pontos da grade mais juntos que isto viram um borrão: pula de cinco em cinco.
-const GRID_APART: f32 = 8.;
 
 actions!(draw_board, [ActualSize, FitAll]);
 
@@ -76,6 +74,13 @@ impl Board {
         }
     }
 
+    /// O foco ou a janela saiu: o soltar de Espaço e do botão não chega mais.
+    pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.space = false;
+        self.dragging = None;
+        cx.notify();
+    }
+
     fn hold_space(&mut self, held: bool, key: &str, cx: &mut Context<Self>) {
         if key == "space" && self.space != held {
             self.space = held;
@@ -107,10 +112,7 @@ impl Board {
     }
 
     fn paint_grid(&self, grid: f64, window: &mut Window, cx: &App) {
-        let mut step = (grid * self.camera.zoom) as f32;
-        while step > 0. && step < GRID_APART {
-            step *= 5.;
-        }
+        let step = dot_step(grid, self.camera.zoom);
         let area = self.bounds;
         let [start_x, start_y] = self.camera.pan.map(|pan| (pan as f32).rem_euclid(step));
         let color = cx.theme().input;

@@ -4,12 +4,12 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::{
-    Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, RenderImage, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, point, px,
+    Entity, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
+    RenderImage, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
 };
 use scriba_app::app;
 use scriba_app::plugins::{turn_off, turn_on};
-use scriba_app::settings::{Settings, ThemeChoice};
+use scriba_app::settings::{Appearance, Settings, ThemeChoice};
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_plugin_draw::scene::Problem;
@@ -242,6 +242,109 @@ fn a_note_shows_the_drawing_at_the_asked_width_and_a_double_click_opens_it(
         assert!(opened.contains(".excalidraw"), "{target}: {opened}");
         board(&shell, cx);
     }
+}
+
+/// O plugin do Obsidian grava `#^frame=`, `#^group=` e `#^area=`.
+#[gpui_kit::test]
+fn an_embed_of_a_part_shows_the_whole_drawing(cx: &mut TestAppContext) {
+    let dir = drawings("# Nota\n\n![[desenho.excalidraw#^frame=x|120]]\n\nfim\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "nota.md");
+    let bounds = cx.debug_bounds("draw-embed").expect("desenho");
+    assert_eq!(f32::from(bounds.size.width), 120.);
+    let shown = shell.read_with(cx, |shell, cx| {
+        let editor = shell.active_editor(cx).expect("editor");
+        editor.read(cx).displayed_texts().join("|")
+    });
+    assert!(!shown.contains("elements"), "{shown}");
+}
+
+fn set_theme(cx: &mut VisualTestContext, theme: ThemeChoice) {
+    cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
+}
+
+#[gpui_kit::test]
+fn the_old_picture_stays_while_the_new_one_is_painted(cx: &mut TestAppContext) {
+    let dir = drawings("# Nota\n\n![[site.excalidraw]]\n");
+    let settings = Settings {
+        appearance: Appearance {
+            theme: ThemeChoice::Light,
+            ..Appearance::default()
+        },
+        ..Settings::default()
+    };
+    let (shell, cx) = open(cx, &dir, settings);
+    open_note(&shell, cx, "nota.md");
+
+    // Na nota: um quadro antes de a imagem do outro tema ficar pronta.
+    set_theme(cx, ThemeChoice::Dark);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let path = vault_path("site.excalidraw");
+    assert_eq!(embeds(&shell, cx, |embeds| embeds.sizes(&path).len()), 1);
+    assert!(shows(cx, "draw-embed") && !shows(cx, "draw-embed-waiting"));
+    settle(cx);
+
+    // Na aba: a cada passo da leitura há o que mostrar.
+    open_note(&shell, cx, "site.excalidraw");
+    let board = board(&shell, cx);
+    let first = board.read_with(cx, |board, _| board.first_image());
+    set_theme(cx, ThemeChoice::Light);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    loop {
+        assert!(board.read_with(cx, |board, _| board.painted()) > 0);
+        if !cx.executor().tick() {
+            break;
+        }
+    }
+    let last = board.read_with(cx, |board, _| board.first_image());
+    assert!(first.zip(last).is_some_and(|(a, b)| !Arc::ptr_eq(&a, &b)));
+}
+
+#[gpui_kit::test]
+fn space_drags_the_view_until_the_board_loses_the_focus(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "site.excalidraw");
+    let at = cx.debug_bounds("draw-board").unwrap().center();
+    let to = at + point(px(25.), px(15.));
+    let hold_space = |cx: &mut VisualTestContext| {
+        cx.simulate_event(KeyDownEvent {
+            keystroke: Keystroke::parse("space").unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+    };
+    let drag = |cx: &mut VisualTestContext| {
+        let before = camera(&shell, cx).pan;
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        let after = camera(&shell, cx).pan;
+        [after[0] - before[0], after[1] - before[1]]
+    };
+    click(cx, "draw-board");
+    assert_eq!(drag(cx), [0., 0.]);
+    hold_space(cx);
+    assert_eq!(drag(cx), [25., 15.]);
+
+    // O Espaço solto fora da janela não avisa.
+    let activate = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.activate_window());
+        settle(cx);
+    };
+    activate(cx);
+    hold_space(cx);
+    cx.deactivate_window();
+    settle(cx);
+    assert_eq!(drag(cx), [0., 0.]);
+
+    activate(cx);
+    hold_space(cx);
+    assert_eq!(drag(cx), [25., 15.]);
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    assert_eq!(drag(cx), [0., 0.]);
 }
 
 #[gpui_kit::test]
