@@ -552,6 +552,7 @@ pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 
 /// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
 pub const RECORD_DOT: f32 = 8.;
+pub const RECORD_NOTE_WIDTH: f32 = 260.;
 pub const RECORD_BUTTON: f32 = 22.;
 pub const RECORD_LEVEL_WIDTH: f32 = 3.;
 pub const RECORD_LEVEL_GAP: f32 = 2.;

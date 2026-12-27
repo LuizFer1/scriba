@@ -26,6 +26,9 @@ pub fn tone(from: usize, frames: usize) -> Vec<f32> {
 
 type Block = Result<Vec<f32>, InputError>;
 
+/// A falha que, em vez de chegar como erro, derruba a thread que grava.
+const CRASH: &str = "crash";
+
 struct Fake(Mutex<Option<Receiver<Block>>>);
 
 struct FakeStream(Receiver<Block>);
@@ -61,6 +64,11 @@ impl Feed {
     pub fn fail(&self, error: InputError) {
         self.0.send(Err(error)).unwrap();
     }
+
+    /// Como num pânico do driver: a gravação acaba sem se despedir.
+    pub fn crash(&self) {
+        self.fail(InputError::Other(CRASH.into()));
+    }
 }
 
 impl Input for Fake {
@@ -81,6 +89,7 @@ impl Stream for FakeStream {
 
     fn read(&mut self, wait: Duration) -> Result<Vec<f32>, InputError> {
         match self.0.recv_timeout(wait) {
+            Ok(Err(InputError::Other(error))) if error == CRASH => panic!("{CRASH}"),
             Ok(block) => block,
             Err(RecvTimeoutError::Timeout) => Ok(Vec::new()),
             Err(RecvTimeoutError::Disconnected) => Err(InputError::Lost),

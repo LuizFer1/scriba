@@ -9,8 +9,8 @@ use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
-    RECORD_BUTTON, RECORD_DOT, RECORD_LEVEL_GAP, RECORD_LEVEL_HEIGHTS, RECORD_LEVEL_WIDTH, SPACE_2,
-    STATUS_ICON,
+    RECORD_BUTTON, RECORD_DOT, RECORD_LEVEL_GAP, RECORD_LEVEL_HEIGHTS, RECORD_LEVEL_WIDTH,
+    RECORD_NOTE_WIDTH, SPACE_2, STATUS_ICON,
 };
 use scriba_shell::views::host::{self, StatusItem};
 
@@ -82,9 +82,16 @@ fn live_item(live: &Live, cx: &App) -> AnyElement {
                 .rounded_full()
                 .bg(dot),
         )
-        .child(tf(text, &[("note", &live.note)]))
+        // Um nome longo não empurra o tempo e os botões para fora da janela.
         .child(
             div()
+                .max_w(zoomed(cx, RECORD_NOTE_WIDTH))
+                .truncate()
+                .child(tf(text, &[("note", &live.note)])),
+        )
+        .child(
+            div()
+                .flex_none()
                 .debug_selector(move || shown.clone())
                 .font_semibold()
                 .font_features(view::tabular())
@@ -124,6 +131,7 @@ fn level(level: u8, cx: &App) -> Div {
     div()
         .debug_selector(move || format!("recording-level-{level}"))
         .flex()
+        .flex_none()
         .items_end()
         .gap(zoomed(cx, RECORD_LEVEL_GAP))
         .children(bars)
@@ -132,6 +140,7 @@ fn level(level: u8, cx: &App) -> Div {
 fn button(id: &'static str, icon: IconName, label: &str, cx: &App) -> Button {
     Button::new(id)
         .ghost()
+        .flex_none()
         .debug_selector(move || id.to_owned())
         .size(zoomed(cx, RECORD_BUTTON))
         .px_0()

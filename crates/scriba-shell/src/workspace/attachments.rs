@@ -2,6 +2,7 @@
 //! nota. O que só fica pronto depois, como uma gravação, também passa por aqui.
 
 use std::io::Cursor;
+use std::ops::Range;
 use std::path::Path;
 
 use gpui_kit::component::WindowExt as _;
@@ -114,13 +115,30 @@ fn embed_of(data: &IndexData, config: &VaultConfig, note: &VaultPath, path: &Vau
 }
 
 /// Onde a linha posta por [`with_line`] deixou o que interessa.
+#[derive(Default)]
 struct Placed {
     text: String,
+    /// Onde ela entrou no texto de antes, e com quantos bytes.
+    at: usize,
+    added: usize,
     /// Uma posição depois da linha em que dá para pôr o cursor sem abrir o
     /// texto cru dela.
     after: usize,
     /// Para onde vai quem estava com o cursor em `at`.
     cursor: usize,
+}
+
+impl Placed {
+    /// A seleção que era `selected` no texto de antes. A que só encosta no
+    /// ponto não passa a cobrir a linha nova.
+    fn selection(&self, selected: Range<usize>) -> Range<usize> {
+        if selected == (self.at..self.at) {
+            return self.cursor..self.cursor;
+        }
+        let shifted = |position, past| position + if past { self.added } else { 0 };
+        shifted(selected.start, selected.start >= self.at)
+            ..shifted(selected.end, selected.end > self.at)
+    }
 }
 
 /// `text` com `line` em `at` (sem posição, no fim), sozinha num parágrafo: só
@@ -149,6 +167,8 @@ fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
     let starts_line = before.is_empty() || before.ends_with('\n');
     Placed {
         text: format!("{before}{lead}{line}{tail}{rest}"),
+        at,
+        added: lead.len() + line.len() + tail.len(),
         after,
         cursor: if starts_line { after } else { at },
     }
@@ -320,37 +340,50 @@ impl Workspace {
         let Some(fs) = self.fs(cx).filter(|fs| fs.root() == item.vault) else {
             return attach_to_disk(item);
         };
-        let anchored = self.anchored(item.anchor, cx);
         // A posição vale mais que o caminho: a nota pode ter sido renomeada.
-        let note = anchored
-            .as_ref()
-            .map_or(item.note, |(note, ..)| note)
-            .clone();
+        let note = self
+            .anchored(item.anchor, cx)
+            .map_or_else(|| item.note.clone(), |(note, ..)| note);
+        // A aba pode ainda não saber que o arquivo mudou ou sumiu.
+        if let Some(id) = self.tab_showing(&note) {
+            self.check_disk(id, window, cx);
+        }
+        let anchored = self.anchored(item.anchor, cx);
         let config = self.store.read(cx).config().clone();
         let file = (item.name, item.extension);
         let path = create_attachment(&fs, &config, item.mode, &note, file, item.bytes)?;
         self.attachment_created(&path, cx);
         let embed = embed_of(&self.index.read(cx).data(), &config, &note, &path);
         let at = anchored.as_ref().map(|(.., at)| *at);
-        // Quem não saiu do ponto continua onde escrevia.
-        let follower = anchored
-            .filter(|(_, editor, at)| editor.read(cx).selection() == (*at..*at))
-            .map(|(_, editor, _)| editor);
-        let (mut after, mut cursor) = (0, 0);
+        let selected = anchored.map(|(_, editor, _)| {
+            let selection = editor.read(cx).selection();
+            (editor, selection)
+        });
+        let mut placed = Placed::default();
         let insert = |text: &str| {
-            let placed = with_line(text, at, &embed);
-            (after, cursor) = (placed.after, placed.cursor);
-            placed.text
+            placed = with_line(text, at, &embed);
+            std::mem::take(&mut placed.text)
         };
         match self.edit_note(&note, insert, window, cx) {
-            Ok(()) => {
-                if let Some(editor) = follower {
-                    editor.update(cx, |editor, cx| editor.select(cursor..cursor, cx));
+            // Uma gravação que falha deixa o embed no editor: ele entrou.
+            Ok(()) | Err(FsError::Io)
+                if self
+                    .read_note(&note, cx)
+                    .is_ok_and(|text| text.contains(&embed)) =>
+            {
+                // A troca de linhas não sabe para onde vai quem seguiu
+                // escrevendo na linha que foi partida.
+                if let Some((editor, selection)) = selected
+                    && editor.read(cx).anchored(item.anchor).is_some()
+                {
+                    let selection = placed.selection(selection);
+                    editor.update(cx, |editor, cx| editor.select(selection, cx));
                 }
+                let after = placed.after;
                 Ok(Attached { note, after })
             }
-            // Sumiu, ou espera uma decisão do usuário.
-            Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
+            // Sumiu, mudou por fora bem na hora ou espera uma decisão.
+            Ok(()) | Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
                 let made = note_of_its_own(&fs, item, &embed)?;
                 self.index
                     .update(cx, |index, cx| index.note_saved(&made.note, &embed, cx));
@@ -435,6 +468,18 @@ mod tests {
             put("um\n\n\n\ndois", 4),
             is("um\n\n![[a]]\n\n\n\ndois", "\n\ndois")
         );
+    }
+
+    #[test]
+    fn the_selection_stays_on_its_text() {
+        let placed = with_line("um e meio", Some(2), "![[a]]");
+        assert_eq!(placed.text, "um\n\n![[a]]\n\n e meio");
+        let added = "\n\n![[a]]\n\n".len();
+        assert_eq!(placed.selection(2..2), 2..2);
+        assert_eq!(placed.selection(9..9), 9 + added..9 + added);
+        assert_eq!(placed.selection(0..2), 0..2);
+        assert_eq!(placed.selection(2..4), 2 + added..4 + added);
+        assert_eq!(placed.selection(1..4), 1..4 + added);
     }
 
     #[test]

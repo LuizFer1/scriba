@@ -22,7 +22,8 @@ use scriba_shell::workspace::{Attached, Deferred, Workspace, attach_to_disk, clo
 use crate::blocks::{NowPlaying, system_devices};
 use crate::input::{Input, Microphone};
 use crate::pending::{self, Target};
-use crate::recorder::{RecordError, Recorder, Status};
+use crate::recorder::{Recorder, Status};
+use crate::wav::WavReader;
 use crate::{flac, view};
 
 /// De onde o som vem e onde fica o que ainda não virou nota.
@@ -89,6 +90,7 @@ struct Take {
 struct Saved {
     attached: Attached,
     bytes: usize,
+    duration: Duration,
 }
 
 #[derive(Default)]
@@ -211,7 +213,7 @@ impl Recording {
     /// Acompanha a gravação até o fim e então a põe na nota.
     fn follow(take: Take, status: async_channel::Receiver<Status>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let (mut duration, mut error) = (Duration::ZERO, None);
+            let mut ended = None;
             while let Ok(status) = status.recv().await {
                 match status {
                     Status::Progress {
@@ -228,21 +230,20 @@ impl Recording {
                             return;
                         }
                     }
-                    Status::Ended {
-                        duration: total,
-                        error: failed,
-                    } => {
-                        (duration, error) = (total, failed);
+                    Status::Ended { duration, error } => {
+                        ended = Some((duration, error));
                         break;
                     }
                 }
             }
             // Também quando ela acaba sozinha: o microfone sumiu, o disco encheu.
             let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
-            let saved = save(&take, duration, cx).await;
+            // Sem o fim, a thread caiu no meio: também é uma falha.
+            let failed = ended.as_ref().is_none_or(|(_, error)| error.is_some());
+            let saved = save(&take, ended.map(|(duration, _)| duration), cx).await;
             let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
             let _ = take.window.update(cx, |_, window, cx| {
-                tell(&take, saved, duration, error, window, cx);
+                tell(&take, saved, failed, window, cx);
             });
         })
         .detach();
@@ -250,13 +251,24 @@ impl Recording {
 }
 
 /// Compacta e põe na nota; só então os temporários são apagados. `None` se não
-/// havia som: não há o que guardar.
-async fn save(take: &Take, duration: Duration, cx: &mut AsyncApp) -> Result<Option<Saved>, ()> {
+/// havia som: não há o que guardar. `heard` é quanto a gravação disse ter; sem
+/// essa palavra, vale o que ficou no WAV.
+async fn save(
+    take: &Take,
+    heard: Option<Duration>,
+    cx: &mut AsyncApp,
+) -> Result<Option<Saved>, ()> {
     let failed = |error: &dyn std::fmt::Debug| {
         eprintln!(
             "scriba: a gravação ficou em {}: {error:?}",
             take.wav.display()
         );
+    };
+    let duration = match heard {
+        Some(duration) => duration,
+        None => WavReader::open(&take.wav)
+            .map_err(|error| failed(&error))?
+            .duration(),
     };
     if duration.is_zero() {
         let _ = pending::remove(&take.wav);
@@ -297,6 +309,7 @@ async fn save(take: &Take, duration: Duration, cx: &mut AsyncApp) -> Result<Opti
     Ok(Some(Saved {
         attached,
         bytes: bytes.len(),
+        duration,
     }))
 }
 
@@ -308,25 +321,25 @@ fn fail(key: &str, window: &mut Window, cx: &mut App) {
 fn tell(
     take: &Take,
     saved: Result<Option<Saved>, ()>,
-    duration: Duration,
-    error: Option<RecordError>,
+    failed: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
-    if error.is_some() {
+    if failed {
         fail("audio.error.record", window, cx);
     }
     match saved {
-        Ok(Some(saved)) => tell_saved(take, saved, duration, window, cx),
+        Ok(Some(saved)) => tell_saved(take, saved, window, cx),
         Ok(None) => {}
         Err(()) => fail("audio.error.save", window, cx),
     }
 }
 
-fn tell_saved(take: &Take, saved: Saved, duration: Duration, window: &mut Window, cx: &mut App) {
+fn tell_saved(take: &Take, saved: Saved, window: &mut Window, cx: &mut App) {
     let note = saved.attached.note;
     let title = tf("audio.saved_in", &[("note", note.stem())]);
-    let message = format!("{} · {}", view::spelled(duration), view::size(saved.bytes));
+    let length = view::spelled(saved.duration);
+    let message = format!("{length} · {}", view::size(saved.bytes));
     let (workspace, vault) = (take.workspace.clone(), take.vault.clone());
     let (mode, after) = (take.mode, saved.attached.after);
     let notification = Notification::new()

@@ -150,6 +150,19 @@ fn who_did_not_move_goes_on_where_they_were_writing(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn writing_on_the_same_line_leaves_the_embed_whole(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    type_text(recording.rig.cx, " e meio");
+    let embed = recording.stop();
+    recording.draws_player(&embed);
+    type_text(recording.rig.cx, " mais");
+    wait(recording.rig.cx, 2);
+    let text = format!("# Nota\n\num\n\n{embed}\n\n e meio mais\n\ndois\n");
+    assert_eq!(recording.on_disk(), text);
+}
+
+#[gpui_kit::test]
 fn on_an_empty_line_the_cursor_goes_below_the_recording(cx: &mut TestAppContext) {
     let mut recording = rig(cx);
     select(&mut recording.rig, NOTE.len());
@@ -274,6 +287,90 @@ fn a_deleted_note_gives_way_to_a_new_one(cx: &mut TestAppContext) {
         format!("{embed}\n\n")
     );
     assert!(!recording.rig.file("a.md").exists());
+}
+
+#[gpui_kit::test]
+fn a_note_deleted_without_notice_gives_way_too(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    std::fs::remove_file(recording.rig.file("a.md")).unwrap();
+
+    let embed = recording.stop();
+    let name = embed.trim_start_matches("![[").trim_end_matches(".flac]]");
+    assert_eq!(
+        content(&recording.rig.dir, &format!("{name}.md")),
+        format!("{embed}\n\n")
+    );
+    assert!(!recording.rig.file("a.md").exists());
+}
+
+#[gpui_kit::test]
+fn a_renamed_note_keeps_the_place(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    testing::rename(&recording.rig.shell, recording.rig.cx, "a.md", "z", false);
+
+    let embed = recording.stop();
+    let text = format!("# Nota\n\num\n\n{embed}\n\ndois\n");
+    assert_eq!(content(&recording.rig.dir, "z.md"), text);
+}
+
+/// Só no Windows um arquivo somente leitura impede a troca atômica.
+#[cfg(windows)]
+fn lock(recording: &Recording, locked: bool) {
+    let file = recording.rig.file("a.md");
+    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+    permissions.set_readonly(locked);
+    std::fs::set_permissions(file, permissions).unwrap();
+}
+
+#[cfg(windows)]
+#[gpui_kit::test]
+fn a_save_that_fails_keeps_the_embed_in_the_editor(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    lock(&recording, true);
+
+    let embed = recording.stop();
+    let shell = recording.rig.shell.clone();
+    let text = recording.rig.cx.update(|_, cx| {
+        let editor = shell.read(cx).active_editor(cx).expect("editor");
+        editor.read(cx).text().to_owned()
+    });
+    assert_eq!(text, format!("# Nota\n\num\n\n{embed}\n\ndois\n"));
+    assert_eq!(recording.on_disk(), NOTE);
+    lock(&recording, false);
+}
+
+#[cfg(windows)]
+#[gpui_kit::test]
+fn a_note_that_could_not_be_saved_is_left_alone(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    lock(&recording, true);
+    type_text(recording.rig.cx, " e meio");
+    wait(recording.rig.cx, 2);
+
+    let embed = recording.stop();
+    let name = embed.trim_start_matches("![[").trim_end_matches(".flac]]");
+    assert_eq!(
+        content(&recording.rig.dir, &format!("{name}.md")),
+        format!("{embed}\n\n")
+    );
+    assert_eq!(recording.on_disk(), NOTE);
+    lock(&recording, false);
+}
+
+#[gpui_kit::test]
+fn a_recorder_that_dies_keeps_what_it_heard(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    recording.start();
+    recording.feed.crash();
+    let embed = recording.saved();
+    assert!(recording.on_disk().contains(&embed));
+    let file = flacs(recording.rig.dir.path()).remove(0);
+    let length = duration(&file).unwrap().as_secs_f32();
+    assert!((length - 1.5).abs() < 0.02, "{length}");
 }
 
 #[gpui_kit::test]
