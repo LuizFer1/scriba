@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 scriba-core.workspace = true
 scriba-mcp.workspace = true
+scriba-plugin-audio.workspace = true
 scriba-plugin-bases.workspace = true
 scriba-plugin-calendar.workspace = true
 scriba-plugin-graph.workspace = true
@@ -39,6 +40,7 @@ embed-resource.workspace = true
 
 [dev-dependencies]
 scriba-features.workspace = true
+scriba-plugin-audio = { workspace = true, features = ["test-support"] }
 scriba-shell = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 tempfile.workspace = true

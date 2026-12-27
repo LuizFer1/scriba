@@ -43,7 +43,7 @@ pub struct Playback {
 }
 
 enum Request {
-    Play(PathBuf),
+    Play(PathBuf, Duration),
     Pause,
     Resume,
     Seek(Duration),
@@ -71,7 +71,12 @@ impl Player {
 
     /// Toca `path` do começo, no lugar do que estiver tocando.
     pub fn play(&self, path: PathBuf) {
-        self.ask(Request::Play(path));
+        self.play_from(path, Duration::ZERO);
+    }
+
+    /// Como [`Self::play`], já de um ponto: a saída não abre para o começo.
+    pub fn play_from(&self, path: PathBuf, from: Duration) {
+        self.ask(Request::Play(path, from));
     }
 
     pub fn pause(&self) {
@@ -171,7 +176,7 @@ impl Engine {
 
     fn obey(&mut self, request: Request) {
         match request {
-            Request::Play(path) => {
+            Request::Play(path, from) => {
                 self.voice = None;
                 self.now = Some(Playback {
                     path,
@@ -181,7 +186,8 @@ impl Engine {
                     error: None,
                 });
                 self.measure();
-                self.start(Duration::ZERO);
+                let end = self.now.as_ref().and_then(|now| now.duration);
+                self.start(end.map_or(from, |end| from.min(end)));
             }
             Request::Pause => self.halt(),
             Request::Resume => self.resume(),

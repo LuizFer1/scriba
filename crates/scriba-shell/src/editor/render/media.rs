@@ -78,7 +78,14 @@ impl MarkdownEditor {
                 .into_any_element()
         };
         if let Some(element) = self.render_file(row, image, window, cx) {
-            return element;
+            // Um id próprio para o que o plugin desenhar aqui dentro.
+            // Dentro de embeds `ix` é enorme, como em `base` abaixo.
+            let id = row.ix.wrapping_mul(EMBED_LIMIT).wrapping_add(image_ix);
+            return div()
+                .id(("embed-file", id))
+                .w_full()
+                .child(element)
+                .into_any_element();
         }
         if image.embed && !is_image_path(&image.target) {
             if row.depth >= EMBED_DEPTH {

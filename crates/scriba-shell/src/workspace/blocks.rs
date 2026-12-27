@@ -32,6 +32,8 @@ pub trait BlockHost {
     }
     /// As abas que ainda existem.
     fn keep_tabs(&self, _tabs: &[u64], _cx: &mut App) {}
+    /// A nota da aba `from` deu lugar a outra, na aba `to`: a aba não fechou.
+    fn tab_replaced(&self, _from: u64, _to: u64, _cx: &mut App) {}
     /// O texto da aba mudou.
     fn text_changed(&self, _tab: u64, _text: &str, _cx: &mut App) {}
     /// Para exportar: cada linguagem com quem calcula o resultado de agora.

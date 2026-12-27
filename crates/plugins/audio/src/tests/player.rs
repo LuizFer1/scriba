@@ -12,75 +12,15 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use super::frequency;
-use crate::{Output, PlayError, Playback, Player, Sink, duration};
+use crate::testing::{Deck, FakeOutput, Tape};
+use crate::{PlayError, Playback, Player, duration};
 
 const FIVE: [&str; 5] = ["tone.wav", "tone.flac", "tone.mp3", "tone.m4a", "tone.ogg"];
-
-/// O que uma saída aberta recebeu.
-#[derive(Clone, Default)]
-struct Tape {
-    rate: u32,
-    channels: u16,
-    sound: Vec<f32>,
-    open: bool,
-}
-
-impl Tape {
-    fn seconds(&self) -> f64 {
-        self.sound.len() as f64 / f64::from(self.channels) / f64::from(self.rate)
-    }
-}
-
-#[derive(Default)]
-struct Deck {
-    tapes: Mutex<Vec<Tape>>,
-    /// Quadros que cada saída pode tocar.
-    allowed: AtomicU64,
-    broken: AtomicBool,
-}
-
-struct FakeOutput(Arc<Deck>);
-
-struct FakeSink(Arc<Deck>, usize);
-
-impl Output for FakeOutput {
-    fn open(&self, rate: u32, channels: u16) -> Result<Box<dyn Sink>, String> {
-        let mut tapes = self.0.tapes.lock().unwrap();
-        tapes.push(Tape {
-            rate,
-            channels,
-            sound: Vec::new(),
-            open: true,
-        });
-        Ok(Box::new(FakeSink(self.0.clone(), tapes.len() - 1)))
-    }
-}
-
-impl Sink for FakeSink {
-    fn write(&mut self, block: Vec<f32>) {
-        self.0.tapes.lock().unwrap()[self.1].sound.extend(block);
-    }
-
-    fn played(&self) -> Result<u64, String> {
-        if self.0.broken.load(Ordering::SeqCst) {
-            return Err("unplugged".into());
-        }
-        let tape = &self.0.tapes.lock().unwrap()[self.1];
-        let written = tape.sound.len() as u64 / u64::from(tape.channels);
-        Ok(written.min(self.0.allowed.load(Ordering::SeqCst)))
-    }
-}
-
-impl Drop for FakeSink {
-    fn drop(&mut self) {
-        self.0.tapes.lock().unwrap()[self.1].open = false;
-    }
-}
 
 struct Rig {
     player: Player,

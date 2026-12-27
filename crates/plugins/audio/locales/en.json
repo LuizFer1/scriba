@@ -1,0 +1,11 @@
+{
+  "audio.error.output": "Couldn't play the audio: {error}",
+  "audio.missing": "{name} is not in the vault.",
+  "audio.open_outside": "Open outside Scriba",
+  "audio.pause": "Pause",
+  "audio.play": "Play",
+  "audio.position": "Position",
+  "audio.speed": "Speed",
+  "audio.unplayable": "{name}: Scriba can't play this format.",
+  "plugin.audio.title": "Audio notes"
+}

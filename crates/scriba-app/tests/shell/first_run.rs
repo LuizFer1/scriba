@@ -16,7 +16,7 @@ fn fresh() -> Settings {
 }
 
 #[gpui_kit::test]
-fn notes_only_turns_eight_on_and_seven_off(cx: &mut TestAppContext) {
+fn notes_only_turns_nine_on_and_seven_off(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, fresh(), dir.path());
     assert!(cx.update(|_, cx| profile(cx, true).values().all(|on| *on)));
@@ -36,6 +36,7 @@ fn notes_only_turns_eight_on_and_seven_off(cx: &mut TestAppContext) {
     assert_eq!(
         ids(on),
         [
+            "audio",
             "backlinks",
             "daily",
             "export",

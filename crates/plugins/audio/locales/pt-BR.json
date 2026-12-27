@@ -1,0 +1,11 @@
+{
+  "audio.error.output": "Não foi possível tocar o áudio: {error}",
+  "audio.missing": "{name} não está no vault.",
+  "audio.open_outside": "Abrir fora do Scriba",
+  "audio.pause": "Pausar",
+  "audio.play": "Tocar",
+  "audio.position": "Posição",
+  "audio.speed": "Velocidade",
+  "audio.unplayable": "{name}: o Scriba não toca este formato.",
+  "plugin.audio.title": "Notas de áudio"
+}

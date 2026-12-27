@@ -308,8 +308,12 @@ impl Workspace {
         else {
             return;
         };
+        let new_id = new_tab.id;
         self.panes.replace(pane, index, new_tab);
         self.panes.activate(pane, index);
+        for host in &self.blocks {
+            host.tab_replaced(id, new_id, cx);
+        }
         self.after_tab_change(window, cx);
         self.focus_active(window, cx);
     }

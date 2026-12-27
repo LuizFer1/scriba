@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 pub(crate) use scriba_core::lenient::{lenient, lenient_map, lenient_true};
 
 mod agents;
+mod audio;
 pub mod bars;
 mod export;
 mod folds;
@@ -21,6 +22,7 @@ mod recent;
 mod session;
 
 pub use agents::AgentAccess;
+pub use audio::{AudioSettings, SPEED_RANGE};
 pub use export::{ExportSettings, MARGIN_MM_RANGE, PaperChoice};
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
 pub use palette::{MAX_RECENT_COMMANDS, PaletteMemory};
@@ -185,6 +187,11 @@ pub struct Settings {
     pub editor: EditorAppearance,
     #[serde(deserialize_with = "lenient")]
     pub export: ExportSettings,
+    #[serde(
+        deserialize_with = "lenient",
+        skip_serializing_if = "AudioSettings::is_default"
+    )]
+    pub audio: AudioSettings,
     /// D14: ligado por padrão.
     #[serde(deserialize_with = "lenient_true")]
     pub autosave: bool,
@@ -251,6 +258,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             editor: EditorAppearance::default(),
             export: ExportSettings::default(),
+            audio: AudioSettings::default(),
             autosave: true,
             auto_update: true,
             recent_vaults: Vec::new(),
@@ -353,6 +361,7 @@ impl Settings {
     /// Traz números fora de faixa para valores utilizáveis.
     pub fn sanitize(&mut self) {
         self.export.sanitize();
+        self.audio.sanitize();
         let defaults = EditorAppearance::default();
         let editor = &mut self.editor;
         let appearance = &mut self.appearance;

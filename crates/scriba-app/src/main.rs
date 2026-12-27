@@ -83,6 +83,8 @@ fn start(request: Option<Request>, on: impl Fn(&str) -> bool) -> u8 {
     {
         return fail(&error);
     }
+    // Só o app de verdade abre o som do sistema: os testes instalam o deles.
+    scriba_plugin_audio::use_system_devices();
     match app::run(Launch { request }, &PLUGINS) {
         Ok(()) => cli::EXIT_OK as u8,
         Err(TooLarge) => fail(&CliError::TooLarge),

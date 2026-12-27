@@ -7494,6 +7494,7 @@ dependencies = [
  "scriba-core",
  "scriba-features",
  "scriba-mcp",
+ "scriba-plugin-audio",
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
  "scriba-plugin-graph",
@@ -7556,8 +7557,10 @@ version = "0.2.6"
 dependencies = [
  "async-channel",
  "flacenc",
+ "gpui-kit",
  "rodio",
  "scriba-core",
+ "scriba-shell",
  "serde",
  "serde_json",
  "tempfile",

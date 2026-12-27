@@ -524,6 +524,32 @@ pub const DIAGRAM_NOTE_TEXT: f32 = 14.;
 pub const DIAGRAM_BAR: f32 = 6.;
 pub const DIAGRAM_SCROLL_SPACE: f32 = 16.;
 
+/// Notas de áudio: o cartão do tocador (folgas, espaço entre as partes e entre o
+/// nome e a barra), o botão redondo e o ícone dele, o nome e o tempo, a barra
+/// (a faixa que recebe o clique, a trilha e a bolinha), o botão e o menu da
+/// velocidade, e o aviso de arquivo que não toca.
+pub const AUDIO_PADDING_X: f32 = 12.;
+pub const AUDIO_PADDING_Y: f32 = 10.;
+pub const AUDIO_GAP: f32 = 12.;
+pub const AUDIO_ROW_GAP: f32 = 2.;
+pub const AUDIO_PLAY: f32 = 32.;
+pub const AUDIO_PLAY_ICON: f32 = 15.;
+pub const AUDIO_NAME_GAP: f32 = 8.;
+pub const AUDIO_NAME_TEXT: f32 = 14.;
+pub const AUDIO_TIME_TEXT: f32 = 13.;
+pub const AUDIO_BAR_HIT: f32 = 14.;
+pub const AUDIO_BAR: f32 = 4.;
+pub const AUDIO_KNOB: f32 = 10.;
+pub const AUDIO_SPEED_HEIGHT: f32 = 26.;
+pub const AUDIO_SPEED_PADDING: f32 = 8.;
+pub const AUDIO_SPEED_RADIUS: f32 = 5.;
+pub const AUDIO_SPEED_MENU: f32 = 132.;
+pub const AUDIO_NOTICE_PADDING: f32 = 12.;
+pub const AUDIO_NOTICE_ICON: f32 = 16.;
+pub const AUDIO_NOTICE_BUTTON: f32 = 28.;
+/// A entrelinha da interface, que o editor não deve impor ao tocador.
+pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
+
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;
 #[allow(dead_code)]
