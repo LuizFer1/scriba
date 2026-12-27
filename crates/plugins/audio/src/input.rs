@@ -27,6 +27,10 @@ pub enum InputError {
 pub trait Input: Send + Sync {
     /// Abre o microfone de nome `device`, ou o do sistema.
     fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError>;
+    /// Os nomes que [`Self::open`] aceita; vazio se não dá para listar.
+    fn devices(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Um microfone aberto. Soltar fecha.
@@ -65,16 +69,26 @@ impl Input for Microphone {
             _stream: stream,
         }))
     }
+
+    fn devices(&self) -> Vec<String> {
+        let devices = cpal::default_host().input_devices();
+        devices.map_or_else(|_| Vec::new(), |all| all.filter_map(name_of).collect())
+    }
+}
+
+fn name_of(device: cpal::Device) -> Option<String> {
+    let description = device.description().ok()?;
+    Some(description.name().to_owned())
 }
 
 fn find(name: Option<&str>) -> Result<cpal::Device, InputError> {
     let host = cpal::default_host();
     let device = match name {
         None => host.default_input_device(),
-        Some(name) => host.input_devices().map_err(open_error)?.find(|device| {
-            let description = device.description();
-            description.is_ok_and(|description| description.name() == name)
-        }),
+        Some(name) => host
+            .input_devices()
+            .map_err(open_error)?
+            .find(|device| name_of(device.clone()).is_some_and(|found| found == name)),
     };
     device.ok_or(InputError::NoDevice)
 }

@@ -214,9 +214,9 @@ fn the_buttons_stay_in_sight_in_a_short_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-notes", cx);
-    assert!(shows(cx, "plugins-count-8-15"));
+    assert!(shows(cx, "plugins-count-9-16"));
     click(cx, "plugin-switch-graph");
-    assert!(shows(cx, "plugins-count-9-15"));
+    assert!(shows(cx, "plugins-count-10-16"));
     assert!(unanswered(cx));
 
     click(cx, "first-run-continue");
@@ -234,7 +234,7 @@ fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContex
 fn time_per_task_brings_tasks_in_the_draft(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-notes", cx);
     click(cx, "plugin-switch-tracking");
-    assert!(shows(cx, "plugins-count-10-15"));
+    assert!(shows(cx, "plugins-count-11-16"));
     click(cx, "first-run-continue");
     assert_eq!(saved_task_and_time(cx), [Some(true), Some(true)]);
 }
@@ -242,10 +242,10 @@ fn time_per_task_brings_tasks_in_the_draft(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn tasks_take_time_per_task_with_them_in_the_draft(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-full", cx);
-    assert!(shows(cx, "plugins-count-15-15"));
+    assert!(shows(cx, "plugins-count-16-16"));
     click(cx, "plugin-switch-tasks");
     // Sem pergunta: nada está em uso.
-    assert!(shows(cx, "plugins-count-13-15"));
+    assert!(shows(cx, "plugins-count-14-16"));
     click(cx, "first-run-continue");
     assert_eq!(saved_task_and_time(cx), [Some(false), Some(false)]);
 }
@@ -260,7 +260,7 @@ fn back_leaves_nothing_saved(cx: &mut TestAppContext) {
 
     // O rascunho foi embora, e o cartão marcado continua o mesmo.
     click(cx, "first-run-one-by-one");
-    assert!(shows(cx, "plugins-count-8-15"));
+    assert!(shows(cx, "plugins-count-9-16"));
     keys(cx, "escape");
     assert!(shows(cx, "first-run"));
     assert!(unanswered(cx));
@@ -274,6 +274,6 @@ fn the_switches_are_reached_with_tab(cx: &mut TestAppContext) {
     // O primeiro Tab chega a Busca, o primeiro interruptor.
     keys(cx, "tab");
     press_enter(cx);
-    assert!(shows(cx, "plugins-count-14-15"));
+    assert!(shows(cx, "plugins-count-15-16"));
     assert!(unanswered(cx));
 }

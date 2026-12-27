@@ -5,9 +5,11 @@ use std::path::PathBuf;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Modifiers, TestAppContext, Window};
+use scriba_app::app;
 use scriba_app::plugins::turn_off;
+use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_plugin_audio::testing::{Feed, microphone};
+use scriba_plugin_audio::testing::{DEVICE, Feed, microphone};
 use scriba_plugin_audio::{InputError, duration, install_input};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
@@ -109,6 +111,34 @@ impl Recording<'_> {
     pub(super) fn on_disk(&self) -> String {
         content(&self.rig.dir, "a.md")
     }
+}
+
+#[gpui_kit::test]
+fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    let shell = recording.rig.shell.clone();
+    on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
+        scriba_app::commands::shell::run(workspace, "settings.open", window, cx)
+    });
+    let view = recording.rig.cx.update(|window, cx| {
+        shell.update(cx, |workspace, cx| workspace.view("settings", window, cx))
+    });
+    let view = view.unwrap().downcast::<SettingsView>().ok().unwrap();
+    recording.rig.cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.set_query("microfone", window, cx));
+    });
+    recording.rig.click("audio-microphone");
+    // "Padrão do sistema" e, abaixo, o que a entrada lista.
+    for key in ["down", "down", "enter"] {
+        keys(recording.rig.cx, key);
+    }
+    let picked = |cx: &App| app::settings(cx).audio.microphone.clone();
+    let chosen = recording.rig.cx.update(|_, cx| picked(cx));
+    assert_eq!(chosen.as_deref(), Some(DEVICE));
+
+    open_note(&shell, recording.rig.cx, "a.md");
+    recording.start();
+    assert_eq!(recording.feed.asked().as_deref(), Some(DEVICE));
 }
 
 #[gpui_kit::test]

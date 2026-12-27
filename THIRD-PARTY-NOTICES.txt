@@ -1,0 +1,24 @@
+Componentes de terceiros distribuídos dentro do executável do Scriba
+Third-party components distributed inside the Scriba executable
+
+Symphonia (decodificação de áudio / audio decoding)
+Licença / License: Mozilla Public License 2.0 (MPL-2.0)
+https://www.mozilla.org/MPL/2.0/
+
+Usado sem alteração. O código-fonte está em https://github.com/pdeljanov/Symphonia
+e, na versão exata, em https://crates.io/crates/<nome>/<versão>.
+Used unmodified. The source code is at https://github.com/pdeljanov/Symphonia and,
+for the exact version, at https://crates.io/crates/<name>/<version>.
+
+  symphonia 0.5.5
+  symphonia-bundle-flac 0.5.5
+  symphonia-bundle-mp3 0.5.5
+  symphonia-codec-aac 0.5.5
+  symphonia-codec-pcm 0.5.5
+  symphonia-codec-vorbis 0.5.5
+  symphonia-core 0.5.5
+  symphonia-format-isomp4 0.5.5
+  symphonia-format-ogg 0.5.5
+  symphonia-format-riff 0.5.5
+  symphonia-metadata 0.5.5
+  symphonia-utils-xiph 0.5.5

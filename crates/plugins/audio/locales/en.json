@@ -38,6 +38,17 @@
   "audio.unplayable": "{name}: Scriba can't play this format.",
   "cmd.audio_pause": "Pause or resume recording",
   "cmd.audio_record": "Record audio",
+  "plugin.audio.about": "Records what the microphone hears, keeps it as FLAC in the attachments folder and puts a player in the note.",
+  "plugin.audio.off": "The audio files stay in the vault, and the note shows only their names.",
+  "plugin.audio.player": "Player for flac, wav, mp3, m4a and ogg",
+  "plugin.audio.record": "Record audio command",
+  "plugin.audio.status": "Recording time in the status bar",
+  "plugin.audio.summary": "Record from the microphone and listen inside the note",
   "plugin.audio.title": "Audio notes",
+  "settings.audio.microphone": "Microphone",
+  "settings.audio.microphone.help": "The one chosen in Windows, or a fixed one",
+  "settings.audio.microphone.help_linux": "The one chosen in the system, or a fixed one",
+  "settings.audio.microphone.system": "System default",
+  "settings.audio.recording": "Recording",
   "settings.keyboard.area.audio": "Audio"
 }

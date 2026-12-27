@@ -63,6 +63,7 @@ Name: "assoc"; Description: "{cm:AssocMd}"
 [Files]
 Source: "{#Source}\scriba.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Scriba"; Filename: "{app}\scriba.exe"; AppUserModelID: "app.scriba.Scriba"

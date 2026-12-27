@@ -38,6 +38,17 @@
   "audio.unplayable": "{name}: o Scriba não toca este formato.",
   "cmd.audio_pause": "Pausar ou continuar a gravação",
   "cmd.audio_record": "Gravar áudio",
+  "plugin.audio.about": "Grava o que o microfone ouve, guarda em FLAC na pasta de anexos e põe um tocador na nota.",
+  "plugin.audio.off": "Os áudios continuam no vault, e a nota mostra só o nome deles.",
+  "plugin.audio.player": "Tocador para flac, wav, mp3, m4a e ogg",
+  "plugin.audio.record": "Comando Gravar áudio",
+  "plugin.audio.status": "Tempo da gravação na barra de status",
+  "plugin.audio.summary": "Gravar pelo microfone e ouvir dentro da nota",
   "plugin.audio.title": "Notas de áudio",
+  "settings.audio.microphone": "Microfone",
+  "settings.audio.microphone.help": "O que está escolhido no Windows, ou um fixo",
+  "settings.audio.microphone.help_linux": "O que está escolhido no sistema, ou um fixo",
+  "settings.audio.microphone.system": "Padrão do sistema",
+  "settings.audio.recording": "Gravação",
   "settings.keyboard.area.audio": "Áudio"
 }

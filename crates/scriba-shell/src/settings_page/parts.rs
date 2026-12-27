@@ -251,7 +251,7 @@ fn control_box(cx: &App) -> Div {
 }
 
 /// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
-pub(super) fn select(
+pub fn select(
     id: impl Into<ElementId>,
     width: f32,
     choices: Vec<(SharedString, SharedString)>,

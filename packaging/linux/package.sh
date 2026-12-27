@@ -38,7 +38,7 @@ for size in 48 128 256; do
         "$stage/share/icons/hicolor/${size}x$size/apps/scriba.png"
 done
 cp "$root/packaging/linux/install.sh" "$root/packaging/linux/uninstall.sh" \
-    "$root/LICENSE" "$stage/"
+    "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.txt" "$stage/"
 chmod 755 "$stage/install.sh" "$stage/uninstall.sh"
 printf '%s\n' "$version" >"$stage/VERSION"
 

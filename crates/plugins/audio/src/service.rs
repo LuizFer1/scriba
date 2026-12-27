@@ -53,6 +53,11 @@ fn microphones(cx: &App) -> Option<Microphones> {
     })
 }
 
+/// Por onde se ouve neste app.
+pub(crate) fn input(cx: &App) -> Option<Arc<dyn Input>> {
+    microphones(cx).map(|microphones| microphones.input)
+}
+
 /// Onde ficam os temporários das gravações.
 pub(crate) fn folder(cx: &App) -> Option<PathBuf> {
     microphones(cx).map(|microphones| microphones.folder)
@@ -185,9 +190,10 @@ impl Recording {
             note: note.as_str().to_owned(),
             position,
         };
+        let device = app::settings(cx).audio.microphone.clone();
         let started =
             pending::create(&folder, target, SystemTime::now()).and_then(|(wav, file)| {
-                let recorder = Recorder::start(input, None, file).inspect_err(|_| {
+                let recorder = Recorder::start(input, device, file).inspect_err(|_| {
                     let _ = pending::remove(&wav);
                 })?;
                 Ok((wav, recorder))

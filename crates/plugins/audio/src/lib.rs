@@ -14,6 +14,7 @@ mod recorder;
 mod recover;
 mod resample;
 mod service;
+mod settings;
 mod status;
 mod stretch;
 #[cfg(any(test, feature = "test-support"))]
@@ -28,10 +29,11 @@ pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
 pub use service::install_input;
 
+use gpui_kit::assets::IconName;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::Locales;
-use scriba_shell::plugins::{Plugin, Profile, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar};
 use scriba_shell::views::runtime::{Service, register_service};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -42,7 +44,29 @@ pub const PLUGIN: Plugin = Plugin {
         en: include_str!("../locales/en.json"),
     },
     register,
-    about: None,
+    about: Some(About {
+        icon: IconName::Mic,
+        group: Group::Notes,
+        order: 9,
+        brings: &[
+            Brings {
+                icon: IconName::Terminal,
+                key: "plugin.audio.record",
+                command: Some("audio.record"),
+            },
+            Brings {
+                icon: IconName::Play,
+                key: "plugin.audio.player",
+                command: None,
+            },
+            Brings {
+                icon: IconName::PanelBottom,
+                key: "plugin.audio.status",
+                command: None,
+            },
+        ],
+        with: &[],
+    }),
     needs: &[],
     ask: Some(service::ask_before_off),
     arrives_off: true,
@@ -51,6 +75,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn register(cx: &mut Registrar) {
     blocks::register(cx);
     status::register(cx);
+    settings::register(cx);
     let service = Service {
         vault_changed: recover::vault_changed,
         leaving: service::leaving,

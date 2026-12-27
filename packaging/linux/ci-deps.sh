@@ -4,6 +4,7 @@
 #
 # fontconfig, freetype, wayland, xcb e xkbcommon são do GPUI; Vulkan com o
 # lavapipe (mesa-vulkan-drivers) dá um adaptador por software onde não há GPU.
+# A ALSA (libasound2-dev) é do áudio.
 set -eu
 
 sudo=""
@@ -13,5 +14,5 @@ $sudo apt-get install -y --no-install-recommends \
     build-essential clang pkg-config \
     libfontconfig-dev libfreetype-dev \
     libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
-    libzstd-dev \
+    libzstd-dev libasound2-dev \
     libvulkan1 mesa-vulkan-drivers

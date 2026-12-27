@@ -58,7 +58,9 @@ $stage = Join-Path $OutDir "stage\$name"
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -LiteralPath $Binary -Destination (Join-Path $stage 'scriba.exe')
-Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage
+foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
+    Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage
+}
 [IO.File]::WriteAllText((Join-Path $stage 'VERSION'), "$version`n")
 
 # Não usar Compress-Archive: no Windows PowerShell 5.1 ele grava "\" nos nomes e
@@ -68,7 +70,7 @@ $zip = Join-Path $OutDir "$name.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
 try {
-    foreach ($file in 'scriba.exe', 'VERSION', 'LICENSE') {
+    foreach ($file in 'scriba.exe', 'VERSION', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
             $archive, (Join-Path $stage $file), "$name/$file", 'Optimal') | Out-Null
     }

@@ -44,20 +44,33 @@ const CRASH: &str = "crash";
 /// A leitura que não volta, como a de um driver travado.
 const STALL: &str = "stall";
 
-struct Fake(Mutex<Option<Receiver<Block>>>);
+/// O nome do microfone de mentira que se pode fixar.
+pub const DEVICE: &str = "Microfone USB";
+
+/// O nome com que o microfone foi aberto.
+type Asked = Arc<Mutex<Option<String>>>;
+
+struct Fake(Mutex<Option<Receiver<Block>>>, Asked);
 
 struct FakeStream(Receiver<Block>);
 
 /// O lado do teste de um microfone de mentira.
-pub struct Feed(SyncSender<Block>);
+pub struct Feed(SyncSender<Block>, Asked);
 
 /// Um microfone que abre uma vez e ouve o que o teste empurrar.
 pub fn microphone() -> (Arc<dyn Input>, Feed) {
     let (send, blocks) = sync_channel(0);
-    (Arc::new(Fake(Mutex::new(Some(blocks)))), Feed(send))
+    let asked = Asked::default();
+    let fake = Fake(Mutex::new(Some(blocks)), asked.clone());
+    (Arc::new(fake), Feed(send, asked))
 }
 
 impl Feed {
+    /// Qual microfone foi pedido; `None` é o do sistema.
+    pub fn asked(&self) -> Option<String> {
+        self.1.lock().unwrap().clone()
+    }
+
     /// Entrega o bloco e só volta depois de ele ter sido tratado: a fila não
     /// guarda nada, e o segundo envio espera a próxima leitura.
     pub fn push(&self, block: Vec<f32>) {
@@ -92,9 +105,14 @@ impl Feed {
 }
 
 impl Input for Fake {
-    fn open(&self, _: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+    fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+        *self.1.lock().unwrap() = device.map(str::to_owned);
         let blocks = self.0.lock().unwrap().take().ok_or(InputError::NoDevice)?;
         Ok(Box::new(FakeStream(blocks)))
+    }
+
+    fn devices(&self) -> Vec<String> {
+        vec![DEVICE.to_owned()]
     }
 }
 

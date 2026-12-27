@@ -12,6 +12,12 @@ pub struct AudioSettings {
     /// Vale para todos os áudios.
     #[serde(deserialize_with = "lenient_speed")]
     pub speed: f32,
+    /// O nome do microfone fixado; sem ele, o do sistema.
+    #[serde(
+        deserialize_with = "super::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub microphone: Option<String>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -20,6 +26,7 @@ impl Default for AudioSettings {
     fn default() -> Self {
         Self {
             speed: 1.0,
+            microphone: None,
             unknown: Map::new(),
         }
     }
