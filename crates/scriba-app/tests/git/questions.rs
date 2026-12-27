@@ -157,6 +157,33 @@ fn one_answer_can_serve_every_conflict(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn one_answer_for_all_still_asks_before_deleting(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "1\n"), ("b.md", "2\n"), ("c.md", "3\n")]);
+    let cx = rig.cx;
+    let vault = rig.root.path().join("a");
+    write(&vault, "b.md", "daqui\n");
+    fs::remove_file(other(rig.root.path()).root.join("b.md")).unwrap();
+    diverge(rig.root.path(), &["a.md", "c.md"]);
+    run_from_palette(cx, "cmd.git_sync");
+
+    click(cx, "git-choice-theirs");
+    click(cx, "git-use-all");
+    click(cx, "git-resolve");
+
+    // "b.md", apagada lá: perguntada, e a resposta não se estende.
+    assert!(shown(cx, "git-ask-conflict"));
+    assert!(!shown(cx, "git-choice-both"));
+    assert!(!shown(cx, "git-use-all"));
+    click(cx, "git-resolve");
+    settle(cx);
+
+    assert!(!shown(cx, "git-ask-conflict"));
+    let read = |name| fs::read_to_string(vault.join(name)).unwrap();
+    let texts = [read("a.md"), read("b.md"), read("c.md")];
+    assert_eq!(texts, ["de lá\n", "daqui\n", "de lá\n"]);
+}
+
+#[gpui_kit::test]
 fn a_sync_on_its_own_never_asks(cx: &mut TestAppContext) {
     let rig = rig(cx, &[("a.md", "um\n")]);
     let (shell, cx) = (rig.shell, rig.cx);

@@ -183,6 +183,7 @@ fn conflict(
         choices: Vec::new(),
         chosen,
         all: false,
+        rest: None,
         focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
         time: host::now(cx).strftime("%Y-%m-%d %H%M").to_string(),
         compared: None,
@@ -204,6 +205,15 @@ fn offered(conflict: &Conflict) -> &'static [Choice] {
     }
 }
 
+/// Se `choice` apaga um arquivo que o outro lado mudou.
+fn deletes(conflict: &Conflict, choice: Choice) -> bool {
+    match choice {
+        Choice::Both => false,
+        Choice::Ours => conflict.ours == Side::Deleted,
+        Choice::Theirs => conflict.theirs == Side::Deleted,
+    }
+}
+
 /// Uma pergunta por nota; as respostas seguem juntas no fim.
 struct ConflictForm {
     vault: PathBuf,
@@ -211,8 +221,10 @@ struct ConflictForm {
     conflicts: Vec<Conflict>,
     choices: Vec<Choice>,
     chosen: Choice,
-    /// A resposta vale para as que faltam.
+    /// A resposta de agora valerá para as que faltam.
     all: bool,
+    /// A que vale para as que faltam. O que ela apagaria ainda é perguntado.
+    rest: Option<Choice>,
     /// O foco de cada opção, na ordem de `Choice`.
     focus: [FocusHandle; 3],
     time: String,
@@ -232,11 +244,15 @@ impl ConflictForm {
             return false;
         }
         self.comparing = None;
-        let count = match self.all {
-            true => self.conflicts.len() - self.choices.len(),
-            false => 1,
-        };
-        self.choices.extend(std::iter::repeat_n(self.chosen, count));
+        self.choices.push(self.chosen);
+        if self.all && self.rest.is_none() {
+            self.rest = Some(self.chosen);
+        }
+        if let Some(rest) = self.rest {
+            let left = self.conflicts[self.choices.len()..].iter();
+            let same = left.take_while(|conflict| !deletes(conflict, rest)).count();
+            self.choices.extend(std::iter::repeat_n(rest, same));
+        }
         if let Some(conflict) = self.conflicts.get(self.choices.len()) {
             let first = offered(conflict)[0];
             self.compared = None;
@@ -377,9 +393,7 @@ impl ConflictForm {
     /// O que acontece com o arquivo se `choice` é a resposta.
     fn hint(&self, conflict: &Conflict, choice: Choice) -> SharedString {
         match (&conflict.ours, &conflict.theirs, choice) {
-            (Side::Deleted, _, Choice::Ours) | (_, Side::Deleted, Choice::Theirs) => {
-                t("git.ask.deleted.gone")
-            }
+            _ if deletes(conflict, choice) => t("git.ask.deleted.gone"),
             (Side::Deleted, ..) => t("git.ask.deleted.theirs"),
             (_, Side::Deleted, _) => t("git.ask.deleted.ours"),
             (.., Choice::Both) => self.copied(&conflict.path),
@@ -457,7 +471,9 @@ impl Render for ConflictForm {
             (Side::Text(_), Side::Text(_)) => ("git.ask.title", "git.ask.same_line", true),
             _ => ("git.ask.title", "git.ask.binary", false),
         };
-        let several = self.conflicts.len() - self.choices.len() > 1;
+        // A resposta sobre um arquivo apagado só vale para ele.
+        let deleted = conflict.ours == Side::Deleted || conflict.theirs == Side::Deleted;
+        let several = !deleted && self.conflicts.len() - self.choices.len() > 1;
         let difference = match self.compared {
             Some(_) => "git.ask.diff.hide",
             None => "git.ask.diff",
