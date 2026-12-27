@@ -8,7 +8,7 @@
 
 **De onde vem:** [plano de plugins](plano-plugins.md), §6 (0.2.8). Telas: `Git-painel` e `Git-estados` de https://claude.ai/artifact/UbMCgrd1egzxzHdsXSLUs2, com cópias locais em `target-referencia/canvas/telas/` (`.png` para ver, `.html` para medidas e textos exatos). Valem as regras do [plano da 0.2.4](plano-0.2.4.md), §1.
 
-> **O que foi conferido.** Li o código do Scriba e a documentação do Git. Os comandos das decisões 2 a 6 foram testados no Git 2.53 em repositórios de teste (`target-referencia/proto-git/prova.sh` e `juncao.sh`); o código em Rust, não.
+> **O que foi conferido.** Li o código do Scriba e a documentação do Git. Os comandos das decisões 2 a 6, 12 e 13 foram testados no Git 2.53 em repositórios de teste (`target-referencia/proto-git/prova.sh`, `juncao.sh` e `estado.sh`); o código em Rust, não.
 
 ---
 
@@ -25,6 +25,9 @@
 9. **Mensagem do commit:** `Scriba: Lançamento e mais 3`, em português ou inglês, conforme o app. Endereço com senha embutida nunca é mostrado nem registrado.
 10. **Agentes** (`scriba mcp`) não acionam o Git.
 11. **Chegada:** desligado para todos, inclusive em instalação nova, porque usa a rede com o conteúdo das notas.
+12. **O que é deste computador não entra.** O Scriba grava `.scriba/session.json` a cada troca de aba e as posições do grafo em `.scriba/graph/`: guardados, dariam mudança e conflito em toda sincronização. Ao criar ou autorizar um repositório, o Scriba acrescenta ao `info/exclude` dele (lista local, que não viaja; o lugar vem de `rev-parse --git-path info/exclude`) as linhas que faltarem, depois de um comentário `# Scriba`: `**/.scriba/session.json`, `**/.scriba/graph/`, `**/.scriba/time/running`, `**/.scriba/**/*.tmp`, `**/.scriba/**/*.bak` e `.scriba-*.tmp`. O `**/` é necessário: sem ele a linha só vale na raiz do repositório. O `.gitignore` não é tocado. O resto de `.scriba/` (configuração, favoritos, tipos, registro de tempo) vai junto.
+13. **Conflito que não é de nota não vira pergunta.** A junção usa `-c core.attributesFile=<arquivo nosso, fora do vault>` com `**/.scriba/time/*.md merge=union` e `**/.scriba/*.json merge=binary`: o registro de tempo dos dois computadores se soma, e um `.json` nunca sai meio de cada. Conflito num caminho com parte começada por ponto (`.scriba`, `.obsidian`) fica com a versão daqui, sem perguntar; a de lá continua no histórico.
+14. **Fim de linha.** O Git para Windows vem com `core.autocrlf=true`, que troca o fim de linha das notas recebidas. O repositório criado pelo Scriba recebe `core.autocrlf=false`; num que já existia, vale o que está lá. Com `autocrlf`, o `status` pode acusar mudança numa nota igual: depois do `add`, sem diferença no índice (`diff --cached --quiet -- <pasta>`), não há commit nem erro.
 
 ## 2. Mapa
 
@@ -49,10 +52,10 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 
 **Arquivos:** criar `crates/plugins/git/{Cargo.toml,src/{lib,command,error,find}.rs,src/tests/mod.rs}`; mudar `Cargo.toml`, `Cargo.lock`.
 
-- [ ] `Git { program, root, prefix }`; `run(&self, args, Limits) -> Result<Output, GitError>`. Sem janela de console no Windows; `LC_ALL=C`; `-c core.quotepath=false -c core.fsmonitor=false`; saída lida em bytes; prazo de 30 s sem rede e 120 s com rede, com o processo e os filhos encerrados ao vencer.
+- [ ] `Git { program, root, prefix }`; `run(&self, args, Limits) -> Result<Output, GitError>`. Sem janela de console no Windows; `LC_ALL=C`; `-c core.quotepath=false -c core.fsmonitor=false -c core.longpaths=true -c protocol.ext.allow=never`; entrada fechada; saída lida em bytes. As variáveis `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR` e `GIT_PREFIX` herdadas de quem abriu o Scriba são tiradas. Prazo de 30 s, ou de 120 s com rede e no `commit`, que pode rodar ganchos e assinatura. Ao vencer, o processo e os filhos são encerrados, sem crate novo (`taskkill /T` no Windows, grupo de processos nos outros).
 - [ ] `GitError { NotInstalled, TooOld(String), Offline, Denied, Identity, Busy(Operation), Rejected, Blocked(Vec<String>), Timeout, Other { code, message } }`, decidido pelo código de saída e pela mensagem. A mensagem guardada passa por uma limpeza que troca `usuário:senha@` por `…@`.
-- [ ] `find(root)`: programa, versão, raiz do repositório e a pasta do vault dentro dela.
-- [ ] Testes: versão antiga simulada; vault na raiz, em subpasta e com espaço e acento no caminho; `Busy` com `MERGE_HEAD`, `rebase-merge`, sem ramo e `index.lock`; endereço com senha não aparece no erro; prazo vencido encerra o processo.
+- [ ] `has_repository(root)`: procura `.git` (pasta ou arquivo) no vault e nas pastas acima, sem executar nada. `find(root)`: programa, versão, raiz do repositório e a pasta do vault dentro dela.
+- [ ] Testes: versão antiga simulada; vault na raiz, em subpasta e com espaço e acento no caminho; um `git` (ou `git.exe`) dentro do vault não é executado; `GIT_DIR` no ambiente não desvia o comando; `Busy` com `MERGE_HEAD`, `rebase-merge`, sem ramo e `index.lock`; endereço com senha não aparece no erro; prazo vencido encerra o processo.
 
 **Rodar:** `cargo test -p scriba-plugin-git`. **Commit:** `Talk to the installed git`
 
@@ -62,7 +65,7 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 
 - [ ] `status()`: `status --porcelain=v2 -z --branch --untracked-files=all -- <pasta>`. Devolve ramo, endereço, à frente e atrás, e as mudanças: `Changed { path: VaultPath, kind: Edited | New | Deleted | Renamed { from } }`. Pastas com ponto, como `.scriba`, contam no total e aparecem juntas numa linha "Configurações do vault".
 - [ ] `diff(path)`: `diff --no-color --no-ext-diff --no-textconv -U3 HEAD -- <arquivo>`, lido em blocos de linhas com os números dos dois lados e quantas linhas iguais foram puladas. Nota nova: tudo acrescentado. Arquivo que não é texto: `Binary { before, after }`, em bytes.
-- [ ] Testes: cada tipo de mudança; nome com acento, espaço, aspas e quebra de linha no meio; repositório sem nenhum commit; fim de linha CRLF; arquivo sem quebra no final; 10 mil notas em menos de 1 s.
+- [ ] Testes: cada tipo de mudança; nome com acento, espaço, aspas e quebra de linha no meio; repositório sem nenhum commit; fim de linha CRLF; `core.autocrlf=true` com nota LF; `session.json`, `graph/` e temporários fora da lista, com o vault na raiz e em subpasta; arquivo sem quebra no final; 10 mil notas em menos de 1 s.
 
 **Commit:** `Read what changed in the vault`
 
@@ -70,12 +73,14 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 
 **Arquivos:** criar `src/{sync,create}.rs` e testes.
 
-- [ ] `create(root)`: `init -b main`, `.gitignore` com os temporários do Scriba (`.scriba-*.tmp`), só se não houver um, e o primeiro commit. `.scriba/` vai junto.
+- [ ] `create(root)`: `init -b main`, `core.autocrlf=false` neste repositório, a lista da decisão 12 e o primeiro commit. Vault dentro de um repositório maior não ganha outro: é o caso de autorizar.
+- [ ] `prepare()`: a lista da decisão 12 num repositório que já existia, sem repetir linhas. É chamada ao autorizar.
 - [ ] `set_remote(url)`: aceita `https://`, `ssh://`, `git@…:…` e caminho local. Recusa `ext::` e o que começa com `-`.
 - [ ] `identity()` e `set_identity(nome, e-mail)`, só neste repositório.
-- [ ] `sync(mode, progress) -> Result<Synced, Stop>`: os passos da decisão 3. `Synced { saved, received, sent }`. `Stop::Conflicts(Vec<Conflict>)`, `Stop::OtherHistory` (o endereço já tem outro histórico) e `Stop::Error(GitError)`. Sem endereço, termina depois do commit.
-- [ ] A junção segue a decisão 2, com ou sem conflito. Só do outro lado houve mudança: `merge --ff-only` direto. Se o avanço for recusado porque um arquivo mudou no meio ("would be overwritten by merge"), numa nota do vault volta ao passo do commit; fora do vault, `Blocked` com os arquivos.
-- [ ] Testes, com um repositório vazio local fazendo o papel do servidor: primeira vez; nada mudou; só enviar; só receber; os dois, em notas diferentes e em linhas diferentes da mesma nota; servidor avança no meio do envio (duas vezes, e quatro vezes); sem servidor; preparado fora do vault continua preparado e fora do commit; outro histórico; gancho `pre-commit` que falha vira erro com a mensagem dele.
+- [ ] `sync(mode, progress) -> Result<Synced, Stop>`: os passos da decisão 3. `Synced { saved, received, sent }`. `Stop::Conflicts(Vec<Conflict>)`, `Stop::OtherHistory` (o endereço já tem outro histórico; a pessoa aceitou juntar: `merge-tree --allow-unrelated-histories`) e `Stop::Error(GitError)`. Sem endereço, termina depois do commit.
+- [ ] `fetch` com `--no-recurse-submodules`. No modo automático: `GCM_INTERACTIVE=never`, `GIT_ASKPASS` e `SSH_ASKPASS` vazios.
+- [ ] A junção segue as decisões 2 e 13, com ou sem conflito. Só do outro lado houve mudança: `merge --ff-only` direto. Se o avanço for recusado porque um arquivo mudou no meio ("would be overwritten by merge"), numa nota do vault volta ao passo do commit; fora do vault, `Blocked` com os arquivos.
+- [ ] Testes, com um repositório vazio local fazendo o papel do servidor: primeira vez; nada mudou; só enviar; só receber; os dois, em notas diferentes e em linhas diferentes da mesma nota; servidor avança no meio do envio (duas vezes, e quatro vezes); sem servidor; preparado fora do vault continua preparado e fora do commit; outro histórico, recusado e aceito; só `session.json` mudou: nada a guardar; registro de tempo acrescentado dos dois lados fica com as duas linhas; `config.json` mudado dos dois lados fica com o daqui, válido; gancho `pre-commit` que falha vira erro com a mensagem dele.
 
 **Commit:** `Save, receive and send`
 
@@ -84,8 +89,8 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 **Arquivos:** criar `src/conflict.rs` e testes.
 
 - [ ] `Conflict { path, ours: Side, theirs: Side }`, `Side = Text | Binary | Deleted`, lido da saída de `merge-tree --write-tree -z --messages` (saída 1 é conflito; as entradas `modo objeto estágio` são o ancestral, a daqui e a de lá), sem tocar no vault.
-- [ ] `resolve(conflicts, choices)`: `read-tree` da árvore calculada num índice temporário, `update-index --cacheinfo` com o objeto de cada escolha (o modo vem do estágio), `write-tree`, `commit-tree -p HEAD -p <lá>` e `merge --ff-only`. Qualquer falha antes do último passo não mudou nada; o índice temporário sai sempre. Antes de começar confere que os dois lados ainda são os mesmos da pergunta; se mudaram, devolve os conflitos novos.
-- [ ] Testes: as três escolhas; "guardar as duas" com o nome já usado; apagada de um lado e mudada no outro; imagem mudada nos dois lados; falha em cada passo deixa o vault e o `HEAD` como estavam; nenhum arquivo do vault chega a ter `<<<<<<<`; **propriedade:** para textos aleatórios, com "guardar as duas", toda linha dos dois lados existe em algum arquivo depois.
+- [ ] `resolve(conflicts, choices)`: `read-tree` da árvore calculada num índice temporário, `update-index --cacheinfo` com o objeto de cada escolha (o modo vem do estágio), `write-tree`, `commit-tree -p HEAD -p <lá>` e `merge --ff-only`. Qualquer falha antes do último passo não mudou nada; o índice temporário sai sempre. Uma nota renomeada dos dois lados com nomes diferentes fica com os dois nomes, sem pergunta. Conflito de outra forma (pasta contra arquivo, submódulo) para com `Other` e a mensagem do Git, sem mudar nada. Antes de começar confere que os dois lados ainda são os mesmos da pergunta; se mudaram, devolve os conflitos novos.
+- [ ] Testes: as três escolhas; "guardar as duas" com o nome já usado; apagada de um lado e mudada no outro; imagem mudada nos dois lados; renomeada dos dois lados; pasta contra arquivo; falha em cada passo deixa o vault e o `HEAD` como estavam; nenhum arquivo do vault chega a ter `<<<<<<<`; **propriedade:** para textos aleatórios, com "guardar as duas", toda linha dos dois lados existe em algum arquivo depois.
 
 **Commit:** `Resolve conflicts without losing text`
 
@@ -98,8 +103,9 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 - [ ] Comandos `git.sync`, `git.panel` e `git.diff`. Sem atalho de fábrica.
 - [ ] Sincronização automática da decisão 7.
 - [ ] As notas trocadas pela junção chegam às abas pelo caminho de hoje para mudança externa, sem pergunta quando a aba não tem edição nova.
+- [ ] Quando a junção mexe em `.scriba/`, o `VaultStore` relê configuração, favoritos, tipos e áreas de trabalho do disco, sem tocar na sessão aberta: hoje ele só lê ao abrir o vault, e a próxima gravação devolveria os valores velhos por cima dos recebidos. O registro de tempo aberto também relê.
 - [ ] Fechar o app durante o envio espera até 5 s e depois encerra o processo; o que foi guardado está no commit.
-- [ ] Testes: vault que é repositório sem autorização não executa o `git` (um programa de mentira que registra as chamadas); digitar durante a sincronização não perde texto; trocar de vault no meio; desligar o plugin no meio.
+- [ ] Testes: vault que é repositório sem autorização não executa o `git` (um programa de mentira que registra as chamadas); digitar durante a sincronização não perde texto; trocar de vault no meio; desligar o plugin no meio; favorito e configuração recebidos valem na hora e sobrevivem à próxima gravação; trocar de aba não deixa nada para enviar.
 
 **Rodar:** `cargo test -p scriba-app --test git`, `T-app shell`. **Commit:** `Sync the vault from the app`
 
@@ -149,4 +155,5 @@ As Tarefas 1 a 4 não têm janela. Os testes criam repositórios locais numa pas
 | Perder texto numa junção | `merge-tree` antes de tocar em arquivo, volta total em falha, teste de propriedade |
 | Vault de terceiros executar programa | Autorização por vault, guardada fora dele |
 | Mensagens do Git mudam entre versões | `LC_ALL=C`, saídas feitas para programas, `Other` com a mensagem inteira |
+| Arquivos de estado do Scriba em conflito a cada vez | Decisões 12 e 13: fora do repositório, somados ou com a versão daqui |
 | Vault grande deixa o estado lento | Fora da thread da interface, com espera; medido com 10 mil notas |
