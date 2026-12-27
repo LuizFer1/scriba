@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use scriba_core::vault::{VaultPath, vault_key};
-use scriba_shell::app;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::{Lang, Locales, language};
@@ -22,10 +22,15 @@ use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
 use scriba_shell::workspace::Workspace;
 
+mod job;
+
+pub use job::sync;
+pub(crate) use job::{Job, run};
+
 use crate::choices::Choices;
 use crate::{
-    Diff, Found, GitError, Language, Mode, Status, Step, Stop, Synced, diff_view, find,
-    has_repository, panel, status_bar,
+    Diff, Found, GitError, Language, Mode, Status, Step, Stop, diff_view, find, has_repository,
+    panel, status_bar,
 };
 
 /// Quanto esperar depois da última gravação para reler o estado.
@@ -100,6 +105,17 @@ pub struct GitService {
     repository: Repository,
     step: Option<Step>,
     stop: Option<Stop>,
+    /// Como a última sincronização foi pedida.
+    mode: Option<Mode>,
+    /// O outro lado avançou e a sincronização em curso começou de novo.
+    retrying: bool,
+    /// O que o último aviso disse: sozinho, o mesmo não é dito de novo.
+    warned: Option<Stop>,
+    /// Quantos arquivos foram guardados e ainda não enviados: antes da
+    /// sincronização em curso, e com ela.
+    unsent: (usize, usize),
+    /// O vault é uma pasta de um repositório maior.
+    nested: bool,
     /// Quando o vault foi aberto ou sincronizado, para o intervalo.
     since: Option<jiff::Timestamp>,
     /// Quando a última sincronização do vault aberto terminou bem.
@@ -164,6 +180,27 @@ impl GitService {
         self.stop.as_ref()
     }
 
+    /// O vault aberto, se o Git pode guardá-lo.
+    pub(crate) fn vault(&self) -> Option<&Path> {
+        self.vault.as_deref()
+    }
+
+    /// Como juntar o que a última sincronização deixou por responder.
+    pub(crate) fn answer_mode(&self) -> Mode {
+        match self.mode {
+            Some(Mode::JoinHistories) => Mode::JoinHistories,
+            _ => Mode::Asked,
+        }
+    }
+
+    pub fn retrying(&self) -> bool {
+        self.retrying
+    }
+
+    pub(crate) fn nested(&self) -> bool {
+        self.nested
+    }
+
     pub fn last_sync(&self) -> Option<&jiff::Zoned> {
         self.last.as_ref()
     }
@@ -195,6 +232,10 @@ impl GitService {
         self.repository = Repository::Unknown;
         self.step = None;
         self.stop = None;
+        self.mode = None;
+        self.warned = None;
+        self.unsent = (0, 0);
+        self.nested = false;
         self.last = None;
         (self.diffed, self.diff) = (None, None);
         self.creating = None;
@@ -240,14 +281,18 @@ impl GitService {
                 let git = find(&vault)?.git;
                 git.check_idle()?;
                 let diff = diffed.map(|path| git.diff(&path));
-                Ok((git.status()?, diff))
+                Ok((git.status()?, diff, !git.prefix.is_empty()))
             });
-            let (repository, diff) = match read.await {
-                Ok((status, diff)) => (Repository::Ready(status), diff),
-                Err(error) => (Repository::Failed(error), None),
+            let (repository, diff, nested) = match read.await {
+                Ok((status, diff, nested)) => (Repository::Ready(status), diff, nested),
+                Err(error) => (Repository::Failed(error), None, false),
             };
             let _ = this.update(cx, |this, cx| {
                 this.show(repository, cx);
+                if this.nested != nested {
+                    this.nested = nested;
+                    cx.notify();
+                }
                 if this.diff != diff {
                     this.diff = diff;
                     cx.notify();
@@ -306,67 +351,6 @@ impl GitService {
         }));
     }
 
-    fn start(&mut self, vault: PathBuf, find: Finder, mode: Mode, cx: &mut Context<Self>) {
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.running.insert(vault.clone(), cancel.clone());
-        // Uma leitura pendente já nasceria velha.
-        self.reading = None;
-        self.settling = None;
-        self.step = Some(Step::Saving);
-        self.stop = None;
-        self.since = Some(host::now(cx).timestamp());
-        let language = commit_language();
-        let (say, said) = async_channel::unbounded();
-        let root = vault.clone();
-        let work = cx.background_spawn(async move {
-            let mut git = find(&root)?.git;
-            git.language = language;
-            git.cancel = cancel;
-            git.sync(mode, &mut move |step| {
-                let _ = say.try_send(step);
-            })
-        });
-        // Solta: desligar o plugin ou trocar de vault não perde o que chegou.
-        cx.spawn(async move |this, cx| {
-            while let Ok(step) = said.recv().await {
-                let _ = this.update(cx, |this, cx| this.stepped(&vault, step, cx));
-            }
-            let result = work.await;
-            let _ = this.update(cx, |this, cx| this.finish(&vault, result, cx));
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn stepped(&mut self, vault: &Path, step: Step, cx: &mut Context<Self>) {
-        // A junção já passou, e o envio pode demorar: uma gravação feita com os
-        // valores velhos passaria por cima dos recebidos.
-        if step == Step::Sending {
-            reread(vault, cx);
-        }
-        if self.vault.as_deref() == Some(vault) {
-            self.step = Some(step);
-            cx.notify();
-        }
-    }
-
-    fn finish(&mut self, vault: &Path, result: Result<Synced, Stop>, cx: &mut Context<Self>) {
-        self.running.remove(vault);
-        // Mesmo parada no envio, a junção pode ter trocado arquivos.
-        if !matches!(&result, Ok(synced) if synced.received.is_empty()) {
-            reread(vault, cx);
-        }
-        if self.vault.as_deref() == Some(vault) {
-            self.step = None;
-            if result.is_ok() {
-                self.last = Some(host::now(cx));
-            }
-            self.stop = result.err();
-            self.refresh(cx);
-        }
-        cx.notify();
-    }
-
     /// Se é hora de sincronizar sozinho.
     fn due(&self, cx: &App) -> bool {
         let Some(vault) = &self.vault else {
@@ -399,41 +383,6 @@ fn commit_language() -> Language {
         Lang::PtBr => Language::Portuguese,
         Lang::En => Language::English,
     }
-}
-
-/// Faz a janela reler o vault, se ainda é o que está aberto nela.
-fn reread(vault: &Path, cx: &mut App) {
-    let vault = vault.to_owned();
-    cx.defer(move |cx| {
-        host::with_workspace(cx, |workspace, window, cx| {
-            if workspace.fs(cx).is_some_and(|fs| fs.root() == vault) {
-                workspace.vault_received(window, cx);
-            }
-        });
-    });
-}
-
-/// Grava as abas e sincroniza o vault aberto. Com uma sincronização dele em
-/// curso, ou sem autorização, não faz nada.
-pub fn sync(
-    workspace: &mut Workspace,
-    mode: Mode,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
-    let service = shared(cx);
-    let Some((vault, find)) = service.update(cx, GitService::ready) else {
-        return;
-    };
-    if workspace.fs(cx).is_none_or(|fs| fs.root() != vault) {
-        return;
-    }
-    // Sozinho, não grava o que a pessoa escolheu gravar à mão.
-    if mode != Mode::Automatic || app::settings(cx).autosave {
-        workspace.save_all(window, cx);
-    }
-    workspace.store().update(cx, |store, _| store.flush());
-    service.update(cx, |service, cx| service.start(vault, find, mode, cx));
 }
 
 /// Autoriza o Git no vault aberto, ou tira a autorização sem apagar nada.
@@ -490,7 +439,10 @@ fn start(cx: &mut App) {
                 if due {
                     cx.update(|cx| {
                         host::with_workspace(cx, |workspace, window, cx| {
-                            sync(workspace, Mode::Automatic, window, cx)
+                            // Com uma pergunta aberta, a resposta vem primeiro.
+                            if !window.has_active_dialog(cx) {
+                                sync(workspace, Mode::Automatic, window, cx)
+                            }
                         })
                     });
                 }

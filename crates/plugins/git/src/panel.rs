@@ -185,12 +185,25 @@ impl GitPanel {
             &host::now(cx),
         );
         let syncing = service.step().is_some();
+        let nested = service.nested();
         let link = status.remote.is_none() && !syncing;
         div()
             .v_flex()
             .flex_1()
             .min_h_0()
             .child(self.render_summary(summary, syncing, link, cx))
+            .when(nested, |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "git-nested".to_owned())
+                        .px(zoomed(cx, SPACE_3))
+                        .pb(zoomed(cx, SPACE_3))
+                        .text_size(zoomed(cx, TEXT_SMALL))
+                        .line_height(relative(CANVAS_LINE_HEIGHT))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(t("git.nested")),
+                )
+            })
             .when(!self.rows.is_empty(), |this| {
                 this.child(self.render_list(cx))
             })

@@ -12,6 +12,7 @@ mod error;
 mod find;
 mod merge;
 mod panel;
+mod questions;
 mod service;
 mod status;
 mod status_bar;
@@ -22,6 +23,7 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 mod undo;
+mod warnings;
 
 pub use command::{Git, Limits, Output};
 pub use conflict::{Choice, Conflict, Side};

@@ -342,7 +342,7 @@ impl DiffView {
     }
 }
 
-fn equal_row(count: u32, cx: &App) -> Div {
+pub(crate) fn equal_row(count: u32, cx: &App) -> Div {
     let theme = cx.theme();
     let form = if count == 1 { "one" } else { "other" };
     let count = count.to_string();
@@ -356,7 +356,7 @@ fn equal_row(count: u32, cx: &App) -> Div {
         .child(tf(&format!("git.diff.equal.{form}"), &[("count", &count)]))
 }
 
-fn line_row(index: usize, line: &Line, chosen: bool, cx: &App) -> Stateful<Div> {
+pub(crate) fn line_row(index: usize, line: &Line, chosen: bool, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (sign, tint) = match (line.old, line.new) {
         (Some(_), None) => ("-", Some(theme.danger)),

@@ -1,5 +1,6 @@
 //! O que mudou numa nota desde o último commit, em blocos de linhas.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -79,6 +80,30 @@ impl Git {
         } else {
             Diff::Text(hunks(&output.stdout))
         })
+    }
+
+    /// A diferença entre dois textos que o repositório já tem, como os dois
+    /// lados de um conflito. Nada é escrito nele.
+    pub(crate) fn compare(&self, before: &str, after: &str) -> Result<Vec<Hunk>, GitError> {
+        let scratch = self.scratch()?;
+        let object = |name: &str, text: &str| {
+            let file = scratch.0.join(name);
+            fs::write(&file, text)?;
+            let args = ["hash-object", "--no-filters"].map(OsStr::new);
+            self.line(args.into_iter().chain([file.as_os_str()]))
+        };
+        let (before, after) = (object("before", before)?, object("after", after)?);
+        let args = [
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-U3",
+            "--ignore-cr-at-eol",
+            &before,
+            &after,
+        ];
+        Ok(hunks(&self.run(args, Limits::READ)?.stdout))
     }
 
     /// O arquivo como o último commit o escreveria no disco, com o fim de

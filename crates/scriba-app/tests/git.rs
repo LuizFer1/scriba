@@ -480,3 +480,5 @@ fn closing_the_app_waits_for_the_sync(cx: &mut TestAppContext) {
 mod diff;
 #[path = "git/panel.rs"]
 mod panel;
+#[path = "git/questions.rs"]
+mod questions;

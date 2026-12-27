@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn status_bar(cx: &mut VisualTestContext) -> Option<&'static str> {
+pub(super) fn status_bar(cx: &mut VisualTestContext) -> Option<&'static str> {
     [
         "status-git-clean",
         "status-git-pending",
@@ -196,6 +196,7 @@ fn a_conflict_shows_in_the_panel_and_the_bar(cx: &mut TestAppContext) {
     open_note(&shell, cx, "a.md");
 
     run_from_palette(cx, "cmd.git_sync");
+    click(cx, "git-later");
     run_from_palette(cx, "cmd.git_panel");
 
     assert!(shown(cx, "git-state-conflicts"));
@@ -229,7 +230,7 @@ fn the_keyboard_walks_the_changes_and_opens_a_note(cx: &mut TestAppContext) {
 }
 
 /// A janela em "a", autorizado, sem o ramo de lá e sem o servidor.
-fn never_sent<'a>(
+pub(super) fn never_sent<'a>(
     cx: &'a mut TestAppContext,
     root: &Path,
     remote: bool,
