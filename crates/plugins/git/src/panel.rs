@@ -22,7 +22,7 @@ use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, registe
 
 use crate::service::create;
 use crate::summary::{Row, Summary, kind_key, rows, summary};
-use crate::{ChangeKind, GitError, GitService, Repository, authorize, shared};
+use crate::{ChangeKind, GitError, GitService, Repository, authorize, diff_view, shared, undo};
 
 pub(crate) const VIEW: &str = "git";
 const DOWNLOADS: &str = "https://git-scm.com/downloads";
@@ -101,20 +101,39 @@ impl GitPanel {
         cx.notify();
     }
 
-    /// Abre a nota da linha; o que foi apagado não tem o que abrir.
+    /// Abre a diferença da nota da linha, ou a nota, se ela é nova; o que foi
+    /// apagado não tem o que abrir.
     fn open(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Row::Note(change)) = self.rows.get(index) else {
             return;
         };
-        if change.kind == ChangeKind::Deleted {
-            return;
-        }
-        let path = change.path.clone();
+        let (path, kind) = (change.path.clone(), change.kind.clone());
         self.workspace
-            .update(cx, |workspace, cx| {
-                workspace.go_to_note(&path, false, window, cx)
+            .update(cx, |workspace, cx| match kind {
+                ChangeKind::New => workspace.go_to_note(&path, false, window, cx),
+                ChangeKind::Deleted => {}
+                _ => diff_view::show(workspace, path, window, cx),
             })
             .ok();
+    }
+
+    /// O botão de desfazer da linha escolhida.
+    fn undo_button(&self, path: VaultPath, cx: &App) -> Div {
+        let workspace = self.workspace.clone();
+        let button = icon_button("git-row-undo", IconName::Undo2, 22., 14., false, cx)
+            .tooltip(t("git.undo.confirm"))
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                workspace
+                    .update(cx, |workspace, cx| {
+                        undo::ask(path.clone(), workspace, window, cx)
+                    })
+                    .ok();
+            });
+        div()
+            .flex_none()
+            .debug_selector(|| "git-row-undo".to_owned())
+            .child(button)
     }
 
     /// Anda `down` linhas para baixo ou uma para cima, parando nas pontas.
@@ -294,6 +313,13 @@ impl GitPanel {
             Row::Settings => (t("git.vault_settings"), None, None),
         };
         let (hover, muted) = (theme.accent, theme.muted_foreground);
+        let undoable = match row {
+            Row::Note(change) if selected && undo::offered(&change.kind) => {
+                Some(change.path.clone())
+            }
+            _ => None,
+        };
+        let kind = kind.filter(|_| undoable.is_none());
         let line = div()
             .id(("git-row", index))
             .debug_selector(move || format!("git-row-{index}"))
@@ -348,6 +374,7 @@ impl GitPanel {
                     .text_color(color)
                     .child(label)
             }))
+            .children(undoable.map(|path| self.undo_button(path, cx)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.focus.focus(window, cx);
                 this.select(index, cx);

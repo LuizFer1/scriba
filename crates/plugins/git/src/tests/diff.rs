@@ -204,3 +204,20 @@ fn a_blank_line_stays_in_its_block_whatever_the_settings() {
     let changed = [(1, 1, "a"), (2, 2, ""), (3, 0, "b"), (0, 3, "c")];
     assert_eq!(blocks(&git, "n.md"), [(0, lines(&changed))]);
 }
+
+#[test]
+fn the_committed_bytes_come_back_from_a_vault_inside_the_repository() {
+    let sandbox = Sandbox::new();
+    let git = sandbox.repository("repo");
+    write(&git, "vault/nota [1].md", b"um\r\n");
+    write(&git, "vault/foto.png", b"\x89PNG\0um");
+    commit(&git);
+    let mut git = git;
+    git.prefix = "vault/".to_owned();
+    write(&git, "vault/nova.md", b"x");
+    let committed = |path: &str| git.committed(&VaultPath::new(path).unwrap()).unwrap();
+
+    assert_eq!(committed("nota [1].md").as_deref(), Some(&b"um\r\n"[..]));
+    assert_eq!(committed("foto.png").as_deref(), Some(&b"\x89PNG\0um"[..]));
+    assert_eq!(committed("nova.md"), None);
+}

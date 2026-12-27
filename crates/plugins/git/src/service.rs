@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui_kit::*;
-use scriba_core::vault::vault_key;
+use scriba_core::vault::{VaultPath, vault_key};
 use scriba_shell::app;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Found, GitError, Language, Mode, Status, Step, Stop, Synced, find, has_repository, panel,
-    status_bar,
+    Diff, Found, GitError, Language, Mode, Status, Step, Stop, Synced, diff_view, find,
+    has_repository, panel, status_bar,
 };
 
 /// Quanto esperar depois da última gravação para reler o estado.
@@ -141,6 +141,9 @@ pub struct GitService {
     last: Option<jiff::Zoned>,
     /// O comando pediu o painel: ele pega o teclado ao ser desenhado.
     focus_panel: bool,
+    /// A nota da aba da diferença, e o que foi lido dela.
+    diffed: Option<VaultPath>,
+    diff: Option<Result<Diff, GitError>>,
     /// A criação do repositório em curso.
     creating: Option<Task<()>>,
     /// As operações em curso, também de vaults já fechados, cada uma com o que a
@@ -169,6 +172,11 @@ pub fn shared(cx: &mut App) -> Entity<GitService> {
     service
 }
 
+/// O serviço, se já existe.
+pub(crate) fn existing(cx: &App) -> Option<Entity<GitService>> {
+    cx.try_global::<Shared>().map(|shared| shared.0.clone())
+}
+
 impl GitService {
     pub fn repository(&self) -> &Repository {
         &self.repository
@@ -195,6 +203,24 @@ impl GitService {
         self.last.as_ref()
     }
 
+    /// A nota cuja diferença é mostrada.
+    pub fn diffed(&self) -> Option<&VaultPath> {
+        self.diffed.as_ref()
+    }
+
+    /// A diferença lida; nenhuma enquanto se lê.
+    pub fn diff(&self) -> Option<&Result<Diff, GitError>> {
+        self.diff.as_ref()
+    }
+
+    pub(crate) fn set_diffed(&mut self, path: VaultPath, cx: &mut Context<Self>) {
+        if self.diffed.as_ref() != Some(&path) {
+            (self.diffed, self.diff) = (Some(path), None);
+            cx.notify();
+        }
+        self.refresh(cx);
+    }
+
     pub(crate) fn take_focus_request(&mut self) -> bool {
         std::mem::take(&mut self.focus_panel)
     }
@@ -205,6 +231,7 @@ impl GitService {
         self.step = None;
         self.stop = None;
         self.last = None;
+        (self.diffed, self.diff) = (None, None);
         self.creating = None;
         self.since = Some(host::now(cx).timestamp());
         self.settling = None;
@@ -220,7 +247,7 @@ impl GitService {
     }
 
     /// O vault aberto e como achar o `git` dele, se dá para chamá-lo agora.
-    fn ready(&mut self, cx: &mut Context<Self>) -> Option<(PathBuf, Finder)> {
+    pub(crate) fn ready(&mut self, cx: &mut Context<Self>) -> Option<(PathBuf, Finder)> {
         let vault = self.vault.clone()?;
         if self.running.contains_key(&vault) {
             return None;
@@ -238,18 +265,29 @@ impl GitService {
     /// Relê o estado agora; a leitura nova toma o lugar da que ainda corre.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.reading = Some(cx.spawn(async move |this, cx| {
-            let Ok(Some((vault, find))) = this.update(cx, Self::ready) else {
+            let Ok(Some((vault, find, diffed))) = this.update(cx, |this, cx| {
+                let (vault, find) = this.ready(cx)?;
+                Some((vault, find, this.diffed.clone()))
+            }) else {
                 return;
             };
             let read = cx.background_spawn(async move {
                 let git = find(&vault)?.git;
                 git.check_idle()?;
-                git.status()
+                let diff = diffed.map(|path| git.diff(&path));
+                Ok((git.status()?, diff))
             });
-            let repository = read
-                .await
-                .map_or_else(Repository::Failed, Repository::Ready);
-            let _ = this.update(cx, |this, cx| this.show(repository, cx));
+            let (repository, diff) = match read.await {
+                Ok((status, diff)) => (Repository::Ready(status), diff),
+                Err(error) => (Repository::Failed(error), None),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.show(repository, cx);
+                if this.diff != diff {
+                    this.diff = diff;
+                    cx.notify();
+                }
+            });
         }));
     }
 
@@ -463,6 +501,7 @@ fn set_authorized(vault: &Path, allowed: bool, cx: &mut App) {
         if !allowed {
             service.cancel();
             service.stop = None;
+            service.diff = None;
         }
         service.refresh(cx);
     });
@@ -527,12 +566,14 @@ fn open_panel(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<W
         service.focus_panel = true;
         cx.notify();
     });
-    reread_status(workspace, window, cx);
+    shared(cx).update(cx, GitService::refresh);
 }
 
-/// A diferença ainda não tem tela: o comando relê o estado.
-fn reread_status(_: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>) {
-    shared(cx).update(cx, GitService::refresh);
+/// A diferença da nota em foco.
+fn diff_active(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    if let Some(path) = workspace.active_path() {
+        diff_view::show(workspace, path, window, cx);
+    }
 }
 
 fn register(cx: &mut Registrar) {
@@ -558,10 +599,11 @@ fn register(cx: &mut Registrar) {
     register_service(cx, service);
     panel::register(cx);
     status_bar::register(cx);
+    diff_view::register(cx);
     let commands: [(&str, &str, Handler); 3] = [
         ("git.sync", "cmd.git_sync", sync_asked),
         ("git.panel", "cmd.git_panel", open_panel),
-        ("git.diff", "cmd.git_diff", reread_status),
+        ("git.diff", "cmd.git_diff", diff_active),
     ];
     for (id, title, run) in commands {
         let mut command = Command::new(id, title, &[], run);

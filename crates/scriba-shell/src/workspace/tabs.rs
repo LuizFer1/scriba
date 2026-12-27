@@ -24,6 +24,7 @@ use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
 use crate::i18n::{t, tf};
+use crate::views::host;
 
 /// Espera sem digitação antes de gravar sozinho.
 pub(crate) const AUTOSAVE_DELAY: Duration = Duration::from_secs(1);
@@ -70,9 +71,9 @@ impl Tab {
     pub fn title(&self, cx: &App) -> SharedString {
         match &self.content {
             Content::Note(note) => note.path.stem().to_owned().into(),
-            Content::View(id) => {
+            Content::View(id) => host::view_title(id, cx).unwrap_or_else(|| {
                 panels::view(cx, id).map_or_else(SharedString::default, |spec| t(spec.title_key))
-            }
+            }),
         }
     }
 

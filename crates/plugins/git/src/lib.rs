@@ -5,6 +5,8 @@ mod command;
 mod conflict;
 mod create;
 mod diff;
+mod diff_rows;
+mod diff_view;
 mod error;
 mod find;
 mod merge;
@@ -18,6 +20,7 @@ mod sync;
 pub mod testing;
 #[cfg(test)]
 mod tests;
+mod undo;
 
 pub use command::{Git, Limits, Output};
 pub use conflict::{Choice, Conflict, Side};

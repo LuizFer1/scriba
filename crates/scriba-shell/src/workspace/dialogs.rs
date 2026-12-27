@@ -268,7 +268,7 @@ impl Workspace {
         });
     }
 
-    pub(crate) fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.tabs_under(path);
         // O que vai para a lixeira leva o texto mais recente.
         for id in &ids {

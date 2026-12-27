@@ -81,6 +81,18 @@ impl Git {
         })
     }
 
+    /// O arquivo como o último commit o escreveria no disco, com o fim de
+    /// linha daqui; nenhum se o commit não o tem.
+    pub fn committed(&self, path: &VaultPath) -> Result<Option<Vec<u8>>, GitError> {
+        let path = format!("{}{path}", self.prefix);
+        if self.committed_size(&path)?.is_none() {
+            return Ok(None);
+        }
+        let object = format!("HEAD:{path}");
+        let output = self.run(["cat-file", "--filters", &object], Limits::READ)?;
+        Ok(Some(output.stdout))
+    }
+
     /// O tamanho do arquivo no `HEAD`; nenhum se não está lá, ou se ainda não há
     /// commit.
     fn committed_size(&self, path: &str) -> Result<Option<u64>, GitError> {
