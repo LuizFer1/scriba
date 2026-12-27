@@ -1,6 +1,6 @@
 //! O que a aba mostra: o desenho com a grade, a barra de zoom e a tela de erro.
 //! Roda desloca, Ctrl+roda dá zoom no ponteiro, Espaço ou o botão do meio
-//! arrastam.
+//! arrastam; o botão esquerdo é dos gestos.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -14,6 +14,7 @@ use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
 use super::{Board, Sheet, dot_step, pictures};
+use crate::edit::Event;
 use crate::files;
 use crate::scene::Error;
 
@@ -50,12 +51,14 @@ impl Board {
         if event.button == MouseButton::Middle || self.space {
             self.dragging = Some(event.position);
             cx.notify();
+        } else {
+            self.grab(event, window, cx);
         }
     }
 
-    fn moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+    fn moved(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(last) = self.dragging else {
-            return;
+            return self.drag_elements(event, window, cx);
         };
         // O botão foi solto fora da janela.
         if event.pressed_button.is_none() {
@@ -68,16 +71,17 @@ impl Board {
         cx.notify();
     }
 
-    fn release_drag(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn release_drag(&mut self, cx: &mut Context<Self>) {
         if self.dragging.take().is_some() {
             cx.notify();
         }
     }
 
     /// O foco ou a janela saiu: o soltar de Espaço e do botão não chega mais.
-    pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.space = false;
         self.dragging = None;
+        self.gesture(Event::Up, Modifiers::default(), window, cx);
         cx.notify();
     }
 
@@ -109,6 +113,7 @@ impl Board {
                     window.paint_image(bounds, bounds, Corners::default(), image.clone(), 0, false);
             }
         }
+        self.paint_selection(window, cx);
     }
 
     fn paint_grid(&self, grid: f64, window: &mut Window, cx: &App) {
@@ -220,19 +225,18 @@ impl Board {
             .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.zoom_middle(1., cx)))
             .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
             .on_scroll(cx.listener(Self::wheel))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                this.hold_space(true, &event.keystroke.key, cx)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.hold_space(true, &event.keystroke.key, cx);
+                this.key(&event.keystroke, window, cx);
             }))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
                 this.hold_space(false, &event.keystroke.key, cx)
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::press))
-            .on_mouse_move(cx.listener(|this, event, _, cx| this.moved(event, cx)))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.release_drag(cx)),
-            )
+            .on_mouse_move(cx.listener(Self::moved))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::drop_elements))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::drop_elements))
             .on_mouse_up(
                 MouseButton::Middle,
                 cx.listener(|this, _, _, cx| this.release_drag(cx)),

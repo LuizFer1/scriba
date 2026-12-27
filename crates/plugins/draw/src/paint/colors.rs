@@ -22,7 +22,7 @@ fn darkened([red, green, blue]: [u8; 3]) -> [u8; 3] {
 
 /// A cor pronta para um atributo. `None` para transparente e para o que não é
 /// cor: nenhum texto do arquivo chega ao SVG como veio.
-pub(super) fn color(css: &str, theme: Theme) -> Option<String> {
+pub(crate) fn color(css: &str, theme: Theme) -> Option<String> {
     let color = Color::from_str(css.trim()).ok()?;
     if color.alpha == 0 {
         return None;

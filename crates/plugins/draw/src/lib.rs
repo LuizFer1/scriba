@@ -2,6 +2,7 @@
 
 mod blocks;
 mod board;
+mod edit;
 mod embed;
 mod files;
 pub mod paint;

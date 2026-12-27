@@ -11,7 +11,7 @@ use crate::scene::{Element, Kind};
 const LOOP: f64 = 8.;
 const ELBOW_RADIUS: f64 = 16.;
 
-pub(super) fn is_loop(points: &[Point]) -> bool {
+pub(crate) fn is_loop(points: &[Point]) -> bool {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
         return false;
     };

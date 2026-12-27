@@ -21,7 +21,9 @@ use serde_json::Value;
 
 use crate::scene::{Element, Kind, Scene};
 
+pub(crate) use colors::color;
 pub use images::linked_files;
+pub(crate) use lines::is_loop;
 pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;
 
@@ -81,7 +83,7 @@ struct Out {
     id: usize,
 }
 
-fn bounded(value: f64) -> f64 {
+pub(crate) fn bounded(value: f64) -> f64 {
     if value.is_finite() {
         value.clamp(-LIMIT, LIMIT)
     } else {
@@ -99,7 +101,7 @@ fn text_field<'a>(element: &'a Element, key: &str) -> Option<&'a str> {
 }
 
 /// Os pontos de uma linha ou de um traço, a partir de `x`, `y`. Nunca vazio.
-fn points(element: &Element) -> Vec<Point> {
+pub(crate) fn points(element: &Element) -> Vec<Point> {
     let list = element.raw.get("points").and_then(Value::as_array);
     let mut points: Vec<Point> = list
         .into_iter()
@@ -112,12 +114,12 @@ fn points(element: &Element) -> Vec<Point> {
     points
 }
 
-fn has_points(element: &Element) -> bool {
+pub(crate) fn has_points(element: &Element) -> bool {
     matches!(element.kind, Kind::Line | Kind::Arrow | Kind::Freedraw)
 }
 
 /// Os cantos do elemento antes do giro, a partir de `x`, `y`.
-fn extent(element: &Element) -> [Point; 2] {
+pub(crate) fn extent(element: &Element) -> [Point; 2] {
     let corners = if has_points(element) {
         points(element)
     } else {
@@ -161,7 +163,7 @@ fn margin(element: &Element) -> f64 {
     ink + beyond + bulge
 }
 
-fn rotate([x, y]: Point, center: Point, angle: f64) -> Point {
+pub(crate) fn rotate([x, y]: Point, center: Point, angle: f64) -> Point {
     let (sin, cos) = angle.sin_cos();
     let (dx, dy) = (x - center[0], y - center[1]);
     [

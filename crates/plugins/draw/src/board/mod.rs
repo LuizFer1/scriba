@@ -1,7 +1,8 @@
 //! O quadro de uma aba: o desenho lido do texto da nota, a câmera e as imagens.
-//! Ver não muda o arquivo.
+//! Ver não muda o arquivo; um gesto que muda a cena é escrito no texto.
 
 mod camera;
+mod gestures;
 mod pictures;
 mod view;
 
@@ -16,6 +17,7 @@ use scriba_shell::workspace::note_view::NoteView;
 use scriba_shell::workspace::panels::PanelContext;
 use serde_json::Value;
 
+use crate::edit::Editor;
 use crate::files::{self, Files};
 use crate::paint::{Rect, Theme};
 use crate::scene::{Error, Scene};
@@ -34,7 +36,12 @@ const GRID_APART: f32 = 16.;
 
 /// O desenho lido.
 struct Sheet {
+    /// A cena e os gestos sobre ela.
+    editor: Editor,
     layers: Vec<Layer>,
+    theme: Theme,
+    /// A revisão do texto que esta cena diz.
+    revision: u64,
     /// A distância da grade, se o desenho a pede.
     grid: Option<f64>,
     /// Os arquivos que o desenho cita, e onde foram achados.
@@ -66,6 +73,10 @@ pub struct Board {
     /// A revisão do texto e o tema do desenho pedido.
     asked: Option<(u64, Theme)>,
     loading: Option<Task<()>>,
+    /// Quantas vezes um gesto mudou a cena.
+    edits: u64,
+    /// Há um gesto por escrever no texto, depois de uma pausa.
+    unsaved: Option<Task<()>>,
     camera: Camera,
     /// O desenho já foi enquadrado ao abrir.
     fitted: bool,
@@ -101,6 +112,10 @@ impl FileView for Host {
 
     fn shows_text(&self, cx: &App) -> bool {
         self.0.read(cx).shows_text
+    }
+
+    fn flush(&self, cx: &mut App) {
+        self.0.update(cx, |board, cx| board.flush(cx));
     }
 
     fn toggle_source(&self, cx: &mut App) {
@@ -141,7 +156,7 @@ impl Board {
             // Uma imagem citada pode ter aparecido ou mudado de lugar.
             cx.observe(&context.index, |this: &mut Self, _, cx| this.relink(cx)),
             // Vale também para a janela desativada.
-            cx.on_blur(&focus, window, |this, _, cx| this.let_go(cx)),
+            cx.on_blur(&focus, window, Self::let_go),
         ];
         cx.on_release(|this, cx| this.drop_images(cx)).detach();
         Self {
@@ -152,6 +167,8 @@ impl Board {
             sheet: None,
             asked: None,
             loading: None,
+            edits: 0,
+            unsaved: None,
             camera: Camera::default(),
             fitted: false,
             bounds: Bounds::default(),
@@ -189,6 +206,18 @@ impl Board {
         first.map(|(image, _)| image.clone())
     }
 
+    /// Quantos estão escolhidos. Para os testes.
+    pub fn selected(&self) -> usize {
+        match &self.sheet {
+            Some(Ok(sheet)) => sheet.editor.selected().count(),
+            _ => 0,
+        }
+    }
+
+    fn busy(&self) -> bool {
+        matches!(&self.sheet, Some(Ok(sheet)) if sheet.editor.busy())
+    }
+
     fn layers(&self) -> &[Layer] {
         match &self.sheet {
             Some(Ok(sheet)) => &sheet.layers,
@@ -213,11 +242,14 @@ impl Board {
         }
     }
 
-    /// Lê de novo se o texto ou o tema mudaram.
+    fn revision(&self, cx: &App) -> u64 {
+        self.note.read(cx).editor().read(cx).revision()
+    }
+
+    /// Lê de novo se o texto ou o tema mudaram. No meio de um gesto, espera.
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let revision = self.note.read(cx).editor().read(cx).revision();
-        let wanted = (revision, files::theme(cx));
-        if self.asked != Some(wanted) {
+        let wanted = (self.revision(cx), files::theme(cx));
+        if self.asked != Some(wanted) && !self.busy() {
             self.asked = Some(wanted);
             self.load(wanted.1, cx);
         }
@@ -226,7 +258,10 @@ impl Board {
     /// Do texto às camadas, fora da thread da interface. Até terminar, fica o
     /// desenho anterior.
     fn load(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        let text = self.note.read(cx).text(cx);
+        // O que ainda não foi escrito entra na leitura, para não se perder.
+        let pending = self.unsaved.as_ref().and_then(|_| self.written(cx));
+        let text = pending.unwrap_or_else(|| self.note.read(cx).text(cx));
+        let (revision, edits) = (self.revision(cx), self.edits);
         self.loading = Some(cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
@@ -245,6 +280,9 @@ impl Board {
                         Sheet {
                             layers,
                             grid: grid(&scene),
+                            editor: Editor::new(scene),
+                            theme,
+                            revision,
                             names,
                             files,
                         }
@@ -268,7 +306,7 @@ impl Board {
                     Ok(painted.await)
                 }
             };
-            this.update(cx, |this, cx| this.show(sheet, cx)).ok();
+            this.update(cx, |this, cx| this.show(sheet, edits, cx)).ok();
         }));
     }
 
@@ -284,7 +322,20 @@ impl Board {
         }
     }
 
-    fn show(&mut self, sheet: Result<Sheet, Error>, cx: &mut Context<Self>) {
+    /// Troca o desenho pelo lido quando havia `edits` mudanças de gestos.
+    fn show(&mut self, mut sheet: Result<Sheet, Error>, edits: u64, cx: &mut Context<Self>) {
+        if let Some(Ok(old)) = &self.sheet {
+            // Há um gesto em curso, ou um mudou a cena durante a leitura: ela
+            // é refeita com ele.
+            if old.editor.busy() || self.edits != edits {
+                self.asked = None;
+                cx.notify();
+                return;
+            }
+            if let Ok(sheet) = &mut sheet {
+                sheet.editor.keep(&old.editor);
+            }
+        }
         self.drop_images(cx);
         // A pintura em curso era das camadas que saíram.
         self.painting = None;

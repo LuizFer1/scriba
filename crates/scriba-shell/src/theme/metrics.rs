@@ -156,6 +156,9 @@ pub const DRAW_BAR_ICON: f32 = 16.;
 pub const DRAW_BAR_PADDING: f32 = 3.;
 pub const DRAW_ZOOM_VALUE: f32 = 46.;
 pub const DRAW_GRID_DOT: f32 = 2.;
+/// As alças da escolha no quadro: o lado e o canto das quadradas.
+pub const DRAW_HANDLE: f32 = 10.;
+pub const DRAW_HANDLE_RADIUS: f32 = 2.;
 /// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
 pub const GRAPH_CARD: [f32; 2] = [220., 56.];
 pub const GRAPH_CARD_CHECK: f32 = 17.;

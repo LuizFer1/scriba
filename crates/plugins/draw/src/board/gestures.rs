@@ -1,0 +1,258 @@
+//! Os gestos na janela: o que o mouse e o teclado pedem à máquina de
+//! [`crate::edit`], o desenho da escolha e a escrita da cena no texto, depois de
+//! uma pausa e sempre antes de o texto ser usado.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::*;
+use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
+
+use super::{Board, pictures};
+use crate::edit::{self, Event, Grip, PAD, Point as ScenePoint, Quad};
+use crate::files;
+use crate::scene::Stamp;
+
+/// A pausa depois do último gesto até a cena ir para o texto.
+const SAVE_AFTER: Duration = Duration::from_millis(300);
+/// Quanto o laço cobre o que está debaixo dele.
+const LASSO_OPACITY: f32 = 0.1;
+
+fn stamp() -> Stamp {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default();
+    Stamp {
+        updated: now.as_millis() as u64,
+        nonce: now.subsec_nanos(),
+    }
+}
+
+fn paint_lasso(area: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    window.paint_quad(quad(
+        area,
+        px(0.),
+        color.opacity(LASSO_OPACITY),
+        px(1.),
+        color,
+        BorderStyle::default(),
+    ));
+}
+
+impl Board {
+    pub(super) fn gesture(
+        &mut self,
+        event: Event,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (view, scale) = self.looking();
+        let Some(Ok(sheet)) = &mut self.sheet else {
+            return;
+        };
+        let modifiers = edit::Modifiers {
+            shift: modifiers.shift,
+            alt: modifiers.alt,
+        };
+        let changes = sheet.editor.pointer(event, modifiers);
+        if !changes.elements.is_empty() {
+            self.edits += 1;
+            // A pintura em curso era das camadas como estavam.
+            self.painting = None;
+            let load = files::load(&sheet.files);
+            let scene = sheet.editor.scene();
+            let mut gone = pictures::change(&mut sheet.layers, scene, &changes, sheet.theme, &load);
+            gone.extend(pictures::repaint(&mut sheet.layers, view, scale));
+            for image in gone {
+                cx.drop_image(image, Some(&mut *window));
+            }
+        }
+        if changes.done {
+            self.schedule(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn scene_point(&self, at: Point<Pixels>) -> ScenePoint {
+        self.camera.to_scene(self.local(at))
+    }
+
+    /// O botão esquerdo desceu no quadro.
+    pub(super) fn grab(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // O gesto anterior vai para o texto antes de outro começar.
+        self.save(window, cx);
+        let down = Event::Down {
+            at: self.scene_point(event.position),
+            zoom: self.camera.zoom,
+            clicks: event.click_count,
+        };
+        self.gesture(down, event.modifiers, window, cx);
+    }
+
+    pub(super) fn drag_elements(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.busy() {
+            return;
+        }
+        // Sem o botão, ele foi solto fora da janela.
+        let next = match event.pressed_button {
+            Some(MouseButton::Left) => Event::Move {
+                at: self.scene_point(event.position),
+            },
+            _ => Event::Up,
+        };
+        self.gesture(next, event.modifiers, window, cx);
+    }
+
+    pub(super) fn drop_elements(
+        &mut self,
+        event: &MouseUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.release_drag(cx);
+        self.gesture(Event::Up, event.modifiers, window, cx);
+    }
+
+    /// Esc e as setas, quando há um gesto ou uma escolha.
+    pub(super) fn key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let event = match key.key.as_str() {
+            "escape" => Event::Cancel,
+            "left" => Event::Nudge { by: [-1., 0.] },
+            "right" => Event::Nudge { by: [1., 0.] },
+            "up" => Event::Nudge { by: [0., -1.] },
+            "down" => Event::Nudge { by: [0., 1.] },
+            _ => return,
+        };
+        let modified = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
+        if modified || !(self.busy() || self.selected() > 0) {
+            return;
+        }
+        cx.stop_propagation();
+        self.gesture(event, key.modifiers, window, cx);
+    }
+
+    /// O texto da nota com o que o quadro mudou. Nada, se não há o que mudar ou
+    /// se o texto já não é o de onde a cena veio: aí vale o que veio de fora.
+    pub(super) fn written(&self, cx: &App) -> Option<String> {
+        let sheet = self.sheet.as_ref()?.as_ref().ok()?;
+        if sheet.revision != self.revision(cx) {
+            return None;
+        }
+        let text = self.note.read(cx).text(cx);
+        let new = sheet.editor.scene().write(&text, stamp()).ok()?;
+        (new != text).then_some(new)
+    }
+
+    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.unsaved = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(SAVE_AFTER).await;
+            this.update_in(cx, |this, window, cx| this.save(window, cx))
+                .ok();
+        }));
+    }
+
+    /// Escreve o que falta como uma edição, que a janela grava.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.unsaved.take().is_some()
+            && let Some(text) = self.written(cx)
+        {
+            self.note
+                .update(cx, |note, cx| note.edit_text(&text, window, cx));
+            self.wrote(cx);
+        }
+    }
+
+    /// Como [`Board::save`], para quando a janela já vai usar o texto.
+    pub(super) fn flush(&mut self, cx: &mut Context<Self>) {
+        if self.unsaved.take().is_some()
+            && let Some(text) = self.written(cx)
+        {
+            self.note.update(cx, |note, cx| note.set_text(&text, cx));
+            self.wrote(cx);
+        }
+    }
+
+    /// O texto passou a dizer a cena em memória: não é preciso ler de novo.
+    fn wrote(&mut self, cx: &mut Context<Self>) {
+        let revision = self.revision(cx);
+        if let Some(Ok(sheet)) = &mut self.sheet {
+            sheet.revision = revision;
+            // Uma leitura em curso era do texto de antes.
+            self.loading = None;
+            self.asked = Some((revision, sheet.theme));
+        }
+        cx.notify();
+    }
+
+    /// As caixas e as alças dos escolhidos e o laço, por cima do desenho.
+    pub(super) fn paint_selection(&self, window: &mut Window, cx: &App) {
+        let Some(Ok(sheet)) = &self.sheet else {
+            return;
+        };
+        let editor = &sheet.editor;
+        let zoom = self.camera.zoom;
+        let origin = self.bounds.origin;
+        let place = |[x, y]: ScenePoint| {
+            let [x, y] = [x * zoom + self.camera.pan[0], y * zoom + self.camera.pan[1]];
+            origin + point(px(x as f32), px(y as f32))
+        };
+        let color = cx.theme().primary;
+        let ring = |quad: Quad, window: &mut Window| {
+            let [first, rest @ ..] = quad.corners();
+            let mut path = PathBuilder::stroke(px(1.));
+            path.move_to(place(first));
+            for corner in rest.into_iter().chain([first]) {
+                path.line_to(place(corner));
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        };
+        if editor.selected().nth(1).is_some() {
+            for element in editor.selected() {
+                ring(Quad::of(element), window);
+            }
+        }
+        if let Some(around) = editor.quad() {
+            ring(around.grown(PAD / zoom), window);
+        }
+        let half = px(DRAW_HANDLE / 2.);
+        for (grip, at) in editor.grips(zoom) {
+            let radius = if grip == Grip::Turn {
+                half
+            } else {
+                px(DRAW_HANDLE_RADIUS)
+            };
+            let square = Bounds::new(
+                place(at) - point(half, half),
+                size(half + half, half + half),
+            );
+            window.paint_quad(quad(
+                square,
+                radius,
+                cx.theme().background,
+                px(1.),
+                color,
+                BorderStyle::default(),
+            ));
+        }
+        if let Some(lasso) = editor.lasso() {
+            let corner = [lasso.x + lasso.width, lasso.y + lasso.height];
+            paint_lasso(
+                Bounds::from_corners(place([lasso.x, lasso.y]), place(corner)),
+                color,
+                window,
+            );
+        }
+    }
+}

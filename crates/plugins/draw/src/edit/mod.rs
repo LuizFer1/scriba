@@ -1,0 +1,346 @@
+//! Os gestos do quadro, sem janela: uma máquina de estados que escolhe, move,
+//! redimensiona e gira os elementos da cena. Os pontos são da cena; o zoom só
+//! diz o tamanho das folgas, que são na tela.
+
+mod hit;
+mod select;
+mod transform;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeSet;
+
+use crate::paint::Rect;
+use crate::scene::{Element, Kind, Scene};
+pub(crate) use hit::{PAD, Quad};
+pub(crate) use transform::Grip;
+
+pub(crate) type Point = [f64; 2];
+
+/// Quanto o ponteiro treme, em pixels de tela, sem virar arrasto.
+const DRAG_SLOP: f64 = 3.;
+/// Quanto uma seta do teclado anda, sem e com Shift.
+const NUDGE: [f64; 2] = [1., 5.];
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Event {
+    /// O botão desceu; `clicks` é 2 no duplo clique.
+    Down {
+        at: Point,
+        zoom: f64,
+        clicks: usize,
+    },
+    Move {
+        at: Point,
+    },
+    Up,
+    /// Esc.
+    Cancel,
+    /// Uma seta do teclado, com um passo de 1 na direção dela.
+    Nudge {
+        by: Point,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Modifiers {
+    /// Soma à escolha, mantém a proporção, gira de 15 em 15 graus.
+    pub shift: bool,
+    /// Redimensiona pelo centro.
+    pub alt: bool,
+}
+
+/// O que um evento mudou na cena.
+#[derive(Debug, Default)]
+pub(crate) struct Changes {
+    /// Os elementos mudados, pelo lugar na cena, em ordem.
+    pub elements: Vec<usize>,
+    /// Todos só andaram, este tanto.
+    pub shift: Option<Point>,
+    /// Um gesto acabou e a cena ficou diferente: é hora de gravar.
+    pub done: bool,
+}
+
+enum State {
+    Idle,
+    /// O laço, do primeiro canto ao ponteiro, e o que já estava escolhido.
+    Lasso {
+        from: Point,
+        to: Point,
+        kept: BTreeSet<usize>,
+    },
+    Drag(Drag),
+}
+
+/// Um arrasto sobre a escolha.
+struct Drag {
+    grip: Grip,
+    from: Point,
+    /// Até esta distância o ponteiro ainda não arrastou.
+    slop: f64,
+    started: bool,
+    /// Os elementos do gesto como estavam.
+    before: Vec<(usize, Element)>,
+    /// A caixa da escolha ao começar.
+    quad: Quad,
+    /// O elemento escolhido, se é um só: ele manda nos que o seguem.
+    single: Option<usize>,
+    /// Quanto já andou.
+    moved: Point,
+    /// A escolha se soltar sem arrastar.
+    click: Option<BTreeSet<usize>>,
+}
+
+pub(crate) struct Editor {
+    scene: Scene,
+    selected: BTreeSet<usize>,
+    /// O grupo em que o duplo clique entrou.
+    entered: Option<String>,
+    state: State,
+}
+
+impl Editor {
+    pub fn new(scene: Scene) -> Self {
+        Self {
+            scene,
+            selected: BTreeSet::new(),
+            entered: None,
+            state: State::Idle,
+        }
+    }
+
+    pub fn scene(&self) -> &Scene {
+        &self.scene
+    }
+
+    /// Há um gesto em curso.
+    pub fn busy(&self) -> bool {
+        !matches!(self.state, State::Idle)
+    }
+
+    pub fn selected(&self) -> impl Iterator<Item = &Element> {
+        let elements = &self.scene.elements;
+        self.selected.iter().filter_map(|&ix| elements.get(ix))
+    }
+
+    /// A caixa da escolha: a do elemento, girada com ele, ou a que envolve
+    /// todos.
+    pub fn quad(&self) -> Option<Quad> {
+        match self.selected.len() {
+            1 => self.selected().next().map(Quad::of),
+            _ => Quad::around(self.selected()),
+        }
+    }
+
+    /// As alças da escolha e onde ficam na cena.
+    pub fn grips(&self, zoom: f64) -> Vec<(Grip, Point)> {
+        // O Excalidraw não gira molduras.
+        let turns = self.selected().all(|one| one.kind != Kind::Frame);
+        self.quad()
+            .map_or_else(Vec::new, |quad| hit::grips(&quad, zoom, turns))
+    }
+
+    pub fn lasso(&self) -> Option<Rect> {
+        match self.state {
+            State::Lasso { from, to, .. } => Some(select::between(from, to)),
+            _ => None,
+        }
+    }
+
+    /// Depois de ler a cena de novo, escolhe os mesmos elementos, pelo id.
+    pub fn keep(&mut self, old: &Editor) {
+        let ids: BTreeSet<&str> = old.selected().map(|one| one.id.as_str()).collect();
+        let elements = self.scene.elements.iter().enumerate();
+        self.selected = elements
+            .filter(|(_, one)| select::pickable(one) && ids.contains(one.id.as_str()))
+            .map(|(ix, _)| ix)
+            .collect();
+        self.entered.clone_from(&old.entered);
+    }
+
+    pub fn pointer(&mut self, event: Event, modifiers: Modifiers) -> Changes {
+        match event {
+            Event::Down { at, zoom, clicks } => {
+                if !self.busy() {
+                    self.press(at, zoom, clicks, modifiers);
+                }
+                Changes::default()
+            }
+            Event::Move { at } => self.drag_to(at, modifiers),
+            Event::Up => self.release(),
+            Event::Cancel => self.cancel(),
+            Event::Nudge { by } => self.nudge(by, modifiers),
+        }
+    }
+
+    fn press(&mut self, at: Point, zoom: f64, clicks: usize, modifiers: Modifiers) {
+        let grips = self.grips(zoom);
+        let grabbed = self
+            .quad()
+            .and_then(|quad| hit::grabbed(&quad, &grips, at, zoom));
+        if let Some(grip) = grabbed {
+            return self.start(grip, at, zoom, None);
+        }
+        let Some(ix) = select::topmost(&self.scene, at, zoom) else {
+            return self.press_empty(at, zoom, modifiers);
+        };
+        self.follow_group(ix, clicks);
+        let unit = select::unit(&self.scene, ix, self.entered.as_deref());
+        let mut click = None;
+        match (modifiers.shift, unit.is_subset(&self.selected)) {
+            (true, true) => return self.selected.retain(|ix| !unit.contains(ix)),
+            (true, false) => self.selected.extend(unit),
+            // Arrasta a escolha toda; um clique fica só com este.
+            (false, true) => click = Some(unit),
+            (false, false) => self.selected = unit,
+        }
+        self.start(Grip::Move, at, zoom, click);
+    }
+
+    /// Um clique onde não há elemento: dentro da caixa da escolha ela é
+    /// arrastada; fora, começa o laço.
+    fn press_empty(&mut self, at: Point, zoom: f64, modifiers: Modifiers) {
+        let inside = self.quad().is_some_and(|quad| quad.holds(at, zoom));
+        if inside && !modifiers.shift {
+            return self.start(Grip::Move, at, zoom, Some(BTreeSet::new()));
+        }
+        if !modifiers.shift {
+            self.selected.clear();
+            self.entered = None;
+        }
+        self.state = State::Lasso {
+            from: at,
+            to: at,
+            kept: self.selected.clone(),
+        };
+    }
+
+    /// Sai do grupo em que se entrou se o clique foi fora dele; o duplo clique
+    /// entra um nível.
+    fn follow_group(&mut self, ix: usize, clicks: usize) {
+        let Some(element) = self.scene.elements.get(ix) else {
+            return;
+        };
+        let inside = |group: &String| element.group_ids.contains(group);
+        if !self.entered.as_ref().is_some_and(inside) {
+            self.entered = None;
+        }
+        if clicks == 2
+            && let Some(group) = select::group_of(element, self.entered.as_deref())
+        {
+            self.entered = Some(group.to_owned());
+            self.selected.clear();
+        }
+    }
+
+    fn start(&mut self, grip: Grip, at: Point, zoom: f64, click: Option<BTreeSet<usize>>) {
+        let Some(quad) = self.quad() else {
+            return;
+        };
+        let moving = matches!(grip, Grip::Move);
+        let followers = select::followers(&self.scene, &self.selected, moving);
+        let before = followers
+            .into_iter()
+            .filter_map(|ix| Some((ix, self.scene.elements.get(ix)?.clone())))
+            .collect();
+        let single = self.selected.first().filter(|_| self.selected.len() == 1);
+        self.state = State::Drag(Drag {
+            grip,
+            from: at,
+            slop: DRAG_SLOP / zoom,
+            started: false,
+            before,
+            quad,
+            single: single.copied(),
+            moved: [0., 0.],
+            click,
+        });
+    }
+
+    fn drag_to(&mut self, at: Point, modifiers: Modifiers) -> Changes {
+        match &mut self.state {
+            State::Idle => Changes::default(),
+            State::Lasso { from, to, kept } => {
+                *to = at;
+                let rect = select::between(*from, at);
+                let caught = select::inside(&self.scene, rect, self.entered.as_deref());
+                self.selected = kept.union(&caught).copied().collect();
+                Changes::default()
+            }
+            State::Drag(drag) => {
+                let away = (at[0] - drag.from[0]).hypot(at[1] - drag.from[1]);
+                drag.started |= away > drag.slop;
+                if !drag.started {
+                    return Changes::default();
+                }
+                let shift = transform::apply(drag, &mut self.scene.elements, at, modifiers);
+                Changes {
+                    elements: drag.before.iter().map(|(ix, _)| *ix).collect(),
+                    shift,
+                    done: false,
+                }
+            }
+        }
+    }
+
+    fn release(&mut self) -> Changes {
+        let State::Drag(drag) = std::mem::replace(&mut self.state, State::Idle) else {
+            return Changes::default();
+        };
+        if !drag.started {
+            if let Some(click) = drag.click {
+                self.selected = click;
+            }
+            return Changes::default();
+        }
+        let changed =
+            |(ix, before): &(usize, Element)| self.scene.elements.get(*ix) != Some(before);
+        Changes {
+            done: drag.before.iter().any(changed),
+            ..Changes::default()
+        }
+    }
+
+    /// Desfaz o gesto em curso; sem gesto, solta a escolha.
+    fn cancel(&mut self) -> Changes {
+        let mut changes = Changes::default();
+        match std::mem::replace(&mut self.state, State::Idle) {
+            State::Idle => {
+                self.selected.clear();
+                self.entered = None;
+            }
+            State::Lasso { kept, .. } => self.selected = kept,
+            State::Drag(drag) => {
+                for (ix, before) in drag.before {
+                    if let Some(element) = self.scene.elements.get_mut(ix) {
+                        *element = before;
+                        changes.elements.push(ix);
+                    }
+                }
+            }
+        }
+        changes
+    }
+
+    fn nudge(&mut self, by: Point, modifiers: Modifiers) -> Changes {
+        if self.busy() || self.selected.is_empty() {
+            return Changes::default();
+        }
+        let step = NUDGE[usize::from(modifiers.shift)];
+        let by = [by[0] * step, by[1] * step];
+        let elements: Vec<usize> = select::followers(&self.scene, &self.selected, true)
+            .into_iter()
+            .collect();
+        for &ix in &elements {
+            if let Some(element) = self.scene.elements.get_mut(ix) {
+                *element = transform::moved(element, by);
+            }
+        }
+        Changes {
+            elements,
+            shift: Some(by),
+            done: true,
+        }
+    }
+}

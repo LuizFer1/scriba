@@ -4,15 +4,15 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::{
-    Entity, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
-    RenderImage, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
+    Entity, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels,
+    Point, RenderImage, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
 };
 use scriba_app::app;
 use scriba_app::plugins::{turn_off, turn_on};
 use scriba_app::settings::{Appearance, Settings, ThemeChoice};
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_plugin_draw::scene::Problem;
+use scriba_plugin_draw::scene::{Problem, Scene};
 use scriba_plugin_draw::{Board, Camera, Embeds};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
@@ -461,4 +461,98 @@ fn the_export_has_the_drawing_in_outlines_or_the_reason(cx: &mut TestAppContext)
     assert!(!html.contains("<text") && !html.contains("\"elements\""));
     assert!(!html.contains("<script"));
     assert_eq!(content(&dir, "nota.md"), note);
+}
+
+/// Onde o ponto `at` da cena aparece na janela.
+fn on_screen(shell: &Shell, cx: &mut VisualTestContext, at: [f64; 2]) -> Point<Pixels> {
+    let camera = camera(shell, cx);
+    let origin = cx.debug_bounds("draw-board").unwrap().origin;
+    let [x, y] = [0, 1].map(|axis| (at[axis] * camera.zoom + camera.pan[axis]) as f32);
+    origin + point(px(x), px(y))
+}
+
+/// O lugar do retângulo de `plain.excalidraw.md` no texto dado.
+fn rectangle(text: &str) -> [f64; 2] {
+    let scene = Scene::read(text).unwrap();
+    let mut elements = scene.elements.iter();
+    let found = elements.find(|one| one.id == "Rc3fQm9aTz").unwrap();
+    [found.x, found.y]
+}
+
+#[gpui_kit::test]
+fn a_dragged_element_is_written_to_the_note(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let zoom = camera(&shell, cx).zoom;
+    let start = on_screen(&shell, cx, [120., 100.]);
+    let end = start + point(px(40.), px(30.));
+    let text = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.active_text().unwrap().to_owned())
+    };
+
+    // Esc no meio do arrasto devolve a cena de antes.
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    keys(cx, "escape");
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    wait(cx, 5);
+    assert_eq!(content(&dir, "desenho.excalidraw.md"), NOTE);
+
+    let start = on_screen(&shell, cx, [120., 100.]);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let board = board(&shell, cx);
+    assert_eq!(board.read_with(cx, |board, _| board.selected()), 1);
+    let image = board.read_with(cx, |board, _| board.first_image());
+    assert_eq!(text(cx), NOTE);
+
+    // Depois da pausa o texto muda, sem o quadro ler nem pintar de novo.
+    cx.executor().advance_clock(Duration::from_millis(300));
+    settle(cx);
+    let moved = rectangle(&text(cx));
+    let expected = [100.25 + 40. / zoom, 80. + 30. / zoom];
+    assert!(
+        (moved[0] - expected[0]).abs() < 0.01 && (moved[1] - expected[1]).abs() < 0.01,
+        "{moved:?} {expected:?}"
+    );
+    let same = board.read_with(cx, |board, _| board.first_image());
+    assert!(image.zip(same).is_some_and(|(a, b)| Arc::ptr_eq(&a, &b)));
+    wait(cx, 5);
+    assert_eq!(rectangle(&content(&dir, "desenho.excalidraw.md")), moved);
+
+    // Fechar a aba antes da pausa não perde a seta do teclado.
+    keys(cx, "shift-right");
+    keys(cx, "ctrl-w");
+    wait(cx, 5);
+    let closed = rectangle(&content(&dir, "desenho.excalidraw.md"));
+    assert_eq!(closed, [moved[0] + 5., moved[1]]);
+}
+
+#[gpui_kit::test]
+fn a_gesture_made_while_the_drawing_is_read_again_is_kept(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let settings = Settings {
+        appearance: Appearance {
+            theme: ThemeChoice::Light,
+            ..Appearance::default()
+        },
+        ..Settings::default()
+    };
+    let (shell, cx) = open(cx, &dir, settings);
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let at = on_screen(&shell, cx, [120., 100.]);
+    cx.simulate_click(at, Modifiers::default());
+    settle(cx);
+
+    // A leitura do outro tema começa, e a seta chega antes de ela terminar.
+    set_theme(cx, ThemeChoice::Dark);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    keys(cx, "right");
+    cx.executor().advance_clock(Duration::from_millis(300));
+    settle(cx);
+    let text = shell.read_with(cx, |shell, _| shell.active_text().unwrap().to_owned());
+    assert_eq!(rectangle(&text), [101.25, 80.]);
 }
