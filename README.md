@@ -74,11 +74,12 @@
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
 - **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
+- **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** A base é a nota; o resto são dezesseis partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins.** A base é a nota; o resto são dezessete partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
-- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço.
 
 <details>
 <summary><b>Todos os recursos, em detalhe</b></summary>
@@ -129,6 +130,20 @@ O comando *Gravar áudio* começa a gravar, e a barra de status mostra o tempo, 
 Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozinhos na linha, ganham um tocador com posição, tempo e velocidade, que não muda o tom da voz. Se o Scriba fechar de repente durante uma gravação, a abertura seguinte oferece recuperar o que foi gravado. Nada sai do seu computador.
 
 <img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
+
+## Sincronizar com Git
+
+O plugin *Git* guarda o histórico do vault num repositório e o mantém igual entre os seus computadores. Ele vem desligado: ligue em *Configurações → Plugins*. Usa o [Git](https://git-scm.com/downloads) 2.38 ou mais novo, instalado no computador, com o acesso que você já configurou nele.
+
+<img alt="Painel do Git com quatro notas alteradas, e ao lado a diferença de uma delas, com as linhas que saíram e entraram" src="docs/readme/git.png" width="100%">
+
+- **Começar.** No painel do Git, *Criar repositório* guarda o histórico só neste computador. *Informar um endereço* liga o vault a um repositório vazio que você criou no GitHub, no GitLab ou no seu servidor. No outro computador, clone o repositório e abra a pasta como vault.
+- **Sincronizar agora** guarda as mudanças, recebe as de lá, junta e envia. O Scriba nunca força o envio nem reescreve o histórico. Dá para sincronizar também ao abrir o vault, ou a cada 5, 15, 30 ou 60 minutos.
+- **Conflito.** Se as duas cópias mudaram a mesma linha, o Scriba mostra a diferença e pergunta: guardar as duas, ficar com a daqui ou com a de lá. Até você responder, nada muda nas notas.
+- **O que sai do computador.** Só com um endereço informado, e só para ele: as notas, os anexos e o que está em `.scriba/` (configuração do vault, favoritos e tempo registrado). As abas abertas e as posições do grafo não vão. Num repositório público, qualquer pessoa lê tudo isso.
+- **Vault de outra pessoa.** Um repositório pode mandar o Git executar programas. Num vault que já é um repositório, o Scriba não chama o Git até você autorizar aquele vault.
+
+O Scriba não pede nem guarda senha. Se o acesso for recusado, entre na sua conta pelo Git uma vez e tente de novo. Detalhes em [Spec.md](Spec.md) (D60).
 
 ## Consultas e Bases
 
@@ -226,7 +241,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você configurar nada. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 
