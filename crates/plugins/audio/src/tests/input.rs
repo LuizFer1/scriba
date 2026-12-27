@@ -98,7 +98,7 @@ fn a_pinned_microphone_out_of_the_list_keeps_its_name() {
     };
     let kept = (pinned.id.clone(), pinned.name.clone());
     // Antes de o driver responder, e com o aparelho desligado.
-    assert_eq!(labels(&[]), [kept.clone()]);
+    assert_eq!(labels(&[]), std::slice::from_ref(&kept));
     let listed = crate::testing::microphone().0.devices();
     let usb = (DEVICE_ID.to_owned(), DEVICE.to_owned());
     assert_eq!(labels(&listed), [usb, kept]);
