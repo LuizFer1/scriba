@@ -1,0 +1,6 @@
+{
+  "cmd.git_diff": "Git: ver a diferença da nota",
+  "cmd.git_panel": "Git: abrir o painel",
+  "cmd.git_sync": "Git: sincronizar agora",
+  "plugin.git.title": "Git"
+}

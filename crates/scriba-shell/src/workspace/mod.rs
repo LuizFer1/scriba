@@ -78,6 +78,7 @@ use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::single_instance::Request;
 use crate::update;
+use crate::views::runtime;
 use block_focus::BlockFocus;
 use blocks::{BlockContext, BlockHost};
 use file_kinds::file_kinds;
@@ -143,6 +144,8 @@ pub struct Workspace {
     /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
     previous_vault: Option<PathBuf>,
     watch: Option<watcher::Handle>,
+    /// Quando o texto de uma nota mudou pela última vez, nesta janela.
+    edited_at: Option<jiff::Timestamp>,
     bounds_task: Option<Task<()>>,
     /// Vira a data dos prazos vencidos à meia-noite.
     _midnight: Task<()>,
@@ -217,6 +220,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.refresh_today(cx);
+                    cx.defer(runtime::focused);
                 }
             }),
             cx.on_app_quit(|this, cx| {
@@ -251,6 +255,7 @@ impl Workspace {
             plugins: app::settings(cx).plugins.clone(),
             previous_vault: None,
             watch: None,
+            edited_at: None,
             bounds_task: None,
             _midnight: cx.spawn(async move |this, cx| {
                 loop {
@@ -304,6 +309,11 @@ impl Workspace {
 
     pub fn store(&self) -> &Entity<VaultStore> {
         &self.store
+    }
+
+    /// Quando se escreveu pela última vez numa nota.
+    pub fn edited_at(&self) -> Option<jiff::Timestamp> {
+        self.edited_at
     }
 
     pub fn fs(&self, cx: &App) -> Option<VaultFs> {
@@ -524,13 +534,13 @@ impl Workspace {
     }
 
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.with_all_saved(window, cx, Box::new(|_, _, cx| cx.quit()));
+        self.with_all_saved_to_exit(window, cx, Box::new(|_, _, cx| cx.quit()));
     }
 
     /// Sai como [`Self::quit`], perguntando pelo que não foi salvo, e abre de
     /// novo já na versão baixada.
     pub fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.with_all_saved(
+        self.with_all_saved_to_exit(
             window,
             cx,
             Box::new(|_, _, cx| {

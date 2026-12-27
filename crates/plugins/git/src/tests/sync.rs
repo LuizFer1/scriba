@@ -542,3 +542,17 @@ fn on_its_own_no_password_window_is_allowed() {
     a.sync(Mode::Automatic, &mut |_| {}).unwrap();
     assert_eq!(read(&a, "visto"), "never||\n");
 }
+
+#[test]
+fn a_cancelled_sync_saves_here_and_leaves_the_network() {
+    let sandbox = Sandbox::new();
+    let (server, a, _) = pair(&sandbox, &[("um.md", "1\n")]);
+    let (before, remote) = (head(&a), head(&server));
+    write(&a, "um.md", b"2\n");
+    a.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+
+    let result = a.sync(Mode::Asked, &mut |_| {});
+    assert_eq!(result, Err(Stop::Error(GitError::Cancelled)));
+    assert_ne!(head(&a), before);
+    assert_eq!(head(&server), remote);
+}

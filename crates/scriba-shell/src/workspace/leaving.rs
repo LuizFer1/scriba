@@ -22,10 +22,31 @@ impl Workspace {
         cx: &mut Context<Self>,
         then: Then,
     ) {
+        let pending = runtime::leaving(cx);
+        self.save_after(pending, window, cx, then);
+    }
+
+    /// Como [`Self::with_all_saved`], para sair do app.
+    pub(crate) fn with_all_saved_to_exit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: Then,
+    ) {
+        let pending = runtime::exiting(cx);
+        self.save_after(pending, window, cx, then);
+    }
+
+    fn save_after(
+        &mut self,
+        pending: Vec<Task<()>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: Then,
+    ) {
         let save = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
             this.with_saved(this.tab_ids(), window, cx, then)
         };
-        let pending = runtime::leaving(cx);
         if pending.is_empty() {
             save(self, window, cx);
         } else {

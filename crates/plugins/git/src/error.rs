@@ -29,6 +29,8 @@ pub enum GitError {
     /// O endereço informado não é de um tipo aceito.
     Address,
     Timeout,
+    /// O app pediu para parar o que usa a rede.
+    Cancelled,
     Other {
         code: Option<i32>,
         message: String,

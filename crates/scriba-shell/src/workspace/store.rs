@@ -106,20 +106,33 @@ impl VaultStore {
     pub fn open(&mut self, root: &Path, persist: bool, cx: &mut Context<Self>) {
         self.close(cx);
         let dir = root.join(DIR);
-        self.config = load(&dir, CONFIG);
-        let favorites: Favorites = load(&dir, FAVORITES);
+        self.read_shared(&dir);
+        self.session = load(&dir, SESSION);
+        self.dir = persist.then_some(dir);
+        self.root = Some(root.to_owned());
+        cx.notify();
+    }
+
+    /// Relê o que vale em todos os computadores, mudado por fora. A sessão é
+    /// deste e fica como está.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = &self.root else { return };
+        let dir = root.join(DIR);
+        self.read_shared(&dir);
+        cx.notify();
+    }
+
+    fn read_shared(&mut self, dir: &Path) {
+        self.config = load(dir, CONFIG);
+        let favorites: Favorites = load(dir, FAVORITES);
         self.favorites = favorites
             .notes
             .iter()
             .filter_map(|path| VaultPath::new(path).ok())
             .collect();
         self.unknown_favorites = favorites.unknown;
-        self.session = load(&dir, SESSION);
-        self.types = load(&dir, TYPES);
-        self.workspaces = load(&dir, WORKSPACES);
-        self.dir = persist.then_some(dir);
-        self.root = Some(root.to_owned());
-        cx.notify();
+        self.types = load(dir, TYPES);
+        self.workspaces = load(dir, WORKSPACES);
     }
 
     /// A raiz do vault aberto; `None` sem vault.

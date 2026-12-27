@@ -217,10 +217,12 @@ impl Git {
     }
 
     fn for_network(&self, mode: Mode) -> Self {
+        let mut git = self.clone();
+        git.cancellable = true;
         if mode != Mode::Automatic {
-            return self.clone();
+            return git;
         }
-        self.with("GCM_INTERACTIVE", "never")
+        git.with("GCM_INTERACTIVE", "never")
             .with("GIT_ASKPASS", "")
             .with("SSH_ASKPASS", "")
     }

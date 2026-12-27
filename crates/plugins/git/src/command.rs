@@ -5,6 +5,8 @@ use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,10 +51,15 @@ pub struct Git {
     pub prefix: String,
     /// A das mensagens de commit.
     pub language: Language,
+    /// Ligado, encerra o `fetch` ou o `push` em curso e não começa outro.
+    pub cancel: Arc<AtomicBool>,
+    /// Se as chamadas deste obedecem a `cancel`: as que mexem no disco vão até o
+    /// fim.
+    pub(crate) cancellable: bool,
     /// Variáveis de uma chamada, postas depois de tiradas as herdadas.
     own: Vec<(&'static str, OsString)>,
     /// Isola os testes da configuração desta máquina.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) env: Vec<(&'static str, PathBuf)>,
     /// Nos testes, o subcomando que falha, sem rodar.
     #[cfg(test)]
@@ -96,8 +103,10 @@ impl Git {
             root: vault.to_path_buf(),
             prefix: String::new(),
             language: Language::default(),
+            cancel: Arc::default(),
+            cancellable: false,
             own: Vec::new(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             env: Vec::new(),
             #[cfg(test)]
             fails: None,
@@ -140,10 +149,14 @@ impl Git {
                 message: format!("{name} falhou"),
             });
         }
+        let cancel = self.cancellable.then_some(&*self.cancel);
+        if cancelled(cancel) {
+            return Err(GitError::Cancelled);
+        }
         let mut child = command.spawn().map_err(|error| self.not_started(error))?;
         let stdout = child.stdout.take().map(drain);
         let stderr = child.stderr.take().map(drain);
-        let status = wait(&mut child, limits.timeout)?;
+        let status = wait(&mut child, limits.timeout, cancel)?;
         let stdout = stdout.map(collect).unwrap_or_default();
         let answered = status.code() == Some(answer) && !stdout.is_empty();
         if status.success() || answered {
@@ -178,7 +191,7 @@ impl Git {
 
     fn command(&self, limits: Limits) -> Command {
         let mut command = Command::new(&self.program);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
         for name in INHERITED {
             command.env_remove(name);
@@ -242,15 +255,27 @@ fn collect(chunks: Receiver<Vec<u8>>) -> Vec<u8> {
     all
 }
 
-fn wait(child: &mut Child, timeout: Duration) -> Result<ExitStatus, GitError> {
+fn cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+}
+
+fn wait(
+    child: &mut Child,
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> Result<ExitStatus, GitError> {
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
-            Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
+            Ok(None) if Instant::now() < deadline && !cancelled(cancel) => thread::sleep(POLL),
             Ok(None) => {
                 kill_tree(child);
-                return Err(GitError::Timeout);
+                return Err(if cancelled(cancel) {
+                    GitError::Cancelled
+                } else {
+                    GitError::Timeout
+                });
             }
             Err(error) => {
                 kill_tree(child);

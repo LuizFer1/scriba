@@ -8,8 +8,11 @@ mod diff;
 mod error;
 mod find;
 mod merge;
+mod service;
 mod status;
 mod sync;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 
@@ -19,5 +22,8 @@ pub use create::{Identity, create};
 pub use diff::{Diff, Hunk, Line};
 pub use error::{GitError, Operation};
 pub use find::{Found, find, has_repository};
+pub use service::{
+    Finder, GitService, PLUGIN, Repository, authorize, install_git, shared, sync, use_system_git,
+};
 pub use status::{ChangeKind, Changed, Status};
 pub use sync::{Language, Mode, Step, Stop, Synced};

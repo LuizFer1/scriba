@@ -1,0 +1,6 @@
+{
+  "cmd.git_diff": "Git: show the note's changes",
+  "cmd.git_panel": "Git: open the panel",
+  "cmd.git_sync": "Git: sync now",
+  "plugin.git.title": "Git"
+}

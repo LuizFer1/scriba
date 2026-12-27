@@ -39,6 +39,8 @@ pub enum Profile {
     Notes,
     /// Notas, tarefas e tempo, que traz também os de [`Profile::Notes`].
     Full,
+    /// Nenhuma das duas: só ligado à mão.
+    Manual,
 }
 
 /// Uma pergunta antes de desligar um plugin.
@@ -258,7 +260,11 @@ pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
     catalogue(cx)
         .iter()
         .map(|plugin| {
-            let on = full || plugin.profile == Profile::Notes;
+            let on = match plugin.profile {
+                Profile::Notes => true,
+                Profile::Full => full,
+                Profile::Manual => false,
+            };
             (plugin.id.to_owned(), on)
         })
         .collect()

@@ -15,6 +15,7 @@ use super::panels::VaultMode;
 use crate::i18n::{t, tf};
 use crate::plugins::{Registrar, is_on};
 use crate::single_instance::{Action, External};
+use crate::views::runtime;
 
 /// Uma tarefa pedida por `scriba task add` ou por `scriba://task`.
 pub struct TaskToAdd {
@@ -83,6 +84,14 @@ impl Workspace {
         };
         let changed = paths.iter().filter_map(|path| fs.relative(path)).collect();
         self.disk_changed(Scope::Paths(changed), window, cx);
+    }
+
+    /// Chegaram arquivos de outro computador, junto com o que há em `.scriba/`,
+    /// que o vigia não olha: relê tudo, sem tocar na sessão aberta.
+    pub fn vault_received(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| store.reload(cx));
+        self.disk_changed(Scope::All, window, cx);
+        cx.defer(runtime::received);
     }
 
     /// Cumpre um pedido de fora (link ou linha de comando) no vault pedido,

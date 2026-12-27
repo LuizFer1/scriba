@@ -111,6 +111,10 @@ pub(crate) fn register(cx: &mut Registrar) {
                 });
             },
             running: |cx| shared(cx).read(cx).running().is_some(),
+            received: |cx| {
+                let today = host::today(cx);
+                shared(cx).update(cx, |tracker, cx| tracker.reload(today, cx));
+            },
             quit: |cx| {
                 let now = host::now(cx);
                 shared(cx).update(cx, |tracker, _| tracker.heartbeat(&now));

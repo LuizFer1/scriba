@@ -23,6 +23,7 @@ scriba-plugin-calendar = { path = "crates/plugins/calendar" }
 scriba-plugin-timers = { path = "crates/plugins/timers" }
 scriba-plugin-mermaid = { path = "crates/plugins/mermaid" }
 scriba-plugin-audio = { path = "crates/plugins/audio" }
+scriba-plugin-git = { path = "crates/plugins/git" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
 jiff = "=0.2.46"

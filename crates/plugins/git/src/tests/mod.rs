@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
@@ -18,6 +19,7 @@ mod sync;
 
 use crate::error::without_secrets;
 use crate::find::{program, supported};
+use crate::testing::isolated;
 use crate::{Git, GitError, Limits, Operation, has_repository};
 
 struct Sandbox(TempDir);
@@ -36,15 +38,7 @@ impl Sandbox {
     }
 
     fn git(&self, vault: &Path) -> Git {
-        let path = std::env::var_os("PATH").unwrap();
-        let mut git = Git::new(program(&path, vault).expect("git no PATH"), vault);
-        let config = self.0.path().join("gitconfig");
-        git.env = vec![
-            ("GIT_CONFIG_GLOBAL", config.clone()),
-            ("GIT_CONFIG_SYSTEM", config),
-            ("GIT_CEILING_DIRECTORIES", self.0.path().to_path_buf()),
-        ];
-        git
+        isolated(vault, self.0.path())
     }
 
     fn repository(&self, relative: &str) -> Git {
@@ -273,20 +267,38 @@ fn failures_are_told_apart_by_the_message() {
     );
 }
 
+/// Um comando que demora, com um filho: o `sh` do apelido é neto deste
+/// processo, como um gancho. O resultado, depois de dar tempo de o filho acabar.
+fn slow(git: &Git, limits: Limits) -> GitError {
+    let alias = "alias.demora=!echo > comecou; sleep 12; echo > sobreviveu";
+    let started = Instant::now();
+    let result = git.run(["-c", alias, "demora"], limits);
+    assert!(git.root.join("comecou").exists());
+    std::thread::sleep(Duration::from_secs(14).saturating_sub(started.elapsed()));
+    assert!(!git.root.join("sobreviveu").exists());
+    result.unwrap_err()
+}
+
 #[test]
 fn a_command_past_its_time_is_ended_with_its_children() {
     let sandbox = Sandbox::new();
     let git = sandbox.repository("repo");
-    // O `sh` do apelido é neto deste processo, como um gancho.
-    let alias = "alias.demora=!echo > comecou; sleep 5; echo > sobreviveu";
     let limits = Limits {
         timeout: Duration::from_secs(3),
         ..Limits::LOCAL
     };
-    let started = Instant::now();
-    let result = git.run(["-c", alias, "demora"], limits);
-    assert_eq!(result.unwrap_err(), GitError::Timeout);
-    assert!(git.root.join("comecou").exists());
-    std::thread::sleep(Duration::from_secs(7).saturating_sub(started.elapsed()));
-    assert!(!git.root.join("sobreviveu").exists());
+    assert_eq!(slow(&git, limits), GitError::Timeout);
+}
+
+#[test]
+fn a_cancelled_network_command_is_ended_with_its_children() {
+    let sandbox = Sandbox::new();
+    let mut git = sandbox.repository("repo");
+    git.cancellable = true;
+    let cancel = git.cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        cancel.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(slow(&git, Limits::SLOW), GitError::Cancelled);
 }

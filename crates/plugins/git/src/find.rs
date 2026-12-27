@@ -73,7 +73,7 @@ pub(crate) fn supported(output: &[u8]) -> Result<String, GitError> {
 
 impl Git {
     /// Confere a versão e, num repositório, troca o vault pela raiz dele.
-    pub(crate) fn locate(mut self) -> Result<Found, GitError> {
+    pub fn locate(mut self) -> Result<Found, GitError> {
         let version = supported(&self.run(["--version"], Limits::LOCAL)?.stdout)?;
         if has_repository(&self.root) {
             let args = ["rev-parse", "--show-toplevel", "--show-prefix"];

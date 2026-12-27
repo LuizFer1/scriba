@@ -7497,6 +7497,7 @@ dependencies = [
  "scriba-plugin-audio",
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
+ "scriba-plugin-git",
  "scriba-plugin-graph",
  "scriba-plugin-mermaid",
  "scriba-plugin-notes",
@@ -7597,7 +7598,13 @@ dependencies = [
 name = "scriba-plugin-git"
 version = "0.2.7"
 dependencies = [
+ "async-channel",
+ "gpui-kit",
+ "jiff 0.2.46",
  "scriba-core",
+ "scriba-shell",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

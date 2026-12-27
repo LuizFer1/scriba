@@ -76,6 +76,13 @@ impl Workspace {
         }
     }
 
+    /// Grava todas as abas que têm texto fora do disco.
+    pub fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for id in self.tab_ids() {
+            self.save_tab(id, window, cx);
+        }
+    }
+
     pub fn save_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.panes.active().map(|tab| tab.id) {
             self.save_tab(id, window, cx);
@@ -267,7 +274,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let pending = runtime::leaving(cx);
+        let pending = runtime::exiting(cx);
         if pending.is_empty() {
             return self.close_if_saved(window, cx);
         }
@@ -284,9 +291,7 @@ impl Workspace {
     fn close_if_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let ids = self.tab_ids();
         if app::settings(cx).autosave {
-            for id in &ids {
-                self.save_tab(*id, window, cx);
-            }
+            self.save_all(window, cx);
         }
         let dirty = self
             .panes
