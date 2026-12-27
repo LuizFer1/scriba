@@ -128,7 +128,7 @@ fn undoing_a_deleted_note_brings_it_back(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn undoing_gives_back_the_line_endings_of_the_commit(cx: &mut TestAppContext) {
     let rig = rig(cx, &[("a.md", "um\r\ndois\r\n")]);
-    let cx = rig.cx;
+    let (shell, cx) = (rig.shell, rig.cx);
     let vault = rig.root.path().join("a");
     write(&vault, "a.md", "um\ntrês\n");
 
@@ -139,8 +139,24 @@ fn undoing_gives_back_the_line_endings_of_the_commit(cx: &mut TestAppContext) {
         fs::read_to_string(vault.join("a.md")).unwrap(),
         "um\r\ndois\r\n"
     );
+    keys(cx, "ctrl-z");
+    assert_eq!(active(&shell, cx).as_deref(), Some("um\ntrês\n"));
+}
+
+#[gpui_kit::test]
+fn undoing_from_the_top_of_the_difference_leaves_ctrl_z_at_hand(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    write(&rig.root.path().join("a"), "a.md", "dois\n");
     run_from_palette(cx, "cmd.git_panel");
-    assert_eq!(changes(cx), 0);
+    click(cx, "git-row-0");
+
+    click(cx, "git-diff-undo");
+    accept(cx);
+    assert_eq!(active(&shell, cx).as_deref(), Some("um\n"));
+
+    keys(cx, "ctrl-z");
+    assert_eq!(active(&shell, cx).as_deref(), Some("dois\n"));
 }
 
 #[gpui_kit::test]
