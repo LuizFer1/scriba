@@ -225,7 +225,7 @@ pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// O interruptor com o clique.
-pub(crate) fn toggle(
+pub fn toggle(
     id: impl Into<ElementId>,
     on: bool,
     flip: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -338,7 +338,7 @@ pub(super) fn stepper(
 }
 
 /// Um botão de 32 px: o de contorno das linhas ou o discreto das barras.
-pub(super) fn button(
+pub fn button(
     id: impl Into<ElementId>,
     label: SharedString,
     icon: Option<IconName>,

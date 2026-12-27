@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::DialogTitle;
-use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -22,8 +21,9 @@ use scriba_shell::views::host;
 
 use crate::diff_rows::{DiffRow, rows};
 use crate::diff_view::{equal_row, line_row, name_of};
+use crate::forms::signer;
 use crate::service::{self, Job};
-use crate::{Choice, Conflict, GitError, Identity, Mode, Side, Stop, shared};
+use crate::{Choice, Conflict, GitError, Mode, Side, Stop, shared};
 
 /// A largura das perguntas com campos ou opções.
 const WIDTH: f32 = 520.;
@@ -51,13 +51,13 @@ pub(crate) fn ask(window: &mut Window, cx: &mut App) {
     match stop.clone() {
         Stop::Conflicts(conflicts) => conflict(vault, mode, conflicts, window, cx),
         Stop::OtherHistory => other_history(vault, window, cx),
-        Stop::Error(GitError::Identity) => signer(vault, mode, window, cx),
+        Stop::Error(GitError::Identity) => signer(vault, Some(mode), None, window, cx),
         Stop::Error(_) => {}
     }
 }
 
 /// Sincroniza fazendo `job`, se o vault da pergunta ainda é o aberto.
-fn answer(vault: &Path, mode: Mode, job: Job, cx: &mut App) {
+pub(crate) fn answer(vault: &Path, mode: Mode, job: Job, cx: &mut App) {
     if shared(cx).read(cx).vault() != Some(vault) {
         return;
     }
@@ -108,7 +108,7 @@ fn other_history(vault: PathBuf, window: &mut Window, cx: &mut App) {
 }
 
 /// Abre o diálogo com `body`; `on_ok` é o Enter e diz se o diálogo fecha.
-fn open<V: Render>(
+pub(crate) fn open<V: Render>(
     body: Entity<V>,
     on_ok: impl Fn(&Entity<V>, &mut Window, &mut App) -> bool + Clone + 'static,
     window: &mut Window,
@@ -128,7 +128,7 @@ fn open<V: Render>(
     });
 }
 
-fn title(text: SharedString, cx: &App) -> DialogTitle {
+pub(crate) fn title(text: SharedString, cx: &App) -> DialogTitle {
     DialogTitle::new()
         .text_size(zoomed(cx, TEXT_HEADING))
         .line_height(relative(CANVAS_LINE_HEIGHT))
@@ -144,7 +144,7 @@ fn paragraph(text: SharedString, cx: &App) -> Div {
 }
 
 /// Os botões, à direita.
-fn footer(buttons: [(&'static str, Button); 2], cx: &App) -> Div {
+pub(crate) fn footer(buttons: [(&'static str, Button); 2], cx: &App) -> Div {
     div()
         .h_flex()
         .justify_end()
@@ -156,7 +156,7 @@ fn footer(buttons: [(&'static str, Button); 2], cx: &App) -> Div {
 }
 
 /// O botão que fecha sem responder.
-fn dismiss(id: &'static str, label: &str, cx: &App) -> (&'static str, Button) {
+pub(crate) fn dismiss(id: &'static str, label: &str, cx: &App) -> (&'static str, Button) {
     let button = button(id, t(label), cx)
         .ghost()
         .on_click(|_, window, cx| window.close_dialog(cx));
@@ -426,86 +426,6 @@ impl Render for ConflictForm {
                 this.child(div().debug_selector(|| "git-use-all".to_owned()).child(all))
             })
             .child(footer([later, ("git-resolve", resolve)], cx))
-    }
-}
-
-struct SignerForm {
-    vault: PathBuf,
-    mode: Mode,
-    name: Entity<InputState>,
-    email: Entity<InputState>,
-}
-
-impl SignerForm {
-    /// Com os dois campos preenchidos, assina e sincroniza.
-    fn submit(&self, cx: &mut App) -> bool {
-        let value = |field: &Entity<InputState>| field.read(cx).value().trim().to_owned();
-        let identity = Identity {
-            name: value(&self.name),
-            email: value(&self.email),
-        };
-        if identity.name.is_empty() || identity.email.is_empty() {
-            return false;
-        }
-        let (vault, mode) = (self.vault.clone(), self.mode);
-        answer(&vault, mode, Job::Sign(identity), cx);
-        true
-    }
-}
-
-fn signer(vault: PathBuf, mode: Mode, window: &mut Window, cx: &mut App) {
-    let name = cx.new(|cx| InputState::new(window, cx));
-    let email = cx.new(|cx| InputState::new(window, cx));
-    let form = cx.new(|_| SignerForm {
-        vault,
-        mode,
-        name: name.clone(),
-        email,
-    });
-    let on_ok = |form: &Entity<SignerForm>, _: &mut Window, cx: &mut App| {
-        form.update(cx, |form, cx| form.submit(cx))
-    };
-    open(form, on_ok, window, cx);
-    name.update(cx, |input, cx| input.focus(window, cx));
-}
-
-impl Render for SignerForm {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let field = |label: &str, state: &Entity<InputState>, selector: &'static str| {
-            div()
-                .v_flex()
-                .flex_1()
-                .gap(zoomed(cx, SPACE_1))
-                .debug_selector(move || selector.to_owned())
-                .child(
-                    div()
-                        .text_size(zoomed(cx, TEXT_SMALL))
-                        .text_color(cx.theme().secondary_foreground)
-                        .child(t(label)),
-                )
-                .child(Input::new(state))
-        };
-        let fields = div()
-            .h_flex()
-            .gap(zoomed(cx, SPACE_3))
-            .child(field("git.ask.name", &self.name, "git-signer-name"))
-            .child(field("git.ask.email", &self.email, "git-signer-email"));
-        let go = button("git-sign", t("git.ask.continue"), cx)
-            .primary()
-            .font_semibold()
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.submit(cx) {
-                    window.close_dialog(cx);
-                }
-            }));
-        let later = dismiss("git-later", "git.ask.later", cx);
-        div()
-            .v_flex()
-            .debug_selector(|| "git-ask-signer".to_owned())
-            .gap(zoomed(cx, SPACE_3))
-            .child(title(t("git.ask.signer"), cx))
-            .child(fields)
-            .child(footer([later, ("git-sign", go)], cx))
     }
 }
 

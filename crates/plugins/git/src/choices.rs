@@ -22,6 +22,8 @@ pub(crate) struct Choices {
     pub(crate) vaults: Vec<String>,
     /// Os que sincronizam sozinhos, e a cada quantos minutos.
     auto: BTreeMap<String, u32>,
+    /// Os que recebem as mudanças ao serem abertos.
+    on_open: Vec<String>,
     #[serde(flatten)]
     unknown: Map<String, Value>,
 }
@@ -43,9 +45,37 @@ impl Choices {
         Some(Duration::from_secs(u64::from(minutes.max(5)) * 60))
     }
 
+    /// Nenhum intervalo: não sincroniza sozinho. `vault` é a chave do caminho.
+    pub(crate) fn set_interval(&mut self, vault: String, minutes: Option<u32>) {
+        match minutes {
+            Some(minutes) => self.auto.insert(vault, minutes),
+            None => self.auto.remove(&vault),
+        };
+    }
+
+    pub(crate) fn receives_on_open(&self, vault: &Path) -> bool {
+        vault_key(vault).is_some_and(|key| self.on_open.contains(&key))
+    }
+
+    pub(crate) fn set_receives_on_open(&mut self, vault: String, on: bool) {
+        toggle(&mut self.on_open, vault, on);
+    }
+
+    pub(crate) fn set_authorized(&mut self, vault: String, allowed: bool) {
+        toggle(&mut self.vaults, vault, allowed);
+    }
+
     pub(crate) fn write(&self, cx: &mut App) {
         if let Ok(value) = serde_json::to_value(self) {
             host::set_setting(cx, SETTING, value);
         }
+    }
+}
+
+/// Põe ou tira `vault` de uma lista de caminhos.
+fn toggle(list: &mut Vec<String>, vault: String, on: bool) {
+    list.retain(|each| *each != vault);
+    if on {
+        list.push(vault);
     }
 }

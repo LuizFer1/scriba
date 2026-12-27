@@ -60,7 +60,9 @@ impl Git {
             .iter()
             .any(|scheme| url.starts_with(scheme));
         let short = url.starts_with("git@") && url.contains(':');
-        if !(scheme || short || Path::new(url).is_absolute()) {
+        // `…@` é a senha escondida do endereço mostrado: gravá-lo a perderia.
+        let masked = url.contains("…@");
+        if masked || !(scheme || short || Path::new(url).is_absolute()) {
             return Err(GitError::Address);
         }
         let remote = self.upstream()?.remote;

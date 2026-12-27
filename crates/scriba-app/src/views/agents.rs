@@ -29,7 +29,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::Bot,
         group: Group::Outside,
-        order: 1,
+        order: 2,
         brings: &[
             Brings {
                 icon: IconName::Terminal,

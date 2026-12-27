@@ -140,26 +140,26 @@ pub(super) fn open_plugins<'a>(
 fn the_switch_turns_a_plugin_off_and_on(cx: &mut TestAppContext) {
     let dir = vault(&[]);
     let (_state, cx) = open_plugins(cx, &dir);
-    assert!(cx.debug_bounds("plugins-count-14-16").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-17").is_some());
     assert!(cx.debug_bounds("plugin-card-search").is_some());
 
     click(cx, "plugin-switch-search");
     assert!(cx.debug_bounds("rail-search").is_none());
-    assert!(cx.debug_bounds("plugins-count-13-16").is_some());
+    assert!(cx.debug_bounds("plugins-count-13-17").is_some());
     assert!(cx.debug_bounds("plugin-off-note").is_none());
 
     click(cx, "plugin-switch-search");
     assert!(cx.debug_bounds("rail-search").is_some());
-    assert!(cx.debug_bounds("plugins-count-14-16").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-17").is_some());
     assert!(cx.debug_bounds("plugin-off-note").is_some());
 
     // O interruptor também escolhe, e a linha só escolhe.
     click(cx, "plugin-switch-tags");
     assert!(cx.debug_bounds("plugin-card-tags").is_some());
-    assert!(cx.debug_bounds("plugins-count-13-16").is_some());
+    assert!(cx.debug_bounds("plugins-count-13-17").is_some());
     click(cx, "plugin-row-bases");
     assert!(cx.debug_bounds("plugin-card-bases").is_some());
-    assert!(cx.debug_bounds("plugins-count-13-16").is_some());
+    assert!(cx.debug_bounds("plugins-count-13-17").is_some());
 }
 
 #[gpui_kit::test]

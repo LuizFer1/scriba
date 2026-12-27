@@ -11,26 +11,29 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
-use scriba_core::vault::{VaultPath, vault_key};
+use scriba_core::vault::VaultPath;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::{Lang, Locales, language};
-use scriba_shell::plugins::{Plugin, Profile, Registrar};
+use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar};
 use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
 use scriba_shell::workspace::Workspace;
 
+mod configure;
 mod job;
 
+pub(crate) use configure::{change_choices, choose};
 pub use job::sync;
 pub(crate) use job::{Job, run};
 
 use crate::choices::Choices;
 use crate::{
-    Diff, Found, GitError, Language, Mode, Status, Step, Stop, diff_view, find, has_repository,
-    panel, status_bar,
+    Diff, Found, GitError, Identity, Language, Mode, Status, Step, Stop, diff_view, find,
+    has_repository, panel, settings, status_bar,
 };
 
 /// Quanto esperar depois da última gravação para reler o estado.
@@ -51,7 +54,29 @@ pub const PLUGIN: Plugin = Plugin {
         en: include_str!("../locales/en.json"),
     },
     register,
-    about: None,
+    about: Some(About {
+        icon: IconName::GitBranch,
+        group: Group::Outside,
+        order: 0,
+        brings: &[
+            Brings {
+                icon: IconName::GitBranch,
+                key: "plugin.git.panel",
+                command: Some("git.panel"),
+            },
+            Brings {
+                icon: IconName::FileDiff,
+                key: "plugin.git.diff",
+                command: Some("git.diff"),
+            },
+            Brings {
+                icon: IconName::RefreshCw,
+                key: "plugin.git.sync",
+                command: Some("git.sync"),
+            },
+        ],
+        with: &[],
+    }),
     needs: &[],
     ask: None,
     arrives_off: true,
@@ -116,6 +141,8 @@ pub struct GitService {
     unsent: (usize, usize),
     /// O vault é uma pasta de um repositório maior.
     nested: bool,
+    /// Quem assina no vault aberto, lido com o estado.
+    identity: Option<Identity>,
     /// Quando o vault foi aberto ou sincronizado, para o intervalo.
     since: Option<jiff::Timestamp>,
     /// Quando a última sincronização do vault aberto terminou bem.
@@ -197,6 +224,10 @@ impl GitService {
         self.retrying
     }
 
+    pub(crate) fn identity(&self) -> Option<&Identity> {
+        self.identity.as_ref()
+    }
+
     pub(crate) fn nested(&self) -> bool {
         self.nested
     }
@@ -236,6 +267,7 @@ impl GitService {
         self.warned = None;
         self.unsent = (0, 0);
         self.nested = false;
+        self.identity = None;
         self.last = None;
         (self.diffed, self.diff) = (None, None);
         self.creating = None;
@@ -244,6 +276,7 @@ impl GitService {
         // O aviso era do vault de antes.
         job::tell_later(None, cx);
         self.refresh(cx);
+        self.receive_on_open(cx);
         cx.notify();
     }
 
@@ -283,16 +316,23 @@ impl GitService {
                 let git = find(&vault)?.git;
                 git.check_idle()?;
                 let diff = diffed.map(|path| git.diff(&path));
-                Ok((git.status()?, diff, !git.prefix.is_empty()))
+                let identity = git.identity()?;
+                Ok((git.status()?, diff, !git.prefix.is_empty(), identity))
             });
-            let (repository, diff, nested) = match read.await {
-                Ok((status, diff, nested)) => (Repository::Ready(status), diff, nested),
-                Err(error) => (Repository::Failed(error), None, false),
+            let (repository, diff, nested, identity) = match read.await {
+                Ok((status, diff, nested, identity)) => {
+                    (Repository::Ready(status), diff, nested, identity)
+                }
+                Err(error) => (Repository::Failed(error), None, false, None),
             };
             let _ = this.update(cx, |this, cx| {
                 this.show(repository, cx);
                 if this.nested != nested {
                     this.nested = nested;
+                    cx.notify();
+                }
+                if this.identity != identity {
+                    this.identity = identity;
                     cx.notify();
                 }
                 if this.diff != diff {
@@ -401,15 +441,9 @@ pub fn create(cx: &mut App) {
 }
 
 fn set_authorized(vault: &Path, allowed: bool, cx: &mut App) {
-    let Some(key) = vault_key(vault) else {
-        return;
-    };
-    let mut choices = Choices::read(cx);
-    choices.vaults.retain(|vault| *vault != key);
-    if allowed {
-        choices.vaults.push(key);
-    }
-    choices.write(cx);
+    change_choices(vault, cx, |choices, key| {
+        choices.set_authorized(key, allowed)
+    });
     shared(cx).update(cx, |service, cx| {
         if !allowed {
             service.cancel();
@@ -518,6 +552,7 @@ fn register(cx: &mut Registrar) {
     panel::register(cx);
     status_bar::register(cx);
     diff_view::register(cx);
+    settings::register(cx);
     let commands: [(&str, &str, Handler); 3] = [
         ("git.sync", "cmd.git_sync", sync_asked),
         ("git.panel", "cmd.git_panel", open_panel),

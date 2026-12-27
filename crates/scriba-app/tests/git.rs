@@ -482,3 +482,5 @@ mod diff;
 mod panel;
 #[path = "git/questions.rs"]
 mod questions;
+#[path = "git/settings.rs"]
+mod settings_page;

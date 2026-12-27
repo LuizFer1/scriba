@@ -43,7 +43,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::FileDown,
         group: Group::Outside,
-        order: 0,
+        order: 1,
         brings: &[
             Brings {
                 icon: IconName::Terminal,
