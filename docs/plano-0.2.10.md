@@ -10,7 +10,7 @@
 
 > **O que foi conferido.** Li o código do Scriba, do `transcribe-cpp` 0.6.0 e as páginas dos dois modelos. Tamanho e SHA-256 vêm do Hugging Face e batem com os arquivos medidos. O consumo foi medido pelo Python, não pelo Rust. Nada foi compilado: a Tarefa 1 é o protótipo.
 
-**Por que 0.2.10 e não 0.2.9.5:** o Cargo e o atualizador só aceitam três números. A 0.2.10 fica no mesmo lugar, depois da 0.2.9 e antes da 0.3.0.
+**É a versão que o usuário chama de 0.2.9.5.** O número gravado é 0.2.10: o Cargo e o atualizador só aceitam três números. A 0.2.10 fica no mesmo lugar, depois da 0.2.9 e antes da 0.3.0.
 
 ---
 
@@ -78,7 +78,7 @@ Estados de cada linha: não baixado; baixando (porcentagem, MB e "Cancelar"); co
 | 7 | Pacotes, licenças e CI | empacotamento |
 | 8 | Fechamento | feita à parte |
 
-A correção do seletor de microfone não depende desta versão: está no ramo `fix/microphone-list` e pode sair antes.
+A correção do seletor de microfone sai nesta versão, junto com a transcrição (decisão do usuário em 2026-12-27). Já está feita e testada, no commit `63dd499` do ramo `fix/microphone-list`; entra antes da Tarefa 3, depois de a 0.2.9 ser publicada.
 
 ---
 
@@ -161,6 +161,7 @@ Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa 
 ### Tarefa 8: fechamento
 
 - [ ] Medir digitação, abertura do vault, memória parada e tamanho do executável contra a 0.2.9.
+- [ ] As notas da versão citam a correção da lista de microfones.
 - [ ] Revisão visual por outro agente; capturas; `transcricao.md` com as medidas novas; Spec; notas da versão.
 - [ ] CI verde, tag `v0.2.10`.
 
