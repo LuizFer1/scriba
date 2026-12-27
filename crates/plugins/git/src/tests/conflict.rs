@@ -246,8 +246,14 @@ fn the_two_sides_of_a_conflict_are_compared() {
     write(&b, "a.md", b"daqui\n");
     sync(&a);
     let found = conflicts(&b);
+    // A pasta de uma junção em curso.
+    let merge = b.scratch().unwrap();
+    fs::write(merge.0.join("index"), "").unwrap();
 
     let hunks = b.compare("daqui\n", "de lá\n").unwrap();
+
+    assert!(merge.0.join("index").exists());
+    drop(merge);
 
     let lines: Vec<_> = hunks[0]
         .lines

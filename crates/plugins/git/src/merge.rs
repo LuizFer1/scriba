@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 
 use scriba_core::vault::VaultPath;
@@ -129,6 +130,16 @@ impl Merge {
 
 /// Uma pasta nossa dentro da do Git, apagada ao sair.
 pub(crate) struct Scratch(pub(crate) PathBuf);
+
+impl Scratch {
+    /// A pasta, vazia: o que uma queda deixou nela some.
+    pub(crate) fn empty(path: PathBuf) -> io::Result<Self> {
+        let scratch = Self(path);
+        let _ = fs::remove_dir_all(&scratch.0);
+        fs::create_dir_all(&scratch.0)?;
+        Ok(scratch)
+    }
+}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -281,16 +292,8 @@ impl Git {
     pub(crate) fn scratch(&self) -> Result<Scratch, GitError> {
         // O nome é sempre o mesmo, com uma operação por vez: a que uma queda
         // deixou some aqui.
-        self.scratch_named("scriba")
-    }
-
-    /// Para quem corre ao lado das operações, um nome só dele.
-    pub(crate) fn scratch_named(&self, name: &str) -> Result<Scratch, GitError> {
-        let path = self.line(["rev-parse", "--git-path", name])?;
-        let scratch = Scratch(self.root.join(path));
-        let _ = fs::remove_dir_all(&scratch.0);
-        fs::create_dir_all(&scratch.0)?;
-        Ok(scratch)
+        let path = self.line(["rev-parse", "--git-path", "scriba"])?;
+        Ok(Scratch::empty(self.root.join(path))?)
     }
 
     /// A junção calculada, sem tocar em nada.

@@ -287,10 +287,56 @@ fn another_history_found_on_its_own_is_warned(cx: &mut TestAppContext) {
     click(cx, "git-warning-action");
     assert!(shown(cx, "git-ask-history"));
 
-    // Enter não junta, nem com o foco em "Cancelar".
+    // Logo ao abrir, o foco está em "Cancelar": o Enter da digitação não
+    // descarta a pergunta nem junta.
+    keys(cx, "enter");
+    assert!(shown(cx, "git-ask-history"));
+    assert!(!root.path().join("a/b.md").exists());
+
+    // O Tab leva o foco a "Juntar", e o Enter junta.
     keys(cx, "tab");
     keys(cx, "enter");
-    assert!(!root.path().join("a/b.md").exists());
+    assert!(!shown(cx, "git-ask-history"));
+    assert_eq!(stop(cx), None);
+    assert!(root.path().join("a/b.md").exists());
+}
+
+#[gpui_kit::test]
+fn with_another_dialog_open_the_question_becomes_a_notice(cx: &mut TestAppContext) {
+    let rig = rig(cx, &[("a.md", "um\n")]);
+    let (shell, cx) = (rig.shell, rig.cx);
+    let vault = rig.root.path().join("a");
+    let git = git_testing::isolated(&vault, rig.root.path());
+    run(&git, &["config", "--unset", "user.name"]);
+    run(&git, &["config", "--unset", "user.email"]);
+    write(&vault, "a.md", "dois\n");
+
+    ask_sync(&shell, cx);
+    cx.update(|window, cx| window.open_dialog(cx, |dialog, _, _| dialog));
+    settle(cx);
+
+    assert!(!shown(cx, "git-ask-signer"));
+    assert!(shown(cx, "git-warn-signer"));
+
+    // Já dito, sozinho não se repete.
+    cx.update(|window, cx| window.close_dialog(cx));
+    dismiss_notices(cx);
+    sync_alone(&shell, cx);
+    settle(cx);
+    assert!(!shown(cx, "git-warn-signer"));
+}
+
+#[gpui_kit::test]
+fn taking_the_authorization_away_removes_the_notice(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let (_, cx) = never_sent(cx, root.path(), true);
+    run_from_palette(cx, "cmd.git_sync");
+    assert!(shown(cx, "git-warn-offline"));
+
+    cx.update(|_, cx| scriba_plugin_git::authorize(false, cx));
+    wait(cx, 2);
+
+    assert!(!shown(cx, "git-warn-offline"));
 }
 
 #[gpui_kit::test]

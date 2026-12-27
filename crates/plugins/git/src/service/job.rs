@@ -182,6 +182,9 @@ fn ask_later(cx: &mut App) {
             }
             let waiting = shared(cx).read(cx).stop().and_then(warnings::waiting);
             if waiting.is_some() {
+                // Dito como o de uma sincronização sozinha: não se repete, e um
+                // sucesso o tira.
+                shared(cx).update(cx, |service, _| service.warned = service.stop.clone());
                 warnings::show(waiting, window, cx);
             }
         });

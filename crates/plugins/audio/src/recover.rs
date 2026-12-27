@@ -122,6 +122,7 @@ fn ask(mut left: Left, window: &mut Window, cx: &mut App) {
         if let Some((found, left)) = asked.borrow_mut().take() {
             recover(found, left, window, cx);
         }
+        true
     };
     question::ask("recording-ask", question, buttons, enter, window, cx);
 }

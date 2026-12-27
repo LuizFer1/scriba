@@ -78,6 +78,8 @@ fn other_history(vault: PathBuf, window: &mut Window, cx: &mut App) {
     };
     let join = move |cx: &mut App| answer(&vault, Mode::JoinHistories, Job::Sync, cx);
     let clicked = join.clone();
+    let focus = cx.focus_handle();
+    let focused = focus.clone();
     let buttons = move |cx: &App| {
         let join = clicked.clone();
         let cancel = button("git-join-cancel", t("dialog.cancel"), cx)
@@ -86,15 +88,22 @@ fn other_history(vault: PathBuf, window: &mut Window, cx: &mut App) {
         let ok = button("git-join", t("git.ask.join"), cx)
             .primary()
             .font_semibold()
+            .track_focus(&focus)
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
                 join(cx);
             });
         vec![("git-join-cancel", cancel), ("git-join", ok)]
     };
-    // Juntar só no botão: a pergunta abre sozinha, no meio da digitação, e um
-    // Enter dado na nota não pode misturar os históricos.
-    let on_ok = |_: &mut Window, _: &mut App| {};
+    // A pergunta abre sozinha, no meio da digitação: o Enter só junta, e só
+    // fecha, com o foco em "Juntar".
+    let on_ok = move |window: &mut Window, cx: &mut App| {
+        let chosen = focused.is_focused(window);
+        if chosen {
+            join(cx);
+        }
+        chosen
+    };
     question::ask("git-ask-history", question, buttons, on_ok, window, cx);
 }
 
@@ -207,7 +216,7 @@ impl ConflictForm {
         }
         self.comparing = None;
         let count = match self.all {
-            true => self.conflicts.len().saturating_sub(self.choices.len()),
+            true => self.conflicts.len() - self.choices.len(),
             false => 1,
         };
         self.choices.extend(std::iter::repeat_n(self.chosen, count));

@@ -497,7 +497,10 @@ fn ask_before_off(id: &'static str, asked: Question, window: &mut Window, cx: &m
             });
         vec![("plugin-ask-cancel", cancel), ("plugin-ask-ok", ok)]
     };
-    let turn_off = move |_: &mut Window, cx: &mut App| plugins::turn_off(cx, id);
+    let turn_off = move |_: &mut Window, cx: &mut App| {
+        plugins::turn_off(cx, id);
+        true
+    };
     question::ask("plugin-ask", asked, buttons, turn_off, window, cx);
 }
 

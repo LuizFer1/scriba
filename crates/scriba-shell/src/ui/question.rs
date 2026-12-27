@@ -14,12 +14,13 @@ use crate::theme::metrics::*;
 use crate::views::header::labeled;
 
 /// Abre a pergunta. `buttons` faz os botões, da esquerda para a direita, cada um
-/// com o seu id; `selector` é o do texto nos testes. Enter faz `on_ok`.
+/// com o seu id; `selector` é o do texto nos testes. Enter faz `on_ok`, que diz se
+/// o diálogo fecha.
 pub fn ask(
     selector: &'static str,
     question: Question,
     buttons: impl Fn(&App) -> Vec<(&'static str, Button)> + 'static,
-    on_ok: impl Fn(&mut Window, &mut App) + 'static,
+    on_ok: impl Fn(&mut Window, &mut App) -> bool + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -38,10 +39,7 @@ pub fn ask(
             .content(move |content, _, cx| {
                 content.child(body(selector, &question, buttons(cx), cx))
             })
-            .on_ok(move |_, window, cx| {
-                on_ok(window, cx);
-                true
-            })
+            .on_ok(move |_, window, cx| on_ok(window, cx))
     });
 }
 

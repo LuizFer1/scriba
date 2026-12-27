@@ -1,5 +1,6 @@
 //! O que mudou numa nota desde o último commit, em blocos de linhas.
 
+use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -9,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use scriba_core::vault::VaultPath;
 
+use crate::merge::Scratch;
 use crate::{Git, GitError, Limits};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,10 +89,12 @@ impl Git {
     /// A diferença entre dois textos que o repositório já tem, como os dois
     /// lados de um conflito. Nada é escrito nele.
     pub(crate) fn compare(&self, before: &str, after: &str) -> Result<Vec<Hunk>, GitError> {
-        // Lida enquanto uma junção pode correr: a pasta dela fica intocada.
+        // Lida enquanto uma junção pode correr: a pasta dela fica intocada. Fora
+        // do repositório, o que uma queda deixar fica com o sistema.
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let scratch = self.scratch_named(&format!("scriba-diff-{}-{number}", process::id()))?;
+        let name = format!("scriba-diff-{}-{number}", process::id());
+        let scratch = Scratch::empty(env::temp_dir().join(name))?;
         let object = |name: &str, text: &str| {
             let file = scratch.0.join(name);
             fs::write(&file, text)?;
