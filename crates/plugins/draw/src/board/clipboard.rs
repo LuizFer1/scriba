@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::Board;
 use crate::edit::{Point as ScenePoint, Source};
+use crate::export::file_entry;
 use crate::files;
 use crate::paint::{data_url, decode, image_target, parse};
 use crate::scene::MAX_BYTES;
@@ -96,10 +97,8 @@ impl Board {
                 return Some(entry.clone());
             }
             let name = image_target(scene.embedded.get(id)?)?;
-            let url = data_url(sheet.contents.get(name)?.clone())?;
-            let (mime, _) = kind(&url)?;
             let created = super::gestures::stamp().updated;
-            Some(json!({ "id": id, "mimeType": mime, "dataURL": url, "created": created }))
+            file_entry(id, sheet.contents.get(name)?.clone(), created)
         };
         if let Some(text) = sheet.editor.copy(entry) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));

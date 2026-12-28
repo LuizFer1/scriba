@@ -1,0 +1,249 @@
+//! O desenho como arquivo: PNG, SVG ou `.excalidraw`. Sem janela e sem GPUI.
+
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+
+use crate::paint::{Load, Theme, color, data_url, image_target, outline_svg, raster};
+use crate::scene::{Element, Scene};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Format {
+    Png,
+    Svg,
+    Excalidraw,
+}
+
+impl Format {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Svg => "svg",
+            Self::Excalidraw => "excalidraw",
+        }
+    }
+}
+
+/// As escolhas do diálogo. No `.excalidraw` só vale `only`.
+#[derive(Debug, Clone)]
+pub(crate) struct Options {
+    /// Os ids a exportar; sem isso, o desenho inteiro.
+    pub only: Option<HashSet<String>>,
+    pub background: bool,
+    pub theme: Theme,
+    /// Pixels do PNG por unidade do desenho.
+    pub scale: u8,
+}
+
+/// A entrada de `files` do `.excalidraw` para os bytes de uma imagem.
+pub(crate) fn file_entry(id: &str, bytes: Vec<u8>, created: u64) -> Option<Value> {
+    let url = data_url(bytes)?;
+    let mime = url.strip_prefix("data:")?.split_once(';')?.0;
+    Some(json!({ "id": id, "mimeType": mime, "dataURL": url, "created": created }))
+}
+
+/// Os bytes do arquivo; nada, se não há o que exportar ou se não virou imagem.
+pub(crate) fn export(
+    scene: &Scene,
+    format: Format,
+    options: &Options,
+    load: Load,
+    created: u64,
+) -> Option<Vec<u8>> {
+    match format {
+        Format::Png => {
+            let svg = svg(scene, options, load)?;
+            raster(&svg, options.scale.into(), None)?.encode_png().ok()
+        }
+        Format::Svg => Some(svg(scene, options, load)?.into_bytes()),
+        Format::Excalidraw => excalidraw(scene, options.only.as_ref(), load, created),
+    }
+}
+
+fn wanted<'a>(scene: &'a Scene, only: Option<&HashSet<String>>) -> Vec<&'a Element> {
+    let elements = scene.elements.iter().filter(|one| !one.is_deleted);
+    elements
+        .filter(|one| only.is_none_or(|only| only.contains(&one.id)))
+        .collect()
+}
+
+/// O SVG em contornos, com o fundo do quadro se pedido.
+pub(crate) fn svg(scene: &Scene, options: &Options, load: Load) -> Option<String> {
+    let elements = wanted(scene, options.only.as_ref());
+    if elements.is_empty() {
+        return None;
+    }
+    let mut svg = outline_svg(scene, &elements, options.theme, load, "draw-")?;
+    let css = scene.app_state.get("viewBackgroundColor");
+    let css = css.and_then(Value::as_str).unwrap_or("#ffffff");
+    // Um fundo transparente não tem cor.
+    let fill = options
+        .background
+        .then(|| color(css, options.theme))
+        .flatten();
+    if let Some(fill) = fill {
+        let root = svg.find("<svg")?;
+        let inside = root + svg.get(root..)?.find('>')? + 1;
+        let rect = format!("<rect width=\"100%\" height=\"100%\" fill=\"{fill}\"/>");
+        svg.insert_str(inside, &rect);
+    }
+    Some(svg)
+}
+
+/// O JSON que o excalidraw.com abre, com as imagens do vault dentro dele.
+fn excalidraw(
+    scene: &Scene,
+    only: Option<&HashSet<String>>,
+    load: Load,
+    created: u64,
+) -> Option<Vec<u8>> {
+    // Inteiro, o desenho leva também os apagados, como o arquivo os guarda.
+    let elements: Vec<&Element> = match only {
+        None => scene.elements.iter().collect(),
+        Some(_) => wanted(scene, only),
+    };
+    if elements.is_empty() {
+        return None;
+    }
+    let ids: HashSet<&str> = elements.iter().map(|one| one.id.as_str()).collect();
+    let used: HashSet<&str> = elements
+        .iter()
+        .filter_map(|one| one.raw.get("fileId")?.as_str())
+        .collect();
+    let mut files = scene.files.clone();
+    for (id, listed) in &scene.embedded {
+        let bytes = image_target(listed).and_then(load);
+        if let Some(entry) = bytes.and_then(|bytes| file_entry(id, bytes, created)) {
+            files.insert(id.clone(), entry);
+        }
+    }
+    if only.is_some() {
+        files.retain(|id, _| used.contains(id.as_str()));
+    }
+    let elements: Vec<Value> = elements
+        .iter()
+        .map(|one| {
+            let mut map = one.merged();
+            // A moldura que ficou de fora não é citada.
+            let frame = map.get("frameId").and_then(Value::as_str);
+            if frame.is_some_and(|frame| !ids.contains(frame)) {
+                map.insert("frameId".into(), Value::Null);
+            }
+            map.into()
+        })
+        .collect();
+    let mut document = scene.rest.clone();
+    for (key, value) in [("type", json!("excalidraw")), ("version", json!(2))] {
+        document.entry(key).or_insert(value);
+    }
+    document.insert("elements".into(), elements.into());
+    document.insert("appState".into(), scene.app_state.clone().into());
+    document.insert("files".into(), files.into());
+    serde_json::to_vec_pretty(&document).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    use super::{Format, Options, export, svg};
+    use crate::paint::{Theme, decode};
+    use crate::scene::Scene;
+
+    /// Um PNG de 1x1 pixel.
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAElFTkSuQmCC";
+
+    fn options() -> Options {
+        Options {
+            only: None,
+            background: true,
+            theme: Theme::Light,
+            scale: 2,
+        }
+    }
+
+    fn nothing(_: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    #[test]
+    fn the_svg_has_no_script_and_no_outside_address() {
+        let hostile = "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9' \
+            onload='alert(1)'><script>alert(2)</script>\
+            <image href='https://mal.example/x.png' width='9' height='9'/>\
+            <a href='javascript:alert(3)'><rect width='9' height='9'/></a></svg>";
+        let url = format!("data:image/svg+xml;base64,{}", STANDARD.encode(hostile));
+        let text = serde_json::json!({
+            "type": "excalidraw",
+            "elements": [{"id": "a", "type": "image", "fileId": "f", "width": 9, "height": 9,
+                "link": "javascript:alert(4)"}],
+            "files": {"f": {"dataURL": url}},
+        });
+        let scene = Scene::read(&text.to_string()).unwrap();
+        let out = svg(&scene, &options(), &nothing).unwrap();
+        let mut inner = out.clone();
+        // O SVG de dentro vai em `data:`, e também é olhado.
+        for data in out.split("data:image/svg+xml;base64,").skip(1) {
+            let data = data.split('"').next().unwrap().trim();
+            inner += &String::from_utf8(STANDARD.decode(data).unwrap()).unwrap();
+        }
+        for bad in ["<script", "onload", "javascript:", "mal.example", "alert"] {
+            assert!(!inner.contains(bad), "{bad}");
+        }
+        assert!(out.contains("fill=\"#ffffff\""));
+        let bare = Options {
+            background: false,
+            ..options()
+        };
+        assert!(!svg(&scene, &bare, &nothing).unwrap().contains("100%"));
+    }
+
+    #[test]
+    fn the_excalidraw_of_a_note_reads_back_as_the_same_scene() {
+        let note = include_str!("../tests/files/plain.excalidraw.md");
+        let mut scene = Scene::read(note).unwrap();
+        let image = serde_json::json!({"id": "pic", "type": "image", "fileId": "f",
+            "width": 9, "height": 9});
+        let image = image.as_object().cloned().unwrap();
+        scene.elements.push(crate::scene::Element::new(image));
+        scene.embedded.insert("f".into(), "[[foto.png]]".into());
+        let bytes = STANDARD.decode(PNG).unwrap();
+        let load = |name: &str| (name == "foto.png").then(|| bytes.clone());
+
+        let out = export(&scene, Format::Excalidraw, &options(), &load, 7).unwrap();
+        let back = Scene::read(std::str::from_utf8(&out).unwrap()).unwrap();
+        assert_eq!(back.elements, scene.elements);
+        assert_eq!(back.app_state, scene.app_state);
+        assert!(back.embedded.is_empty());
+        let url = back.files["f"]["dataURL"].as_str().unwrap();
+        assert_eq!(decode(url), Some(bytes.clone()));
+
+        let only = Options {
+            only: Some(HashSet::from(["pic".to_owned()])),
+            ..options()
+        };
+        let out = export(&scene, Format::Excalidraw, &only, &load, 7).unwrap();
+        let back = Scene::read(std::str::from_utf8(&out).unwrap()).unwrap();
+        assert_eq!(back.elements.len(), 1);
+        assert_eq!(back.files.len(), 1);
+    }
+
+    #[test]
+    fn the_png_has_the_asked_scale_and_an_empty_drawing_gives_nothing() {
+        let text = r#"{"elements": [{"id": "a", "type": "rectangle", "width": 40, "height": 20}]}"#;
+        let scene = Scene::read(text).unwrap();
+        let width = |scale| {
+            let options = Options { scale, ..options() };
+            let png = export(&scene, Format::Png, &options, &nothing, 0).unwrap();
+            imagesize::blob_size(&png).unwrap().width
+        };
+        assert!(width(3) >= width(1) * 3 - 2);
+        let empty = Scene::read(r#"{"elements": []}"#).unwrap();
+        for format in [Format::Png, Format::Svg, Format::Excalidraw] {
+            assert_eq!(export(&empty, format, &options(), &nothing, 0), None);
+        }
+    }
+}

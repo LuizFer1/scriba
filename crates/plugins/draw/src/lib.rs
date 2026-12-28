@@ -4,6 +4,7 @@ mod blocks;
 mod board;
 mod edit;
 mod embed;
+mod export;
 mod files;
 pub mod paint;
 pub mod scene;

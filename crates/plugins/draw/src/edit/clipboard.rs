@@ -2,6 +2,7 @@
 //! texto solto e as imagens. O que entra cai em `at`.
 
 use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
@@ -61,6 +62,13 @@ fn put_file(scene: &mut Scene, file: &str, source: Source) {
 }
 
 impl Editor {
+    /// Os ids do que uma cópia leva: os escolhidos e quem vai com eles.
+    pub fn selected_ids(&self) -> HashSet<String> {
+        let along = select::followers(&self.scene, &self.selected, true);
+        let elements = along.iter().filter_map(|&ix| self.scene.elements.get(ix));
+        elements.map(|element| element.id.clone()).collect()
+    }
+
     /// Os escolhidos, com os textos escritos neles. `file` dá a entrada de
     /// `files` de uma imagem.
     pub fn copy(&self, file: impl Fn(&str) -> Option<Value>) -> Option<String> {

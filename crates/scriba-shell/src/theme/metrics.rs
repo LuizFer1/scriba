@@ -156,6 +156,10 @@ pub const DRAW_BAR_ICON: f32 = 16.;
 pub const DRAW_BAR_PADDING: f32 = 3.;
 pub const DRAW_ZOOM_VALUE: f32 = 46.;
 pub const DRAW_GRID_DOT: f32 = 2.;
+/// O diálogo de exportar o desenho: a largura, a altura da prévia e a linha.
+pub const DRAW_EXPORT_WIDTH: f32 = 520.;
+pub const DRAW_EXPORT_PREVIEW: f32 = 180.;
+pub const DRAW_EXPORT_ROW: f32 = 40.;
 /// A barra de ferramentas: do alto do quadro, os botões, o espaço entre eles e
 /// o risco que separa os grupos.
 pub const DRAW_TOOLS_TOP: f32 = 12.;

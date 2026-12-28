@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
@@ -54,6 +55,10 @@ pub trait FileView {
         None
     }
     fn focus(&self, window: &mut Window, cx: &mut App);
+    /// Os itens da vista no menu da aba dela, depois dos da janela.
+    fn tab_menu(&self, menu: PopupMenu, _: &App) -> PopupMenu {
+        menu
+    }
     /// Escreve no [`NoteView`] que a vista recebeu o que ela ainda não
     /// escreveu; sem nada pendente, não mexe no texto. É chamado no meio de uma
     /// atualização do [`Workspace`]: não pode chamar de volta a ele.

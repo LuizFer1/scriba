@@ -4,6 +4,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 
 use super::Workspace;
+use super::tabs::Tab;
 use crate::i18n::t;
 
 /// O que o menu da aba precisa saber para habilitar ou não cada item.
@@ -40,7 +41,8 @@ pub(super) fn tab_menu(
         } else {
             "menu.pin_tab"
         };
-        menu.item(item(pin, false, Workspace::toggle_pin_tab))
+        let menu = menu
+            .item(item(pin, false, Workspace::toggle_pin_tab))
             .item(item("menu.close_tab", false, Workspace::close_tab))
             .item(item("cmd.tab_close_others", false, Workspace::close_others))
             .item(item(
@@ -52,7 +54,15 @@ pub(super) fn tab_menu(
                 "cmd.tab_split",
                 !state.can_split,
                 Workspace::split_tab,
-            ))
+            ));
+        let Some(workspace) = workspace.upgrade() else {
+            return menu;
+        };
+        let note = workspace.read(cx).tab(id).and_then(Tab::note);
+        match note.and_then(|note| note.custom.as_ref()) {
+            Some(custom) => custom.tab_menu(menu, cx),
+            None => menu,
+        }
     }
 }
 

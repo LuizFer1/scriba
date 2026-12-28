@@ -3,6 +3,7 @@
 
 mod camera;
 mod clipboard;
+mod export_dialog;
 mod gestures;
 mod link;
 mod pictures;
@@ -16,6 +17,7 @@ pub use camera::Camera;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 use scriba_shell::i18n::t;
 use scriba_shell::workspace::file_kinds::FileView;
@@ -146,6 +148,18 @@ impl FileView for Host {
 
     fn source_switch(&self) -> Option<(SharedString, SharedString)> {
         Some((t("draw.view.board"), t("draw.view.text")))
+    }
+
+    fn tab_menu(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
+        if self.0.read(cx).error().is_some() {
+            return menu;
+        }
+        let board = self.0.clone();
+        menu.item(
+            PopupMenuItem::new(t("draw.export.menu")).on_click(move |_, window, cx| {
+                board.update(cx, |board, cx| board.open_export(window, cx));
+            }),
+        )
     }
 
     fn flush(&self, cx: &mut App) {
