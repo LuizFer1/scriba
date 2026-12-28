@@ -73,10 +73,35 @@ pub fn render(tree: &Tree, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
         height: size.height().into(),
     });
     let zoom = zoom.min(MAX_SIDE / view.width).min(MAX_SIDE / view.height);
+    paint(tree, view, zoom)
+}
+
+/// Se um desenho deste tamanho sai inteiro no `zoom` pedido por
+/// [`render_whole`].
+pub fn fits(width: f64, height: f64, zoom: f64) -> bool {
+    (width * zoom).ceil() * (height * zoom).ceil() <= MAX_IMAGE_PIXELS as f64
+}
+
+/// O desenho inteiro no `zoom` pedido, sem o teto de lado da tela: é o que se
+/// exporta. Nada, se passar do total de pixels.
+pub fn render_whole(tree: &Tree, zoom: f64) -> Option<Pixels> {
+    let size = tree.size();
+    let view = Rect {
+        x: 0.,
+        y: 0.,
+        width: size.width().into(),
+        height: size.height().into(),
+    };
+    fits(view.width, view.height, zoom)
+        .then(|| paint(tree, view, zoom))
+        .flatten()
+}
+
+fn paint(tree: &Tree, view: Rect, zoom: f64) -> Option<Pixels> {
     if !(zoom > 0. && zoom.is_finite()) {
         return None;
     }
-    let side = |length: f64| (length * zoom).ceil().clamp(1., MAX_SIDE) as u32;
+    let side = |length: f64| (length * zoom).ceil().max(1.) as u32;
     let mut pixels = Pixmap::new(side(view.width), side(view.height))?;
     let transform = Transform::from_row(
         zoom as f32,

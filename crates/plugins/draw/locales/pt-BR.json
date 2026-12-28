@@ -18,6 +18,7 @@
   "draw.export.copied": "Desenho copiado como PNG.",
   "draw.export.done": "Desenho exportado.",
   "draw.export.failed": "Não foi possível exportar o desenho.",
+  "draw.export.too_large": "Grande demais para PNG nesta escala. Diminua a escala, exporte uma parte ou salve em SVG.",
   "draw.image.pick": "Inserir",
   "draw.image.unsupported": "Só imagens PNG, JPEG, GIF, WebP e SVG entram no quadro.",
   "draw.image.too_large": "A imagem passa de 50 MB e não entra no quadro.",

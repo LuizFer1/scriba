@@ -27,7 +27,7 @@ pub(crate) use fonts::line_height;
 pub use images::linked_files;
 pub(crate) use images::{data_url, decode, target as image_target};
 pub(crate) use lines::is_loop;
-pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
+pub use raster::{MAX_SIDE, Pixels, Tree, fits, outline_svg, parse, raster, render, render_whole};
 use rough::Point;
 pub(crate) use rough::{flatten, segment_distance_sq, spline};
 #[cfg(test)]

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use crate::paint::{Load, Theme, color, data_url, image_target, outline_svg, raster};
+use crate::paint::{Load, Theme, color, data_url, image_target, outline_svg, parse, render_whole};
 use crate::scene::{Element, Scene};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,8 @@ pub(crate) fn export(
     match format {
         Format::Png => {
             let svg = svg(scene, options, load)?;
-            raster(&svg, options.scale.into(), None)?.encode_png().ok()
+            let pixels = render_whole(&parse(&svg)?, options.scale.into())?;
+            pixels.encode_png().ok()
         }
         Format::Svg => Some(svg(scene, options, load)?.into_bytes()),
         Format::Excalidraw => excalidraw(scene, options.only.as_ref(), load, created),
@@ -97,11 +98,8 @@ fn excalidraw(
     load: Load,
     created: u64,
 ) -> Option<Vec<u8>> {
-    // Inteiro, o desenho leva também os apagados, como o arquivo os guarda.
-    let elements: Vec<&Element> = match only {
-        None => scene.elements.iter().collect(),
-        Some(_) => wanted(scene, only),
-    };
+    // O arquivo sai do vault: o que foi apagado não vai junto.
+    let elements = wanted(scene, only);
     if elements.is_empty() {
         return None;
     }
@@ -112,14 +110,15 @@ fn excalidraw(
         .collect();
     let mut files = scene.files.clone();
     for (id, listed) in &scene.embedded {
+        if !used.contains(id.as_str()) {
+            continue;
+        }
         let bytes = image_target(listed).and_then(load);
         if let Some(entry) = bytes.and_then(|bytes| file_entry(id, bytes, created)) {
             files.insert(id.clone(), entry);
         }
     }
-    if only.is_some() {
-        files.retain(|id, _| used.contains(id.as_str()));
-    }
+    files.retain(|id, _| used.contains(id.as_str()));
     let elements: Vec<Value> = elements
         .iter()
         .map(|one| {
@@ -150,7 +149,7 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
 
     use super::{Format, Options, export, svg};
-    use crate::paint::{Theme, decode};
+    use crate::paint::{Theme, decode, fits};
     use crate::scene::Scene;
 
     /// Um PNG de 1x1 pixel.
@@ -229,6 +228,46 @@ mod tests {
         let back = Scene::read(std::str::from_utf8(&out).unwrap()).unwrap();
         assert_eq!(back.elements.len(), 1);
         assert_eq!(back.files.len(), 1);
+    }
+
+    #[test]
+    fn a_wide_drawing_keeps_the_asked_scale_or_gives_nothing() {
+        let text =
+            r#"{"elements": [{"id": "a", "type": "rectangle", "width": 2500, "height": 20}]}"#;
+        let mut scene = Scene::read(text).unwrap();
+        let width = |scene: &Scene, scale| {
+            let options = Options { scale, ..options() };
+            let png = export(scene, Format::Png, &options, &nothing, 0)?;
+            Some(imagesize::blob_size(&png).unwrap().width)
+        };
+        assert!(width(&scene, 3).unwrap() >= 7500);
+        assert!(width(&scene, 3) > width(&scene, 2));
+        assert!(!fits(20_000., 20_000., 1.));
+        let huge = serde_json::json!({"id": "b", "type": "rectangle",
+            "width": 20_000, "height": 20_000});
+        let huge = huge.as_object().cloned().unwrap();
+        scene.elements.push(crate::scene::Element::new(huge));
+        assert_eq!(width(&scene, 1), None);
+    }
+
+    #[test]
+    fn the_excalidraw_leaves_out_the_deleted_and_the_missing_frame() {
+        let text = r#"{"type": "excalidraw", "files": {"f": {}}, "elements": [
+            {"id": "frame", "type": "frame", "width": 90, "height": 90},
+            {"id": "a", "type": "rectangle", "width": 9, "height": 9, "frameId": "frame"},
+            {"id": "gone", "type": "image", "fileId": "f", "isDeleted": true}]}"#;
+        let scene = Scene::read(text).unwrap();
+        let read = |only: Option<HashSet<String>>| {
+            let options = Options { only, ..options() };
+            let out = export(&scene, Format::Excalidraw, &options, &nothing, 0).unwrap();
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap()
+        };
+        let whole = read(None);
+        assert_eq!(whole["elements"].as_array().unwrap().len(), 2);
+        assert_eq!(whole["elements"][1]["frameId"], "frame");
+        assert_eq!(whole["files"], serde_json::json!({}));
+        let part = read(Some(HashSet::from(["a".to_owned()])));
+        assert_eq!(part["elements"][0]["frameId"], serde_json::Value::Null);
     }
 
     #[test]

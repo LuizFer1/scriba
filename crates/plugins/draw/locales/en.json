@@ -18,6 +18,7 @@
   "draw.export.copied": "Drawing copied as PNG.",
   "draw.export.done": "Drawing exported.",
   "draw.export.failed": "Could not export the drawing.",
+  "draw.export.too_large": "Too large for PNG at this scale. Lower the scale, export a selection or save as SVG.",
   "draw.image.pick": "Insert",
   "draw.image.unsupported": "Only PNG, JPEG, GIF, WebP and SVG images go on the board.",
   "draw.image.too_large": "The image is over 50 MB and does not go on the board.",

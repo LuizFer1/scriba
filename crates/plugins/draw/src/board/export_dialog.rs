@@ -21,7 +21,7 @@ use super::Board;
 use super::gestures::stamp;
 use crate::export::{Format, Options, export, svg};
 use crate::files::{self, Contents};
-use crate::paint::{Theme, parse, render};
+use crate::paint::{Theme, fits, parse, render};
 use crate::scene::Scene;
 
 /// A caixa da prévia, por dentro.
@@ -31,6 +31,9 @@ const FORMATS: [(&str, Format); 3] = [
     ("draw-export-svg", Format::Svg),
     ("draw-export-excalidraw", Format::Excalidraw),
 ];
+
+/// A prévia pintada, o tamanho dela na caixa e o do desenho.
+type Preview = (Arc<RenderImage>, [f32; 2], [f64; 2]);
 
 /// O que exportar, sem depender do diálogo continuar aberto.
 #[derive(Clone)]
@@ -54,7 +57,7 @@ impl Job {
     }
 
     /// A prévia, do tamanho da caixa. O `.excalidraw` é mostrado como o quadro.
-    fn preview(&self, density: f32) -> Option<(Arc<RenderImage>, [f32; 2])> {
+    fn preview(&self, density: f32) -> Option<Preview> {
         let load = files::cached(&self.contents);
         let tree = parse(&svg(&self.scene, &self.options, &load)?)?;
         let size = tree.size();
@@ -63,7 +66,8 @@ impl Job {
             .min(1.);
         let pixels = render(&tree, f64::from(fit * density), None)?;
         let shown = [size.width() * fit, size.height() * fit];
-        Some((files::render_image(pixels)?, shown))
+        let full = [size.width().into(), size.height().into()];
+        Some((files::render_image(pixels)?, shown, full))
     }
 }
 
@@ -73,9 +77,11 @@ struct ExportDialog {
     selected: HashSet<String>,
     folder: PathBuf,
     name: String,
+    /// O nome do arquivo aberto, que a sugestão não repete.
+    own: String,
     /// As imagens do vault já foram lidas: antes disso não há o que exportar.
     ready: bool,
-    preview: Option<(Arc<RenderImage>, [f32; 2])>,
+    preview: Option<Preview>,
     painting: Option<Task<()>>,
 }
 
@@ -99,9 +105,25 @@ impl ExportDialog {
     }
 
     fn drop_preview(&mut self, cx: &mut App) {
-        if let Some((image, _)) = self.preview.take() {
+        if let Some((image, ..)) = self.preview.take() {
             cx.drop_image(image, None);
         }
+    }
+
+    /// As imagens já foram lidas e há algum elemento vivo.
+    fn has_drawing(&self) -> bool {
+        self.ready && self.job.scene.elements.iter().any(|one| !one.is_deleted)
+    }
+
+    /// Se o PNG sai na escala escolhida.
+    fn png_fits(&self) -> bool {
+        let scale = f64::from(self.job.options.scale);
+        let full = self.preview.as_ref().map(|(.., full)| *full);
+        full.is_none_or(|[width, height]| fits(width, height, scale))
+    }
+
+    fn can_save(&self) -> bool {
+        self.has_drawing() && (self.job.format != Format::Png || self.png_fits())
     }
 
     fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -134,7 +156,10 @@ impl ExportDialog {
     /// pergunta é o sistema.
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let job = self.job.clone();
-        let name = format!("{}.{}", self.name, job.format.extension());
+        let mut name = format!("{}.{}", self.name, job.format.extension());
+        if name == self.own {
+            name = format!("{} 2.{}", self.name, job.format.extension());
+        }
         let chosen = cx.prompt_for_new_path(&self.folder, Some(&name));
         window.close_dialog(cx);
         window
@@ -311,11 +336,11 @@ impl ExportDialog {
         let cancel = labeled(cancel, t("dialog.cancel"), cx)
             .on_click(|_, window, cx| window.close_dialog(cx));
         let copy = labeled(Button::new("draw-export-copy"), t("draw.export.copy"), cx)
-            .disabled(!self.ready)
+            .disabled(!(self.has_drawing() && self.png_fits()))
             .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)));
         let save = Button::new("draw-export-save").primary();
         let save = labeled(save, t("draw.export.save"), cx)
-            .disabled(!self.ready)
+            .disabled(!self.can_save())
             .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
         div()
             .h_flex()
@@ -338,7 +363,13 @@ impl ExportDialog {
 
 impl Render for ExportDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let preview = self.preview.clone().map(|(image, [width, height])| {
+        let too_large = (!self.png_fits()).then(|| {
+            div()
+                .debug_selector(|| "draw-export-too-large".to_owned())
+                .text_color(cx.theme().warning)
+                .child(t("draw.export.too_large"))
+        });
+        let preview = self.preview.clone().map(|(image, [width, height], _)| {
             div()
                 .debug_selector(|| "draw-export-preview".to_owned())
                 .child(img(ImageSource::Render(image)).w(px(width)).h(px(height)))
@@ -362,13 +393,14 @@ impl Render for ExportDialog {
                     .children(preview),
             )
             .children(rows)
+            .children(too_large)
             .child(buttons)
     }
 }
 
 impl Board {
     /// A pasta do desenho e o nome dele sem o final, para sugerir o arquivo.
-    fn export_place(&self, cx: &mut App) -> Option<(PathBuf, String)> {
+    fn export_place(&self, cx: &mut App) -> Option<(PathBuf, String, String)> {
         let note = self.note.clone();
         let workspace = self.context.workspace.clone();
         let path = workspace
@@ -380,7 +412,7 @@ impl Board {
             .and_then(|parent| fs.vault().absolute_path(&parent).ok())
             .unwrap_or_else(|| fs.root().to_owned());
         let name = file_kinds(cx).display_name(&path).to_owned();
-        Some((folder, name))
+        Some((folder, name, path.name().to_owned()))
     }
 
     /// Abre o diálogo sobre o desenho como o texto o diz agora.
@@ -395,7 +427,7 @@ impl Board {
         let Ok(scene) = Scene::read(&self.note.read(cx).text(cx)) else {
             return;
         };
-        let Some((folder, name)) = self.export_place(cx) else {
+        let Some((folder, name, own)) = self.export_place(cx) else {
             return;
         };
         let found = files::locate(&files::names(&scene), &self.context, cx);
@@ -418,6 +450,7 @@ impl Board {
                 selected,
                 folder,
                 name,
+                own,
                 ready: false,
                 preview: None,
                 painting: None,
@@ -441,10 +474,20 @@ impl Board {
         });
         window.open_dialog(cx, move |shown, _, _| {
             let dialog = dialog.clone();
+            let on_enter = dialog.clone();
             shown
                 .title(t("draw.export.title"))
                 .w(px(DRAW_EXPORT_WIDTH))
                 .content(move |content, _, _| content.child(dialog.clone()))
+                // Enter salva; o `save` já fecha o diálogo.
+                .on_ok(move |_, window, cx| {
+                    on_enter.update(cx, |this, cx| {
+                        if this.can_save() {
+                            this.save(window, cx);
+                        }
+                    });
+                    false
+                })
         });
     }
 }
