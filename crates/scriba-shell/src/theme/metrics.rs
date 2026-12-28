@@ -602,6 +602,8 @@ pub const TRANSCRIBE_NARROW: f32 = 440.;
 pub const TRANSCRIBE_PADDING: f32 = 9.;
 pub const TRANSCRIBE_ICON: f32 = 14.;
 pub const TRANSCRIBE_FOOTER: f32 = 38.;
+/// Com uma linha de botões, soma a altura do rodapé; com duas, é o respiro.
+pub const TRANSCRIBE_FOOTER_Y: f32 = 5.5;
 pub const TRANSCRIBE_FOOTER_ICON: f32 = 15.;
 pub const TRANSCRIBE_BUTTON: f32 = 26.;
 /// Uma barra de progresso, e o mínimo dela ao lado do texto.

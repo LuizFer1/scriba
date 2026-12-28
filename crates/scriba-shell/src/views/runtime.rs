@@ -35,6 +35,9 @@ pub struct Service {
     pub woke: fn(&mut App),
     /// A janela principal voltou a ter o foco.
     pub focused: fn(&mut App),
+    /// No vault aberto, uma nota, arquivo ou pasta passou do primeiro caminho
+    /// para o segundo. A janela está em uso.
+    pub moved: fn(&Path, &VaultPath, &VaultPath, &mut App),
     /// Outro computador pode ter mudado o que há em `.scriba/`: quem o guarda na
     /// memória relê.
     pub received: fn(&mut App),
@@ -62,6 +65,7 @@ impl Service {
         running: |_| false,
         woke: |_| {},
         focused: |_| {},
+        moved: |_, _, _, _| {},
         received: |_| {},
         quit: |_| {},
         off: |_| {},
@@ -191,6 +195,15 @@ pub(crate) fn question_before_exit(cx: &App) -> Option<Question> {
 pub(crate) fn focused(cx: &mut App) {
     for service in services(cx) {
         (service.focused)(cx);
+    }
+}
+
+/// No vault em `root`, `old` agora é `new`.
+pub(crate) fn moved(root: &Path, old: &VaultPath, new: &VaultPath, cx: &mut App) {
+    if cx.has_global::<Runtime>() {
+        for service in services(cx) {
+            (service.moved)(root, old, new, cx);
+        }
     }
 }
 

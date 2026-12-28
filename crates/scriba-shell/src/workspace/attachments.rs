@@ -261,7 +261,9 @@ pub fn insert_below_on_disk(
     text: &str,
 ) -> Result<Attached, FsError> {
     let fs = VaultFs::open_as(place.vault, place.mode)?;
-    put_on_disk(&fs, place.note, text, |note| line_embedding(note, file))
+    let below = |note: &str| line_embedding(note, file);
+    below(&fs.read(place.note)?.content).ok_or(FsError::NotFound)?;
+    put_on_disk(&fs, place.note, text, below)
 }
 
 /// Põe `line` na `note` onde `at` diz; sem posição, no fim.
@@ -420,8 +422,8 @@ impl Workspace {
 
     /// Põe `text` logo abaixo de `file`, embutido na nota: onde a posição está
     /// agora ou, com a nota fechada ou recarregada, abaixo da primeira linha
-    /// que o embute; sem nenhuma, no fim. É uma edição só, que o Ctrl+Z desfaz.
-    /// Se a nota sumiu, nada muda.
+    /// que o embute. É uma edição só, que o Ctrl+Z desfaz. Se a nota sumiu, ou
+    /// nela não há o `file`, nada muda: pode ser outra, com o mesmo nome.
     pub fn insert_below(
         &mut self,
         place: &Place,
@@ -435,21 +437,47 @@ impl Workspace {
         }
         let note = self.note_now(place, window, cx);
         let below = |note: &str| line_embedding(note, file);
+        let anchored = place.anchor.and_then(|anchor| self.anchored(anchor, cx));
+        if anchored.is_none() {
+            below(&self.read_note(&note, cx)?).ok_or(FsError::NotFound)?;
+        }
         self.put_line(note, place.anchor, text, below, window, cx)
     }
 
-    /// Mostra a nota de `place`, na posição dele se ela ainda vale.
-    pub fn show_place(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) {
+    /// Mostra `file`, embutido na nota de `place`.
+    pub fn show_embed(
+        &mut self,
+        place: &Place,
+        file: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.fs(cx).is_none_or(|fs| fs.root() != place.vault) {
             let note = Some(place.note.clone());
             return self.switch_vault(place.vault.to_owned(), place.mode, note, window, cx);
         }
         let anchored = place.anchor.and_then(|anchor| self.anchored(anchor, cx));
         let (note, at) = match anchored {
-            Some((note, _, at)) => (note, Some(at..at)),
+            Some((note, _, at)) => (note, Some(at)),
             None => (place.note.clone(), None),
         };
-        self.open_at(&note, at, window, cx);
+        self.open_at(&note, None, window, cx);
+        let Some(open) = self.active_note().filter(|open| open.path == note) else {
+            return;
+        };
+        let text = open.document.text();
+        let Some(at) = at.or_else(|| line_embedding(text, file)) else {
+            return;
+        };
+        // Na linha dele, o cursor mostraria o `![[…]]` no lugar do que ele
+        // desenha: fica na de baixo ou, se não há, na de cima.
+        let below = text
+            .get(at..)
+            .and_then(|rest| Some(at + rest.find('\n')? + 1));
+        let beside = below.or_else(|| text.get(..at)?.rfind('\n')).unwrap_or(at);
+        let editor = open.view.read(cx).editor().clone();
+        self.reveal_in_active(at..at, window, cx);
+        editor.update(cx, |editor, cx| editor.select(beside..beside, cx));
     }
 
     /// A nota de `place` como ela está agora, já sabendo o que mudou no disco.
@@ -686,8 +714,11 @@ mod tests {
             put("![](sons/A%20b.flac)\r\nfim\r\n"),
             "![](sons/A%20b.flac)\r\n\r\num\r\n\r\ndois\r\n\r\nfim\r\n"
         );
-        // O embed saiu da nota: o texto não se perde.
-        assert_eq!(put("fim"), "fim\n\num\n\ndois\n");
+        // Sem o embed, pode ser outra nota no mesmo caminho.
+        std::fs::write(dir.path().join("a.md"), "fim").unwrap();
+        let other = insert_below_on_disk(&closed(dir.path(), &note), &sound, "um");
+        assert!(matches!(other, Err(FsError::NotFound)));
+        assert_eq!(std::fs::read(dir.path().join("a.md")).unwrap(), b"fim");
 
         std::fs::remove_file(dir.path().join("a.md")).unwrap();
         let gone = insert_below_on_disk(&closed(dir.path(), &note), &sound, "um");

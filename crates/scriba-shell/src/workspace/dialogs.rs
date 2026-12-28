@@ -454,8 +454,9 @@ pub fn switch_plugin(id: &'static str, on: bool, window: &mut Window, cx: &mut A
     }
     match question_before_off(cx, id) {
         Some(question) => {
-            let turn_off = move |_: &mut Window, cx: &mut App| plugins::turn_off(cx, id);
-            ask_first("plugin-ask", question, turn_off, window, cx);
+            let again = move |cx: &App| plugins::question(cx, id);
+            let turn_off = Rc::new(move |_: &mut Window, cx: &mut App| plugins::turn_off(cx, id));
+            ask_first("plugin-ask", question, again, turn_off, window, cx);
         }
         None => plugins::turn_off(cx, id),
     }
@@ -497,12 +498,17 @@ fn question_before_off(cx: &App, id: &str) -> Option<Question> {
     })
 }
 
+/// O que vem depois da resposta.
+type Go = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// Faz a pergunta de um plugin e, com a resposta, segue com `go`. Voltar não
-/// muda nada. `id` é o do diálogo nos testes.
+/// muda nada, e depois de [`Other`] vem o que `again` ainda perguntar. `id` é o
+/// do diálogo nos testes.
 pub(crate) fn ask_first(
     id: &'static str,
     asked: Question,
-    go: impl Fn(&mut Window, &mut App) + 'static,
+    again: impl Fn(&App) -> Option<Question> + Copy + 'static,
+    go: Go,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -512,7 +518,6 @@ pub(crate) fn ask_first(
         Some(_) => t("dialog.back"),
         None => t("dialog.cancel"),
     };
-    let go = Rc::new(go);
     let confirm = go.clone();
     let buttons = move |cx: &App| {
         let cancel = question::button("plugin-ask-cancel", back.clone(), cx)
@@ -527,9 +532,12 @@ pub(crate) fn ask_first(
                 .on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     first(cx);
-                    // O que ele adiou vem antes de seguir.
+                    // O que ele adiou vem antes de seguir, e pode não ter dado certo.
                     let go = go.clone();
-                    window.defer(cx, move |window, cx| go(window, cx));
+                    window.defer(cx, move |window, cx| match again(cx) {
+                        Some(asked) => ask_first(id, asked, again, go, window, cx),
+                        None => go(window, cx),
+                    });
                 });
             ("plugin-ask-other", button)
         });

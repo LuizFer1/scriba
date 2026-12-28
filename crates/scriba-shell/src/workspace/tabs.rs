@@ -96,14 +96,6 @@ impl Tab {
 /// O que fazer depois que as abas estiverem gravadas ou descartadas.
 pub(crate) type Then = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
-/// `path` é `base` ou está dentro dela, sem diferenciar maiúsculas.
-pub(crate) fn is_under(path: &VaultPath, base: &VaultPath) -> bool {
-    let path = path.as_str().to_lowercase();
-    let base = base.as_str().to_lowercase();
-    path.strip_prefix(&base)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
 impl Workspace {
     pub fn tab_ids(&self) -> Vec<u64> {
         self.panes.iter().map(|tab| tab.id).collect()
@@ -581,9 +573,7 @@ impl Workspace {
     pub(crate) fn retarget_tabs(&mut self, old: &VaultPath, new: &VaultPath) {
         for tab in self.panes.iter_mut() {
             if let Content::Note(note) = &mut tab.content
-                && is_under(&note.path, old)
-                && let Some(rest) = note.path.as_str().get(old.as_str().len()..)
-                && let Ok(path) = VaultPath::new(&format!("{}{rest}", new.as_str()))
+                && let Some(path) = note.path.moved(old, new)
             {
                 *note.location.borrow_mut() = path.clone();
                 note.path = path;
@@ -594,7 +584,7 @@ impl Workspace {
     pub(crate) fn tabs_under(&self, path: &VaultPath) -> Vec<u64> {
         self.panes
             .iter()
-            .filter(|tab| tab.note().is_some_and(|note| is_under(&note.path, path)))
+            .filter(|tab| tab.note().is_some_and(|note| note.path.is_under(path)))
             .map(|tab| tab.id)
             .collect()
     }
@@ -610,7 +600,3 @@ impl Workspace {
 pub(crate) fn default_note_mode(cx: &App) -> NoteMode {
     NoteMode::from(app::settings(cx).editor.default_mode)
 }
-
-#[cfg(test)]
-#[path = "tabs_tests.rs"]
-mod tests;

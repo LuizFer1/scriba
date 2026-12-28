@@ -77,6 +77,22 @@ fn normalizes_paths() {
 }
 
 #[test]
+fn a_path_is_under_itself_and_its_folders() {
+    assert!(p("a/b.md").is_under(&p("a")));
+    assert!(p("A/b.md").is_under(&p("a")));
+    assert!(p("a/b.md").is_under(&p("a/b.md")));
+    assert!(!p("ab/c.md").is_under(&p("a")));
+}
+
+#[test]
+fn a_path_follows_the_folder_that_moved() {
+    let moved = |path: &str, old: &str, new: &str| p(path).moved(&p(old), &p(new));
+    assert_eq!(moved("a/b.md", "a/b.md", "z.md"), Some(p("z.md")));
+    assert_eq!(moved("A/b/c.md", "a", "x/y"), Some(p("x/y/b/c.md")));
+    assert_eq!(moved("ab/c.md", "a", "x"), None);
+}
+
+#[test]
 fn open_requires_an_existing_folder() {
     let dir = TempDir::new().unwrap();
     assert!(Vault::open(dir.path().join("missing")).is_err());

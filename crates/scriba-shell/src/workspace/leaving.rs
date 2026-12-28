@@ -3,6 +3,7 @@
 //! que falta. Para sair, quem tem algo a perder pergunta primeiro.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
@@ -65,7 +66,8 @@ impl Workspace {
             let Some(then) = then.take() else { return };
             let _ = workspace.update(cx, |this, cx| then(this, window, cx));
         };
-        ask_first("exit-ask", question, go, window, cx);
+        let again = runtime::question_before_exit;
+        ask_first("exit-ask", question, again, Rc::new(go), window, cx);
     }
 
     fn save_after(
