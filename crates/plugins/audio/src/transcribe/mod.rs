@@ -6,16 +6,20 @@ mod chunks;
 mod client;
 mod download;
 mod engine;
+mod library;
 mod machine;
 mod models;
+mod queue;
 mod sound;
 mod worker;
 
 pub use chunks::append;
 pub use client::{COMMAND, Process, Running, Transcriber};
 pub use download::{Body, DownloadError, Source, Step, Store};
+pub use library::{Library, State};
 pub use machine::{can_transcribe, free_memory};
 pub use models::{LIGHT, MODELS, Model, PRECISE};
+pub use queue::{LANGUAGES, Outcome, Queue, Request, Stage, Tell, Ticket, spoken};
 pub use worker::{Engine, Event, Failure, Job, run, serve};
 
 #[cfg(test)]
