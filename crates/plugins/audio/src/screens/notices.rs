@@ -12,7 +12,7 @@ use scriba_shell::workspace::fs::FsError;
 
 use super::texts;
 use crate::labels::{audio_name, spelled, time};
-use crate::transcribe::{Desk, Outcome, Ticket};
+use crate::transcribe::{Desk, Outcome, Request, Ticket};
 
 /// Avisa, na janela em que se pediu, como `ticket` acabou.
 pub fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
@@ -55,18 +55,25 @@ fn placed(ticket: &Ticket, attached: Attached, cx: &App) -> Notification {
 
 /// O botão "Ver na nota", que leva ao tocador; `id` o nomeia nos testes.
 fn with_show(notice: Notification, id: &'static str, ticket: &Ticket) -> Notification {
-    let request = ticket.request.clone();
+    let (request, number) = (ticket.request.clone(), ticket.id);
     notice.pr_0().action(move |_, _, cx| {
         let request = request.clone();
         card_button(id, t("audio.show_in_note"), cx).on_click(cx.listener(
             move |notification, _, window, cx| {
                 notification.dismiss(window, cx);
+                let request = still(number, cx).unwrap_or_else(|| request.clone());
                 let _ = request.workspace.update(cx, |workspace, cx| {
                     workspace.show_embed(&request.place(), &request.file, window, cx);
                 });
             },
         ))
     })
+}
+
+/// O pedido `number`, se ainda espera a pessoa, com os caminhos de agora.
+fn still(number: u64, cx: &App) -> Option<Request> {
+    let desk = Desk::opened(cx)?;
+    desk.queue.read(cx).request(number).cloned()
 }
 
 fn silent(ticket: &Ticket, cx: &App) -> Notification {
@@ -118,14 +125,17 @@ fn refused(ticket: &Ticket, error: &FsError, cx: &App) -> Notification {
     };
     let title = t("transcribe.refused.title");
     let notice = warning("transcribe-refused", title, text, cx);
-    let (audio, text) = (request.audio.clone(), ticket.text.clone());
+    let (number, text) = (ticket.id, ticket.text.clone());
     notice.action(move |_, _, cx| {
-        let (audio, text) = (audio.clone(), text.clone());
+        let text = text.clone();
         card_button("copy-transcription", t("transcribe.copy"), cx).on_click(cx.listener(
             move |notification, _, window, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                if let Some(desk) = Desk::opened(cx) {
-                    desk.queue.update(cx, |queue, cx| queue.copy(&audio, cx));
+                if let Some(request) = still(number, cx)
+                    && let Some(desk) = Desk::opened(cx)
+                {
+                    let audio = &request.audio;
+                    desk.queue.update(cx, |queue, cx| queue.copy(audio, cx));
                 }
                 notification.dismiss(window, cx);
             },

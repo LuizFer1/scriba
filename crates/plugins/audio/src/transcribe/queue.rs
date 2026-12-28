@@ -16,7 +16,7 @@ use super::chunks::append;
 use super::client::{Running, Transcriber};
 use super::library::{Library, State};
 use super::models::Model;
-use super::ticket::{Request, Stage, Ticket};
+use super::ticket::{Request, Stage, Ticket, release};
 use super::worker::{Event, Failure, Job};
 
 /// As línguas que os modelos conhecem.
@@ -83,6 +83,13 @@ impl Queue {
     /// O pedido de `audio`, se há.
     pub fn of(&self, audio: &Path) -> Option<&Ticket> {
         self.tickets.iter().find(|one| one.request.audio == audio)
+    }
+
+    /// O pedido `id`, com os caminhos de agora: a nota e o áudio podem ter
+    /// mudado de nome.
+    pub fn request(&self, id: u64) -> Option<&Request> {
+        let found = self.tickets.iter().find(|one| one.id == id);
+        found.map(|one| &one.request)
     }
 
     /// O que está sendo transcrito agora.
@@ -163,11 +170,9 @@ impl Queue {
         };
         let ticket = &mut self.tickets[at];
         let model = ticket.model;
-        if let State::Missing { .. } | State::Failed(_) = self.library.read(cx).state(model) {
-            ticket.fetching = true;
-            self.library
-                .update(cx, |library, cx| library.download(model, cx));
-        }
+        ticket.fetching |= self
+            .library
+            .update(cx, |library, cx| library.download(model, cx));
     }
 
     /// Começa o próximo, se nada está em andamento. Quem espera um modelo que
@@ -204,15 +209,15 @@ impl Queue {
                 let _ = this.update(cx, |this, cx| this.heard(id, lost, cx));
                 return;
             };
-            let held = this.update(cx, |this, _| {
-                // Cancelado enquanto abria: o processo é solto aqui.
+            let late = this.update(cx, |this, cx| {
                 let ticket = this.tickets.iter_mut().find(|one| one.id == id);
-                let ticket = ticket.filter(|one| one.is_active());
-                ticket
-                    .map(|ticket| ticket.process = Some(process))
-                    .is_some()
+                match ticket.filter(|one| one.is_active()) {
+                    Some(ticket) => ticket.process = Some(process),
+                    // Cancelado enquanto abria.
+                    None => release(process, cx),
+                }
             });
-            if !held.unwrap_or(false) {
+            if late.is_err() {
                 return;
             }
             while let Ok(event) = events.recv().await {

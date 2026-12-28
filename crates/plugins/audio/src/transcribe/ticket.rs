@@ -106,9 +106,16 @@ pub struct Ticket {
     /// O modelo está sendo baixado por causa deste pedido.
     pub(super) fetching: bool,
     /// Distingue este pedido de outro do mesmo áudio.
-    pub(super) id: u64,
+    pub id: u64,
     /// O processo; soltar encerra.
     pub(super) process: Option<Box<dyn Send>>,
+}
+
+/// Encerra `process` fora da interface: devolver a memória do modelo leva um
+/// instante.
+pub(super) fn release(process: Box<dyn Send>, cx: &App) {
+    let end = cx.background_executor().spawn(async move { drop(process) });
+    end.detach();
 }
 
 impl Ticket {
@@ -165,10 +172,8 @@ impl Ticket {
 
     /// Para de ouvir, e fica com o texto da tentativa que foi mais longe.
     pub(super) fn end(&mut self, cx: &App) {
-        // Devolver a memória do modelo leva um instante: fora da interface.
         if let Some(process) = self.process.take() {
-            let end = cx.background_executor().spawn(async move { drop(process) });
-            end.detach();
+            release(process, cx);
         }
         if let Some((text, heard)) = self.earlier.take()
             && (heard > self.heard || self.text.is_empty())

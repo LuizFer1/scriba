@@ -210,19 +210,28 @@ fn after_line<'a>(rest: &str, eol: &'a str) -> &'a str {
     }
 }
 
-/// Onde acaba a linha em que `text` embute `file`. Vale o nome: a nota pode ser
-/// de um vault que não está aberto, sem índice.
-fn line_embedding(text: &str, file: &VaultPath) -> Option<usize> {
-    let links = extract(text).links;
+/// Onde acaba a linha em que `text` embute `file`; de várias, a mais perto de
+/// `near`. Do caminho, vale o que o link diz: a nota pode ser de um vault que
+/// não está aberto, sem índice.
+fn line_embedding(text: &str, file: &VaultPath, near: Option<usize>) -> Option<usize> {
+    let path = file.as_str().to_lowercase();
     let named = |target: &str| {
-        let name = target.rsplit('/').next().unwrap_or_default();
-        name.eq_ignore_ascii_case(file.name())
+        let target = target.trim().replace('\\', "/").to_lowercase();
+        let folder = path.strip_suffix(target.trim_start_matches(['.', '/']));
+        folder.is_some_and(|folder| folder.is_empty() || folder.ends_with('/'))
     };
-    let found = links
-        .iter()
-        .find(|link| link.embed && named(&link.target))?;
-    let rest = &text[found.range.end..];
-    Some(found.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len()))
+    let links = extract(text).links;
+    let embeds = links.iter().filter(|one| one.embed && named(&one.target));
+    let lines = embeds.map(|one| {
+        let rest = &text[one.range.end..];
+        let end = one.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len());
+        (one.range.start, end)
+    });
+    let gap = |(start, end): &(usize, usize)| {
+        let away = |near: usize| start.saturating_sub(near).max(near.saturating_sub(*end));
+        near.map_or(0, away)
+    };
+    lines.min_by_key(gap).map(|(_, end)| end)
 }
 
 /// Uma nota só para o anexo, ao lado de onde estaria a que sumiu.
@@ -261,7 +270,7 @@ pub fn insert_below_on_disk(
     text: &str,
 ) -> Result<Attached, FsError> {
     let fs = VaultFs::open_as(place.vault, place.mode)?;
-    let below = |note: &str| line_embedding(note, file);
+    let below = |note: &str| line_embedding(note, file, None);
     below(&fs.read(place.note)?.content).ok_or(FsError::NotFound)?;
     put_on_disk(&fs, place.note, text, below)
 }
@@ -402,7 +411,7 @@ impl Workspace {
         let path = create_attachment(&fs, &config, item.place.mode, &note, file, item.bytes)?;
         self.attachment_created(&path, cx);
         let embed = embed_of(&self.index.read(cx).data(), &config, &note, &path);
-        match self.put_line(note, item.place.anchor, &embed, |_| None, window, cx) {
+        match self.put_line(note, item.place.anchor, &embed, |_, at| at, window, cx) {
             Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
                 let made = note_of_its_own(&fs, item, &embed)
                     .inspect_err(|_| undo_attachment(&fs, &path))?;
@@ -420,10 +429,10 @@ impl Workspace {
         }
     }
 
-    /// Põe `text` logo abaixo de `file`, embutido na nota: onde a posição está
-    /// agora ou, com a nota fechada ou recarregada, abaixo da primeira linha
-    /// que o embute. É uma edição só, que o Ctrl+Z desfaz. Se a nota sumiu, ou
-    /// nela não há o `file`, nada muda: pode ser outra, com o mesmo nome.
+    /// Põe `text` logo abaixo da linha que embute `file` na nota: de várias, a
+    /// mais perto da posição ou, com a nota fechada ou recarregada, a primeira.
+    /// É uma edição só, que o Ctrl+Z desfaz. Se a nota sumiu, ou nela não há
+    /// mais o `file`, nada muda: ele pode ter ido para outra.
     pub fn insert_below(
         &mut self,
         place: &Place,
@@ -436,11 +445,8 @@ impl Workspace {
             return insert_below_on_disk(place, file, text);
         }
         let note = self.note_now(place, window, cx);
-        let below = |note: &str| line_embedding(note, file);
-        let anchored = place.anchor.and_then(|anchor| self.anchored(anchor, cx));
-        if anchored.is_none() {
-            below(&self.read_note(&note, cx)?).ok_or(FsError::NotFound)?;
-        }
+        let below = |note: &str, at| line_embedding(note, file, at);
+        below(&self.read_note(&note, cx)?, None).ok_or(FsError::NotFound)?;
         self.put_line(note, place.anchor, text, below, window, cx)
     }
 
@@ -466,7 +472,7 @@ impl Workspace {
             return;
         };
         let text = open.document.text();
-        let Some(at) = at.or_else(|| line_embedding(text, file)) else {
+        let Some(at) = line_embedding(text, file, at).or(at) else {
             return;
         };
         // Na linha dele, o cursor mostraria o `![[…]]` no lugar do que ele
@@ -497,14 +503,14 @@ impl Workspace {
         note
     }
 
-    /// Põe `line` na `note`: em `anchor` ou, se ela já não vale, onde `or_else`
-    /// diz. [`FsError::Conflict`] também se a nota mudou por fora bem na hora.
+    /// Põe `line` na `note` onde `place` diz, sabendo onde `anchor` está, se ela
+    /// ainda vale; sem posição, no fim. [`FsError::Conflict`] também se a nota mudou por fora bem na hora.
     fn put_line(
         &mut self,
         note: VaultPath,
         anchor: Option<&Anchor>,
         line: &str,
-        or_else: impl Fn(&str) -> Option<usize>,
+        place: impl Fn(&str, Option<usize>) -> Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Attached, FsError> {
@@ -516,7 +522,7 @@ impl Workspace {
         });
         let mut placed = Placed::default();
         let insert = |text: &str| {
-            placed = with_line(text, at.or_else(|| or_else(text)), line);
+            placed = with_line(text, place(text, at), line);
             std::mem::take(&mut placed.text)
         };
         let edited = match self.edit_note(&note, insert, window, cx) {

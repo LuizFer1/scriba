@@ -8,10 +8,11 @@ use scriba_shell::views::runtime::{Service, register_service};
 use super::lifecycle::plugin;
 use super::*;
 
-/// O que se perderia ao sair, e o que foi chamado desde que o teste começou.
+/// Quantas coisas se perderiam ao sair, e o que foi chamado desde que o teste
+/// começou.
 #[derive(Default)]
 struct Busy {
-    asks: bool,
+    unsaved: usize,
     calls: Vec<&'static str>,
 }
 
@@ -23,15 +24,21 @@ fn call(cx: &mut App, what: &'static str) {
 
 const BUSY: Service = Service {
     ask_exit: |cx| {
-        cx.global::<Busy>().asks.then(|| Question {
+        (cx.global::<Busy>().unsaved > 0).then(|| Question {
             title: "Parar e fechar?".into(),
             text: "x".into(),
             ok: "Parar".into(),
             strong: None,
-            // Adiado, como o texto que entra na nota.
+            // Adiado, como o texto que entra na nota. Guarda uma por vez.
             other: Some(Other {
                 label: "Guardar".into(),
-                first: |cx| cx.defer(|cx| call(cx, "keep")),
+                first: |cx| {
+                    cx.defer(|cx| {
+                        cx.global_mut::<Busy>().unsaved -= 1;
+                        call(cx, "keep");
+                    })
+                },
+                main: cx.global::<Busy>().unsaved > 1,
             }),
         })
     },
@@ -53,7 +60,7 @@ fn open_busy(cx: &mut TestAppContext) -> (TempDir, Shell, &mut VisualTestContext
     }
     let dir = vault(&[("a.md", "x\n")]);
     let asks = Busy {
-        asks: true,
+        unsaved: 1,
         ..Busy::default()
     };
     cx.update(|cx| cx.set_global(asks));
@@ -103,6 +110,27 @@ fn the_other_answer_does_its_part_before_leaving(cx: &mut TestAppContext) {
     assert!(!cx.simulate_close());
     press(cx, "plugin-ask-other");
     assert_eq!((closed(&app), calls(&app)), (true, vec!["keep", "exit"]));
+}
+
+#[gpui_kit::test]
+fn what_is_left_after_the_other_answer_asks_again(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = open_busy(cx);
+    let app = cx.cx.clone();
+    app.update(|cx| cx.global_mut::<Busy>().unsaved = 2);
+    assert!(!cx.simulate_close());
+    // Sendo a principal, é também a do Enter.
+    settle(cx);
+    let left = |cx: &mut VisualTestContext, id| cx.debug_bounds(id).unwrap().left();
+    assert!(left(cx, "plugin-ask-ok") < left(cx, "plugin-ask-other"));
+    keys(cx, "enter");
+    settle(cx);
+    assert_eq!((closed(&app), calls(&app)), (false, vec!["keep"]));
+    assert!(has_dialog(cx));
+    press(cx, "plugin-ask-other");
+    assert_eq!(
+        (closed(&app), calls(&app)),
+        (true, vec!["keep", "keep", "exit"])
+    );
 }
 
 #[gpui_kit::test]

@@ -518,44 +518,53 @@ pub(crate) fn ask_first(
         Some(_) => t("dialog.back"),
         None => t("dialog.cancel"),
     };
-    let confirm = go.clone();
+    let main = other.as_ref().is_some_and(|other| other.main);
+    let other = other.map(|Other { label, first, .. }| {
+        let go = go.clone();
+        let act: Go = Rc::new(move |window, cx| {
+            first(cx);
+            // O que ele adiou vem antes de seguir, e pode não ter dado certo.
+            let go = go.clone();
+            window.defer(cx, move |window, cx| match again(cx) {
+                Some(asked) => ask_first(id, asked, again, go, window, cx),
+                None => go(window, cx),
+            });
+        });
+        (label, act)
+    });
+    let enter = match &other {
+        Some((_, act)) if main => act.clone(),
+        _ => go.clone(),
+    };
     let buttons = move |cx: &App| {
+        let answer = |id, label: &SharedString, act: &Go, main: bool| {
+            let button = question::button(id, label.clone(), cx);
+            let button = if main {
+                button.primary().font_semibold()
+            } else {
+                button.outline().bg(cx.theme().popover)
+            };
+            let act = act.clone();
+            let button = button.on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                act(window, cx);
+            });
+            (id, button)
+        };
         let cancel = question::button("plugin-ask-cancel", back.clone(), cx)
             .ghost()
             .text_color(cx.theme().secondary_foreground)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let other = other.clone().map(|Other { label, first }| {
-            let go = go.clone();
-            let button = question::button("plugin-ask-other", label, cx)
-                .outline()
-                .bg(cx.theme().popover)
-                .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
-                    first(cx);
-                    // O que ele adiou vem antes de seguir, e pode não ter dado certo.
-                    let go = go.clone();
-                    window.defer(cx, move |window, cx| match again(cx) {
-                        Some(asked) => ask_first(id, asked, again, go, window, cx),
-                        None => go(window, cx),
-                    });
-                });
-            ("plugin-ask-other", button)
-        });
-        let go = go.clone();
-        let ok = question::button("plugin-ask-ok", ok.clone(), cx)
-            .primary()
-            .font_semibold()
-            .on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                go(window, cx);
-            });
-        let mut buttons = vec![("plugin-ask-cancel", cancel)];
-        buttons.extend(other);
-        buttons.push(("plugin-ask-ok", ok));
-        buttons
+        let other = other.as_ref();
+        let other = other.map(|(label, act)| answer("plugin-ask-other", label, act, main));
+        let ok = Some(answer("plugin-ask-ok", &ok, &go, !main));
+        // A principal é a última.
+        let (before, last) = if main { (ok, other) } else { (other, ok) };
+        let cancel = Some(("plugin-ask-cancel", cancel));
+        [cancel, before, last].into_iter().flatten().collect()
     };
     let on_ok = move |window: &mut Window, cx: &mut App| {
-        confirm(window, cx);
+        enter(window, cx);
         true
     };
     question::ask(id, asked, buttons, on_ok, window, cx);

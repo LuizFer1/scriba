@@ -146,10 +146,15 @@ impl Library {
         cx.refresh_windows();
     }
 
-    /// Começa ou continua a baixar `model`; o que já veio é aproveitado.
-    pub fn download(&mut self, model: &'static Model, cx: &mut Context<Self>) {
-        if self.stops.contains_key(model.id) || self.state(model) == State::Ready {
-            return;
+    /// Começa ou continua a baixar `model`; o que já veio é aproveitado. `false`
+    /// se ele já está pronto, ou se outro pedido o está baixando.
+    pub fn download(&mut self, model: &'static Model, cx: &mut Context<Self>) -> bool {
+        if self.state(model) == State::Ready {
+            return false;
+        }
+        if let Some(stop) = self.stops.get(model.id) {
+            // Cancelado há um instante, ele ainda não parou: segue.
+            return stop.swap(false, Ordering::Relaxed);
         }
         let stop = Arc::new(AtomicBool::new(false));
         self.stops.insert(model.id, stop.clone());
@@ -178,7 +183,7 @@ impl Library {
             });
         if let Err(error) = started {
             self.heard(model, News::Ended(Err(error.into())), cx);
-            return;
+            return true;
         }
         cx.spawn(async move |this, cx| {
             while let Ok(news) = news.recv().await {
@@ -189,6 +194,7 @@ impl Library {
             }
         })
         .detach();
+        true
     }
 
     fn heard(&mut self, model: &'static Model, news: News, cx: &mut Context<Self>) {

@@ -127,7 +127,8 @@ fn draw_model(desk: &Desk, model: &'static Model, window: &mut Window, cx: &mut 
                 .flex_none()
                 .items_end()
                 .gap(zoomed(cx, SPACE_1))
-                .w(zoomed(cx, MODEL_ACTIONS))
+                // Em outra língua, ou com outra fonte, o botão pode ser maior.
+                .min_w(zoomed(cx, MODEL_ACTIONS))
                 .children(actions(desk, model, state, cx)),
         )
 }
@@ -262,8 +263,8 @@ fn source(model: &'static Model, cx: &App) -> Div {
         .mt(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(theme.muted_foreground)
-        .child(format!("{} · Apache-2.0\u{a0}", model.name))
-        .child(div().flex().flex_none().child("·\u{a0}").child(link))
+        .child(format!("{} · Apache-2.0 ·\u{a0}", model.name))
+        .child(link)
 }
 
 /// Os botões à direita, conforme o que falta para o modelo poder ser usado.

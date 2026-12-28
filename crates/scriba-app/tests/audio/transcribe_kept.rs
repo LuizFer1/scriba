@@ -8,7 +8,9 @@ use gpui_kit::TestAppContext;
 use scriba_plugin_audio::testing::Dictated;
 use scriba_plugin_audio::transcribe::{Event, Failure, Stage, State, choose};
 use scriba_shell::testing::*;
+use scriba_shell::workspace::fs::FsError;
 use scriba_shell::workspace::panels::VaultMode;
+use scriba_shell::workspace::{Place, insert_below_on_disk};
 
 use super::transcribe::{Desk, NOTE, bare_with, desk, dictate, tell};
 
@@ -107,6 +109,63 @@ fn the_text_of_a_note_that_is_gone_waits_to_be_copied(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn another_note_in_the_same_place_does_not_receive_the_text(cx: &mut TestAppContext) {
     refused(cx, Some("# Outra\n\nsem áudio\n"));
+}
+
+/// Apaga `text` da nota em foco, como quem o seleciona e recorta.
+fn cut(desk: &mut Desk, text: &str) {
+    let shell = desk.rig.shell.clone();
+    on_shell(&shell, desk.rig.cx, |shell, _, cx| {
+        let at = shell.active_text().unwrap().find(text).unwrap();
+        let tab = shell.tab(shell.active_tab_id().unwrap()).unwrap();
+        let editor = tab.note().unwrap().view.read(cx).editor().clone();
+        editor.update(cx, |editor, cx| editor.select(at..at + text.len(), cx));
+    });
+    keys(desk.rig.cx, "backspace");
+}
+
+#[gpui_kit::test]
+fn an_audio_taken_out_of_the_open_note_does_not_leave_its_text_there(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let typing = desk.started(1);
+    cut(&mut desk, "![[a.wav]]\n\n");
+    assert_eq!(desk.text(), NOTE.replace("![[a.wav]]\n\n", ""));
+    dictate(&typing);
+    assert_eq!(desk.told(), [format!("a.wav recusado: {TEXT}")]);
+    assert_eq!(desk.text(), NOTE.replace("![[a.wav]]\n\n", ""));
+}
+
+#[gpui_kit::test]
+fn the_text_goes_below_an_audio_that_left_and_came_back(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let typing = desk.started(1);
+    cut(&mut desk, "![[a.wav]]");
+    keys(desk.rig.cx, "ctrl-z");
+    assert_eq!(desk.text(), NOTE);
+    dictate(&typing);
+    assert_eq!(desk.told(), ["a.wav em a.md"]);
+    let text = NOTE.replace("![[a.wav]]", &format!("![[a.wav]]\n\n{TEXT}"));
+    assert_eq!(desk.text(), text);
+}
+
+#[test]
+fn of_two_audios_with_one_name_the_folder_decides() {
+    let two = "![[1/voz.wav]]\n\n![](../2/Voz.wav)\n\n![[outra voz.wav]]\n";
+    let dir = vault(&[("a.md", two)]);
+    let note = vault_path("a.md");
+    let place = Place {
+        vault: dir.path(),
+        mode: VaultMode::Normal,
+        note: &note,
+        anchor: None,
+    };
+    let elsewhere = insert_below_on_disk(&place, &vault_path("3/voz.wav"), "x");
+    assert!(matches!(elsewhere, Err(FsError::NotFound)));
+    assert_eq!(content(&dir, "a.md"), two);
+    insert_below_on_disk(&place, &vault_path("2/voz.wav"), "x").unwrap();
+    let written = two.replace("Voz.wav)\n", "Voz.wav)\n\nx\n");
+    assert_eq!(content(&dir, "a.md"), written);
 }
 
 #[gpui_kit::test]
@@ -218,6 +277,16 @@ fn who_still_waits_keeps_the_download_going(cx: &mut TestAppContext) {
     desk.ask("c.wav");
     desk.change(|queue, audio, cx| queue.cancel(audio, cx));
     let coming = State::Downloading { received: 0 };
+    assert_eq!(desk.state(precise), coming);
+    // Quem volta atrás antes de ele parar segue com o mesmo.
+    let library = desk.library.clone();
+    desk.rig.cx.update(|_, cx| {
+        library.update(cx, |library, cx| {
+            library.cancel(precise);
+            assert!(library.download(precise, cx));
+            assert!(!library.download(precise, cx));
+        });
+    });
     assert_eq!(desk.state(precise), coming);
     // O último a desistir é que para o download.
     let (queue, audio) = (desk.queue.clone(), desk.audio("c.wav"));

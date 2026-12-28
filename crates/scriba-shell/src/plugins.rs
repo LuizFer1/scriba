@@ -59,6 +59,8 @@ pub struct Question {
 pub struct Other {
     pub label: SharedString,
     pub first: fn(&mut App),
+    /// É a resposta que não perde nada: o botão principal, e o que Enter faz.
+    pub main: bool,
 }
 
 /// Como a página Plugins apresenta um plugin. Os textos saem do id:

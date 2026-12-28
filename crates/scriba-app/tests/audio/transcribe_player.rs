@@ -309,10 +309,12 @@ fn the_text_of_a_deleted_note_can_be_copied(cx: &mut TestAppContext) {
     desk.rig.shows("transcribe-refused");
     // Só ali o texto existe: o aviso não some sozinho.
     wait(desk.rig.cx, 60);
+    rename(&shell, desk.rig.cx, "a.wav", "x.wav", false);
+    assert!(desk.ticket("x.wav").is_some());
     desk.rig.click("copy-transcription");
     assert_eq!(copied(&desk.rig.cx.cx).as_deref(), Some("Primeira frase."));
     // Copiado, não há mais o que perder.
-    assert!(desk.ticket("a.wav").is_none());
+    assert!(desk.ticket("x.wav").is_none());
 }
 
 fn copied(cx: &TestAppContext) -> Option<String> {
@@ -405,6 +407,30 @@ fn a_text_the_note_refuses_holds_the_window(cx: &mut TestAppContext) {
     press(&mut desk, "plugin-ask-other");
     assert!(closed());
     assert_eq!(copied(&app).as_deref(), Some("Primeira frase."));
+}
+
+#[gpui_kit::test]
+fn a_refused_text_can_be_copied_while_another_audio_is_heard(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    let typing = halfway(&mut desk);
+    let app = desk.rig.cx.cx.clone();
+    let closed = || app.update(|cx| cx.windows().is_empty());
+    desk.rig.click("audio-transcribe-c.wav");
+    let shell = desk.rig.shell.clone();
+    open_note(&shell, desk.rig.cx, "b.md");
+    std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
+    typing.say(Event::Done);
+    desk.rig.shows("transcribe-refused");
+    desk.started(2);
+
+    assert!(!desk.rig.cx.simulate_close());
+    press(&mut desk, "plugin-ask-other");
+    settle(desk.rig.cx);
+    assert_eq!(copied(&app).as_deref(), Some("Primeira frase."));
+    // Falta a que está sendo ouvida.
+    assert!(!closed());
+    press(&mut desk, "plugin-ask-ok");
+    assert!(closed());
 }
 
 #[gpui_kit::test]

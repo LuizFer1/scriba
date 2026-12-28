@@ -203,6 +203,14 @@ fn draw(line: Line, queue: &Entity<Queue>, audio: &Path, target: &str, cx: &App)
     let state = format!("transcribe-{}-{target}", line.state);
     let shown = format!("transcribe-text-{}", line.text);
     let moving = line.fraction.is_some();
+    let mut room = AUDIO_MIDDLE;
+    let icon = line.warning.then(|| {
+        room += TRANSCRIBE_FOOTER_ICON + SPACE_3;
+        Icon::new(IconName::TriangleAlert)
+            .flex_none()
+            .size(zoomed(cx, TRANSCRIBE_FOOTER_ICON))
+            .text_color(theme.warning)
+    });
     div()
         .debug_selector(move || state)
         .flex()
@@ -219,22 +227,18 @@ fn draw(line: Line, queue: &Entity<Queue>, audio: &Path, target: &str, cx: &App)
         .border_color(theme.border)
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(theme.secondary_foreground)
-        .when(line.warning, |this| {
-            this.child(
-                Icon::new(IconName::TriangleAlert)
-                    .flex_none()
-                    .size(zoomed(cx, TRANSCRIBE_FOOTER_ICON))
-                    .text_color(theme.warning),
-            )
-        })
         .child(
             div()
                 .debug_selector(move || shown)
+                .flex()
+                .items_center()
+                .gap(zoomed(cx, SPACE_3))
                 .font_features(tabular())
                 .when(!moving, |this| {
-                    this.flex_1().flex_basis(zoomed(cx, AUDIO_MIDDLE)).min_w_0()
+                    this.flex_1().flex_basis(zoomed(cx, room)).min_w_0()
                 })
-                .child(line.text),
+                .children(icon)
+                .child(div().min_w_0().child(line.text)),
         )
         .children(line.fraction.map(|fraction| {
             div()

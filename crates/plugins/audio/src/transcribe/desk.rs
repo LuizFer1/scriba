@@ -14,6 +14,7 @@ use super::library::Library;
 use super::machine::{can_transcribe, free_memory};
 use super::models::{MODELS, Model};
 use super::queue::{Queue, Tell};
+use super::ticket::Stage;
 use crate::blocks::system_devices;
 
 /// Com que se transcreve.
@@ -85,11 +86,12 @@ impl Desk {
         cx.try_global::<Self>().cloned()
     }
 
-    /// Quanta memória está livre, se `model` pode não caber nela. A da
-    /// transcrição em andamento volta antes de a vez dele chegar.
+    /// Quanta memória está livre, se `model` pode não caber nela. A que a
+    /// transcrição em andamento já ocupa volta antes de a vez dele chegar.
     pub(crate) fn short_of_memory(&self, model: &Model, cx: &App) -> Option<u64> {
         let active = self.queue.read(cx).active();
-        let back = active.map_or(0, |one| one.model.memory);
+        let hearing = active.filter(|one| one.stage == Stage::Hearing);
+        let back = hearing.map_or(0, |one| one.model.memory);
         let free = (self.free_memory)()? + back;
         (free < model.memory + MARGIN).then_some(free)
     }

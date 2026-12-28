@@ -332,33 +332,38 @@ fn ending(what: &str, cx: &App) -> Option<Question> {
     let say = |part: &str| t(&format!("transcribe.{what}.{part}"));
     let name = audio_name(&ticket.request.file);
     let strong = Some(name.clone().into());
+    let copy = |main| Other {
+        label: say("lost.copy"),
+        first: |cx| with_queue(cx, Queue::copy_all),
+        main,
+    };
     if ticket.stage == Stage::Refused {
         return Some(Question {
             title: say("lost.title"),
             text: tf("transcribe.lost.text", &[("name", &name)]),
             ok: say("lost.ok"),
             strong,
-            other: Some(Other {
-                label: say("lost.copy"),
-                first: |cx| with_queue(cx, Queue::copy_all),
-            }),
+            other: Some(copy(true)),
         });
     }
     let percent = format!("{}%", ticket.percent());
     let args = [("name", name.as_str()), ("percent", percent.as_str())];
     let mut text = tf("transcribe.exit.text", &args);
-    if queue.has_refused() {
+    let refused = queue.has_refused();
+    if refused {
         text = format!("{text} {}", t("transcribe.lost.also")).into();
     }
+    let keep = queue.has_text().then(|| Other {
+        label: say("keep"),
+        first: |cx| with_queue(cx, Queue::keep_all),
+        main: false,
+    });
     Some(Question {
         title: say("title"),
         text,
         ok: say("ok"),
         strong,
-        other: queue.has_text().then(|| Other {
-            label: say("keep"),
-            first: |cx| with_queue(cx, Queue::keep_all),
-        }),
+        other: keep.or_else(|| refused.then(|| copy(false))),
     })
 }
 

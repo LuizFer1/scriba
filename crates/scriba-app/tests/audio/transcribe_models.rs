@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use gpui_kit::{Entity, TestAppContext, px, size};
 use scriba_app::app;
@@ -10,7 +11,7 @@ use scriba_app::commands::shell::run;
 use scriba_app::settings_page::SettingsView;
 use scriba_plugin_audio::tell;
 use scriba_plugin_audio::testing::models;
-use scriba_plugin_audio::transcribe::{DownloadError, Library, Model, State, Tools};
+use scriba_plugin_audio::transcribe::{DownloadError, Event, Library, Model, State, Tools};
 use scriba_shell::testing::*;
 
 use super::transcribe::{Desk, bare_with, dictate};
@@ -257,8 +258,14 @@ fn the_memory_of_the_one_that_runs_comes_back(cx: &mut TestAppContext) {
     // Cabe, mas por pouco: também pergunta.
     desk.rig.click("audio-transcribe-a.wav");
     desk.rig.click("transcribe-memory-ok");
-    desk.started(1);
+    let typing = desk.started(1);
+    // Ainda carregando, a memória livre não conta com a dele.
+    desk.rig.click("audio-transcribe-c.wav");
+    desk.rig.click("transcribe-memory-cancel");
+    desk.rig.leaves("transcribe-memory");
     // Quando a vez do outro chegar, a deste já voltou.
+    typing.say(Event::Loaded(Duration::from_secs(20)));
+    desk.rig.shows("transcribe-text-Transcrevendo… 0%");
     desk.rig.click("audio-transcribe-c.wav");
     assert!(!has_dialog(desk.rig.cx));
     assert!(desk.ticket("c.wav").is_some());
