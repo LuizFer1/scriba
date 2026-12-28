@@ -261,6 +261,20 @@ mod tests {
     }
 
     #[test]
+    fn what_the_eraser_marked_is_drawn_faded_until_it_is_unmarked() {
+        let scene = scene(r#"{"id": "a", "type": "rectangle", "width": 20, "height": 20}"#);
+        let mut layers = painted(&scene, &|_| None);
+        for (doomed, opacity) in [(HashSet::from(["a"]), 20.), (HashSet::new(), 100.)] {
+            change(&mut layers, &scene, &changes(vec![0], None));
+            let mut jobs = wanted(&layers, VIEW, 1.);
+            copy(&scene, &layers, &mut jobs);
+            fade(&mut jobs, &doomed);
+            let asked = jobs[0].redraw.as_ref().unwrap();
+            assert_eq!(asked.opacity, opacity);
+        }
+    }
+
+    #[test]
     fn a_gesture_reads_no_file_and_the_painting_after_it_does() {
         let mut scene =
             scene(r#"{"id": "i", "type": "image", "width": 40, "height": 40, "fileId": "x"}"#);

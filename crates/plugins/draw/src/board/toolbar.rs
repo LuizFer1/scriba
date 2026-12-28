@@ -3,6 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
@@ -132,6 +133,7 @@ fn button(
     let button = icon_button(id, icon, DRAW_TOOL_BUTTON - 2., DRAW_TOOL_ICON, on, cx)
         .tooltip(tip)
         .accessibility_label(label)
+        .when(!on, |this| this.text_color(cx.theme().secondary_foreground))
         .on_click(cx.listener(move |this, _, window, cx| {
             click(this, window, cx);
             window.focus(&this.focus.clone(), cx);

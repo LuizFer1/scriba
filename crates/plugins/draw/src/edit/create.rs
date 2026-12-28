@@ -8,11 +8,12 @@ use serde_json::{Map, Value, json};
 
 use super::transform::SNAP;
 use super::{Changes, Editor, Modifiers, Point, State};
-use crate::paint::{extent, points, simplify};
+use crate::paint::{extent, points};
 use crate::scene::{Element, Stamp};
 
-/// Quanto o traço livre simplificado pode se afastar do desenhado, na tela.
-const SMOOTHING: f64 = 0.5;
+/// A distância na tela abaixo da qual um ponto do traço livre é dispensável.
+/// Maior que isto, o `streamline` do desenho passa a cortar os cantos.
+const CLOSEST: f64 = 1.5;
 /// O alfabeto e o tamanho dos ids do Excalidraw (`nanoid`).
 const ID_ALPHABET: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
 const ID_LENGTH: usize = 21;
@@ -116,6 +117,21 @@ fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element 
         _ => Map::new(),
     };
     Element::new(raw)
+}
+
+/// Tira os pontos a menos de `apart` do anterior que ficou; as pontas ficam.
+/// Não abre vãos: o desenho suaviza o traço ponto a ponto.
+fn thin(points: &[Point], apart: f64) -> Vec<Point> {
+    let mut kept: Vec<Point> = Vec::new();
+    for (ix, &[x, y]) in points.iter().enumerate() {
+        let near = kept
+            .last()
+            .is_some_and(|[u, v]| (x - u).hypot(y - v) < apart);
+        if !near || ix + 1 == points.len() {
+            kept.push([x, y]);
+        }
+    }
+    kept
 }
 
 fn point_list(element: &mut Element) -> Option<&mut Vec<Value>> {
@@ -297,7 +313,7 @@ impl Editor {
                 if let Some(element) = self.scene.elements.get_mut(ix)
                     && self.tool == Tool::Freedraw
                 {
-                    let fewer = simplify(&points(element), SMOOTHING / zoom);
+                    let fewer = thin(&points(element), CLOSEST / zoom);
                     element.raw.insert("points".into(), json!(fewer));
                     measure(element);
                 }

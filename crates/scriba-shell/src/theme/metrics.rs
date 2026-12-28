@@ -162,7 +162,7 @@ pub const DRAW_TOOLS_TOP: f32 = 12.;
 pub const DRAW_TOOLS_PADDING: f32 = 4.;
 pub const DRAW_TOOLS_GAP: f32 = 2.;
 pub const DRAW_TOOL_BUTTON: f32 = 32.;
-pub const DRAW_TOOL_ICON: f32 = 16.;
+pub const DRAW_TOOL_ICON: f32 = 17.;
 pub const DRAW_TOOLS_RULE: f32 = 20.;
 /// As alças da escolha no quadro: o lado e o canto das quadradas.
 pub const DRAW_HANDLE: f32 = 10.;

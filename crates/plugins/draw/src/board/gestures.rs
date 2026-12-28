@@ -26,11 +26,6 @@ fn stamp() -> Stamp {
     }
 }
 
-/// Esc volta à Seleção mesmo sem nada escolhido.
-fn event_needs_nothing(event: Event, tool: Tool) -> bool {
-    matches!(event, Event::Cancel) && tool != Tool::Select
-}
-
 fn paint_lasso(area: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     window.paint_quad(quad(
         area,
@@ -157,8 +152,9 @@ impl Board {
             "down" => Event::Nudge { by: [0., 1.] },
             _ => return,
         };
-        let holding = event_needs_nothing(event, self.tool());
-        if !(holding || self.busy() || self.selected() > 0) {
+        // Esc volta à Seleção mesmo sem nada escolhido.
+        let leaves_tool = matches!(event, Event::Cancel) && self.tool() != Tool::Select;
+        if !(leaves_tool || self.busy() || self.selected() > 0) {
             return;
         }
         cx.stop_propagation();

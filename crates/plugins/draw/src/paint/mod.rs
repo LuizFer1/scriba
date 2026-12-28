@@ -26,7 +26,7 @@ pub use images::linked_files;
 pub(crate) use lines::is_loop;
 pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;
-pub(crate) use rough::{flatten, segment_distance_sq, simplify, spline};
+pub(crate) use rough::{flatten, segment_distance_sq, spline};
 
 /// Além disto um número do arquivo não é desenho, e prenderia o programa.
 const LIMIT: f64 = 1e6;

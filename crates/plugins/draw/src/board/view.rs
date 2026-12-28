@@ -82,8 +82,10 @@ impl Board {
     pub(super) fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.space = false;
         self.dragging = None;
-        self.gesture(Event::Finish, Modifiers::default(), window, cx);
+        // Nesta ordem: soltar pode começar uma linha ponto a ponto, que o
+        // `Finish` então encerra.
         self.gesture(Event::Up, Modifiers::default(), window, cx);
+        self.gesture(Event::Finish, Modifiers::default(), window, cx);
         cx.notify();
     }
 

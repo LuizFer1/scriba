@@ -2,8 +2,11 @@
 
 use std::collections::BTreeSet;
 
+use perfect_freehand::{InputPoint, StrokeOptions, get_stroke_points};
+
 use super::super::Tool;
 use super::*;
+use crate::paint::{points, segment_distance_sq};
 
 const SITE: &str = include_str!("../../../tests/files/real-site.excalidraw");
 const STAMP: Stamp = Stamp {
@@ -168,4 +171,74 @@ fn the_eraser_takes_what_it_touches_with_its_text_and_group() {
         .collect();
     assert_eq!(gone, [true, true, true, true, false, false]);
     assert_eq!(editor.tool(), Tool::Eraser);
+}
+
+/// A linha central que o desenho faz de um traço (o `streamline` padrão).
+fn drawn(element: &Element) -> Vec<Point> {
+    let input: Vec<InputPoint> = points(element)
+        .into_iter()
+        .map(|point| InputPoint::Array(point, None))
+        .collect();
+    let options = StrokeOptions {
+        size: Some(8.5),
+        streamline: Some(0.5),
+        last: Some(true),
+        ..Default::default()
+    };
+    let line = get_stroke_points(&input, &options);
+    line.into_iter().map(|one| one.point).collect()
+}
+
+/// O quanto o ponto de `a` mais afastado de `b` está dela.
+fn away(a: &[Point], b: &[Point]) -> f64 {
+    let near = |&point: &Point| {
+        let pairs = b.iter().zip(b.iter().skip(1));
+        let all = pairs.map(|(&from, &to)| segment_distance_sq(point, from, to));
+        all.fold(f64::MAX, f64::min).sqrt()
+    };
+    a.iter().map(near).fold(0., f64::max)
+}
+
+#[test]
+fn releasing_a_freehand_stroke_drops_points_and_keeps_its_shape() {
+    // Um ponto a cada pixel de tela.
+    let step = 1. / CAMERA.zoom;
+    let corner = |ix: u32| {
+        let run = f64::from(ix) * step;
+        [run.min(100.), (run - 100.).max(0.)]
+    };
+    let curve = |ix: u32| {
+        let turn = f64::from(ix) * step / 80.;
+        [80. * turn.sin(), 80. * (1. - turn.cos())]
+    };
+    for path in [&corner as &dyn Fn(u32) -> Point, &curve] {
+        let mut editor = tooled(Tool::Freedraw, json!([]));
+        down(&mut editor, path(0), NONE, 1);
+        for ix in 1..=400 {
+            to(&mut editor, path(ix), NONE);
+        }
+        let before = editor.scene().elements[0].clone();
+        up(&mut editor);
+        let after = &editor.scene().elements[0];
+        let (all, kept) = (points(&before).len(), points(after).len());
+        assert!(kept * 3 < all * 2, "{kept} de {all}");
+        let (was, is) = (drawn(&before), drawn(after));
+        let off = away(&was, &is).max(away(&is, &was));
+        assert!(off < 2., "{off}");
+    }
+}
+
+#[test]
+fn escape_in_the_middle_of_erasing_keeps_everything() {
+    let mut editor = tooled(
+        Tool::Eraser,
+        json!([rect("a", [0., 0., 40., 40.], json!({}))]),
+    );
+    down(&mut editor, [20., 20.], NONE, 1);
+    assert_eq!(editor.doomed().count(), 1);
+    let changes = editor.pointer(Event::Cancel, NONE);
+    assert_eq!((changes.elements, changes.done), (vec![0], false));
+    assert_eq!(editor.doomed().count(), 0);
+    up(&mut editor);
+    assert!(!editor.scene().elements[0].is_deleted);
 }
