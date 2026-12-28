@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -30,6 +30,14 @@ pub enum State {
     Failed(DownloadError),
 }
 
+/// Transcreve com `model` daqui em diante.
+pub fn choose(model: &Model, cx: &mut App) {
+    let id = model.id.to_owned();
+    app::update_settings(cx, |settings| {
+        settings.audio.transcription.model = Some(id);
+    });
+}
+
 /// O que a thread do download conta.
 enum News {
     Step(Step),
@@ -43,6 +51,8 @@ pub struct Library {
     states: HashMap<&'static str, State>,
     /// Como parar cada download em andamento.
     stops: HashMap<&'static str, Arc<AtomicBool>>,
+    /// O download que falhou no meio, até a pessoa ver.
+    failed: Option<&'static Model>,
 }
 
 impl Library {
@@ -52,6 +62,7 @@ impl Library {
             models,
             states: HashMap::new(),
             stops: HashMap::new(),
+            failed: None,
         };
         library.look();
         library
@@ -81,7 +92,28 @@ impl Library {
         self.look();
         if before != self.states {
             cx.notify();
+            cx.refresh_windows();
         }
+    }
+
+    /// O modelo que está chegando, ou cujo download falhou e ninguém viu.
+    pub fn arriving(&self) -> Option<&'static Model> {
+        let coming = |model: &&Model| {
+            let state = self.state(model);
+            matches!(state, State::Downloading { .. } | State::Checking)
+        };
+        self.models.iter().find(coming).or(self.failed)
+    }
+
+    /// A pessoa foi ver por que o download falhou.
+    pub fn failure_seen(&mut self, cx: &mut Context<Self>) {
+        self.failed = None;
+        cx.refresh_windows();
+    }
+
+    /// A pasta onde os modelos ficam.
+    pub fn folder(&self) -> &Path {
+        &self.store.folder
     }
 
     pub fn state(&self, model: &Model) -> State {
@@ -115,6 +147,7 @@ impl Library {
         }
         let stop = Arc::new(AtomicBool::new(false));
         self.stops.insert(model.id, stop.clone());
+        self.failed = None;
         let received = model.received(&self.store.folder);
         self.set(model, State::Downloading { received }, cx);
 
@@ -160,7 +193,17 @@ impl Library {
                 self.stops.remove(model.id);
                 match ended {
                     Ok(()) | Err(DownloadError::Stopped) => self.on_disk(model),
-                    Err(error) => State::Failed(error),
+                    Err(error) => {
+                        // Os outros são ditos na hora do clique.
+                        let halfway = matches!(
+                            error,
+                            DownloadError::Interrupted
+                                | DownloadError::Damaged
+                                | DownloadError::Disk(_)
+                        );
+                        self.failed = halfway.then_some(model);
+                        State::Failed(error)
+                    }
                 }
             }
         };
@@ -181,11 +224,20 @@ impl Library {
         }
     }
 
-    /// Apaga `model` do computador.
+    /// Apaga `model` do computador. Se era o escolhido e o outro está pronto, o
+    /// escolhido passa a ser o outro.
     pub fn remove(&mut self, model: &'static Model, cx: &mut Context<Self>) -> io::Result<()> {
         let removed = model.remove(&self.store.folder);
         let state = self.on_disk(model);
         self.set(model, state, cx);
+        let other = self.models.iter().find(|other| other.id != model.id);
+        if let Some(other) = other
+            && self.chosen(cx) == model
+            && self.state(model) != State::Ready
+            && self.state(other) == State::Ready
+        {
+            choose(other, cx);
+        }
         removed
     }
 }

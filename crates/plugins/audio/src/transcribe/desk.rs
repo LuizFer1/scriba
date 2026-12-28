@@ -1,5 +1,5 @@
-//! A transcrição no app: um conjunto só de modelos e uma fila só, criados no
-//! primeiro uso.
+//! A transcrição no app: um conjunto só de modelos e uma fila só, criados
+//! quando a janela abre ou o plugin é ligado.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,8 +27,6 @@ pub struct Tools {
     pub free_memory: fn() -> Option<u64>,
 }
 
-impl Global for Tools {}
-
 impl Tools {
     /// Os modelos na pasta de dados, e o próprio Scriba como quem transcreve.
     fn system() -> Option<Self> {
@@ -43,10 +41,22 @@ impl Tools {
     }
 }
 
-/// Transcreve com `tools`, no lugar do que é do sistema.
-pub fn install_transcriber(tools: Tools, cx: &mut App) {
-    cx.set_global(tools);
+/// Transcreve com `tools`; `tell` avisa o fim de cada transcrição.
+pub fn install_transcriber(tools: Tools, tell: Tell, cx: &mut App) -> Desk {
+    let library = cx.new(|_| Library::new(tools.store, tools.models));
+    let queue = cx.new(|cx| Queue::new(tools.transcriber, library.clone(), tell, cx));
+    let desk = Desk {
+        library,
+        queue,
+        able: tools.able,
+        free_memory: tools.free_memory,
+    };
+    cx.set_global(desk.clone());
+    desk
 }
+
+/// O que se deixa livre na memória além do modelo.
+const MARGIN: u64 = 500_000_000;
 
 #[derive(Clone)]
 pub struct Desk {
@@ -59,32 +69,28 @@ pub struct Desk {
 impl Global for Desk {}
 
 impl Desk {
-    /// O do app; `tell` avisa o fim de cada transcrição. `None` num teste que
-    /// não instalou nada.
-    pub fn shared(tell: Tell, cx: &mut App) -> Option<Self> {
-        if let Some(desk) = Self::opened(cx) {
-            return Some(desk);
+    /// Põe no app o do sistema, se ele ainda não tem um. Um teste só tem o que
+    /// instalou.
+    pub(crate) fn start(tell: Tell, cx: &mut App) {
+        if Self::opened(cx).is_none()
+            && system_devices()
+            && let Some(tools) = Tools::system()
+        {
+            install_transcriber(tools, tell, cx);
         }
-        let tools = match cx.try_global::<Tools>() {
-            Some(tools) => tools.clone(),
-            None if system_devices() => Tools::system()?,
-            None => return None,
-        };
-        let library = cx.new(|_| Library::new(tools.store, tools.models));
-        let queue = cx.new(|cx| Queue::new(tools.transcriber, library.clone(), tell, cx));
-        let desk = Self {
-            library,
-            queue,
-            able: tools.able,
-            free_memory: tools.free_memory,
-        };
-        cx.set_global(desk.clone());
-        Some(desk)
     }
 
-    /// O do app, se alguém já o usou.
     pub fn opened(cx: &App) -> Option<Self> {
         cx.try_global::<Self>().cloned()
+    }
+
+    /// Quanta memória está livre, se `model` pode não caber nela. Com outra
+    /// transcrição em andamento não há como saber: a dela ainda volta.
+    pub(crate) fn short_of_memory(&self, model: &Model, cx: &App) -> Option<u64> {
+        if self.queue.read(cx).active().is_some() {
+            return None;
+        }
+        (self.free_memory)().filter(|free| *free < model.memory + MARGIN)
     }
 
     /// Encerra tudo: o plugin foi desligado, ou o app vai fechar. O que já veio

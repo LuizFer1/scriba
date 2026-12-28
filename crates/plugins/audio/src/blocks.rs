@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::*;
+use scriba_core::vault::VaultPath;
 use scriba_shell::app::{self, AppState};
 use scriba_shell::editor::{EmbedFile, EmbedRenderer, MarkdownEditor};
 use scriba_shell::plugins::{Registrar, is_on};
@@ -18,9 +19,21 @@ use scriba_shell::workspace::panels::VaultModel;
 
 use crate::output::{Output, Speakers};
 use crate::player::{PlayError, Playback, Player, duration};
+use crate::screens::Spot;
+use crate::transcribe::Desk;
 use crate::view;
 
 const EXTENSIONS: [&str; 5] = ["flac", "wav", "mp3", "m4a", "ogg"];
+
+/// Se o tocador toca `file`.
+pub(crate) fn is_audio(file: &VaultPath) -> bool {
+    let name = file.as_str().rsplit_once('.');
+    name.is_some_and(|(_, extension)| {
+        let mut known = EXTENSIONS.iter();
+        known.any(|one| one.eq_ignore_ascii_case(extension))
+    })
+}
+
 /// De quanto em quanto tempo se pergunta ao tocador onde ele está.
 const TICK: Duration = Duration::from_millis(100);
 /// De quanto em quanto tempo se confere se o arquivo ainda existe; parado, é o
@@ -411,10 +424,22 @@ impl NowPlaying {
 pub struct Embeds {
     playing: Entity<NowPlaying>,
     vault: Entity<VaultModel>,
-    window: EntityId,
+    workspace: WeakEntity<Workspace>,
+    /// O rodapé de um tocador muda a altura dele na nota.
+    transcriptions: Option<Subscription>,
 }
 
 impl Embeds {
+    fn window(&self) -> EntityId {
+        self.workspace.entity_id()
+    }
+
+    /// Acompanha a fila de transcrições, que pode nascer depois da janela.
+    fn follow_queue(&mut self, cx: &mut Context<Self>) {
+        self.transcriptions =
+            Desk::opened(cx).map(|desk| cx.observe(&desk.queue, |_, _, cx| cx.notify()));
+    }
+
     /// Quem desenha os áudios da aba `tab`.
     fn renderer(embeds: &Entity<Self>, tab: u64) -> EmbedRenderer {
         let embeds = embeds.clone();
@@ -424,10 +449,16 @@ impl Embeds {
             let found = file.path.as_ref().zip(fs);
             let path = found.and_then(|(path, fs)| fs.absolute(path).ok());
             let owner = Owner {
-                window: embeds.window,
+                window: embeds.window(),
                 tab,
             };
-            view::audio(embeds.playing.clone(), owner, path, file)
+            let spot = file.path.clone().zip(file.ends).map(|(file, ends)| Spot {
+                workspace: embeds.workspace.clone(),
+                tab,
+                file,
+                ends,
+            });
+            view::audio(embeds.playing.clone(), owner, path, spot, file)
         })
     }
 }
@@ -445,11 +476,15 @@ pub fn register(cx: &mut Registrar) {
                 this.playing.update(cx, |playing, cx| playing.recheck(cx));
             })
             .detach();
-            Embeds {
+            cx.observe_global::<Desk>(Embeds::follow_queue).detach();
+            let mut embeds = Embeds {
                 playing,
                 vault: context.panel.vault.clone(),
-                window: context.panel.workspace.entity_id(),
-            }
+                workspace: context.panel.workspace.clone(),
+                transcriptions: None,
+            };
+            embeds.follow_queue(cx);
+            embeds
         })))
     });
 }
@@ -476,7 +511,7 @@ impl BlockHost for Host {
 
     fn keep_tabs(&self, tabs: &[u64], cx: &mut App) {
         let embeds = self.0.read(cx);
-        let (window, playing) = (embeds.window, embeds.playing.clone());
+        let (window, playing) = (embeds.window(), embeds.playing.clone());
         playing.update(cx, |playing, cx| {
             let closed = |owner: Owner| owner.window == window && !tabs.contains(&owner.tab);
             playing.stop_if(closed, cx);
@@ -485,7 +520,7 @@ impl BlockHost for Host {
 
     fn tab_replaced(&self, from: u64, to: u64, cx: &mut App) {
         let embeds = self.0.read(cx);
-        let (window, playing) = (embeds.window, embeds.playing.clone());
+        let (window, playing) = (embeds.window(), embeds.playing.clone());
         playing.update(cx, |playing, _| playing.tab_replaced(window, from, to));
     }
 

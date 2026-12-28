@@ -23,7 +23,7 @@ use crate::input::{Input, InputError, Microphone};
 use crate::pending::{self, Target};
 use crate::recorder::{RecordError, Recorder, Status};
 use crate::wav::WavReader;
-use crate::{flac, notices};
+use crate::{flac, notices, screens};
 
 /// De onde o som vem e onde fica o que ainda não virou nota.
 #[derive(Clone)]
@@ -403,8 +403,13 @@ pub(crate) fn idle(cx: &App) -> bool {
         .is_none_or(|shared| matches!(shared.0.read(cx).stage, Stage::Idle))
 }
 
-/// Desligar o plugin gravando pergunta antes; a resposta para e salva.
+/// Desligar o plugin transcrevendo ou gravando pergunta antes. Com os dois, a
+/// pergunta é a da transcrição: a gravação para e entra na nota de todo jeito.
 pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
+    screens::before_off(cx).or_else(|| ask_recording(cx))
+}
+
+fn ask_recording(cx: &App) -> Option<Question> {
     let recording = cx.try_global::<Shared>()?.0.read(cx);
     let Stage::Recording(live) = &recording.stage else {
         return None;

@@ -6,6 +6,7 @@
 mod blocks;
 pub mod flac;
 mod input;
+mod labels;
 mod notices;
 mod output;
 pub mod pending;
@@ -13,6 +14,7 @@ mod player;
 mod recorder;
 mod recover;
 mod resample;
+mod screens;
 mod service;
 mod settings;
 mod status;
@@ -28,6 +30,7 @@ pub use input::{Device, Input, InputError, Microphone, Stream};
 pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
+pub use screens::tell;
 pub use service::install_input;
 pub use settings::DEVICES_CHECK;
 pub use transcribe::install_transcriber;
@@ -65,6 +68,11 @@ pub const PLUGIN: Plugin = Plugin {
                 command: None,
             },
             Brings {
+                icon: IconName::Captions,
+                key: "plugin.audio.transcribe",
+                command: Some("audio.transcribe"),
+            },
+            Brings {
                 icon: IconName::PanelBottom,
                 key: "plugin.audio.status",
                 command: None,
@@ -80,21 +88,29 @@ pub const PLUGIN: Plugin = Plugin {
 fn register(cx: &mut Registrar) {
     blocks::register(cx);
     status::register(cx);
+    screens::register(cx);
     settings::register(cx);
     let service = Service {
+        start: |cx| Desk::start(screens::tell, cx),
         vault_changed: recover::vault_changed,
         leaving: service::leaving,
         exiting: |cx| {
             Desk::close(cx);
             None
         },
+        ask_exit: screens::before_exit,
         off: Desk::close,
         ..Service::IDLE
     };
     register_service(cx, service);
-    let commands: [(&str, &str, Handler); 2] = [
+    let commands: [(&str, &str, Handler); 3] = [
         ("audio.record", "cmd.audio_record", service::record),
         ("audio.pause", "cmd.audio_pause", service::pause),
+        (
+            "audio.transcribe",
+            "cmd.audio_transcribe",
+            screens::transcribe_at_cursor,
+        ),
     ];
     for (id, title, run) in commands {
         let mut command = Command::new(id, title, &[], run);

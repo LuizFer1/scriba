@@ -17,7 +17,8 @@ use scriba_shell::workspace::{Attached, Place, Workspace, insert_below_on_disk};
 
 use super::chunks::append;
 use super::client::{Running, Transcriber};
-use super::library::Library;
+use super::library::{Library, State};
+use super::models::Model;
 use super::worker::{Event, Failure, Job};
 
 /// As línguas que os modelos conhecem.
@@ -33,6 +34,7 @@ pub fn spoken(cx: &App) -> &'static str {
 }
 
 /// Um áudio a transcrever, e a nota que o recebe.
+#[derive(Clone)]
 pub struct Request {
     pub audio: PathBuf,
     /// O mesmo arquivo, no vault.
@@ -70,6 +72,16 @@ impl Request {
             workspace: cx.weak_entity(),
         })
     }
+
+    /// Onde o texto entra.
+    pub fn place(&self) -> Place<'_> {
+        Place {
+            vault: &self.vault,
+            mode: self.mode,
+            note: &self.note,
+            anchor: self.anchor.as_ref(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,12 +97,15 @@ pub enum Stage {
 
 pub struct Ticket {
     pub request: Request,
+    pub model: &'static Model,
     pub stage: Stage,
     /// Até onde o áudio já foi ouvido.
     pub heard: Duration,
     pub total: Duration,
     /// O que já saiu.
     pub text: String,
+    /// O modelo está sendo baixado por causa deste pedido.
+    fetching: bool,
     /// Distingue este pedido de outro do mesmo áudio.
     id: u64,
     /// O processo; soltar encerra.
@@ -109,6 +124,11 @@ impl Ticket {
         }
         let part = self.heard.as_secs_f64() / self.total.as_secs_f64();
         (part * 100.).clamp(0., 99.) as u8
+    }
+
+    /// O áudio não foi ouvido até o fim.
+    pub fn is_partial(&self) -> bool {
+        self.heard + Duration::from_secs(1) < self.total
     }
 }
 
@@ -141,8 +161,14 @@ impl Queue {
         tell: Tell,
         cx: &mut Context<Self>,
     ) -> Self {
-        // O modelo que alguém espera pode ter chegado.
-        let watch = cx.observe(&library, |this, _, cx| this.advance(cx));
+        // O modelo que alguém espera pode ter chegado, e o tocador mostra quanto
+        // falta.
+        let watch = cx.observe(&library, |this, _, cx| {
+            if this.waiting() > 0 {
+                cx.notify();
+            }
+            this.advance(cx);
+        });
         Self {
             transcriber,
             library,
@@ -169,6 +195,26 @@ impl Queue {
         self.tickets.iter().filter(waiting).count()
     }
 
+    /// Quem está na frente de `audio`, se ele espera a vez.
+    pub fn before(&self, audio: &Path) -> Option<&Ticket> {
+        let waiting = |one: &Ticket| one.stage == Stage::Waiting;
+        let at = self.position(audio)?;
+        let ahead = self.tickets[..at].iter().rev().find(|one| waiting(one));
+        ahead.or_else(|| self.active())
+    }
+
+    /// Se algum pedido ainda vai usar `model`.
+    pub fn needs(&self, model: &Model) -> bool {
+        let uses = |one: &Ticket| one.model.id == model.id;
+        let done = |one: &Ticket| matches!(one.stage, Stage::Stopped(_));
+        self.tickets.iter().any(|one| uses(one) && !done(one))
+    }
+
+    /// Se há texto que ainda não entrou na nota.
+    pub fn has_text(&self) -> bool {
+        self.tickets.iter().any(|one| !one.text.is_empty())
+    }
+
     /// Um pedido que se perderia ao fechar: em andamento, ou parado no meio com
     /// texto por decidir.
     pub fn unsaved(&self) -> Option<&Ticket> {
@@ -182,34 +228,57 @@ impl Queue {
         cx.refresh_windows();
     }
 
-    /// Põe `request` no fim da fila. Um áudio já pedido não entra de novo.
-    pub fn push(&mut self, request: Request, cx: &mut Context<Self>) {
+    /// Põe `request` no fim da fila, para o `model` transcrever; se falta
+    /// baixá-lo, baixa. Um áudio já pedido não entra de novo.
+    pub fn push(&mut self, request: Request, model: &'static Model, cx: &mut Context<Self>) {
         if self.of(&request.audio).is_some() {
             return;
         }
         self.last += 1;
+        let audio = request.audio.clone();
         self.tickets.push(Ticket {
             request,
+            model,
             stage: Stage::Waiting,
+            fetching: false,
             heard: Duration::ZERO,
             total: Duration::ZERO,
             text: String::new(),
             id: self.last,
             process: None,
         });
+        self.fetch(&audio, cx);
         self.changed(cx);
         self.advance(cx);
     }
 
-    /// Começa o próximo, se nada está em andamento e o modelo está pronto.
+    /// Baixa o modelo que `audio` espera, ou continua de onde parou.
+    pub fn fetch(&mut self, audio: &Path, cx: &mut Context<Self>) {
+        let Some(at) = self.position(audio) else {
+            return;
+        };
+        let ticket = &mut self.tickets[at];
+        let model = ticket.model;
+        if let State::Missing { .. } | State::Failed(_) = self.library.read(cx).state(model) {
+            ticket.fetching = true;
+            self.library
+                .update(cx, |library, cx| library.download(model, cx));
+        }
+    }
+
+    /// Começa o próximo, se nada está em andamento. Quem espera um modelo que
+    /// ainda não chegou deixa passar os outros.
     fn advance(&mut self, cx: &mut Context<Self>) {
         if self.active().is_some() {
             return;
         }
         let library = self.library.read(cx);
-        let model = library.file(library.chosen(cx));
-        let next = |one: &&mut Ticket| one.stage == Stage::Waiting;
-        let (Some(model), Some(ticket)) = (model, self.tickets.iter_mut().find(next)) else {
+        let next = self.tickets.iter_mut().find_map(|one| {
+            let waiting = one.stage == Stage::Waiting;
+            let model = waiting.then(|| library.file(one.model)).flatten()?;
+            Some((one, model))
+        });
+        let Some((ticket, model)) = next else {
             return;
         };
         ticket.stage = Stage::Loading;
@@ -280,6 +349,10 @@ impl Queue {
             }
             Event::Failed(failure) => {
                 ticket.process = None;
+                // O arquivo do modelo pode ter sido apagado por fora.
+                if matches!(failure, Failure::Model(_)) {
+                    self.library.update(cx, Library::refresh);
+                }
                 ticket.stage = Stage::Stopped(Some(failure));
             }
         }
@@ -287,7 +360,8 @@ impl Queue {
         self.advance(cx);
     }
 
-    /// Desiste de `audio`. O que já saiu espera a decisão da pessoa.
+    /// Desiste de `audio`. O que já saiu espera a decisão da pessoa, e cancelar
+    /// de novo o joga fora; o modelo que vinha só por causa dele para de baixar.
     pub fn cancel(&mut self, audio: &Path, cx: &mut Context<Self>) {
         let Some(at) = self.position(audio) else {
             return;
@@ -300,7 +374,10 @@ impl Queue {
         if ticket.is_active() && !ticket.text.is_empty() {
             ticket.stage = Stage::Stopped(None);
         } else {
-            self.tickets.remove(at);
+            let gone = self.tickets.remove(at);
+            if gone.fetching && !self.needs(gone.model) {
+                self.library.read(cx).cancel(gone.model);
+            }
         }
         self.changed(cx);
         self.advance(cx);
@@ -316,6 +393,7 @@ impl Queue {
             ticket.stage = Stage::Waiting;
             ticket.text.clear();
             ticket.heard = Duration::ZERO;
+            self.fetch(audio, cx);
             self.changed(cx);
             self.advance(cx);
         }
@@ -374,12 +452,7 @@ impl Queue {
 /// O texto na nota, pela janela dela ou, se fechou, direto no disco.
 fn put(ticket: &Ticket, cx: &mut App) -> Result<Attached, FsError> {
     let request = &ticket.request;
-    let place = Place {
-        vault: &request.vault,
-        mode: request.mode,
-        note: &request.note,
-        anchor: request.anchor.as_ref(),
-    };
+    let place = request.place();
     let in_window = request.window.update(cx, |_, window, cx| {
         let insert = |workspace: &mut Workspace, cx: &mut Context<Workspace>| {
             workspace.insert_below(&place, &request.file, &ticket.text, window, cx)

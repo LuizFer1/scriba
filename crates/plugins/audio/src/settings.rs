@@ -1,4 +1,5 @@
-//! A página "Notas de áudio" das configurações: o microfone que grava.
+//! A página "Notas de áudio" das configurações: o microfone que grava e, em
+//! [`crate::screens`], a transcrição.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,7 +17,10 @@ use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settin
 use scriba_shell::theme::metrics::SETTINGS_SELECT;
 
 use crate::input::{Device, Input};
-use crate::service;
+use crate::{screens, service};
+
+/// O título da página.
+pub(crate) const TITLE: &str = "plugin.audio.title";
 
 /// O do Windows se chama assim; nos outros, "do sistema".
 const HELP: &str = if cfg!(windows) {
@@ -37,10 +41,11 @@ pub(crate) fn register(cx: &mut Registrar) {
     );
 }
 
-fn page(_: &Vault, _: &App) -> Page {
+fn page(_: &Vault, cx: &App) -> Page {
     let row = Row::option("settings.audio.microphone", Some(HELP), microphone_control);
-    let card = Section::card("settings.audio.recording", vec![row]);
-    Page::new("plugin.audio.title", IconName::Mic, vec![card])
+    let mut sections = vec![Section::card("settings.audio.recording", vec![row])];
+    sections.extend(screens::section(cx));
+    Page::new(TITLE, IconName::Mic, sections)
 }
 
 /// De quanto em quanto tempo a página aberta procura um microfone novo.

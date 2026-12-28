@@ -10,8 +10,8 @@ use gpui_kit::{App, Context, Entity, Global, TestAppContext};
 use scriba_app::app;
 use scriba_plugin_audio::testing::{Counter, Dictated, Shelf, Typist, models};
 use scriba_plugin_audio::transcribe::{
-    Desk as Shared, DownloadError, Event, Failure, Library, Model, Outcome, Queue, Request, Stage,
-    State, Store, Ticket, Tools, install_transcriber,
+    DownloadError, Event, Failure, Library, Model, Outcome, Queue, Request, Stage, State, Store,
+    Tell, Ticket, Tools, install_transcriber,
 };
 use scriba_shell::plugins::turn_off;
 use scriba_shell::testing::*;
@@ -37,19 +37,28 @@ fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
     cx.default_global::<Told>().0.push(told);
 }
 
-struct Desk<'a> {
-    rig: Rig<'a>,
-    queue: Entity<Queue>,
-    library: Entity<Library>,
-    models: &'static [Model; 2],
-    shelf: Arc<Shelf>,
-    typist: Arc<Typist>,
+pub(super) struct Desk<'a> {
+    pub rig: Rig<'a>,
+    pub queue: Entity<Queue>,
+    pub library: Entity<Library>,
+    pub models: &'static [Model; 2],
+    pub shelf: Arc<Shelf>,
+    pub typist: Arc<Typist>,
     _folder: TempDir,
 }
 
-/// Com `a.md` aberta e nenhum modelo baixado.
 fn bare<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
-    let rig = player_rig(cx, NOTE);
+    bare_with(cx, NOTE, tell, |_| {})
+}
+
+/// Com `a.md` aberta e nenhum modelo baixado.
+pub(super) fn bare_with<'a>(
+    cx: &'a mut TestAppContext,
+    note: &str,
+    tell: Tell,
+    change: impl FnOnce(&mut Tools),
+) -> Desk<'a> {
+    let rig = player_rig(cx, note);
     let folder = tempfile::tempdir().unwrap();
     let (shelf, typist) = (Arc::<Shelf>::default(), Arc::<Typist>::default());
     let models = models();
@@ -59,18 +68,21 @@ fn bare<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
         free: |_| None,
         silence: Duration::from_secs(60),
     };
-    let tools = Tools {
+    let mut tools = Tools {
         store,
         models,
         transcriber: typist.clone(),
         able: true,
         free_memory: || None,
     };
-    let Shared { library, queue, .. } = rig.cx.update(|_, cx| {
+    change(&mut tools);
+    let models = tools.models;
+    let (library, queue) = rig.cx.update(|_, cx| {
         cx.set_global(Told::default());
-        install_transcriber(tools, cx);
-        Shared::shared(tell, cx).expect("instalado")
+        let desk = install_transcriber(tools, tell, cx);
+        (desk.library, desk.queue)
     });
+    settle(rig.cx);
     Desk {
         rig,
         queue,
@@ -85,26 +97,31 @@ fn bare<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
 /// Com o modelo recomendado pronto.
 fn desk<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
     let mut desk = bare(cx);
-    desk.shelf.allowed.store(usize::MAX, Ordering::SeqCst);
-    let light = &desk.models[0];
-    desk.download(light);
-    desk.becomes(light, State::Ready);
+    desk.has(0);
     desk
 }
 
 impl Desk<'_> {
-    fn download(&mut self, model: &'static Model) {
+    /// Deixa pronto o modelo `at`: 0 é o recomendado.
+    pub fn has(&mut self, at: usize) {
+        self.shelf.allowed.store(usize::MAX, Ordering::SeqCst);
+        let model = &self.models[at];
+        self.download(model);
+        self.becomes(model, State::Ready);
+    }
+
+    pub fn download(&mut self, model: &'static Model) {
         let library = self.library.clone();
         let start = |library: &mut Library, cx: &mut Context<Library>| library.download(model, cx);
         self.rig.cx.update(|_, cx| library.update(cx, start));
     }
 
-    fn state(&mut self, model: &Model) -> State {
+    pub fn state(&mut self, model: &Model) -> State {
         let library = self.library.clone();
         self.rig.cx.update(|_, cx| library.read(cx).state(model))
     }
 
-    fn becomes(&mut self, model: &'static Model, wanted: State) {
+    pub fn becomes(&mut self, model: &'static Model, wanted: State) {
         let library = self.library.clone();
         self.rig.until(&format!("{wanted:?}"), |rig| {
             rig.cx.update(|_, cx| library.read(cx).state(model)) == wanted
@@ -114,13 +131,15 @@ impl Desk<'_> {
     /// Pede a transcrição de `file`, embutido na nota em foco.
     fn ask(&mut self, file: &str) {
         let (shell, queue) = (self.rig.shell.clone(), self.queue.clone());
+        let library = self.library.clone();
         on_shell(&shell, self.rig.cx, |shell, window, cx| {
             let tab = shell.active_tab_id().unwrap();
             let embed = format!("![[{file}]]");
             let ends = shell.active_text().unwrap().find(&embed).unwrap() + embed.len();
             let place = (&vault_path(file), ends);
             let request = Request::new(shell, tab, place, window, cx).unwrap();
-            queue.update(cx, |queue, cx| queue.push(request, cx));
+            let model = library.read(cx).chosen(cx);
+            queue.update(cx, |queue, cx| queue.push(request, model, cx));
         });
     }
 
@@ -134,7 +153,7 @@ impl Desk<'_> {
     }
 
     /// O caminho como o app o conhece.
-    fn audio(&mut self, file: &str) -> PathBuf {
+    pub fn audio(&mut self, file: &str) -> PathBuf {
         let (shell, file) = (self.rig.shell.clone(), vault_path(file));
         self.rig.cx.update(|_, cx| {
             let fs = shell.read(cx).fs(cx).unwrap();
@@ -143,7 +162,7 @@ impl Desk<'_> {
     }
 
     /// A fase, o que já saiu e a porcentagem de `file`.
-    fn ticket(&mut self, file: &str) -> Option<(Stage, String, u8)> {
+    pub fn ticket(&mut self, file: &str) -> Option<(Stage, String, u8)> {
         let (queue, audio) = (self.queue.clone(), self.audio(file));
         self.rig.cx.update(|_, cx| {
             let ticket = queue.read(cx).of(&audio)?;
@@ -152,7 +171,7 @@ impl Desk<'_> {
     }
 
     /// A transcrição número `n` já começou.
-    fn started(&mut self, n: usize) -> Dictated {
+    pub fn started(&mut self, n: usize) -> Dictated {
         let typist = self.typist.clone();
         self.rig.until("começar", |_| typist.started().len() >= n);
         assert_eq!(typist.started().len(), n);
@@ -165,20 +184,20 @@ impl Desk<'_> {
     }
 
     /// O texto da nota em foco, salvo ou não.
-    fn text(&mut self) -> String {
+    pub fn text(&mut self) -> String {
         let shell = self.rig.shell.read_with(self.rig.cx, |shell, _| {
             shell.active_text().map(str::to_owned)
         });
         shell.expect("nota em foco")
     }
 
-    fn on_disk(&self, note: &str) -> String {
+    pub fn on_disk(&self, note: &str) -> String {
         content(&self.rig.dir, note)
     }
 }
 
 /// Ouve o áudio inteiro, de 20 s, em dois blocos.
-fn dictate(typing: &Dictated) {
+pub(super) fn dictate(typing: &Dictated) {
     typing.say(Event::Loaded(Duration::from_secs(20)));
     typing.hears("Primeira frase.", 10);
     typing.hears("Segunda.", 20);
@@ -341,9 +360,15 @@ fn the_request_waits_for_the_model_and_follows_the_choices(cx: &mut TestAppConte
     });
     desk.ask("a.wav");
     assert_eq!(desk.ticket("a.wav").unwrap().0, Stage::Waiting);
+    // Trocar a escolha depois não muda o que já foi pedido.
+    desk.rig.cx.update(|_, cx| {
+        app::update_settings(cx, |settings| {
+            settings.audio.transcription.model = Some("light".to_owned());
+        });
+    });
+    // O pedido mesmo baixa o modelo dele.
     desk.shelf.allowed.store(usize::MAX, Ordering::SeqCst);
     let precise = &desk.models[1];
-    desk.download(precise);
     let typing = desk.started(1);
     assert_eq!(desk.state(precise), State::Ready);
     let library = desk.library.clone();
@@ -351,6 +376,30 @@ fn the_request_waits_for_the_model_and_follows_the_choices(cx: &mut TestAppConte
     assert_eq!(Some(typing.job.model), file);
     assert_eq!(typing.job.language, "es");
     assert!(typing.job.clean);
+}
+
+#[gpui_kit::test]
+fn who_waits_for_a_download_lets_the_others_pass(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.shelf.allowed.store(0, Ordering::SeqCst);
+    let (light, precise) = (&desk.models[0], &desk.models[1]);
+    let choose = |desk: &mut Desk, model: &'static Model| {
+        desk.rig
+            .cx
+            .update(|_, cx| scriba_plugin_audio::transcribe::choose(model, cx));
+    };
+    choose(&mut desk, precise);
+    desk.ask("a.wav");
+    choose(&mut desk, light);
+    desk.ask("c.wav");
+    let typing = desk.started(1);
+    assert_eq!(typing.job.audio, desk.audio("c.wav"));
+    assert_eq!(desk.ticket("a.wav").unwrap().0, Stage::Waiting);
+
+    // Cancelar quem esperava também para o download que era só dele.
+    assert_eq!(desk.state(precise), State::Downloading { received: 0 });
+    desk.change(|queue, audio, cx| queue.cancel(audio, cx));
+    desk.becomes(precise, State::Missing { received: 0 });
 }
 
 #[gpui_kit::test]

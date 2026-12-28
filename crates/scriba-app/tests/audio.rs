@@ -1,7 +1,8 @@
 //! O tocador dos áudios embutidos na nota, sobre um vault temporário e com uma
 //! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
 //! com um microfone de mentira, está em `audio/record.rs`; fechar, recuperar e
-//! os avisos, em `audio/leaving.rs`; transcrever, em `audio/transcribe.rs`.
+//! os avisos, em `audio/leaving.rs`; transcrever, em `audio/transcribe.rs`, com
+//! as telas em `audio/transcribe_models.rs` e `audio/transcribe_player.rs`.
 
 #[path = "audio/leaving.rs"]
 mod leaving;
@@ -9,6 +10,10 @@ mod leaving;
 mod record;
 #[path = "audio/transcribe.rs"]
 mod transcribe;
+#[path = "audio/transcribe_models.rs"]
+mod transcribe_models;
+#[path = "audio/transcribe_player.rs"]
+mod transcribe_player;
 
 use std::path::Path;
 use std::sync::Arc;

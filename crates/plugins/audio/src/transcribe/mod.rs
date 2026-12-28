@@ -18,7 +18,7 @@ pub use chunks::append;
 pub use client::{COMMAND, Process, Running, Transcriber};
 pub use desk::{Desk, Tools, install_transcriber};
 pub use download::{Body, DownloadError, Source, Step, Store};
-pub use library::{Library, State};
+pub use library::{Library, State, choose};
 pub use machine::{can_transcribe, free_memory};
 pub use models::{LIGHT, MODELS, Model, PRECISE};
 pub use queue::{LANGUAGES, Outcome, Queue, Request, Stage, Tell, Ticket, spoken};

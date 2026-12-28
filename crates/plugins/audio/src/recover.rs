@@ -20,7 +20,7 @@ use scriba_shell::views::host;
 
 use crate::pending::{self, Pending};
 use crate::service::{self, Recording, Take};
-use crate::{notices, view};
+use crate::{labels, notices};
 
 /// As que ainda falta perguntar.
 type Left = VecDeque<Pending>;
@@ -131,7 +131,7 @@ fn question_of(found: &Pending, cx: &App) -> Question {
     let now = host::now(cx);
     let started = Timestamp::try_from(found.started).unwrap_or_else(|_| now.timestamp());
     let when = when_at_label(started.to_zoned(now.time_zone().clone()).datetime(), &now);
-    let time = view::spelled(found.duration);
+    let time = labels::spelled(found.duration);
     let note = found.target.as_ref().and_then(|target| {
         let note = VaultPath::new(&target.note).ok()?;
         Some(note.stem().to_owned())
