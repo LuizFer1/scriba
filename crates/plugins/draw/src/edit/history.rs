@@ -58,6 +58,11 @@ impl History {
         }
     }
 
+    /// Os elementos como estavam no último passo.
+    pub fn before(&self) -> &[Arc<Element>] {
+        &self.now
+    }
+
     fn record(&mut self, scene: &Scene) {
         let new = snapshot(scene, &self.now);
         if equal(&new, &self.now) {
@@ -126,8 +131,9 @@ fn compare(old: &[Element], new: &[Element]) -> (Vec<usize>, BTreeSet<usize>) {
 }
 
 impl Editor {
-    /// Um gesto acabado é um passo.
-    pub(super) fn recorded(&mut self, changes: Changes) -> Changes {
+    /// Um gesto acabado é um passo. Antes, as setas presas acompanham.
+    pub(super) fn recorded(&mut self, mut changes: Changes) -> Changes {
+        self.follow(&mut changes);
         if changes.done {
             self.history.record(&self.scene);
         }

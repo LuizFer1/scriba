@@ -2,6 +2,7 @@
 //! redimensiona, gira, cria, apaga e escreve nos elementos da cena. Os pontos são da cena; o
 //! zoom só diz o tamanho das folgas, que são na tela.
 
+mod binding;
 mod clipboard;
 mod command;
 mod create;
@@ -12,6 +13,7 @@ mod history;
 mod hit;
 mod index;
 mod order;
+mod outline;
 mod select;
 mod style;
 mod text;
@@ -76,6 +78,8 @@ pub(crate) struct Modifiers {
     pub shift: bool,
     /// Redimensiona pelo centro.
     pub alt: bool,
+    /// Ctrl: a ponta da seta não se prende.
+    pub ctrl: bool,
 }
 
 /// O que um evento mudou na cena.
@@ -85,6 +89,8 @@ pub(crate) struct Changes {
     pub elements: Vec<usize>,
     /// Todos só andaram, este tanto.
     pub shift: Option<Point>,
+    /// Os de `elements` que não só andaram, como uma seta presa, em ordem.
+    pub reshaped: Vec<usize>,
     /// A cena mudou de ordem: em cada lugar, o lugar de onde o elemento veio.
     pub order: Option<Vec<usize>>,
     /// Um gesto acabou e a cena ficou diferente: é hora de gravar.
@@ -145,6 +151,9 @@ pub(crate) struct Editor {
     clock: Stamp,
     made: u64,
     history: History,
+    /// O zoom do último clique e se Ctrl está apertado: o que prende uma seta.
+    zoom: f64,
+    loose: bool,
 }
 
 impl Editor {
@@ -164,6 +173,8 @@ impl Editor {
                 nonce: 0,
             },
             made: 0,
+            zoom: 1.,
+            loose: false,
         }
     }
 
@@ -228,6 +239,12 @@ impl Editor {
     }
 
     pub fn pointer(&mut self, event: Event, modifiers: Modifiers) -> Changes {
+        if let Event::Down { zoom, .. } = event {
+            self.zoom = zoom;
+        }
+        if matches!(event, Event::Down { .. } | Event::Move { .. } | Event::Up) {
+            self.loose = modifiers.ctrl;
+        }
         let changes = self.handle(event, modifiers);
         self.recorded(changes)
     }

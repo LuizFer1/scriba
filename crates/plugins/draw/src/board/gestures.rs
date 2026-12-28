@@ -48,6 +48,7 @@ impl Board {
         let modifiers = edit::Modifiers {
             shift: modifiers.shift,
             alt: modifiers.alt,
+            ctrl: modifiers.secondary(cx),
         };
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
@@ -269,11 +270,13 @@ impl Board {
             origin + point(px(x as f32), px(y as f32))
         };
         let color = cx.theme().primary;
-        let ring = |quad: Quad, window: &mut Window| {
-            let [first, rest @ ..] = quad.corners();
+        let ring = |corners: &[ScenePoint], window: &mut Window| {
+            let Some((&first, rest)) = corners.split_first() else {
+                return;
+            };
             let mut path = PathBuilder::stroke(px(1.));
             path.move_to(place(first));
-            for corner in rest.into_iter().chain([first]) {
+            for &corner in rest.iter().chain([&first]) {
                 path.line_to(place(corner));
             }
             if let Ok(path) = path.build() {
@@ -282,11 +285,14 @@ impl Board {
         };
         if editor.selected().nth(1).is_some() {
             for element in editor.selected() {
-                ring(Quad::of(element), window);
+                ring(&Quad::of(element).corners(), window);
             }
         }
         if let Some(around) = editor.quad() {
-            ring(around.grown(PAD / zoom), window);
+            ring(&around.grown(PAD / zoom).corners(), window);
+        }
+        if let Some(outline) = editor.tie_hint() {
+            ring(&outline, window);
         }
         let half = px(DRAW_HANDLE / 2.);
         for (grip, at) in editor.grips(zoom) {

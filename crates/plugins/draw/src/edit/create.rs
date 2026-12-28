@@ -158,7 +158,7 @@ fn point_list(element: &mut Element) -> Option<&mut Vec<Value>> {
 }
 
 /// A largura e a altura que os pontos ocupam.
-fn measure(element: &mut Element) {
+pub(super) fn measure(element: &mut Element) {
     let [low, high] = extent(element);
     element.width = high[0] - low[0];
     element.height = high[1] - low[1];
@@ -436,12 +436,15 @@ impl Editor {
         if empty {
             return self.discard(ix);
         }
+        let mut elements = self.tie(ix);
+        elements.push(ix);
+        elements.sort_unstable();
         if !self.keeps_tool {
             self.tool = Tool::Select;
             self.selected = BTreeSet::from([ix]);
         }
         Changes {
-            elements: vec![ix],
+            elements,
             done: true,
             ..Changes::default()
         }

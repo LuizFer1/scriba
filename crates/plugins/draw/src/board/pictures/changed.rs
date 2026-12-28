@@ -105,7 +105,8 @@ pub(in crate::board) fn change(
             continue;
         }
         // A moldura que anda junto leva o recorte.
-        let together = own && (frame.is_none() || clipped);
+        let reshaped = changes.reshaped.binary_search(&layer.element).is_ok();
+        let together = own && !reshaped && (frame.is_none() || clipped);
         let to = match changes.shift.filter(|_| together) {
             Some([x, y]) => Rect {
                 x: layer.area.x + x,

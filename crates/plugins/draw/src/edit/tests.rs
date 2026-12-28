@@ -9,6 +9,7 @@ use super::{Changes, Editor, Event, Grip, Modifiers, Point, Quad};
 use crate::Camera;
 use crate::scene::{Element, Scene, Stamp};
 
+mod binding;
 mod history;
 mod style;
 mod text;
@@ -21,14 +22,17 @@ const CAMERA: Camera = Camera {
 const NONE: Modifiers = Modifiers {
     shift: false,
     alt: false,
+    ctrl: false,
 };
 const SHIFT: Modifiers = Modifiers {
     shift: true,
     alt: false,
+    ctrl: false,
 };
 const ALT: Modifiers = Modifiers {
     shift: false,
     alt: true,
+    ctrl: false,
 };
 
 fn text(elements: Value) -> String {

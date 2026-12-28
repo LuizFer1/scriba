@@ -1,12 +1,9 @@
-//! A geometria do que se clica: a caixa girada de um elemento ou da escolha, o
-//! contorno de cada forma e as alças.
+//! A geometria do que se clica: a caixa girada de um elemento ou da escolha e
+//! as alças.
 
-use std::f64::consts::TAU;
-
+use super::outline::{outline, surrounds, unturned};
 use super::{Grip, Point};
-use crate::paint::{
-    Theme, bounded, color, extent, flatten, is_loop, points, rotate, segment_distance_sq, spline,
-};
+use crate::paint::{Theme, bounded, color, extent, is_loop, points, rotate, segment_distance_sq};
 use crate::scene::{Element, Kind};
 
 /// A folga para pegar uma borda, em pixels de tela.
@@ -20,9 +17,6 @@ const TURN_GAP: f64 = 28.;
 const REACH: f64 = 7.;
 /// Um lado menor que isto, na tela, não tem alça no meio.
 const SIDE_ROOM: f64 = 32.;
-/// Quanto a curva em retas pode se afastar, e os pontos de uma elipse.
-const FLATNESS: f64 = 1.;
-const ELLIPSE_STEPS: u32 = 48;
 
 /// Um retângulo girado em torno do meio.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,38 +121,6 @@ pub(super) fn grabbed(quad: &Quad, grips: &[(Grip, Point)], at: Point, zoom: f64
     under.map(|(grip, _)| *grip)
 }
 
-fn closed(mut points: Vec<Point>) -> Vec<Point> {
-    points.extend(points.first().copied());
-    points
-}
-
-/// O risco do elemento, a partir de `x`, `y`, sem o giro.
-fn outline(element: &Element) -> Vec<Point> {
-    let [w, h] = [element.width, element.height].map(bounded);
-    match element.kind {
-        Kind::Line | Kind::Arrow | Kind::Freedraw => {
-            let points = points(element);
-            let curved = element.kind != Kind::Freedraw && element.roundness.is_some();
-            match points.as_slice() {
-                &[one] => vec![one, one],
-                // A mesma curva que o rough risca, em trechos retos.
-                [_, _, _, ..] if curved => flatten(&spline(&points), FLATNESS),
-                _ => points,
-            }
-        }
-        Kind::Diamond => closed(vec![[w / 2., 0.], [w, h / 2.], [w / 2., h], [0., h / 2.]]),
-        Kind::Ellipse => closed(
-            (0..ELLIPSE_STEPS)
-                .map(|step| {
-                    let turn = TAU * f64::from(step) / f64::from(ELLIPSE_STEPS);
-                    [w / 2. * (1. + turn.cos()), h / 2. * (1. + turn.sin())]
-                })
-                .collect(),
-        ),
-        _ => closed(vec![[0., 0.], [w, 0.], [w, h], [0., h]]),
-    }
-}
-
 /// Se o elemento é pego também por dentro.
 fn filled(element: &Element) -> bool {
     let background = || color(&element.background_color, Theme::Light).is_some();
@@ -168,24 +130,6 @@ fn filled(element: &Element) -> bool {
         Kind::Line | Kind::Freedraw => background() && is_loop(&points(element)),
         Kind::Rectangle | Kind::Diamond | Kind::Ellipse => background(),
     }
-}
-
-/// Um ponto está dentro se uma reta dele para a direita cruza o contorno um
-/// número ímpar de vezes.
-fn surrounds(outline: &[Point], at: Point) -> bool {
-    let sides = outline.iter().zip(outline.iter().cycle().skip(1));
-    let crossed = sides.filter(|&(a, b)| {
-        (a[1] > at[1]) != (b[1] > at[1])
-            && at[0] < a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
-    });
-    crossed.count() % 2 == 1
-}
-
-/// `at` da cena visto do elemento: a partir de `x`, `y` e sem o giro.
-fn unturned(element: &Element, at: Point) -> Point {
-    let quad = Quad::of(element);
-    let at = rotate(at, quad.center, -quad.angle);
-    [at[0] - bounded(element.x), at[1] - bounded(element.y)]
 }
 
 /// Se `at` está dentro do contorno do elemento, mesmo sem preenchimento.
