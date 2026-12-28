@@ -25,11 +25,11 @@
 | Revisão | `e964315c3683c5c767418452ccce0819f455ac11` | `c5ee570b152bafdede71a08da15a10526d889209` |
 | Bytes | 334.728.224 | 1.404.711.296 |
 | SHA-256 | `96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81` | `27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890` |
-| Memória, no pico | 594 MB | 1.681 MB |
-| Velocidade, 2 threads | 9,0× | 2,2× |
-| 10 min de áudio | cerca de 1 min | cerca de 5 min |
-| Palavras erradas, fala lida | 3,2% | 1,8% |
-| Palavras erradas, conversa | 13,2% | 10,7% |
+| Memória, no pico | 713 MB | 1.807 MB |
+| Velocidade, 2 threads | 8,0× | 1,45× |
+| 10 min de áudio | 1 a 3 min | 7 a 9 min |
+| Palavras erradas, fala lida | 2,7% | 2,0% |
+| Palavras erradas, conversa | 12,8% | 10,0% |
 | Licença | Apache-2.0 | Apache-2.0 |
 
 2. **O Scriba não distribui modelo.** Ele baixa do Hugging Face, do endereço com a revisão fixa, só quando a pessoa clica em "Baixar". A linha do modelo mostra autor, licença e um link para a página dele.
@@ -52,11 +52,11 @@ Em Configurações → Notas de áudio, abaixo de "Gravação". O texto é defin
 > Transforma o áudio em texto neste computador. O áudio não é enviado para nenhum lugar.
 >
 > ◉ **Leve** · recomendado  [Baixar · 335 MB]
-> Usa cerca de 600 MB de memória enquanto transcreve. 10 minutos de áudio levam cerca de 1 minuto. Erra cerca de 13 em cada 100 palavras numa conversa.
+> Usa cerca de 700 MB de memória enquanto transcreve. 10 minutos de áudio levam de 1 a 3 minutos. Erra cerca de 13 em cada 100 palavras numa conversa.
 > Cohere Transcribe 2 Nano · Apache-2.0 · Ver página do modelo
 >
 > ○ **Preciso**  [Baixar · 1,4 GB]
-> Usa cerca de 1,7 GB de memória enquanto transcreve. 10 minutos de áudio levam cerca de 5 minutos. Erra cerca de 11 em cada 100 palavras numa conversa. Melhor com 8 GB de memória ou mais.
+> Usa cerca de 1,8 GB de memória enquanto transcreve. 10 minutos de áudio levam de 7 a 9 minutos. Erra cerca de 10 em cada 100 palavras numa conversa. Melhor com 8 GB de memória ou mais.
 > Cohere Transcribe 2 · Apache-2.0 · Ver página do modelo
 >
 > **Idioma do áudio** [Português ▾]
@@ -83,6 +83,8 @@ A correção do seletor de microfone sai nesta versão, junto com a transcriçã
 ---
 
 ### Tarefa 1: protótipo
+
+**Feita em 2026-12-28.** Com o mínimo AVX2, em blocos de 20 a 35 s, 2 threads e a máquina livre, os 66 trechos juntos (560 s, 1.266 palavras) dão os números da decisão 1. Com o processador 60% ocupado por outros programas, o Leve cai para 4,5× e o Preciso, medido só em trechos soltos, para 1,2×; os tempos da tela vão de um caso ao outro. Nada se perde nos cortes: saem 1.248 e 1.254 palavras. O Leve passou de 3×, então não há biblioteca por tipo de processador. `Clean` e `Verbatim` empatam em velocidade (8,2× e 8,0×) e em erro (8,3% e 8,4%). Silêncio digital faz o modelo inventar uma frase em laço: blocos sem som não vão ao motor. Chiado, ruído e música deram texto vazio. O motor soma 4,3 MB. **Falta:** a máquina virtual de 4 GB.
 
 Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa que decide se o resto segue como está.**
 

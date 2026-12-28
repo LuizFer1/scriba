@@ -28,6 +28,17 @@ Processador, 2 threads, prioridade baixa. 66 trechos, 9 min: 20 frases lidas ([F
 - O Kroko transcreve enquanto a pessoa fala; os outros, depois.
 - **Fora:** [Moonshine](https://github.com/moonshine-ai/moonshine) não transcreve português. O Cohere Nano em int8 não roda no `sherpa-onnx` 2.0.4.
 
+## Medição da 0.2.10
+
+O motor que vai no Scriba: `transcribe-cpp` compilado para AVX2, sem AVX-512, com o áudio cortado em blocos de 20 a 35 s no trecho mais quieto. Mesmos 66 trechos, emendados, 2 threads, em 2026-12-28.
+
+| Modelo | Pico | Velocidade | Com a máquina 60% ocupada | Erro, lida | Erro, espontânea |
+|---|---|---|---|---|---|
+| Cohere Transcribe 2 Nano, Q4 | 713 MB | 8,0× | 4,5× | 2,7% | 12,8% |
+| Cohere Transcribe 2, Q4 | 1.807 MB | 1,45× | não medido em blocos | 2,0% | 10,0% |
+
+O erro por tipo de fala vem do alinhamento do texto inteiro com a referência. Uma máquina de 4 GB não foi testada.
+
 ## Como entra no Scriba
 
 - [`transcribe-cpp`](https://crates.io/crates/transcribe-cpp) 0.6.0, MIT, compila C++ com CMake: Cohere, Parakeet Ultra, Whisper.
