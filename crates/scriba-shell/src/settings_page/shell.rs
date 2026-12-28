@@ -258,6 +258,8 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
     let Section {
         title_key,
         badge,
+        help_key,
+        note_key,
         rows,
         framed,
         top,
@@ -270,7 +272,11 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
     div()
         .v_flex()
         .when_some(title_key, |this, key| {
-            this.child(parts::section_title(t(key), top, cx).children(badge))
+            let title = parts::section_title(t(key), top, cx).children(badge);
+            this.child(title.when(help_key.is_some(), |title| title.mb(zoomed(cx, SPACE_1))))
+        })
+        .when_some(help_key, |this, key| {
+            this.child(parts::caption(t(key), cx).mb(zoomed(cx, SPACE_2P5)))
         })
         .map(|this| {
             if framed {
@@ -278,6 +284,9 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
             } else {
                 this.children(rows)
             }
+        })
+        .when_some(note_key, |this, key| {
+            this.child(parts::caption(t(key), cx).mt(zoomed(cx, SPACE_2P5)))
         })
 }
 

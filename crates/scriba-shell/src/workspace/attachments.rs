@@ -438,6 +438,20 @@ impl Workspace {
         self.put_line(note, place.anchor, text, below, window, cx)
     }
 
+    /// Mostra a nota de `place`, na posição dele se ela ainda vale.
+    pub fn show_place(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fs(cx).is_none_or(|fs| fs.root() != place.vault) {
+            let note = Some(place.note.clone());
+            return self.switch_vault(place.vault.to_owned(), place.mode, note, window, cx);
+        }
+        let anchored = place.anchor.and_then(|anchor| self.anchored(anchor, cx));
+        let (note, at) = match anchored {
+            Some((note, _, at)) => (note, Some(at..at)),
+            None => (place.note.clone(), None),
+        };
+        self.open_at(&note, at, window, cx);
+    }
+
     /// A nota de `place` como ela está agora, já sabendo o que mudou no disco.
     fn note_now(
         &mut self,

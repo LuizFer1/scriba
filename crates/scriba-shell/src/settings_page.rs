@@ -150,6 +150,17 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Abre a página cujo título é `title_key`, também com uma busca em curso.
+    pub fn show_page(
+        &mut self,
+        title_key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.page = title_key;
+        self.set_query("", window, cx);
+    }
+
     /// A página à vista: a escolhida, ou a primeira que a busca deixa; `None`
     /// se a busca não acha nada.
     pub fn shown_page(&self, cx: &App) -> Option<usize> {

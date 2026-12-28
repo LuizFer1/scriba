@@ -117,6 +117,8 @@ pub const UNFINISHED_DIALOG_TOP: f32 = 190.;
 pub const UNFINISHED_RADIO: f32 = 16.;
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
+/// Com três botões, ou com algo entre o texto e eles.
+pub const QUESTION_WIDE: f32 = 570.;
 pub const QUESTION_RADIUS: f32 = 10.;
 /// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
@@ -459,6 +461,8 @@ pub const SETTINGS_ROW: f32 = 60.;
 pub const SETTINGS_SUMMARY_ROW: f32 = 44.;
 /// Seletores (fonte e idioma) e campos de pasta.
 pub const SETTINGS_SELECT: f32 = 240.;
+/// A margem acima do título de uma seção com um texto que a explica.
+pub const SETTINGS_EXPLAINED_TOP: f32 = 28.;
 pub const SETTINGS_SELECT_WIDE: f32 = 260.;
 pub const SETTINGS_FIELD: f32 = 300.;
 /// A altura dos controles das linhas (seletor, passo, campo, botão).
@@ -591,6 +595,25 @@ pub const AUDIO_NOTICE_PADDING: f32 = 12.;
 pub const AUDIO_NOTICE_ICON: f32 = 16.;
 /// A entrelinha da interface, que o editor não deve impor ao tocador.
 pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
+
+/// Transcrição: numa coluna mais estreita que esta o botão fica só com o ícone;
+/// a folga dele e o espaço até o ícone; o rodapé do tocador, com os botões.
+pub const TRANSCRIBE_NARROW: f32 = 440.;
+pub const TRANSCRIBE_PADDING: f32 = 9.;
+pub const TRANSCRIBE_ICON: f32 = 14.;
+pub const TRANSCRIBE_FOOTER: f32 = 38.;
+pub const TRANSCRIBE_FOOTER_ICON: f32 = 15.;
+pub const TRANSCRIBE_BUTTON: f32 = 26.;
+/// Uma barra de progresso, e o mínimo dela ao lado do texto.
+pub const PROGRESS_BAR: f32 = 4.;
+pub const PROGRESS_MIN: f32 = 60.;
+/// A linha de um modelo: as folgas, a coluna dos botões, cada medida dele e o
+/// ícone de pronto; na pergunta, a linha tem 12 px em cima e embaixo.
+pub const MODEL_ROW_Y: f32 = 14.;
+pub const MODEL_ACTIONS: f32 = 146.;
+pub const MODEL_STAT: f32 = 88.;
+pub const MODEL_BUTTON: f32 = 28.;
+pub const MODEL_NAME_LINE: f32 = 20.;
 
 /// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
 pub const RECORD_DOT: f32 = 8.;

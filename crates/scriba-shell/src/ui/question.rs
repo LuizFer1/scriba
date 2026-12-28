@@ -24,20 +24,36 @@ pub fn ask(
     window: &mut Window,
     cx: &mut App,
 ) {
+    ask_with(selector, question, None, buttons, on_ok, window, cx);
+}
+
+/// Como [`ask`], com `middle` entre o texto e os botões.
+pub fn ask_with(
+    selector: &'static str,
+    question: Question,
+    middle: Option<AnyView>,
+    buttons: impl Fn(&App) -> Vec<(&'static str, Button)> + 'static,
+    on_ok: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let question = Rc::new(question);
     let buttons = Rc::new(buttons);
     let on_ok = Rc::new(on_ok);
     window.open_dialog(cx, move |dialog, _, cx| {
         let (question, buttons, on_ok) = (question.clone(), buttons.clone(), on_ok.clone());
+        let middle = middle.clone();
+        let wide = middle.is_some() || buttons(cx).len() > 2;
+        let width = if wide { QUESTION_WIDE } else { QUESTION_WIDTH };
         dialog
-            .w(zoomed(cx, QUESTION_WIDTH))
+            .w(zoomed(cx, width))
             .p(zoomed(cx, SPACE_5))
             .rounded(px(QUESTION_RADIUS))
             .bg(cx.theme().popover)
             .border_color(cx.theme().input)
             .close_button(false)
             .content(move |content, _, cx| {
-                content.child(body(selector, &question, buttons(cx), cx))
+                content.child(body(selector, &question, middle.clone(), buttons(cx), cx))
             })
             .on_ok(move |_, window, cx| on_ok(window, cx))
     });
@@ -55,6 +71,7 @@ pub fn button(id: &'static str, label: SharedString, cx: &App) -> Button {
 fn body(
     selector: &'static str,
     question: &Question,
+    middle: Option<AnyView>,
     buttons: Vec<(&'static str, Button)>,
     cx: &App,
 ) -> Div {
@@ -88,6 +105,7 @@ fn body(
                 .text_color(theme.secondary_foreground)
                 .child(StyledText::new(question.text.clone()).with_highlights(strong)),
         )
+        .children(middle)
         .child(
             div()
                 .h_flex()

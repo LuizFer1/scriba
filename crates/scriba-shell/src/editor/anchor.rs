@@ -8,6 +8,7 @@ use super::MarkdownEditor;
 use super::buffer::Edit;
 
 /// Uma posição tomada por [`MarkdownEditor::anchor`].
+#[derive(Clone)]
 pub struct Anchor(Rc<Cell<usize>>);
 
 /// As posições que um texto está acompanhando.

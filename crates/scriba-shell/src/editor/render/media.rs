@@ -7,7 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::{EMBED_DEPTH, percent_decode};
-use scriba_core::preview::{Image, UnitKind};
+use scriba_core::preview::{Image, UnitKind, unit_at};
 use scriba_core::vault::VaultPath;
 
 use super::Row;
@@ -138,6 +138,33 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
+        let (renderer, file) = self.embed_file(row.source, image, row.origin, row.keyed)?;
+        Some(renderer(&file, window, cx))
+    }
+
+    /// O arquivo embutido na linha do cursor que um plugin desenha.
+    pub fn file_at_cursor(&self) -> Option<EmbedFile> {
+        let cursor = self.cursor();
+        let unit = self.units.get(unit_at(&self.units, cursor))?;
+        let before = self.source[..cursor].rfind('\n').map_or(0, |at| at + 1);
+        let after = self.source[cursor..].find('\n');
+        let line = before..after.map_or(self.source.len(), |at| cursor + at);
+        let on_line = |image: &&Image| line.contains(&image.range.start);
+        let files = unit.images.iter().filter(on_line);
+        let mut files =
+            files.filter_map(|image| Some(self.embed_file(&self.source, image, None, true)?.1));
+        files.next()
+    }
+
+    /// Quem desenha o arquivo de `image`, escrito em `source`, e o que ele
+    /// recebe. `keyed` é falso dentro de uma nota embutida.
+    fn embed_file(
+        &self,
+        source: &str,
+        image: &Image,
+        origin: Option<&VaultPath>,
+        keyed: bool,
+    ) -> Option<(EmbedRenderer, EmbedFile)> {
         if is_image_path(&image.target) || image.target.contains("://") {
             return None;
         }
@@ -151,17 +178,17 @@ impl MarkdownEditor {
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
         let line_end = || {
-            let rest = &row.source[image.range.end..];
+            let rest = &source[image.range.end..];
             image.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len())
         };
         let file = EmbedFile {
-            ends: (row.keyed && !self.reading()).then(line_end),
-            path: self.resources.file(name, row.origin),
+            ends: (keyed && !self.reading()).then(line_end),
+            path: self.resources.file(name, origin),
             label: label.cloned().unwrap_or_default(),
-            interactive: row.keyed,
+            interactive: keyed,
             target,
         };
-        Some(renderer(&file, window, cx))
+        Some((renderer, file))
     }
 
     fn render_embed(
