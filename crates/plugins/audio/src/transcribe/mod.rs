@@ -12,6 +12,7 @@ mod machine;
 mod models;
 mod queue;
 mod sound;
+mod ticket;
 mod worker;
 
 pub use chunks::append;
@@ -21,7 +22,8 @@ pub use download::{Body, DownloadError, Source, Step, Store};
 pub use library::{Library, State, choose};
 pub use machine::{can_transcribe, free_memory};
 pub use models::{LIGHT, MODELS, Model, PRECISE};
-pub use queue::{LANGUAGES, Outcome, Queue, Request, Stage, Tell, Ticket, spoken};
+pub use queue::{LANGUAGES, Outcome, Queue, Tell, spoken};
+pub use ticket::{Request, Stage, Ticket};
 pub use worker::{Engine, Event, Failure, Job, run, serve};
 
 #[cfg(test)]

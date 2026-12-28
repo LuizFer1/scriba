@@ -3,7 +3,8 @@
 use gpui_kit::SharedString;
 use scriba_shell::i18n::{t, tf};
 
-use crate::transcribe::{DownloadError, Failure, Library, Model};
+use crate::labels::time;
+use crate::transcribe::{DownloadError, Failure, Library, Model, Stage, Ticket};
 
 const GIGABYTE: u64 = 1_000_000_000;
 const MEGABYTE: u64 = 1_000_000;
@@ -16,23 +17,40 @@ pub(super) fn of(part: &str, model: &Model) -> SharedString {
 
 /// `335 MB` ou `1,4 GB`, em milhares, como a página do modelo mostra.
 pub(super) fn size(bytes: u64) -> String {
-    if bytes < GIGABYTE {
-        return format!("{} MB", megabytes(bytes));
+    let megabytes = (bytes + MEGABYTE / 2) / MEGABYTE;
+    if megabytes < 1000 {
+        return format!("{megabytes} MB");
     }
     let text = format!("{:.1} GB", bytes as f64 / GIGABYTE as f64);
     text.replace('.', &t("settings.decimal_separator"))
 }
 
-fn megabytes(bytes: u64) -> u64 {
-    (bytes + MEGABYTE / 2) / MEGABYTE
+/// Como [`size`], sem dizer mais do que há.
+pub(super) fn at_most(bytes: u64) -> String {
+    let step = if bytes < GIGABYTE {
+        MEGABYTE
+    } else {
+        GIGABYTE / 10
+    };
+    size(bytes / step * step)
+}
+
+/// Como [`size`], sem dizer menos do que é preciso.
+fn at_least(bytes: u64) -> String {
+    let step = if bytes < GIGABYTE {
+        MEGABYTE
+    } else {
+        GIGABYTE / 10
+    };
+    size(bytes.div_ceil(step) * step)
 }
 
 /// `134 de 335 MB`; se o total é em GB, cada um com a unidade dele.
 pub(super) fn so_far(received: u64, total: u64) -> SharedString {
     let part = if total < GIGABYTE {
-        megabytes(received).to_string()
+        (received / MEGABYTE).to_string()
     } else {
-        size(received)
+        at_most(received)
     };
     let args = [("part", part.as_str()), ("total", &size(total))];
     tf("transcribe.so_far", &args)
@@ -64,8 +82,7 @@ pub(super) fn problem(error: DownloadError, model: &Model, library: &Library) ->
 }
 
 fn no_space(missing: u64, disk: Option<String>) -> SharedString {
-    // Arredondado para baixo, faltar menos de meio MB viraria "0 MB".
-    let missing = size(missing.max(MEGABYTE));
+    let missing = at_least(missing);
     match disk {
         Some(disk) => {
             let args = [("size", missing.as_str()), ("disk", &disk)];
@@ -89,8 +106,24 @@ fn disk(library: &Library) -> Option<String> {
     }
 }
 
+/// Por que `ticket` parou, ou até onde ele foi.
+pub(super) fn stopped(ticket: &Ticket) -> SharedString {
+    match &ticket.stage {
+        Stage::Stopped(Some(reason)) if ticket.text.is_empty() => failure(reason),
+        Stage::Waiting => tf("transcribe.missing", &[("name", &of("name", ticket.model))]),
+        _ => until("transcribe.stopped", ticket),
+    }
+}
+
+/// O texto `key`, com até onde `ticket` foi.
+pub(super) fn until(key: &str, ticket: &Ticket) -> SharedString {
+    let args = [("heard", time(ticket.heard)), ("total", time(ticket.total))];
+    let args = args.each_ref().map(|(name, value)| (*name, value.as_str()));
+    tf(key, &args)
+}
+
 /// Por que uma transcrição parou sem texto nenhum.
-pub(super) fn failure(failure: &Failure) -> SharedString {
+fn failure(failure: &Failure) -> SharedString {
     t(match failure {
         Failure::Audio(_) => "transcribe.failed.audio",
         Failure::Model(_) => "transcribe.failed.model",
@@ -102,7 +135,7 @@ pub(super) fn failure(failure: &Failure) -> SharedString {
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
-    use super::{fraction, no_space, percent, size, so_far};
+    use super::{at_most, fraction, no_space, percent, size, so_far};
     use crate::testing::model;
     use scriba_shell::i18n::{self, Lang};
 
@@ -111,11 +144,15 @@ mod tests {
         i18n::add(crate::PLUGIN.locales);
         i18n::set_language(Lang::PtBr);
         assert_eq!(size(334_728_224), "335 MB");
-        assert_eq!(so_far(133_900_000, 334_728_224), "134 de 335 MB");
+        assert_eq!(size(999_600_000), "1,0 GB");
+        assert_eq!(so_far(134_900_000, 334_728_224), "134 de 335 MB");
+        assert_eq!(so_far(334_700_000, 334_728_224), "334 de 335 MB");
         let precise = 1_404_711_296;
         assert_eq!(size(precise), "1,4 GB");
         assert_eq!(so_far(562_000_000, precise), "562 MB de 1,4 GB");
-        let missing = no_space(620_000_000, Some("C:".to_owned()));
+        assert_eq!(so_far(1_399_000_000, precise), "1,3 GB de 1,4 GB");
+        assert_eq!(at_most(1_790_000_000), "1,7 GB");
+        let missing = no_space(619_100_000, Some("C:".to_owned()));
         assert_eq!(missing, "Faltam 620 MB no disco C: para este modelo.");
         assert_eq!(no_space(3, None), "Faltam 1 MB no disco para este modelo.");
     }

@@ -104,7 +104,7 @@ fn show_note(cx: &mut App) {
     };
     let _ = request.window.update(cx, |_, window, cx| {
         request.workspace.update(cx, |workspace, cx| {
-            workspace.show_place(&request.place(), window, cx);
+            workspace.show_embed(&request.place(), &request.file, window, cx);
         })
     });
 }

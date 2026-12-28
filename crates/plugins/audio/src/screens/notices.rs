@@ -2,33 +2,32 @@
 //! já é o aviso.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::*;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::ui::notice::{card, card_button};
 use scriba_shell::workspace::Attached;
 use scriba_shell::workspace::fs::FsError;
 
+use super::texts;
 use crate::labels::{audio_name, spelled, time};
-use crate::notices::{Shown, with_show};
-use crate::transcribe::{Outcome, Ticket};
+use crate::transcribe::{Desk, Outcome, Ticket};
 
 /// Avisa, na janela em que se pediu, como `ticket` acabou.
 pub fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
     let request = &ticket.request;
     let workspace = request.workspace.clone();
     let _ = request.window.update(cx, |_, window, cx| {
+        let active = workspace.read_with(cx, |workspace, _| workspace.active_path());
+        let active = active.ok().flatten();
         let notice = match outcome {
-            Outcome::Placed(attached) => {
-                let active = workspace.read_with(cx, |workspace, _| workspace.active_path());
-                if active.ok().flatten().as_ref() == Some(&attached.note) {
-                    return;
-                }
-                placed(ticket, attached, cx)
-            }
+            Outcome::Placed(attached) if active.as_ref() == Some(&attached.note) => return,
+            Outcome::Placed(attached) => placed(ticket, attached, cx),
             Outcome::Silent => silent(ticket, cx),
-            Outcome::Refused(error, text) => refused(&error, text, cx),
+            Outcome::Refused(error) => refused(ticket, &error, cx),
+            Outcome::Stopped if active.as_ref() == Some(&request.note) => return,
+            Outcome::Stopped => stopped(ticket, cx),
         };
         window.push_notification(notice, cx);
     });
@@ -51,14 +50,23 @@ fn placed(ticket: &Ticket, attached: Attached, cx: &App) -> Notification {
         )
     };
     let notice = plain("transcribe-done", title, text, cx);
-    let request = &ticket.request;
-    let shown = Shown {
-        workspace: request.workspace.clone(),
-        vault: request.vault.clone(),
-        mode: request.mode,
-        attached,
-    };
-    with_show(notice, "show-transcription", shown)
+    with_show(notice, "show-transcription", ticket)
+}
+
+/// O botão "Ver na nota", que leva ao tocador; `id` o nomeia nos testes.
+fn with_show(notice: Notification, id: &'static str, ticket: &Ticket) -> Notification {
+    let request = ticket.request.clone();
+    notice.pr_0().action(move |_, _, cx| {
+        let request = request.clone();
+        card_button(id, t("audio.show_in_note"), cx).on_click(cx.listener(
+            move |notification, _, window, cx| {
+                notification.dismiss(window, cx);
+                let _ = request.workspace.update(cx, |workspace, cx| {
+                    workspace.show_embed(&request.place(), &request.file, window, cx);
+                });
+            },
+        ))
+    })
 }
 
 fn silent(ticket: &Ticket, cx: &App) -> Notification {
@@ -73,36 +81,52 @@ fn plain(
     text: SharedString,
     cx: &App,
 ) -> Notification {
-    let icon = IconName::Captions;
-    card(
-        selector,
-        icon,
-        |theme| theme.secondary_foreground,
-        title,
-        text,
-        cx,
-    )
+    let color = |theme: &Theme| theme.secondary_foreground;
+    card(selector, IconName::Captions, color, title, text, cx)
 }
 
-/// O texto que não coube na nota só existe aqui: o aviso espera a pessoa.
-fn refused(error: &FsError, text: String, cx: &App) -> Notification {
-    let title = match error {
-        FsError::NotFound => "transcribe.refused.gone",
-        _ => "transcribe.refused.other",
+/// Um aviso que espera a pessoa.
+fn warning(
+    selector: &'static str,
+    title: SharedString,
+    text: SharedString,
+    cx: &App,
+) -> Notification {
+    let icon = IconName::TriangleAlert;
+    let warning = card(selector, icon, |theme| theme.warning, title, text, cx);
+    warning.autohide(false).pr_0()
+}
+
+/// O que fazer com ela está no rodapé do tocador.
+fn stopped(ticket: &Ticket, cx: &App) -> Notification {
+    let name = audio_name(&ticket.request.file);
+    let title = tf("transcribe.halted.title", &[("name", &name)]);
+    let notice = warning("transcribe-halted", title, texts::stopped(ticket), cx);
+    with_show(notice, "show-halted", ticket)
+}
+
+/// O texto que a nota não recebeu.
+fn refused(ticket: &Ticket, error: &FsError, cx: &App) -> Notification {
+    let request = &ticket.request;
+    let text = match error {
+        FsError::NotFound => {
+            let name = audio_name(&request.file);
+            let args = [("name", name.as_str()), ("note", request.note.stem())];
+            tf("transcribe.refused.gone", &args)
+        }
+        _ => t("transcribe.refused.other"),
     };
-    let warning = card(
-        "transcribe-refused",
-        IconName::TriangleAlert,
-        |theme| theme.warning,
-        t(title),
-        t("transcribe.refused.text"),
-        cx,
-    );
-    warning.autohide(false).pr_0().action(move |_, _, cx| {
-        let text = text.clone();
+    let title = t("transcribe.refused.title");
+    let notice = warning("transcribe-refused", title, text, cx);
+    let (audio, text) = (request.audio.clone(), ticket.text.clone());
+    notice.action(move |_, _, cx| {
+        let (audio, text) = (audio.clone(), text.clone());
         card_button("copy-transcription", t("transcribe.copy"), cx).on_click(cx.listener(
             move |notification, _, window, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                if let Some(desk) = Desk::opened(cx) {
+                    desk.queue.update(cx, |queue, cx| queue.copy(&audio, cx));
+                }
                 notification.dismiss(window, cx);
             },
         ))

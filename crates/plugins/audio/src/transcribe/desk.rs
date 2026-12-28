@@ -1,10 +1,11 @@
 //! A transcrição no app: um conjunto só de modelos e uma fila só, criados
 //! quando a janela abre ou o plugin é ligado.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::*;
+use scriba_core::vault::VaultPath;
 use scriba_shell::settings::local_dir;
 
 use super::client::{Process, Transcriber};
@@ -84,13 +85,21 @@ impl Desk {
         cx.try_global::<Self>().cloned()
     }
 
-    /// Quanta memória está livre, se `model` pode não caber nela. Com outra
-    /// transcrição em andamento não há como saber: a dela ainda volta.
+    /// Quanta memória está livre, se `model` pode não caber nela. A da
+    /// transcrição em andamento volta antes de a vez dele chegar.
     pub(crate) fn short_of_memory(&self, model: &Model, cx: &App) -> Option<u64> {
-        if self.queue.read(cx).active().is_some() {
-            return None;
+        let active = self.queue.read(cx).active();
+        let back = active.map_or(0, |one| one.model.memory);
+        let free = (self.free_memory)()? + back;
+        (free < model.memory + MARGIN).then_some(free)
+    }
+
+    /// Uma nota, um áudio ou uma pasta do vault em `root` mudou de caminho.
+    pub(crate) fn moved(root: &Path, old: &VaultPath, new: &VaultPath, cx: &mut App) {
+        if let Some(desk) = Self::opened(cx) {
+            desk.queue
+                .update(cx, |queue, _| queue.moved(root, old, new));
         }
-        (self.free_memory)().filter(|free| *free < model.memory + MARGIN)
     }
 
     /// Encerra tudo: o plugin foi desligado, ou o app vai fechar. O que já veio

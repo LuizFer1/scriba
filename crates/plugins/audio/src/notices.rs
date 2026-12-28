@@ -1,6 +1,5 @@
 //! Os avisos de uma gravação: onde ela entrou, ou por que não deu.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
@@ -9,8 +8,6 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_shell::i18n::{file_size, t, tf};
 use scriba_shell::ui::notice::{card, card_button};
-use scriba_shell::workspace::panels::VaultMode;
-use scriba_shell::workspace::{Attached, Workspace};
 
 use crate::input::InputError;
 use crate::labels;
@@ -111,7 +108,7 @@ fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
     let length = labels::spelled(saved.duration);
     let text = tf("audio.lost.text", &[("time", &length)]);
     let notice = warning("audio.lost.title", text, cx);
-    window.push_notification(with_show(notice, "show-recording", shown(take, saved)), cx);
+    window.push_notification(with_show(notice, take, saved), cx);
 }
 
 fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
@@ -125,44 +122,21 @@ fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
         text,
         cx,
     );
-    window.push_notification(with_show(notice, "show-recording", shown(take, saved)), cx);
+    window.push_notification(with_show(notice, take, saved), cx);
 }
 
 fn summary(duration: Duration, bytes: usize) -> String {
     format!("{} · {}", labels::spelled(duration), file_size(bytes))
 }
 
-/// O que entrou numa nota, e de que janela ela é.
-pub(crate) struct Shown {
-    pub workspace: WeakEntity<Workspace>,
-    pub vault: PathBuf,
-    pub mode: VaultMode,
-    pub attached: Attached,
-}
-
-fn shown(take: &Take, saved: &Saved) -> Shown {
-    Shown {
-        workspace: take.workspace.clone(),
-        vault: take.vault.clone(),
-        mode: take.mode,
-        attached: Attached {
-            note: saved.attached.note.clone(),
-            after: saved.attached.after,
-        },
-    }
-}
-
-/// O botão "Ver na nota", que leva até `shown`; `id` o nomeia nos testes.
-pub(crate) fn with_show(notice: Notification, id: &'static str, shown: Shown) -> Notification {
-    let Shown {
-        workspace,
-        vault,
-        mode,
-        attached: Attached { note, after },
-    } = shown;
+/// O botão "Ver na nota".
+fn with_show(notice: Notification, take: &Take, saved: &Saved) -> Notification {
+    let (workspace, vault) = (take.workspace.clone(), take.vault.clone());
+    let (mode, note) = (take.mode, saved.attached.note.clone());
+    let after = saved.attached.after;
     notice.pr_0().action(move |_, _, cx| {
         let (workspace, vault, note) = (workspace.clone(), vault.clone(), note.clone());
-        card_button(id, t("audio.show_in_note"), cx).on_click(cx.listener(
+        card_button("show-recording", t("audio.show_in_note"), cx).on_click(cx.listener(
             move |notification, _, window, cx| {
                 notification.dismiss(window, cx);
                 let _ = workspace.update(cx, |workspace, cx| {

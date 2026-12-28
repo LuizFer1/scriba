@@ -19,7 +19,7 @@ use scriba_shell::workspace::Workspace;
 use super::parts::{choice, heading};
 use super::texts;
 use crate::labels::audio_name;
-use crate::transcribe::{Desk, Library, Model, Request, State, choose};
+use crate::transcribe::{Desk, Library, Model, Queue, Request, Stage, State, choose};
 
 /// Um áudio embutido na nota de uma aba em edição.
 #[derive(Clone)]
@@ -109,14 +109,19 @@ fn check_memory(
         .iter()
         .find(|other| other.memory < model.memory && library.state(other) == State::Ready);
     let name = texts::of("name", model);
+    // Cabe por pouco, ou nem isso.
+    let (title, text) = match free < model.memory {
+        true => ("transcribe.memory.title", "transcribe.memory.text"),
+        false => ("transcribe.tight.title", "transcribe.tight.text"),
+    };
     let args = [
-        ("free", texts::size(free)),
+        ("free", texts::at_most(free)),
         ("memory", texts::of("memory", model).to_string()),
     ];
     let args = args.each_ref().map(|(name, value)| (*name, value.as_str()));
     let question = Question {
-        title: tf("transcribe.memory.title", &[("name", &name)]),
-        text: tf("transcribe.memory.text", &args),
+        title: tf(title, &[("name", &name)]),
+        text: tf(text, &args),
         ok: t("transcribe.memory.go_on"),
         strong: None,
         other: None,
@@ -309,56 +314,56 @@ fn choose_model(
     );
 }
 
-/// Os textos da pergunta antes de encerrar uma transcrição.
-struct Ending {
-    title: &'static str,
-    ok: &'static str,
-    keep: &'static str,
-}
-
 /// Fechar o Scriba com uma transcrição por terminar.
 pub(crate) fn before_exit(cx: &App) -> Option<Question> {
-    ending(
-        Ending {
-            title: "transcribe.exit.title",
-            ok: "transcribe.exit.ok",
-            keep: "transcribe.exit.keep",
-        },
-        cx,
-    )
+    ending("exit", cx)
 }
 
 /// Desligar o plugin com uma transcrição por terminar.
 pub(crate) fn before_off(cx: &App) -> Option<Question> {
-    ending(
-        Ending {
-            title: "transcribe.off.title",
-            ok: "transcribe.off.ok",
-            keep: "transcribe.off.keep",
-        },
-        cx,
-    )
+    ending("off", cx)
 }
 
-fn ending(texts: Ending, cx: &App) -> Option<Question> {
+/// A pergunta antes de `what`, que dá nome aos textos dela.
+fn ending(what: &str, cx: &App) -> Option<Question> {
     let desk = Desk::opened(cx)?;
     let queue = desk.queue.read(cx);
     let ticket = queue.unsaved()?;
+    let say = |part: &str| t(&format!("transcribe.{what}.{part}"));
     let name = audio_name(&ticket.request.file);
+    let strong = Some(name.clone().into());
+    if ticket.stage == Stage::Refused {
+        return Some(Question {
+            title: say("lost.title"),
+            text: tf("transcribe.lost.text", &[("name", &name)]),
+            ok: say("lost.ok"),
+            strong,
+            other: Some(Other {
+                label: say("lost.copy"),
+                first: |cx| with_queue(cx, Queue::copy_all),
+            }),
+        });
+    }
     let percent = format!("{}%", ticket.percent());
     let args = [("name", name.as_str()), ("percent", percent.as_str())];
+    let mut text = tf("transcribe.exit.text", &args);
+    if queue.has_refused() {
+        text = format!("{text} {}", t("transcribe.lost.also")).into();
+    }
     Some(Question {
-        title: t(texts.title),
-        text: tf("transcribe.exit.text", &args),
-        ok: t(texts.ok),
-        strong: Some(name.clone().into()),
+        title: say("title"),
+        text,
+        ok: say("ok"),
+        strong,
         other: queue.has_text().then(|| Other {
-            label: t(texts.keep),
-            first: |cx| {
-                if let Some(desk) = Desk::opened(cx) {
-                    desk.queue.update(cx, |queue, cx| queue.keep_all(cx));
-                }
-            },
+            label: say("keep"),
+            first: |cx| with_queue(cx, Queue::keep_all),
         }),
     })
+}
+
+fn with_queue(cx: &mut App, change: fn(&mut Queue, &mut Context<Queue>)) {
+    if let Some(desk) = Desk::opened(cx) {
+        desk.queue.update(cx, change);
+    }
 }

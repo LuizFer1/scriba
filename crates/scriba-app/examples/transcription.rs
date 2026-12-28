@@ -8,8 +8,8 @@
 //! Cenas dos modelos: `missing`, `ready`, `downloading`, `checking`,
 //! `interrupted`, `damaged`, `no-space`, `no-avx`. Com os modelos prontos, o que
 //! acontece ao clicar em Transcrever: `loading`, `halfway`, `failing`, `silent`,
-//! `done`, `later` (acaba em 8 s), `low-memory`. Os "modelos" ocupam 1,7 GB em
-//! `PASTA_DE_CONFIG/models`: apague a pasta depois.
+//! `done`, `later` (acaba em 8 s), `fails-later`, `low-memory`. Os "modelos"
+//! ocupam 1,7 GB em `PASTA_DE_CONFIG/models`: apague a pasta depois.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -83,10 +83,14 @@ impl Transcriber for Actor {
             "silent" => typing.say(Event::Done),
             "failing" => typing.say(Event::Failed(Failure::Lost)),
             "done" => finish(&typing, total),
-            "later" => {
+            "later" | "fails-later" => {
+                let fails = self.scene == "fails-later";
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(8));
-                    finish(&typing, total);
+                    match fails {
+                        true => typing.say(Event::Failed(Failure::Lost)),
+                        false => finish(&typing, total),
+                    }
                 });
             }
             _ => {}

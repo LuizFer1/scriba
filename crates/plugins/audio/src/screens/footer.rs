@@ -11,12 +11,12 @@ use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::{
     AUDIO_MIDDLE, PROGRESS_MIN, SPACE_1, SPACE_2, SPACE_3, TEXT_SMALL, TRANSCRIBE_BUTTON,
-    TRANSCRIBE_FOOTER, TRANSCRIBE_FOOTER_ICON,
+    TRANSCRIBE_FOOTER, TRANSCRIBE_FOOTER_ICON, TRANSCRIBE_FOOTER_Y,
 };
 
 use super::parts::{bar, small};
 use super::texts;
-use crate::labels::{audio_name, tabular, time};
+use crate::labels::{audio_name, tabular};
 use crate::transcribe::{Desk, Library, Queue, Stage, State, Ticket};
 
 /// O que a barra mostra enquanto o modelo vai para a memória.
@@ -69,6 +69,13 @@ const DISCARD: Button = Button {
     outline: false,
     // O que já parou sai da fila.
     act: Queue::cancel,
+};
+
+const COPY: Button = Button {
+    part: "copy",
+    label: "transcribe.copy",
+    outline: true,
+    act: Queue::copy,
 };
 
 struct Line {
@@ -129,23 +136,20 @@ fn line(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
             let text = tf("transcribe.hearing", &[("percent", &format!("{percent}%"))]);
             Line::going("hearing", text, f32::from(percent) / 100.)
         }
-        Stage::Stopped(failure) => {
-            let args = [("heard", time(ticket.heard)), ("total", time(ticket.total))];
-            let args = args.each_ref().map(|(name, value)| (*name, value.as_str()));
-            match failure {
-                None => {
-                    let text = tf("transcribe.cancelled", &args);
-                    Line::still("cancelled", text, vec![keep(true), DISCARD])
-                }
-                Some(failure) if ticket.text.is_empty() => {
-                    let text = texts::failure(failure);
-                    Line::still("failed", text, vec![RETRY, DISCARD]).warning()
-                }
-                Some(_) => {
-                    let text = tf("transcribe.stopped", &args);
-                    Line::still("stopped", text, vec![RETRY, keep(false)]).warning()
-                }
-            }
+        Stage::Stopped(None) => {
+            let text = texts::until("transcribe.cancelled", ticket);
+            Line::still("cancelled", text, vec![keep(true), DISCARD])
+        }
+        Stage::Stopped(Some(_)) => {
+            let (state, last) = match ticket.text.is_empty() {
+                true => ("failed", DISCARD),
+                false => ("stopped", keep(false)),
+            };
+            Line::still(state, texts::stopped(ticket), vec![RETRY, last]).warning()
+        }
+        Stage::Refused => {
+            let text = t("transcribe.refused");
+            Line::still("refused", text, vec![COPY, DISCARD]).warning()
         }
     }
 }
@@ -155,7 +159,7 @@ fn waiting(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
     let model = ticket.model;
     let name = texts::of("name", model);
     match library.state(model) {
-        State::Ready => match queue.before(&ticket.request.audio) {
+        State::Ready => match queue.before(&ticket.request.audio, library) {
             Some(before) => {
                 let name = audio_name(&before.request.file);
                 let text = tf("transcribe.queued", &[("name", &name)]);
@@ -207,7 +211,7 @@ fn draw(line: Line, queue: &Entity<Queue>, audio: &Path, target: &str, cx: &App)
         .gap_x(zoomed(cx, SPACE_3))
         .gap_y(zoomed(cx, SPACE_1))
         .px(zoomed(cx, SPACE_3))
-        .py(zoomed(cx, SPACE_1))
+        .py(zoomed(cx, TRANSCRIBE_FOOTER_Y))
         .border_t_1()
         .border_color(theme.border)
         .text_size(zoomed(cx, TEXT_SMALL))

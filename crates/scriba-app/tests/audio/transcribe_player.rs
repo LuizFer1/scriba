@@ -151,13 +151,19 @@ fn a_failure_offers_what_makes_sense_for_it(cx: &mut TestAppContext) {
     desk.rig.shows("transcribe-text-Parou em 0:10 de 0:20.");
     desk.rig.shows("transcribe-keep-a.wav");
     desk.rig.click("transcribe-retry-a.wav");
-    // Sem texto nenhum, não há o que pôr na nota.
+    // O texto da primeira continua ali se a segunda nem começa.
     let typing = desk.started(2);
     typing.say(Event::Failed(Failure::Audio("x".into())));
+    desk.rig.shows("transcribe-keep-a.wav");
+
+    // Sem texto nenhum, não há o que pôr na nota.
+    desk.rig.click("audio-transcribe-c.wav");
+    let typing = desk.started(3);
+    typing.say(Event::Failed(Failure::Audio("x".into())));
     desk.rig.shows("transcribe-text-O áudio não pôde ser lido.");
-    assert!(hidden(&mut desk, "transcribe-keep-a.wav"));
-    desk.rig.click("transcribe-discard-a.wav");
-    desk.rig.shows("audio-transcribe-a.wav");
+    assert!(hidden(&mut desk, "transcribe-keep-c.wav"));
+    desk.rig.click("transcribe-discard-c.wav");
+    desk.rig.shows("audio-transcribe-c.wav");
     assert_eq!(desk.on_disk("a.md"), NOTE);
 }
 
@@ -225,9 +231,14 @@ fn with_another_note_open_a_notice_leads_to_the_text(cx: &mut TestAppContext) {
     let typing = halfway(&mut desk);
     let shell = desk.rig.shell.clone();
     open_note(&shell, desk.rig.cx, "b.md");
-    // A barra de status leva de volta à nota do áudio.
+    // A barra de status leva de volta ao tocador, com a nota aberta ou não.
     desk.rig.click("status-transcription");
     assert_eq!(active(&mut desk), "a.md");
+    desk.rig.shows("transcribe-hearing-a.wav");
+    keys(desk.rig.cx, "ctrl-w");
+    assert_eq!(active(&mut desk), "b.md");
+    desk.rig.click("status-transcription");
+    desk.rig.shows("transcribe-hearing-a.wav");
     open_note(&shell, desk.rig.cx, "b.md");
 
     typing.hears("Segunda.", 20);
@@ -235,6 +246,14 @@ fn with_another_note_open_a_notice_leads_to_the_text(cx: &mut TestAppContext) {
     desk.rig.shows("transcribe-done");
     desk.rig.click("show-transcription");
     assert_eq!(active(&mut desk), "a.md");
+    // Ao tocador, com o começo do texto embaixo, e não ao fim dele.
+    desk.rig.shows("audio-transcribe-a.wav");
+    let editor = desk.rig.cx.update(|_, cx| shell.read(cx).active_editor(cx));
+    let cursor = editor
+        .unwrap()
+        .read_with(desk.rig.cx, |editor, _| editor.cursor());
+    let text = desk.text();
+    assert!(text[..cursor].ends_with("![[a.wav]]\n"), "{cursor}");
 }
 
 #[gpui_kit::test]
@@ -261,11 +280,50 @@ fn the_text_of_a_deleted_note_can_be_copied(cx: &mut TestAppContext) {
     // Só ali o texto existe: o aviso não some sozinho.
     wait(desk.rig.cx, 60);
     desk.rig.click("copy-transcription");
-    let copied = desk
-        .rig
-        .cx
-        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
-    assert_eq!(copied.as_deref(), Some("Primeira frase."));
+    assert_eq!(copied(&desk.rig.cx.cx).as_deref(), Some("Primeira frase."));
+    // Copiado, não há mais o que perder.
+    assert!(desk.ticket("a.wav").is_none());
+}
+
+fn copied(cx: &TestAppContext) -> Option<String> {
+    cx.update(|cx| cx.read_from_clipboard()?.text())
+}
+
+#[gpui_kit::test]
+fn a_text_that_no_note_received_is_also_at_the_player(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.rig.click("audio-transcribe-c.wav");
+    let typing = desk.started(1);
+    let shell = desk.rig.shell.clone();
+    open_note(&shell, desk.rig.cx, "b.md");
+    std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
+    dictate(&typing);
+    desk.rig.shows("transcribe-refused");
+    desk.rig
+        .shows("transcribe-text-O texto não entrou na nota.");
+    desk.rig.click("transcribe-copy-c.wav");
+    let text = "Primeira frase.\n\nSegunda.";
+    assert_eq!(copied(&desk.rig.cx.cx).as_deref(), Some(text));
+    desk.rig.shows("audio-transcribe-c.wav");
+}
+
+#[gpui_kit::test]
+fn a_failure_out_of_sight_is_told_and_leads_to_the_note(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    let typing = halfway(&mut desk);
+    let shell = desk.rig.shell.clone();
+    open_note(&shell, desk.rig.cx, "b.md");
+    typing.say(Event::Failed(Failure::Lost));
+    desk.rig.shows("transcribe-halted");
+    wait(desk.rig.cx, 60);
+    desk.rig.click("show-halted");
+    assert_eq!(active(&mut desk), "a.md");
+    desk.rig.leaves("transcribe-halted");
+    // À vista, o rodapé já diz.
+    desk.rig.click("transcribe-retry-a.wav");
+    desk.started(2).say(Event::Failed(Failure::Lost));
+    desk.rig.shows("transcribe-stopped-a.wav");
+    assert_eq!(notices(&mut desk), 0);
 }
 
 /// Clica sem desenhar depois: a janela pode fechar com o clique.
@@ -291,6 +349,44 @@ fn closing_the_window_asks_and_can_keep_the_text(cx: &mut TestAppContext) {
     assert!(!desk.rig.cx.simulate_close());
     press(&mut desk, "plugin-ask-other");
     assert!(closed() && !typing.is_alive());
+    let kept = NOTE.replace("![[a.wav]]\n", "![[a.wav]]\n\nPrimeira frase.\n");
+    assert_eq!(desk.on_disk("a.md"), kept);
+}
+
+#[gpui_kit::test]
+fn a_text_the_note_refuses_holds_the_window(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    let typing = halfway(&mut desk);
+    let app = desk.rig.cx.cx.clone();
+    let closed = || app.update(|cx| cx.windows().is_empty());
+    let shell = desk.rig.shell.clone();
+    open_note(&shell, desk.rig.cx, "b.md");
+    std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
+    assert!(!desk.rig.cx.simulate_close());
+    press(&mut desk, "plugin-ask-other");
+    settle(desk.rig.cx);
+    assert!(!closed() && !typing.is_alive());
+    // A mesma resposta de antes agora copia, porque a nota não recebeu.
+    press(&mut desk, "plugin-ask-cancel");
+    let waiting = desk.ticket("a.wav").map(|(stage, ..)| stage);
+    assert_eq!(waiting, Some(Stage::Refused));
+
+    assert!(!desk.rig.cx.simulate_close());
+    press(&mut desk, "plugin-ask-other");
+    assert!(closed());
+    assert_eq!(copied(&app).as_deref(), Some("Primeira frase."));
+}
+
+#[gpui_kit::test]
+fn turning_the_plugin_off_can_keep_the_text(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    let typing = halfway(&mut desk);
+    desk.rig
+        .cx
+        .update(|window, cx| switch_plugin("audio", false, window, cx));
+    desk.rig.click("plugin-ask-other");
+    assert!(!typing.is_alive());
+    assert!(!desk.rig.cx.update(|_, cx| is_on(cx, "audio")));
     let kept = NOTE.replace("![[a.wav]]\n", "![[a.wav]]\n\nPrimeira frase.\n");
     assert_eq!(desk.on_disk("a.md"), kept);
 }

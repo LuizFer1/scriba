@@ -100,6 +100,7 @@ fn register(cx: &mut Registrar) {
         },
         ask_exit: screens::before_exit,
         off: Desk::close,
+        moved: Desk::moved,
         ..Service::IDLE
     };
     register_service(cx, service);

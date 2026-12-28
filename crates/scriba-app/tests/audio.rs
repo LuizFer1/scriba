@@ -2,7 +2,8 @@
 //! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
 //! com um microfone de mentira, está em `audio/record.rs`; fechar, recuperar e
 //! os avisos, em `audio/leaving.rs`; transcrever, em `audio/transcribe.rs`, com
-//! as telas em `audio/transcribe_models.rs` e `audio/transcribe_player.rs`.
+//! o texto que não se perde em `audio/transcribe_kept.rs` e as telas em
+//! `audio/transcribe_models.rs` e `audio/transcribe_player.rs`.
 
 #[path = "audio/leaving.rs"]
 mod leaving;
@@ -10,6 +11,8 @@ mod leaving;
 mod record;
 #[path = "audio/transcribe.rs"]
 mod transcribe;
+#[path = "audio/transcribe_kept.rs"]
+mod transcribe_kept;
 #[path = "audio/transcribe_models.rs"]
 mod transcribe_models;
 #[path = "audio/transcribe_player.rs"]
@@ -112,6 +115,11 @@ impl Rig<'_> {
         self.until(selector, |rig| rig.cx.debug_bounds(selector).is_some());
     }
 
+    /// Um diálogo ou aviso que fecha ainda é desenhado por um instante.
+    pub(crate) fn leaves(&mut self, selector: &'static str) {
+        self.until(selector, |rig| rig.cx.debug_bounds(selector).is_none());
+    }
+
     pub(crate) fn click(&mut self, selector: &'static str) {
         self.shows(selector);
         let bounds = self.cx.debug_bounds(selector).expect(selector);
@@ -121,7 +129,7 @@ impl Rig<'_> {
     }
 
     /// Aperta e solta a tecla: os botões só agem ao soltar.
-    fn press(&mut self, key: &'static str) {
+    pub(crate) fn press(&mut self, key: &'static str) {
         keys(self.cx, key);
         let keystroke = Keystroke::parse(key).unwrap();
         self.cx.simulate_event(KeyUpEvent { keystroke });

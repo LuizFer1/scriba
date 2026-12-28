@@ -51,8 +51,8 @@ pub struct Library {
     states: HashMap<&'static str, State>,
     /// Como parar cada download em andamento.
     stops: HashMap<&'static str, Arc<AtomicBool>>,
-    /// O download que falhou no meio, até a pessoa ver.
-    failed: Option<&'static Model>,
+    /// Os downloads que falharam no meio, até a pessoa ver.
+    failed: Vec<&'static Model>,
 }
 
 impl Library {
@@ -62,7 +62,7 @@ impl Library {
             models,
             states: HashMap::new(),
             stops: HashMap::new(),
-            failed: None,
+            failed: Vec::new(),
         };
         library.look();
         library
@@ -79,9 +79,14 @@ impl Library {
 
     fn look(&mut self) {
         for model in self.models {
+            if self.stops.contains_key(model.id) {
+                continue;
+            }
+            // Uma falha fica à vista até o modelo aparecer.
+            let found = self.on_disk(model);
             let failed = matches!(self.states.get(model.id), Some(State::Failed(_)));
-            if !self.stops.contains_key(model.id) && !failed {
-                self.states.insert(model.id, self.on_disk(model));
+            if !failed || found == State::Ready {
+                self.states.insert(model.id, found);
             }
         }
     }
@@ -102,12 +107,13 @@ impl Library {
             let state = self.state(model);
             matches!(state, State::Downloading { .. } | State::Checking)
         };
-        self.models.iter().find(coming).or(self.failed)
+        let failed = || self.failed.first().copied();
+        self.models.iter().find(coming).or_else(failed)
     }
 
-    /// A pessoa foi ver por que o download falhou.
+    /// A pessoa foi ver por que os downloads falharam.
     pub fn failure_seen(&mut self, cx: &mut Context<Self>) {
-        self.failed = None;
+        self.failed.clear();
         cx.refresh_windows();
     }
 
@@ -147,7 +153,7 @@ impl Library {
         }
         let stop = Arc::new(AtomicBool::new(false));
         self.stops.insert(model.id, stop.clone());
-        self.failed = None;
+        self.failed.retain(|failed| failed.id != model.id);
         let received = model.received(&self.store.folder);
         self.set(model, State::Downloading { received }, cx);
 
@@ -201,7 +207,7 @@ impl Library {
                                 | DownloadError::Damaged
                                 | DownloadError::Disk(_)
                         );
-                        self.failed = halfway.then_some(model);
+                        self.failed.extend(halfway.then_some(model));
                         State::Failed(error)
                     }
                 }

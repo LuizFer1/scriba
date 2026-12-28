@@ -19,7 +19,7 @@ use tempfile::TempDir;
 
 use super::{Rig, rig as player_rig};
 
-const NOTE: &str = "# Nota\n\n![[a.wav]]\n\n![[c.wav]]\n\nfim\n";
+pub(super) const NOTE: &str = "# Nota\n\n![[a.wav]]\n\n![[c.wav]]\n\nfim\n";
 
 /// Os avisos do fim de cada transcrição.
 #[derive(Default)]
@@ -27,12 +27,13 @@ struct Told(Vec<String>);
 
 impl Global for Told {}
 
-fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
+pub(super) fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
     let file = &ticket.request.file;
     let told = match outcome {
         Outcome::Placed(attached) => format!("{file} em {}", attached.note),
         Outcome::Silent => format!("{file} sem fala"),
-        Outcome::Refused(_, text) => format!("{file} recusado: {text}"),
+        Outcome::Refused(_) => format!("{file} recusado: {}", ticket.text),
+        Outcome::Stopped => format!("{file} parou"),
     };
     cx.default_global::<Told>().0.push(told);
 }
@@ -95,7 +96,7 @@ pub(super) fn bare_with<'a>(
 }
 
 /// Com o modelo recomendado pronto.
-fn desk<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
+pub(super) fn desk<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
     let mut desk = bare(cx);
     desk.has(0);
     desk
@@ -129,7 +130,7 @@ impl Desk<'_> {
     }
 
     /// Pede a transcrição de `file`, embutido na nota em foco.
-    fn ask(&mut self, file: &str) {
+    pub fn ask(&mut self, file: &str) {
         let (shell, queue) = (self.rig.shell.clone(), self.queue.clone());
         let library = self.library.clone();
         on_shell(&shell, self.rig.cx, |shell, window, cx| {
@@ -144,7 +145,7 @@ impl Desk<'_> {
     }
 
     /// Muda o pedido de `a.wav`.
-    fn change(&mut self, change: impl FnOnce(&mut Queue, &Path, &mut Context<Queue>)) {
+    pub fn change(&mut self, change: impl FnOnce(&mut Queue, &Path, &mut Context<Queue>)) {
         let (queue, audio) = (self.queue.clone(), self.audio("a.wav"));
         self.rig
             .cx
@@ -178,7 +179,7 @@ impl Desk<'_> {
         typist.started().swap_remove(n - 1)
     }
 
-    fn told(&mut self) -> Vec<String> {
+    pub fn told(&mut self) -> Vec<String> {
         settle(self.rig.cx);
         self.rig.cx.update(|_, cx| cx.global::<Told>().0.clone())
     }
@@ -262,19 +263,6 @@ fn the_text_finds_a_note_that_was_closed_or_renamed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_note_that_is_gone_hands_the_text_back(cx: &mut TestAppContext) {
-    let mut desk = desk(cx);
-    desk.ask("a.wav");
-    let typing = desk.started(1);
-    let shell = desk.rig.shell.clone();
-    open_note(&shell, desk.rig.cx, "b.md");
-    std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
-    dictate(&typing);
-    assert_eq!(desk.told(), ["a.wav recusado: Primeira frase.\n\nSegunda."]);
-    assert!(!desk.rig.dir.path().join("a.md").exists());
-}
-
-#[gpui_kit::test]
 fn one_at_a_time_and_an_audio_without_speech_changes_nothing(cx: &mut TestAppContext) {
     let mut desk = desk(cx);
     for file in ["a.wav", "c.wav", "a.wav"] {
@@ -343,7 +331,7 @@ fn a_failure_waits_for_the_person_and_starts_over(cx: &mut TestAppContext) {
 
     desk.change(|queue, audio, cx| queue.retry(audio, cx));
     dictate(&desk.started(2));
-    assert_eq!(desk.told(), ["a.wav em a.md"]);
+    assert_eq!(desk.told(), ["a.wav parou", "a.wav em a.md"]);
     assert!(desk.on_disk("a.md").contains(WRITTEN));
 }
 
@@ -449,31 +437,6 @@ fn a_download_stops_goes_on_and_can_be_erased(cx: &mut TestAppContext) {
     let erased = desk.rig.cx.update(|_, cx| library.update(cx, erase));
     assert!(erased.is_ok());
     assert_eq!(desk.state(light), State::Missing { received: 0 });
-}
-
-#[gpui_kit::test]
-fn keeping_all_places_what_was_heard_of_each_one(cx: &mut TestAppContext) {
-    let mut desk = desk(cx);
-    desk.ask("a.wav");
-    let first = desk.started(1);
-    first.say(Event::Loaded(Duration::from_secs(20)));
-    first.hears("Primeira frase.", 10);
-    first.say(Event::Failed(Failure::Lost));
-    settle(desk.rig.cx);
-    desk.ask("c.wav");
-    let second = desk.started(2);
-    second.say(Event::Loaded(Duration::from_secs(20)));
-    second.hears("Outra.", 5);
-    settle(desk.rig.cx);
-
-    desk.change(|queue, _, cx| {
-        assert!(queue.unsaved().is_some());
-        queue.keep_all(cx);
-        assert!(queue.unsaved().is_none());
-    });
-    let kept = "![[a.wav]]\n\nPrimeira frase.\n\n![[c.wav]]\n\nOutra.\n\nfim\n";
-    assert!(desk.on_disk("a.md").ends_with(kept));
-    assert!(!second.is_alive());
 }
 
 #[gpui_kit::test]

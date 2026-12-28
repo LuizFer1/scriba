@@ -1,14 +1,16 @@
 //! A seção "Transcrição" das configurações e a escolha do modelo na primeira
 //! vez: cada estado de um download, e o que cada botão faz.
 
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::{Entity, Modifiers, TestAppContext, px, size};
+use gpui_kit::{Entity, TestAppContext, px, size};
 use scriba_app::app;
 use scriba_app::commands::shell::run;
 use scriba_app::settings_page::SettingsView;
 use scriba_plugin_audio::tell;
-use scriba_plugin_audio::transcribe::{DownloadError, State, Tools};
+use scriba_plugin_audio::testing::models;
+use scriba_plugin_audio::transcribe::{DownloadError, Library, Model, State, Tools};
 use scriba_shell::testing::*;
 
 use super::transcribe::{Desk, bare_with, dictate};
@@ -191,6 +193,7 @@ fn the_first_time_asks_for_a_model_and_then_goes_on_alone(cx: &mut TestAppContex
     desk.rig.shows("transcribe-choose");
     desk.rig.click("transcribe-choose-cancel");
     assert!(!has_dialog(desk.rig.cx));
+    desk.rig.leaves("transcribe-choose");
     assert!(desk.ticket("a.wav").is_none());
 
     desk.rig.click("audio-transcribe-a.wav");
@@ -216,10 +219,7 @@ fn the_arrows_choose_and_enter_answers(cx: &mut TestAppContext) {
     desk.rig.click("audio-transcribe-a.wav");
     desk.rig.click("transcribe-choice-light");
     keys(desk.rig.cx, "down");
-    let at = desk.rig.cx.debug_bounds("transcribe-choose-ok").unwrap();
-    desk.rig
-        .cx
-        .simulate_click(at.center(), Modifiers::default());
+    desk.rig.press("enter");
     // O Preciso já está no computador: começa sem baixar nada.
     let typing = desk.started(1);
     let precise = &desk.models[1];
@@ -239,27 +239,50 @@ fn a_model_that_may_not_fit_in_memory_asks(cx: &mut TestAppContext) {
     // Não há modelo mais leve que este.
     assert!(hidden(&mut desk, "transcribe-memory-lighter"));
     desk.rig.click("transcribe-memory-cancel");
+    desk.rig.leaves("transcribe-memory");
     assert!(desk.ticket("a.wav").is_none());
 
     desk.rig.click("audio-transcribe-a.wav");
     desk.rig.click("transcribe-memory-ok");
     desk.started(1);
-    // Com uma em andamento, a memória livre já conta com ela.
+}
+
+#[gpui_kit::test]
+fn the_memory_of_the_one_that_runs_comes_back(cx: &mut TestAppContext) {
+    let mut desk = bare_with(cx, NOTE, tell, |tools: &mut Tools| {
+        tools.models = weighing(600_000_000, 600_000_000);
+        tools.free_memory = || Some(700_000_000);
+    });
+    desk.has(0);
+    // Cabe, mas por pouco: também pergunta.
+    desk.rig.click("audio-transcribe-a.wav");
+    desk.rig.click("transcribe-memory-ok");
+    desk.started(1);
+    // Quando a vez do outro chegar, a deste já voltou.
     desk.rig.click("audio-transcribe-c.wav");
     assert!(!has_dialog(desk.rig.cx));
     assert!(desk.ticket("c.wav").is_some());
+}
+
+/// Os modelos de mentira, com a memória que cada um usa.
+fn weighing(light: u64, precise: u64) -> &'static [Model; 2] {
+    let [a, b] = models();
+    let light = Model {
+        memory: light,
+        ..*a
+    };
+    let precise = Model {
+        memory: precise,
+        ..*b
+    };
+    Box::leak(Box::new([light, precise]))
 }
 
 #[gpui_kit::test]
 fn the_lighter_model_answers_the_lack_of_memory_once(cx: &mut TestAppContext) {
     let mut desk = bare_with(cx, NOTE, tell, |tools: &mut Tools| {
         tools.free_memory = || Some(1_100_000_000);
-        let [light, precise] = scriba_plugin_audio::testing::models();
-        let heavy = scriba_plugin_audio::transcribe::Model {
-            memory: 1_810_000_000,
-            ..copy(precise)
-        };
-        tools.models = Box::leak(Box::new([copy(light), heavy]));
+        tools.models = weighing(0, 1_810_000_000);
     });
     desk.has(0);
     desk.has(1);
@@ -278,6 +301,63 @@ fn the_lighter_model_answers_the_lack_of_memory_once(cx: &mut TestAppContext) {
     assert_eq!(chosen(&mut desk), "precise");
 }
 
-fn copy(model: &scriba_plugin_audio::transcribe::Model) -> scriba_plugin_audio::transcribe::Model {
-    scriba_plugin_audio::transcribe::Model { ..*model }
+#[gpui_kit::test]
+fn each_problem_of_a_download_is_told(cx: &mut TestAppContext) {
+    let mut desk = bare_with(cx, NOTE, tell, |tools: &mut Tools| {
+        let [light, precise] = models();
+        let changed = Model {
+            sha256: "0000000000000000",
+            ..*light
+        };
+        tools.models = Box::leak(Box::new([changed, Model { ..*precise }]));
+    });
+    settings(&mut desk);
+    desk.shelf.allowed.store(usize::MAX, Ordering::SeqCst);
+    desk.rig.click("model-download-light");
+    desk.rig
+        .shows("model-text-O arquivo não é igual ao original e foi apagado.");
+    assert_eq!(desk.models[0].received(&folder(&mut desk)), 0);
+
+    // Outro Scriba, com o arquivo trancado.
+    let part = desk.models[1].file(&folder(&mut desk));
+    let part = std::fs::File::create(part.with_extension("part")).unwrap();
+    part.lock().unwrap();
+    desk.rig.click("model-download-precise");
+    desk.rig
+        .shows("model-text-Outra janela do Scriba já está baixando este modelo.");
+    // A falha do outro continua à vista.
+    desk.rig.shows("model-light-damaged");
+    desk.rig
+        .shows("status-model-O download do modelo Leve parou-");
+
+    // O outro Scriba acabou de baixar: o modelo aparece pronto.
+    drop(part);
+    let precise = &desk.models[1];
+    let file = std::fs::File::create(precise.file(&folder(&mut desk))).unwrap();
+    file.set_len(precise.bytes).unwrap();
+    let library = desk.library.clone();
+    desk.rig
+        .cx
+        .update(|_, cx| library.update(cx, Library::refresh));
+    desk.rig.shows("model-precise-ready");
+}
+
+fn folder(desk: &mut Desk) -> PathBuf {
+    let library = desk.library.clone();
+    let folder = |library: &Library| library.folder().to_owned();
+    desk.rig.cx.update(|_, cx| folder(library.read(cx)))
+}
+
+#[gpui_kit::test]
+fn a_folder_that_cannot_be_written_is_told(cx: &mut TestAppContext) {
+    let blocked = tempfile::NamedTempFile::new().unwrap();
+    let mut desk = bare_with(cx, NOTE, tell, |tools: &mut Tools| {
+        tools.store.folder = blocked.path().join("models");
+    });
+    desk.rig.click("audio-transcribe-a.wav");
+    desk.rig.click("transcribe-choose-ok");
+    desk.rig
+        .shows("transcribe-text-Não foi possível gravar o modelo no disco.");
+    desk.rig.click("transcribe-cancel-a.wav");
+    assert!(desk.ticket("a.wav").is_none());
 }
