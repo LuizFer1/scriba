@@ -24,6 +24,8 @@ pub struct FileKind {
     pub open: fn(&Entity<NoteView>, &PanelContext, &mut Window, &mut App) -> Box<dyn FileView>,
     /// O Markdown que um embed do arquivo mostra.
     pub embed: fn(&str) -> String,
+    /// O que há num arquivo novo, como a nota que um link sem destino cria.
+    pub empty: &'static str,
     /// Sem o plugin, o embed mostra o que está escrito na nota, e não o
     /// conteúdo: para o que não se lê como texto.
     pub named_when_off: bool,
@@ -98,6 +100,13 @@ impl FileKinds {
     /// O tipo registrado de `path`, mesmo com o plugin dele desligado.
     pub fn of(&self, path: &VaultPath) -> Option<FileKind> {
         self.entry(path).map(|(kind, _)| kind)
+    }
+
+    /// O arquivo só aparece como texto: os tipos registrados não são Markdown.
+    /// Sem o plugin, o que termina em `.md` volta a ser nota.
+    pub fn only_source(&self, path: &VaultPath) -> bool {
+        self.entry(path)
+            .is_some_and(|(_, off)| off.is_none() || !path.is_note())
     }
 
     /// O plugin desligado que é dono do tipo de `path`.
@@ -196,6 +205,7 @@ mod tests {
                 icon: IconName::File,
                 open: |note, _, _, cx| disabled_file::open(note, "bases", cx),
                 embed: str::to_owned,
+                empty: "",
                 named_when_off: false,
             };
             (kind, None)
@@ -212,5 +222,24 @@ mod tests {
         assert_eq!(label("p/a.xyz.md"), "a");
         assert_eq!(label("p/a.md"), "a");
         assert_eq!(label("p/a.base"), "a.base");
+    }
+
+    #[test]
+    fn without_the_plugin_a_compound_note_is_read_as_a_note() {
+        let kinds = |off: Option<&'static str>| {
+            let kind = |suffix| FileKind {
+                suffix,
+                icon: IconName::File,
+                open: |note, _, _, cx| disabled_file::open(note, "bases", cx),
+                embed: str::to_owned,
+                empty: "",
+                named_when_off: false,
+            };
+            FileKinds([(kind("xyz.md"), off), (kind("base"), off)].into())
+        };
+        let source = |off, path: &str| kinds(off).only_source(&VaultPath::new(path).unwrap());
+        assert!(source(None, "a.xyz.md") && source(None, "a.base"));
+        assert!(!source(Some("bases"), "a.xyz.md") && source(Some("bases"), "a.base"));
+        assert!(!source(None, "a.md"));
     }
 }

@@ -8,6 +8,7 @@ use super::Workspace;
 use super::blocks::{self, BlockContext};
 use super::disabled_file::DisabledFile;
 use super::file_kinds::{file_kinds, own_view};
+use super::note_view::NoteMode;
 use super::panels;
 use super::tabs::{Content, Tab};
 
@@ -71,6 +72,10 @@ impl Workspace {
                 .of(&note.path)
                 .map(|_| kinds.owner_off(&note.path).is_some());
             if notice != wanted {
+                if kinds.only_source(&note.path) {
+                    note.view
+                        .update(cx, |view, cx| view.set_mode(NoteMode::Source, cx));
+                }
                 note.custom = own_view(&kinds, &note.path, &note.view, &context, window, cx);
             }
         }

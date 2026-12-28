@@ -27,6 +27,9 @@ auto-launch.workspace = true
 raw-window-handle.workspace = true
 ureq.workspace = true
 image.workspace = true
+# Só leem o que o GPUI vai desenhar, antes dele.
+resvg.workspace = true
+imagesize.workspace = true
 tempfile = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]

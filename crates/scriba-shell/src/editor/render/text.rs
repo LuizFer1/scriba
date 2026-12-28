@@ -17,6 +17,7 @@ use scriba_core::vault::VaultPath;
 use super::Row;
 use super::media::is_image_path;
 use crate::editor::{EditorMode, LeafText, MarkdownEditor};
+use crate::svg::image_source;
 
 /// Cores por trecho do texto exibido.
 type Colored = Vec<(Range<usize>, Hsla)>;
@@ -201,7 +202,7 @@ impl MarkdownEditor {
             let paths = Arc::new(paths);
             // Só arquivos locais: abrir uma nota não pode buscar nada na rede.
             context = context.with_image_source(move |url| {
-                paths.get(url.as_ref()).cloned().unwrap_or_default().into()
+                image_source(paths.get(url.as_ref()).cloned().unwrap_or_default())
             });
         }
         let node = BlockNode::Paragraph(paragraph);

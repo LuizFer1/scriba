@@ -6,6 +6,7 @@ use gpui_kit::*;
 use scriba_core::preview;
 use scriba_core::vault::VaultPath;
 
+use crate::svg;
 use crate::theme::metrics::CARET_WIDTH;
 
 use super::{
@@ -134,7 +135,7 @@ impl MarkdownEditor {
     /// (inclusive os que antes não existiam).
     pub fn invalidate_resources(&mut self, cx: &mut Context<Self>) {
         for path in self.resources.clear() {
-            ImageSource::from(path).remove_asset(cx);
+            svg::forget(&path, cx);
         }
         self.list.remeasure();
         cx.notify();

@@ -24,6 +24,7 @@ pub fn register(cx: &mut Registrar) {
             icon: IconName::Table,
             open,
             embed,
+            empty: "",
             named_when_off: false,
         },
     );

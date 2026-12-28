@@ -13,6 +13,7 @@ use scriba_core::vault::VaultPath;
 use super::Row;
 use crate::editor::MarkdownEditor;
 use crate::editor::resources::Embed;
+use crate::svg::image_source;
 
 const EMBED_LIMIT: usize = 100;
 /// Separa os identificadores dos elementos de cada embed.
@@ -116,7 +117,7 @@ impl MarkdownEditor {
             Some(path) => {
                 // `![[foto.png|300]]`: o texto alternativo é a largura.
                 let width = image.embed.then(|| image.alt.parse::<f32>().ok()).flatten();
-                img(path)
+                img(image_source(path))
                     .max_w_full()
                     .rounded(px(6.))
                     .when_some(width, |this, width| this.w(px(width)))
@@ -138,9 +139,12 @@ impl MarkdownEditor {
             return None;
         }
         let target = percent_decode(&image.target);
-        // O fragmento (`#^frame=…`) não muda o arquivo nem quem o desenha.
-        let name = target.split('#').next().unwrap_or_default().trim_end();
-        let renderer = self.resources.embed_renderer(name)?;
+        // O fragmento (`#^frame=…`) não muda o arquivo nem quem o desenha; mas
+        // o nome de um anexo pode ter um `#`.
+        let cut = target.split('#').next().unwrap_or_default().trim_end();
+        let whole = self.resources.embed_renderer(&target);
+        let name = if whole.is_some() { &target } else { cut };
+        let renderer = whole.or_else(|| self.resources.embed_renderer(cut))?;
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
         let file = EmbedFile {

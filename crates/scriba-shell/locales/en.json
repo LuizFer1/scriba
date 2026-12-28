@@ -95,6 +95,7 @@
   "complete.block_id_added": "^{id} added to {note}",
   "complete.block_changed": "The note changed; the link was inserted but the block id was not added",
   "complete.create": "Create “{name}”",
+  "link.revealed": "A link does not open “{name}”, which could run a program. It is in the folder that just opened.",
   "link.missing_file": "File not found: {name}",
   "link.create.title": "Create {name}?",
   "link.create.body": "The note does not exist yet. It will be created at {path}.",

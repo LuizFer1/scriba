@@ -162,7 +162,10 @@ pub fn insert_template(
     cx: &mut Context<Workspace>,
 ) {
     let Some(fs) = workspace.fs(cx) else { return };
-    let Some((view, path)) = workspace.active_view().zip(workspace.active_path()) else {
+    // O texto por trás de um quadro ou de uma base não recebe o modelo.
+    let written = workspace.active_editor(cx).is_some();
+    let view = workspace.active_view().filter(|_| written);
+    let Some((view, path)) = view.zip(workspace.active_path()) else {
         return;
     };
     let title = path.stem();
@@ -196,7 +199,7 @@ pub fn insert_template(
 
 /// Escolher um modelo para inserir na nota em foco.
 pub fn pick_template(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    if workspace.active_path().is_none() {
+    if workspace.active_editor(cx).is_none() {
         return;
     }
     let pick = FilePick {

@@ -222,9 +222,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
-        // Só a nota é Markdown: os outros tipos só fazem sentido como texto.
         let kinds = file_kinds(cx);
-        let mode = if kinds.of(path).is_some() {
+        let mode = if kinds.only_source(path) {
             NoteMode::Source
         } else {
             mode
@@ -424,7 +423,7 @@ impl Workspace {
 
     /// Formata a seleção da nota em foco.
     pub fn format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+        let Some(view) = self.editable_note(cx).map(|note| note.view.clone()) else {
             return;
         };
         view.update(cx, |view, cx| view.format(format, cx));
@@ -511,9 +510,8 @@ impl Workspace {
     }
 
     pub fn set_mode(&mut self, mode: NoteMode, window: &mut Window, cx: &mut Context<Self>) {
-        // Os tipos registrados não são Markdown: ficam sempre em Fonte.
         let kinds = file_kinds(cx);
-        let typed = |path| kinds.of(&path).is_some();
+        let typed = |path| kinds.only_source(&path);
         if mode != NoteMode::Source && self.active_path().is_some_and(typed) {
             return;
         }
