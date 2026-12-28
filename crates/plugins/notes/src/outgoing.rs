@@ -17,6 +17,7 @@ use scriba_shell::commands::shell::register_command_after;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Registrar;
 use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::file_kinds::file_kinds;
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::panel_parts::{
     PreviewAt, command_button, empty_state, header, hint, row, with_preview,
@@ -189,7 +190,9 @@ impl Outgoing {
             let path = item.clone();
             let line = row(("resolved", index), cx)
                 .debug_selector(move || format!("resolved-{index}"))
-                .child(SharedString::from(path.stem().to_owned()))
+                .child(SharedString::from(
+                    file_kinds(cx).display_name(&path).to_owned(),
+                ))
                 .on_click(cx.listener({
                     let path = path.clone();
                     move |this, _, window, cx| this.open(&path, window, cx)
@@ -233,7 +236,9 @@ impl Outgoing {
                 .label(t("outgoing.link"))
                 .on_click(cx.listener(move |this, _, window, cx| this.link(index, window, cx)));
             let marked = div().debug_selector(move || format!("cited-link-{index}"));
-            let label = format!("{} → {}", item.text, item.target.stem());
+            let kinds = file_kinds(cx);
+            let target = kinds.display_name(&item.target);
+            let label = format!("{} → {target}", item.text);
             let line = row(("cited", index), cx)
                 .h_flex()
                 .gap_1()

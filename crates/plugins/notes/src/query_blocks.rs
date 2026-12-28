@@ -20,6 +20,7 @@ use scriba_shell::workspace::block_focus::{BlockFocus, RowActions};
 use scriba_shell::workspace::blocks::{
     BlockContext, BlockExporter, BlockHost, register_blocks, set_renderer, unavailable,
 };
+use scriba_shell::workspace::file_kinds::{FileKinds, file_kinds};
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::store::VaultStore;
 
@@ -72,9 +73,15 @@ fn run(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> Outcome 
 }
 
 /// As notas do bloco `query`, como o editor as mostraria.
-fn export(search: &SearchIndex, body: &str, excluded: &ExcludedFolders) -> BlockResult {
+fn export(
+    search: &SearchIndex,
+    body: &str,
+    excluded: &ExcludedFolders,
+    kinds: &FileKinds,
+) -> BlockResult {
     let outcome = run(search, body, excluded);
-    let titles = outcome.hits.iter().map(|hit| hit.path.stem().to_owned());
+    let titles = outcome.hits.iter();
+    let titles = titles.map(|hit| kinds.display_name(&hit.path).to_owned());
     BlockResult::Notes(titles.collect())
 }
 
@@ -278,7 +285,11 @@ impl QueryBlocks {
                     .on_key_down(keys)
                     .focus(move |style| style.border_color(ring).bg(hover))
             })
-            .child(div().font_semibold().child(hit.path.stem().to_owned()))
+            .child(
+                div()
+                    .font_semibold()
+                    .child(file_kinds(cx).display_name(&hit.path).to_owned()),
+            )
             .child(
                 div()
                     .text_caption()
@@ -318,9 +329,10 @@ impl BlockHost for Host {
         let index = blocks.index.read(cx);
         let config = blocks.store.read(cx).config();
         let excluded = ExcludedFolders::new(&config.excluded_folders);
+        let kinds = file_kinds(cx);
         let query = move |body: &str| {
             if index.is_ready() {
-                export(&index.data().search, body, &excluded)
+                export(&index.data().search, body, &excluded, &kinds)
             } else {
                 unavailable()
             }

@@ -132,6 +132,30 @@ fn a_compound_suffix_opens_its_own_view_and_stays_a_note(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_compound_suffix_is_hidden_in_an_exported_query(cx: &mut TestAppContext) {
+    let panel = note_with("tag:#x");
+    let dir = vault(&[("plano.xyz.md", "um #x\n"), ("painel.md", &panel)]);
+    let (shell, cx) = open_with_xyz_note(cx, Settings::default(), &dir);
+    open_note(&shell, cx, "painel.md");
+    let out = tempfile::tempdir().unwrap();
+    let html = export_to(&shell, cx, "painel.md", &out.path().join("painel.html"));
+    assert!(html.contains("plano"), "{html}");
+    assert!(!html.contains("plano.xyz"), "{html}");
+}
+
+/// O nome aparece sem o sufixo, e o que a busca achou nele não tem o que
+/// realçar.
+#[gpui_kit::test]
+fn searching_for_the_hidden_suffix_still_lists_the_note(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.xyz.md", "um xyz aqui\n"), ("b.md", "nada\n")]);
+    let (_shell, cx) = open_with_xyz_note(cx, Settings::default(), &dir);
+    keys(cx, "ctrl-shift-f");
+    type_text(cx, "xyz");
+    wait(cx, 1);
+    assert!(cx.debug_bounds("hit-0").is_some());
+}
+
+#[gpui_kit::test]
 fn a_compound_suffix_is_hidden_in_suggestions_and_kept_by_a_rename(cx: &mut TestAppContext) {
     let dir = vault(&[("a.xyz.md", "desenho\n"), ("nota.md", "")]);
     let (shell, cx) = open_with_xyz_note(cx, Settings::default(), &dir);

@@ -14,6 +14,7 @@ use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::file_kinds::file_kinds;
 use scriba_shell::workspace::panel_parts::{
     PreviewAt, action_button, command_button, empty_state, field, header, highlighted, label,
     with_preview,
@@ -198,6 +199,11 @@ impl SearchView {
             .parent()
             .map(|folder| SharedString::from(folder.to_string()));
         let toggled = path.clone();
+        // A busca olha o nome inteiro; o de um desenho aparece sem o sufixo.
+        let name = file_kinds(cx).display_name(&path).to_owned();
+        let shown = |found: &Range<usize>| found.start..found.end.min(name.len());
+        let matches = group.hit.title_matches.iter().map(shown);
+        let matches: Vec<_> = matches.filter(|found| !found.is_empty()).collect();
         let title = div()
             .id(("hit-note", index))
             .h_flex()
@@ -222,11 +228,7 @@ impl SearchView {
                     .min_w_0()
                     .truncate()
                     .font_semibold()
-                    .child(highlighted(
-                        path.stem().to_owned(),
-                        &group.hit.title_matches,
-                        cx,
-                    )),
+                    .child(highlighted(name, &matches, cx)),
             )
             .child(
                 div()
