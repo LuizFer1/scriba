@@ -7,6 +7,7 @@
   "draw.unpainted": "Não foi possível desenhar este quadro.",
   "draw.image.pick": "Inserir",
   "draw.image.unsupported": "Só imagens PNG, JPEG, GIF, WebP e SVG entram no quadro.",
+  "draw.image.too_large": "A imagem passa de 50 MB e não entra no quadro.",
   "draw.image.large": "A imagem passa de 2 MB e fica dentro do arquivo do desenho.",
   "draw.tool.select": "Seleção",
   "draw.tool.hand": "Mão",

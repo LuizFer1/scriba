@@ -1,7 +1,7 @@
 //! Copiar, colar, soltar e escolher imagens. A imagem vai para a pasta de
 //! anexos; num `.excalidraw`, que não é nota, fica dentro do arquivo.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
@@ -9,7 +9,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use imagesize::blob_size;
 use scriba_shell::i18n::t;
-use scriba_shell::workspace::image_file;
+use scriba_shell::workspace::{image_file, is_image_file};
 use serde_json::{Value, json};
 
 use super::Board;
@@ -61,6 +61,23 @@ fn kind(url: &str) -> Option<(&str, &'static str)> {
         _ => "svg",
     };
     Some((mime, extension))
+}
+
+/// Os bytes de um arquivo colado ou solto. A extensão e o tamanho são vistos
+/// antes: um vídeo de vários GB não chega a ser lido.
+fn read_image(path: &Path) -> Result<Vec<u8>, &'static str> {
+    const UNSUPPORTED: &str = "draw.image.unsupported";
+    let bmp = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bmp"));
+    if bmp || !is_image_file(path) {
+        return Err(UNSUPPORTED);
+    }
+    let size = std::fs::metadata(path).map_err(|_| UNSUPPORTED)?.len();
+    if size > MAX_BYTES as u64 {
+        return Err("draw.image.too_large");
+    }
+    std::fs::read(path).map_err(|_| UNSUPPORTED)
 }
 
 fn warn(message: &str, window: &mut Window, cx: &mut App) {
@@ -181,11 +198,16 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Um aviso só, por mais arquivos que fiquem de fora.
+        let mut refused = None;
         for path in paths {
-            match std::fs::read(path) {
+            match read_image(path) {
                 Ok(bytes) => self.insert_image(bytes, at, window, cx),
-                Err(_) => warn("draw.image.unsupported", window, cx),
+                Err(why) => refused = refused.or(Some(why)),
             }
+        }
+        if let Some(why) = refused {
+            warn(why, window, cx);
         }
     }
 
@@ -271,7 +293,11 @@ impl Board {
             return;
         };
         match &mut kept.source {
-            Source::Inline(entry) => entry["id"] = file.into(),
+            Source::Inline(entry) => {
+                if let Some(entry) = entry.as_object_mut() {
+                    entry.insert("id".into(), file.into());
+                }
+            }
             Source::Vault(name) => {
                 sheet.names.push(name.clone());
                 Arc::make_mut(&mut sheet.contents).insert(name.clone(), kept.bytes);

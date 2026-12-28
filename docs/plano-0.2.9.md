@@ -205,6 +205,8 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 - [ ] **Passo 3:** uma imagem colada, solta ou escolhida vai para a pasta de anexos e fica em `## Embedded Files`; num `.excalidraw`, entra em `files` como `data:`, com aviso acima de 2 MB.
 - [ ] **Passo 4: testes:** 100 passos para trás e para a frente devolvem os mesmos bytes, fora `version`, `versionNonce` e `updated`; colar no Scriba o que foi copiado do site, com um arquivo de exemplo; mudança por fora com o quadro aberto.
 
+Limite aceito: apagar um texto que não é o último de `## Text Elements` e desfazer devolve o item no fim da lista. Nada se perde; muda só a ordem no arquivo.
+
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Drawings undo, copy and paste`
 
 ### Tarefa 11: setas presas às formas

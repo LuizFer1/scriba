@@ -58,7 +58,8 @@ fn is_image(extension: Option<&str>) -> bool {
     extension.is_some_and(|ext| IMAGES.iter().any(|image| ext.eq_ignore_ascii_case(image)))
 }
 
-fn is_image_file(file: &Path) -> bool {
+/// Se a extensão é a de uma imagem, sem ler o arquivo.
+pub fn is_image_file(file: &Path) -> bool {
     is_image(file.extension().and_then(|ext| ext.to_str()))
 }
 

@@ -184,9 +184,13 @@ fn what_was_copied_goes_with_its_images_and_comes_back() {
 #[test]
 fn undoing_an_image_takes_its_file_out_and_redo_puts_it_back() {
     let inline = json!({ "dataURL": "data:image/png;base64,AAAA" });
+    let listed = "## Embedded Files\na1b2c3d4e5: [[imagem.png]]\n\n";
+    let bare = PLAIN.replace("\r\n", "\n").replace(listed, "");
+    assert!(!bare.contains("Embedded Files"));
     for (start, source, written) in [
         (SITE_SMALL, Source::Inline(inline), "base64,AAAA"),
         (PLAIN, Source::Vault("x.png".into()), "[[x.png]]"),
+        (&bare, Source::Vault("x.png".into()), "[[x.png]]"),
     ] {
         let mut editor = Editor::new(Scene::read(start).unwrap());
         let mut file = start.to_owned();

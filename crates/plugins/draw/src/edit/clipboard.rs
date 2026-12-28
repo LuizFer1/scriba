@@ -44,6 +44,22 @@ fn unframe(elements: &mut [Element]) {
     }
 }
 
+fn has_file(scene: &Scene, id: &str) -> bool {
+    scene.files.contains_key(id) || scene.embedded.contains_key(id)
+}
+
+fn put_file(scene: &mut Scene, file: &str, source: Source) {
+    match source {
+        Source::Vault(path) => {
+            let target = format!("[[{path}]]");
+            scene.embedded.insert(file.to_owned(), target);
+        }
+        Source::Inline(entry) => {
+            scene.files.insert(file.to_owned(), entry);
+        }
+    }
+}
+
 impl Editor {
     /// Os escolhidos, com os textos escritos neles. `file` dá a entrada de
     /// `files` de uma imagem.
@@ -97,10 +113,10 @@ impl Editor {
             let mut all = originals.iter();
             all.any(|one| one.raw.get("fileId").and_then(Value::as_str) == Some(id))
         };
-        let files = copied.files.into_iter().filter(|(id, _)| {
-            let known = self.scene.files.contains_key(id) || self.scene.embedded.contains_key(id);
-            !known && used(id)
-        });
+        let files = copied
+            .files
+            .into_iter()
+            .filter(|(id, _)| !has_file(&self.scene, id) && used(id));
         let files = files.collect();
         let by = [at[0] - around.center[0], at[1] - around.center[1]];
         let added = self.add_copies(&originals, &BTreeSet::new(), by);
@@ -111,39 +127,21 @@ impl Editor {
     /// nota, ou os bytes dele.
     pub fn link_file(&mut self, file: &str, source: Source) {
         self.history.linked.insert(file.to_owned(), source.clone());
-        self.put_file(file, source);
+        put_file(&mut self.scene, file, source);
     }
 
     /// O desfazer e o refazer levam junto as imagens que entraram desde a
     /// abertura: sem elemento que a use, a entrada sai do desenho.
     pub(super) fn follow_files(&mut self) {
-        let used: BTreeSet<&str> = (self.scene.elements.iter())
-            .filter_map(|one| one.raw.get("fileId")?.as_str())
+        let used: BTreeSet<String> = (self.scene.elements.iter())
+            .filter_map(|one| Some(one.raw.get("fileId")?.as_str()?.to_owned()))
             .collect();
-        let linked = self.history.linked.iter();
-        let (kept, gone): (Vec<_>, Vec<_>) = linked.partition(|(id, _)| used.contains(id.as_str()));
-        for (id, _) in gone {
-            self.scene.files.remove(id);
-            self.scene.embedded.remove(id);
-        }
-        let kept: Vec<(String, Source)> = kept
-            .into_iter()
-            .map(|(id, source)| (id.clone(), source.clone()))
-            .collect();
-        for (id, source) in kept {
-            self.put_file(&id, source);
-        }
-    }
-
-    fn put_file(&mut self, file: &str, source: Source) {
-        match source {
-            Source::Vault(path) => {
-                self.scene
-                    .embedded
-                    .insert(file.to_owned(), format!("[[{path}]]"));
-            }
-            Source::Inline(entry) => {
-                self.scene.files.insert(file.to_owned(), entry);
+        for (id, source) in &self.history.linked {
+            if !used.contains(id) {
+                self.scene.files.remove(id);
+                self.scene.embedded.remove(id);
+            } else if !has_file(&self.scene, id) {
+                put_file(&mut self.scene, id, source.clone());
             }
         }
     }

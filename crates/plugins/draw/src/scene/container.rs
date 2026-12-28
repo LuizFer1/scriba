@@ -319,7 +319,17 @@ pub(super) fn update(
         .filter_map(|(id, value)| Some(written(id, value.as_deref()?)))
         .map(|line| line + &newline.repeat(2))
         .collect();
-    if let Some((_, range)) = found {
+    // Uma lista que ficou sem itens sai com o título, como o plugin a deixa de
+    // fora. A dos textos ele sempre escreve.
+    let emptied = section != Section::Texts
+        && added.is_empty()
+        && new.trim().is_empty()
+        && !body.trim().is_empty();
+    if let Some((heading, range)) = found {
+        if emptied {
+            text.replace_range(heading..range.end, "");
+            return text;
+        }
         if !added.is_empty() && !new.is_empty() && !new.ends_with('\n') {
             new.push_str(newline);
         }

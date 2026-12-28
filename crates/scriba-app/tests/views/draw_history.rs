@@ -8,8 +8,9 @@ use gpui_kit::{
     ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image, ImageFormat, Modifiers,
     TestAppContext, VisualTestContext,
 };
-use scriba_app::settings::Settings;
-use scriba_plugin_draw::scene::{Element, Kind, Scene};
+use scriba_app::app;
+use scriba_app::settings::{Settings, ThemeChoice};
+use scriba_plugin_draw::scene::{Element, Kind, MAX_BYTES, Scene};
 use scriba_shell::testing::*;
 
 use crate::draw::{NOTE, PNG, active_text, board, click, drawings, open};
@@ -211,4 +212,49 @@ fn an_image_goes_between_drawings_and_a_heavy_one_is_warned(cx: &mut TestAppCont
         .trim_start_matches("[[")
         .trim_end_matches("]]");
     assert!(dir.path().join(name).is_file(), "{name}");
+}
+
+#[gpui_kit::test]
+fn files_the_board_refuses_are_not_read_and_warn_once(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let files = tempfile::tempdir().unwrap();
+    let other = outside(files.path(), "video.mp4", b"nada");
+    let huge = outside(files.path(), "enorme.png", PNG);
+    let file = std::fs::File::options().write(true).open(&huge).unwrap();
+    file.set_len(MAX_BYTES as u64 + 1).unwrap();
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let before = saved(&shell, cx).len();
+    click(cx, "draw-board");
+    copy_files(cx, &[huge, other]);
+    keys(cx, "ctrl-v");
+    assert_eq!(saved(&shell, cx).len(), before);
+    assert_eq!(warnings(cx), 1);
+}
+
+#[gpui_kit::test]
+fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    let set_theme = |cx: &mut VisualTestContext, theme| {
+        cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
+        settle(cx);
+    };
+    set_theme(cx, ThemeChoice::Light);
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    saved(&shell, cx);
+    click(cx, "draw-board");
+    copy_image(cx);
+    keys(cx, "ctrl-v");
+    saved(&shell, cx);
+    keys(cx, "ctrl-z");
+    saved(&shell, cx);
+    set_theme(cx, ThemeChoice::Dark);
+    keys(cx, "ctrl-y");
+    saved(&shell, cx);
+    // O refazer não escolhe: o clique no meio, onde a imagem caiu.
+    click(cx, "draw-board");
+    keys(cx, "ctrl-c");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert!(copied.unwrap().contains("data:image/png"));
 }

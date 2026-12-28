@@ -56,6 +56,25 @@ struct Sheet {
     contents: Arc<Contents>,
 }
 
+impl Sheet {
+    /// Leva os bytes que só o de antes tinha: o refazer pode trazer de volta
+    /// uma imagem que a cena lida de novo não cita.
+    fn keep_contents(&mut self, old: &Sheet, context: &PanelContext, cx: &App) {
+        let gone = old.contents.iter();
+        let gone: Vec<_> = gone
+            .filter(|(name, _)| !self.contents.contains_key(*name))
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        for (name, bytes) in gone {
+            self.names.push(name.clone());
+            Arc::make_mut(&mut self.contents).insert(name.clone(), bytes.clone());
+        }
+        self.files = files::locate(&self.names, context, cx);
+    }
+}
+
 fn grid(scene: &Scene) -> Option<f64> {
     let asked = scene.app_state.get("gridModeEnabled");
     let size = scene.app_state.get("gridSize").and_then(Value::as_f64);
@@ -354,6 +373,9 @@ impl Board {
             if let Ok(sheet) = &mut sheet {
                 let same_text = old.revision == sheet.revision;
                 sheet.editor.keep(&old.editor, same_text);
+                if same_text {
+                    sheet.keep_contents(old, &self.context, cx);
+                }
             }
         }
         self.drop_images(cx);
