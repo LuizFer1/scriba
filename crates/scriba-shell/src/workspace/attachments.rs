@@ -10,7 +10,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_core::dates::format_date;
 use scriba_core::index::IndexData;
-use scriba_core::links::LinkStyle;
+use scriba_core::links::{LinkStyle, extract};
 use scriba_core::preview::free_line;
 use scriba_core::vault::{AttachmentLocation, VaultPath, attachment_path};
 
@@ -63,22 +63,26 @@ pub fn is_image_file(file: &Path) -> bool {
     is_image(file.extension().and_then(|ext| ext.to_str()))
 }
 
-/// Um anexo que fica pronto depois de pedido: a nota dele pode ter mudado,
-/// sido fechada ou ter ficado em outro vault.
-pub struct Deferred<'a> {
+/// Onde entra o que fica pronto depois de pedido: a nota pode ter mudado, sido
+/// fechada ou ter ficado em outro vault.
+pub struct Place<'a> {
     pub vault: &'a Path,
     pub mode: VaultMode,
     pub note: &'a VaultPath,
-    /// Onde o cursor estava, no editor daquela nota; `None` se ele já não
-    /// existe, e o anexo vai para o fim.
+    /// A posição, no editor daquela nota; `None` se ele já não existe.
     pub anchor: Option<&'a Anchor>,
+}
+
+/// Um anexo que fica pronto depois de pedido. Sem a posição, vai para o fim.
+pub struct Deferred<'a> {
+    pub place: Place<'a>,
     /// Sem a extensão. É também o nome da nota criada se a outra sumiu.
     pub name: &'a str,
     pub extension: &'a str,
     pub bytes: &'a [u8],
 }
 
-/// Onde o anexo entrou.
+/// Onde o que ficou pronto entrou.
 pub struct Attached {
     pub note: VaultPath,
     /// Uma posição logo depois dele, para mostrar.
@@ -151,10 +155,11 @@ impl Placed {
     }
 }
 
-/// `text` com `line` em `at` (sem posição, no fim), sozinha num parágrafo: só
-/// assim um embed é desenhado.
+/// `text` com `line`, de uma linha ou mais, em `at` (sem posição, no fim),
+/// sozinha num parágrafo: só assim um embed é desenhado.
 fn with_line(text: &str, at: Option<usize>, line: &str) -> Placed {
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let line = &line.replace('\n', eol);
     let mut at = at.unwrap_or(text.len()).min(text.len());
     while !text.is_char_boundary(at) || (text[..at].ends_with('\r') && text[at..].starts_with('\n'))
     {
@@ -205,9 +210,24 @@ fn after_line<'a>(rest: &str, eol: &'a str) -> &'a str {
     }
 }
 
+/// Onde acaba a linha em que `text` embute `file`. Vale o nome: a nota pode ser
+/// de um vault que não está aberto, sem índice.
+fn line_embedding(text: &str, file: &VaultPath) -> Option<usize> {
+    let links = extract(text).links;
+    let named = |target: &str| {
+        let name = target.rsplit('/').next().unwrap_or_default();
+        name.eq_ignore_ascii_case(file.name())
+    };
+    let found = links
+        .iter()
+        .find(|link| link.embed && named(&link.target))?;
+    let rest = &text[found.range.end..];
+    Some(found.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len()))
+}
+
 /// Uma nota só para o anexo, ao lado de onde estaria a que sumiu.
 fn note_of_its_own(fs: &VaultFs, item: &Deferred, embed: &str) -> Result<Attached, FsError> {
-    let folder = item.note.parent();
+    let folder = item.place.note.parent();
     let name = fs.free_name(folder.as_ref(), item.name, ".md");
     let path = fs.note_path(folder.as_ref(), &name)?;
     let placed = with_line("", None, embed);
@@ -219,25 +239,45 @@ fn note_of_its_own(fs: &VaultFs, item: &Deferred, embed: &str) -> Result<Attache
 /// Como [`Workspace::attach`], direto no disco, para um vault que não está
 /// aberto.
 pub fn attach_to_disk(item: &Deferred) -> Result<Attached, FsError> {
-    let fs = VaultFs::open_as(item.vault, item.mode)?;
+    let Place { mode, note, .. } = item.place;
+    let fs = VaultFs::open_as(item.place.vault, mode)?;
     let config = saved_config(fs.root());
     let file = (item.name, item.extension);
-    let path = create_attachment(&fs, &config, item.mode, item.note, file, item.bytes)?;
+    let path = create_attachment(&fs, &config, mode, note, file, item.bytes)?;
     // Sem o índice daquele vault, o link sai com o caminho inteiro.
-    let embed = embed_of(&IndexData::default(), &config, item.note, &path);
-    let attached = match fs.read(item.note) {
-        Ok(found) => {
-            let placed = with_line(&found.content, None, &embed);
-            fs.write(item.note, &placed.text, &found.stamp)
-                .map(|_| Attached {
-                    note: item.note.clone(),
-                    after: placed.after,
-                })
-        }
+    let embed = embed_of(&IndexData::default(), &config, note, &path);
+    let attached = match put_on_disk(&fs, note, &embed, |_| None) {
         Err(FsError::NotFound | FsError::NotUtf8) => note_of_its_own(&fs, item, &embed),
-        Err(error) => Err(error),
+        written => written,
     };
     attached.inspect_err(|_| undo_attachment(&fs, &path))
+}
+
+/// Como [`Workspace::insert_below`], direto no disco, para um vault que não
+/// está aberto.
+pub fn insert_below_on_disk(
+    place: &Place,
+    file: &VaultPath,
+    text: &str,
+) -> Result<Attached, FsError> {
+    let fs = VaultFs::open_as(place.vault, place.mode)?;
+    put_on_disk(&fs, place.note, text, |note| line_embedding(note, file))
+}
+
+/// Põe `line` na `note` onde `at` diz; sem posição, no fim.
+fn put_on_disk(
+    fs: &VaultFs,
+    note: &VaultPath,
+    line: &str,
+    at: impl Fn(&str) -> Option<usize>,
+) -> Result<Attached, FsError> {
+    let found = fs.read(note)?;
+    let placed = with_line(&found.content, at(&found.content), line);
+    fs.write(note, &placed.text, &found.stamp)?;
+    Ok(Attached {
+        note: note.clone(),
+        after: placed.after,
+    })
 }
 
 impl Workspace {
@@ -351,56 +391,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Attached, FsError> {
-        let Some(fs) = self.fs(cx).filter(|fs| fs.root() == item.vault) else {
+        let Some(fs) = self.fs(cx).filter(|fs| fs.root() == item.place.vault) else {
             return attach_to_disk(item);
         };
-        // A posição vale mais que o caminho: a nota pode ter sido renomeada.
-        let note = item
-            .anchor
-            .and_then(|anchor| self.anchored(anchor, cx))
-            .map_or_else(|| item.note.clone(), |(note, ..)| note);
-        // A aba pode ainda não saber que o arquivo mudou ou sumiu.
-        if let Some(id) = self.tab_showing(&note) {
-            self.check_disk(id, window, cx);
-        }
-        let anchored = item.anchor.and_then(|anchor| self.anchored(anchor, cx));
+        let note = self.note_now(&item.place, window, cx);
         let config = self.store.read(cx).config().clone();
         let file = (item.name, item.extension);
-        let path = create_attachment(&fs, &config, item.mode, &note, file, item.bytes)?;
+        let path = create_attachment(&fs, &config, item.place.mode, &note, file, item.bytes)?;
         self.attachment_created(&path, cx);
         let embed = embed_of(&self.index.read(cx).data(), &config, &note, &path);
-        let at = anchored.as_ref().map(|(.., at)| *at);
-        let selected = anchored.map(|(_, editor, _)| {
-            let selection = editor.read(cx).selection();
-            (editor, selection)
-        });
-        let mut placed = Placed::default();
-        let insert = |text: &str| {
-            placed = with_line(text, at, &embed);
-            std::mem::take(&mut placed.text)
-        };
-        match self.edit_note(&note, insert, window, cx) {
-            // Uma gravação que falha deixa o embed no editor: ele entrou.
-            Ok(()) | Err(FsError::Io)
-                if self
-                    .read_note(&note, cx)
-                    .is_ok_and(|text| text.contains(&embed)) =>
-            {
-                // A troca de linhas não sabe para onde vai quem seguiu
-                // escrevendo na linha que foi partida.
-                if let Some((editor, selection)) = selected
-                    && item
-                        .anchor
-                        .is_some_and(|anchor| editor.read(cx).anchored(anchor).is_some())
-                {
-                    let selection = placed.selection(selection);
-                    editor.update(cx, |editor, cx| editor.select(selection, cx));
-                }
-                let after = placed.after;
-                Ok(Attached { note, after })
-            }
-            // Sumiu, mudou por fora bem na hora ou espera uma decisão.
-            Ok(()) | Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
+        match self.put_line(note, item.place.anchor, &embed, |_| None, window, cx) {
+            Err(FsError::NotFound | FsError::Conflict | FsError::NotUtf8) => {
                 let made = note_of_its_own(&fs, item, &embed)
                     .inspect_err(|_| undo_attachment(&fs, &path))?;
                 self.index
@@ -413,7 +414,91 @@ impl Workspace {
                 self.refresh_tree(cx);
                 Err(error)
             }
+            attached => attached,
         }
+    }
+
+    /// Põe `text` logo abaixo de `file`, embutido na nota: onde a posição está
+    /// agora ou, com a nota fechada ou recarregada, abaixo da primeira linha
+    /// que o embute; sem nenhuma, no fim. É uma edição só, que o Ctrl+Z desfaz.
+    /// Se a nota sumiu, nada muda.
+    pub fn insert_below(
+        &mut self,
+        place: &Place,
+        file: &VaultPath,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Attached, FsError> {
+        if self.fs(cx).is_none_or(|fs| fs.root() != place.vault) {
+            return insert_below_on_disk(place, file, text);
+        }
+        let note = self.note_now(place, window, cx);
+        let below = |note: &str| line_embedding(note, file);
+        self.put_line(note, place.anchor, text, below, window, cx)
+    }
+
+    /// A nota de `place` como ela está agora, já sabendo o que mudou no disco.
+    fn note_now(
+        &mut self,
+        place: &Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> VaultPath {
+        // A posição vale mais que o caminho: a nota pode ter sido renomeada.
+        let anchored = place.anchor.and_then(|anchor| self.anchored(anchor, cx));
+        let note = anchored.map_or_else(|| place.note.clone(), |(note, ..)| note);
+        // A aba pode ainda não saber que o arquivo mudou ou sumiu.
+        if let Some(id) = self.tab_showing(&note) {
+            self.check_disk(id, window, cx);
+        }
+        note
+    }
+
+    /// Põe `line` na `note`: em `anchor` ou, se ela já não vale, onde `or_else`
+    /// diz. [`FsError::Conflict`] também se a nota mudou por fora bem na hora.
+    fn put_line(
+        &mut self,
+        note: VaultPath,
+        anchor: Option<&Anchor>,
+        line: &str,
+        or_else: impl Fn(&str) -> Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Attached, FsError> {
+        let anchored = anchor.and_then(|anchor| self.anchored(anchor, cx));
+        let at = anchored.as_ref().map(|(.., at)| *at);
+        let selected = anchored.map(|(_, editor, _)| {
+            let selection = editor.read(cx).selection();
+            (editor, selection)
+        });
+        let mut placed = Placed::default();
+        let insert = |text: &str| {
+            placed = with_line(text, at.or_else(|| or_else(text)), line);
+            std::mem::take(&mut placed.text)
+        };
+        let edited = match self.edit_note(&note, insert, window, cx) {
+            // Uma gravação que falha deixa a mudança no editor: ela entrou.
+            edited @ (Ok(()) | Err(FsError::Io)) => edited,
+            Err(error) => return Err(error),
+        };
+        let text = self.read_note(&note, cx)?;
+        // Linha a linha: a nota pode terminar as dela de outro jeito.
+        if !line.lines().all(|line| text.contains(line)) {
+            return Err(edited.err().unwrap_or(FsError::Conflict));
+        }
+        // A troca de linhas não sabe para onde vai quem seguiu escrevendo na
+        // linha que foi partida.
+        if let Some((editor, selection)) = selected
+            && anchor.is_some_and(|anchor| editor.read(cx).anchored(anchor).is_some())
+        {
+            let selection = placed.selection(selection);
+            editor.update(cx, |editor, cx| editor.select(selection, cx));
+        }
+        Ok(Attached {
+            note,
+            after: placed.after,
+        })
     }
 
     /// A aba cujo editor tomou `anchor`: a nota, o editor e a posição agora.
@@ -491,7 +576,10 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Deferred, VaultMode, VaultPath, attach_to_disk, with_line};
+    use super::{
+        Deferred, FsError, Place, VaultMode, VaultPath, attach_to_disk, insert_below_on_disk,
+        with_line,
+    };
 
     /// O texto, e o que vem depois do cursor de quem estava em `at`.
     fn put(text: &str, at: usize) -> (String, String) {
@@ -545,17 +633,52 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Uma pasta no lugar da nota: não dá para ler nem escrever.
         std::fs::create_dir(dir.path().join("a.md")).unwrap();
+        let note = VaultPath::new("a.md").unwrap();
         let item = Deferred {
-            vault: dir.path(),
-            mode: VaultMode::Normal,
-            note: &VaultPath::new("a.md").unwrap(),
-            anchor: None,
+            place: closed(dir.path(), &note),
             name: "som",
             extension: "flac",
             bytes: b"som",
         };
         assert!(attach_to_disk(&item).is_err());
         assert!(!dir.path().join("som.flac").exists());
+    }
+
+    /// A `note` de um vault que não está aberto.
+    fn closed<'a>(vault: &'a std::path::Path, note: &'a VaultPath) -> Place<'a> {
+        Place {
+            vault,
+            mode: VaultMode::Normal,
+            note,
+            anchor: None,
+        }
+    }
+
+    #[test]
+    fn a_text_goes_below_the_line_that_embeds_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (note, sound) = ("a.md", "sons/A b.flac");
+        let [note, sound] = [note, sound].map(|path| VaultPath::new(path).unwrap());
+        let put = |text: &str| {
+            std::fs::write(dir.path().join("a.md"), text).unwrap();
+            insert_below_on_disk(&closed(dir.path(), &note), &sound, "um\n\ndois").unwrap();
+            std::fs::read_to_string(dir.path().join("a.md")).unwrap()
+        };
+        assert_eq!(
+            put("# N\n\nver [[a b.flac]]\n\n![[a b.flac|Ata]]\n\nfim\n"),
+            "# N\n\nver [[a b.flac]]\n\n![[a b.flac|Ata]]\n\num\n\ndois\n\nfim\n"
+        );
+        assert_eq!(
+            put("![](sons/A%20b.flac)\r\nfim\r\n"),
+            "![](sons/A%20b.flac)\r\n\r\num\r\n\r\ndois\r\n\r\nfim\r\n"
+        );
+        // O embed saiu da nota: o texto não se perde.
+        assert_eq!(put("fim"), "fim\n\num\n\ndois\n");
+
+        std::fs::remove_file(dir.path().join("a.md")).unwrap();
+        let gone = insert_below_on_disk(&closed(dir.path(), &note), &sound, "um");
+        assert!(matches!(gone, Err(FsError::NotFound)));
+        assert!(!dir.path().join("a.md").exists());
     }
 
     #[test]

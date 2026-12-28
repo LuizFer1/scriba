@@ -2,7 +2,9 @@
 
 mod api;
 mod attachments;
-pub use attachments::{Attached, Deferred, attach_to_disk, image_file, is_image_file};
+pub use attachments::{
+    Attached, Deferred, Place, attach_to_disk, image_file, insert_below_on_disk, is_image_file,
+};
 mod bar_menu;
 mod block_complete;
 pub mod block_focus;

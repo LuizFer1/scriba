@@ -30,6 +30,9 @@ pub struct EmbedFile {
     pub label: String,
     /// Falso dentro de uma nota embutida.
     pub interactive: bool,
+    /// Onde a linha dele acaba no texto da nota, para pôr algo logo abaixo;
+    /// `None` se a nota não está em edição.
+    pub ends: Option<usize>,
 }
 
 pub type EmbedRenderer = Rc<dyn Fn(&EmbedFile, &mut Window, &mut App) -> AnyElement>;
@@ -147,7 +150,12 @@ impl MarkdownEditor {
         let renderer = whole.or_else(|| self.resources.embed_renderer(cut))?;
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
+        let line_end = || {
+            let rest = &row.source[image.range.end..];
+            image.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len())
+        };
         let file = EmbedFile {
+            ends: (row.keyed && !self.reading()).then(line_end),
             path: self.resources.file(name, row.origin),
             label: label.cloned().unwrap_or_default(),
             interactive: row.keyed,

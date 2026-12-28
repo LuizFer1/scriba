@@ -163,12 +163,14 @@ fn last(drawn: &Drawn) -> EmbedFile {
     found.expect("o renderizador não foi chamado")
 }
 
-fn file(target: &str, label: &str, interactive: bool) -> EmbedFile {
+/// O que chega a quem desenha `target`, cuja linha acaba em `ends`.
+fn file(target: &str, label: &str, ends: Option<usize>) -> EmbedFile {
     EmbedFile {
         path: VaultPath::new(target).ok(),
         target: target.to_owned(),
         label: label.to_owned(),
-        interactive,
+        interactive: true,
+        ends,
     }
 }
 
@@ -181,11 +183,11 @@ fn a_registered_extension_draws_the_file_in_live_and_reading(cx: &mut TestAppCon
     assert!(cx.debug_bounds("xyz").is_none());
 
     let drawn = draw_xyz(&editor, cx);
-    assert_eq!(last(&drawn), file("a.xyz", "", true));
+    assert_eq!(last(&drawn), file("a.xyz", "", Some("![[a.xyz]]".len())));
     drawn.borrow_mut().clear();
     editor.update(cx, |editor, cx| editor.set_mode(EditorMode::Reading, cx));
     settle(cx);
-    assert_eq!(last(&drawn), file("a.xyz", "", true));
+    assert_eq!(last(&drawn), file("a.xyz", "", None));
 
     editor.update(cx, |editor, cx| {
         editor.clear_renderers();
@@ -202,7 +204,14 @@ fn a_drawn_file_gets_its_label_and_decoded_path(cx: &mut TestAppContext) {
     let (editor, _, cx) = open_with_resources(cx, source, &[]);
     set_cursor(&editor, cx, source.len());
     let drawn = draw_xyz(&editor, cx);
-    assert_eq!(last(&drawn), file("pasta/meu som.XYZ", "rótulo", true));
+    assert_eq!(
+        last(&drawn),
+        file(
+            "pasta/meu som.XYZ",
+            "rótulo",
+            Some(source.len() - "\n\nfim".len())
+        )
+    );
 
     editor.update(cx, |editor, cx| {
         editor.set_text("![[falta.xyz]]\n\nfim", cx)
@@ -216,7 +225,10 @@ fn a_drawn_file_gets_its_label_and_decoded_path(cx: &mut TestAppContext) {
         editor.set_text("![[a%20b.xyz]]\n\nfim", cx)
     });
     set_cursor(&editor, cx, "![[a%20b.xyz]]\n\n".len());
-    assert_eq!(last(&drawn), file("a b.xyz", "", true));
+    assert_eq!(
+        last(&drawn),
+        file("a b.xyz", "", Some("![[a%20b.xyz]]".len()))
+    );
 }
 
 #[gpui_kit::test]
@@ -227,7 +239,11 @@ fn a_fragment_does_not_change_who_draws_the_file(cx: &mut TestAppContext) {
     let drawn = draw_xyz(&editor, cx);
     let expected = EmbedFile {
         path: VaultPath::new("a.xyz").ok(),
-        ..file("a.xyz#^frame=1", "rótulo", true)
+        ..file(
+            "a.xyz#^frame=1",
+            "rótulo",
+            Some(source.len() - "\n\nfim".len()),
+        )
     };
     assert_eq!(last(&drawn), expected);
 }
@@ -256,6 +272,9 @@ fn between_two_extensions_that_serve_the_longer_one_draws(cx: &mut TestAppContex
         all.dedup();
         all
     };
+    let ends = |drawn: &Drawn| last(drawn).ends;
+    assert_eq!(ends(&long), Some("![[a.abc.xyz]]".len()));
+    assert_eq!(ends(&short), Some("![[a.abc.xyz]]\n\n![[b.xyz]]".len()));
     assert_eq!(targets(&long), ["a.abc.xyz"]);
     assert_eq!(targets(&short), ["b.xyz"]);
 }
@@ -265,7 +284,11 @@ fn a_file_inside_an_embedded_note_is_not_interactive(cx: &mut TestAppContext) {
     let (editor, _, cx) = open_with_resources(cx, "![[nota]]\n\nfim", &[("nota", "![[a.xyz]]")]);
     set_cursor(&editor, cx, "![[nota]]\n\n".len());
     let drawn = draw_xyz(&editor, cx);
-    assert_eq!(last(&drawn), file("a.xyz", "", false));
+    let inside = EmbedFile {
+        interactive: false,
+        ..file("a.xyz", "", None)
+    };
+    assert_eq!(last(&drawn), inside);
 }
 
 #[gpui_kit::test]

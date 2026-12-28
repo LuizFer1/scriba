@@ -16,7 +16,7 @@ use scriba_shell::editor::{Anchor, EditorMode};
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Question, is_on};
 use scriba_shell::workspace::panels::VaultMode;
-use scriba_shell::workspace::{Attached, Deferred, Workspace, attach_to_disk, clock};
+use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_disk, clock};
 
 use crate::blocks::{NowPlaying, system_devices};
 use crate::input::{Input, InputError, Microphone};
@@ -332,10 +332,12 @@ async fn save(
     });
     let bytes = encoded.await.map_err(|error| failed(&error))?;
     let item = Deferred {
-        vault: &take.vault,
-        mode: take.mode,
-        note: &take.note,
-        anchor: take.anchor.as_ref(),
+        place: Place {
+            vault: &take.vault,
+            mode: take.mode,
+            note: &take.note,
+            anchor: take.anchor.as_ref(),
+        },
         name: &take.name,
         extension: "flac",
         bytes: &bytes,
