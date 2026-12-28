@@ -74,7 +74,7 @@
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
 - **Desenhos.** Um quadro no estilo do Excalidraw, com setas presas às formas, que abre e grava os arquivos `.excalidraw` e os do plugin do Obsidian.
-- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×. Transforma a gravação em texto no próprio computador.
+- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×. No Windows, grava também uma reunião, com o som do computador. Transforma a gravação em texto no próprio computador.
 - **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
 - **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
@@ -132,6 +132,15 @@ Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozin
 
 <img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
 
+### Gravar uma reunião
+
+No Windows, o comando *Gravar reunião* grava o microfone e o som do computador ao mesmo tempo: a sua voz e a dos participantes, no Meet ou em qualquer outro programa. Ao parar, entra na nota um arquivo só, `Reunião AAAA-MM-DD HH.mm.flac`. O tocador do Scriba junta os dois lados; em outros programas, você sai no ouvido esquerdo e os participantes, no direito.
+
+- **Use fone.** Com caixas de som, o microfone também ouve os participantes, e as falas deles saem repetidas como suas.
+- **Entra tudo o que o computador toca,** também notificações e músicas. Com o Windows sem som, os participantes não são gravados.
+- **Outra saída de som.** Se a reunião não toca na saída padrão do Windows, escolha a certa em *Configurações → Notas de áudio → Som do computador*.
+- **Avise quem está na reunião.** O Scriba não avisa ninguém de que está gravando.
+
 ### Transcrever
 
 O botão *Transcrever*, no tocador, põe na nota o texto do que foi falado, logo abaixo do áudio. A transcrição roda no seu computador, em outro processo: dá para continuar escrevendo, e Ctrl+Z desfaz. O áudio não é enviado para nenhum lugar.
@@ -144,6 +153,16 @@ Na primeira vez, o Scriba pede para escolher e baixar um modelo. Depois disso, f
 | Preciso | 1,4 GB | 1,8 GB | 7 a 9 min | 10 em 100 |
 
 Os dois são do [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (Apache-2.0). O modelo, a língua do áudio, entre 14, e a opção de tirar hesitações ficam em *Configurações → Notas de áudio*. O processador precisa ter AVX2, que quase todos têm desde 2013.
+
+Numa reunião gravada pelo Scriba, cada parágrafo começa por quem falou:
+
+```
+Eu: Conseguiu olhar o relatório?
+
+Participantes: Olhei ontem, falta só a parte de custos.
+```
+
+Os participantes não são separados entre si.
 
 <img alt="Nota com duas gravações: a primeira já tem o texto embaixo, e a segunda está sendo transcrita, em 40%" src="docs/readme/transcricao.png" width="100%">
 
