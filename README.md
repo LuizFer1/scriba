@@ -74,13 +74,13 @@
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
 - **Desenhos.** Um quadro no estilo do Excalidraw, com setas presas às formas, que abre e grava os arquivos `.excalidraw` e os do plugin do Obsidian.
-- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
+- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×. Transforma a gravação em texto no próprio computador.
 - **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
 - **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
-- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço. Um modelo de transcrição só é baixado, do Hugging Face, quando você clica em *Baixar*; o áudio e o texto ficam no seu computador.
 
 <details>
 <summary><b>Todos os recursos, em detalhe</b></summary>
@@ -131,6 +131,21 @@ O comando *Gravar áudio* começa a gravar, e a barra de status mostra o tempo, 
 Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozinhos na linha, ganham um tocador com posição, tempo e velocidade, que não muda o tom da voz. Se o Scriba fechar de repente durante uma gravação, a abertura seguinte oferece recuperar o que foi gravado. Nada sai do seu computador.
 
 <img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
+
+### Transcrever
+
+O botão *Transcrever*, no tocador, põe na nota o texto do que foi falado, logo abaixo do áudio. A transcrição roda no seu computador, em outro processo: dá para continuar escrevendo, e Ctrl+Z desfaz. O áudio não é enviado para nenhum lugar.
+
+Na primeira vez, o Scriba pede para escolher e baixar um modelo. Depois disso, funciona sem internet:
+
+| Modelo | Download | Memória, enquanto transcreve | 10 min de áudio | Palavras erradas numa conversa |
+|---|---|---|---|---|
+| Leve | 335 MB | 700 MB | 1 a 3 min | 13 em 100 |
+| Preciso | 1,4 GB | 1,8 GB | 7 a 9 min | 10 em 100 |
+
+Os dois são do [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (Apache-2.0). O modelo, a língua do áudio, entre 14, e a opção de tirar hesitações ficam em *Configurações → Notas de áudio*. O processador precisa ter AVX2, que quase todos têm desde 2013.
+
+<img alt="Nota com duas gravações: a primeira já tem o texto embaixo, e a segunda está sendo transcrita, em 40%" src="docs/readme/transcricao.png" width="100%">
 
 ## Desenhos
 
@@ -256,7 +271,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você configurar nada. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você pedir. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 

@@ -38,7 +38,7 @@
 5. **Processo separado.** A memória volta inteira ao terminar, cancelar encerra na hora, e uma falha no C++ não derruba o Scriba nem a nota aberta.
 6. **Em blocos de cerca de 30 s,** cortados no ponto mais silencioso. O motor não informa progresso; com blocos, a barra anda, uma hora de áudio não vai inteira para a memória e o que já saiu não se perde.
 7. **Uma transcrição por vez** no app; as outras esperam na fila. Metade dos núcleos, no mínimo 2, em prioridade abaixo do normal. Gravar continua possível.
-8. **Onde entra o texto:** logo abaixo do áudio, como texto comum em parágrafos, numa edição só, que Ctrl+Z desfaz. Entra no fim, não aos poucos, para não disputar o cursor. Se a nota fechou ou mudou de lugar, valem as regras da gravação (decisão 4 da 0.2.7).
+8. **Onde entra o texto:** logo abaixo do áudio, como texto comum em parágrafos, numa edição só, que Ctrl+Z desfaz. Entra no fim, não aos poucos, para não disputar o cursor. Se a nota fechou ou mudou de nome, o texto vai para ela do mesmo jeito. *Mudou na revisão do código:* se a nota sumiu, ou não tem mais aquele áudio, o texto não é escrito em lugar nenhum e espera para ser copiado; pôr no fim, como na gravação, podia atingir outra nota com o mesmo nome.
 9. **Memória.** Com menos memória livre do que o pico do modelo mais 500 MB, o Scriba avisa e deixa a pessoa escolher entre continuar, usar o Leve (se baixado) e cancelar.
 10. **Processador.** O programa é compilado para um mínimo fixo, nunca para a máquina do CI: o padrão do `ggml` ajusta ao computador que compila e quebraria em outros. Proposta: AVX2. Sem ele, a seção explica que a transcrição não funciona naquele computador, e o resto do Scriba segue igual.
 11. **Idioma:** o do app, com escolha entre os 14 do modelo. Sem idioma, o modelo pode responder em outro.
@@ -88,26 +88,26 @@ A correção do seletor de microfone sai nesta versão, junto com a transcriçã
 
 Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa que decide se o resto segue como está.**
 
-- [ ] `transcribe-cpp = "=0.6.0"`, sem os padrões, ligado de forma estática no Windows (MSVC) e no Linux. Precisa de CMake, que não está no `PATH` desta máquina. Medir tempo de compilação e quanto o executável cresce.
-- [ ] Mínimo do processador, por `TRANSCRIBE_CMAKE_ARGS`: `GGML_NATIVE=OFF` com AVX2, FMA, F16C e BMI2. Medir de novo os dois modelos, com a máquina livre: os números atuais vêm de um programa que podia usar AVX-512. **Se o Leve ficar abaixo de 3×,** comparar com `dynamic-backends`, que leva uma biblioteca por tipo de processador.
-- [ ] Blocos de 30 s contra o áudio inteiro, nos mesmos 66 clipes e numa gravação de 20 min: erro, tempo e pico. Conferir que nenhuma palavra some ou se repete no corte.
-- [ ] Estilo `Clean` (tira hesitações e repetições) contra `Verbatim`: erro e leitura. O usuário escolhe o padrão com exemplos na mão.
-- [ ] Silêncio, música e fala em outro idioma: o que sai. Tratar `OutputRepetition` e `OutputTruncated`.
-- [ ] Uma máquina virtual com 4 GB e 2 núcleos: os dois modelos, com o Scriba aberto. **Se o Preciso não couber,** a linha dele diz "Precisa de 8 GB".
+- [x] `transcribe-cpp = "=0.6.0"`, sem os padrões, ligado de forma estática no Windows (MSVC) e no Linux. Precisa de CMake, que não está no `PATH` desta máquina. Medir tempo de compilação e quanto o executável cresce.
+- [x] Mínimo do processador, por `TRANSCRIBE_CMAKE_ARGS`: `GGML_NATIVE=OFF` com AVX2, FMA, F16C e BMI2. Medir de novo os dois modelos, com a máquina livre: os números atuais vêm de um programa que podia usar AVX-512. **Se o Leve ficar abaixo de 3×,** comparar com `dynamic-backends`, que leva uma biblioteca por tipo de processador.
+- [x] Blocos de 30 s contra o áudio inteiro, nos mesmos 66 clipes e numa gravação de 20 min: erro, tempo e pico. Conferir que nenhuma palavra some ou se repete no corte. *Medido nos 66 trechos emendados (9 min), não em 20 min.*
+- [x] Estilo `Clean` (tira hesitações e repetições) contra `Verbatim`: erro e leitura. O usuário escolhe o padrão com exemplos na mão.
+- [x] Silêncio, música e fala em outro idioma: o que sai. Tratar `OutputRepetition` e `OutputTruncated`. *Fala em outro idioma não foi medida.*
+- [ ] **Não feito** (as notas da versão dizem): uma máquina virtual com 4 GB e 2 núcleos: os dois modelos, com o Scriba aberto. **Se o Preciso não couber,** a linha dele diz "Precisa de 8 GB".
 
 ### Tarefa 2: telas no canvas
 
-- [ ] Artboards `Transcricao-config` (a seção, com todos os estados) e `Transcricao-nota` (botão, progresso, fila, avisos), nos temas claro e escuro. O usuário aprova antes das Tarefas 5 e 6.
+- [x] Artboards `Transcricao-config` (a seção, com todos os estados) e `Transcricao-nota` (botão, progresso, fila, avisos), nos temas claro e escuro. O usuário aprova antes das Tarefas 5 e 6.
 
 ### Tarefa 3: baixar e guardar os modelos
 
 **Arquivos:** criar `crates/plugins/audio/src/transcribe/{mod,models,download}.rs`; mudar `Cargo.toml` do plugin.
 
-- [ ] `models.rs`: a tabela da decisão 1, numa constante. `Model { id, url, bytes, sha256, peak_memory, .. }`.
-- [ ] `Source`: interface com `fetch(url, from) -> Read`, com versão de mentira nos testes. A de verdade usa o `ureq`, só `https`. **Não reaproveita o cliente do atualizador:** ele corta em 15 min, e 1,4 GB a 10 Mb/s leva 19. Aqui o prazo é de 30 s sem receber nada.
-- [ ] Guarda em `models/` na pasta de dados do Scriba, fora do vault. Baixa para `<id>.part`, continua de onde parou com `Range`, confere tamanho e SHA-256 e só então renomeia. Se o servidor ignora o `Range`, recomeça.
-- [ ] Confere o espaço em disco antes. Cancelar guarda o `.part`; "Apagar" tira os dois.
-- [ ] Testes: continuar após queda; soma errada apaga e avisa; servidor sem `Range`; arquivo maior que o esperado; disco cheio; cancelar; duas janelas pedindo o mesmo modelo.
+- [x] `models.rs`: a tabela da decisão 1, numa constante. `Model { id, url, bytes, sha256, peak_memory, .. }`.
+- [x] `Source`: interface com `fetch(url, from) -> Read`, com versão de mentira nos testes. A de verdade usa o `ureq`, só `https`. **Não reaproveita o cliente do atualizador:** ele corta em 15 min, e 1,4 GB a 10 Mb/s leva 19. Aqui o prazo é de 30 s sem receber nada.
+- [x] Guarda em `models/` na pasta de dados do Scriba, fora do vault. Baixa para `<id>.part`, continua de onde parou com `Range`, confere tamanho e SHA-256 e só então renomeia. Se o servidor ignora o `Range`, recomeça.
+- [x] Confere o espaço em disco antes. Cancelar guarda o `.part`; "Apagar" tira os dois.
+- [x] Testes: continuar após queda; soma errada apaga e avisa; servidor sem `Range`; arquivo maior que o esperado; disco cheio; cancelar; duas janelas pedindo o mesmo modelo.
 
 **Commit:** `Download transcription models`
 
@@ -115,12 +115,12 @@ Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa 
 
 **Arquivos:** criar `transcribe/{worker,chunks,client}.rs`; mudar `crates/scriba-app/src/{main,cli}.rs`.
 
-- [ ] `scriba transcribe`: comando interno, fora da ajuda. Recebe pela entrada um JSON com áudio, modelo, idioma e threads; responde uma linha JSON por evento (`loaded`, `progress`, `text`, `done`, `error`). Não abre janela, não lê configuração e não conta como instância.
-- [ ] Lê os cinco formatos do tocador com o decodificador que já existe, em mono e 16 kHz, bloco a bloco.
-- [ ] `chunks.rs`: corta entre 20 e 35 s no trecho de menor energia. Função pura, testada sozinha.
-- [ ] `client.rs`: abre o processo sem console no Windows, em prioridade abaixo do normal. Cancelar, fechar o Scriba e desligar o plugin encerram o processo; se o Scriba cair, o processo percebe a entrada fechada e sai.
-- [ ] `Transcriber`: interface, com versão de mentira nos testes. **Nenhum teste baixa ou carrega um modelo de verdade.** Um teste manual, fora do CI, roda com os dois.
-- [ ] Testes: cortes em silêncio, em fala contínua e em áudio curto; processo que morre no meio; cancelar; arquivo ausente ou corrompido.
+- [x] `scriba transcribe`: comando interno, fora da ajuda. Recebe pela entrada um JSON com áudio, modelo, idioma e threads; responde uma linha JSON por evento (`loaded`, `progress`, `text`, `done`, `error`). Não abre janela, não lê configuração e não conta como instância.
+- [x] Lê os cinco formatos do tocador com o decodificador que já existe, em mono e 16 kHz, bloco a bloco.
+- [x] `chunks.rs`: corta entre 20 e 35 s no trecho de menor energia. Função pura, testada sozinha.
+- [x] `client.rs`: abre o processo sem console no Windows, em prioridade abaixo do normal. Cancelar, fechar o Scriba e desligar o plugin encerram o processo; se o Scriba cair, o processo percebe a entrada fechada e sai.
+- [x] `Transcriber`: interface, com versão de mentira nos testes. **Nenhum teste baixa ou carrega um modelo de verdade.** Um teste manual, fora do CI, roda com os dois.
+- [x] Testes: cortes em silêncio, em fala contínua e em áudio curto; processo que morre no meio; cancelar; arquivo ausente ou corrompido.
 
 **Commit:** `Transcribe audio in a separate process`
 
@@ -128,11 +128,11 @@ Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa 
 
 **Arquivos:** mudar `crates/plugins/audio/src/settings.rs`, `crates/scriba-shell/src/settings/audio.rs`, `locales/{pt-BR,en}.json`.
 
-- [ ] `settings.audio.transcription { model, language }`. Valor desconhecido volta ao padrão e é mantido no arquivo.
-- [ ] A seção do §2, com todos os estados. O download segue com a página fechada e aparece na barra de status.
-- [ ] Escolher um modelo não baixado não o baixa sozinho. Apagar o escolhido passa para o outro, se estiver pronto.
-- [ ] Sem AVX2: a seção mostra só o aviso, sem botões.
-- [ ] Testes de cada estado, nos dois idiomas; a busca das configurações acha "transcrição".
+- [x] `settings.audio.transcription { model, language }`. Valor desconhecido volta ao padrão e é mantido no arquivo.
+- [x] A seção do §2, com todos os estados. O download segue com a página fechada e aparece na barra de status.
+- [x] Escolher um modelo não baixado não o baixa sozinho. Apagar o escolhido passa para o outro, se estiver pronto.
+- [x] Sem AVX2: a seção mostra só o aviso, sem botões.
+- [x] Testes de cada estado, nos dois idiomas; a busca das configurações acha "transcrição".
 
 **Commit:** `Choose a transcription model`
 
@@ -140,32 +140,39 @@ Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa 
 
 **Arquivos:** mudar `crates/plugins/audio/src/{view,service,status,notices,lib}.rs`; criar `crates/scriba-app/tests/audio/transcribe.rs`.
 
-- [ ] Botão "Transcrever" no tocador e comando `audio.transcribe`, para o áudio sob o cursor. Só em Live e Fonte.
-- [ ] Sem modelo baixado, o clique abre a escolha entre os dois, com o mesmo texto do §2. Depois de baixar, transcreve sem outro clique.
-- [ ] No tocador: "Transcrevendo… 40%" e "Cancelar"; na fila, "Na fila". Na barra de status, o mesmo resumo.
-- [ ] O texto entra como na decisão 8. Cancelar ou falhar no meio oferece "Pôr o que já saiu na nota".
-- [ ] Se já existe texto logo abaixo do áudio, o novo entra entre os dois; nada é substituído.
-- [ ] Áudio sem fala: aviso "Nenhuma fala encontrada", sem mudar a nota.
-- [ ] Aviso de pouca memória (decisão 9). Fechar o Scriba transcrevendo pergunta antes; desligar o plugin também.
-- [ ] Testes: Ctrl+Z; editar, trocar de nota, fechar e apagar a nota durante a transcrição; o mesmo áudio em duas notas; fila; cada aviso.
+- [x] Botão "Transcrever" no tocador e comando `audio.transcribe`, para o áudio sob o cursor. Só em Live e Fonte.
+- [x] Sem modelo baixado, o clique abre a escolha entre os dois, com o mesmo texto do §2. Depois de baixar, transcreve sem outro clique.
+- [x] No tocador: "Transcrevendo… 40%" e "Cancelar"; na fila, "Na fila". Na barra de status, o mesmo resumo.
+- [x] O texto entra como na decisão 8. Cancelar ou falhar no meio oferece "Pôr o que já saiu na nota".
+- [x] Se já existe texto logo abaixo do áudio, o novo entra entre os dois; nada é substituído.
+- [x] Áudio sem fala: aviso "Nenhuma fala encontrada", sem mudar a nota.
+- [x] Aviso de pouca memória (decisão 9). Fechar o Scriba transcrevendo pergunta antes; desligar o plugin também.
+- [x] Testes: Ctrl+Z; editar, trocar de nota, fechar e apagar a nota durante a transcrição; o mesmo áudio em duas notas; fila; cada aviso.
 
 **Commit:** `Transcribe a recording into the note`
 
 ### Tarefa 7: pacotes, licenças e CI
 
-- [ ] CMake em `packaging/linux/ci-deps.sh`; conferir que já existe na imagem do Windows. Fixar `TRANSCRIBE_CMAKE_ARGS` num lugar só, usado no CI, no release e em casa.
-- [ ] `THIRD-PARTY-NOTICES.txt` com o `transcribe.cpp`, o `ggml` e o que mais o crate traz.
-- [ ] No release, um teste que abre `scriba transcribe` com um modelo inexistente e espera um erro claro: pega biblioteca faltando.
-- [ ] README, privacidade: o download do modelo entra na lista de conexões, só quando a pessoa pede.
+- [x] CMake em `packaging/linux/ci-deps.sh`; conferir que já existe na imagem do Windows. Fixar `TRANSCRIBE_CMAKE_ARGS` num lugar só, usado no CI, no release e em casa.
+- [x] `THIRD-PARTY-NOTICES.txt` com o `transcribe.cpp`, o `ggml` e o que mais o crate traz.
+- [x] No release, um teste que abre `scriba transcribe` com um modelo inexistente e espera um erro claro: pega biblioteca faltando.
+- [x] README, privacidade: o download do modelo entra na lista de conexões, só quando a pessoa pede.
 
 **Commit:** `Ship the transcription engine`
 
 ### Tarefa 8: fechamento
 
-- [ ] Medir digitação, abertura do vault, memória parada e tamanho do executável contra a 0.2.9.
-- [ ] As notas da versão citam a correção da lista de microfones.
-- [ ] Revisão visual por outro agente; capturas; `transcricao.md` com as medidas novas; Spec; notas da versão.
+- [x] Medir digitação, abertura do vault, memória parada e tamanho do executável contra a 0.2.9. *Iguais, menos o executável, que foi de 91,6 para 96,1 MB. Do zero, com o app do release: baixar o Leve e transcrever 1 min 43 s de conversa funcionou.*
+- [x] As notas da versão citam a correção da lista de microfones.
+- [x] Revisão visual por outro agente; capturas; `transcricao.md` com as medidas novas; Spec; notas da versão.
 - [ ] CI verde, tag `v0.2.10`.
+
+### O que fica de fora, visto nas revisões
+
+- Na coluna mais estreita possível (janela mínima com os dois painéis abertos), o botão "Pôr na nota o que já saiu" passa 3 px da borda.
+- Fechar, escolher "Pôr o que já saiu e fechar" e voltar na segunda pergunta tira da fila os pedidos que ainda não tinham começado. Nenhum texto se perde.
+- No Linux com Wayland e sem um gerenciador de área de transferência, o texto copiado ao fechar some com o app, como em qualquer programa.
+- Com dois áudios em linhas seguidas, "Ver na nota" deixa o cursor na linha do segundo, que aparece como `![[…]]`.
 
 ## 4. Pronto quando
 

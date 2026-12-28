@@ -1,6 +1,6 @@
 # Transcrição de áudio: modelos que cabem num computador fraco
 
-Pesquisa de 2026-12-27, pedida durante a 0.2.7. **Não faz parte da 0.2.7** e nenhum modelo foi escolhido.
+Pesquisa de 2026-12-27, pedida durante a 0.2.7. Dela saíram os dois modelos da 0.2.10: Cohere Transcribe 2 Nano (*Leve*) e Cohere Transcribe 2 (*Preciso*).
 
 ## Alvo
 
@@ -43,6 +43,6 @@ O erro por tipo de fala vem do alinhamento do texto inteiro com a referência. U
 
 - [`transcribe-cpp`](https://crates.io/crates/transcribe-cpp) 0.6.0, MIT, compila C++ com CMake: Cohere, Parakeet Ultra, Whisper.
 - [`sherpa-onnx`](https://crates.io/crates/sherpa-onnx) 2.0.4, Apache-2.0, cerca de 6,5 MB de biblioteca no Windows: Parakeet, FastConformer, Kroko.
-- O modelo seria baixado quando a pessoa ligasse a transcrição, e nunca iria no instalador. Transcrever num processo separado devolve a memória ao terminar.
+- A 0.2.10 usa o `transcribe-cpp`. O modelo é baixado quando a pessoa pede e nunca vai no instalador. Transcrever num processo separado devolve a memória ao terminar.
 
 Código da medição: `target-referencia/proto-transcricao/` (fora do git).
