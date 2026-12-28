@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use super::rank::{command_index, fuzzy_score, matched_notes};
 use super::{Entry, Palette, Pick, pickable, ranked};
 use crate::settings::PaletteMemory;
@@ -55,11 +57,17 @@ fn the_empty_palette_groups_pinned_recent_and_the_rest() {
 }
 
 #[test]
-fn the_merge_pick_does_not_list_the_current_note() {
+fn merging_and_linking_do_not_list_the_current_note() {
     let note = |path| VaultPath::new(path).expect("caminho válido");
     let notes = vec![note("A.md"), note("B.md")];
     let merge = Pick::MergeFrom(note("A.md"));
     assert_eq!(pickable(notes.clone(), &merge), [note("B.md")]);
+    let link = Pick::Link {
+        from: note("A.md"),
+        linked: false,
+        run: Rc::new(|_, _, _| {}),
+    };
+    assert_eq!(pickable(notes.clone(), &link), [note("B.md")]);
     assert_eq!(pickable(notes, &Pick::Open).len(), 2);
 }
 

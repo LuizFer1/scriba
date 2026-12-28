@@ -19,6 +19,7 @@ use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::{key_hints, keycaps, keys};
 use crate::theme::metrics::*;
+use crate::workspace::file_kinds::file_kinds;
 
 const RUN_HINTS: [(&[&str], &str); 3] = [
     (&["↑", "↓"], "palette.hint.navigate"),
@@ -36,16 +37,15 @@ const PICK_HINTS: [(&[&str], &str); 3] = [
     (&["Esc"], "palette.hint.close"),
 ];
 
-/// O nome da nota sem a pasta e a extensão, com os trechos casados dentro dele.
-fn stem_marks(path: &VaultPath, matches: &[Range<usize>]) -> (SharedString, Vec<Range<usize>>) {
-    let stem = path.stem();
+/// Os trechos casados do caminho que caem em `name`, o começo do nome do
+/// arquivo, contados a partir dele.
+fn name_marks(path: &VaultPath, name: &str, matches: &[Range<usize>]) -> Vec<Range<usize>> {
     let start = path.as_str().rfind('/').map_or(0, |slash| slash + 1);
-    let marks = matches
+    matches
         .iter()
-        .filter(|range| range.start >= start && range.end <= start + stem.len())
+        .filter(|range| range.start >= start && range.end <= start + name.len())
         .map(|range| range.start - start..range.end - start)
-        .collect();
-    (stem.to_owned().into(), marks)
+        .collect()
 }
 
 /// A pasta da nota, com os níveis espaçados ("Diário / antigos").
@@ -146,8 +146,11 @@ impl Palette {
                 .text_color(muted)
                 .into_any_element()
         };
+        let kinds = file_kinds(cx);
         let named = |path: &VaultPath, matches: &[Range<usize>]| {
-            let (name, marks) = stem_marks(path, matches);
+            let name = kinds.listed_name(path);
+            let marks = name_marks(path, name, matches);
+            let name = name.to_owned().into();
             div()
                 .min_w_0()
                 .truncate()
@@ -203,7 +206,7 @@ impl Palette {
             Entry::Note(path, matches) => (
                 PALETTE_NOTE_ROW,
                 vec![
-                    icon(IconName::FileText, PALETTE_NOTE_ICON),
+                    icon(kinds.icon(path), PALETTE_NOTE_ICON),
                     named(path, matches),
                     detail(folder_of(path).unwrap_or_default(), cx)
                         .text_right()
@@ -213,7 +216,7 @@ impl Palette {
             Entry::File(path) => (
                 PALETTE_NOTE_ROW,
                 vec![
-                    icon(IconName::FileText, PALETTE_NOTE_ICON),
+                    icon(kinds.icon(path), PALETTE_NOTE_ICON),
                     named(path, &[]),
                     detail(folder_of(path).unwrap_or_default(), cx)
                         .text_right()

@@ -9,6 +9,7 @@ use jiff::Zoned;
 use scriba_core::vault::VaultPath;
 
 use super::Workspace;
+use super::file_kinds::file_kinds;
 use super::render::shortcut;
 use crate::app::zoomed;
 use crate::commands::shell::Commands;
@@ -136,6 +137,7 @@ impl Workspace {
             .filter(|(path, _)| fs.absolute(path).is_ok_and(|full| full.is_file()))
             .take(SHOWN)
             .collect();
+        let kinds = file_kinds(cx);
         let theme = cx.theme();
         let (hover, muted) = (theme.accent, theme.muted_foreground);
         recent
@@ -155,14 +157,14 @@ impl Workspace {
                     .text_size(zoomed(cx, TEXT_BODY))
                     .hover(move |style| style.bg(hover))
                     .child(
-                        Icon::new(IconName::FileText)
+                        Icon::new(kinds.icon(&path))
                             .size(zoomed(cx, 15.))
                             .text_color(muted),
                     )
                     .child(
                         div()
                             .truncate()
-                            .child(SharedString::from(path.stem().to_owned())),
+                            .child(SharedString::from(kinds.listed_name(&path).to_owned())),
                     )
                     .child(
                         div()

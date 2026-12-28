@@ -127,6 +127,16 @@ impl FileKinds {
             .unwrap_or_else(|| path.stem())
     }
 
+    /// O nome numa lista de arquivos: a nota sem o sufixo, o resto com a
+    /// extensão.
+    pub fn listed_name<'a>(&self, path: &'a VaultPath) -> &'a str {
+        if path.is_note() {
+            self.display_name(path)
+        } else {
+            path.name()
+        }
+    }
+
     /// O ícone: o do tipo, o de nota, ou o de arquivo comum se o plugin está
     /// desligado.
     pub fn icon(&self, path: &VaultPath) -> IconName {

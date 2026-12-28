@@ -86,7 +86,7 @@ enum Pick {
     Open,
     /// Mesclar esta nota na escolhida; a lista não traz a própria nota.
     MergeFrom(VaultPath),
-    /// Ligar algo de `from` a uma nota ou a um endereço; `linked` se já há link.
+    /// Ligar algo de `from` a outra nota ou a um endereço; `linked` se já há link.
     Link {
         from: VaultPath,
         linked: bool,
@@ -141,8 +141,8 @@ fn link_entries(query: &str, pick: &Pick) -> Vec<Entry> {
 
 /// As notas que `pick` deixa escolher.
 fn pickable(mut notes: Vec<VaultPath>, pick: &Pick) -> Vec<VaultPath> {
-    if let Pick::MergeFrom(current) = pick {
-        notes.retain(|note| note != current);
+    if let Pick::MergeFrom(from) | Pick::Link { from, .. } = pick {
+        notes.retain(|note| note != from);
     }
     notes
 }
@@ -429,8 +429,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let notes = self.recent_notes(cx);
         let pick = Pick::Link { from, linked, run };
+        let notes = pickable(self.recent_notes(cx), &pick);
         self.show_palette(Source::Notes(notes, pick), window, cx);
     }
 

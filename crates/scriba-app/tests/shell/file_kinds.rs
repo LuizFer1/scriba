@@ -114,8 +114,12 @@ fn a_compound_suffix_opens_its_own_view_and_stays_a_note(cx: &mut TestAppContext
     let panel = note_with("tag:#x");
     let dir = vault(&[("a.xyz.md", "um #x\n"), ("painel.md", &panel)]);
     let (shell, cx) = open_with_xyz_note(cx, Settings::default(), &dir);
-    let icon = cx.update(|_, cx| file_kinds(cx).icon(&vault_path("a.XYZ.MD")));
-    assert!(icon == IconName::Network);
+    let kinds = cx.update(|_, cx| file_kinds(cx));
+    assert!(kinds.icon(&vault_path("a.XYZ.MD")) == IconName::Network);
+    // Nas listas, só a nota perde o sufixo.
+    let listed = ["p/a.xyz.md", "p/a.md", "p/a.xyz"].map(vault_path);
+    let listed = listed.each_ref().map(|path| kinds.listed_name(path));
+    assert_eq!(listed, ["a", "a", "a.xyz"]);
 
     open_note(&shell, cx, "a.xyz.md");
     assert!(cx.debug_bounds("xyz-view").is_some());

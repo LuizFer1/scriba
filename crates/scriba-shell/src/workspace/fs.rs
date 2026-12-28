@@ -21,10 +21,10 @@ pub struct Node {
 impl Node {
     /// Nome mostrado na árvore: notas sem o sufixo, o resto com a extensão.
     pub fn label(&self, kinds: &FileKinds) -> &str {
-        if self.is_dir || !self.path.is_note() {
+        if self.is_dir {
             self.path.name()
         } else {
-            kinds.display_name(&self.path)
+            kinds.listed_name(&self.path)
         }
     }
 }
