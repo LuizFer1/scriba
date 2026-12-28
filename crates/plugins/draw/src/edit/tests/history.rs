@@ -183,20 +183,26 @@ fn what_was_copied_goes_with_its_images_and_comes_back() {
 
 #[test]
 fn undoing_an_image_takes_its_file_out_and_redo_puts_it_back() {
-    let mut editor = Editor::new(Scene::read(SITE_SMALL).unwrap());
-    let mut file = SITE_SMALL.to_owned();
-    let (id, _) = editor.insert_image([0., 0.], [10., 10.], 100.);
-    let entry = json!({ "id": id, "dataURL": "data:image/png;base64,AAAA" });
-    editor.link_file(&id, Source::Inline(entry));
-    write(&editor, &mut file, 1);
-    let end = file.clone();
-    undo(&mut editor);
-    write(&editor, &mut file, 2);
-    assert!(!file.contains("base64,AAAA"));
-    assert_eq!(unversioned(&file), unversioned(SITE_SMALL));
-    redo(&mut editor);
-    write(&editor, &mut file, 3);
-    assert_eq!(unversioned(&file), unversioned(&end));
+    let inline = json!({ "dataURL": "data:image/png;base64,AAAA" });
+    for (start, source, written) in [
+        (SITE_SMALL, Source::Inline(inline), "base64,AAAA"),
+        (PLAIN, Source::Vault("x.png".into()), "[[x.png]]"),
+    ] {
+        let mut editor = Editor::new(Scene::read(start).unwrap());
+        let mut file = start.to_owned();
+        let (id, _) = editor.insert_image([0., 0.], [10., 10.], 100.);
+        editor.link_file(&id, source);
+        write(&editor, &mut file, 1);
+        assert!(file.contains(written));
+        let end = file.clone();
+        undo(&mut editor);
+        write(&editor, &mut file, 2);
+        assert!(!file.contains(written));
+        assert_eq!(unversioned(&file), unversioned(start));
+        redo(&mut editor);
+        write(&editor, &mut file, 3);
+        assert_eq!(unversioned(&file), unversioned(&end));
+    }
 }
 
 #[test]
