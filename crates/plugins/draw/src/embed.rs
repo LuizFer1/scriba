@@ -17,7 +17,7 @@ use scriba_shell::theme::metrics::{DIAGRAM_NOTE_TEXT, SPACE_1};
 use scriba_shell::workspace::panels::PanelContext;
 
 use crate::files::{self, Files};
-use crate::paint::{MAX_SIDE, Theme, outline_svg, parse, render, svg, trimmed};
+use crate::paint::{MAX_SIDE, Theme, most_zoom, outline_svg, parse, render, svg, trimmed};
 use crate::scene::{Element, Error, Scene};
 
 /// Um mesmo arquivo com outra largura ou outro tema é outra imagem.
@@ -96,7 +96,8 @@ fn paint(scene: &Scene, theme: Theme, files: &Files, width: Option<u32>, sizing:
         return Drawn::Unpainted;
     };
     // Um pixel da imagem para cada um da tela: não há o que reamostrar.
-    let [width, height] = if zoom * size.width <= MAX_SIDE && zoom * size.height <= MAX_SIDE {
+    let most = (MAX_SIDE / size.width.max(size.height)).min(most_zoom(&tree));
+    let [width, height] = if zoom <= most {
         [pixels.width(), pixels.height()].map(|side| side as f32 / sizing.density)
     } else {
         [wanted, wanted * size.height / size.width].map(|side| side as f32)

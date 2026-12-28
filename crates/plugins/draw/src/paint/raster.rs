@@ -4,7 +4,7 @@
 use resvg::tiny_skia::{Pixmap, Transform};
 pub use resvg::usvg::Tree;
 use resvg::usvg::WriteOptions;
-use scriba_shell::svg::{MAX_PIXELS, largest_pattern, read, read_own};
+use scriba_shell::svg::{MAX_PIXELS, largest_pattern, read, read_own, write};
 
 use super::{Load, Rect, Theme, fonts, svg};
 use crate::scene::{Element, Scene};
@@ -20,7 +20,8 @@ const PADDING: f64 = 10.;
 /// Um SVG de fora reescrito pelo `usvg`: ficam os desenhos; script, evento e
 /// endereço externo não passam.
 pub(super) fn sanitize(data: &[u8]) -> Option<String> {
-    Some(read(data, fonts::database())?.to_string(&WriteOptions::default()))
+    let tree = read(data, fonts::database())?;
+    Some(write(&tree, &WriteOptions::default()))
 }
 
 /// O `svg` lido, para pintar mais de uma vez. A primeira chamada lê as fontes
@@ -126,11 +127,11 @@ pub fn outline_svg(
 ) -> Option<String> {
     let drawing = svg(scene, elements, theme, load);
     let tree = parse(&drawing)?;
-    let write = WriteOptions {
+    let options = WriteOptions {
         id_prefix: Some(id_prefix.to_owned()),
         ..WriteOptions::default()
     };
-    let whole = tree.to_string(&write);
+    let whole = write(&tree, &options);
     let (_, body) = whole.split_once('>')?;
     let body = body.trim_end().strip_suffix("</svg>")?;
     let view = trimmed(&tree);
