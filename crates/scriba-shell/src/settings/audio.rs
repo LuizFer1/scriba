@@ -14,6 +14,35 @@ pub struct Microphone {
     pub name: String,
 }
 
+/// Como o áudio vira texto.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transcription {
+    /// O modelo escolhido. Um que esta versão não conhece fica no arquivo.
+    #[serde(
+        deserialize_with = "super::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<String>,
+    /// A língua falada; sem ela, a do app.
+    #[serde(
+        deserialize_with = "super::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub language: Option<String>,
+    /// Sem hesitações nem repetições.
+    #[serde(deserialize_with = "super::lenient")]
+    pub clean: bool,
+    #[serde(flatten)]
+    pub unknown: Map<String, Value>,
+}
+
+impl Transcription {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
@@ -26,6 +55,11 @@ pub struct AudioSettings {
         skip_serializing_if = "Option::is_none"
     )]
     pub microphone: Option<Microphone>,
+    #[serde(
+        deserialize_with = "super::lenient",
+        skip_serializing_if = "Transcription::is_default"
+    )]
+    pub transcription: Transcription,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -35,6 +69,7 @@ impl Default for AudioSettings {
         Self {
             speed: 1.0,
             microphone: None,
+            transcription: Transcription::default(),
             unknown: Map::new(),
         }
     }

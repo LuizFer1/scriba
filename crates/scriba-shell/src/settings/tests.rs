@@ -518,3 +518,22 @@ fn the_audio_speed_stays_in_range() {
     assert_eq!(read(r#"{"audio":{"speed":9}}"#), 2.0);
     assert_eq!(read(r#"{"audio":{"speed":"x"}}"#), 1.0);
 }
+
+#[test]
+fn the_transcription_choices_keep_what_this_version_does_not_know() {
+    let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio;
+    let json =
+        r#"{"audio":{"transcription":{"model":"huge","language":"xx","clean":true,"new":1}}}"#;
+    let audio = read(json);
+    assert_eq!(audio.transcription.model.as_deref(), Some("huge"));
+    assert!(audio.transcription.clean);
+    let saved = serde_json::to_value(&audio).unwrap();
+    let wanted: serde_json::Value = serde_json::from_str(json).unwrap();
+    assert_eq!(saved["transcription"], wanted["audio"]["transcription"]);
+
+    let broken = read(r#"{"audio":{"speed":1.5,"transcription":{"model":3,"clean":"x"}}}"#);
+    assert_eq!(broken.transcription, Transcription::default());
+    assert_eq!(broken.speed, 1.5);
+    let saved = serde_json::to_value(&broken).unwrap();
+    assert!(saved.get("transcription").is_none());
+}
