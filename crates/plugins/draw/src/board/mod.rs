@@ -33,7 +33,7 @@ use crate::scene::{Error, Scene};
 use camera::ZOOM_STEP;
 use pictures::Layer;
 
-pub(crate) use view::bind_keys;
+pub(crate) use view::{KEY_CONTEXT, bind_keys};
 
 /// Depois do último passo de zoom, as imagens novas são pintadas.
 const SETTLE: Duration = Duration::from_millis(100);

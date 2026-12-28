@@ -10,6 +10,7 @@ use crate::Camera;
 use crate::scene::{Element, Scene, Stamp};
 
 mod binding;
+mod command;
 mod history;
 mod style;
 mod text;

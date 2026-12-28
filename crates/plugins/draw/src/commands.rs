@@ -13,7 +13,7 @@ use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::clock::now;
 use scriba_shell::workspace::note_view::NoteMode;
 
-use crate::board::Board;
+use crate::board::{Board, KEY_CONTEXT};
 use crate::edit::{Align, Command as Change, Layering, Tool};
 
 const SUFFIX: &str = "excalidraw.md";
@@ -47,24 +47,40 @@ tags: [excalidraw]
 %%
 "##;
 
+/// Roda `run` no desenho em foco, fora da atualização da janela: o quadro
+/// volta a ela, como ao abrir a exportação.
+fn on_drawing(
+    workspace: &Workspace,
+    run: fn(&mut Board, &mut Window, &mut Context<Board>),
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    if let Some(board) = workspace.active_custom::<Board>() {
+        window.defer(cx, move |window, cx| {
+            board.update(cx, |board, cx| {
+                if board.drawing() {
+                    run(board, window, cx);
+                }
+            });
+        });
+    }
+}
+
 /// Um comando que age no quadro em foco; sem um desenho à vista, nada.
 macro_rules! on_board {
     ($id:literal, $title:expr, [$($key:literal),*], $run:expr) => {
-        Command::<Handler>::new(
-            concat!("draw.board.", $id),
-            $title,
-            &[$($key),*],
-            |workspace, window, cx| {
-                if let Some(board) = workspace.active_custom::<Board>() {
-                    board.update(cx, |board, cx| {
-                        if board.drawing() {
-                            let run: fn(&mut Board, &mut Window, &mut Context<Board>) = $run;
-                            run(board, window, cx);
-                        }
-                    });
-                }
-            },
-        )
+        Command {
+            context: Some(KEY_CONTEXT),
+            ..Command::<Handler>::new(
+                concat!("draw.board.", $id),
+                $title,
+                &[$($key),*],
+                |workspace, window, cx| {
+                    let run: fn(&mut Board, &mut Window, &mut Context<Board>) = $run;
+                    on_drawing(workspace, run, window, cx);
+                },
+            )
+        }
     };
 }
 
@@ -154,12 +170,8 @@ fn board_commands() -> impl IntoIterator<Item = Command<Handler>> {
         change!("ungroup", "draw.command.ungroup", [], Ungroup),
         change!("duplicate", "draw.command.duplicate", ["ctrl-d"], Duplicate),
         change!("lock", "draw.command.lock", ["ctrl-shift-l"], Lock),
-        change!(
-            "delete",
-            "draw.command.delete",
-            ["delete", "backspace"],
-            Delete
-        ),
+        // Backspace é fixo, em `view.rs`: o menu mostra o último atalho ligado.
+        change!("delete", "draw.command.delete", ["delete"], Delete),
         change!(
             "align_left",
             "draw.command.align_left",

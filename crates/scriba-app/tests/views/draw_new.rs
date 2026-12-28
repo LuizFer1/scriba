@@ -72,6 +72,12 @@ fn inserting_a_drawing_embeds_it_at_the_cursor(cx: &mut TestAppContext) {
         assert!(shell.active_custom::<Board>().is_none())
     });
 
+    // Lendo a nota não há cursor: nada é criado.
+    open_note(&shell, cx, "nota.md");
+    run(&shell, cx, "editor.mode_reading");
+    run(&shell, cx, "draw.insert");
+    assert_eq!(created(&dir, ""), std::slice::from_ref(&name));
+
     // Com um desenho em foco não há nota onde inserir.
     open_note(&shell, cx, &name);
     let text = content(&dir, &name);
@@ -155,6 +161,43 @@ fn the_element_menu_and_delete_act_on_the_selection(cx: &mut TestAppContext) {
     keys(cx, "delete");
     assert_eq!(selected(cx), 0);
     assert_eq!(rectangles(cx).1, 1);
+
+    // Backspace é fixo e também apaga.
+    cx.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    settle(cx);
+    keys(cx, "escape");
+    cx.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    settle(cx);
+    keys(cx, "escape backspace");
+    assert_eq!(rectangles(cx).1, 0);
+}
+
+#[gpui_kit::test]
+fn every_board_command_runs_from_the_palette_path(cx: &mut TestAppContext) {
+    let dir = vault(&[]);
+    let (shell, cx) = open(cx, &dir, on());
+    with_rectangle(&shell, cx, &dir);
+    run(&shell, cx, "draw.board.export");
+    assert!(has_dialog(cx));
+    keys(cx, "escape");
+    let ids: Vec<&'static str> = cx.update(|_, cx| {
+        let commands = cx.global::<Commands>().registry.iter();
+        let board = commands.filter(|one| one.id.starts_with("draw.board."));
+        board.map(|one| one.id).collect()
+    });
+    for id in ids.into_iter().filter(|id| *id != "draw.board.export") {
+        run(&shell, cx, id);
+    }
+    // As teclas repetidas pela janela e pelo quadro não são conflito.
+    cx.update(|_, cx| {
+        assert_eq!(shell::command_using("ctrl-0", "view.zoom_reset", cx), None);
+        assert_eq!(
+            shell::command_using("ctrl-0", "draw.board.actual_size", cx),
+            None
+        );
+    });
 }
 
 #[gpui_kit::test]

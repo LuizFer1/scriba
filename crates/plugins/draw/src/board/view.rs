@@ -19,7 +19,8 @@ use crate::edit::{Command, Event, Layering, Tool};
 use crate::files;
 use crate::scene::Error;
 
-const CONTEXT: &str = "DrawBoard";
+/// O contexto de teclado do quadro, onde valem os atalhos dele.
+pub(crate) const KEY_CONTEXT: &str = "DrawBoard";
 
 actions!(draw_board, [LinkElement]);
 
@@ -30,11 +31,12 @@ struct Arrange(Command);
 
 /// Os atalhos fixos; os outros são comandos, em `commands.rs`.
 fn arrange_keys() -> impl Iterator<Item = (&'static str, Command)> {
-    use Command::{Layer, Redo, Undo};
+    use Command::{Delete, Layer, Redo, Undo};
     [
         ("ctrl-z", Undo),
         ("ctrl-y", Redo),
         ("ctrl-shift-z", Redo),
+        ("backspace", Delete),
         // Com Shift, há sistemas que entregam o caractere. Fora do registro,
         // para o menu mostrar a tecla e não ele.
         ("ctrl-{", Layer(Layering::Back)),
@@ -44,7 +46,7 @@ fn arrange_keys() -> impl Iterator<Item = (&'static str, Command)> {
 }
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    let context = Some(CONTEXT);
+    let context = Some(KEY_CONTEXT);
     cx.bind_keys([KeyBinding::new("ctrl-k", LinkElement, context)]);
     clipboard::bind_keys(cx, context);
     cx.bind_keys(
@@ -252,7 +254,7 @@ impl Board {
         div()
             .id("draw-board")
             .debug_selector(|| "draw-board".to_owned())
-            .when(!typing, |this| this.key_context(CONTEXT))
+            .when(!typing, |this| this.key_context(KEY_CONTEXT))
             .track_focus(&self.focus)
             .relative()
             .size_full()
