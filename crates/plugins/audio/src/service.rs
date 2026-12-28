@@ -19,6 +19,7 @@ use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_disk, clock};
 
 use crate::blocks::{NowPlaying, system_devices};
+use crate::computer::ComputerSound;
 use crate::input::{Input, InputError, Microphone};
 use crate::pending::{self, Target};
 use crate::recorder::{RecordError, Recorder, Status};
@@ -26,42 +27,62 @@ use crate::sources::Source;
 use crate::wav::WavReader;
 use crate::{flac, notices, screens};
 
+/// Só no Windows se ouve o que o computador toca. Os testes do app não usam
+/// aparelho nenhum, e valem em qualquer sistema.
+pub(crate) const MEETINGS: bool = cfg!(any(windows, test, feature = "test-support"));
+
 /// De onde o som vem e onde fica o que ainda não virou nota.
 #[derive(Clone)]
-struct Microphones {
-    input: Arc<dyn Input>,
+struct Inputs {
+    microphone: Arc<dyn Input>,
+    computer: Arc<dyn Input>,
     folder: PathBuf,
 }
 
-impl Global for Microphones {}
+impl Global for Inputs {}
 
-/// Grava o que `input` ouve, com os temporários em `folder`, no lugar do
-/// microfone do sistema e da pasta de dados.
-pub fn install_input(input: Arc<dyn Input>, folder: PathBuf, cx: &mut App) {
-    cx.set_global(Microphones { input, folder });
+/// Grava o que `microphone` e `computer` ouvem, com os temporários em `folder`,
+/// no lugar dos aparelhos do sistema e da pasta de dados.
+pub fn install_inputs(
+    microphone: Arc<dyn Input>,
+    computer: Arc<dyn Input>,
+    folder: PathBuf,
+    cx: &mut App,
+) {
+    cx.set_global(Inputs {
+        microphone,
+        computer,
+        folder,
+    });
 }
 
-fn microphones(cx: &App) -> Option<Microphones> {
-    if let Some(installed) = cx.try_global::<Microphones>() {
+fn inputs(cx: &App) -> Option<Inputs> {
+    if let Some(installed) = cx.try_global::<Inputs>() {
         return Some(installed.clone());
     }
     if !system_devices() {
         return None;
     }
-    Some(Microphones {
-        input: Arc::new(Microphone),
+    Some(Inputs {
+        microphone: Arc::new(Microphone),
+        computer: Arc::new(ComputerSound),
         folder: app::config_folder(cx)?.join("recordings"),
     })
 }
 
 /// Por onde se ouve neste app.
-pub(crate) fn input(cx: &App) -> Option<Arc<dyn Input>> {
-    microphones(cx).map(|microphones| microphones.input)
+pub(crate) fn microphone(cx: &App) -> Option<Arc<dyn Input>> {
+    inputs(cx).map(|inputs| inputs.microphone)
+}
+
+/// Por onde se ouve o que o computador toca.
+pub(crate) fn computer(cx: &App) -> Option<Arc<dyn Input>> {
+    inputs(cx).map(|inputs| inputs.computer)
 }
 
 /// Onde ficam os temporários das gravações.
 pub(crate) fn folder(cx: &App) -> Option<PathBuf> {
-    microphones(cx).map(|microphones| microphones.folder)
+    inputs(cx).map(|inputs| inputs.folder)
 }
 
 /// O que a barra de status mostra de uma gravação em andamento.
@@ -180,7 +201,7 @@ impl Recording {
             window.push_notification(Notification::warning(t("audio.needs_note")), cx);
             return;
         };
-        let Some(Microphones { input, folder }) = microphones(cx) else {
+        let Some(inputs) = inputs(cx) else {
             notices::fail("audio.error.record", window, cx);
             return;
         };
@@ -192,10 +213,12 @@ impl Recording {
             position,
         };
         let pinned = app::settings(cx).audio.microphone.as_ref();
-        let device = pinned.map(|microphone| microphone.id.clone());
+        let microphone = Source {
+            input: inputs.microphone,
+            device: pinned.map(|device| device.id.clone()),
+        };
         let started =
-            pending::create(&folder, target, SystemTime::now()).and_then(|(wav, file)| {
-                let microphone = Source { input, device };
+            pending::create(&inputs.folder, target, SystemTime::now()).and_then(|(wav, file)| {
                 let recorder = Recorder::start(microphone, None, file).inspect_err(|_| {
                     let _ = pending::remove(&wav);
                 })?;

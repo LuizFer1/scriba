@@ -511,6 +511,31 @@ fn a_bad_standalone_folders_value_falls_back_to_empty() {
 }
 
 #[test]
+fn a_sound_device_that_cannot_be_read_goes_back_to_the_system_one() {
+    let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio;
+    let pinned = |device: &str| format!(r#"{{"audio":{{"speed":1.5,{device}}}}}"#);
+    let audio = read(&pinned(r#""output":{"id":"wasapi:a","name":"Fone"}"#));
+    let output = audio.output.clone().unwrap();
+    assert_eq!(
+        (output.id.as_str(), output.name.as_str()),
+        ("wasapi:a", "Fone")
+    );
+    assert_eq!(audio.microphone, None);
+    let saved = serde_json::to_value(&audio).unwrap();
+    assert_eq!(saved["output"]["id"], "wasapi:a");
+
+    for broken in ["3", "null", r#""Fone""#, r#"{"id":"wasapi:a"}"#] {
+        for key in ["output", "microphone"] {
+            let audio = read(&pinned(&format!(r#""{key}":{broken}"#)));
+            assert_eq!((audio.output, audio.microphone), (None, None), "{broken}");
+            assert_eq!(audio.speed, 1.5, "o resto fica");
+        }
+    }
+    let default = serde_json::to_value(read("{}")).unwrap();
+    assert!(default.get("output").is_none());
+}
+
+#[test]
 fn the_audio_speed_stays_in_range() {
     let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio.speed;
     assert_eq!(read(r#"{}"#), 1.0);

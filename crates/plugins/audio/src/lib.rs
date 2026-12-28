@@ -36,7 +36,7 @@ pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{Missing, RecordError, Recorder, Status};
 pub use screens::tell;
-pub use service::install_input;
+pub use service::install_inputs;
 pub use settings::DEVICES_CHECK;
 pub use sources::Source;
 pub use transcribe::install_transcriber;

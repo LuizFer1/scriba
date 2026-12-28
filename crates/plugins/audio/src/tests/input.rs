@@ -7,7 +7,7 @@ use std::sync::mpsc::sync_channel;
 use std::time::{Duration, Instant};
 
 use rodio::cpal::{Error, ErrorKind};
-use scriba_shell::settings::Microphone;
+use scriba_shell::settings::SoundDevice;
 
 use crate::input::{Queue, choices, ends_stream, open_error};
 use crate::settings::offered;
@@ -87,7 +87,7 @@ fn each_device_is_offered_once_and_names_never_repeat() {
 
 #[test]
 fn a_pinned_microphone_out_of_the_list_keeps_its_name() {
-    let pinned = Microphone {
+    let pinned = SoundDevice {
         id: "alsa:plughw:CARD=Gone,DEV=0".to_owned(),
         name: "Microfone da mesa".to_owned(),
     };

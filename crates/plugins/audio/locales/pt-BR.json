@@ -58,6 +58,8 @@
   "settings.audio.microphone.help": "O que está escolhido no Windows, ou um fixo",
   "settings.audio.microphone.help_linux": "O que está escolhido no sistema, ou um fixo",
   "settings.audio.microphone.system": "Padrão do sistema",
+  "settings.audio.output": "Som do computador",
+  "settings.audio.output.help": "O que o Gravar reunião ouve: a saída escolhida no Windows, ou uma fixa",
   "settings.audio.recording": "Gravação",
   "settings.audio.transcription": "Transcrição",
   "settings.audio.transcription.help": "Transforma o áudio em texto neste computador. O áudio não é enviado para nenhum lugar.",

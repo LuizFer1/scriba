@@ -9,8 +9,8 @@ use scriba_app::app;
 use scriba_app::plugins::turn_off;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_plugin_audio::testing::{DEVICE_ID, Feed, microphone};
-use scriba_plugin_audio::{DEVICES_CHECK, InputError, duration, install_input};
+use scriba_plugin_audio::testing::{DEVICE_ID, Feed, OUTPUT_ID, Playing, computer, microphone};
+use scriba_plugin_audio::{DEVICES_CHECK, InputError, duration, install_inputs};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
@@ -23,6 +23,7 @@ pub(super) struct Recording<'a> {
     /// Onde ficam os temporários.
     pub pending: TempDir,
     pub feed: Feed,
+    pub playing: Playing,
 }
 
 /// A janela com `a.md` aberta e o cursor depois de `um`.
@@ -33,11 +34,17 @@ pub(super) fn rig<'a>(cx: &'a mut TestAppContext) -> Recording<'a> {
 fn rig_with<'a>(cx: &'a mut TestAppContext, note: &str) -> Recording<'a> {
     let mut rig = player_rig(cx, note);
     let pending = tempfile::tempdir().unwrap();
-    let (input, feed) = microphone();
+    let ((microphone, feed), (computer, playing)) = (microphone(), computer());
     let folder = pending.path().to_owned();
-    rig.cx.update(|_, cx| install_input(input, folder, cx));
+    rig.cx
+        .update(|_, cx| install_inputs(microphone, computer, folder, cx));
     select(&mut rig, note.find("um").unwrap() + 2);
-    Recording { rig, pending, feed }
+    Recording {
+        rig,
+        pending,
+        feed,
+        playing,
+    }
 }
 
 fn select(rig: &mut Rig, at: usize) {
@@ -113,8 +120,8 @@ impl Recording<'_> {
     }
 }
 
-/// Abre as configurações na linha do microfone.
-fn microphone_row(recording: &mut Recording) {
+/// Abre as configurações nas linhas que têm `query`.
+fn settings_row(recording: &mut Recording, query: &str) {
     let shell = recording.rig.shell.clone();
     on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
         scriba_app::commands::shell::run(workspace, "settings.open", window, cx)
@@ -124,14 +131,14 @@ fn microphone_row(recording: &mut Recording) {
     });
     let view = view.unwrap().downcast::<SettingsView>().ok().unwrap();
     recording.rig.cx.update(|window, cx| {
-        view.update(cx, |view, cx| view.set_query("microfone", window, cx));
+        view.update(cx, |view, cx| view.set_query(query, window, cx));
     });
 }
 
 #[gpui_kit::test]
 fn a_microphone_plugged_with_the_page_open_joins_the_list(cx: &mut TestAppContext) {
     let mut recording = rig(cx);
-    microphone_row(&mut recording);
+    settings_row(&mut recording, "microfone");
     recording.rig.shows("audio-microphone");
     recording.feed.plug("wasapi:new", "Microfone novo");
     recording.rig.cx.executor().advance_clock(DEVICES_CHECK);
@@ -154,7 +161,7 @@ fn a_microphone_plugged_with_the_page_open_joins_the_list(cx: &mut TestAppContex
 fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
     let mut recording = rig(cx);
     let shell = recording.rig.shell.clone();
-    microphone_row(&mut recording);
+    settings_row(&mut recording, "microfone");
     recording.rig.click("audio-microphone");
     // "Padrão do sistema" e, abaixo, o que a entrada lista.
     for key in ["down", "down", "enter"] {
@@ -167,6 +174,21 @@ fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext
     open_note(&shell, recording.rig.cx, "a.md");
     recording.start();
     assert_eq!(recording.feed.asked().as_deref(), Some(DEVICE_ID));
+}
+
+#[gpui_kit::test]
+fn the_output_of_a_meeting_is_picked_in_settings(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    settings_row(&mut recording, "som do computador");
+    recording.rig.click("audio-output");
+    for key in ["down", "down", "enter"] {
+        keys(recording.rig.cx, key);
+    }
+    let audio = |cx: &App| app::settings(cx).audio.clone();
+    let chosen = recording.rig.cx.update(|_, cx| audio(cx));
+    let output = chosen.output.map(|output| output.id);
+    assert_eq!(output.as_deref(), Some(OUTPUT_ID));
+    assert_eq!(chosen.microphone, None);
 }
 
 #[gpui_kit::test]

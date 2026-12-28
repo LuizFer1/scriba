@@ -1,5 +1,5 @@
-//! A página "Notas de áudio" das configurações: o microfone que grava e, em
-//! [`crate::screens`], a transcrição.
+//! A página "Notas de áudio" das configurações: os aparelhos que se gravam e,
+//! em [`crate::screens`], a transcrição.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use gpui_kit::*;
 use scriba_shell::app;
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Registrar;
-use scriba_shell::settings::Microphone;
+use scriba_shell::settings::{AudioSettings, SoundDevice};
 use scriba_shell::settings_page::Vault;
 use scriba_shell::settings_page::model::{Page, Row, Section};
 use scriba_shell::settings_page::parts;
@@ -42,16 +42,48 @@ pub(crate) fn register(cx: &mut Registrar) {
 }
 
 fn page(_: &Vault, cx: &App) -> Page {
-    let row = Row::option("settings.audio.microphone", Some(HELP), microphone_control);
-    let mut sections = vec![Section::card("settings.audio.recording", vec![row])];
+    let microphone = |window: &mut Window, cx: &mut App| device_control(&MICROPHONE, window, cx);
+    let output = |window: &mut Window, cx: &mut App| device_control(&OUTPUT, window, cx);
+    let mut rows = vec![Row::option(
+        "settings.audio.microphone",
+        Some(HELP),
+        microphone,
+    )];
+    if service::MEETINGS {
+        let help = Some("settings.audio.output.help");
+        rows.push(Row::option("settings.audio.output", help, output));
+    }
+    let mut sections = vec![Section::card("settings.audio.recording", rows)];
     sections.extend(screens::section(cx));
     Page::new(TITLE, IconName::Mic, sections)
 }
 
-/// De quanto em quanto tempo a página aberta procura um microfone novo.
+/// Um aparelho que se escolhe na página.
+struct Choice {
+    id: &'static str,
+    input: fn(&App) -> Option<Arc<dyn Input>>,
+    pinned: fn(&AudioSettings) -> Option<&SoundDevice>,
+    pin: fn(&mut AudioSettings, Option<SoundDevice>),
+}
+
+const MICROPHONE: Choice = Choice {
+    id: "audio-microphone",
+    input: service::microphone,
+    pinned: |audio| audio.microphone.as_ref(),
+    pin: |audio, device| audio.microphone = device,
+};
+
+const OUTPUT: Choice = Choice {
+    id: "audio-output",
+    input: service::computer,
+    pinned: |audio| audio.output.as_ref(),
+    pin: |audio, device| audio.output = device,
+};
+
+/// De quanto em quanto tempo a página aberta procura um aparelho novo.
 pub const DEVICES_CHECK: Duration = Duration::from_secs(2);
 
-/// Os microfones ligados; `None` até a primeira resposta. Perguntar ao driver
+/// Os aparelhos ligados; `None` até a primeira resposta. Perguntar ao driver
 /// pode demorar, então é fora da interface.
 struct Listed {
     devices: Option<Vec<Device>>,
@@ -91,19 +123,23 @@ impl Listed {
     }
 }
 
-fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
-    let input = service::input(cx);
+fn device_control(choice: &'static Choice, window: &mut Window, cx: &mut App) -> Div {
+    let input = (choice.input)(cx);
+    let id = choice.id;
+    let key = SharedString::from(format!("{id}-devices"));
     // O estado dura enquanto a linha é desenhada.
-    let listed = window.use_keyed_state("audio-microphones", cx, |_, cx| Listed::follow(input, cx));
+    let listed = window.use_keyed_state(key, cx, |_, cx| Listed::follow(input, cx));
     let devices = listed.read(cx).devices.as_deref();
-    let pinned = app::settings(cx).audio.microphone.as_ref();
+    let pinned = (choice.pinned)(&app::settings(cx).audio);
     let choices = offered(devices.unwrap_or_default(), pinned);
-    let current = pinned.map(|microphone| microphone.id.clone());
+    let current = pinned.map(|device| device.id.clone());
     let current = SharedString::from(current.unwrap_or_default());
-    let id = "audio-microphone";
     let control = if devices.is_some() {
         let picked = choices.clone();
-        let pick = move |id, cx: &mut App| choose(id, &picked, cx);
+        let pick = move |id: SharedString, cx: &mut App| {
+            let device = device_of(&id, &picked);
+            app::update_settings(cx, |settings| (choice.pin)(&mut settings.audio, device));
+        };
         parts::select(id, SETTINGS_SELECT, choices, current, pick, cx)
     } else {
         parts::select_waiting(id, SETTINGS_SELECT, &choices, &current, cx)
@@ -115,7 +151,7 @@ fn microphone_control(window: &mut Window, cx: &mut App) -> Div {
 /// enquanto não aparece entre eles.
 pub(crate) fn offered(
     listed: &[Device],
-    pinned: Option<&Microphone>,
+    pinned: Option<&SoundDevice>,
 ) -> Vec<(SharedString, SharedString)> {
     let system = (
         SharedString::default(),
@@ -130,14 +166,12 @@ pub(crate) fn offered(
     std::iter::once(system).chain(devices).collect()
 }
 
-/// O texto vazio volta ao microfone do sistema.
-fn choose(id: SharedString, choices: &[(SharedString, SharedString)], cx: &mut App) {
-    let microphone = choices
-        .iter()
-        .find(|(value, _)| !value.is_empty() && *value == id)
-        .map(|(id, name)| Microphone {
-            id: id.to_string(),
-            name: name.to_string(),
-        });
-    app::update_settings(cx, |settings| settings.audio.microphone = microphone);
+/// O escolhido; `None`, do texto vazio, é o do sistema.
+fn device_of(id: &str, choices: &[(SharedString, SharedString)]) -> Option<SoundDevice> {
+    let chosen = |(value, _): &&(SharedString, SharedString)| !value.is_empty() && *value == id;
+    let (id, name) = choices.iter().find(chosen)?;
+    Some(SoundDevice {
+        id: id.to_string(),
+        name: name.to_string(),
+    })
 }

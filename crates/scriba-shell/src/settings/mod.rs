@@ -22,7 +22,7 @@ mod recent;
 mod session;
 
 pub use agents::AgentAccess;
-pub use audio::{AudioSettings, Microphone, SPEED_RANGE, Transcription};
+pub use audio::{AudioSettings, SPEED_RANGE, SoundDevice, Transcription};
 pub use export::{ExportSettings, MARGIN_MM_RANGE, PaperChoice};
 pub use folds::{FoldedNotes, MAX_FOLDED_NOTES};
 pub use palette::{MAX_RECENT_COMMANDS, PaletteMemory};

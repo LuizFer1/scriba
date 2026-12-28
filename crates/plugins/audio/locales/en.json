@@ -58,6 +58,8 @@
   "settings.audio.microphone.help": "The one chosen in Windows, or a fixed one",
   "settings.audio.microphone.help_linux": "The one chosen in the system, or a fixed one",
   "settings.audio.microphone.system": "System default",
+  "settings.audio.output": "Computer sound",
+  "settings.audio.output.help": "What Record meeting hears: the output chosen in Windows, or a fixed one",
   "settings.audio.recording": "Recording",
   "settings.audio.transcription": "Transcription",
   "settings.audio.transcription.help": "Turns audio into text on this computer. The audio is not sent anywhere.",
