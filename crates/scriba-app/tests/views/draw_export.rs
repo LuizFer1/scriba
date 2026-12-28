@@ -55,6 +55,17 @@ fn the_tab_menu_saves_and_copies_the_drawing(cx: &mut TestAppContext) {
     assert_eq!(content(&dir, "desenho.excalidraw.md"), NOTE);
 }
 
+/// No menu ⋯ de cima da aba, a exportação do desenho entra no lugar da de nota.
+#[gpui_kit::test]
+fn the_header_menu_ends_with_the_drawings_own_export(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    click(cx, "header-more");
+    keys(cx, "up enter");
+    assert!(shows(cx, "draw-export-preview"));
+}
+
 #[gpui_kit::test]
 fn each_format_shows_its_choices_and_enter_saves_the_selection(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
