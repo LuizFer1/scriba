@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::transcribe::{Body, Event, Job, Model, Running, Source, Transcriber};
+use crate::transcribe::{Body, Event, Job, Model, Running, Side, Source, Transcriber};
 
 /// Um modelo cujo arquivo é `bytes`.
 pub fn model(id: &'static str, bytes: &[u8]) -> Model {
@@ -124,6 +124,11 @@ impl Dictated {
     /// `text`, com o áudio ouvido até `at` segundos.
     pub fn hears(&self, text: &str, at: u64) {
         self.say(Event::Text(text.to_owned(), Duration::from_secs(at)));
+    }
+
+    /// Como [`Self::hears`], numa reunião: `text` é de `side`.
+    pub fn hears_from(&self, side: Side, text: &str, at: u64) {
+        self.say(Event::Said(side, text.to_owned(), Duration::from_secs(at)));
     }
 
     /// O processo ainda não foi encerrado.

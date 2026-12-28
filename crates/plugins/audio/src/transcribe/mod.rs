@@ -9,8 +9,10 @@ mod download;
 mod engine;
 mod library;
 mod machine;
+mod meeting;
 mod models;
 mod queue;
+mod sides;
 mod sound;
 mod ticket;
 mod worker;
@@ -23,10 +25,13 @@ pub use library::{Library, State, choose};
 pub use machine::{can_transcribe, free_memory};
 pub use models::{LIGHT, MODELS, Model, PRECISE};
 pub use queue::{LANGUAGES, Outcome, Queue, Tell, spoken};
+pub use sides::Side;
 pub use ticket::{Request, Stage, Ticket};
 pub use worker::{Engine, Event, Failure, Job, run, serve};
 
 #[cfg(test)]
 pub(crate) use chunks::{LONGEST, RATE, cut, is_silent, without_loops};
+#[cfg(test)]
+pub(crate) use sides::{Piece, pieces};
 #[cfg(test)]
 pub(crate) use worker::listen;

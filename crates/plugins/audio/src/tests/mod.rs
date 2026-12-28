@@ -9,6 +9,7 @@ mod output;
 mod player;
 mod recorder;
 mod resample;
+mod sides;
 mod stretch;
 mod transcribe;
 mod volume;

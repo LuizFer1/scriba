@@ -252,6 +252,10 @@ impl Queue {
                 append(&mut ticket.text, &text);
                 ticket.heard = heard;
             }
+            Event::Said(side, text, heard) => {
+                ticket.say(side, &text);
+                ticket.heard = heard;
+            }
             Event::Done => {
                 let ticket = self.tickets.remove(at);
                 self.finish(ticket, place, cx);

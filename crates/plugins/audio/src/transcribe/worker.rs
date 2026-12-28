@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::sides::Side;
 use super::sound::{Sound, time};
-use super::{chunks, engine};
+use super::{chunks, engine, meeting};
 use crate::player::{PlayError, duration};
 
 /// O que transcrever, e como.
@@ -33,6 +34,8 @@ pub enum Event {
     Loaded(Duration),
     /// O texto de mais um bloco, vazio se ninguém falou, e até onde ele vai.
     Text(String, Duration),
+    /// Numa reunião, a fala de um lado, e até onde o áudio já foi ouvido.
+    Said(Side, String, Duration),
     Done,
     Failed(Failure),
 }
@@ -102,15 +105,14 @@ pub(crate) fn listen(out: impl BufRead, mut heard: impl FnMut(Event)) {
     }
 }
 
+/// Quem ouve o que se conta. Falha se não há mais ninguém.
+pub type Listener<'a> = &'a mut dyn FnMut(Event) -> io::Result<()>;
+
 type Loaded = Result<Box<dyn Engine>, Failure>;
 
 /// Transcreve `job` com o motor de `load`, contando a `tell` como vai. Só falha
 /// se ninguém ouve.
-pub fn run(
-    job: &Job,
-    load: impl FnOnce(&Job) -> Loaded,
-    tell: &mut dyn FnMut(Event) -> io::Result<()>,
-) -> io::Result<()> {
+pub fn run(job: &Job, load: impl FnOnce(&Job) -> Loaded, tell: Listener) -> io::Result<()> {
     let end = match transcribe(job, load, tell) {
         Ok(()) => Event::Done,
         Err(Stop::Failed(failure)) => Event::Failed(failure),
@@ -119,7 +121,7 @@ pub fn run(
     tell(end)
 }
 
-enum Stop {
+pub enum Stop {
     Failed(Failure),
     Unheard(io::Error),
 }
@@ -130,21 +132,32 @@ impl<F: Into<Failure>> From<F> for Stop {
     }
 }
 
-fn transcribe(
-    job: &Job,
-    load: impl FnOnce(&Job) -> Loaded,
-    tell: &mut dyn FnMut(Event) -> io::Result<()>,
-) -> Result<(), Stop> {
+fn transcribe(job: &Job, load: impl FnOnce(&Job) -> Loaded, tell: Listener) -> Result<(), Stop> {
     // O áudio antes do modelo: um arquivo estragado responde na hora.
     let mut sound = Sound::open(&job.audio)?;
     let total = duration(&job.audio)?;
+    let pieces = match sound.is_meeting() {
+        true => Some(meeting::find(&mut sound)?),
+        false => None,
+    };
     let mut engine = load(job)?;
     tell(Event::Loaded(total)).map_err(Stop::Unheard)?;
+    match pieces {
+        Some(pieces) => {
+            let again = Sound::open(&job.audio)?;
+            meeting::hear(again, &pieces, total, engine.as_mut(), tell)
+        }
+        None => hear(sound, engine.as_mut(), tell),
+    }
+}
+
+/// Um áudio comum, do começo ao fim, em blocos.
+fn hear(mut sound: Sound, engine: &mut dyn Engine, tell: Listener) -> Result<(), Stop> {
     let (mut held, mut done) = (Vec::new(), 0);
     loop {
         // Um a mais que o bloco mais longo, para saber se o áudio continua.
         while !sound.ended && held.len() <= chunks::LONGEST {
-            sound.read(&mut held)?;
+            sound.read(std::slice::from_mut(&mut held))?;
         }
         if held.is_empty() {
             return Ok(());

@@ -7,10 +7,12 @@ use std::time::Duration;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_shell::editor::Anchor;
+use scriba_shell::i18n::t;
 use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Place, Workspace};
 
 use super::models::Model;
+use super::sides::Side;
 use super::worker::Failure;
 
 /// Um áudio a transcrever, e a nota que o recebe.
@@ -106,6 +108,8 @@ pub struct Ticket {
     pub total: Duration,
     /// O que já saiu.
     pub text: String,
+    /// Numa reunião, de quem é o último parágrafo de `text`.
+    speaker: Option<Side>,
     /// O texto da tentativa anterior e até onde ela foi, enquanto esta corre.
     earlier: Option<(String, Duration)>,
     /// O modelo está sendo baixado por causa deste pedido.
@@ -132,6 +136,7 @@ impl Ticket {
             heard: Duration::ZERO,
             total: Duration::ZERO,
             text: String::new(),
+            speaker: None,
             earlier: None,
             fetching: false,
             id,
@@ -172,7 +177,31 @@ impl Ticket {
         self.stage = Stage::Loading;
         let heard = std::mem::take(&mut self.heard);
         let text = std::mem::take(&mut self.text);
+        self.speaker = None;
         self.earlier = (!text.is_empty()).then_some((text, heard));
+    }
+
+    /// Junta ao que já saiu o que `side` disse numa reunião: as falas seguidas
+    /// de um lado ficam num parágrafo, com o nome dele no começo.
+    pub(super) fn say(&mut self, side: Side, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.speaker == Some(side) {
+            self.text.push(' ');
+        } else {
+            if !self.text.is_empty() {
+                self.text.push_str("\n\n");
+            }
+            let name = match side {
+                Side::Own => t("transcribe.side.own"),
+                Side::Others => t("transcribe.side.others"),
+            };
+            self.text.push_str(&name);
+            self.text.push_str(": ");
+            self.speaker = Some(side);
+        }
+        self.text.push_str(text);
     }
 
     /// Para de ouvir, e fica com o texto da tentativa que foi mais longe.

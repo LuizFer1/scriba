@@ -5,7 +5,7 @@
 /// Amostras por segundo que o motor espera, em mono.
 pub const RATE: usize = 16_000;
 /// O corte fica entre estes dois pontos.
-const SHORTEST: usize = 20 * RATE;
+pub const SHORTEST: usize = 20 * RATE;
 pub const LONGEST: usize = 35 * RATE;
 /// O trecho cujo silêncio se compara.
 const WINDOW: usize = RATE / 5;
@@ -16,7 +16,8 @@ const REPEATS: usize = 5;
 /// A frase mais comprida, em palavras, que se procura em laço.
 const PHRASE: usize = 12;
 
-fn energy(sound: &[f32]) -> f32 {
+/// O volume de `sound`: a média dos quadrados.
+pub fn energy(sound: &[f32]) -> f32 {
     sound.iter().map(|sample| sample * sample).sum::<f32>() / sound.len().max(1) as f32
 }
 

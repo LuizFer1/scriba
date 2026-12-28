@@ -1,14 +1,19 @@
 //! Gravar uma reunião pelo app: o microfone num canal, o som do computador no
-//! outro, e o que se diz quando um dos dois falha.
+//! outro, o que se diz quando um dos dois falha, e a transcrição com o nome de
+//! cada lado.
+
+use std::time::Duration;
 
 use gpui_kit::{App, TestAppContext};
 use scriba_app::app;
 use scriba_plugin_audio::testing::{OUTPUT_ID, broken_input, microphone};
+use scriba_plugin_audio::transcribe::{Event, Failure, Side};
 use scriba_plugin_audio::{InputError, duration, flac, install_inputs};
 use scriba_shell::testing::*;
 
 use super::leaving::crashed_with;
 use super::record::{NOTE, Recording, flacs, notices, rig, settings_row};
+use super::transcribe::desk;
 use super::wav;
 
 /// Começa uma reunião e grava os dois por `seconds`.
@@ -150,4 +155,47 @@ fn a_microphone_that_goes_away_ends_the_meeting(cx: &mut TestAppContext) {
     assert!(recording.on_disk().contains(&embed));
     assert_eq!(notices(&mut recording.rig), 1);
     recording.rig.shows("audio-warning");
+}
+
+#[gpui_kit::test]
+fn each_side_of_a_meeting_has_its_paragraphs(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let typing = desk.started(1);
+    let total = Duration::from_secs(20);
+    typing.say(Event::Loaded(total));
+    typing.hears_from(Side::Own, "Conseguiu olhar o relatório?", 3);
+    typing.hears_from(Side::Others, "Olhei ontem.", 6);
+    // Uma tosse, sem texto, não separa as falas dos outros.
+    typing.hears_from(Side::Own, "", 7);
+    typing.hears_from(Side::Others, "Falta só a parte de custos.", 10);
+    settle(desk.rig.cx);
+    let text = "Eu: Conseguiu olhar o relatório?\n\n\
+                Participantes: Olhei ontem. Falta só a parte de custos.";
+    let (_, so_far, percent) = desk.ticket("a.wav").unwrap();
+    assert_eq!((so_far.as_str(), percent), (text, 50));
+
+    typing.hears_from(Side::Own, "Certo.", 12);
+    typing.say(Event::Text(String::new(), total));
+    typing.say(Event::Done);
+    assert_eq!(desk.told(), ["a.wav em a.md"]);
+    let written = format!("![[a.wav]]\n\n{text}\n\nEu: Certo.\n\n![[c.wav]]");
+    assert!(desk.on_disk("a.md").contains(&written));
+}
+
+#[gpui_kit::test]
+fn a_meeting_heard_again_starts_with_the_name(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let first = desk.started(1);
+    first.say(Event::Loaded(Duration::from_secs(20)));
+    first.hears_from(Side::Own, "Oi.", 3);
+    first.say(Event::Failed(Failure::Lost));
+    settle(desk.rig.cx);
+    desk.change(|queue, audio, cx| queue.retry(audio, cx));
+    let second = desk.started(2);
+    second.say(Event::Loaded(Duration::from_secs(20)));
+    second.hears_from(Side::Own, "Oi, gente.", 5);
+    settle(desk.rig.cx);
+    assert_eq!(desk.ticket("a.wav").unwrap().1, "Eu: Oi, gente.");
 }

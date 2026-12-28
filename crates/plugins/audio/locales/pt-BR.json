@@ -169,6 +169,8 @@
   "transcribe.refused.title": "O texto não entrou na nota",
   "transcribe.resume": "Continuar",
   "transcribe.retry": "Tentar de novo",
+  "transcribe.side.others": "Participantes",
+  "transcribe.side.own": "Eu",
   "transcribe.silent.text": "{name} não tem voz que dê para transcrever.",
   "transcribe.silent.title": "Nenhuma fala encontrada",
   "transcribe.so_far": "{part} de {total}",
