@@ -14,11 +14,11 @@ use scriba_shell::settings_page::model::{Row, Section, keywords};
 use scriba_shell::settings_page::parts;
 use scriba_shell::theme::metrics::{
     AUDIO_NOTICE_ICON, HELP_LINE_HEIGHT, MODEL_ACTIONS, MODEL_BUTTON, MODEL_ROW_Y, MODEL_STAT,
-    PLUGIN_OFF_LINE_HEIGHT, SETTINGS_SELECT, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_3,
-    SPACE_4, STATUS_ICON, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
+    PLUGIN_OFF_LINE_HEIGHT, SETTINGS_SELECT, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5,
+    SPACE_3, SPACE_4, STATUS_ICON, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
 
-use super::parts::{bar, choice, heading, small};
+use super::parts::{bar, choice, heading, once, small};
 use super::texts;
 use crate::labels::tabular;
 use crate::transcribe::{Desk, DownloadError, LANGUAGES, Library, Model, State, choose, spoken};
@@ -221,6 +221,7 @@ fn progress(library: &Library, model: &Model, cx: &App) -> Option<Div> {
             let check = Icon::new(IconName::Check).flex_none();
             this.child(
                 check
+                    .mt(zoomed(cx, SPACE_0P5))
                     .size(zoomed(cx, STATUS_ICON))
                     .text_color(theme.success),
             )
@@ -230,7 +231,7 @@ fn progress(library: &Library, model: &Model, cx: &App) -> Option<Div> {
         div()
             .v_flex()
             .gap(zoomed(cx, SPACE_1P5))
-            .mt(zoomed(cx, SPACE_1P5))
+            .mt(zoomed(cx, SPACE_2P5))
             .children(fill.map(|fill| bar(fill, cx)))
             .child(line),
     )
@@ -261,8 +262,8 @@ fn source(model: &'static Model, cx: &App) -> Div {
         .mt(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(theme.muted_foreground)
-        .child(format!("{} · Apache-2.0 · ", model.name))
-        .child(link)
+        .child(format!("{} · Apache-2.0\u{a0}", model.name))
+        .child(div().flex().flex_none().child("·\u{a0}").child(link))
 }
 
 /// Os botões à direita, conforme o que falta para o modelo poder ser usado.
@@ -280,9 +281,9 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
     };
     let download = |label: SharedString, icon: Option<IconName>| {
         let library = desk.library.clone();
-        let start = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        let start = once(move |_, cx| {
             library.update(cx, |library, cx| library.download(model, cx));
-        };
+        });
         button("download", label, icon, true).on_click(start)
     };
     let erase = |outline: bool| {
@@ -291,13 +292,13 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
         button("erase", t("transcribe.erase"), None, outline)
             .disabled(busy)
             .when(busy, |button| button.tooltip(t("transcribe.in_use")))
-            .on_click(move |_, window, cx| {
+            .on_click(once(move |window, cx| {
                 let erased = library.update(cx, |library, cx| library.remove(model, cx));
                 if erased.is_err() {
                     let message = Notification::error(t("transcribe.erase.failed"));
                     window.push_notification(message.title(t("error.title")), cx);
                 }
-            })
+            }))
     };
     let whole = || {
         let size = texts::size(model.bytes);
@@ -315,7 +316,7 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
         State::Downloading { .. } => {
             let library = desk.library.clone();
             let cancel = button("cancel", t("dialog.cancel"), None, false)
-                .on_click(move |_, _, cx| library.read(cx).cancel(model));
+                .on_click(once(move |_, cx| library.read(cx).cancel(model)));
             vec![cancel.into_any_element()]
         }
         State::Checking => Vec::new(),

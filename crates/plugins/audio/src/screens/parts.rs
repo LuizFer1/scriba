@@ -9,10 +9,9 @@ use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::{
-    MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_MD, SPACE_0P5, SPACE_2, SPACE_3, TEXT_BODY,
+    MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_MD, SPACE_2, SPACE_3, TEXT_BODY,
     TEXT_CAPTION, THEME_RADIO,
 };
-use scriba_shell::theme::selected;
 use scriba_shell::views::header::content;
 use scriba_shell::workspace::chrome::radio;
 
@@ -70,6 +69,18 @@ pub(super) fn small(
     content(button, icon, label, text, cx)
 }
 
+/// O que um botão faz, uma vez só: o segundo clique de um duplo cairia no botão
+/// que tomou o lugar deste, como "Descartar" no de "Cancelar".
+pub(super) fn once(
+    act: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        if event.click_count() < 2 {
+            act(window, cx);
+        }
+    }
+}
+
 /// O nome de um modelo, com a etiqueta do recomendado.
 pub(super) fn heading(model: &Model, recommended: bool, cx: &App) -> Div {
     let theme = cx.theme();
@@ -81,14 +92,14 @@ pub(super) fn heading(model: &Model, recommended: bool, cx: &App) -> Div {
             .px(zoomed(cx, SPACE_2))
             .rounded_full()
             .text_size(zoomed(cx, TEXT_CAPTION))
-            .bg(selected(cx))
+            .bg(theme.accent)
             .text_color(theme.secondary_foreground)
             .child(t("transcribe.recommended"))
     };
     div()
         .h_flex()
         .gap(zoomed(cx, SPACE_2))
-        .min_h(zoomed(cx, MODEL_NAME_LINE))
+        .h(zoomed(cx, MODEL_NAME_LINE))
         .child(
             div()
                 .text_size(zoomed(cx, TEXT_BODY))
@@ -125,7 +136,13 @@ pub(super) fn choice(
         .min_w_0()
         .gap(zoomed(cx, SPACE_3))
         .rounded(px(RADIUS_MD))
-        .child(radio(on, THEME_RADIO, cx).mt(zoomed(cx, SPACE_0P5)))
+        .child(
+            div()
+                .h_flex()
+                .flex_none()
+                .h(zoomed(cx, MODEL_NAME_LINE))
+                .child(radio(on, THEME_RADIO, cx)),
+        )
         .child(div().flex_1().min_w_0().v_flex().child(body))
         .when(ring, |this| this.focus_ring_style(window, cx))
 }

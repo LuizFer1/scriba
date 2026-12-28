@@ -74,7 +74,7 @@ fn a_download_shows_each_step_and_the_buttons_of_it(cx: &mut TestAppContext) {
 
     desk.rig.click("model-cancel-light");
     desk.rig.shows("model-light-stopped");
-    desk.rig.shows("model-text-O download parou em 2 de 3 MB.");
+    desk.rig.shows("model-text-Download em pausa: 2 de 3 MB.");
     assert!(hidden(&mut desk, "status-model"));
 
     desk.shelf.allowed.store(usize::MAX, Ordering::SeqCst);
@@ -328,7 +328,7 @@ fn each_problem_of_a_download_is_told(cx: &mut TestAppContext) {
     // A falha do outro continua à vista.
     desk.rig.shows("model-light-damaged");
     desk.rig
-        .shows("status-model-O download do modelo Leve parou-");
+        .shows("status-model-O modelo Leve veio com defeito-");
 
     // O outro Scriba acabou de baixar: o modelo aparece pronto.
     drop(part);

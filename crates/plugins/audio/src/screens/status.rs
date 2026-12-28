@@ -15,7 +15,7 @@ use scriba_shell::views::host::{self, StatusItem};
 use super::texts;
 use crate::labels::{audio_name, tabular};
 use crate::settings::TITLE;
-use crate::transcribe::{Desk, State};
+use crate::transcribe::{Desk, DownloadError, Stage, State};
 
 pub(crate) fn register(cx: &mut Registrar) {
     let items = [
@@ -78,8 +78,13 @@ fn transcription(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let queue = desk.queue.read(cx);
     let ticket = queue.active()?;
     let name = audio_name(&ticket.request.file);
-    let text = tf("transcribe.status", &[("name", &name)]);
-    let percent = Some(format!("{}%", ticket.percent()));
+    // Sem saber quanto o áudio dura, ainda não há porcentagem.
+    let (key, percent) = match ticket.stage {
+        Stage::Hearing => ("transcribe.status", Some(ticket.percent())),
+        _ => ("transcribe.status.loading", None),
+    };
+    let text = tf(key, &[("name", &name)]);
+    let percent = percent.map(|percent| format!("{percent}%"));
     let waiting = queue.waiting();
     let muted = cx.theme().muted_foreground;
     let icon = IconName::Captions;
@@ -124,8 +129,11 @@ fn download(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
             (icon, color, (text, Some(percent)))
         }
         State::Checking => (icon, color, (say("transcribe.status.checking"), None)),
-        State::Failed(_) => {
-            let text = say("transcribe.status.failed");
+        State::Failed(error) => {
+            let text = say(match error {
+                DownloadError::Damaged => "transcribe.status.damaged",
+                _ => "transcribe.status.failed",
+            });
             (IconName::TriangleAlert, theme.warning, (text, None))
         }
         State::Missing { .. } | State::Ready => return None,

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::{Modifiers, TestAppContext, px, size};
+use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext, px, size};
 use scriba_app::commands::shell::run;
 use scriba_app::plugins::is_on;
 use scriba_app::workspace::note_view::NoteMode;
@@ -67,6 +67,7 @@ fn the_footer_follows_the_transcription_and_leaves_with_it(cx: &mut TestAppConte
     desk.rig.click("audio-transcribe-a.wav");
     let typing = desk.started(1);
     desk.rig.shows("transcribe-text-Preparando…");
+    desk.rig.shows("status-transcription-Preparando a.wav-");
     assert!(hidden(&mut desk, "audio-transcribe-a.wav"));
     typing.say(Event::Loaded(Duration::from_secs(20)));
     typing.hears("Primeira frase.", 10);
@@ -141,6 +142,35 @@ fn what_came_out_before_cancelling_is_kept_or_discarded(cx: &mut TestAppContext)
     settle(desk.rig.cx);
     let kept = NOTE.replace("![[a.wav]]\n", "![[a.wav]]\n\nPrimeira frase.\n");
     assert_eq!(desk.on_disk("a.md"), kept);
+}
+
+#[gpui_kit::test]
+fn a_double_click_to_cancel_does_not_discard(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    halfway(&mut desk);
+    let cancel = "transcribe-cancel-a.wav";
+    let at = desk.rig.cx.debug_bounds(cancel).unwrap().center();
+    for click_count in [1, 2] {
+        let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+        desk.rig.cx.simulate_event(MouseDownEvent {
+            position: at,
+            modifiers,
+            button,
+            click_count,
+            first_mouse: false,
+        });
+        desk.rig.cx.simulate_event(MouseUpEvent {
+            position: at,
+            modifiers,
+            button,
+            click_count,
+        });
+        settle(desk.rig.cx);
+    }
+    // "Descartar" tomou o lugar de "Cancelar".
+    let discard = desk.rig.cx.debug_bounds("transcribe-discard-a.wav");
+    assert!(discard.unwrap().contains(&at));
+    assert!(desk.ticket("a.wav").is_some());
 }
 
 #[gpui_kit::test]

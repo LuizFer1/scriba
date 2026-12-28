@@ -14,7 +14,7 @@ use scriba_shell::theme::metrics::{
     TRANSCRIBE_FOOTER, TRANSCRIBE_FOOTER_ICON, TRANSCRIBE_FOOTER_Y,
 };
 
-use super::parts::{bar, small};
+use super::parts::{bar, once, small};
 use super::texts;
 use crate::labels::{audio_name, tabular};
 use crate::transcribe::{Desk, Library, Queue, Stage, State, Ticket};
@@ -194,8 +194,11 @@ fn draw(line: Line, queue: &Entity<Queue>, audio: &Path, target: &str, cx: &App)
         let selector = format!("transcribe-{}-{target}", button.part);
         let (queue, audio, act) = (queue.clone(), audio.to_owned(), button.act);
         let size = (TRANSCRIBE_BUTTON, TEXT_SMALL);
-        small(selector, t(button.label), None, size, button.outline, cx)
-            .on_click(move |_, _, cx| queue.update(cx, |queue, cx| act(queue, &audio, cx)))
+        small(selector, t(button.label), None, size, button.outline, cx).on_click(once(
+            move |_, cx| {
+                queue.update(cx, |queue, cx| act(queue, &audio, cx));
+            },
+        ))
     });
     let state = format!("transcribe-{}-{target}", line.state);
     let shown = format!("transcribe-text-{}", line.text);
