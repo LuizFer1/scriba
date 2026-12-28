@@ -24,7 +24,7 @@ use crate::blocks::{NowPlaying, system_devices};
 use crate::computer::ComputerSound;
 use crate::input::{Input, InputError, Microphone};
 use crate::pending::{self, Target};
-use crate::recorder::{RecordError, Recorder, Status};
+use crate::recorder::{Missing, RecordError, Recorder, Status};
 use crate::sources::Source;
 use crate::wav::WavReader;
 use crate::{flac, notices, screens};
@@ -118,6 +118,16 @@ pub(crate) struct Take {
     pub name: String,
     pub window: AnyWindowHandle,
     pub workspace: WeakEntity<Workspace>,
+}
+
+/// Como uma gravação acabou.
+#[derive(Default)]
+pub(crate) struct End {
+    /// Quanto ela disse ter; sem essa palavra, vale o que ficou no WAV.
+    pub duration: Option<Duration>,
+    pub failure: Option<RecordError>,
+    /// Era uma reunião, e nada se ouviu do computador.
+    pub silent: bool,
 }
 
 /// A gravação que entrou numa nota.
@@ -260,7 +270,12 @@ impl Recording {
     /// Acompanha a gravação até o fim e então a põe na nota.
     fn follow(take: Take, status: async_channel::Receiver<Status>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let mut ended = None;
+            // Sem o fim, a thread caiu no meio: também é uma falha.
+            let died = InputError::Other("the recorder stopped".into());
+            let mut end = End {
+                failure: Some(RecordError::Input(died)),
+                ..End::default()
+            };
             while let Ok(status) = status.recv().await {
                 match status {
                     Status::Progress {
@@ -277,22 +292,19 @@ impl Recording {
                             return;
                         }
                     }
-                    Status::Computer(_) => {}
+                    Status::Computer(Missing::Lost) => {
+                        let _ = take.window.update(cx, |_, window, cx| {
+                            notices::computer_lost(window, cx);
+                        });
+                    }
+                    Status::Computer(Missing::Silent) => end.silent = true,
                     Status::Ended { duration, error } => {
-                        ended = Some((duration, error));
+                        (end.duration, end.failure) = (Some(duration), error);
                         break;
                     }
                 }
             }
-            // Sem o fim, a thread caiu no meio: também é uma falha.
-            let (heard, failure) = match ended {
-                Some((duration, error)) => (Some(duration), error),
-                None => {
-                    let died = InputError::Other("the recorder stopped".into());
-                    (None, Some(RecordError::Input(died)))
-                }
-            };
-            conclude(this, take, heard, failure, cx).await;
+            conclude(this, take, end, cx).await;
         })
         .detach();
     }
@@ -303,7 +315,7 @@ impl Recording {
             return None;
         }
         self.set(Stage::Saving, cx);
-        Some(cx.spawn(async move |this, cx| conclude(this, take, None, None, cx).await))
+        Some(cx.spawn(async move |this, cx| conclude(this, take, End::default(), cx).await))
     }
 }
 
@@ -321,24 +333,17 @@ pub(crate) fn recording_name(at: DateTime, meeting: bool) -> String {
 
 /// Também quando ela acaba sozinha (o microfone sumiu, o disco encheu): salva,
 /// libera a próxima e avisa.
-async fn conclude(
-    this: WeakEntity<Recording>,
-    take: Take,
-    heard: Option<Duration>,
-    failure: Option<RecordError>,
-    cx: &mut AsyncApp,
-) {
+async fn conclude(this: WeakEntity<Recording>, take: Take, end: End, cx: &mut AsyncApp) {
     let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
-    let saved = save(&take, heard, cx).await;
+    let saved = save(&take, end.duration, cx).await;
     let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
     let _ = take.window.update(cx, |_, window, cx| {
-        notices::tell(&take, saved, failure, window, cx);
+        notices::tell(&take, saved, &end, window, cx);
     });
 }
 
 /// Compacta e põe na nota; só então os temporários são apagados. `None` se não
-/// havia som: não há o que guardar. `heard` é quanto a gravação disse ter; sem
-/// essa palavra, vale o que ficou no WAV.
+/// havia som: não há o que guardar. `heard` é o [`End::duration`].
 async fn save(
     take: &Take,
     heard: Option<Duration>,

@@ -3,12 +3,12 @@
 
 use gpui_kit::{App, TestAppContext};
 use scriba_app::app;
-use scriba_plugin_audio::testing::OUTPUT_ID;
-use scriba_plugin_audio::{duration, flac};
+use scriba_plugin_audio::testing::{OUTPUT_ID, broken_input, microphone};
+use scriba_plugin_audio::{InputError, duration, flac, install_inputs};
 use scriba_shell::testing::*;
 
 use super::leaving::crashed_with;
-use super::record::{NOTE, Recording, flacs, rig, settings_row};
+use super::record::{NOTE, Recording, flacs, notices, rig, settings_row};
 use super::wav;
 
 /// Começa uma reunião e grava os dois por `seconds`.
@@ -91,4 +91,63 @@ fn a_meeting_left_behind_is_recovered_as_a_meeting(cx: &mut TestAppContext) {
     let file = flacs(recording.rig.dir.path()).remove(0);
     assert!(flac::is_meeting(&file));
     assert_eq!(duration(&file).unwrap().as_secs_f32(), 1.);
+}
+
+#[gpui_kit::test]
+fn a_computer_that_does_not_open_starts_nothing(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    let folder = recording.pending.path().to_owned();
+    let (own, _feed) = microphone();
+    let broken = broken_input(InputError::Unplugged);
+    recording
+        .rig
+        .cx
+        .update(|_, cx| install_inputs(own, broken, folder.clone(), cx));
+    recording.command("cmd.audio_record_meeting");
+    recording.rig.shows("audio-computer-warning");
+    assert_eq!(notices(&mut recording.rig), 1);
+    recording.rig.leaves("status-recording");
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0);
+    assert_eq!(recording.on_disk(), NOTE);
+}
+
+#[gpui_kit::test]
+fn an_output_that_goes_away_is_told_and_the_recording_goes_on(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    start(&mut recording, 1.);
+    recording.playing.unplug();
+    recording.feed.play(0, 1.5);
+    recording.rig.shows("audio-computer-warning");
+    recording.rig.shows("recording-time-00:02");
+    assert!(recording.rig.cx.debug_bounds("show-recording").is_none());
+    stop(&mut recording);
+    // O outro aviso é o de que entrou na nota.
+    recording.rig.shows("audio-saved");
+    let file = flacs(recording.rig.dir.path()).remove(0);
+    let length = duration(&file).unwrap().as_secs_f32();
+    assert!((length - 2.5).abs() < 0.01, "{length}");
+}
+
+#[gpui_kit::test]
+fn a_meeting_with_no_computer_sound_is_saved_and_told(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    start(&mut recording, 0.);
+    recording.feed.play(0, 1.);
+    let embed = stop(&mut recording);
+    assert!(recording.on_disk().contains(&embed));
+    // Um aviso só diz as duas coisas.
+    assert_eq!(notices(&mut recording.rig), 1);
+    recording.rig.shows("audio-computer-warning");
+    recording.rig.shows("show-recording");
+}
+
+#[gpui_kit::test]
+fn a_microphone_that_goes_away_ends_the_meeting(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    start(&mut recording, 1.);
+    recording.feed.fail(InputError::Lost);
+    let embed = recording.saved_as("Reunião ");
+    assert!(recording.on_disk().contains(&embed));
+    assert_eq!(notices(&mut recording.rig), 1);
+    recording.rig.shows("audio-warning");
 }

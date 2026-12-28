@@ -12,7 +12,7 @@ use scriba_shell::ui::notice::{card, card_button};
 use crate::input::InputError;
 use crate::labels;
 use crate::recorder::RecordError;
-use crate::service::{Saved, Take};
+use crate::service::{End, Saved, Take};
 
 pub(crate) fn fail(key: &str, window: &mut Window, cx: &mut App) {
     window.push_notification(Notification::error(t(key)).title(t("error.title")), cx);
@@ -22,27 +22,35 @@ pub(crate) fn fail(key: &str, window: &mut Window, cx: &mut App) {
 pub(crate) fn tell(
     take: &Take,
     saved: Result<Option<Saved>, ()>,
-    failure: Option<RecordError>,
+    end: &End,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let lost = failure == Some(RecordError::Input(InputError::Lost));
-    // O que se ouviu até o microfone sumir entrou: um aviso só diz as duas coisas.
-    if lost && let Ok(Some(saved)) = &saved {
-        tell_lost(take, saved, window, cx);
-        return;
+    let lost = end.failure == Some(RecordError::Input(InputError::Lost));
+    let entered = matches!(saved, Ok(Some(_)));
+    if let Some(failure) = &end.failure
+        && !(lost && entered)
+    {
+        tell_problem(failure, window, cx);
     }
-    if let Some(failure) = failure {
-        tell_problem(&failure, window, cx);
+    let saved = match saved {
+        Ok(Some(saved)) => saved,
+        Ok(None) => return,
+        Err(()) => return fail("audio.error.save", window, cx),
+    };
+    // O que se ouviu entrou: um aviso só diz isso e o que faltou.
+    if lost {
+        tell_lost(take, &saved, window, cx);
     }
-    match saved {
-        Ok(Some(saved)) => tell_saved(take, &saved, window, cx),
-        Ok(None) => {}
-        Err(()) => fail("audio.error.save", window, cx),
+    if end.silent {
+        tell_silent(take, &saved, window, cx);
+    }
+    if !lost && !end.silent {
+        tell_saved(take, &saved, window, cx);
     }
 }
 
-/// O aviso de um problema com o microfone.
+/// O aviso de um problema com o microfone ou com o som do computador.
 #[derive(Debug, PartialEq, Eq)]
 struct Warning {
     title: &'static str,
@@ -51,10 +59,12 @@ struct Warning {
     settings: bool,
 }
 
-/// `None` se a falha não é do microfone.
+/// `None` se a falha não é de nenhum dos dois.
 fn warning_of(failure: &RecordError, windows: bool) -> Option<Warning> {
-    let RecordError::Input(error) = failure else {
-        return None;
+    let error = match failure {
+        RecordError::Input(error) => error,
+        RecordError::Computer(error) => return Some(computer_warning(error)),
+        RecordError::Disk(_) => return None,
     };
     let (title, text, settings) = match error {
         InputError::Unplugged => ("audio.unplugged.title", "audio.unplugged.text", false),
@@ -74,12 +84,35 @@ fn warning_of(failure: &RecordError, windows: bool) -> Option<Warning> {
     })
 }
 
+fn computer_warning(error: &InputError) -> Warning {
+    let (title, text) = match error {
+        InputError::Unplugged => (
+            "audio.output.unplugged.title",
+            "audio.output.unplugged.text",
+        ),
+        InputError::NoDevice | InputError::Lost => {
+            ("audio.output.none.title", "audio.output.none.text")
+        }
+        InputError::Denied | InputError::Other(_) => {
+            ("audio.output.failed.title", "audio.output.failed.text")
+        }
+    };
+    Warning {
+        title,
+        text,
+        settings: false,
+    }
+}
+
 fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
     let Some(problem) = warning_of(failure, cfg!(windows)) else {
         fail("audio.error.record", window, cx);
         return;
     };
-    let mut notice = warning(problem.title, t(problem.text), cx);
+    let mut notice = match failure {
+        RecordError::Computer(_) => computer_notice(problem.title, problem.text, cx),
+        _ => warning(problem.title, t(problem.text), cx),
+    };
     if problem.settings {
         notice = notice.pr_0().action(|_, _, cx| {
             card_button("open-microphone-settings", t("audio.open_settings"), cx).on_click(
@@ -102,6 +135,29 @@ fn warning(title: &str, text: SharedString, cx: &App) -> Notification {
         text,
         cx,
     )
+}
+
+/// Um aviso sobre o som do computador.
+fn computer_notice(title: &str, text: &str, cx: &App) -> Notification {
+    card(
+        "audio-computer-warning",
+        IconName::VolumeOff,
+        |theme| theme.warning,
+        t(title),
+        t(text),
+        cx,
+    )
+}
+
+/// A saída sumiu no meio da reunião, que continua sendo gravada.
+pub(crate) fn computer_lost(window: &mut Window, cx: &mut App) {
+    let notice = computer_notice("audio.output.lost.title", "audio.output.lost.text", cx);
+    window.push_notification(notice, cx);
+}
+
+fn tell_silent(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
+    let notice = computer_notice("audio.output.silent.title", "audio.output.silent.text", cx);
+    window.push_notification(with_show(notice, take, saved), cx);
 }
 
 fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
@@ -159,7 +215,7 @@ mod tests {
     use super::{InputError, RecordError, warning_of};
 
     #[test]
-    fn each_microphone_problem_says_what_to_do() {
+    fn each_problem_says_what_to_do() {
         let of = |error, windows| {
             let found = warning_of(&RecordError::Input(error), windows)?;
             Some((found.title, found.settings))
@@ -174,6 +230,16 @@ mod tests {
         let linux = Some(("audio.denied.title_linux", false));
         assert_eq!(of(InputError::Denied, false), linux);
         assert_eq!(of(InputError::Other("x".into()), true), None);
+        // Do computador, o aviso é sempre dele, e não do microfone.
+        for (error, title) in [
+            (InputError::Unplugged, "audio.output.unplugged.title"),
+            (InputError::NoDevice, "audio.output.none.title"),
+            (InputError::Denied, "audio.output.failed.title"),
+            (InputError::Other("x".into()), "audio.output.failed.title"),
+        ] {
+            let found = warning_of(&RecordError::Computer(error), true).unwrap();
+            assert_eq!((found.title, found.settings), (title, false));
+        }
         let full = RecordError::Disk(std::io::ErrorKind::StorageFull);
         assert_eq!(warning_of(&full, true), None);
     }
