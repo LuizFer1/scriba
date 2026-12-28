@@ -273,6 +273,22 @@ fn the_lists_of_the_note_follow_the_scene() {
 }
 
 #[test]
+fn only_a_title_written_as_ours_leaves_with_its_last_item() {
+    for (title, stays) in [
+        ("## Embedded Files\n", false),
+        ("# Embedded files\n", true),
+        ("## Embedded Files\n\n", true),
+    ] {
+        let file = PLAIN
+            .replace("\r\n", "\n")
+            .replace("## Embedded Files\n", title);
+        let new = edit(&file, |scene| scene.embedded.clear());
+        assert!(!new.contains("[[imagem.png]]"), "{new}");
+        assert_eq!(new.contains(title), stays, "{new}");
+    }
+}
+
+#[test]
 fn the_lists_win_over_the_json() {
     let file = PLAIN
         .replace("Revisão 🚀 ^", "Mudado à mão ^")

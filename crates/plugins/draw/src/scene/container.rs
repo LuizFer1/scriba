@@ -319,12 +319,16 @@ pub(super) fn update(
         .filter_map(|(id, value)| Some(written(id, value.as_deref()?)))
         .map(|line| line + &newline.repeat(2))
         .collect();
-    // Uma lista que ficou sem itens sai com o título, como o plugin a deixa de
-    // fora. A dos textos ele sempre escreve.
+    // Uma lista que ficou sem itens sai com o título, se ele está como é escrito
+    // aqui: o desfazer devolve os mesmos bytes. A dos textos o plugin sempre tem.
+    let title = format!("## {}{newline}", section.title());
     let emptied = section != Section::Texts
         && added.is_empty()
-        && new.trim().is_empty()
-        && !body.trim().is_empty();
+        && new.is_empty()
+        && !body.is_empty()
+        && found.as_ref().is_some_and(|(heading, range)| {
+            text.get(*heading..range.start) == Some(title.as_str())
+        });
     if let Some((heading, range)) = found {
         if emptied {
             text.replace_range(heading..range.end, "");
@@ -336,7 +340,7 @@ pub(super) fn update(
         new.push_str(&added);
         text.replace_range(range, &new);
     } else if let Some(at) = anchor(&text, section).filter(|_| !added.is_empty()) {
-        text.insert_str(at, &format!("## {}{newline}{added}", section.title()));
+        text.insert_str(at, &format!("{title}{added}"));
     }
     text
 }

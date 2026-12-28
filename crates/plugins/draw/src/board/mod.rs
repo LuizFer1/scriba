@@ -62,7 +62,7 @@ impl Sheet {
     fn keep_contents(&mut self, old: &Sheet, context: &PanelContext, cx: &App) {
         let gone = old.contents.iter();
         let gone: Vec<_> = gone
-            .filter(|(name, _)| !self.contents.contains_key(*name))
+            .filter(|(name, _)| !self.names.contains(name))
             .collect();
         if gone.is_empty() {
             return;
