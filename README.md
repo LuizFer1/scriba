@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.10, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.11, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -338,7 +338,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.10, que transcreve áudio no próprio computador, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.11, que grava reuniões e separa a sua fala da dos participantes, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
