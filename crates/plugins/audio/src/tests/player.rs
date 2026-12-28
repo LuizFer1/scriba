@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 
 use super::frequency;
 use crate::testing::{Deck, FakeOutput, Tape};
-use crate::{PlayError, Playback, Player, duration};
+use crate::wav::WavWriter;
+use crate::{PlayError, Playback, Player, duration, flac};
 
 const FIVE: [&str; 5] = ["tone.wav", "tone.flac", "tone.mp3", "tone.m4a", "tone.ogg"];
 
@@ -337,4 +338,65 @@ fn an_output_that_goes_away_stops_with_an_error() {
     let now = rig.until(|now| !now.playing);
     assert_eq!(now.error, Some(PlayError::Output("unplugged".into())));
     assert_eq!(now.position, millis(500));
+}
+
+/// Uma reunião de `seconds`, com um valor fixo em cada canal, e o mesmo som sem
+/// a marca.
+fn meeting(dir: &std::path::Path, seconds: usize, sides: [i16; 2]) -> [PathBuf; 2] {
+    let (wav, marked, plain) = (
+        dir.join("a.wav"),
+        dir.join("Renomeada.flac"),
+        dir.join("Estéreo.flac"),
+    );
+    let mut out = WavWriter::new(fs::File::create(&wav).unwrap(), 16_000, 2).unwrap();
+    out.write(&sides.repeat(16_000 * seconds)).unwrap();
+    out.update_header().unwrap();
+    flac::encode(&wav, &marked).unwrap();
+    // O bloco do formato passa a ser o último, e o da marca sai.
+    let mut bytes = fs::read(&marked).unwrap();
+    let after = 4 + 4 + 34;
+    let mark = usize::from(bytes[after + 3]);
+    bytes.drain(after..after + 4 + mark);
+    bytes[4] |= 0x80;
+    fs::write(&plain, bytes).unwrap();
+    [marked, plain]
+}
+
+#[test]
+fn a_meeting_plays_both_sides_in_one_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let (own, computer) = (8_192, 4_096);
+    let [marked, plain] = meeting(dir.path(), 2, [own, computer]);
+    let rig = rig();
+    rig.player.play(marked);
+    let end = rig.finish();
+    assert_eq!((end.error, end.position), (None, millis(2_000)));
+    let tape = rig.last_tape();
+    assert_eq!((tape.channels, tape.seconds()), (1, 2.));
+    assert!(
+        tape.sound
+            .iter()
+            .all(|sample| (sample - 0.375).abs() < 1e-3)
+    );
+
+    // Um estéreo qualquer continua com cada canal num ouvido.
+    rig.player.play(plain);
+    rig.until(|now| now.playing);
+    assert_eq!(rig.finish().error, None);
+    let tape = rig.last_tape();
+    assert_eq!((tape.channels, tape.seconds()), (2, 2.));
+    assert!((tape.sound[0] - 0.25).abs() < 1e-3 && (tape.sound[1] - 0.125).abs() < 1e-3);
+}
+
+#[test]
+fn a_meeting_is_heard_from_the_middle_and_does_not_overflow() {
+    let dir = tempfile::tempdir().unwrap();
+    let [marked, _] = meeting(dir.path(), 2, [30_000, 30_000]);
+    let rig = rig();
+    rig.player.play_from(marked, millis(1_500));
+    let end = rig.finish();
+    assert_eq!((end.error, end.position), (None, millis(2_000)));
+    let tape = rig.last_tape();
+    assert!(close(tape.seconds(), 0.5), "{}", tape.seconds());
+    assert!(tape.sound.iter().all(|sample| *sample == 1.));
 }

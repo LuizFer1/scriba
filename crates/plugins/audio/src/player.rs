@@ -12,6 +12,7 @@ use std::time::Duration;
 use rodio::{Decoder, Source as _};
 use scriba_shell::settings::SPEED_RANGE;
 
+use crate::flac::is_meeting;
 use crate::output::{Output, Sink};
 use crate::stretch::Stretch;
 
@@ -327,7 +328,10 @@ struct Voice {
     from: Duration,
     speed: f32,
     rate: u32,
+    /// Do arquivo.
     channels: usize,
+    /// Uma reunião: os dois lados saem juntos, num canal só.
+    joined: bool,
     /// Quadros entregues à saída.
     written: u64,
     /// O arquivo acabou.
@@ -347,14 +351,17 @@ impl Voice {
             return Ok(None);
         }
         let (rate, channels) = (audio.sample_rate().get(), audio.channels().get());
+        let joined = channels == 2 && is_meeting(path);
+        let heard = if joined { 1 } else { channels };
         Ok(Some(Self {
-            stretch: Stretch::new(rate, channels, speed),
-            sink: output.open(rate, channels).map_err(PlayError::Output)?,
+            stretch: Stretch::new(rate, heard, speed),
+            sink: output.open(rate, heard).map_err(PlayError::Output)?,
             audio,
             from,
             speed,
             rate,
             channels: usize::from(channels),
+            joined,
             written: 0,
             drained: false,
         }))
@@ -367,20 +374,32 @@ impl Voice {
         let ahead = AHEAD.as_millis() as u64 * u64::from(self.rate) / 1000;
         while !self.drained && self.written < played + ahead {
             let samples = CHUNK * self.channels;
-            let block: Vec<f32> = guarded(|| Ok(self.audio.by_ref().take(samples).collect()))?;
+            let mut block: Vec<f32> = guarded(|| Ok(self.audio.by_ref().take(samples).collect()))?;
+            if self.joined {
+                block = join(&block);
+            }
             let sound = if block.is_empty() {
                 self.drained = true;
                 self.stretch.finish()
             } else {
                 self.stretch.push(block)
             };
-            self.written += (sound.len() / self.channels) as u64;
+            let channels = if self.joined { 1 } else { self.channels };
+            self.written += (sound.len() / channels) as u64;
             self.sink.write(sound);
         }
         let heard = played as f64 / f64::from(self.rate) * f64::from(self.speed);
         let position = self.from + Duration::from_secs_f64(heard);
         Ok((position, self.drained && played >= self.written))
     }
+}
+
+/// Os dois lados de uma reunião num canal só. Raramente falam juntos: somar
+/// mantém o volume de cada um.
+fn join(sides: &[f32]) -> Vec<f32> {
+    let (frames, _) = sides.as_chunks();
+    let joined = frames.iter().map(|[own, others]| own + others);
+    joined.map(|sample| sample.clamp(-1., 1.)).collect()
 }
 
 pub(crate) type Audio = Decoder<BufReader<File>>;
