@@ -234,7 +234,9 @@ fn the_text_of_an_arrow_sits_halfway_and_the_line_stops_around_it() {
     }]);
     let mut editor = stamped(arrow);
     let painted = |editor: &Editor| {
-        let (area, svg) = layers(editor.scene(), Theme::Light, &|_| None).remove(0);
+        let (area, svg) = layers(editor.scene(), Theme::Light, &|_| None)
+            .next()
+            .unwrap();
         let pixels = raster(&svg, 1., None).unwrap();
         // Os pixels da linha, a um quarto e no meio dela.
         [75., 150.].map(|x| {

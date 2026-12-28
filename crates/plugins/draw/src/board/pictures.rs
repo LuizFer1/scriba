@@ -10,7 +10,7 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 
 use crate::files::render_image;
-use crate::paint::{Load, MAX_SIDE, Rect, Theme, Tree, layers, parse, render};
+use crate::paint::{Load, MAX_SIDE, Rect, Theme, Tree, layers, most_zoom, parse, render};
 use crate::scene::{Element, Scene};
 
 pub(super) use changed::{change, copy, fade, redraw};
@@ -191,11 +191,13 @@ pub(super) fn wanted(layers: &[Layer], view: Rect, scale: f64) -> Vec<Job> {
 
 fn paint(job: &Job) -> Picture {
     let region = job.region;
-    // Só uma vista maior que `MAX_SIDE` pixels ainda pede menos zoom aqui.
+    // Só uma vista maior que `MAX_SIDE` pixels, ou um padrão enorme, ainda pede
+    // menos zoom aqui.
     let zoom = job
         .scale
         .min(MAX_SIDE / region.width)
         .min(MAX_SIDE / region.height)
+        .min(most_zoom(&job.tree))
         * job.sharpness;
     let clip = Rect {
         x: region.x - job.area.x,

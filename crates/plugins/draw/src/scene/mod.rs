@@ -11,12 +11,16 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use serde_json::{Map, Value};
 
-use container::{Block, Section};
+pub(crate) use container::is_id;
+use container::{Block, Ids, Section};
 pub use element::{Element, Kind};
 
 pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_ELEMENTS: usize = 20_000;
 pub const MAX_POINTS: usize = 100_000;
+/// As vírgulas de um JSON, que contam os valores dele: cada um ocupa na memória
+/// muitas vezes o que ocupa no arquivo.
+const MAX_COMMAS: usize = 5_000_000;
 
 /// Os campos que o Excalidraw troca a cada mudança. Quem os grava é o `write`.
 const VERSION_FIELDS: [&str; 3] = ["version", "versionNonce", "updated"];
@@ -77,7 +81,11 @@ impl<'a> Source<'a> {
         if text.len() > MAX_BYTES {
             return Err(error(1, Problem::TooLarge));
         }
+        let crowded = |json: &str| json.bytes().filter(|one| *one == b',').count() > MAX_COMMAS;
         if text.trim_start().starts_with('{') {
+            if crowded(text) {
+                return Err(error(1, Problem::TooLarge));
+            }
             let json = text.into();
             return Ok(Self {
                 text,
@@ -89,7 +97,7 @@ impl<'a> Source<'a> {
         let block = Block::find(text).ok_or(error(lines, Problem::NoDrawingBlock))?;
         let fence = block.fence_line(text);
         let json = block.json(text).map_err(|problem| error(fence, problem))?;
-        if json.len() > MAX_BYTES {
+        if json.len() > MAX_BYTES || crowded(&json) {
             return Err(error(fence, Problem::TooLarge));
         }
         Ok(Self {
@@ -125,11 +133,11 @@ impl<'a> Source<'a> {
         let Value::Object(raw) = value else {
             return Err(at(Problem::NotADrawing));
         };
-        let points = raw.get("points").and_then(Value::as_array);
-        if points.is_some_and(|points| points.len() > MAX_POINTS) {
+        let element = Element::new(raw);
+        if element.has_too_many_points() {
             return Err(at(Problem::TooManyPoints));
         }
-        Ok(Element::new(raw))
+        Ok(element)
     }
 
     fn scene(&self) -> Result<Scene, Error> {
@@ -169,6 +177,53 @@ fn split_bom(file: &str) -> (&str, &str) {
     file.split_at(file.len() - text.len())
 }
 
+/// O que da cena vai para o arquivo: sem o que foi apagado aqui nem as imagens
+/// que só ele mostrava. O que o arquivo já trazia apagado fica.
+struct Kept<'a> {
+    elements: Vec<&'a Element>,
+    files: Cow<'a, Map<String, Value>>,
+    embedded: Cow<'a, BTreeMap<String, String>>,
+}
+
+impl<'a> Kept<'a> {
+    fn of(scene: &'a Scene, base: &Scene) -> Self {
+        let deleted = base.elements.iter().filter(|one| one.is_deleted);
+        let deleted: HashSet<&str> = deleted.map(|one| one.id.as_str()).collect();
+        let (elements, gone): (Vec<_>, Vec<_>) = scene
+            .elements
+            .iter()
+            .partition(|one| !one.is_deleted || deleted.contains(one.id.as_str()));
+        let used: HashSet<&str> = elements.iter().filter_map(|one| one.file_id()).collect();
+        let unused = gone.iter().filter_map(|one| one.file_id());
+        let unused: HashSet<&str> = unused.filter(|id| !used.contains(id)).collect();
+        let mut kept = Self {
+            elements,
+            files: Cow::Borrowed(&scene.files),
+            embedded: Cow::Borrowed(&scene.embedded),
+        };
+        if unused.iter().any(|id| scene.files.contains_key(*id)) {
+            kept.files
+                .to_mut()
+                .retain(|id, _| !unused.contains(id.as_str()));
+        }
+        if unused.iter().any(|id| scene.embedded.contains_key(*id)) {
+            kept.embedded
+                .to_mut()
+                .retain(|id, _| !unused.contains(id.as_str()));
+        }
+        kept
+    }
+
+    /// Por que o arquivo não abriria mais, se fosse gravado assim.
+    fn problem(&self) -> Option<Problem> {
+        if self.elements.len() > MAX_ELEMENTS {
+            return Some(Problem::TooManyElements);
+        }
+        let crowded = self.elements.iter().any(|one| one.has_too_many_points());
+        crowded.then_some(Problem::TooManyPoints)
+    }
+}
+
 impl Scene {
     pub fn read(file: &str) -> Result<Self, Error> {
         Source::open(split_bom(file).1)?.scene()
@@ -199,15 +254,28 @@ impl Scene {
     }
 
     /// `original`, o texto de onde a cena veio, com o que mudou desde então.
-    /// Sem mudança, os mesmos bytes.
+    /// Sem mudança, os mesmos bytes. O que não abriria de novo não é escrito.
     pub fn write(&self, original: &str, stamp: Stamp) -> Result<String, Error> {
         let (bom, text) = split_bom(original);
         let source = Source::open(text)?;
         let base = source.scene()?;
-        if *self == base {
+        let kept = Kept::of(self, &base);
+        if kept.elements.iter().copied().eq(&base.elements)
+            && *kept.files == base.files
+            && *kept.embedded == base.embedded
+            && self.app_state == base.app_state
+            && self.rest == base.rest
+        {
             return Ok(original.to_owned());
         }
-        let new_json = json::patch(&source.json, &self.document(&base, source.parse()?, stamp));
+        if let Some(problem) = kept.problem() {
+            return Err(error(1, problem));
+        }
+        let document = self.document(&kept, &base, source.parse()?, stamp);
+        let new_json = json::patch(&source.json, &document);
+        if new_json.len() > MAX_BYTES {
+            return Err(error(1, Problem::TooLarge));
+        }
         let Some(block) = &source.block else {
             return Ok(format!("{bom}{new_json}"));
         };
@@ -220,18 +288,31 @@ impl Scene {
         for (section, old, new) in [
             (Section::Texts, base.texts(), self.texts()),
             (Section::Links, base.links(), self.links()),
-            (Section::Files, base.files_listed(), self.files_listed()),
+            (
+                Section::Files,
+                listed(&base.embedded),
+                listed(&kept.embedded),
+            ),
         ] {
             out = container::update(out, section, &changes(&old, &new), &ids);
+        }
+        if out.len() > MAX_BYTES {
+            return Err(error(1, Problem::TooLarge));
         }
         Ok(format!("{bom}{out}"))
     }
 
     /// O JSON como deve ficar: `doc`, o original, com o que difere de `base`.
-    fn document(&self, base: &Scene, mut doc: Map<String, Value>, stamp: Stamp) -> Value {
+    fn document(
+        &self,
+        kept: &Kept,
+        base: &Scene,
+        mut doc: Map<String, Value>,
+        stamp: Stamp,
+    ) -> Value {
         for (key, new, old) in [
             ("appState", &self.app_state, &base.app_state),
-            ("files", &self.files, &base.files),
+            ("files", &*kept.files, &base.files),
         ] {
             if new != old {
                 doc.insert(key.into(), new.clone().into());
@@ -242,58 +323,22 @@ impl Scene {
                 doc.insert(key.clone(), value.clone());
             }
         }
-        if self.elements != base.elements {
+        if !kept.elements.iter().copied().eq(&base.elements) {
             let old = match doc.get_mut("elements").map(Value::take) {
                 Some(Value::Array(old)) => old,
                 _ => Vec::new(),
             };
-            let new = self.element_values(base, &old, stamp);
+            let new = element_values(&kept.elements, base, &old, stamp);
             doc.insert("elements".into(), new.into());
         }
         doc.into()
     }
 
-    /// Cada elemento como vai para o arquivo: o que não mudou é o original; o
-    /// mudado sobe `version` e troca `versionNonce` e `updated`.
-    fn element_values(&self, base: &Scene, old: &[Value], stamp: Stamp) -> Vec<Value> {
-        let mut places: HashMap<&str, VecDeque<usize>> = HashMap::new();
-        for (ix, element) in base.elements.iter().enumerate() {
-            places.entry(&element.id).or_default().push_back(ix);
-        }
-        // O que vai ao arquivo, para comparar: `10.0` na cena é o `10` lido.
-        let content = |element: &Element| {
-            let mut map = element.merged();
-            map.retain(|key, _| !VERSION_FIELDS.contains(&key.as_str()));
-            json::tidy(&map.into())
-        };
-        self.elements
-            .iter()
-            .zip(0u32..)
-            .map(|(element, ix)| {
-                let at = places
-                    .get_mut(element.id.as_str())
-                    .and_then(VecDeque::pop_front);
-                let found = at.and_then(|at| Some((base.elements.get(at)?, old.get(at)?)));
-                let Some((before, value)) = found else {
-                    return element.merged().into();
-                };
-                if element == before || content(element) == content(before) {
-                    return value.clone();
-                }
-                let version = value.get("version").and_then(Value::as_u64).unwrap_or(1);
-                // Espalha os bits para cada elemento ter o seu, em 31 bits.
-                let nonce = stamp.nonce.wrapping_add(ix).wrapping_mul(2_654_435_761) >> 1;
-                let mut new = element.merged();
-                new.insert("version".into(), version.saturating_add(1).into());
-                new.insert("versionNonce".into(), nonce.into());
-                new.insert("updated".into(), stamp.updated.into());
-                new.into()
-            })
+    fn ids(&self) -> Ids<'_> {
+        let elements = self.elements.iter();
+        elements
+            .map(|one| (one.id.as_str(), one.source_text().unwrap_or_default()))
             .collect()
-    }
-
-    fn ids(&self) -> HashSet<&str> {
-        self.elements.iter().map(|one| one.id.as_str()).collect()
     }
 
     fn live(&self) -> impl Iterator<Item = &Element> {
@@ -314,13 +359,50 @@ impl Scene {
             .filter(|(_, link)| !link.is_empty())
             .collect()
     }
+}
 
-    fn files_listed(&self) -> Vec<(&str, &str)> {
-        self.embedded
-            .iter()
-            .map(|(id, target)| (id.as_str(), target.as_str()))
-            .collect()
+fn listed(embedded: &BTreeMap<String, String>) -> Vec<(&str, &str)> {
+    let items = embedded.iter();
+    items.map(|(id, to)| (id.as_str(), to.as_str())).collect()
+}
+
+/// Cada elemento como vai para o arquivo: o que não mudou é o original; o
+/// mudado sobe `version` e troca `versionNonce` e `updated`.
+fn element_values(elements: &[&Element], base: &Scene, old: &[Value], stamp: Stamp) -> Vec<Value> {
+    let mut places: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    for (ix, element) in base.elements.iter().enumerate() {
+        places.entry(&element.id).or_default().push_back(ix);
     }
+    // O que vai ao arquivo, para comparar: `10.0` na cena é o `10` lido.
+    let content = |element: &Element| {
+        let mut map = element.merged();
+        map.retain(|key, _| !VERSION_FIELDS.contains(&key.as_str()));
+        json::tidy(&map.into())
+    };
+    elements
+        .iter()
+        .zip(0u32..)
+        .map(|(&element, ix)| {
+            let at = places
+                .get_mut(element.id.as_str())
+                .and_then(VecDeque::pop_front);
+            let found = at.and_then(|at| Some((base.elements.get(at)?, old.get(at)?)));
+            let Some((before, value)) = found else {
+                return element.merged().into();
+            };
+            if element == before || content(element) == content(before) {
+                return value.clone();
+            }
+            let version = value.get("version").and_then(Value::as_u64).unwrap_or(1);
+            // Espalha os bits para cada elemento ter o seu, em 31 bits.
+            let nonce = stamp.nonce.wrapping_add(ix).wrapping_mul(2_654_435_761) >> 1;
+            let mut new = element.merged();
+            new.insert("version".into(), version.saturating_add(1).into());
+            new.insert("versionNonce".into(), nonce.into());
+            new.insert("updated".into(), stamp.updated.into());
+            new.into()
+        })
+        .collect()
 }
 
 /// O que mudar numa lista da nota: os itens novos ou diferentes, na ordem de

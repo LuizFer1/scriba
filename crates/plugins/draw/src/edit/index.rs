@@ -129,10 +129,57 @@ pub(super) fn between(a: Option<&str>, b: Option<&str>) -> Option<String> {
     }
 }
 
+/// `count` chaves em ordem entre `a` e `b`, curtas mesmo quando são milhares.
+/// Nenhuma, se as duas não são chaves em ordem.
+pub(super) fn many(a: Option<&str>, b: Option<&str>, count: usize) -> Vec<String> {
+    let mut keys = Vec::with_capacity(count);
+    fill(a, b, count, &mut keys);
+    if keys.len() < count {
+        keys.clear();
+    }
+    keys
+}
+
+fn fill(a: Option<&str>, b: Option<&str>, count: usize, keys: &mut Vec<String>) {
+    if b.is_none() {
+        // Sem chave depois, cada uma é a seguinte da anterior.
+        let mut last = a.map(str::to_owned);
+        for _ in 0..count {
+            last = between(last.as_deref(), None);
+            keys.extend(last.clone());
+        }
+    } else if count > 0
+        && let Some(middle) = between(a, b)
+    {
+        let before = count / 2;
+        fill(a, Some(&middle), before, keys);
+        keys.push(middle.clone());
+        fill(Some(&middle), b, count - before - 1, keys);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
-    use super::{between, valid};
+    use super::{between, many, valid};
+
+    #[test]
+    fn thousands_of_keys_are_short_and_in_order() {
+        for (a, b) in [
+            (None, None),
+            (Some("a0"), None),
+            (None, Some("a0")),
+            (Some("a0"), Some("a1")),
+        ] {
+            let keys = many(a, b, 20_000);
+            assert_eq!(keys.len(), 20_000);
+            assert!(keys.iter().all(|key| valid(key) && key.len() < 12));
+            let low = a.map(str::to_owned).into_iter();
+            let all: Vec<String> = low.chain(keys).chain(b.map(str::to_owned)).collect();
+            assert!(all.windows(2).all(|pair| pair[0] < pair[1]), "{a:?} {b:?}");
+        }
+        assert!(many(Some("a1"), Some("a0"), 3).is_empty());
+    }
 
     #[test]
     fn keys_are_the_ones_of_fractional_indexing() {

@@ -3,9 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
-
-use super::index::{between, valid};
+use super::index::{many, valid};
 use super::{Changes, Editor, select};
 use crate::scene::Element;
 
@@ -26,25 +24,25 @@ fn index_of(element: &Element) -> Option<&str> {
 /// Dá a cada elemento de `moved` uma chave entre as dos vizinhos. Os outros
 /// ficam como vieram.
 pub(super) fn reindex(elements: &mut [Element], moved: &BTreeSet<usize>) {
-    let mut low: Option<String> = None;
-    for ix in 0..elements.len() {
-        if !moved.contains(&ix) {
-            if let Some(key) = elements.get(ix).and_then(index_of) {
-                low = Some(key.to_owned());
-            }
-            continue;
+    let kept: Vec<(usize, String)> = (elements.iter().enumerate())
+        .filter(|(ix, _)| !moved.contains(ix))
+        .filter_map(|(ix, one)| Some((ix, index_of(one)?.to_owned())))
+        .collect();
+    let mut moved = moved.iter().copied().peekable();
+    while let Some(first) = moved.next() {
+        // Os que ficaram lado a lado dividem o mesmo vão.
+        let mut end = first + 1;
+        while moved.next_if_eq(&end).is_some() {
+            end += 1;
         }
-        let after = elements.iter().enumerate().skip(ix + 1);
-        let high = after
-            .filter(|(at, _)| !moved.contains(at))
-            .filter_map(|(_, one)| index_of(one))
-            .find(|key| low.as_deref().is_none_or(|low| *key > low));
-        let key = between(low.as_deref(), high);
-        if let (Some(key), Some(element)) = (key, elements.get_mut(ix)) {
-            element
-                .raw
-                .insert("index".into(), Value::from(key.as_str()));
-            low = Some(key);
+        let (before, after) = kept.split_at(kept.partition_point(|(ix, _)| *ix < first));
+        let low = before.last().map(|(_, key)| key.as_str());
+        let mut after = after.iter().map(|(_, key)| key.as_str());
+        let high = after.find(|key| low.is_none_or(|low| *key > low));
+        let keys = many(low, high, end - first);
+        let places = elements.get_mut(first..end).into_iter().flatten();
+        for (element, key) in places.zip(keys) {
+            element.raw.insert("index".into(), key.into());
         }
     }
 }

@@ -2,13 +2,20 @@
 //! `Drawing` e, antes dela, listas que o plugin põe acima do que está no JSON.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::ops::Range;
 
 use super::{MAX_BYTES, Problem, packed};
 
 /// O tamanho de cada bloco do texto compactado, como o plugin grava.
 const CHUNK: usize = 256;
+/// O tamanho dos ids que o plugin dá aos textos.
+const ID_LENGTH: usize = 8;
+/// As linhas de um texto que podem parecer o fim de outro item.
+const MAX_LOOSE: usize = 100;
+
+/// Os ids dos elementos da cena, cada um com o texto dele.
+pub(super) type Ids<'a> = HashMap<&'a str, &'a str>;
 
 /// O `lz-str` 0.2.1 põe um `=` a mais no fim; assim sai como no `lz-string`.
 fn pad(packed: &str) -> String {
@@ -146,7 +153,9 @@ impl Section {
     fn line(self, id: &str, value: &str) -> String {
         match self {
             Self::Texts => format!("{value} ^{id}"),
-            Self::Links | Self::Files => format!("{id}: {value}"),
+            // Só uma equação ocupa mais de uma linha.
+            Self::Files if value.starts_with("$$") => format!("{id}: {value}"),
+            Self::Links | Self::Files => format!("{id}: {}", value.replace(['\r', '\n'], " ")),
         }
     }
 
@@ -173,7 +182,8 @@ struct Entry<'a> {
     from: usize,
 }
 
-fn is_id(id: &str) -> bool {
+/// Se `id` cabe numa lista da nota.
+pub(crate) fn is_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .chars()
@@ -188,8 +198,15 @@ fn skip_old_link(value: &str) -> &str {
         .map_or(value, |(_, text)| text)
 }
 
-/// Os itens de um miolo. `ids` são os dos elementos da cena.
-fn parse<'a>(body: &'a str, section: Section, ids: &HashSet<&str>) -> Vec<Entry<'a>> {
+/// O trecho da lista é o texto inteiro do elemento.
+fn says(listed: &str, text: &str) -> bool {
+    let (listed, text) = (skip_old_link(listed).trim(), text.trim());
+    let letters = |text: &'_ str| text.chars().filter(|c| *c != '\r').collect::<String>();
+    listed.len() >= text.len() && letters(listed) == letters(text)
+}
+
+/// Os itens de um miolo.
+fn parse<'a>(body: &'a str, section: Section, ids: &Ids) -> Vec<Entry<'a>> {
     let mut found: Vec<Entry> = Vec::new();
     // Um texto pode ter várias linhas: começa na primeira e acaba na do `^id`.
     let mut start = None;
@@ -219,17 +236,29 @@ fn parse<'a>(body: &'a str, section: Section, ids: &HashSet<&str>) -> Vec<Entry<
         if start.is_none() && line.is_empty() {
             continue;
         }
-        let begin = *start.get_or_insert(at);
+        let mut begin = *start.get_or_insert(at);
         let Some((head, id)) = line.rsplit_once('^') else {
             continue;
         };
-        // O plugin fecha um item num id de 8 letras quaisquer; o de um elemento
-        // pode ser maior. Um `^2` no meio de um texto não é nenhum dos dois.
-        let closes = id.chars().count() == 8 || ids.contains(id);
+        // O plugin fecha um item em 8 letras quaisquer, como o `^_dummy!_` dele; o
+        // id de um elemento pode ser maior. Um `^2` no meio de um texto não é
+        // nenhum dos dois.
+        let known = ids.get(id);
+        let closes = known.is_some() || id.len() == ID_LENGTH && !id.contains(char::is_whitespace);
         if !closes || !(head.is_empty() || head.ends_with(char::is_whitespace)) {
             continue;
         }
         let value_end = at + head.strip_suffix(char::is_whitespace).unwrap_or(head).len();
+        // Um ` ^nota-123` no meio do texto parecia o fim de outro item.
+        if let Some(text) = known {
+            let loose = found.iter().enumerate().rev().take(MAX_LOOSE);
+            let mut loose = loose.take_while(|(_, one)| !ids.contains_key(one.id));
+            let whole = |from: usize| says(body.get(from..value_end).unwrap_or_default(), text);
+            if let Some((ix, first)) = loose.find(|(_, one)| whole(one.span.start)) {
+                begin = first.span.start;
+                found.truncate(ix);
+            }
+        }
         let listed = body.get(begin..value_end).unwrap_or_default();
         let value = skip_old_link(listed);
         found.push(Entry {
@@ -244,7 +273,7 @@ fn parse<'a>(body: &'a str, section: Section, ids: &HashSet<&str>) -> Vec<Entry<
 }
 
 /// Os pares `id` e valor de uma seção, na ordem da nota.
-pub(super) fn entries(text: &str, section: Section, ids: &HashSet<&str>) -> Vec<(String, String)> {
+pub(super) fn entries(text: &str, section: Section, ids: &Ids) -> Vec<(String, String)> {
     let Some(body) = section.find(text).and_then(|(_, body)| text.get(body)) else {
         return Vec::new();
     };
@@ -281,7 +310,7 @@ pub(super) fn update(
     mut text: String,
     section: Section,
     changes: &[(String, Option<String>)],
-    ids: &HashSet<&str>,
+    ids: &Ids,
 ) -> String {
     if changes.is_empty() {
         return text;
@@ -294,7 +323,11 @@ pub(super) fn update(
         .and_then(|(_, range)| text.get(range.clone()))
         .unwrap_or_default();
     let mut new = body.to_owned();
-    let mut pending: Vec<_> = changes.iter().collect();
+    // O que não se leria de volta fica só no JSON.
+    let listed = changes
+        .iter()
+        .filter(|(id, _)| section == Section::Texts || is_id(id));
+    let mut pending: Vec<_> = listed.collect();
     // Do fim para o começo; num id repetido vale o último, como no plugin.
     for entry in parse(body, section, ids).into_iter().rev() {
         let Some((id, value)) = changes.iter().find(|(id, _)| id == entry.id) else {

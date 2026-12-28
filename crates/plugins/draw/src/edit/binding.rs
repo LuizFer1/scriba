@@ -315,8 +315,21 @@ fn relabel(elements: &mut [Element], ix: usize, old: &Element, before: &Before) 
     (elements.get(label) != Some(&shown)).then_some(label)
 }
 
-/// Os elementos como estavam no último passo, pelo id.
+/// Os elementos como estavam no último passo, pelo id. Um id repetido não diz de
+/// qual deles se fala: fica de fora.
 type Before<'a> = HashMap<&'a str, &'a Element>;
+
+fn before(elements: &[Arc<Element>]) -> Before<'_> {
+    let mut found: HashMap<&str, Option<&Element>> = HashMap::new();
+    for element in elements {
+        found
+            .entry(&element.id)
+            .and_modify(|seen| *seen = None)
+            .or_insert(Some(element));
+    }
+    let single = found.into_iter();
+    single.filter_map(|(id, one)| Some((id, one?))).collect()
+}
 
 /// O que um gesto pede às setas presas.
 #[derive(Default)]
@@ -501,9 +514,7 @@ impl Editor {
         if shapes.is_empty() {
             return;
         }
-        let before: Before = (self.history.before().iter())
-            .map(|one| (one.id.as_str(), &**one))
-            .collect();
+        let before = before(self.history.before());
         let label = relabel(&mut self.scene.elements, ix, &old, &before);
         reshape(
             changes,
@@ -518,9 +529,7 @@ impl Editor {
         if !elements.iter().any(holds) {
             return;
         }
-        let before: Before = (self.history.before().iter())
-            .map(|one| (one.id.as_str(), &**one))
-            .collect();
+        let before = before(self.history.before());
         let dragged = select::followers(&self.scene, &self.selected, true);
         let plan = plan(elements, &before, &dragged, changes.done);
         let reshaped = carry_out(&mut self.scene.elements, &before, plan);

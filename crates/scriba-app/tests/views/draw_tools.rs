@@ -228,3 +228,64 @@ fn enter_on_a_focused_button_does_not_open_the_text_of_the_shape(cx: &mut TestAp
     assert!(cx.update(|window, cx| window.focused_input(cx).is_none()));
     assert_eq!(board.read_with(cx, |board, _| board.elements()), before);
 }
+
+#[gpui_kit::test]
+fn closing_the_tab_keeps_the_line_still_being_drawn(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    keys(cx, "l");
+    for at in [[500., 420.], [560., 420.]] {
+        let at = on_screen(&shell, cx, at);
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_click(at, Modifiers::default());
+        settle(cx);
+    }
+    keys(cx, "ctrl-w");
+    let scene = Scene::read(&content(&dir, "desenho.excalidraw.md")).unwrap();
+    let line = scene.elements.last().unwrap();
+    assert_eq!(line.kind, Kind::Line);
+    assert!((line.width - 60.).abs() < 0.5, "{}", line.width);
+}
+
+#[gpui_kit::test]
+fn a_change_from_outside_in_the_middle_of_a_drag_leaves_a_copy(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let start = on_screen(&shell, cx, [120., 100.]);
+    let end = start + point(px(40.), px(30.));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    let outside = NOTE.replace("Linha um", "De fora");
+    std::fs::write(dir.path().join("desenho.excalidraw.md"), &outside).unwrap();
+    refresh(&shell, cx);
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    wait(cx, 5);
+    assert_eq!(content(&dir, "desenho.excalidraw.md"), outside);
+    let names = std::fs::read_dir(dir.path()).unwrap();
+    let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let copies: Vec<String> = names
+        .filter(|name| name.starts_with("desenho (") && name.ends_with(".excalidraw.md"))
+        .collect();
+    assert_eq!(copies.len(), 1);
+    let scene = Scene::read(&content(&dir, &copies[0])).unwrap();
+    let moved = scene.elements.iter().find(|one| one.id == "Rc3fQm9aTz");
+    assert!(moved.unwrap().x > 100.25);
+}
+
+#[gpui_kit::test]
+fn a_gesture_undone_after_it_reached_the_text_leaves_the_text_too(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let start = on_screen(&shell, cx, [120., 100.]);
+    let end = start + point(px(40.), px(30.));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    keys(cx, "ctrl-s");
+    let place = |elements: Vec<Element>| elements[0].x;
+    assert!(place(saved(&shell, cx)) > 100.25);
+    keys(cx, "escape");
+    assert_eq!(place(saved(&shell, cx)), 100.25);
+}

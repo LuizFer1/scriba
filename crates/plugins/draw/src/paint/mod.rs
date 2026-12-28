@@ -14,9 +14,12 @@ mod rough;
 mod shapes;
 mod text;
 
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
+use std::rc::Rc;
 
+use scriba_shell::svg::MAX_OWN_BYTES;
 use serde_json::Value;
 
 use crate::scene::{Element, Kind, Scene};
@@ -25,9 +28,12 @@ pub(crate) use colors::color;
 pub(crate) use fonts::bundled as bundled_fonts;
 pub(crate) use fonts::line_height;
 pub use images::linked_files;
-pub(crate) use images::{data_url, decode, target as image_target};
+pub(crate) use images::{data_url, decode, targets as image_targets};
 pub(crate) use lines::is_loop;
-pub use raster::{MAX_SIDE, Pixels, Tree, fits, outline_svg, parse, raster, render, render_whole};
+pub(crate) use raster::most_zoom;
+pub use raster::{
+    MAX_SIDE, Pixels, Tree, fits, outline_svg, parse, raster, render, render_whole, trimmed,
+};
 use rough::Point;
 pub(crate) use rough::{flatten, segment_distance_sq, spline};
 #[cfg(test)]
@@ -65,6 +71,11 @@ struct Context<'a> {
     frames: HashMap<&'a str, &'a Element>,
     /// Os textos escritos em formas e setas, pelo id de quem os tem.
     labels: HashMap<&'a str, &'a Element>,
+    /// Os endereços das imagens já lidas, por `fileId`.
+    images: RefCell<HashMap<String, Option<Rc<str>>>>,
+    /// Os bytes de SVG já montados: a mesma imagem pode estar em milhares de
+    /// elementos.
+    spent: Cell<usize>,
 }
 
 impl<'a> Context<'a> {
@@ -87,7 +98,17 @@ impl<'a> Context<'a> {
             load,
             frames,
             labels,
+            images: RefCell::default(),
+            spent: Cell::default(),
         }
+    }
+
+    fn spend(&self, bytes: usize) {
+        self.spent.set(self.spent.get() + bytes);
+    }
+
+    fn has_room(&self, bytes: usize) -> bool {
+        self.spent.get() + bytes < MAX_OWN_BYTES
     }
 }
 
@@ -197,7 +218,14 @@ fn live<'a>(elements: &'a [&Element]) -> impl Iterator<Item = &'a Element> {
 pub fn area(elements: &[&Element]) -> Rect {
     let mut low = [f64::MAX; 2];
     let mut high = [f64::MIN; 2];
-    for element in live(elements) {
+    let frames = live(elements).filter(|one| one.kind == Kind::Frame);
+    let frames: HashSet<&str> = frames.map(|one| one.id.as_str()).collect();
+    // O que está numa moldura é recortado nela: quem conta é a moldura.
+    let framed = |one: &Element| {
+        let frame = text_field(one, "frameId");
+        one.kind != Kind::Frame && frame.is_some_and(|id| frames.contains(id))
+    };
+    for element in live(elements).filter(|one| !framed(one)) {
         let [min, max] = extent(element);
         let spare = margin(element);
         let center = center(element);
@@ -273,17 +301,24 @@ pub fn svg(scene: &Scene, elements: &[&Element], theme: Theme, load: Load) -> St
 
 /// Um `svg` para cada elemento que não foi apagado, na ordem da cena, com a
 /// `area` dele. Fora da thread da interface, como o `svg`.
-pub fn layers(scene: &Scene, theme: Theme, load: Load) -> Vec<(Rect, String)> {
+pub fn layers<'a>(
+    scene: &'a Scene,
+    theme: Theme,
+    load: Load<'a>,
+) -> impl Iterator<Item = (Rect, String)> {
     let context = Context::new(scene, theme, load);
     let elements = scene.elements.iter().filter(|one| !one.is_deleted);
-    elements
-        .map(|one| (area(&[one]), document(&context, &[one])))
-        .collect()
+    elements.map(move |one| (area(&[one]), document(&context, &[one])))
 }
 
 fn document(context: &Context, elements: &[&Element]) -> String {
     let mut out = Out::default();
     for (id, element) in live(elements).enumerate() {
+        // O que passa do que cabe na memória fica de fora.
+        if !context.has_room(0) {
+            break;
+        }
+        let before = out.body.len() + out.defs.len();
         out.id = id;
         let frame = text_field(element, "frameId").and_then(|id| context.frames.get(id));
         if let Some(frame) = frame {
@@ -306,6 +341,7 @@ fn document(context: &Context, elements: &[&Element]) -> String {
         if frame.is_some() {
             out.body.push_str("</g>");
         }
+        context.spend(out.body.len() + out.defs.len() - before);
     }
     let Rect {
         x,

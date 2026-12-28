@@ -4,13 +4,16 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
+use scriba_shell::i18n::tf;
 use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
 
 use super::{Board, pictures};
 use crate::edit::{self, Changes, Editor, Event, Grip, PAD, Point as ScenePoint, Quad, Tool};
-use crate::scene::Stamp;
+use crate::files;
+use crate::scene::{Error, Stamp};
 
 /// A pausa depois do último gesto até a cena ir para o texto.
 const SAVE_AFTER: Duration = Duration::from_millis(300);
@@ -101,7 +104,9 @@ impl Board {
     /// Leva à tela o que mudou na cena e, num gesto acabado, ao texto.
     pub(super) fn apply(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
         self.redraw(&changes, cx);
-        if changes.done {
+        // Um gesto desfeito depois de ir para o texto também é escrito.
+        let caught_up = !self.busy() && std::mem::take(&mut self.ahead);
+        if changes.done || caught_up {
             self.schedule(window, cx);
         }
         self.sync_field(window, cx);
@@ -191,18 +196,20 @@ impl Board {
     /// O texto da nota com o que o quadro mudou, e o que há no campo aberto.
     /// Nada, se não há o que mudar ou se o texto já não é o de onde a cena veio:
     /// aí vale o que veio de fora.
-    pub(super) fn written(&self, cx: &App) -> Option<String> {
-        let sheet = self.sheet.as_ref()?.as_ref().ok()?;
+    pub(super) fn written(&self, cx: &App) -> Result<Option<String>, Error> {
+        let Some(Ok(sheet)) = &self.sheet else {
+            return Ok(None);
+        };
         if sheet.revision != self.revision(cx) {
-            return None;
+            return Ok(None);
         }
         let text = self.note.read(cx).text(cx);
         let new = match self.typed(cx) {
             Some(value) => sheet.editor.scene_with(&value).write(&text, stamp()),
+            None if self.busy() => sheet.editor.settled().write(&text, stamp()),
             None => sheet.editor.scene().write(&text, stamp()),
-        };
-        let new = new.ok()?;
-        (new != text).then_some(new)
+        }?;
+        Ok((new != text).then_some(new))
     }
 
     pub(super) fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -213,27 +220,43 @@ impl Board {
         }));
     }
 
-    /// O texto a escrever, se há um gesto ou um campo aberto por escrever; o
-    /// gesto deixa de estar pendente.
-    fn take_unsaved(&mut self, cx: &App) -> Option<String> {
-        let gesture = self.unsaved.take().is_some();
-        (gesture || self.field.is_some())
-            .then(|| self.written(cx))
-            .flatten()
+    /// Se há um gesto ou um campo aberto por escrever; o gesto deixa de estar
+    /// pendente.
+    fn take_unsaved(&mut self) -> bool {
+        self.unsaved.take().is_some() || self.field.is_some()
     }
 
     /// Escreve o que falta como uma edição, que a janela grava.
     pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = self.take_unsaved(cx) {
-            self.note
-                .update(cx, |note, cx| note.edit_text(&text, window, cx));
-            self.wrote(cx);
+        if !self.take_unsaved() {
+            return;
+        }
+        match self.written(cx) {
+            Ok(None) => {}
+            Ok(Some(text)) => {
+                self.note
+                    .update(cx, |note, cx| note.edit_text(&text, window, cx));
+                self.wrote(cx);
+            }
+            Err(error) if !self.refused => {
+                self.refused = true;
+                let reason = files::problem(error.problem);
+                let message = tf("draw.not_saved", &[("reason", &reason)]);
+                window.push_notification(Notification::warning(message), cx);
+            }
+            Err(_) => {}
         }
     }
 
-    /// Como [`Board::save`], para quando a janela já vai usar o texto.
+    /// Como [`Board::save`], para quando a janela já vai usar o texto. Um gesto
+    /// em curso vai como está: a aba pode estar fechando.
     pub(super) fn flush(&mut self, cx: &mut Context<Self>) {
-        if let Some(text) = self.take_unsaved(cx) {
+        let busy = self.busy();
+        if !(self.take_unsaved() || busy) {
+            return;
+        }
+        if let Ok(Some(text)) = self.written(cx) {
+            self.ahead = busy;
             self.note.update(cx, |note, cx| note.set_text(&text, cx));
             self.wrote(cx);
         }
@@ -242,6 +265,7 @@ impl Board {
     /// O texto passou a dizer a cena em memória: não é preciso ler de novo.
     fn wrote(&mut self, cx: &mut Context<Self>) {
         let revision = self.revision(cx);
+        self.refused = false;
         if let Some(Ok(sheet)) = &mut self.sheet {
             sheet.revision = revision;
             // Uma leitura em curso era do texto de antes.

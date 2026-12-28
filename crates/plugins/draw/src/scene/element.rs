@@ -4,6 +4,8 @@ use serde::de::value::MapDeserializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::MAX_POINTS;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Kind {
     Rectangle,
@@ -144,6 +146,17 @@ impl Element {
     /// A forma ou seta em que um texto está escrito.
     pub fn container_id(&self) -> Option<&str> {
         self.raw.get("containerId")?.as_str()
+    }
+
+    /// O nome da imagem em `files` ou na lista da nota.
+    pub fn file_id(&self) -> Option<&str> {
+        self.raw.get("fileId")?.as_str()
+    }
+
+    /// Mais pontos do que se abre.
+    pub(super) fn has_too_many_points(&self) -> bool {
+        let points = self.raw.get("points").and_then(Value::as_array);
+        points.is_some_and(|points| points.len() > MAX_POINTS)
     }
 
     /// O texto como foi escrito, com os `[[links]]`, se o elemento é de texto.

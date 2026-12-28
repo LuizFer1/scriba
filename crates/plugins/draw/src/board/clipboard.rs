@@ -16,7 +16,7 @@ use super::Board;
 use crate::edit::{Command, Point as ScenePoint, Source};
 use crate::export::file_entry;
 use crate::files;
-use crate::paint::{data_url, decode, image_target, parse};
+use crate::paint::{data_url, decode, image_targets, parse};
 use crate::scene::MAX_BYTES;
 
 /// Acima disto uma imagem dentro de um `.excalidraw` é avisada.
@@ -97,9 +97,9 @@ impl Board {
             if let Some(entry) = scene.files.get(id) {
                 return Some(entry.clone());
             }
-            let name = image_target(scene.embedded.get(id)?)?;
-            let created = super::gestures::stamp().updated;
-            file_entry(id, sheet.contents.get(name)?.clone(), created)
+            let mut names = image_targets(scene.embedded.get(id)?);
+            let bytes = names.find_map(|name| sheet.contents.get(name))?;
+            file_entry(id, bytes, super::gestures::stamp().updated)
         };
         if let Some(text) = sheet.editor.copy(entry) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -227,10 +227,10 @@ impl Board {
         if self.busy() || !matches!(self.sheet, Some(Ok(_))) {
             return;
         }
-        let natural = natural_size(&bytes);
         let Some(kept) = self.keep_image(bytes, window, cx) else {
             return;
         };
+        let natural = natural_size(&kept.bytes);
         let most = self.size()[1] / self.camera.zoom / 2.;
         let mut file = String::new();
         self.act(window, cx, |editor| {
@@ -248,11 +248,17 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Kept> {
-        let Some(url) = data_url(bytes.clone()) else {
+        let Some(url) = data_url(&bytes) else {
             warn("draw.image.unsupported", window, cx);
             return None;
         };
         let (mime, extension) = kind(&url)?;
+        // O SVG é guardado limpo: outro programa pode abri-lo.
+        let bytes = if extension == "svg" {
+            decode(&url)?
+        } else {
+            bytes
+        };
         // O texto medido tem de ter as imagens que já entraram.
         self.save(window, cx);
         let text = self.note.read(cx).text(cx);
@@ -305,9 +311,11 @@ impl Board {
             }
             Source::Vault(name) => {
                 sheet.names.push(name.clone());
-                Arc::make_mut(&mut sheet.contents).insert(name.clone(), kept.bytes);
+                let bytes = Arc::new(kept.bytes);
+                Arc::make_mut(&mut sheet.contents).insert(name.clone(), bytes);
                 sheet.files = files::locate(&sheet.names, &self.context, cx);
             }
+            Source::Listed(_) => {}
         }
         sheet.editor.link_file(file, kept.source);
         self.schedule(window, cx);

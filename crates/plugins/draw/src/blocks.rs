@@ -14,12 +14,13 @@ use scriba_shell::plugins::Registrar;
 use scriba_shell::workspace::blocks::{BlockContext, BlockExporter, BlockHost, register_blocks};
 use scriba_shell::workspace::file_kinds::{FileKind, fenced, register_file_kind};
 
+use crate::commands::{EMPTY, SUFFIX};
 use crate::embed::{Embeds, export};
 use crate::paint::bundled_fonts;
 use crate::{board, files};
 
 /// Os finais de nome de um desenho.
-const SUFFIXES: [&str; 2] = ["excalidraw", "excalidraw.md"];
+const SUFFIXES: [&str; 2] = ["excalidraw", SUFFIX];
 /// A linguagem do bloco em que um embed do desenho vira na exportação.
 const LANGUAGE: &str = "excalidraw";
 
@@ -32,6 +33,7 @@ pub fn register(cx: &mut Registrar) {
                 icon: IconName::Shapes,
                 open: board::open,
                 embed: |content| fenced(LANGUAGE, content),
+                empty: if suffix == SUFFIX { EMPTY } else { "" },
                 named_when_off: true,
             },
         );

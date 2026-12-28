@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use crate::paint::{Load, Theme, color, data_url, image_target, outline_svg, parse, render_whole};
+use crate::paint::{Load, Theme, color, data_url, image_targets, outline_svg, parse, render_whole};
 use crate::scene::{Element, Scene};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +36,7 @@ pub(crate) struct Options {
 }
 
 /// A entrada de `files` do `.excalidraw` para os bytes de uma imagem.
-pub(crate) fn file_entry(id: &str, bytes: Vec<u8>, created: u64) -> Option<Value> {
+pub(crate) fn file_entry(id: &str, bytes: &[u8], created: u64) -> Option<Value> {
     let url = data_url(bytes)?;
     let mime = url.strip_prefix("data:")?.split_once(';')?.0;
     Some(json!({ "id": id, "mimeType": mime, "dataURL": url, "created": created }))
@@ -104,17 +104,14 @@ fn excalidraw(
         return None;
     }
     let ids: HashSet<&str> = elements.iter().map(|one| one.id.as_str()).collect();
-    let used: HashSet<&str> = elements
-        .iter()
-        .filter_map(|one| one.raw.get("fileId")?.as_str())
-        .collect();
+    let used: HashSet<&str> = elements.iter().filter_map(|one| one.file_id()).collect();
     let mut files = scene.files.clone();
     for (id, listed) in &scene.embedded {
         if !used.contains(id.as_str()) {
             continue;
         }
-        let bytes = image_target(listed).and_then(load);
-        if let Some(entry) = bytes.and_then(|bytes| file_entry(id, bytes, created)) {
+        let bytes = image_targets(listed).find_map(load);
+        if let Some(entry) = bytes.and_then(|bytes| file_entry(id, &bytes, created)) {
             files.insert(id.clone(), entry);
         }
     }
@@ -228,6 +225,41 @@ mod tests {
         let back = Scene::read(std::str::from_utf8(&out).unwrap()).unwrap();
         assert_eq!(back.elements.len(), 1);
         assert_eq!(back.files.len(), 1);
+    }
+
+    #[test]
+    fn what_is_exported_has_the_same_margin_on_every_side() {
+        let text = r#"{"elements": [
+            {"id": "a", "type": "rectangle", "x": 300, "y": -50, "width": 200, "height": 100},
+            {"id": "b", "type": "arrow", "x": 320, "y": -20, "roundness": {"type": 2},
+                "points": [[0, 0], [90, 30], [160, 0]]},
+            {"id": "c", "type": "text", "x": 330, "y": 20, "text": "dentro", "fontSize": 20}]}"#;
+        let scene = Scene::read(text).unwrap();
+        let bare = Options {
+            background: false,
+            ..options()
+        };
+        let drawn = svg(&scene, &bare, &nothing).unwrap();
+        let pixels = render_whole(&parse(&drawn).unwrap(), 1.).unwrap();
+        let (width, height) = (pixels.width(), pixels.height());
+        let inked = |x, y| pixels.pixel(x, y).is_some_and(|one| one.alpha() > 0);
+        let columns: Vec<u32> = (0..width)
+            .filter(|x| (0..height).any(|y| inked(*x, y)))
+            .collect();
+        let rows: Vec<u32> = (0..height)
+            .filter(|y| (0..width).any(|x| inked(x, *y)))
+            .collect();
+        let sides = [
+            columns[0],
+            rows[0],
+            width - 1 - columns[columns.len() - 1],
+            height - 1 - rows[rows.len() - 1],
+        ];
+        // O contorno arredondado do traço e o pixel quebrado.
+        assert!(
+            sides.iter().all(|side| (9..=13).contains(side)),
+            "{sides:?}"
+        );
     }
 
     #[test]

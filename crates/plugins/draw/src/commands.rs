@@ -16,10 +16,10 @@ use scriba_shell::workspace::note_view::NoteMode;
 use crate::board::{Board, KEY_CONTEXT};
 use crate::edit::{Align, Command as Change, Layering, Tool};
 
-const SUFFIX: &str = "excalidraw.md";
+pub(crate) const SUFFIX: &str = "excalidraw.md";
 
 /// Uma cena sem elementos, como o plugin do Obsidian grava.
-const EMPTY: &str = r##"---
+pub(crate) const EMPTY: &str = r##"---
 
 excalidraw-plugin: parsed
 tags: [excalidraw]

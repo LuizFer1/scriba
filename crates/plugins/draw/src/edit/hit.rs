@@ -146,10 +146,15 @@ pub(super) fn within(element: &Element, at: Point) -> bool {
     surrounds(&outline(element), unturned(element, at))
 }
 
+/// A que distância do contorno o elemento ainda é pego.
+pub(super) fn reach(element: &Element, zoom: f64) -> f64 {
+    HIT_SLACK / zoom + bounded(element.stroke_width).abs() / 2.
+}
+
 /// Se o ponto `at` da cena pega o elemento.
 pub(super) fn hit(element: &Element, at: Point, zoom: f64) -> bool {
     let at = unturned(element, at);
-    let reach = HIT_SLACK / zoom + bounded(element.stroke_width).abs() / 2.;
+    let reach = reach(element, zoom);
     let outline = outline(element);
     let near = outline
         .windows(2)

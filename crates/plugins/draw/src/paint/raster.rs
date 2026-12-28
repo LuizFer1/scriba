@@ -1,9 +1,10 @@
-//! O SVG vira imagem, pelo `resvg`, ou vira um SVG só com contornos. Aqui o
-//! `usvg` não lê arquivo nenhum nem a rede: só o que vem em `data:`.
+//! O SVG vira imagem, pelo `resvg`, ou vira um SVG só com contornos. A leitura é
+//! a de [`scriba_shell::svg`], que não abre arquivo nenhum nem a rede.
 
 use resvg::tiny_skia::{Pixmap, Transform};
 pub use resvg::usvg::Tree;
-use resvg::usvg::{ImageHrefResolver, ImageKind, Options, WriteOptions};
+use resvg::usvg::WriteOptions;
+use scriba_shell::svg::{MAX_PIXELS, largest_pattern, read, read_own};
 
 use super::{Load, Rect, Theme, fonts, svg};
 use crate::scene::{Element, Scene};
@@ -13,48 +14,19 @@ pub type Pixels = Pixmap;
 
 /// O lado maior de uma imagem pintada, em pixels.
 pub const MAX_SIDE: f64 = 4096.;
-/// Uma imagem maior que isto não é aberta: poucos bytes podem pedir gigabytes.
-const MAX_IMAGE_PIXELS: usize = 64_000_000;
-
-/// `.svgz`: o `usvg` o descompacta sem teto, e poucos bytes pedem gigabytes.
-fn compressed(data: &[u8]) -> bool {
-    data.starts_with(&[0x1f, 0x8b])
-}
-
-fn options() -> Options<'static> {
-    let decode = ImageHrefResolver::default_data_resolver();
-    Options {
-        fontdb: fonts::database(),
-        image_href_resolver: ImageHrefResolver {
-            resolve_data: Box::new(move |mime, data, options| {
-                let size = imagesize::blob_size(&data);
-                let huge = size
-                    .is_ok_and(|size| size.width.saturating_mul(size.height) > MAX_IMAGE_PIXELS);
-                if huge || compressed(&data) {
-                    return None::<ImageKind>;
-                }
-                decode(mime, data, options)
-            }),
-            resolve_string: Box::new(|_, _| None),
-        },
-        ..Options::default()
-    }
-}
+/// A folga em volta de um desenho numa nota ou exportado, como no Excalidraw.
+const PADDING: f64 = 10.;
 
 /// Um SVG de fora reescrito pelo `usvg`: ficam os desenhos; script, evento e
 /// endereço externo não passam.
 pub(super) fn sanitize(data: &[u8]) -> Option<String> {
-    if compressed(data) {
-        return None;
-    }
-    let tree = Tree::from_data(data, &options()).ok()?;
-    Some(tree.to_string(&WriteOptions::default()))
+    Some(read(data, fonts::database())?.to_string(&WriteOptions::default()))
 }
 
 /// O `svg` lido, para pintar mais de uma vez. A primeira chamada lê as fontes
 /// do sistema: fora da thread da interface.
 pub fn parse(svg: &str) -> Option<Tree> {
-    Tree::from_str(svg, &options()).ok()
+    read_own(svg, fonts::database())
 }
 
 /// O desenho `svg` no `zoom`, como em [`render`].
@@ -62,8 +34,30 @@ pub fn raster(svg: &str, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
     render(&parse(svg)?, zoom, clip)
 }
 
+/// O que o desenho ocupa de verdade, com a folga, em unidades dele a partir do
+/// canto: a `area` é medida por alto, para nada ser cortado.
+pub fn trimmed(tree: &Tree) -> Rect {
+    let (ink, size) = (tree.root().abs_layer_bounding_box(), tree.size());
+    let x = (f64::from(ink.left()) - PADDING).max(0.);
+    let y = (f64::from(ink.top()) - PADDING).max(0.);
+    let right = (f64::from(ink.right()) + PADDING).min(size.width().into());
+    let bottom = (f64::from(ink.bottom()) + PADDING).min(size.height().into());
+    Rect {
+        x,
+        y,
+        width: (right - x).max(1.),
+        height: (bottom - y).max(1.),
+    }
+}
+
+/// O maior zoom em que os padrões do desenho cabem na memória.
+pub fn most_zoom(tree: &Tree) -> f64 {
+    (MAX_PIXELS as f64 / largest_pattern(tree)).sqrt()
+}
+
 /// O desenho no `zoom`, inteiro ou só o `clip`, em unidades dele a partir do
-/// canto. Passando de 4096 px num lado, o zoom diminui até caber.
+/// canto. Passando de 4096 px num lado, ou de [`most_zoom`], o zoom diminui até
+/// caber.
 pub fn render(tree: &Tree, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
     let size = tree.size();
     let view = clip.unwrap_or(Rect {
@@ -72,14 +66,17 @@ pub fn render(tree: &Tree, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
         width: size.width().into(),
         height: size.height().into(),
     });
-    let zoom = zoom.min(MAX_SIDE / view.width).min(MAX_SIDE / view.height);
+    let zoom = zoom
+        .min(MAX_SIDE / view.width)
+        .min(MAX_SIDE / view.height)
+        .min(most_zoom(tree));
     paint(tree, view, zoom, MAX_SIDE)
 }
 
 /// Se um desenho deste tamanho sai inteiro no `zoom` pedido por
 /// [`render_whole`].
 pub fn fits(width: f64, height: f64, zoom: f64) -> bool {
-    (width * zoom).ceil() * (height * zoom).ceil() <= MAX_IMAGE_PIXELS as f64
+    (width * zoom).ceil() * (height * zoom).ceil() <= MAX_PIXELS as f64
 }
 
 /// O desenho inteiro no `zoom` pedido, sem o teto de lado da tela: é o que se
@@ -92,7 +89,7 @@ pub fn render_whole(tree: &Tree, zoom: f64) -> Option<Pixels> {
         width: size.width().into(),
         height: size.height().into(),
     };
-    fits(view.width, view.height, zoom)
+    (fits(view.width, view.height, zoom) && zoom <= most_zoom(tree))
         .then(|| paint(tree, view, zoom, f64::INFINITY))
         .flatten()
 }
@@ -116,7 +113,7 @@ fn paint(tree: &Tree, view: Rect, zoom: f64, max_side: f64) -> Option<Pixels> {
 }
 
 /// O `svg` dos elementos com o texto virado em contorno: abre igual sem as
-/// fontes. É o que se exporta. `id_prefix` começa todo `id`, para dois desenhos
+/// fontes, no tamanho de [`trimmed`]. É o que se exporta. `id_prefix` começa todo `id`, para dois desenhos
 /// na mesma página não dividirem um recorte. A primeira chamada lê as fontes do
 /// sistema: fora da thread da interface.
 pub fn outline_svg(
@@ -127,10 +124,18 @@ pub fn outline_svg(
     id_prefix: &str,
 ) -> Option<String> {
     let drawing = svg(scene, elements, theme, load);
-    let tree = Tree::from_str(&drawing, &options()).ok()?;
+    let tree = parse(&drawing)?;
     let write = WriteOptions {
         id_prefix: Some(id_prefix.to_owned()),
         ..WriteOptions::default()
     };
-    Some(tree.to_string(&write))
+    let whole = tree.to_string(&write);
+    let (_, body) = whole.split_once('>')?;
+    let body = body.trim_end().strip_suffix("</svg>")?;
+    let view = trimmed(&tree);
+    Some(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
+         width=\"{}\" height=\"{}\"><g transform=\"translate({} {})\">{body}</g></svg>",
+        view.width, view.height, -view.x, -view.y
+    ))
 }

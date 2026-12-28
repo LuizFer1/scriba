@@ -4,6 +4,8 @@
   "plugin.draw.file_text": "Este arquivo é um desenho. Ligue o plugin para ver, ou abra como texto.",
   "draw.label": "Desenho",
   "draw.empty": "Quadro vazio. Escolha uma ferramenta\nou dê um duplo clique para escrever.",
+  "draw.embed.empty": "Este quadro está vazio.",
+  "draw.not_saved": "O desenho não foi gravado: {reason}. Apague alguma coisa ou desfaça.",
   "draw.unpainted": "Não foi possível desenhar este quadro.",
   "draw.export.menu": "Exportar desenho…",
   "draw.export.title": "Exportar desenho",

@@ -107,6 +107,10 @@ pub struct Board {
     edits: u64,
     /// Há um gesto por escrever no texto, depois de uma pausa.
     unsaved: Option<Task<()>>,
+    /// O texto tem o gesto em curso como se tivesse acabado.
+    ahead: bool,
+    /// O desenho passou do que se abre de novo, e o aviso já foi dado.
+    refused: bool,
     /// O campo do texto sendo escrito.
     field: Option<text_edit::Field>,
     panel: style_panel::Panel,
@@ -223,6 +227,8 @@ impl Board {
             loading: None,
             edits: 0,
             unsaved: None,
+            ahead: false,
+            refused: false,
             field: None,
             panel: style_panel::Panel::new(window, cx),
             camera: Camera::default(),
@@ -335,7 +341,8 @@ impl Board {
     /// desenho anterior.
     fn load(&mut self, theme: Theme, cx: &mut Context<Self>) {
         // O que ainda não foi escrito entra na leitura, para não se perder.
-        let pending = self.unsaved.as_ref().and_then(|_| self.written(cx));
+        let pending = self.unsaved.as_ref().map(|_| self.written(cx));
+        let pending = pending.and_then(|written| written.ok().flatten());
         let text = pending.unwrap_or_else(|| self.note.read(cx).text(cx));
         let (revision, edits) = (self.revision(cx), self.edits);
         self.loading = Some(cx.spawn(async move |this, cx| {

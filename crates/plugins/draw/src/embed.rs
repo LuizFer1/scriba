@@ -17,7 +17,7 @@ use scriba_shell::theme::metrics::{DIAGRAM_NOTE_TEXT, SPACE_1};
 use scriba_shell::workspace::panels::PanelContext;
 
 use crate::files::{self, Files};
-use crate::paint::{Theme, area, outline_svg, raster, svg};
+use crate::paint::{Theme, outline_svg, parse, render, svg, trimmed};
 use crate::scene::{Element, Error, Scene};
 
 /// Um mesmo arquivo com outra largura ou outro tema é outra imagem.
@@ -73,7 +73,7 @@ pub struct Embeds {
     cache: HashMap<Key, Entry>,
 }
 
-/// O que só quem pinta sabe: a cena lida e o tamanho dela.
+/// A imagem da cena, na largura pedida ou na dela, sem passar da do texto.
 fn paint(scene: &Scene, theme: Theme, files: &Files, width: Option<u32>, sizing: Sizing) -> Drawn {
     let elements: Vec<&Element> = scene
         .elements
@@ -83,13 +83,16 @@ fn paint(scene: &Scene, theme: Theme, files: &Files, width: Option<u32>, sizing:
     if elements.is_empty() {
         return Drawn::Empty;
     }
-    let size = area(&elements);
+    let drawing = svg(scene, &elements, theme, &files::load(files));
+    let Some(tree) = parse(&drawing) else {
+        return Drawn::Unpainted;
+    };
+    let size = trimmed(&tree);
     let natural = size.width * f64::from(sizing.zoom);
     let wanted = width.map_or(natural, f64::from);
     let wanted = wanted.min(f64::from(sizing.column)).max(1.);
-    let drawing = svg(scene, &elements, theme, &files::load(files));
     let zoom = wanted / size.width * f64::from(sizing.density);
-    match raster(&drawing, zoom, None).and_then(files::render_image) {
+    match render(&tree, zoom, Some(size)).and_then(files::render_image) {
         Some(image) => Drawn::Picture(Picture {
             image,
             width: wanted as f32,
@@ -299,7 +302,7 @@ impl Embeds {
         let drawn = self.drawn(tab, &key, text, window, cx);
         let shown = match drawn.or_else(|| self.earlier(&key)) {
             None => note(written, "draw-embed-waiting", cx),
-            Some(Drawn::Empty) => note(t("draw.empty"), "draw-embed-empty", cx),
+            Some(Drawn::Empty) => note(t("draw.embed.empty"), "draw-embed-empty", cx),
             Some(Drawn::Failed(error)) => note(files::reason(error), "draw-embed-error", cx),
             Some(Drawn::Unpainted) => note(t("draw.unpainted"), "draw-embed-unpainted", cx),
             Some(Drawn::Picture(picture)) => image(picture),
@@ -362,6 +365,9 @@ pub(crate) fn export(
         Ok(scene) => scene,
         Err(error) => return BlockResult::Unavailable(files::reason(error).to_string()),
     };
+    if scene.elements.iter().all(|one| one.is_deleted) {
+        return BlockResult::Unavailable(t("draw.embed.empty").to_string());
+    }
     let files = linked(&scene);
     let failed = t("export.unavailable").to_string();
     BlockResult::Later(Box::new(move || {

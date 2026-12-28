@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::hit::hit;
+use super::hit::{Quad, hit, reach};
 use super::{Changes, Editor, Modifiers, Point, State, select};
 
 /// De quanto em quanto o caminho da borracha é provado, na tela.
@@ -10,6 +10,7 @@ const STEP: f64 = 8.;
 /// Um salto do ponteiro não vira mais provas que isto.
 const MOST_STEPS: f64 = 64.;
 
+#[derive(Clone)]
 pub(super) struct Erasing {
     last: Point,
     zoom: f64,
@@ -36,18 +37,27 @@ impl Editor {
         self.erase_to(at, modifiers)
     }
 
-    /// O que está em `at`, com o grupo e os textos; o texto de uma forma leva a
-    /// forma.
-    fn touched(&self, at: Point, zoom: f64) -> BTreeSet<usize> {
+    /// O que algum ponto de `path` toca, com o grupo e os textos; o texto de uma
+    /// forma leva a forma.
+    fn touched(&self, path: &[Point], zoom: f64) -> BTreeSet<usize> {
         let elements = self.scene.elements.iter().enumerate();
-        let under = elements.filter(|(_, one)| select::pickable(one) && hit(one, at, zoom));
-        let units = under.flat_map(|(ix, one)| {
-            let around = one.container_id().and_then(|id| {
-                let mut all = self.scene.elements.iter();
-                all.position(|one| one.id == id && select::pickable(one))
-            });
-            select::unit(&self.scene, around.unwrap_or(ix), None)
+        let under = elements.filter(|(_, one)| {
+            select::pickable(one) && {
+                // A caixa antes do contorno, que é caro.
+                let around = Quad::of(one).grown(reach(one, zoom));
+                let mut path = path.iter().filter(|&&at| {
+                    let [x, y] = around.local(at);
+                    x.abs() <= around.half[0] && y.abs() <= around.half[1]
+                });
+                path.any(|&at| hit(one, at, zoom))
+            }
         });
+        let owners: BTreeSet<usize> = under
+            .filter_map(|(ix, one)| select::owner(&self.scene, ix, one))
+            .collect();
+        let units = owners
+            .into_iter()
+            .flat_map(|ix| select::unit(&self.scene, ix, None));
         select::followers(&self.scene, &units.collect(), false)
     }
 
@@ -57,13 +67,13 @@ impl Editor {
         };
         let length = (at[0] - last[0]).hypot(at[1] - last[1]);
         let steps = (length * zoom / STEP).ceil().clamp(1., MOST_STEPS);
-        let touched: BTreeSet<usize> = (1..=steps as u32)
-            .flat_map(|step| {
+        let path: Vec<Point> = (1..=steps as u32)
+            .map(|step| {
                 let part = f64::from(step) / steps;
-                let between = [0, 1].map(|axis| last[axis] + (at[axis] - last[axis]) * part);
-                self.touched(between, zoom)
+                [0, 1].map(|axis| last[axis] + (at[axis] - last[axis]) * part)
             })
             .collect();
+        let touched = self.touched(&path, zoom);
         let State::Erase(erasing) = &mut self.state else {
             return Changes::default();
         };

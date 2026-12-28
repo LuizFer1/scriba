@@ -1,15 +1,14 @@
 //! Copiar e colar no formato `excalidraw/clipboard`, que o site também lê, o
 //! texto solto e as imagens. O que entra cai em `at`.
 
-use std::collections::BTreeSet;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{Map, Value, json};
 
 use super::hit::Quad;
 use super::text::Typing;
 use super::{Changes, Editor, Point, Tool, select};
-use crate::scene::{Element, Kind, Scene};
+use crate::scene::{Element, Kind, Scene, is_id};
 
 const CLIPBOARD: &str = "excalidraw/clipboard";
 /// O tamanho dos ids de imagem do Excalidraw (um SHA-1 em hexadecimal).
@@ -21,6 +20,8 @@ pub(crate) enum Source {
     Vault(String),
     /// A entrada de `files`, com os bytes em `dataURL`.
     Inline(Value),
+    /// O item de `## Embedded Files`, como estava.
+    Listed(String),
 }
 
 /// O que um texto da área de transferência diz, se é de um desenho.
@@ -55,6 +56,9 @@ fn put_file(scene: &mut Scene, file: &str, source: Source) {
             let target = format!("[[{path}]]");
             scene.embedded.insert(file.to_owned(), target);
         }
+        Source::Listed(target) => {
+            scene.embedded.insert(file.to_owned(), target);
+        }
         Source::Inline(entry) => {
             scene.files.insert(file.to_owned(), entry);
         }
@@ -81,7 +85,7 @@ impl Editor {
             let Some(element) = self.scene.elements.get(ix) else {
                 continue;
             };
-            let id = element.raw.get("fileId").and_then(Value::as_str);
+            let id = element.file_id();
             if let Some((id, entry)) = id.and_then(|id| Some((id, file(id)?))) {
                 files.insert(id.to_owned(), entry);
             }
@@ -107,7 +111,32 @@ impl Editor {
         (self.recorded(changes), files)
     }
 
-    fn paste_elements(&mut self, copied: Scene, at: Point) -> (Changes, Vec<(String, Value)>) {
+    /// Dá outro nome às imagens cujo id não cabe numa linha da nota.
+    fn rename_files(&mut self, copied: &mut Scene) {
+        let mut names: BTreeMap<String, String> = BTreeMap::new();
+        for element in &mut copied.elements {
+            let Some(id) = element.file_id().filter(|id| !is_id(id)) else {
+                continue;
+            };
+            let new = names
+                .entry(id.to_owned())
+                .or_insert_with(|| self.file_name());
+            element.raw.insert("fileId".into(), new.as_str().into());
+        }
+        for (old, new) in names {
+            if let Some(entry) = copied.files.remove(&old) {
+                copied.files.insert(new, entry);
+            }
+        }
+    }
+
+    /// Um `fileId` novo. 16 letras: o do Excalidraw é um hexadecimal.
+    fn file_name(&mut self) -> String {
+        self.fresh_id(FILE_ID_LENGTH, 16).to_ascii_lowercase()
+    }
+
+    fn paste_elements(&mut self, mut copied: Scene, at: Point) -> (Changes, Vec<(String, Value)>) {
+        self.rename_files(&mut copied);
         let mut originals: Vec<Element> = copied
             .elements
             .into_iter()
@@ -119,7 +148,7 @@ impl Editor {
         };
         let used = |id: &str| {
             let mut all = originals.iter();
-            all.any(|one| one.raw.get("fileId").and_then(Value::as_str) == Some(id))
+            all.any(|one| one.file_id() == Some(id))
         };
         let files = copied
             .files
@@ -138,11 +167,25 @@ impl Editor {
         put_file(&mut self.scene, file, source);
     }
 
+    /// Guarda as imagens de `old` que saíram do arquivo com o que foi apagado: o
+    /// desfazer as traz de volta.
+    pub(super) fn keep_files(&mut self, old: &Scene) {
+        let inline = old.files.iter();
+        let inline = inline.map(|(id, entry)| (id, Source::Inline(entry.clone())));
+        let listed = old.embedded.iter();
+        let listed = listed.map(|(id, target)| (id, Source::Listed(target.clone())));
+        for (id, source) in inline.chain(listed) {
+            if !has_file(&self.scene, id) {
+                self.history.linked.entry(id.clone()).or_insert(source);
+            }
+        }
+    }
+
     /// O desfazer e o refazer levam junto as imagens que entraram desde a
     /// abertura: sem elemento que a use, a entrada sai do desenho.
     pub(super) fn follow_files(&mut self) {
         let used: BTreeSet<String> = (self.scene.elements.iter())
-            .filter_map(|one| Some(one.raw.get("fileId")?.as_str()?.to_owned()))
+            .filter_map(|one| Some(one.file_id()?.to_owned()))
             .collect();
         for (id, source) in &self.history.linked {
             if !used.contains(id) {
@@ -177,8 +220,7 @@ impl Editor {
     /// Uma imagem nova com o meio em `at`, no tamanho dela ou, se maior, com o
     /// lado até `most`. Devolve o `fileId` a que os bytes se ligam.
     pub fn insert_image(&mut self, at: Point, natural: [f64; 2], most: f64) -> (String, Changes) {
-        // 16 letras: o id é um hexadecimal.
-        let file = self.fresh_id(FILE_ID_LENGTH, 16).to_ascii_lowercase();
+        let file = self.file_name();
         if self.busy() {
             return (file, Changes::default());
         }

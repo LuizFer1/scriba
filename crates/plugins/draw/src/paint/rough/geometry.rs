@@ -7,6 +7,8 @@ use super::{Op, Point};
 
 /// Uma forma absurda não prende o programa na hachura.
 const MAX_SCAN: usize = 100_000;
+/// Uma forma recortada tem muitas linhas em cada altura.
+const MAX_LINES: usize = 200_000;
 
 /// O trecho entre os dois pontos do meio de quatro.
 pub(super) fn segment(four: &[Point]) -> Option<[f64; 6]> {
@@ -202,7 +204,7 @@ pub(super) fn hachure_lines(points: &[Point], gap: f64, angle: f64, step: f64) -
     };
     let mut active: Vec<Edge> = Vec::new();
     for round in 0..MAX_SCAN {
-        if active.is_empty() && waiting.peek().is_none() {
+        if active.is_empty() && waiting.peek().is_none() || lines.len() > MAX_LINES {
             break;
         }
         while let Some(edge) = waiting.next_if(|edge| edge.top <= y) {

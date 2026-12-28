@@ -152,9 +152,7 @@ impl Editor {
             if by == [0., 0.] {
                 continue;
             }
-            // Também os textos do que a moldura leva.
-            let along = select::followers(&self.scene, unit, true);
-            for ix in select::followers(&self.scene, &along, false) {
+            for ix in select::followers(&self.scene, unit, true) {
                 if !changed.insert(ix) {
                     continue;
                 }

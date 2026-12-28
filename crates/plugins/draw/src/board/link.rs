@@ -70,10 +70,8 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // O que está por escrever vai antes de a aba ser trocada.
-        self.save(window, cx);
         let (note, workspace) = (self.note.clone(), self.context.workspace.clone());
-        // Fora daqui: trocar de aba volta ao quadro para gravar.
+        // Fora daqui: trocar de aba volta ao quadro, que grava o que falta.
         window.defer(cx, move |window, cx| {
             workspace
                 .update(cx, |workspace, cx| {

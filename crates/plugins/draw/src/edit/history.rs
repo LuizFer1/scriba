@@ -11,13 +11,14 @@ const MAX_STEPS: usize = 200;
 
 type Snapshot = Vec<Arc<Element>>;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct History {
     /// A cena no último passo.
     now: Snapshot,
     past: VecDeque<Snapshot>,
     future: Vec<Snapshot>,
-    /// As imagens que entraram desde a abertura, por `fileId`.
+    /// As imagens que entraram desde a abertura, ou saíram do arquivo com o que
+    /// foi apagado, por `fileId`.
     pub(super) linked: BTreeMap<String, Source>,
 }
 

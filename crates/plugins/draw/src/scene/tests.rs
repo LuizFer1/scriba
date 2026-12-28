@@ -347,6 +347,106 @@ fn carets_and_percents_inside_a_text_are_text() {
 }
 
 #[test]
+fn a_line_that_looks_like_the_end_of_another_item_stays_in_the_text() {
+    for first in ["ver ^nota-123", "a ^abcdefgh\n\nb ^12345678"] {
+        for file in variants(PLAIN) {
+            let text = format!("{first}\nfim");
+            let new = edit(&file, |scene| {
+                element(scene, "Tx2mNvB4").set_source_text(&text);
+            });
+            let mut scene = read(&new);
+            assert_eq!(element(&mut scene, "Tx2mNvB4").source_text(), Some(&*text));
+            assert_eq!(scene.write(&new, STAMP).unwrap(), new);
+            let after = edit(&new, |scene| {
+                element(scene, "Tx2mNvB4").set_source_text("Depois");
+            });
+            assert!(
+                !after.contains("ver ^") && !after.contains("abcdefgh"),
+                "{after}"
+            );
+        }
+    }
+    // Oito letras que não são de um id, como uma conta.
+    let sum = PLAIN.replace("Linha um", "s ^2 = 1440");
+    let sum = edit(&sum, |scene| {
+        element(scene, "Tx2mNvB4").set_source_text("s ^2 = 1440\nfim");
+    });
+    let text = element(&mut read(&sum), "Tx2mNvB4")
+        .source_text()
+        .map(str::to_owned);
+    assert_eq!(text.as_deref(), Some("s ^2 = 1440\nfim"));
+}
+
+#[test]
+fn a_link_with_a_line_break_or_an_odd_id_does_not_break_the_list() {
+    let new = edit(PLAIN, |scene| {
+        element(scene, "Rc3fQm9aTz").link = Some("[[Nota]]\nff00: [[outra]]".into());
+        let mut odd = scene.elements[0].clone();
+        odd.id = "a: b\n## Drawing".into();
+        scene.elements.push(odd);
+    });
+    assert!(
+        new.contains("\nRc3fQm9aTz: [[Nota]] ff00: [[outra]]\n"),
+        "{new}"
+    );
+    assert_eq!(new.matches("\n## Drawing\n").count(), 1, "{new}");
+    assert_eq!(read(&new).elements.len(), read(PLAIN).elements.len() + 1);
+}
+
+#[test]
+fn what_is_deleted_here_leaves_the_file_with_its_image() {
+    let gone = |scene: &mut Scene| {
+        for one in &mut scene.elements {
+            one.is_deleted |= one.kind == Kind::Image;
+        }
+    };
+    for file in [SITE, PLAIN, PACKED] {
+        let mut scene = read(file);
+        gone(&mut scene);
+        let new = scene.write(file, STAMP).unwrap();
+        let back = read(&new);
+        assert_eq!(back.elements.len(), scene.elements.len() - 1);
+        assert!(back.files.is_empty() && back.embedded.is_empty(), "{new}");
+        // Desfeito, volta com a imagem; sem mudança, os mesmos bytes.
+        assert_eq!(scene.write(&new, STAMP).unwrap(), new);
+        let undone = read(&read(file).write(&new, STAMP).unwrap());
+        let whole = read(file);
+        assert_eq!(
+            (undone.files, undone.embedded),
+            (whole.files, whole.embedded)
+        );
+        assert_eq!(undone.elements.len(), whole.elements.len());
+    }
+    // O que já vinha apagado no arquivo fica.
+    let old = SITE.replacen("\"isDeleted\": false", "\"isDeleted\": true", 1);
+    let new = edit(&old, |scene| scene.elements[1].x += 1.);
+    assert_eq!(read(&new).elements.len(), read(&old).elements.len());
+}
+
+#[test]
+fn what_would_not_open_again_is_not_written() {
+    let refused = |scene: &Scene| scene.write(SITE, STAMP).unwrap_err().problem;
+    let mut scene = read(SITE);
+    let one = Element::new(json!({"type": "ellipse"}).as_object().cloned().unwrap());
+    scene.elements.resize(MAX_ELEMENTS + 1, one);
+    assert_eq!(refused(&scene), Problem::TooManyElements);
+    scene.elements.truncate(MAX_ELEMENTS);
+    assert_eq!(
+        read(&scene.write(SITE, STAMP).unwrap()).elements.len(),
+        MAX_ELEMENTS
+    );
+
+    let mut scene = read(SITE);
+    let points = vec![json!([0, 0]); MAX_POINTS + 1];
+    scene.elements[0].raw.insert("points".into(), points.into());
+    assert_eq!(refused(&scene), Problem::TooManyPoints);
+
+    let mut scene = read(SITE);
+    scene.files.insert("f".into(), "a".repeat(MAX_BYTES).into());
+    assert_eq!(refused(&scene), Problem::TooLarge);
+}
+
+#[test]
 fn what_the_plugin_puts_around_a_text_stays_out_of_it() {
     let dummy = PLAIN.replace("## Text Elements\n", "## Text Elements\n^_dummy!_\n\n");
     assert_text_survives(&dummy, "Tx81kLpQ", "Revisão 🚀");
@@ -495,6 +595,8 @@ fn limits_and_broken_files_say_the_line() {
     assert_eq!(problem(&huge), (1, Problem::TooLarge));
     let many = format!("{{\"elements\":[{}{{}}]}}", "{},".repeat(MAX_ELEMENTS));
     assert_eq!(problem(&many), (1, Problem::TooManyElements));
+    let values = format!("{{\"elements\":[], \"x\": [{}0]}}", "0,".repeat(MAX_COMMAS));
+    assert_eq!(problem(&values), (1, Problem::TooLarge));
     let points = "0,".repeat(MAX_POINTS);
     let long = format!("{{\"elements\":[\n{{\"points\":[{points}0]}}]}}");
     assert_eq!(problem(&long), (2, Problem::TooManyPoints));

@@ -19,20 +19,20 @@ pub(super) fn pickable(element: &Element) -> bool {
 pub(super) fn topmost(scene: &Scene, at: Point, zoom: f64) -> Option<usize> {
     let elements = scene.elements.iter().enumerate().rev();
     let mut under = elements.filter(|(_, one)| pickable(one) && hit(one, at, zoom));
-    under.find_map(|(ix, found)| {
-        let around = found.container_id().and_then(|id| {
-            let mut all = scene.elements.iter();
-            all.position(|one| one.id == id && !one.is_deleted)
-        });
-        match around {
-            Some(around) => scene
-                .elements
-                .get(around)
-                .is_some_and(pickable)
-                .then_some(around),
-            None => Some(ix),
-        }
-    })
+    under.find_map(|(ix, found)| owner(scene, ix, found))
+}
+
+/// Quem conta no lugar do elemento `ix`: a forma em que o texto está escrito, ou
+/// ele mesmo. Nada, se a forma está presa.
+pub(super) fn owner(scene: &Scene, ix: usize, element: &Element) -> Option<usize> {
+    let around = element.container_id().and_then(|id| {
+        let mut all = scene.elements.iter().enumerate();
+        all.find(|(_, one)| one.id == id && !one.is_deleted)
+    });
+    match around {
+        Some((around, shape)) => pickable(shape).then_some(around),
+        None => Some(ix),
+    }
 }
 
 /// O grupo que um clique no elemento pega: o de fora, ou o seguinte para dentro
@@ -89,9 +89,21 @@ pub(super) fn inside(scene: &Scene, rect: Rect, entered: Option<&str>) -> BTreeS
             && one.container_id().is_none()
             && Quad::of(one).corners().into_iter().all(holds)
     });
-    caught
-        .flat_map(|(ix, _)| unit(scene, ix, entered))
-        .collect()
+    let mut found = BTreeSet::new();
+    let mut groups = BTreeSet::new();
+    for (ix, element) in caught {
+        match group_of(element, entered) {
+            Some(group) => _ = groups.insert(group),
+            None => _ = found.insert(ix),
+        }
+    }
+    if !groups.is_empty() {
+        let grouped = |one: &Element| one.group_ids.iter().any(|id| groups.contains(id.as_str()));
+        let elements = scene.elements.iter().enumerate();
+        let members = elements.filter(|(_, one)| pickable(one) && grouped(one));
+        found.extend(members.map(|(ix, _)| ix));
+    }
+    found
 }
 
 /// Se o elemento já vai junto de um dos escolhidos: é o texto escrito nele ou,
@@ -115,7 +127,7 @@ pub(super) fn follows<'a>(
 }
 
 /// Os escolhidos e quem vai com eles: os textos escritos neles e, ao mover, o
-/// que está nas molduras escolhidas.
+/// que está nas molduras escolhidas, com os textos.
 pub(super) fn followers(
     scene: &Scene,
     selected: &BTreeSet<usize>,
@@ -125,5 +137,10 @@ pub(super) fn followers(
     let elements = scene.elements.iter().enumerate();
     let along = elements.filter(|(_, one)| !one.is_deleted && follows(one));
     let along = along.map(|(ix, _)| ix);
-    selected.iter().copied().chain(along).collect()
+    let all = selected.iter().copied().chain(along).collect();
+    if moving {
+        followers(scene, &all, false)
+    } else {
+        all
+    }
 }

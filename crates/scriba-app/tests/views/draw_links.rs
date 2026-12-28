@@ -155,3 +155,39 @@ fn the_corner_grip_of_a_linked_element_still_resizes(cx: &mut TestAppContext) {
     assert_eq!(open, Some(vault_path("d.excalidraw.md")));
     assert!(element(&shell, cx, "caixa001").width > 100.);
 }
+
+#[gpui_kit::test]
+fn a_gesture_just_made_is_written_when_a_link_leaves_the_drawing(cx: &mut TestAppContext) {
+    let dir = vault(&[("d.excalidraw.md", DRAWING), ("Plano.md", "x\n")]);
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "d.excalidraw.md");
+    let at = on_screen(&shell, cx, [50., 30.]);
+    cx.simulate_click(at, Modifiers::default());
+    settle(cx);
+    keys(cx, "right");
+    // Sem a pausa que leva o gesto ao texto.
+    click(cx, "draw-link-0");
+    let open = shell.read_with(cx, |shell, _| shell.active_path());
+    assert_eq!(open, Some(vault_path("Plano.md")));
+    wait(cx, 5);
+    let scene = Scene::read(&content(&dir, "d.excalidraw.md")).unwrap();
+    assert_eq!(scene.elements[0].x, 1.);
+}
+
+#[gpui_kit::test]
+fn a_link_to_a_drawing_that_does_not_exist_creates_a_drawing(cx: &mut TestAppContext) {
+    let linked = DRAWING.replace(
+        "\"backgroundColor\"",
+        "\"link\": \"[[Novo.excalidraw]]\", \"backgroundColor\"",
+    );
+    let dir = vault(&[("d.excalidraw.md", &linked)]);
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "d.excalidraw.md");
+    click(cx, "draw-link-0");
+    assert!(has_dialog(cx));
+    keys(cx, "enter");
+    let open = shell.read_with(cx, |shell, _| shell.active_path());
+    assert_eq!(open, Some(vault_path("Novo.excalidraw.md")));
+    assert!(shows(cx, "draw-board") && !shows(cx, "draw-error"));
+    assert!(Scene::read(&content(&dir, "Novo.excalidraw.md")).is_ok());
+}

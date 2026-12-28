@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use scriba_app::app;
 use scriba_app::settings::ThemeChoice;
-use scriba_plugin_draw::scene::{Element, Kind, MAX_BYTES, Scene};
+use scriba_plugin_draw::scene::{Element, Kind, MAX_BYTES, MAX_ELEMENTS, Scene};
 use scriba_shell::testing::*;
 
 use crate::draw::{NOTE, PNG, active_text, board, click, drawings, on, open};
@@ -265,4 +265,58 @@ fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut Test
     keys(cx, "ctrl-c");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert!(copied.unwrap().contains("data:image/png"));
+}
+
+#[gpui_kit::test]
+fn an_erased_image_leaves_the_file_and_undo_brings_it_back(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    let set_theme = |cx: &mut VisualTestContext, theme| {
+        cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
+        settle(cx);
+    };
+    set_theme(cx, ThemeChoice::Light);
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    click(cx, "draw-board");
+    let before = saved(&shell, cx).len();
+    keys(cx, "ctrl-a");
+    keys(cx, "delete");
+    assert!(saved(&shell, cx).len() < before);
+    let text = active_text(&shell, cx);
+    assert!(
+        !text.contains("a1b2c3d4e5") && !text.contains("\"isDeleted\": true"),
+        "{text}"
+    );
+    // Lido de novo, o desenho já não cita a imagem.
+    set_theme(cx, ThemeChoice::Dark);
+    keys(cx, "ctrl-z");
+    assert_eq!(saved(&shell, cx).len(), before);
+    let text = active_text(&shell, cx);
+    assert!(text.contains("a1b2c3d4e5: [[imagem.png]]"), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_drawing_past_the_limit_warns_once_and_undo_saves_again(cx: &mut TestAppContext) {
+    // O que já vem apagado conta e não é desenhado.
+    let gone = r#"{"id": "x", "type": "ellipse", "isDeleted": true}"#;
+    let all = vec![gone; MAX_ELEMENTS - 1].join(",");
+    let full = format!("{{\"type\": \"excalidraw\", \"elements\": [{all}]}}");
+    let dir = vault(&[("cheio.excalidraw", &full)]);
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "cheio.excalidraw");
+    click(cx, "draw-board");
+    let paste = |cx: &mut VisualTestContext, text: &str| {
+        cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+        keys(cx, "ctrl-v");
+        saved(&shell, cx).len()
+    };
+    assert_eq!(paste(cx, "um"), 1);
+    assert_eq!(paste(cx, "dois"), 1);
+    assert_eq!(paste(cx, "três"), 1);
+    assert_eq!(warnings(cx), 1);
+    // De volta ao que cabe, o que se muda é escrito.
+    keys(cx, "ctrl-z");
+    keys(cx, "ctrl-z");
+    keys(cx, "ctrl-z");
+    assert_eq!(saved(&shell, cx).len(), 0);
 }

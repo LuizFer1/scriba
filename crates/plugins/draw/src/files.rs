@@ -3,7 +3,7 @@
 //! arquivo que não abre.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::component::ActiveTheme as _;
@@ -14,7 +14,10 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::workspace::panels::PanelContext;
 
 use crate::paint::{Pixels, Theme, linked_files};
-use crate::scene::{Error, Problem, Scene};
+use crate::scene::{Error, MAX_BYTES, Problem, Scene};
+
+/// O que as imagens de um desenho somam na memória.
+const MAX_TOTAL: usize = 512 * 1024 * 1024;
 
 /// O nome escrito no desenho e onde o arquivo está no disco.
 pub(crate) type Files = HashMap<String, PathBuf>;
@@ -45,27 +48,42 @@ pub(crate) fn locate(names: &[String], panel: &PanelContext, cx: &App) -> Files 
     find(names, &panel.index.read(cx).data(), fs.vault())
 }
 
+/// Uma imagem do vault. O tamanho é visto antes: um vídeo de vários GB não chega
+/// a ser lido.
+fn read(path: &Path) -> Option<Vec<u8>> {
+    let size = std::fs::metadata(path).ok()?.len();
+    (size <= MAX_BYTES as u64).then(|| std::fs::read(path).ok())?
+}
+
 /// Lê um arquivo de [`locate`]. Fora da thread da interface.
 pub(crate) fn load(files: &Files) -> impl Fn(&str) -> Option<Vec<u8>> {
-    |name| std::fs::read(files.get(name)?).ok()
+    |name| read(files.get(name)?)
 }
 
 /// Os bytes dos arquivos citados, pelo nome.
-pub(crate) type Contents = HashMap<String, Vec<u8>>;
+pub(crate) type Contents = HashMap<String, Arc<Vec<u8>>>;
 
 /// Lê todos de uma vez, para o quadro desenhar de novo sem voltar ao disco.
 /// Fora da thread da interface.
 pub(crate) fn contents(files: &Files) -> Contents {
-    let load = load(files);
-    let read = files
-        .keys()
-        .filter_map(|name| Some((name.clone(), load(name)?)));
-    read.collect()
+    let mut left = MAX_TOTAL;
+    // O mesmo arquivo com dois nomes é lido uma vez.
+    let mut known: HashMap<&Path, Option<Arc<Vec<u8>>>> = HashMap::new();
+    let mut contents = Contents::new();
+    for (name, path) in files {
+        let bytes = known.entry(path).or_insert_with(|| {
+            let bytes = read(path)?;
+            left = left.checked_sub(bytes.len())?;
+            Some(Arc::new(bytes))
+        });
+        contents.extend(bytes.clone().map(|bytes| (name.clone(), bytes)));
+    }
+    contents
 }
 
 /// Como [`load`], do que já foi lido.
 pub(crate) fn cached(contents: &Contents) -> impl Fn(&str) -> Option<Vec<u8>> {
-    |name| contents.get(name).cloned()
+    |name| Some(contents.get(name)?.to_vec())
 }
 
 pub(crate) fn theme(cx: &App) -> Theme {
@@ -87,9 +105,9 @@ pub(crate) fn render_image(pixels: Pixels) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-/// A linha e o motivo de um arquivo que não pôde ser lido.
-pub(crate) fn reason(error: Error) -> SharedString {
-    let problem = t(match error.problem {
+/// O motivo de um arquivo não poder ser lido.
+pub(crate) fn problem(problem: Problem) -> SharedString {
+    t(match problem {
         Problem::TooLarge => "draw.error.too_large",
         Problem::NotJson => "draw.error.not_json",
         Problem::NotADrawing => "draw.error.not_a_drawing",
@@ -97,7 +115,12 @@ pub(crate) fn reason(error: Error) -> SharedString {
         Problem::BadCompression => "draw.error.bad_compression",
         Problem::TooManyElements => "draw.error.too_many_elements",
         Problem::TooManyPoints => "draw.error.too_many_points",
-    });
+    })
+}
+
+/// A linha e o motivo de um arquivo que não pôde ser lido.
+pub(crate) fn reason(error: Error) -> SharedString {
+    let problem = problem(error.problem);
     let line = error.line.to_string();
     tf(
         "draw.error.detail",

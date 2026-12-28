@@ -99,6 +99,7 @@ pub(crate) struct Changes {
     pub done: bool,
 }
 
+#[derive(Clone)]
 enum State {
     Idle,
     /// O laço, do primeiro canto ao ponteiro, e o que já estava escolhido.
@@ -117,6 +118,7 @@ enum State {
 }
 
 /// Um arrasto sobre a escolha.
+#[derive(Clone)]
 struct Drag {
     grip: Grip,
     from: Point,
@@ -137,6 +139,7 @@ struct Drag {
     copied: Option<(usize, BTreeSet<usize>)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Editor {
     scene: Scene,
     selected: BTreeSet<usize>,
@@ -189,6 +192,22 @@ impl Editor {
         !matches!(self.state, State::Idle)
     }
 
+    /// A cena como fica se o gesto em curso acabar agora. Ele continua.
+    pub fn settled(&self) -> Scene {
+        let mut ended = self.clone();
+        let end = if self.by_points() {
+            Event::Finish
+        } else {
+            Event::Up
+        };
+        let modifiers = Modifiers {
+            ctrl: self.loose,
+            ..Modifiers::default()
+        };
+        ended.pointer(end, modifiers);
+        ended.scene
+    }
+
     pub fn selected(&self) -> impl Iterator<Item = &Element> {
         let elements = &self.scene.elements;
         self.selected.iter().filter_map(|&ix| elements.get(ix))
@@ -226,6 +245,7 @@ impl Editor {
     pub fn keep(&mut self, old: &Editor, same_text: bool) {
         if same_text {
             self.history = History::carried(&old.history, &self.scene);
+            self.keep_files(&old.scene);
         }
         let ids: BTreeSet<&str> = old.selected().map(|one| one.id.as_str()).collect();
         let elements = self.scene.elements.iter().enumerate();
