@@ -3,7 +3,7 @@
 use std::f64::consts::FRAC_PI_4;
 
 use super::super::outline::{around, nearest};
-use super::super::{Command, Tool};
+use super::super::{Align, Command, Tool};
 use super::*;
 use crate::paint::points;
 
@@ -221,6 +221,77 @@ fn an_arrow_taken_away_alone_is_freed_and_with_its_shapes_it_stays_bound() {
     }
     assert!(listed(&editor, "a").is_empty() && listed(&editor, "b").is_empty());
     assert_eq!(element(&editor, &id).y, before.y + 6.);
+}
+
+#[test]
+fn aligning_the_shapes_with_their_arrow_keeps_it_bound() {
+    let mut editor = editor(json!([
+        shape("a", "rectangle", 0., 0.),
+        rect("b", [300., 100., 100., 100.], json!({})),
+    ]));
+    let id = draw(&mut editor, [50., 50.], [350., 150.], NONE);
+    editor.pointer(Event::Cancel, NONE);
+    down(&mut editor, [-20., -20.], NONE, 1);
+    to(&mut editor, [450., 250.], NONE);
+    up(&mut editor);
+    editor.run(Command::Align(Align { axis: 1, side: -1. }));
+
+    assert_eq!((element(&editor, "a").y, element(&editor, "b").y), (0., 0.));
+    assert_eq!(bound(&editor, &id, "startBinding"), Some("a"));
+    assert_eq!(bound(&editor, &id, "endBinding"), Some("b"));
+    for shape in ["a", "b"] {
+        assert_eq!(listed(&editor, shape), std::slice::from_ref(&id));
+    }
+    touches(&editor, "a", path(&editor, &id)[0]);
+    touches(&editor, "b", path(&editor, &id)[1]);
+}
+
+#[test]
+fn a_tip_pulled_by_a_handle_binds_and_the_one_left_in_place_stays_bound() {
+    let mut editor = two();
+    let id = draw(&mut editor, [200., 50.], [350., 50.], NONE);
+    let end = path(&editor, &id)[1];
+    let side = Grip::Size([-1., -1.]);
+    let kept = |editor: &Editor| {
+        assert_eq!(bound(editor, &id, "endBinding"), Some("b"));
+        assert_eq!(listed(editor, "b"), std::slice::from_ref(&id));
+        assert!(near(path(editor, &id)[1], end));
+    };
+    kept(&editor);
+
+    pull(&mut editor, [-1., -1.], [-50., 0.], NONE);
+    assert_eq!(bound(&editor, &id, "startBinding"), None);
+    kept(&editor);
+
+    // Para dentro da forma que a outra ponta já segura, não prende.
+    pull(&mut editor, [-1., -1.], [200., 0.], NONE);
+    assert_eq!(bound(&editor, &id, "startBinding"), None);
+    assert_eq!(bound(&editor, &id, "endBinding"), Some("b"));
+    editor.run(Command::Undo);
+
+    let from = grip(&editor, side);
+    down(&mut editor, from, NONE, 1);
+    to(&mut editor, [from[0] - 47., from[1]], NONE);
+    assert!(editor.tie_hint().is_some());
+    let changes = up(&mut editor);
+    let place = editor.scene().elements.len() - 1;
+    assert!(changes.reshaped.contains(&place) && changes.elements.contains(&place));
+    assert_eq!(bound(&editor, &id, "startBinding"), Some("a"));
+    assert_eq!(listed(&editor, "a"), std::slice::from_ref(&id));
+    touches(&editor, "a", path(&editor, &id)[0]);
+    kept(&editor);
+
+    // Com Ctrl, a ponta se solta e não volta a prender.
+    for by in [50., -50.] {
+        let from = grip(&editor, side);
+        down(&mut editor, from, CTRL, 1);
+        to(&mut editor, [from[0] + by, from[1]], CTRL);
+        assert!(editor.tie_hint().is_none());
+        editor.pointer(Event::Up, CTRL);
+        assert_eq!(bound(&editor, &id, "startBinding"), None);
+        assert!(listed(&editor, "a").is_empty());
+        kept(&editor);
+    }
 }
 
 #[test]

@@ -436,7 +436,7 @@ impl Editor {
         if empty {
             return self.discard(ix);
         }
-        let mut elements = self.tie(ix);
+        let mut elements = self.tie(ix, [true, true]);
         elements.push(ix);
         elements.sort_unstable();
         if !self.keeps_tool {

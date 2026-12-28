@@ -91,6 +91,8 @@ pub(crate) struct Changes {
     pub shift: Option<Point>,
     /// Os de `elements` que não só andaram, como uma seta presa, em ordem.
     pub reshaped: Vec<usize>,
+    /// A seta que o gesto acabado levou sozinha por uma alça.
+    pub pulled: Option<usize>,
     /// A cena mudou de ordem: em cada lugar, o lugar de onde o elemento veio.
     pub order: Option<Vec<usize>>,
     /// Um gesto acabou e a cena ficou diferente: é hora de gravar.
@@ -465,8 +467,10 @@ impl Editor {
         }
         let changed =
             |(ix, before): &(usize, Element)| self.scene.elements.get(*ix) != Some(before);
+        let done = drag.copied.is_some() || drag.before.iter().any(changed);
         Changes {
-            done: drag.copied.is_some() || drag.before.iter().any(changed),
+            done,
+            pulled: binding::pulled(&drag, &self.scene.elements).filter(|_| done),
             ..Changes::default()
         }
     }

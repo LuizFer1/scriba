@@ -131,9 +131,11 @@ fn compare(old: &[Element], new: &[Element]) -> (Vec<usize>, BTreeSet<usize>) {
 }
 
 impl Editor {
-    /// Um gesto acabado é um passo. Antes, as setas presas acompanham.
+    /// Um gesto acabado é um passo. Antes, as setas presas acompanham e a que
+    /// foi levada por uma alça prende.
     pub(super) fn recorded(&mut self, mut changes: Changes) -> Changes {
         self.follow(&mut changes);
+        self.retie(&mut changes);
         if changes.done {
             self.history.record(&self.scene);
         }

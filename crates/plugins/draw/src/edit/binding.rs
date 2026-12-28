@@ -3,13 +3,14 @@
 //! lados anda. Uma ligação para um id que não existe fica como veio.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use super::create::measure;
 use super::hit::Quad;
 use super::outline::{around, entry, nearest, surrounds};
-use super::{Changes, Editor, Point, State, select, text};
+use super::{Changes, Drag, Editor, Grip, Point, State, select, text};
 use crate::paint::{points, rotate};
 use crate::scene::{Element, Kind};
 
@@ -112,6 +113,42 @@ fn path(arrow: &Element) -> Vec<Point> {
     points(arrow).into_iter().map(place).collect()
 }
 
+/// Quais pontas do caminho `old` saíram do lugar em `new`.
+fn walked(old: &[Point], new: &[Point]) -> [bool; 2] {
+    let tips = [old.first().zip(new.first()), old.last().zip(new.last())];
+    tips.map(|tip| tip.is_some_and(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]) > 1e-6))
+}
+
+/// As formas em que as pontas `ends` da seta se prendem; nunca na que a outra,
+/// parada, já segura.
+fn found(elements: &[Element], arrow: &Element, ends: [bool; 2], reach: f64) -> [Option<usize>; 2] {
+    let near = targets(elements, &path(arrow), reach);
+    [0, 1].map(|end| {
+        let other = bound(arrow, 1 - end).filter(|_| !ends[1 - end]);
+        let free = |&at: &usize| other != elements.get(at).map(|one| one.id.as_str());
+        near[end].filter(|at| ends[end] && free(at))
+    })
+}
+
+/// A seta que o arrasto leva sozinha por uma alça de tamanho.
+pub(super) fn pulled(drag: &Drag, elements: &[Element]) -> Option<usize> {
+    let sizing = drag.started && matches!(drag.grip, Grip::Size(_));
+    let arrow = |ix: &usize| elements.get(*ix).is_some_and(|one| one.kind == Kind::Arrow);
+    drag.single.filter(|ix| sizing && arrow(ix))
+}
+
+fn elbowed(arrow: &Element) -> bool {
+    arrow.raw.get("elbowed") == Some(&Value::Bool(true))
+}
+
+/// Junta às mudanças os que mudaram de desenho por causa das setas.
+fn reshape(changes: &mut Changes, places: BTreeSet<usize>) {
+    for list in [&mut changes.elements, &mut changes.reshaped] {
+        let all: BTreeSet<usize> = list.iter().chain(&places).copied().collect();
+        *list = all.into_iter().collect();
+    }
+}
+
 /// Grava o caminho na seta: o começo em `x`, `y`, sem giro.
 fn lay(arrow: &mut Element, path: &[Point]) {
     let Some(&[x, y]) = path.first() else {
@@ -206,49 +243,50 @@ fn put_back(arrow: &mut Element, old: &Element) {
 
 /// A seta como fica depois do gesto, e as pontas que se soltaram. `old` é a
 /// seta no último passo, `dragged` diz que o gesto mexeu nela mesma e `shape`
-/// dá uma forma como está e como estava.
+/// dá uma forma como está, como estava e se o gesto a leva.
 fn retied<'a>(
     arrow: &Element,
     old: &Element,
     dragged: bool,
-    shape: impl Fn(&str) -> Option<(&'a Element, &'a Element)>,
+    shape: impl Fn(&str) -> Option<(&'a Element, &'a Element, bool)>,
 ) -> (Element, Vec<usize>) {
     let mut new = arrow.clone();
     if !dragged {
         put_back(&mut new, old);
     }
     let tips = path(old);
+    let strayed = walked(&tips, &path(&new));
     let mut loose = Vec::new();
     let ties = [0, 1].map(|end| {
-        let (now, was) = shape(bound(&new, end)?)?;
+        let (now, was, chosen) = shape(bound(&new, end)?)?;
         let changed = !same_place(now, was);
-        // A forma foi apagada, ou a seta foi levada para longe dela.
-        if now.is_deleted && !was.is_deleted || dragged && !changed {
+        // A ponta saiu do lugar e a forma não.
+        let left = strayed[end] && !changed;
+        // A forma foi apagada, ou a ponta foi levada para longe dela.
+        if now.is_deleted && !was.is_deleted || left && !chosen {
             loose.push(end);
             return None;
         }
         let tip = *[tips.first(), tips.last()][end]?;
+        // Uma forma do gesto que ficou, como no alinhar, chama a ponta de volta.
+        let apart = changed && !(dragged && together(arrow, old, now, was));
         Some(Tie {
             shape: now,
             ratio: fixed(&new, end).unwrap_or_else(|| ratio(was, tip)),
-            moved: !now.is_deleted && changed && !(dragged && together(arrow, old, now, was)),
+            moved: !now.is_deleted && (apart || left),
             inside: inside(&new, end),
         })
     });
     let before = path(&new);
     let mut after = before.clone();
-    let elbowed = new.raw.get("elbowed") == Some(&Value::Bool(true));
-    aim(&mut after, &ties, elbowed);
+    aim(&mut after, &ties, elbowed(&new));
+    let shifted = walked(&before, &after);
     for (end, tie) in ties.iter().enumerate() {
         let Some(tie) = tie else {
             continue;
         };
-        let pick = |path: &[Point]| [path.first().copied(), path.last().copied()][end];
         // A ligação antiga, sem `fixedPoint`, só é reescrita se a ponta andou.
-        let shifted = pick(&before)
-            .zip(pick(&after))
-            .is_some_and(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]) > 1e-6);
-        if shifted && fixed(&new, end).is_none() {
+        if shifted[end] && fixed(&new, end).is_none() {
             set_binding(&mut new, end, &tie.shape.id, tie.ratio);
         }
     }
@@ -305,8 +343,8 @@ fn plan<'a>(
         .map(|(ix, one)| (one.id.as_str(), ix))
         .collect();
     let shape = |id: &str| {
-        let now = elements.get(*places.get(id)?)?;
-        Some((now, *before.get(id)?))
+        let ix = *places.get(id)?;
+        Some((elements.get(ix)?, *before.get(id)?, dragged.contains(&ix)))
     };
     let mut plan = Plan::default();
     let mut released = Vec::new();
@@ -376,21 +414,26 @@ impl Editor {
 
     /// O contorno da forma que vai prender a ponta que se arrasta.
     pub fn tie_hint(&self) -> Option<Vec<Point>> {
-        let (State::Create(super::Creation { ix: Some(ix), .. }) | State::Points(ix)) = self.state
-        else {
-            return None;
+        let elements = &self.scene.elements;
+        let (ix, ends) = match &self.state {
+            State::Create(super::Creation { ix: Some(ix), .. }) | State::Points(ix) => {
+                (*ix, [false, true])
+            }
+            State::Drag(drag) => {
+                let ix = pulled(drag, elements)?;
+                let (_, old) = drag.before.iter().find(|(at, _)| *at == ix)?;
+                (ix, walked(&path(old), &path(elements.get(ix)?)))
+            }
+            _ => return None,
         };
-        let arrow = self.scene.elements.get(ix)?;
-        if arrow.kind != Kind::Arrow {
-            return None;
-        }
-        let [_, end] = targets(&self.scene.elements, &path(arrow), self.reach()?);
-        Some(around(self.scene.elements.get(end?)?, GAP))
+        let arrow = elements.get(ix).filter(|one| one.kind == Kind::Arrow)?;
+        let [start, end] = found(elements, arrow, ends, self.reach()?);
+        Some(around(elements.get(end.or(start)?)?, GAP))
     }
 
-    /// Prende as pontas de uma seta nova às formas que elas tocam. Devolve os
+    /// Prende as pontas `ends` de uma seta às formas que elas tocam. Devolve os
     /// lugares das formas.
-    pub(super) fn tie(&mut self, ix: usize) -> Vec<usize> {
+    pub(super) fn tie(&mut self, ix: usize, ends: [bool; 2]) -> Vec<usize> {
         let Some(reach) = self.reach() else {
             return Vec::new();
         };
@@ -403,7 +446,7 @@ impl Editor {
             return Vec::new();
         };
         let mut route = path(&arrow);
-        let found = targets(elements, &route, reach);
+        let found = found(elements, &arrow, ends, reach);
         // Uma seta solta fica com os números que o gesto deu.
         if found == [None, None] {
             return Vec::new();
@@ -423,20 +466,49 @@ impl Editor {
                 set_binding(&mut arrow, end, &tie.shape.id, tie.ratio);
             }
         }
-        aim(&mut route, &ties, false);
+        aim(&mut route, &ties, elbowed(&arrow));
         lay(&mut arrow, &route);
         let shapes: Vec<usize> = found.into_iter().flatten().collect();
         for &shape in &shapes {
             if let Some(shape) = elements.get_mut(shape) {
-                shape
-                    .bound_elements
-                    .push(json!({ "type": "arrow", "id": arrow.id }));
+                let listed = |one: &Value| one.get("id").and_then(Value::as_str) == Some(&arrow.id);
+                if !shape.bound_elements.iter().any(listed) {
+                    shape
+                        .bound_elements
+                        .push(json!({ "type": "arrow", "id": arrow.id }));
+                }
             }
         }
         if let Some(slot) = elements.get_mut(ix) {
             *slot = arrow;
         }
         shapes
+    }
+
+    /// Ao soltar, a seta levada por uma alça prende a ponta que andou.
+    pub(super) fn retie(&mut self, changes: &mut Changes) {
+        let Some(ix) = changes.pulled else {
+            return;
+        };
+        let Some(arrow) = self.scene.elements.get(ix) else {
+            return;
+        };
+        let mut all = self.history.before().iter();
+        let Some(old) = all.find(|one| one.id == arrow.id).map(Arc::clone) else {
+            return;
+        };
+        let shapes = self.tie(ix, walked(&path(&old), &path(arrow)));
+        if shapes.is_empty() {
+            return;
+        }
+        let before: Before = (self.history.before().iter())
+            .map(|one| (one.id.as_str(), &**one))
+            .collect();
+        let label = relabel(&mut self.scene.elements, ix, &old, &before);
+        reshape(
+            changes,
+            shapes.into_iter().chain([ix]).chain(label).collect(),
+        );
     }
 
     /// Acompanha o que o gesto mudou: as pontas presas vão com as formas e, num
@@ -452,14 +524,8 @@ impl Editor {
         let dragged = select::followers(&self.scene, &self.selected, true);
         let plan = plan(elements, &before, &dragged, changes.done);
         let reshaped = carry_out(&mut self.scene.elements, &before, plan);
-        if reshaped.is_empty() {
-            return;
+        if !reshaped.is_empty() {
+            reshape(changes, reshaped);
         }
-        let all: BTreeSet<usize> = (changes.elements.iter())
-            .chain(&reshaped)
-            .copied()
-            .collect();
-        changes.elements = all.into_iter().collect();
-        changes.reshaped = reshaped.into_iter().collect();
     }
 }

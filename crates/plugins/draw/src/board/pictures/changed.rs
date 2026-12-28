@@ -286,6 +286,29 @@ mod tests {
     }
 
     #[test]
+    fn an_arrow_that_follows_a_moved_shape_is_drawn_again() {
+        let mut scene = scene(
+            r#"{"id": "a", "type": "rectangle", "width": 20, "height": 20},
+            {"id": "s", "type": "arrow", "x": 30, "width": 40, "points": [[0, 0], [40, 0]]}"#,
+        );
+        let mut layers = painted(&scene, &|_| None);
+        let before = pictures(&layers);
+        scene.elements[0].x += 5.;
+        scene.elements[1].x += 5.;
+        scene.elements[1].width = 35.;
+        let moved = Changes {
+            reshaped: vec![1],
+            ..changes(vec![0, 1], Some([5., 0.]))
+        };
+        change(&mut layers, &scene, &moved);
+        let after = pictures(&layers);
+        assert!(Arc::ptr_eq(&after[0].0, &before[0].0));
+        assert_eq!(after[0].1.x, before[0].1.x + 5.);
+        let jobs = wanted(&layers, VIEW, 1.);
+        assert_eq!(jobs.iter().map(|one| one.index).collect::<Vec<_>>(), [1]);
+    }
+
+    #[test]
     fn what_the_eraser_marked_is_drawn_faded_until_it_is_unmarked() {
         let scene = scene(r#"{"id": "a", "type": "rectangle", "width": 20, "height": 20}"#);
         let mut layers = painted(&scene, &|_| None);
