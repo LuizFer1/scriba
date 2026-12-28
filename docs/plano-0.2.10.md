@@ -165,7 +165,7 @@ Fora do repositório, em `target-referencia/proto-transcribe-rs`. **É a tarefa 
 - [x] Medir digitação, abertura do vault, memória parada e tamanho do executável contra a 0.2.9. *Iguais, menos o executável, que foi de 91,6 para 96,1 MB. Do zero, com o app do release: baixar o Leve e transcrever 1 min 43 s de conversa funcionou.*
 - [x] As notas da versão citam a correção da lista de microfones.
 - [x] Revisão visual por outro agente; capturas; `transcricao.md` com as medidas novas; Spec; notas da versão.
-- [ ] CI verde, tag `v0.2.10`.
+- [x] CI verde, tag `v0.2.10`. A primeira montagem parou no teste do motor (o script mandava um BOM no console UTF-8, corrigido em `dae5393`) antes de publicar; a tag passou para o commit corrigido.
 
 ### O que fica de fora, visto nas revisões
 
