@@ -2,12 +2,14 @@
 //! o que vai para o arquivo.
 
 use std::collections::BTreeSet;
+use std::f64::consts::FRAC_PI_4;
+use std::time::Instant;
 
 use super::super::Tool;
 use super::super::text::refit;
 use super::tools::fields;
 use super::*;
-use crate::paint::{Font, Theme, layers, raster};
+use crate::paint::{Font, MEASURED, Theme, layers, raster, rotate};
 use crate::scene::Kind;
 
 const SITE: &str = include_str!("../../../tests/files/real-site.excalidraw");
@@ -77,7 +79,7 @@ fn texts_of_the_site_measure_and_wrap_as_the_site_did() {
         let mut elements = scene.elements.clone();
         let at = elements.iter().position(|one| one.id == text.id).unwrap();
         let shape = elements.iter().position(|one| one.id == around).unwrap();
-        refit(&mut elements, [at].into_iter());
+        refit(&mut elements, [at].into_iter(), |_| -1.);
         let new = &elements[at];
         assert_eq!(field(new, "text"), field(text, "text"));
         assert_eq!(elements[shape].height, scene.elements[shape].height);
@@ -295,4 +297,156 @@ fn a_written_note_lists_the_text_as_typed_and_reads_back_the_same() {
         }
     }
     assert_eq!(again.elements.len(), editor.scene().elements.len());
+}
+
+/// Um retângulo com um texto de 20 px no meio, com os campos de `more` nele.
+fn labelled(more: Value) -> Value {
+    let bound = json!({
+        "backgroundColor": "transparent",
+        "boundElements": [{ "type": "text", "id": "t" }],
+    });
+    let mut text = json!({
+        "id": "t", "type": "text", "containerId": "a", "x": 80, "y": 38, "width": 40,
+        "height": 25, "fontSize": 20, "textAlign": "center", "verticalAlign": "middle",
+        "text": "oi", "originalText": "oi",
+    });
+    for (key, value) in more.as_object().into_iter().flatten() {
+        text[key] = value.clone();
+    }
+    json!([rect("a", [0., 0., 200., 100.], bound), text])
+}
+
+#[test]
+fn resizing_from_the_top_keeps_the_other_side_while_the_text_grows_the_shape() {
+    let long = "uma frase comprida que pede várias linhas quando a forma fica bem estreita";
+    let cases = [[-1., -1.], [0., -1.], [1., -1.]];
+    for angle in [0., FRAC_PI_4] {
+        for side in cases {
+            for modifiers in [NONE, ALT] {
+                let turned = json!({ "angle": angle, "backgroundColor": "transparent" });
+                let mut editor = stamped(json!([rect("a", [0., 0., 200., 100.], turned)]));
+                write_at(&mut editor, [100., 50.], long);
+                let before = Quad::of(element(&editor, "a"));
+                let [w, h] = before.half;
+                // O lado oposto à alça, ou o meio com Alt.
+                let kept = if modifiers.alt {
+                    [0., 0.]
+                } else {
+                    [-side[0] * w, h]
+                };
+                let fixed = before.place(kept);
+                let by = rotate([-side[0] * 90., 60.], [0., 0.], angle);
+                pull(&mut editor, side, by, modifiers);
+                let after = Quad::of(element(&editor, "a"));
+                let [w, h] = after.half;
+                let kept = if modifiers.alt {
+                    [0., 0.]
+                } else {
+                    [-side[0] * w, h]
+                };
+                let found = after.place(kept);
+                let case = format!("{angle} {side:?} {modifiers:?}");
+                assert!(near(found, fixed), "{case}: {found:?} {fixed:?}");
+                // O texto não deixou a forma ficar do tamanho pedido.
+                assert!(h > before.half[1] - 30., "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shape_pulled_through_its_top_grows_away_from_it() {
+    let mut editor = stamped(shape("rectangle"));
+    write_at(&mut editor, [100., 50.], "dentro");
+    pull(&mut editor, [0., 1.], [0., -110.], NONE);
+    let around = element(&editor, "a");
+    assert_eq!((around.y + around.height, around.height), (0., 35.));
+}
+
+#[test]
+fn resizing_keeps_what_was_written_and_editing_replaces_it() {
+    let written = "[[Nota|um apelido comprido]] e mais umas palavras";
+    let shown = "um apelido comprido e mais umas palavras";
+    let more = json!({ "rawText": written, "originalText": shown, "text": shown });
+    let mut editor = stamped(labelled(more));
+    click(&mut editor, [0., 50.], NONE);
+    pull(&mut editor, [1., 0.], [-60., 0.], NONE);
+    let text = written_text(&editor);
+    assert_eq!(field(text, "rawText"), written);
+    assert_eq!(field(text, "originalText"), shown);
+    assert!(field(text, "text").contains('\n'));
+    assert_eq!(field(text, "text").replace('\n', " "), shown);
+
+    // Na nota, a lista guarda o `rawText`: só uma edição a troca.
+    let line = "[[Nota|Revisão 🚀]]";
+    let note = PLAIN.replace("Revisão 🚀 ^", &format!("{line} ^")).replace(
+        "\"originalText\": \"Revisão 🚀\",",
+        &format!("\"originalText\": \"Revisão 🚀\",\n\"rawText\": \"{line}\","),
+    );
+    let mut editor = Editor::new(Scene::read(&note).unwrap());
+    editor.stamp(STAMP);
+    click(&mut editor, [110., 130.], NONE);
+    pull(&mut editor, [1., 0.], [-150., 0.], NONE);
+    let out = editor.scene().write(&note, STAMP).unwrap();
+    assert!(out.contains(&format!("{line} ^Tx81kLpQ")), "{out}");
+    let read = Scene::read(&out).unwrap();
+    let text = read.elements.iter().find(|one| one.id == "Tx81kLpQ");
+    assert_eq!(field(text.unwrap(), "rawText"), line);
+    assert_eq!(field(text.unwrap(), "originalText"), "Revisão 🚀");
+
+    editor.pointer(Event::Enter, NONE);
+    assert_eq!(editor.typing().unwrap().original, line);
+    editor.commit("outro [[Nota]]");
+    let out = editor.scene().write(&note, STAMP).unwrap();
+    assert!(out.contains("outro [[Nota]] ^Tx81kLpQ"), "{out}");
+    assert!(!out.contains(line), "{out}");
+    let read = Scene::read(&out).unwrap();
+    let text = read.elements.iter().find(|one| one.id == "Tx81kLpQ");
+    assert_eq!(field(text.unwrap(), "rawText"), "outro [[Nota]]");
+}
+
+#[test]
+fn a_handle_pulled_and_put_back_changes_nothing() {
+    // As medidas e a quebra do arquivo não são as que daríamos.
+    let mut editor = stamped(labelled(json!({ "text": "o\ni", "x": 3 })));
+    click(&mut editor, [0., 50.], NONE);
+    let before = editor.scene().clone();
+    let from = grip(&editor, Grip::Size([1., 1.]));
+    down(&mut editor, from, NONE, 1);
+    to(&mut editor, [from[0] + 40., from[1] + 40.], NONE);
+    assert_ne!(editor.scene(), &before);
+    to(&mut editor, from, NONE);
+    assert!(!up(&mut editor).done);
+    assert_eq!(editor.scene(), &before);
+}
+
+#[test]
+fn a_very_narrow_shape_does_not_stack_the_letters() {
+    let mut editor = stamped(shape("rectangle"));
+    write_at(&mut editor, [100., 50.], "oi");
+    pull(&mut editor, [1., 0.], [-192., 0.], NONE);
+    let around = element(&editor, "a");
+    assert_eq!((around.width, around.height), (8., 100.));
+    assert_eq!(field(written_text(&editor), "text"), "oi");
+}
+
+#[test]
+fn composing_a_long_text_again_measures_nothing() {
+    let words: Vec<String> = (0..200).map(|ix| format!("medida{ix}")).collect();
+    let long = format!("{} 🚀", words.join(" "));
+    // Helvetica: uma família do sistema.
+    let mut editor = stamped(labelled(json!({ "fontFamily": 2 })));
+    double_click(&mut editor, [100., 50.]);
+    let compose = || {
+        let (start, before) = (Instant::now(), MEASURED.get());
+        let (text, _) = editor.preview(&long).unwrap();
+        assert!(field(&text, "text").contains('\n'));
+        (MEASURED.get() - before, start.elapsed())
+    };
+    let (first, cold) = compose();
+    let (second, warm) = compose();
+    println!("200 palavras: {first} medidas em {cold:?}; de novo em {warm:?}");
+    // Cada palavra uma vez, mais o espaço e a linha do emoji.
+    assert!((200..=220).contains(&first), "{first}");
+    assert_eq!(second, 0);
 }

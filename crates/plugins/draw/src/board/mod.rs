@@ -355,6 +355,7 @@ impl Board {
         // A pintura em curso era das camadas que saíram.
         self.painting = None;
         self.sheet = Some(sheet);
+        self.forget_preview();
         cx.notify();
     }
 

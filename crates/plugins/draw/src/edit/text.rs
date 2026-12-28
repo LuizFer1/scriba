@@ -2,7 +2,7 @@
 //! largura da forma e o lugar do texto nela. A cena só muda quando o campo
 //! fecha. A quebra e as folgas são as do Excalidraw (MIT).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::f64::consts::SQRT_2;
 
 use serde_json::{Value, json};
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::create::blank;
 use super::hit::{Quad, within};
 use super::{Changes, Editor, Point, State, Tool, select};
-use crate::paint::{Font, points, rotate, spline};
+use crate::paint::{Font, pieces, points, rotate, spline};
 use crate::scene::{Element, Kind, Scene};
 
 /// A folga entre o texto e a borda da forma.
@@ -19,6 +19,9 @@ const PADDING: f64 = 5.;
 /// tamanhos de letra.
 const ARROW_SHARE: f64 = 0.7;
 const ARROW_LETTERS: f64 = 11.;
+/// O lado de uma forma que fica parado quando o texto a faz crescer: o alto,
+/// o meio (0) ou o baixo (1).
+const TOP: f64 = -1.;
 /// O plugin do Obsidian só reconhece ids de 8 letras e números na lista de
 /// textos da nota.
 const ID_LENGTH: usize = 8;
@@ -52,7 +55,6 @@ fn wrap_line(line: &str, width: f64, font: &Font) -> String {
         return line.to_owned();
     }
     let fits = |text: &str| font.width(text.trim_end()) <= width;
-    let mut letters: HashMap<char, f64> = HashMap::new();
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut push = |current: &mut String| {
@@ -61,7 +63,7 @@ fn wrap_line(line: &str, width: f64, font: &Font) -> String {
             lines.push(line.trim_end().to_owned());
         }
     };
-    for word in line.split_inclusive(|one: char| one.is_whitespace() || one == '-') {
+    for word in pieces(line) {
         let longer = format!("{current}{word}");
         if fits(&longer) {
             current = longer;
@@ -74,9 +76,7 @@ fn wrap_line(line: &str, width: f64, font: &Font) -> String {
         }
         let mut used = 0.;
         for letter in word.chars() {
-            let wide = *letters
-                .entry(letter)
-                .or_insert_with(|| font.width(letter.encode_utf8(&mut [0; 4])));
+            let wide = font.width(letter.encode_utf8(&mut [0; 4]));
             if !current.is_empty() && used + wide > width && !letter.is_whitespace() {
                 push(&mut current);
                 used = 0.;
@@ -101,7 +101,8 @@ fn measure(text: &str, font: &Font) -> [f64; 2] {
     [widest.fold(0., f64::max), lines * font.line]
 }
 
-/// O que a forma ou seta deixa para o texto: o retângulo dentro dela.
+/// O que a forma ou seta deixa para o texto: o retângulo dentro dela. Cabe ao
+/// menos uma letra na largura, para uma forma estreita não virar uma coluna.
 pub(crate) fn room(container: &Element, size: f64) -> [f64; 2] {
     let sides = [container.width.abs(), container.height.abs()];
     let inside = match container.kind {
@@ -113,7 +114,8 @@ pub(crate) fn room(container: &Element, size: f64) -> [f64; 2] {
         Kind::Diamond => sides.map(|side| (side / 2.).round()),
         _ => sides,
     };
-    inside.map(|side| (side - 2. * PADDING).max(0.))
+    let [width, height] = inside.map(|side| (side - 2. * PADDING).max(0.));
+    [width.max(size), height]
 }
 
 /// A altura de uma forma em que cabe um texto de altura `height`.
@@ -126,10 +128,10 @@ fn tall_enough(kind: Kind, height: f64) -> f64 {
     }
 }
 
-/// Aumenta a altura da forma sem tirar o alto dela do lugar.
-fn grow(container: &mut Element, height: f64) {
+/// Aumenta a altura da forma sem tirar do lugar o lado `held` dela.
+fn grow(container: &mut Element, height: f64, held: f64) {
     let quad = Quad::of(container);
-    let [x, y] = quad.place([0., (height - container.height) / 2.]);
+    let [x, y] = quad.place([0., -held * (height - container.height) / 2.]);
     container.height = height;
     container.x = x - container.width / 2.;
     container.y = y - height / 2.;
@@ -173,13 +175,13 @@ pub(crate) fn side(text: &Element, field: &str) -> f64 {
     }
 }
 
-/// Grava no elemento o escrito e a quebra dele.
-fn set_text(text: &mut Element, written: &str, wrapped: String) {
+/// Grava no elemento o que o usuário escreveu.
+fn set_written(text: &mut Element, written: &str) {
     text.raw.insert("originalText".into(), written.into());
+    // `rawText` é do plugin do Obsidian: só quem já tem continua com ele.
     if text.raw.contains_key("rawText") {
         text.raw.insert("rawText".into(), written.into());
     }
-    text.raw.insert("text".into(), wrapped.into());
 }
 
 /// Um texto solto cresce do alto e do lado em que encosta.
@@ -207,18 +209,18 @@ fn compose_free(text: &mut Element, written: &str) {
     text.x = anchor[0] - away[0] - width / 2.;
     text.y = anchor[1] - away[1] - height / 2.;
     (text.width, text.height) = (width, height);
-    set_text(text, written, wrapped);
+    text.raw.insert("text".into(), wrapped.into());
 }
 
 /// Um texto numa forma quebra na largura dela e fica no lugar que o
 /// alinhamento diz; numa seta, no meio do caminho.
-fn compose_inside(text: &mut Element, container: &mut Element, written: &str) {
+fn compose_inside(text: &mut Element, container: &mut Element, written: &str, held: f64) {
     let font = Font::of(text);
     let wrapped = wrap(written, room(container, font.size)[0], &font);
     let [width, height] = measure(&wrapped, &font);
     let arrow = container.kind == Kind::Arrow;
     if !arrow && height > room(container, font.size)[1] {
-        grow(container, tall_enough(container.kind, height));
+        grow(container, tall_enough(container.kind, height), held);
     }
     let [x, y] = if arrow {
         halfway(container)
@@ -232,14 +234,15 @@ fn compose_inside(text: &mut Element, container: &mut Element, written: &str) {
     (text.x, text.y) = (x - width / 2., y - height / 2.);
     (text.width, text.height) = (width, height);
     text.angle = if arrow { 0. } else { container.angle };
-    set_text(text, written, wrapped);
+    text.raw.insert("text".into(), wrapped.into());
 }
 
 fn compose(text: &mut Element, container: Option<&mut Element>, written: &str) {
     match container {
-        Some(container) => compose_inside(text, container, written),
+        Some(container) => compose_inside(text, container, written, TOP),
         None => compose_free(text, written),
     }
+    set_written(text, written);
 }
 
 /// Onde está o elemento `id`, se não foi apagado.
@@ -304,13 +307,25 @@ fn put(scene: &mut Scene, typing: &Typing, value: &str) -> BTreeSet<usize> {
 }
 
 /// Depois de redimensionar, o texto de cada forma do gesto quebra de novo e
-/// volta para o lugar.
-pub(super) fn refit(elements: &mut [Element], gesture: impl Iterator<Item = usize>) {
+/// volta para o lugar; `held` diz o lado parado de cada forma. Só o texto na
+/// tela muda: o escrito fica, que no Obsidian tem a marcação em `rawText`.
+pub(super) fn refit(
+    elements: &mut [Element],
+    gesture: impl Iterator<Item = usize>,
+    held: impl Fn(&Element) -> f64,
+) {
     for ix in gesture {
-        let Some(mut text) = elements.get(ix).cloned() else {
+        let Some(mut text) = elements
+            .get(ix)
+            .filter(|one| one.kind == Kind::Text)
+            .cloned()
+        else {
             continue;
         };
-        let written = text.source_text().unwrap_or_default().to_owned();
+        let written = ["originalText", "text"]
+            .iter()
+            .find_map(|key| text.raw.get(*key)?.as_str());
+        let written = written.unwrap_or_default().to_owned();
         let around = text.container_id().and_then(|id| place_of(elements, id));
         let Some((at, mut shape)) = around.and_then(|at| Some((at, elements.get(at)?.clone())))
         else {
@@ -319,7 +334,11 @@ pub(super) fn refit(elements: &mut [Element], gesture: impl Iterator<Item = usiz
         if written.is_empty() {
             continue;
         }
-        compose_inside(&mut text, &mut shape, &written);
+        // Sem ele, a quebra nova passaria por escrita.
+        let original = text.raw.entry("originalText");
+        original.or_insert_with(|| written.clone().into());
+        let held = held(&shape);
+        compose_inside(&mut text, &mut shape, &written, held);
         for (slot, new) in [(at, shape), (ix, text)] {
             if let Some(element) = elements.get_mut(slot) {
                 *element = new;

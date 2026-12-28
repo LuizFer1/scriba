@@ -350,9 +350,8 @@ impl Editor {
                     return Changes::default();
                 }
                 let shift = transform::apply(drag, &mut self.scene.elements, at, modifiers);
-                if matches!(drag.grip, Grip::Size(_)) {
-                    let gesture = drag.before.iter().map(|(ix, _)| *ix);
-                    text::refit(&mut self.scene.elements, gesture);
+                if let Grip::Size(side) = drag.grip {
+                    transform::rewrap(drag, side, &mut self.scene.elements, modifiers);
                 }
                 Changes {
                     elements: drag.before.iter().map(|(ix, _)| *ix).collect(),

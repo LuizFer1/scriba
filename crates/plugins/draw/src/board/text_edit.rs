@@ -2,6 +2,8 @@
 //! cor e o zoom dele. Esc, um clique fora ou a perda do foco gravam. O giro do
 //! elemento não passa para o campo.
 
+use std::cell::RefCell;
+
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
 use gpui_kit::component::{Sizable as _, Size};
@@ -12,14 +14,20 @@ use super::Board;
 use crate::edit::{room, side};
 use crate::files;
 use crate::paint::{Font, color};
+use crate::scene::Element;
 
 /// A folga do campo à esquerda e à direita do texto, e a que ele reserva ao
 /// cursor, no `Textarea` do tamanho pedido.
 const INSET: f64 = 4.;
 const CURSOR: f64 = 10.;
 
+/// O texto como ficaria, e a forma ou seta em que está.
+type Preview = (Element, Option<Element>);
+
 pub(super) struct Field {
     state: Entity<TextareaState>,
+    /// A última prévia e o valor dela: compor de novo a cada quadro é caro.
+    preview: RefCell<Option<(SharedString, Preview)>>,
     _subscription: Subscription,
 }
 
@@ -59,8 +67,16 @@ impl Board {
         });
         self.field = Some(Field {
             state,
+            preview: RefCell::default(),
             _subscription: subscription,
         });
+    }
+
+    /// A cena mudou: a prévia guardada já não vale.
+    pub(super) fn forget_preview(&self) {
+        if let Some(field) = &self.field {
+            field.preview.take();
+        }
     }
 
     /// O que há no campo aberto.
@@ -101,15 +117,21 @@ impl Board {
     pub(super) fn text_field(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let field = self.field.as_ref()?;
         let sheet = self.sheet.as_ref()?.as_ref().ok()?;
-        let (text, container) = sheet.editor.preview(&self.typed(cx)?)?;
-        let font = Font::of(&text);
+        let value = self.typed(cx)?;
+        let mut kept = field.preview.borrow_mut();
+        if kept.as_ref().is_none_or(|(seen, _)| *seen != value) {
+            let preview = sheet.editor.preview(&value)?;
+            *kept = Some((value, preview));
+        }
+        let (_, (text, container)) = kept.as_ref()?;
+        let font = Font::of(text);
         let zoom = self.camera.zoom;
-        let wraps = match &container {
+        let wraps = match container {
             Some(container) => room(container, font.size)[0],
             // Folga para a próxima letra não rolar o texto.
             None => text.width + font.size,
         } * zoom;
-        let align = side(&text, "textAlign");
+        let align = side(text, "textAlign");
         let anchor = (text.x + text.width * (align + 1.) / 2.) * zoom + self.camera.pan[0];
         let left = anchor - wraps * (align + 1.) / 2. - INSET;
         let top = text.y * zoom + self.camera.pan[1];

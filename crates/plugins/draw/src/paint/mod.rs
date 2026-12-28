@@ -28,7 +28,9 @@ pub(crate) use lines::is_loop;
 pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;
 pub(crate) use rough::{flatten, segment_distance_sq, spline};
-pub(crate) use text::Font;
+#[cfg(test)]
+pub(crate) use text::MEASURED;
+pub(crate) use text::{Font, pieces};
 
 /// Além disto um número do arquivo não é desenho, e prenderia o programa.
 const LIMIT: f64 = 1e6;

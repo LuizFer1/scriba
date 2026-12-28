@@ -6,7 +6,7 @@ use std::f64::consts::{PI, TAU};
 use serde_json::Value;
 
 use super::hit::Quad;
-use super::{Drag, Modifiers, Point};
+use super::{Drag, Modifiers, Point, text};
 use crate::paint::{extent, has_points, rotate};
 use crate::scene::{Element, Kind};
 
@@ -73,6 +73,42 @@ pub(super) fn apply(
         }
     }
     None
+}
+
+/// Depois de um passo do redimensionamento, o texto das formas que mudaram
+/// quebra de novo. O de uma forma que voltou ao que era fica como veio.
+pub(super) fn rewrap(drag: &Drag, side: Point, elements: &mut [Element], modifiers: Modifiers) {
+    let same = |id: &str| {
+        let mut all = drag.before.iter();
+        all.any(|(ix, before)| before.id == id && elements.get(*ix) == Some(before))
+    };
+    let changed: Vec<usize> = drag
+        .before
+        .iter()
+        .map(|(ix, _)| *ix)
+        .filter(|&ix| {
+            let around = elements.get(ix).and_then(Element::container_id);
+            !around.is_some_and(same)
+        })
+        .collect();
+    let quad = drag.quad;
+    text::refit(elements, changed.into_iter(), |shape| {
+        held(quad, side, modifiers, shape)
+    });
+}
+
+/// O lado de `shape` que o redimensionamento deixa parado em Y, para o texto a
+/// fazer crescer para o outro: -1 o alto, 0 o meio, 1 o baixo.
+fn held(quad: Quad, side: Point, modifiers: Modifiers, shape: &Element) -> f64 {
+    if modifiers.alt || (side[1] == 0. && modifiers.shift) {
+        return 0.;
+    }
+    if side[1] == 0. {
+        return -1.;
+    }
+    // O lado oposto à alça; passando dele, a forma vira e é o outro dela.
+    let anchor = -side[1] * quad.half[1];
+    (anchor - quad.local(Quad::of(shape).center)[1]).signum()
 }
 
 pub(super) fn moved(element: &Element, by: Point) -> Element {

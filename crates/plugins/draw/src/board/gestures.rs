@@ -58,6 +58,9 @@ impl Board {
 
     /// Leva às imagens o que mudou na cena.
     pub(super) fn redraw(&mut self, changes: &Changes, cx: &mut Context<Self>) {
+        if !changes.elements.is_empty() {
+            self.forget_preview();
+        }
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };

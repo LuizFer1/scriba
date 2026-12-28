@@ -6,7 +6,7 @@ use std::time::Duration;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{
     ClipboardItem, EntityInputHandler as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
-    TestAppContext, VisualTestContext,
+    Pixels, TestAppContext, VisualTestContext,
 };
 use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
@@ -154,4 +154,44 @@ fn saving_keeps_the_field_and_the_text_view_takes_what_is_in_it(cx: &mut TestApp
     assert!(!shows(cx, "draw-field"));
     let found = saved(&shell, cx);
     assert_eq!(typed(found.last().unwrap()), "metade e fim");
+}
+
+#[gpui_kit::test]
+fn the_field_opens_where_the_element_is_at_any_zoom(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, DRAWING);
+    let quadro = board(&shell, cx);
+    // O campo tem 4 px antes do texto, outros 4 depois e 10 para o cursor.
+    let check = |cx: &mut VisualTestContext, corner: [f64; 2], inside: f64| {
+        let zoom = quadro.read_with(cx, |board, _| board.camera()).zoom;
+        let corner = on_screen(&shell, cx, corner);
+        let field = cx.debug_bounds("draw-field").expect("campo");
+        let near = |found: Pixels, wanted: f32| (f32::from(found) - wanted).abs() < 1.;
+        let left = f32::from(corner.x) - 4.;
+        assert!(near(field.origin.x, left), "{zoom}: {field:?} {corner:?}");
+        assert!(near(field.origin.y, corner.y.into()), "{zoom}: {field:?}");
+        let width = (inside * zoom + 18.) as f32;
+        assert!(near(field.size.width, width), "{zoom}: {field:?} {width}");
+    };
+    let mut zooms = Vec::new();
+    for zoom_out in [false, true] {
+        if zoom_out {
+            click(cx, "draw-zoom-out");
+            wait(cx, 1);
+        }
+        zooms.push(quadro.read_with(cx, |board, _| board.camera()).zoom);
+        // Solto e à esquerda: no canto do texto, com uma letra de folga.
+        double_click_at(&shell, cx, [430., 310.]);
+        check(cx, [420., 300.], 210.5 + 20.);
+        keys(cx, "escape");
+        // Centrado numa forma de 240: com a largura de dentro dela.
+        click_at(&shell, cx, RECTANGLE);
+        keys(cx, "enter");
+        let middle = 110. + 210.5 / 2.;
+        check(cx, [middle - 115., 127.5], 230.);
+        keys(cx, "escape");
+        click_at(&shell, cx, EMPTY);
+    }
+    assert!(zooms[0] != zooms[1], "{zooms:?}");
 }
