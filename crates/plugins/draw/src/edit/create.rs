@@ -16,7 +16,7 @@ use crate::scene::{Element, Stamp};
 const CLOSEST: f64 = 1.5;
 /// O alfabeto e o tamanho dos ids do Excalidraw (`nanoid`).
 const ID_ALPHABET: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
-const ID_LENGTH: usize = 21;
+pub(super) const ID_LENGTH: usize = 21;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Tool {
@@ -56,6 +56,14 @@ impl Tool {
     pub fn draws(self) -> bool {
         self.shape().is_some()
     }
+
+    /// O `type` do que a ferramenta cria, arrastando ou escrevendo.
+    pub(super) fn creates(self) -> Option<&'static str> {
+        match self {
+            Self::Text => Some("text"),
+            _ => self.shape(),
+        }
+    }
 }
 
 /// Um elemento sendo criado.
@@ -75,13 +83,18 @@ fn mix(value: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Um elemento novo de `kind` em `at`, com o estilo padrão do Excalidraw.
-pub(super) fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element {
-    let roundness = match kind {
+/// Os cantos redondos de um elemento de `kind`, ou `null` se ele não os tem.
+pub(super) fn roundness(kind: &str) -> Value {
+    match kind {
         "rectangle" => json!({ "type": 3 }),
         "diamond" | "line" | "arrow" => json!({ "type": 2 }),
         _ => Value::Null,
-    };
+    }
+}
+
+/// Um elemento novo de `kind` em `at`, com o estilo padrão do Excalidraw.
+pub(super) fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element {
+    let roundness = roundness(kind);
     let mut raw = json!({
         "id": id, "type": kind, "x": at[0], "y": at[1], "width": 0, "height": 0,
         "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent",
@@ -274,7 +287,8 @@ impl Editor {
     fn add(&mut self, at: Point) -> Option<usize> {
         let kind = self.tool.shape()?;
         let (id, seed) = (self.fresh_id(ID_LENGTH, 64), self.fresh_seed());
-        let element = blank(kind, id, at, self.clock, seed);
+        let mut element = blank(kind, id, at, self.clock, seed);
+        self.styled(&mut element);
         self.scene.elements.push(element);
         Some(self.scene.elements.len() - 1)
     }

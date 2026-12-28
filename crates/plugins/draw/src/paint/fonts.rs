@@ -39,6 +39,11 @@ pub(super) struct Family {
 
 pub(super) const EXCALIDRAW: i64 = 5;
 
+/// A altura da linha da família, em tamanhos de letra.
+pub(crate) fn line_height(id: i64) -> f64 {
+    family(id).line_height
+}
+
 pub(super) fn family(id: i64) -> Family {
     let (css, line_height, units, ascender, descender) = match id {
         1 => ("Virgil", 1.25, 1000., 886., -374.),

@@ -4,6 +4,7 @@
 mod camera;
 mod gestures;
 mod pictures;
+mod style_panel;
 mod text_edit;
 mod toolbar;
 mod view;
@@ -84,6 +85,7 @@ pub struct Board {
     unsaved: Option<Task<()>>,
     /// O campo do texto sendo escrito.
     field: Option<text_edit::Field>,
+    panel: style_panel::Panel,
     camera: Camera,
     /// O desenho já foi enquadrado ao abrir.
     fitted: bool,
@@ -182,6 +184,7 @@ impl Board {
             edits: 0,
             unsaved: None,
             field: None,
+            panel: style_panel::Panel::new(window, cx),
             camera: Camera::default(),
             fitted: false,
             bounds: Bounds::default(),

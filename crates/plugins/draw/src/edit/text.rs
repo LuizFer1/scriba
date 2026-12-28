@@ -24,7 +24,7 @@ const ARROW_LETTERS: f64 = 11.;
 const TOP: f64 = -1.;
 /// O plugin do Obsidian só reconhece ids de 8 letras e números na lista de
 /// textos da nota.
-const ID_LENGTH: usize = 8;
+pub(super) const ID_LENGTH: usize = 8;
 const ID_LETTERS: u64 = 62;
 
 /// Um texto sendo escrito.
@@ -237,6 +237,28 @@ fn compose_inside(text: &mut Element, container: &mut Element, written: &str, he
     text.raw.insert("text".into(), wrapped.into());
 }
 
+/// Compõe de novo o texto `ix`, com a letra e o alinhamento que ele passou a
+/// ter. Devolve os elementos mudados.
+pub(super) fn recompose(elements: &mut [Element], ix: usize) -> Vec<usize> {
+    let Some(mut text) = elements.get(ix).cloned() else {
+        return Vec::new();
+    };
+    let around = text.container_id().and_then(|id| place_of(elements, id));
+    if let Some(around) = around {
+        refit(elements, std::iter::once(ix), |_| TOP);
+        return vec![around, ix];
+    }
+    let written = ["originalText", "text"]
+        .iter()
+        .find_map(|key| text.raw.get(*key)?.as_str());
+    let written = written.unwrap_or_default().to_owned();
+    compose_free(&mut text, &written);
+    if let Some(slot) = elements.get_mut(ix) {
+        *slot = text;
+    }
+    vec![ix]
+}
+
 fn compose(text: &mut Element, container: Option<&mut Element>, written: &str) {
     match container {
         Some(container) => compose_inside(text, container, written, TOP),
@@ -407,8 +429,8 @@ impl Editor {
         // Mesmo sem mudança aqui: o campo pode ter ido para o texto aberto.
         Changes {
             elements: elements.into_iter().collect(),
-            shift: None,
             done: true,
+            ..Changes::default()
         }
     }
 
@@ -417,6 +439,7 @@ impl Editor {
         let id = self.fresh_id(ID_LENGTH, ID_LETTERS);
         let seed = self.fresh_seed();
         let mut text = blank("text", id, at, self.clock, seed);
+        self.styled(&mut text);
         // O clique cai no meio da primeira linha.
         text.height = Font::of(&text).line;
         text.y -= text.height / 2.;

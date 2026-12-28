@@ -9,7 +9,7 @@ use gpui_kit::*;
 use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
 
 use super::{Board, pictures};
-use crate::edit::{self, Changes, Event, Grip, PAD, Point as ScenePoint, Quad, Tool};
+use crate::edit::{self, Changes, Editor, Event, Grip, PAD, Point as ScenePoint, Quad, Tool};
 use crate::scene::Stamp;
 
 /// A pausa depois do último gesto até a cena ir para o texto.
@@ -53,6 +53,24 @@ impl Board {
             return;
         };
         let changes = sheet.editor.pointer(event, modifiers);
+        self.apply(changes, window, cx);
+    }
+
+    /// Um comando do painel ou de um atalho sobre a escolha.
+    pub(super) fn act(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Editor) -> Changes,
+    ) {
+        // O que estava por escrever vai antes, para ser um passo à parte.
+        self.commit_text(window, cx);
+        self.save(window, cx);
+        let Some(Ok(sheet)) = &mut self.sheet else {
+            return;
+        };
+        sheet.editor.stamp(stamp());
+        let changes = change(&mut sheet.editor);
         self.apply(changes, window, cx);
     }
 

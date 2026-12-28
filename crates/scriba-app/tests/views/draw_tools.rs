@@ -95,3 +95,32 @@ fn the_selector_in_the_header_swaps_the_board_and_the_text(cx: &mut TestAppConte
     open_note(&shell, cx, "nota.md");
     assert!(!shows(cx, "header-source-text"));
 }
+
+#[gpui_kit::test]
+fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    assert!(!shows(cx, "draw-style"));
+    click(cx, "draw-tool-rectangle");
+    assert!(shows(cx, "draw-style"));
+    click(cx, "draw-width-bold");
+    drag(&shell, cx, [500., 80.], [60., 40.]);
+    assert_eq!(saved(&shell, cx).last().unwrap().stroke_width, 4.);
+
+    click(cx, "draw.style.stroke-1");
+    assert_eq!(saved(&shell, cx).last().unwrap().stroke_color, "#e03131");
+    click(cx, "draw.style.background-other");
+    keys(cx, "a b c enter");
+    assert_eq!(saved(&shell, cx).last().unwrap().background_color, "#abc");
+
+    let id = saved(&shell, cx).last().unwrap().id.clone();
+    keys(cx, "ctrl-shift-[");
+    assert_eq!(saved(&shell, cx).first().unwrap().id, id);
+    let before = saved(&shell, cx).len();
+    keys(cx, "ctrl-d");
+    assert_eq!(saved(&shell, cx).len(), before + 1);
+    let board = board(&shell, cx);
+    let counts = board.read_with(cx, |board, _| (board.elements(), board.painted()));
+    assert_eq!(counts.0, counts.1);
+}

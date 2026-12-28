@@ -2,7 +2,7 @@
 //! a imagem antiga vai junto, deslocada ou esticada; o que mudou de desenho é
 //! refeito junto com a pintura, fora dela.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui_kit::RenderImage;
@@ -45,6 +45,18 @@ pub(in crate::board) fn change(
     scene: &Scene,
     changes: &Changes,
 ) -> Option<Vec<Arc<RenderImage>>> {
+    // As camadas seguem a ordem nova da cena, que é a da pintura; a pintura em
+    // curso é pelos lugares antigos.
+    if let Some(order) = &changes.order {
+        let places = order.iter().enumerate();
+        let places: HashMap<usize, usize> = places.map(|(now, &was)| (was, now)).collect();
+        for layer in layers.iter_mut() {
+            if let Some(&now) = places.get(&layer.element) {
+                layer.element = now;
+            }
+        }
+        layers.sort_by_key(|layer| layer.element);
+    }
     let lives = |layer: &Layer| {
         let element = scene.elements.get(layer.element);
         element.is_some_and(|one| !one.is_deleted)
@@ -56,6 +68,7 @@ pub(in crate::board) fn change(
         let pictures = gone.into_iter().filter_map(|layer| layer.picture);
         pictures.filter_map(|picture| picture.image).collect()
     });
+    let gone = gone.or_else(|| changes.order.as_ref().map(|_| Vec::new()));
     for &ix in &changes.elements {
         let added = layers.last().is_none_or(|last| last.element < ix);
         let element = scene.elements.get(ix).filter(|one| !one.is_deleted);
@@ -212,7 +225,7 @@ mod tests {
         Changes {
             elements,
             shift,
-            done: false,
+            ..Changes::default()
         }
     }
 

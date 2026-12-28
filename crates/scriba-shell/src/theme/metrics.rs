@@ -164,6 +164,16 @@ pub const DRAW_TOOLS_GAP: f32 = 2.;
 pub const DRAW_TOOL_BUTTON: f32 = 32.;
 pub const DRAW_TOOL_ICON: f32 = 17.;
 pub const DRAW_TOOLS_RULE: f32 = 20.;
+/// O painel de estilo do quadro (canvas `Quadro`): de onde começa, a folga
+/// para a barra de zoom, a largura, as amostras de cor e os botões.
+pub const DRAW_PANEL_TOP: f32 = 66.;
+pub const DRAW_PANEL_BOTTOM: f32 = 60.;
+pub const DRAW_PANEL_WIDTH: f32 = 216.;
+pub const DRAW_PANEL_GAP: f32 = 14.;
+pub const DRAW_SWATCH: f32 = 24.;
+pub const DRAW_OPTION_HEIGHT: f32 = 30.;
+pub const DRAW_OPTION_WIDTH: f32 = 34.;
+pub const DRAW_OPACITY_VALUE: f32 = 26.;
 /// As alças da escolha no quadro: o lado e o canto das quadradas.
 pub const DRAW_HANDLE: f32 = 10.;
 pub const DRAW_HANDLE_RADIUS: f32 = 2.;

@@ -2,24 +2,36 @@
 //! redimensiona, gira, cria, apaga e escreve nos elementos da cena. Os pontos são da cena; o
 //! zoom só diz o tamanho das folgas, que são na tela.
 
+mod command;
 mod create;
+mod duplicate;
 mod eraser;
+mod group;
 mod hit;
+mod index;
+mod order;
 mod select;
+mod style;
 mod text;
 mod transform;
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
 
 use crate::paint::Rect;
 use crate::scene::{Element, Kind, Scene, Stamp};
+pub(crate) use command::Command;
 use create::Creation;
 pub(crate) use create::Tool;
 use eraser::Erasing;
+pub(crate) use group::Align;
 pub(crate) use hit::{PAD, Quad};
+pub(crate) use order::Layering;
+pub(crate) use style::{Prop, number};
 pub(crate) use text::{Typing, room, side};
 pub(crate) use transform::Grip;
 
@@ -69,6 +81,8 @@ pub(crate) struct Changes {
     pub elements: Vec<usize>,
     /// Todos só andaram, este tanto.
     pub shift: Option<Point>,
+    /// A cena mudou de ordem: em cada lugar, o lugar de onde o elemento veio.
+    pub order: Option<Vec<usize>>,
     /// Um gesto acabou e a cena ficou diferente: é hora de gravar.
     pub done: bool,
 }
@@ -107,6 +121,8 @@ struct Drag {
     moved: Point,
     /// A escolha se soltar sem arrastar.
     click: Option<BTreeSet<usize>>,
+    /// Arrasta cópias (Alt): quantos elementos havia e a escolha de antes.
+    copied: Option<(usize, BTreeSet<usize>)>,
 }
 
 pub(crate) struct Editor {
@@ -119,6 +135,8 @@ pub(crate) struct Editor {
     typing: Option<Typing>,
     tool: Tool,
     keeps_tool: bool,
+    /// O último estilo escolhido, para o próximo elemento.
+    style: BTreeMap<Prop, Value>,
     /// De onde saem os ids e as sementes dos elementos novos.
     clock: Stamp,
     made: u64,
@@ -134,6 +152,7 @@ impl Editor {
             typing: None,
             tool: Tool::Select,
             keeps_tool: false,
+            style: BTreeMap::new(),
             clock: Stamp {
                 updated: 0,
                 nonce: 0,
@@ -167,6 +186,9 @@ impl Editor {
 
     /// As alças da escolha e onde ficam na cena.
     pub fn grips(&self, zoom: f64) -> Vec<(Grip, Point)> {
+        if self.has_locked() {
+            return Vec::new();
+        }
         // O Excalidraw não gira molduras.
         let turns = self.selected().all(|one| one.kind != Kind::Frame);
         self.quad()
@@ -192,6 +214,7 @@ impl Editor {
         self.typing.clone_from(&old.typing);
         (self.tool, self.keeps_tool) = (old.tool, old.keeps_tool);
         (self.clock, self.made) = (old.clock, old.made);
+        self.style.clone_from(&old.style);
     }
 
     pub fn pointer(&mut self, event: Event, modifiers: Modifiers) -> Changes {
@@ -277,7 +300,8 @@ impl Editor {
     /// Um clique onde não há elemento: dentro da caixa da escolha ela é
     /// arrastada; fora, começa o laço.
     fn press_empty(&mut self, at: Point, zoom: f64, modifiers: Modifiers) {
-        let inside = self.quad().is_some_and(|quad| quad.holds(at, zoom));
+        let quad = self.quad().filter(|_| !self.has_locked());
+        let inside = quad.is_some_and(|quad| quad.holds(at, zoom));
         if inside && !modifiers.shift {
             return self.start(Grip::Move, at, zoom, Some(BTreeSet::new()));
         }
@@ -311,7 +335,7 @@ impl Editor {
     }
 
     fn start(&mut self, grip: Grip, at: Point, zoom: f64, click: Option<BTreeSet<usize>>) {
-        let Some(quad) = self.quad() else {
+        let Some(quad) = self.quad().filter(|_| !self.has_locked()) else {
             return;
         };
         let moving = matches!(grip, Grip::Move);
@@ -331,10 +355,39 @@ impl Editor {
             single: single.copied(),
             moved: [0., 0.],
             click,
+            copied: None,
         });
     }
 
+    /// Com Alt, o arrasto que começa leva cópias e deixa os originais.
+    fn drag_copies(&mut self) -> Option<Vec<usize>> {
+        let State::Drag(mut drag) = std::mem::replace(&mut self.state, State::Idle) else {
+            return None;
+        };
+        let had = (self.scene.elements.len(), self.selected.clone());
+        let added = self.duplicate([0., 0.]).elements;
+        let elements = &self.scene.elements;
+        drag.before = added
+            .iter()
+            .filter_map(|&ix| Some((ix, elements.get(ix)?.clone())))
+            .collect();
+        drag.single = self
+            .selected
+            .first()
+            .copied()
+            .filter(|_| drag.single.is_some());
+        drag.copied = Some(had);
+        self.state = State::Drag(drag);
+        Some(added)
+    }
+
     fn drag_to(&mut self, at: Point, modifiers: Modifiers) -> Changes {
+        let starts = matches!(&self.state, State::Drag(drag)
+            if drag.grip == Grip::Move && !drag.started
+                && (at[0] - drag.from[0]).hypot(at[1] - drag.from[1]) > drag.slop);
+        let copies = (starts && modifiers.alt)
+            .then(|| self.drag_copies())
+            .flatten();
         match &mut self.state {
             State::Lasso { from, to, kept } => {
                 *to = at;
@@ -355,8 +408,9 @@ impl Editor {
                 }
                 Changes {
                     elements: drag.before.iter().map(|(ix, _)| *ix).collect(),
-                    shift,
-                    done: false,
+                    // As cópias novas ganham imagem onde já estão.
+                    shift: shift.filter(|_| copies.is_none()),
+                    ..Changes::default()
                 }
             }
             _ => Changes::default(),
@@ -380,7 +434,7 @@ impl Editor {
         let changed =
             |(ix, before): &(usize, Element)| self.scene.elements.get(*ix) != Some(before);
         Changes {
-            done: drag.before.iter().any(changed),
+            done: drag.copied.is_some() || drag.before.iter().any(changed),
             ..Changes::default()
         }
     }
@@ -395,6 +449,15 @@ impl Editor {
                 self.entered = None;
             }
             State::Lasso { kept, .. } => self.selected = kept,
+            State::Drag(Drag {
+                copied: Some((length, selected)),
+                before,
+                ..
+            }) => {
+                self.scene.elements.truncate(length);
+                self.selected = selected;
+                changes.elements = before.into_iter().map(|(ix, _)| ix).collect();
+            }
             // Sem arrasto nada mudou.
             State::Drag(drag) if drag.started => {
                 for (ix, before) in drag.before {
@@ -420,7 +483,7 @@ impl Editor {
     }
 
     fn nudge(&mut self, by: Point, modifiers: Modifiers) -> Changes {
-        if self.busy() || self.selected.is_empty() {
+        if self.busy() || self.selected.is_empty() || self.has_locked() {
             return Changes::default();
         }
         let step = NUDGE[usize::from(modifiers.shift)];
@@ -437,6 +500,7 @@ impl Editor {
             elements,
             shift: Some(by),
             done: true,
+            ..Changes::default()
         }
     }
 }

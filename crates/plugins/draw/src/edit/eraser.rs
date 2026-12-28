@@ -99,7 +99,7 @@ impl Editor {
         Changes {
             done: apply && !erasing.marked.is_empty(),
             elements: erasing.marked.into_iter().collect(),
-            shift: None,
+            ..Changes::default()
         }
     }
 }

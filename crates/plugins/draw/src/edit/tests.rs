@@ -9,6 +9,7 @@ use super::{Changes, Editor, Event, Grip, Modifiers, Point, Quad};
 use crate::Camera;
 use crate::scene::{Element, Scene, Stamp};
 
+mod style;
 mod text;
 mod tools;
 

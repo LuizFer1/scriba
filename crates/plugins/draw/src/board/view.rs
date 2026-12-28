@@ -14,13 +14,41 @@ use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
 use super::{Board, Sheet, dot_step, pictures};
-use crate::edit::{Event, Tool};
+use crate::edit::{Align as AlignTo, Command, Event, Layering, Tool};
 use crate::files;
 use crate::scene::Error;
 
 const CONTEXT: &str = "DrawBoard";
 
 actions!(draw_board, [ActualSize, FitAll]);
+
+/// Um comando sobre a escolha.
+#[derive(Clone, PartialEq, Default, Debug, gpui_kit::Action)]
+#[action(namespace = draw_board, no_json)]
+struct Arrange(Command);
+
+/// Os atalhos dos comandos. Com Shift, há sistemas que entregam o caractere.
+fn arrange_keys() -> impl Iterator<Item = (&'static str, Command)> {
+    use Command::*;
+    let align = |axis, side| Align(AlignTo { axis, side });
+    [
+        ("ctrl-[", Layer(Layering::Backward)),
+        ("ctrl-]", Layer(Layering::Forward)),
+        ("ctrl-shift-[", Layer(Layering::Back)),
+        ("ctrl-{", Layer(Layering::Back)),
+        ("ctrl-shift-]", Layer(Layering::Front)),
+        ("ctrl-}", Layer(Layering::Front)),
+        ("ctrl-g", Group),
+        ("ctrl-shift-g", Ungroup),
+        ("ctrl-d", Duplicate),
+        ("ctrl-shift-l", Lock),
+        ("ctrl-shift-left", align(0, -1.)),
+        ("ctrl-shift-right", align(0, 1.)),
+        ("ctrl-shift-up", align(1, -1.)),
+        ("ctrl-shift-down", align(1, 1.)),
+    ]
+    .into_iter()
+}
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let context = Some(CONTEXT);
@@ -30,6 +58,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
         // Onde o sistema entrega o caractere no lugar da tecla.
         KeyBinding::new("!", FitAll, context),
     ]);
+    cx.bind_keys(
+        arrange_keys().map(|(keys, command)| KeyBinding::new(keys, Arrange(command), context)),
+    );
 }
 
 impl Board {
@@ -209,7 +240,7 @@ impl Board {
             .child(all_box.child(all.on_click(cx.listener(|this, _, _, cx| this.show_all(cx)))))
     }
 
-    fn board(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn board(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let empty = matches!(&self.sheet, Some(Ok(Sheet { layers, .. })) if layers.is_empty());
         let cursor = match (self.dragging, self.space) {
             (Some(_), _) => Some(CursorStyle::ClosedHand),
@@ -224,9 +255,10 @@ impl Board {
         let surface = self.surface(cx);
         let bar = self.zoom_bar(cx);
         let tools = self.toolbar(cx);
+        let panel = self.style_panel(window, cx);
         let field = self.text_field(cx);
-        // Com o campo aberto as teclas são dele, também os atalhos do quadro.
-        let typing = field.is_some();
+        // Com um campo aberto as teclas são dele, também os atalhos do quadro.
+        let typing = field.is_some() || self.panel.typing();
         div()
             .id("draw-board")
             .debug_selector(|| "draw-board".to_owned())
@@ -239,9 +271,12 @@ impl Board {
             .when_some(cursor, |this, cursor| this.cursor(cursor))
             .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.zoom_middle(1., cx)))
             .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
+            .on_action(cx.listener(|this, arrange: &Arrange, window, cx| {
+                this.act(window, cx, |editor| editor.run(arrange.0))
+            }))
             .on_scroll(cx.listener(Self::wheel))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.field.is_some() {
+                if this.field.is_some() || this.panel.typing() {
                     return;
                 }
                 this.hold_space(true, &event.keystroke.key, cx);
@@ -278,6 +313,7 @@ impl Board {
             .children(field)
             .child(bar)
             .child(tools)
+            .children(panel)
             .into_any_element()
     }
 
@@ -322,7 +358,7 @@ impl Board {
 }
 
 impl Render for Board {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.shows_text {
             return div()
                 .size_full()
@@ -332,7 +368,7 @@ impl Render for Board {
         self.follow(cx);
         match self.error() {
             Some(error) => self.failed(error, cx),
-            None => self.board(cx),
+            None => self.board(window, cx),
         }
     }
 }
