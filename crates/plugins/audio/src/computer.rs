@@ -37,6 +37,12 @@ impl Input for ComputerSound {
     }
 }
 
+/// Por quanto multiplicar o som de uma saída de `channels` canais, que depois
+/// viram um só pela média: as vozes tocam apenas nos dois da frente.
+pub(crate) fn front(channels: u16) -> f32 {
+    f32::from(channels.max(2)) / 2.
+}
+
 /// Uma saída que se ouve, com o volume do Windows desfeito.
 struct Heard {
     stream: Box<dyn Stream>,
@@ -59,7 +65,7 @@ impl Stream for Heard {
         let mut block = self.stream.read(wait)?;
         if !block.is_empty() {
             self.checked = Instant::now();
-            let gain = self.volume.undo();
+            let gain = self.volume.undo() * front(self.channels());
             block.iter_mut().for_each(|sample| *sample *= gain);
         } else if self.checked.elapsed() >= CHECK {
             // Desligada, ela pode só se calar, como se nada tocasse.

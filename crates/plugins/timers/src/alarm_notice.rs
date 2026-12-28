@@ -20,7 +20,7 @@ use scriba_shell::app::zoomed;
 use scriba_shell::commands::Command;
 use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::t;
-use scriba_shell::plugins::{Registrar, is_on};
+use scriba_shell::plugins::Registrar;
 use scriba_shell::theme::metrics::{
     CANVAS_LINE_HEIGHT, NOTICE_GAP, NOTICE_ICON, NOTICE_INSET, NOTICE_LIFT, NOTICE_WIDTH,
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
@@ -211,12 +211,12 @@ pub(super) fn show_alarms(cx: &mut App) {
     });
 }
 
-/// O clique numa notificação do sistema; hoje todas são dos timers.
-pub(super) fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
-    // Um aviso do sistema pode ser clicado depois de o plugin sair.
-    if !is_on(cx, "timers") {
-        return;
-    }
+/// O começo das etiquetas das notificações do sistema: as dos alarmes, das
+/// contagens e do pomodoro.
+pub(super) const TAGS: &[&str] = &["alarm:", "countdown:", "pomodoro"];
+
+/// O clique numa notificação do sistema.
+pub(super) fn clicked(response: SystemNotificationResponse, cx: &mut App) {
     let key = alarms::shared(cx).read(cx).key_of(&response.tag);
     let action = response.action_id.as_deref().and_then(act_of);
     match (key, action) {

@@ -92,9 +92,9 @@ fn a_pinned_microphone_out_of_the_list_keeps_its_name() {
         name: "Microfone da mesa".to_owned(),
     };
     let labels = |listed: &[Device]| -> Vec<(String, String)> {
-        let offered = offered(listed, Some(&pinned)).into_iter();
+        let offered = offered(&[], listed, Some(&pinned)).into_iter();
         let offered = offered.map(|(id, name)| (id.to_string(), name.to_string()));
-        offered.skip(1).collect()
+        offered.collect()
     };
     let kept = (pinned.id.clone(), pinned.name.clone());
     // Antes de o driver responder, e com o aparelho desligado.

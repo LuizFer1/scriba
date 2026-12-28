@@ -8,6 +8,7 @@ mod computer;
 pub mod flac;
 mod input;
 mod labels;
+mod mix;
 mod mono;
 mod notices;
 mod output;
@@ -27,11 +28,13 @@ pub mod testing;
 pub mod transcribe;
 mod view;
 mod volume;
+mod watch;
 mod wav;
 
 pub use blocks::{install, use_system_devices};
 pub use computer::ComputerSound;
 pub use input::{Device, Input, InputError, Microphone, Stream};
+pub use mix::ALL_OUTPUTS;
 pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{Missing, RecordError, Recorder, Status};
@@ -121,6 +124,7 @@ fn register(cx: &mut Registrar) {
         ..Service::IDLE
     };
     register_service(cx, service);
+    notices::register(cx);
     let mut commands: Vec<(&str, &str, Handler)> = vec![
         ("audio.record", "cmd.audio_record", service::record),
         ("audio.pause", "cmd.audio_pause", service::pause),

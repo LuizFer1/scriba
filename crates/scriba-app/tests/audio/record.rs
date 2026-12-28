@@ -2,6 +2,7 @@
 //! na nota onde o cursor estava quando a gravação começou.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Modifiers, TestAppContext, Window};
@@ -10,7 +11,7 @@ use scriba_app::plugins::turn_off;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
 use scriba_plugin_audio::testing::{DEVICE_ID, Feed, Playing, computer, microphone};
-use scriba_plugin_audio::{DEVICES_CHECK, InputError, duration, install_inputs};
+use scriba_plugin_audio::{DEVICES_CHECK, Input, InputError, duration, install_inputs};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
@@ -32,9 +33,18 @@ pub(super) fn rig<'a>(cx: &'a mut TestAppContext) -> Recording<'a> {
 }
 
 fn rig_with<'a>(cx: &'a mut TestAppContext, note: &str) -> Recording<'a> {
+    rig_hearing(cx, note, microphone())
+}
+
+/// Como [`rig`], com outro microfone.
+pub(super) fn rig_hearing<'a>(
+    cx: &'a mut TestAppContext,
+    note: &str,
+    (microphone, feed): (Arc<dyn Input>, Feed),
+) -> Recording<'a> {
     let mut rig = player_rig(cx, note);
     let pending = tempfile::tempdir().unwrap();
-    let ((microphone, feed), (computer, playing)) = (microphone(), computer());
+    let (computer, playing) = computer();
     let folder = pending.path().to_owned();
     rig.cx
         .update(|_, cx| install_inputs(microphone, computer, folder, cx));

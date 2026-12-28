@@ -6,12 +6,11 @@ use std::time::Duration;
 
 use crate::input::{InputError, QUEUE};
 use crate::sources::{Source, Sources};
+use crate::watch::Watch;
 use crate::wav::WavWriter;
 
 /// Quanto esperar por som antes de olhar os pedidos.
 const TICK: Duration = Duration::from_millis(50);
-/// Abaixo disto (-60 dB), do computador só vem silêncio.
-const AUDIBLE: f32 = 1e-3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordError {
@@ -23,12 +22,14 @@ pub enum RecordError {
     Disk(io::ErrorKind),
 }
 
-/// O que faltou do som do computador numa reunião. A gravação continua.
+/// O que falta do som do computador numa reunião. A gravação continua.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// A saída sumiu no meio; daqui em diante, só o microfone.
     Lost,
-    /// Nada tocou, do começo ao fim.
+    /// Há um bom tempo nada toca.
+    Quiet,
+    /// Nada tocou, do começo ao fim; chega no fim.
     Silent,
 }
 
@@ -36,11 +37,9 @@ pub enum Missing {
 pub enum Status {
     /// Quatro vezes por segundo de som gravado; o nível, o do microfone, vai de
     /// 0 a 5.
-    Progress {
-        duration: Duration,
-        level: u8,
-    },
-    Computer(Missing),
+    Progress { duration: Duration, level: u8 },
+    /// Só quando muda; `None` se não falta mais.
+    Computer(Option<Missing>),
     /// A última: o arquivo está fechado, com o que deu para gravar.
     Ended {
         duration: Duration,
@@ -51,6 +50,7 @@ pub enum Status {
 enum Request {
     Pause,
     Resume,
+    HearAll,
     Stop,
 }
 
@@ -93,6 +93,11 @@ impl Recorder {
         self.ask(Request::Resume);
     }
 
+    /// Numa reunião, passa a ouvir todas as saídas do computador.
+    pub fn hear_all(&self) {
+        self.ask(Request::HearAll);
+    }
+
     pub fn stop(&self) {
         self.ask(Request::Stop);
     }
@@ -119,17 +124,17 @@ fn record(
         Ok(track) => track,
         Err(error) => return (Duration::ZERO, Some(disk(error))),
     };
-    let (mut paused, mut lost) = (false, false);
+    let mut wishes = Wishes::default();
     let error = loop {
         let block = sources.read(TICK);
         // Pedidos depois do som: o que foi pedido antes dele chegar já vale.
-        let stop = obey(asked, &mut paused);
-        if !lost && sources.lost_computer() {
-            lost = true;
-            let _ = tell.send_blocking(Status::Computer(Missing::Lost));
+        wishes.gather(asked);
+        if std::mem::take(&mut wishes.hear_all) {
+            sources.hear_all();
+            track.watch.iter_mut().for_each(Watch::restart);
         }
         match block {
-            Ok(block) if !paused => match track.add(&block) {
+            Ok(block) if !wishes.paused => match track.add(&block) {
                 Ok(Some(progress)) => {
                     let _ = tell.send_blocking(progress);
                 }
@@ -139,10 +144,15 @@ fn record(
             Ok(_) => {}
             Err(error) => break Some(RecordError::Input(error)),
         }
-        if stop && paused {
+        if let Some(watch) = &mut track.watch
+            && let Some(missing) = watch.news(sources.lost_computer())
+        {
+            let _ = tell.send_blocking(Status::Computer(missing));
+        }
+        if wishes.stop && wishes.paused {
             break None;
         }
-        if stop {
+        if wishes.stop {
             break drain(&mut sources, &mut track).err().map(disk);
         }
     };
@@ -151,9 +161,9 @@ fn record(
         Some(RecordError::Disk(_)) => track.wav.update_header(),
         _ => track.finish(&sources.finish()),
     };
-    let meeting = sources.channels() > 1 && track.written > 0;
-    if meeting && !lost && !track.heard_computer {
-        let _ = tell.send_blocking(Status::Computer(Missing::Silent));
+    let silent = track.watch.as_ref().is_some_and(|watch| watch.silent);
+    if silent && track.written > 0 {
+        let _ = tell.send_blocking(Status::Computer(Some(Missing::Silent)));
     }
     (track.duration(), error.or(closed.map_err(disk).err()))
 }
@@ -169,14 +179,28 @@ fn drain(sources: &mut Sources, track: &mut Track<impl Write + Seek>) -> io::Res
     Ok(())
 }
 
-/// Atende os pedidos à espera; `true` se é para parar.
-fn obey(asked: &Receiver<Request>, paused: &mut bool) -> bool {
-    loop {
-        match asked.try_recv() {
-            Ok(Request::Pause) => *paused = true,
-            Ok(Request::Resume) => *paused = false,
-            Ok(Request::Stop) | Err(TryRecvError::Disconnected) => return true,
-            Err(TryRecvError::Empty) => return false,
+/// O que já se pediu à gravação.
+#[derive(Default)]
+struct Wishes {
+    paused: bool,
+    hear_all: bool,
+    stop: bool,
+}
+
+impl Wishes {
+    /// Junta os pedidos à espera.
+    fn gather(&mut self, asked: &Receiver<Request>) {
+        loop {
+            match asked.try_recv() {
+                Ok(Request::Pause) => self.paused = true,
+                Ok(Request::Resume) => self.paused = false,
+                Ok(Request::HearAll) => self.hear_all = true,
+                Ok(Request::Stop) | Err(TryRecvError::Disconnected) => {
+                    self.stop = true;
+                    return;
+                }
+                Err(TryRecvError::Empty) => return,
+            }
         }
     }
 }
@@ -196,7 +220,8 @@ struct Track<W> {
     /// Quadros, e a soma dos quadrados do microfone, desde o último aviso.
     heard: usize,
     energy: f32,
-    heard_computer: bool,
+    /// Só numa reunião.
+    watch: Option<Watch>,
 }
 
 impl<W: Write + Seek> Track<W> {
@@ -209,7 +234,7 @@ impl<W: Write + Seek> Track<W> {
             undeclared: 0,
             heard: 0,
             energy: 0.,
-            heard_computer: false,
+            watch: (channels > 1).then(|| Watch::new(rate)),
         })
     }
 
@@ -242,9 +267,9 @@ impl<W: Write + Seek> Track<W> {
         self.undeclared += frames;
         self.heard += frames;
         for frame in block.chunks_exact(self.channels) {
-            if let [own, computer @ ..] = frame {
-                self.energy += own * own;
-                self.heard_computer |= computer.iter().any(|s| s.abs() > AUDIBLE);
+            self.energy += frame[0] * frame[0];
+            if let (Some(watch), Some(computer)) = (&mut self.watch, frame.get(1)) {
+                watch.hear(*computer);
             }
         }
         Ok(())

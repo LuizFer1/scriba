@@ -12,6 +12,7 @@ use scriba_plugin_audio::{InputError, duration, flac, install_inputs};
 use scriba_shell::testing::*;
 
 use super::leaving::crashed_with;
+use super::outputs::delivered;
 use super::record::{NOTE, Recording, flacs, notices, rig, settings_row};
 use super::transcribe::desk;
 use super::wav;
@@ -56,8 +57,8 @@ fn the_output_picked_in_settings_is_the_one_heard(cx: &mut TestAppContext) {
     let shell = recording.rig.shell.clone();
     settings_row(&mut recording, "som do computador");
     recording.rig.click("audio-output");
-    // "Padrão do sistema" e, abaixo, o que a entrada lista.
-    for key in ["down", "down", "enter"] {
+    // "Padrão do sistema", "Todas as saídas" e, abaixo, o que a entrada lista.
+    for key in ["down", "down", "down", "enter"] {
         keys(recording.rig.cx, key);
     }
     let audio = |cx: &App| app::settings(cx).audio.clone();
@@ -155,6 +156,11 @@ fn a_microphone_that_goes_away_ends_the_meeting(cx: &mut TestAppContext) {
     assert!(recording.on_disk().contains(&embed));
     assert_eq!(notices(&mut recording.rig), 1);
     recording.rig.shows("audio-warning");
+    // Quem está na reunião está em outra janela.
+    let outside = delivered(&recording);
+    assert_eq!(outside.len(), 1);
+    assert_eq!(outside[0].title, "A gravação parou: o microfone sumiu");
+    assert_eq!(outside[0].body, "Os 1 s gravados já estão na nota.");
 }
 
 #[gpui_kit::test]

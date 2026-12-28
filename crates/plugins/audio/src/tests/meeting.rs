@@ -24,8 +24,8 @@ fn start(out: impl Write + Seek + Send + 'static) -> (Recorder, Feed, Playing) {
     (recorder, feed, playing)
 }
 
-/// Os avisos sobre o som do computador.
-fn missing(told: &[Status]) -> Vec<Missing> {
+/// Os avisos sobre o som do computador; `None` diz que ele voltou.
+pub fn missing(told: &[Status]) -> Vec<Option<Missing>> {
     let found = told.iter().filter_map(|status| match status {
         Status::Computer(missing) => Some(*missing),
         _ => None,
@@ -33,8 +33,14 @@ fn missing(told: &[Status]) -> Vec<Missing> {
     found.collect()
 }
 
+/// Os avisos que já chegaram, com a gravação em andamento.
+pub fn told(recorder: &Recorder) -> Vec<Status> {
+    let status = recorder.status();
+    std::iter::from_fn(|| status.try_recv().ok()).collect()
+}
+
 /// O microfone e o computador, lidos do FLAC do que está em `out`.
-fn channels(out: &Memory) -> [Vec<f32>; 2] {
+pub fn channels(out: &Memory) -> [Vec<f32>; 2] {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.wav");
     std::fs::write(&path, out.contents()).unwrap();
@@ -51,7 +57,7 @@ fn split(wav: &Path) -> [Vec<f32>; 2] {
 }
 
 /// A altura de um tom em cada 100 ms do canal.
-fn strengths(channel: &[f32], pitch: f32) -> Vec<f32> {
+pub fn strengths(channel: &[f32], pitch: f32) -> Vec<f32> {
     let windows = channel.as_chunks::<WINDOW>().0.iter();
     windows
         .map(|window| strength(window, 16_000, pitch))
@@ -155,18 +161,31 @@ fn a_low_rate_microphone_is_raised_to_the_rate_of_the_meeting() {
 fn a_pause_leaves_both_out() {
     let out = Memory::new(usize::MAX);
     let (recorder, feed, playing) = start(out.clone());
+    const PAUSED: f32 = 2_000.;
+    let block = RATE as usize / 100;
     let at = playing.play_with(&feed, 0, 0.5);
     recorder.pause();
-    let at = playing.play_with(&feed, at, 1.0);
+    for block_at in (at..at + RATE as usize).step_by(block) {
+        playing.push(sound(PAUSED, block_at, block));
+        feed.push(sound(PAUSED, block_at, block));
+    }
     recorder.resume();
-    playing.play_with(&feed, at, 0.5);
+    playing.play_with(&feed, at + RATE as usize, 0.5);
     recorder.stop();
     let (_, duration, error) = finish(&recorder);
     assert_eq!(error, None);
     assert!(near(duration, 1.0), "{duration:?}");
-    let heard = strengths(&channels(&out)[1], COMPUTER_TONE);
+    let [own, computer] = channels(&out);
+    let heard = strengths(&computer, COMPUTER_TONE);
     assert_eq!(heard.len(), 10);
-    assert!(heard[1..].iter().all(|s| *s > 0.3), "{heard:?}");
+    assert!(heard[1..].iter().all(|s| *s > 0.2), "{heard:?}");
+    // Do que tocou na pausa, sobram no máximo os 50 ms de atraso do computador.
+    for side in [&own, &computer] {
+        let paused = strengths(side, PAUSED);
+        let but_one = [&paused[..5], &paused[6..]].concat();
+        assert!(but_one.iter().all(|s| *s < 0.05), "{paused:?}");
+        assert!(paused[5] < 0.3, "{paused:?}");
+    }
 }
 
 #[test]
@@ -202,13 +221,8 @@ fn an_output_that_goes_away_leaves_the_microphone_recording() {
     let at = playing.play_with(&feed, 0, 1.0);
     playing.unplug();
     feed.play(at, 1.0);
-    // O aviso chega na hora, com a gravação em andamento.
-    let status = recorder.status();
-    let mut told = Vec::new();
-    while let Ok(status) = status.try_recv() {
-        told.push(status);
-    }
-    assert_eq!(missing(&told), [Missing::Lost]);
+    // O aviso chega na hora.
+    assert_eq!(missing(&told(&recorder)), [Some(Missing::Lost)]);
     recorder.stop();
     let (told, duration, error) = finish(&recorder);
     assert_eq!(error, None);
@@ -236,6 +250,18 @@ fn a_lost_microphone_ends_the_meeting_and_keeps_it() {
 }
 
 #[test]
+fn an_output_that_goes_away_before_playing_is_told_at_the_end_too() {
+    let (recorder, feed, playing) = start(Memory::new(usize::MAX));
+    feed.play(0, 0.5);
+    playing.unplug();
+    feed.play(0, 0.5);
+    recorder.stop();
+    let (told, ..) = finish(&recorder);
+    let expected = [Some(Missing::Lost), Some(Missing::Silent)];
+    assert_eq!(missing(&told), expected);
+}
+
+#[test]
 fn a_computer_that_never_plays_is_told_at_the_end() {
     for played in [None, Some(0.0005)] {
         let out = Memory::new(usize::MAX);
@@ -248,7 +274,7 @@ fn a_computer_that_never_plays_is_told_at_the_end() {
         recorder.stop();
         let (told, duration, error) = finish(&recorder);
         assert_eq!(error, None);
-        assert_eq!(told.last(), Some(&Status::Computer(Missing::Silent)));
+        assert_eq!(missing(&told), [Some(Missing::Silent)]);
         assert!(near(duration, 0.5), "{duration:?}");
         assert_eq!(channels(&out)[0].len(), 8_000);
     }

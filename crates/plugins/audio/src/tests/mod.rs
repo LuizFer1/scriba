@@ -6,6 +6,7 @@ mod files;
 mod input;
 mod meeting;
 mod output;
+mod outputs;
 mod player;
 mod recorder;
 mod resample;

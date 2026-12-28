@@ -3,6 +3,7 @@
 //! da gravação em qualquer aviso. O som do computador está em
 //! [`crate::computer`].
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -13,8 +14,8 @@ use rodio::cpal::{
     self, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedStreamConfig,
 };
 
-/// Blocos na fila entre o driver e quem grava: uns 10 s.
-pub(crate) const QUEUE: usize = 1000;
+/// Blocos na fila entre o driver e quem grava: uns 30 s.
+pub(crate) const QUEUE: usize = 3000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InputError {
@@ -130,7 +131,9 @@ pub(crate) fn find(
 
 fn listed(device: cpal::Device) -> Option<Device> {
     let id = device.id().ok()?.to_string();
-    let name = device.description().ok()?.name().to_owned();
+    // O `cpal` entra em pânico com um aparelho que some enquanto é descrito.
+    let described = catch_unwind(AssertUnwindSafe(|| device.description()));
+    let name = described.ok()?.ok()?.name().to_owned();
     Some(Device { id, name })
 }
 
@@ -181,7 +184,7 @@ where
                 return;
             }
             let block = data.iter().map(|sample| sample.to_sample::<f32>());
-            // Fila cheia é quem grava parado há 10 s: não há o que fazer aqui.
+            // Fila cheia é quem grava parado há 30 s: não há o que fazer aqui.
             let _ = blocks.try_send(block.collect());
         },
         move |error: cpal::Error| {

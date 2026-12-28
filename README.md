@@ -138,7 +138,7 @@ No Windows, o comando *Gravar reunião* grava o microfone e o som do computador 
 
 - **Use fone.** Com caixas de som, o microfone também ouve os participantes, e as falas deles saem repetidas como suas.
 - **Entra tudo o que o computador toca,** também notificações e músicas. Com o Windows sem som, os participantes não são gravados.
-- **Outra saída de som.** Se a reunião não toca na saída padrão do Windows, escolha a certa em *Configurações → Notas de áudio → Som do computador*.
+- **Outra saída de som.** O Scriba ouve a saída padrão do Windows. Se passar 1 minuto sem som do computador, um aviso oferece *Gravar todas* as saídas, e a gravação continua. Para ouvir sempre todas, ou uma fixa, use *Configurações → Notas de áudio → Som do computador*.
 - **Avise quem está na reunião.** O Scriba não avisa ninguém de que está gravando.
 
 ### Transcrever

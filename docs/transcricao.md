@@ -39,6 +39,18 @@ O motor que vai no Scriba: `transcribe-cpp` compilado para AVX2, sem AVX-512, co
 
 O erro por tipo de fala vem do alinhamento do texto inteiro com a referência. Uma máquina de 4 GB não foi testada.
 
+## Medição da reunião (0.2.11)
+
+Cortar nas pausas de cada lado gera trechos menores que os blocos de 20 a 35 s. Com o Cohere Nano, 56 dos trechos acima numa conversa de dois lados (8 min 29 s, 1.055 palavras), em 2026-12-28:
+
+| Caminho | Erro | Eu | Participantes |
+|---|---|---|---|
+| Um canal, em blocos | 11,4% | | |
+| Por lado, nas pausas | 8,8% | 13,8% | 4,8% |
+| Cada lado sozinho, em blocos | | 12,5% | 6,9% |
+
+Oito respostas de 0,4 a 0,9 s ("Sim", "Ok", "Isso") saíram todas; "Aham" virou "Uh-huh". Um minuto de chiado e teclado não gerou texto.
+
 ## Como entra no Scriba
 
 - [`transcribe-cpp`](https://crates.io/crates/transcribe-cpp) 0.6.0, MIT, compila C++ com CMake: Cohere, Parakeet Ultra, Whisper.

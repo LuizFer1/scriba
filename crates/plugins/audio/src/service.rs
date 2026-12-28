@@ -23,6 +23,7 @@ use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_di
 use crate::blocks::{NowPlaying, system_devices};
 use crate::computer::ComputerSound;
 use crate::input::{Input, InputError, Microphone};
+use crate::mix::ALL_OUTPUTS;
 use crate::pending::{self, Target};
 use crate::recorder::{Missing, RecordError, Recorder, Status};
 use crate::sources::Source;
@@ -96,6 +97,8 @@ pub(crate) struct Live {
     pub duration: Duration,
     /// De 0 a 5.
     pub level: u8,
+    /// Ouve todas as saídas do computador.
+    all_outputs: bool,
 }
 
 #[derive(Default)]
@@ -183,6 +186,10 @@ impl Recording {
         }
     }
 
+    fn hears_all(&self) -> bool {
+        matches!(&self.stage, Stage::Recording(live) if live.all_outputs)
+    }
+
     pub(crate) fn toggle_pause(&mut self, cx: &mut Context<Self>) {
         let Stage::Recording(live) = &mut self.stage else {
             return;
@@ -194,6 +201,17 @@ impl Recording {
         }
         live.paused = !live.paused;
         cx.refresh_windows();
+    }
+
+    /// Passa a ouvir todas as saídas do computador; `false` se já não há
+    /// gravação.
+    pub(crate) fn hear_all(&mut self) -> bool {
+        let Stage::Recording(live) = &mut self.stage else {
+            return false;
+        };
+        live.recorder.hear_all();
+        live.all_outputs = true;
+        true
     }
 
     /// Começa a gravar para a nota em foco, que precisa estar em edição. Numa
@@ -233,6 +251,10 @@ impl Recording {
         };
         let microphone = source(inputs.microphone, audio.microphone.as_ref());
         let computer = meeting.then(|| source(inputs.computer, audio.output.as_ref()));
+        let output = computer
+            .as_ref()
+            .and_then(|source| source.device.as_deref());
+        let all_outputs = output == Some(ALL_OUTPUTS);
         let started =
             pending::create(&inputs.folder, target, SystemTime::now()).and_then(|(wav, file)| {
                 let recorder = Recorder::start(microphone, computer, file).inspect_err(|_| {
@@ -262,6 +284,7 @@ impl Recording {
             paused: false,
             duration: Duration::ZERO,
             level: 0,
+            all_outputs,
         };
         self.set(Stage::Recording(live), cx);
         Self::follow(take, status, cx);
@@ -292,12 +315,14 @@ impl Recording {
                             return;
                         }
                     }
-                    Status::Computer(Missing::Lost) => {
+                    Status::Computer(Some(Missing::Silent)) => end.silent = true,
+                    Status::Computer(missing) => {
+                        let all = this.read_with(cx, |this, _| this.hears_all());
+                        let all = all.unwrap_or_default();
                         let _ = take.window.update(cx, |_, window, cx| {
-                            notices::computer_lost(window, cx);
+                            notices::computer(missing, all, window, cx);
                         });
                     }
-                    Status::Computer(Missing::Silent) => end.silent = true,
                     Status::Ended { duration, error } => {
                         (end.duration, end.failure) = (Some(duration), error);
                         break;
@@ -335,6 +360,9 @@ pub(crate) fn recording_name(at: DateTime, meeting: bool) -> String {
 /// libera a próxima e avisa.
 async fn conclude(this: WeakEntity<Recording>, take: Take, end: End, cx: &mut AsyncApp) {
     let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
+    let _ = take
+        .window
+        .update(cx, |_, window, cx| notices::clear_live(window, cx));
     let saved = save(&take, end.duration, cx).await;
     let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
     let _ = take.window.update(cx, |_, window, cx| {

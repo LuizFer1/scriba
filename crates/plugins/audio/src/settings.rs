@@ -17,6 +17,7 @@ use scriba_shell::settings_page::registry::{Group, SettingsPage, register_settin
 use scriba_shell::theme::metrics::SETTINGS_SELECT;
 
 use crate::input::{Device, Input};
+use crate::mix::ALL_OUTPUTS;
 use crate::{screens, service};
 
 /// O título da página.
@@ -61,13 +62,19 @@ fn page(_: &Vault, cx: &App) -> Page {
 /// Um aparelho que se escolhe na página.
 struct Choice {
     id: &'static str,
+    /// O que vem antes dos aparelhos: o valor e a chave do nome.
+    fixed: &'static [(&'static str, &'static str)],
     input: fn(&App) -> Option<Arc<dyn Input>>,
     pinned: fn(&AudioSettings) -> Option<&SoundDevice>,
     pin: fn(&mut AudioSettings, Option<SoundDevice>),
 }
 
+/// O aparelho do sistema não tem identificador.
+const SYSTEM: (&str, &str) = ("", "settings.audio.microphone.system");
+
 const MICROPHONE: Choice = Choice {
     id: "audio-microphone",
+    fixed: &[SYSTEM],
     input: service::microphone,
     pinned: |audio| audio.microphone.as_ref(),
     pin: |audio, device| audio.microphone = device,
@@ -75,6 +82,7 @@ const MICROPHONE: Choice = Choice {
 
 const OUTPUT: Choice = Choice {
     id: "audio-output",
+    fixed: &[SYSTEM, (ALL_OUTPUTS, "settings.audio.output.all")],
     input: service::computer,
     pinned: |audio| audio.output.as_ref(),
     pin: |audio, device| audio.output = device,
@@ -131,7 +139,7 @@ fn device_control(choice: &'static Choice, window: &mut Window, cx: &mut App) ->
     let listed = window.use_keyed_state(key, cx, |_, cx| Listed::follow(input, cx));
     let devices = listed.read(cx).devices.as_deref();
     let pinned = (choice.pinned)(&app::settings(cx).audio);
-    let choices = offered(devices.unwrap_or_default(), pinned);
+    let choices = offered(choice.fixed, devices.unwrap_or_default(), pinned);
     let current = pinned.map(|device| device.id.clone());
     let current = SharedString::from(current.unwrap_or_default());
     let control = if devices.is_some() {
@@ -147,23 +155,23 @@ fn device_control(choice: &'static Choice, window: &mut Window, cx: &mut App) ->
     div().debug_selector(|| id.to_owned()).child(control)
 }
 
-/// O do sistema, os ligados e o fixado, que segue na lista com o nome guardado
+/// As de `fixed`, os ligados e o fixado, que segue na lista com o nome guardado
 /// enquanto não aparece entre eles.
 pub(crate) fn offered(
+    fixed: &[(&'static str, &'static str)],
     listed: &[Device],
     pinned: Option<&SoundDevice>,
 ) -> Vec<(SharedString, SharedString)> {
-    let system = (
-        SharedString::default(),
-        t("settings.audio.microphone.system"),
-    );
-    let missing = pinned.filter(|pinned| listed.iter().all(|device| device.id != pinned.id));
-    let devices = listed
-        .iter()
-        .map(|device| (&device.id, &device.name))
-        .chain(missing.map(|pinned| (&pinned.id, &pinned.name)))
-        .map(|(id, name)| (id.clone().into(), name.clone().into()));
-    std::iter::once(system).chain(devices).collect()
+    let fixed = fixed.iter().map(|(id, key)| ((*id).into(), t(key)));
+    let named = |id: &str, name: &str| (id.to_owned().into(), name.to_owned().into());
+    let listed = listed.iter().map(|device| named(&device.id, &device.name));
+    let mut choices: Vec<(SharedString, SharedString)> = fixed.chain(listed).collect();
+    if let Some(pinned) = pinned
+        && choices.iter().all(|(id, _)| *id != pinned.id)
+    {
+        choices.push(named(&pinned.id, &pinned.name));
+    }
+    choices
 }
 
 /// O escolhido; `None`, do texto vazio, é o do sistema.
