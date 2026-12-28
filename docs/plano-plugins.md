@@ -438,6 +438,21 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Riscos.** É o maior item do plano. Se for preciso cortar, a Parte 1 sai sozinha como versão e já é útil.
 
+**O que mudou em relação a este plano.** O traço à mão é um porte próprio do `rough.js`, e não o `roughr`: a mesma semente dá a mesma linha do Excalidraw. O desenho inteiro passa por SVG e vira imagem com o `resvg` que já vinha com o GPUI. Um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas; o clique no link funciona. Um SVG de fora, numa nota ou num desenho, passou a ser lido sem abrir arquivo nem endereço da rede, e com teto de tamanho. Um link de nota só abre endereços da web e de e-mail e arquivos do vault que não são programas; o resto é mostrado na pasta.
+
+**Problemas conhecidos do Quadro.**
+
+- Exportar um `.excalidraw` leva junto as imagens do vault que o desenho cita, com o que houver dentro delas, como o lugar de uma foto.
+- Trocar no disco uma imagem citada, com o mesmo nome, só aparece quando o desenho é reaberto.
+- Colar um SVG ou um JSON muito grande segura a tela enquanto ele é lido.
+- Uma seta em cotovelo fica como veio: o Scriba não refaz a rota dela.
+- As fontes do Excalidraw que não vêm no Scriba aparecem com uma fonte parecida do sistema. O arquivo continua com a original.
+- O menu de um elemento, o fundo do diálogo de exportar e o controle de opacidade são os comuns do programa, e diferem um pouco do desenho aprovado.
+- Gravar um desenho de 500 elementos segura a tela por cerca de 60 ms, 0,3 s depois do último gesto. Um arquivo de 6 MB, por cerca de 90 ms.
+- Quando as imagens de um desenho passam de 512 MB, as que sobram aparecem como uma caixa cinza.
+- Um SVG montado de propósito para gastar memória, com dezenas de camadas ou de máscaras uma dentro da outra, ainda fecha o Scriba, como antes da 0.2.9. Ele não lê arquivo nem rede. A saída é pintar SVG de fora em outro processo, com teto de memória.
+- Busca, Tags, Backlinks e Links de saída mostram `desenho.excalidraw`, com o sufixo que a árvore e a paleta escondem.
+
 **O que mudou em relação a este plano.** O traço é um porte próprio do `rough.js`, porque o `roughr` usa outro gerador de números e o desenho mudaria ao passar de um programa para o outro. Cada elemento vira uma imagem, e só o que está à vista a mantém. O desenho novo é uma nota `.excalidraw.md`; um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas. As fontes Excalifont e Virgil vão no executável (OFL-1.1). Desagrupar não tem atalho, porque Ctrl+Shift+G já abre o Grafo.
 
 ### 0.3.0 — Plugins da comunidade

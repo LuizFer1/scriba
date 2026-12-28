@@ -88,12 +88,12 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 - Criar: `crates/plugins/draw/{Cargo.toml,src/lib.rs}`, `src/scene/{mod,element,json,container,tests}.rs`, `tests/files/`
 - Mudar: `Cargo.toml`, `Cargo.lock`, `crates/scriba-core/src/boundaries_tests.rs`
 
-- [ ] **Passo 1: a cena.** `Scene { elements: Vec<Element>, files, app_state, rest }`. `Element { raw: Map<String, Value>, kind: Kind, … }` com os campos comuns já lidos: `id`, `x`, `y`, `width`, `height`, `angle`, cores, `fillStyle`, `strokeWidth`, `strokeStyle`, `roughness`, `roundness`, `opacity`, `seed`, `groupIds`, `boundElements`, `link`, `locked`, `isDeleted`. `Kind`: `Rectangle`, `Diamond`, `Ellipse`, `Line`, `Arrow`, `Freedraw`, `Text`, `Image`, `Frame` e `Unknown`. Um campo ausente recebe o padrão do Excalidraw só na leitura; não é escrito.
-- [ ] **Passo 2: o JSON** mantém a ordem dos campos e o recuo do original (`preserve_order` do `serde_json`). `Scene::write(&self, original: &str) -> String` troca só o trecho dos elementos mudados. Um elemento mudado sobe `version`, troca `versionNonce` e `updated`.
-- [ ] **Passo 3: a nota.** `container.rs` acha a seção `## Drawing` e a cerca `json` ou `compressed-json` (`lz-str` 0.2, `compress_to_base64`, em blocos de 256 caracteres separados por linha vazia). Grava na mesma forma em que leu. Mantém tudo o que está fora das seções do Excalidraw.
-- [ ] **Passo 4: textos e links da nota.** `## Text Elements` (`texto ^id`) e `## Element Links` (`id: [[Nota]]`) acompanham a cena, porque o plugin do Obsidian dá prioridade a eles. `## Embedded Files` (`id: [[imagem.png]]`) diz de onde vêm as imagens.
-- [ ] **Passo 5: limites.** Arquivo de até 50 MB, 20 mil elementos, 100 mil pontos por traço. Acima disso, ou com JSON inválido, `Error` com a linha; o arquivo não é tocado.
-- [ ] **Passo 6: testes** com arquivos reais dos dois formatos, compactado e não:
+- [x] **Passo 1: a cena.** `Scene { elements: Vec<Element>, files, app_state, rest }`. `Element { raw: Map<String, Value>, kind: Kind, … }` com os campos comuns já lidos: `id`, `x`, `y`, `width`, `height`, `angle`, cores, `fillStyle`, `strokeWidth`, `strokeStyle`, `roughness`, `roundness`, `opacity`, `seed`, `groupIds`, `boundElements`, `link`, `locked`, `isDeleted`. `Kind`: `Rectangle`, `Diamond`, `Ellipse`, `Line`, `Arrow`, `Freedraw`, `Text`, `Image`, `Frame` e `Unknown`. Um campo ausente recebe o padrão do Excalidraw só na leitura; não é escrito.
+- [x] **Passo 2: o JSON** mantém a ordem dos campos e o recuo do original (`preserve_order` do `serde_json`). `Scene::write(&self, original: &str) -> String` troca só o trecho dos elementos mudados. Um elemento mudado sobe `version`, troca `versionNonce` e `updated`.
+- [x] **Passo 3: a nota.** `container.rs` acha a seção `## Drawing` e a cerca `json` ou `compressed-json` (`lz-str` 0.2, `compress_to_base64`, em blocos de 256 caracteres separados por linha vazia). Grava na mesma forma em que leu. Mantém tudo o que está fora das seções do Excalidraw.
+- [x] **Passo 4: textos e links da nota.** `## Text Elements` (`texto ^id`) e `## Element Links` (`id: [[Nota]]`) acompanham a cena, porque o plugin do Obsidian dá prioridade a eles. `## Embedded Files` (`id: [[imagem.png]]`) diz de onde vêm as imagens.
+- [x] **Passo 5: limites.** Arquivo de até 50 MB, 20 mil elementos, 100 mil pontos por traço. Acima disso, ou com JSON inválido, `Error` com a linha; o arquivo não é tocado.
+- [x] **Passo 6: testes** com arquivos reais dos dois formatos, compactado e não:
   - ler e gravar sem mexer devolve os mesmos bytes;
   - mover um elemento muda só o trecho dele;
   - um tipo e um campo inventados sobrevivem a uma edição;
@@ -107,13 +107,13 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/paint/{mod,shapes,lines,freehand,text,fonts,raster,tests}.rs`, `assets/fonts/` com as licenças
 
-- [ ] **Passo 1:** `svg(scene, elements, theme) -> String`. Formas pelo `rough.rs` do protótipo, com o gabarito de 864 casos reduzido a uma amostra de cada forma em `tests/files/`. Opções do Excalidraw (`shape.ts`, copiado em `target-referencia/proto-quadro/fonte/`): `fillWeight` = metade da espessura, `hachureGap` = 4 vezes, tracejado `[8, 8 + e]`, pontilhado `[1,5, 6 + e]`, `roughness` reduzida em formas pequenas. Cantos arredondados (25% do lado menor, com teto de 32 px no tipo 3), giro, opacidade e recorte de moldura. `ellipse.arc` (fatia de pizza) também.
-- [ ] **Passo 2:** linhas e setas, com as pontas `arrow`, `bar`, `circle`, `triangle`, `diamond` e as versões vazadas; as de cardinalidade também.
-- [ ] **Passo 3:** traço livre pelo `perfect_freehand`, com a pressão gravada ou simulada: tamanho 4,25 vezes a espessura, `thinning` 0,6, `smoothing` 0,5, `streamline` 0,5 e saída em seno. `strokeOptions.variability: "constant"` desenha com largura fixa, 1,4 vez a espessura.
-- [ ] **Passo 4:** texto por linha, com `lineHeight`, alinhamento e quebra já presentes no arquivo. As fontes entram num `fontdb` próprio, carregado fora da thread da interface.
-- [ ] **Passo 5:** imagens: `files` (`data:`) ou o caminho do vault, com `crop` e `scale`. SVG embutido passa pelo `usvg`, que não executa script. Nada vem da rede.
-- [ ] **Passo 6:** `raster(svg, zoom, recorte) -> Pixels`, com o recorte da parte à vista e teto de 4096 px por lado, e `outline_svg(scene) -> String`, com o texto virado em contorno, para exportar.
-- [ ] **Passo 7: testes** por forma, estilo e tema, comparando imagens pequenas guardadas em `tests/files/`, com tolerância; mesma semente, mesmo traço; um SVG malicioso dentro de uma imagem não sai no resultado.
+- [x] **Passo 1:** `svg(scene, elements, theme) -> String`. Formas pelo `rough.rs` do protótipo, com o gabarito de 864 casos reduzido a uma amostra de cada forma em `tests/files/`. Opções do Excalidraw (`shape.ts`, copiado em `target-referencia/proto-quadro/fonte/`): `fillWeight` = metade da espessura, `hachureGap` = 4 vezes, tracejado `[8, 8 + e]`, pontilhado `[1,5, 6 + e]`, `roughness` reduzida em formas pequenas. Cantos arredondados (25% do lado menor, com teto de 32 px no tipo 3), giro, opacidade e recorte de moldura. `ellipse.arc` (fatia de pizza) também.
+- [x] **Passo 2:** linhas e setas, com as pontas `arrow`, `bar`, `circle`, `triangle`, `diamond` e as versões vazadas; as de cardinalidade também.
+- [x] **Passo 3:** traço livre pelo `perfect_freehand`, com a pressão gravada ou simulada: tamanho 4,25 vezes a espessura, `thinning` 0,6, `smoothing` 0,5, `streamline` 0,5 e saída em seno. `strokeOptions.variability: "constant"` desenha com largura fixa, 1,4 vez a espessura.
+- [x] **Passo 4:** texto por linha, com `lineHeight`, alinhamento e quebra já presentes no arquivo. As fontes entram num `fontdb` próprio, carregado fora da thread da interface.
+- [x] **Passo 5:** imagens: `files` (`data:`) ou o caminho do vault, com `crop` e `scale`. SVG embutido passa pelo `usvg`, que não executa script. Nada vem da rede.
+- [x] **Passo 6:** `raster(svg, zoom, recorte) -> Pixels`, com o recorte da parte à vista e teto de 4096 px por lado, e `outline_svg(scene) -> String`, com o texto virado em contorno, para exportar.
+- [x] **Passo 7: testes** por forma, estilo e tema, comparando imagens pequenas guardadas em `tests/files/`, com tolerância; mesma semente, mesmo traço; um SVG malicioso dentro de uma imagem não sai no resultado.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`. **Commit:** `Drawings render to SVG and pixels`
 
@@ -122,10 +122,10 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Mudar: `crates/scriba-shell/src/workspace/{file_kinds,tabs,file_tree,disabled_file,saving}.rs`, `crates/scriba-app/tests/shell/`
 
-- [ ] **Passo 1:** `FileKind::extension` vira `suffix` ("base", "excalidraw", "excalidraw.md"); entre dois que servem, vale o mais longo. A árvore, a aba e as sugestões de link mostram o nome sem o sufixo.
-- [ ] **Passo 2:** um arquivo que é nota e tem tipo continua nota para o índice, a busca e os links.
-- [ ] **Passo 3:** `FileView` ganha `flush(&self, cx: &mut App)`, vazio por padrão, chamado antes de salvar, trocar para o texto, fechar a aba, desligar o plugin e sair.
-- [ ] **Passo 4: testes** com um tipo de mentira: `a.xyz.md` abre na vista própria e aparece na busca; desligado, mostra o aviso da 0.2.3; `flush` é chamado nos cinco casos; `.base` continua igual.
+- [x] **Passo 1:** `FileKind::extension` vira `suffix` ("base", "excalidraw", "excalidraw.md"); entre dois que servem, vale o mais longo. A árvore, a aba e as sugestões de link mostram o nome sem o sufixo.
+- [x] **Passo 2:** um arquivo que é nota e tem tipo continua nota para o índice, a busca e os links.
+- [x] **Passo 3:** `FileView` ganha `flush(&self, cx: &mut App)`, vazio por padrão, chamado antes de salvar, trocar para o texto, fechar a aba, desligar o plugin e sair.
+- [x] **Passo 4: testes** com um tipo de mentira: `a.xyz.md` abre na vista própria e aparece na busca; desligado, mostra o aviso da 0.2.3; `flush` é chamado nos cinco casos; `.base` continua igual.
 
 **Rodar:** `T-shell`, `T-app shell`. **Commit:** `File kinds can end in .md`
 
@@ -135,12 +135,12 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 - Criar: `src/board/{mod,view,camera}.rs`, `src/{blocks,embed}.rs`, `locales/`
 - Mudar: `crates/scriba-app/src/views/mod.rs`, `crates/scriba-features/src/export/`
 
-- [ ] **Passo 1: a aba.** O quadro ocupa a área da nota, com pontos de grade só se o arquivo pedir. Pintura no modo A da Tarefa 1, fora da thread da interface, com as regras de memória de lá; enquanto a imagem nova não chega, a antiga é esticada.
-- [ ] **Passo 2: a câmera.** Roda desloca; Ctrl+roda dá zoom no ponteiro (10% a 3000%); Espaço ou botão do meio arrasta; Ctrl+0 volta a 100%; Shift+1 mostra tudo. Na barra de baixo: menos, valor e mais, e "Ver tudo". Abrir mostra o desenho inteiro.
-- [ ] **Passo 3: na nota.** `![[desenho.excalidraw]]` usa o embutido por extensão da 0.2.7 e mostra o desenho com largura de até 100% e fundo do tema; `|300` define a largura. Duplo clique abre a aba.
-- [ ] **Passo 4: na exportação.** Sai como `BlockResult::Drawing` (0.2.6), com `outline_svg` no tema claro.
-- [ ] **Passo 5: erro.** O arquivo que não pode ser lido mostra o motivo, a linha e "Ver como texto".
-- [ ] **Passo 6: testes:** abrir e fechar não muda o arquivo; zoom no ponteiro mantém o ponto; o embutido se refaz quando o arquivo muda; `plugin_leaves_and_comes_back`; com o plugin desligado, a nota mostra o texto do embutido.
+- [x] **Passo 1: a aba.** O quadro ocupa a área da nota, com pontos de grade só se o arquivo pedir. Pintura no modo A da Tarefa 1, fora da thread da interface, com as regras de memória de lá; enquanto a imagem nova não chega, a antiga é esticada.
+- [x] **Passo 2: a câmera.** Roda desloca; Ctrl+roda dá zoom no ponteiro (10% a 3000%); Espaço ou botão do meio arrasta; Ctrl+0 volta a 100%; Shift+1 mostra tudo. Na barra de baixo: menos, valor e mais, e "Ver tudo". Abrir mostra o desenho inteiro.
+- [x] **Passo 3: na nota.** `![[desenho.excalidraw]]` usa o embutido por extensão da 0.2.7 e mostra o desenho com largura de até 100% e fundo do tema; `|300` define a largura. Duplo clique abre a aba.
+- [x] **Passo 4: na exportação.** Sai como `BlockResult::Drawing` (0.2.6), com `outline_svg` no tema claro.
+- [x] **Passo 5: erro.** O arquivo que não pode ser lido mostra o motivo, a linha e "Ver como texto".
+- [x] **Passo 6: testes:** abrir e fechar não muda o arquivo; zoom no ponteiro mantém o ponto; o embutido se refaz quando o arquivo muda; `plugin_leaves_and_comes_back`; com o plugin desligado, a nota mostra o texto do embutido.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`, `T-app export`. **Commit:** `Drawings open in a tab and show in notes`
 
@@ -149,10 +149,10 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/edit/{mod,hit,select,transform,tests}.rs`; mudar `src/board/view.rs`
 
-- [ ] **Passo 1: a máquina de gestos,** sem GPUI: `Board::pointer(Event, Modifiers) -> Changes`. Estados: parado, laço, movendo, redimensionando, girando, desenhando e editando texto. Esc cancela e devolve a cena de antes.
-- [ ] **Passo 2: acertar.** Uma forma sem preenchimento é pega pela borda, com 10 px de folga na tela; preenchida, por dentro também. Um elemento preso (`locked`) não é pego. Um grupo é pego inteiro; duplo clique entra nele.
-- [ ] **Passo 3: transformar.** Oito alças e a de giro. Shift mantém a proporção e gira de 15 em 15 graus; Alt redimensiona pelo centro. Vários de uma vez, com os textos e pontos junto. Setas do teclado movem 1 px, e 5 px com Shift.
-- [ ] **Passo 4: testes** de cada gesto com eventos simulados, com o quadro girado e com zoom; mover e voltar devolve os mesmos números; elemento desconhecido se move e mantém os campos.
+- [x] **Passo 1: a máquina de gestos,** sem GPUI: `Board::pointer(Event, Modifiers) -> Changes`. Estados: parado, laço, movendo, redimensionando, girando, desenhando e editando texto. Esc cancela e devolve a cena de antes.
+- [x] **Passo 2: acertar.** Uma forma sem preenchimento é pega pela borda, com 10 px de folga na tela; preenchida, por dentro também. Um elemento preso (`locked`) não é pego. Um grupo é pego inteiro; duplo clique entra nele.
+- [x] **Passo 3: transformar.** Oito alças e a de giro. Shift mantém a proporção e gira de 15 em 15 graus; Alt redimensiona pelo centro. Vários de uma vez, com os textos e pontos junto. Setas do teclado movem 1 px, e 5 px com Shift.
+- [x] **Passo 4: testes** de cada gesto com eventos simulados, com o quadro girado e com zoom; mover e voltar devolve os mesmos números; elemento desconhecido se move e mantém os campos.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`. **Commit:** `Drawings can be selected and moved`
 
@@ -161,12 +161,12 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/edit/{create,eraser}.rs`, `src/board/toolbar.rs`
 
-- [ ] **Passo 1:** a barra do canvas (`Quadro`): Seleção (V ou 1), Mão (H), Retângulo (R ou 2), Losango (D ou 3), Elipse (O ou 4), Seta (A ou 5), Linha (L ou 6), Traço livre (P ou 7), Texto (T ou 8), Imagem (9), Borracha (E ou 0) e o cadeado, que mantém a ferramenta (Q). As letras valem só com o foco no quadro, então não entram na lista de atalhos.
-- [ ] **Passo 1b:** o seletor "Quadro | Texto" do canvas, na barra da aba, sobre `Workspace::toggle_file_source`. Ficou da Tarefa 5: depois de "Ver como texto", ou num desenho que abre bem, hoje a troca só existe pelo comando `base.toggle_source`, do plugin Bases.
-- [ ] **Passo 2:** arrastar cria a forma; Shift faz quadrado, círculo e linha em passos de 15 graus. Linha e seta também por cliques, ponto a ponto, com Enter ou duplo clique para terminar. Depois de criar, volta à Seleção com o elemento escolhido.
-- [ ] **Passo 3:** o traço livre guarda a pressão da caneta, se houver, e simplifica os pontos ao soltar.
-- [ ] **Passo 4:** a borracha apaga o que toca; Alt desmarca. O que vai ser apagado fica com 20% de opacidade até soltar.
-- [ ] **Passo 5: testes:** cada ferramenta grava um elemento que o Excalidraw aceita, com todos os campos obrigatórios (conferidos por uma lista tirada de `types.ts`); um clique sem arrastar não cria forma de tamanho zero.
+- [x] **Passo 1:** a barra do canvas (`Quadro`): Seleção (V ou 1), Mão (H), Retângulo (R ou 2), Losango (D ou 3), Elipse (O ou 4), Seta (A ou 5), Linha (L ou 6), Traço livre (P ou 7), Texto (T ou 8), Imagem (9), Borracha (E ou 0) e o cadeado, que mantém a ferramenta (Q). As letras valem só com o foco no quadro, então não entram na lista de atalhos.
+- [x] **Passo 1b:** o seletor "Quadro | Texto" do canvas, na barra da aba, sobre `Workspace::toggle_file_source`. Ficou da Tarefa 5: depois de "Ver como texto", ou num desenho que abre bem, hoje a troca só existe pelo comando `base.toggle_source`, do plugin Bases.
+- [x] **Passo 2:** arrastar cria a forma; Shift faz quadrado, círculo e linha em passos de 15 graus. Linha e seta também por cliques, ponto a ponto, com Enter ou duplo clique para terminar. Depois de criar, volta à Seleção com o elemento escolhido.
+- [x] **Passo 3:** o traço livre guarda a pressão da caneta, se houver, e simplifica os pontos ao soltar.
+- [x] **Passo 4:** a borracha apaga o que toca; Alt desmarca. O que vai ser apagado fica com 20% de opacidade até soltar.
+- [x] **Passo 5: testes:** cada ferramenta grava um elemento que o Excalidraw aceita, com todos os campos obrigatórios (conferidos por uma lista tirada de `types.ts`); um clique sem arrastar não cria forma de tamanho zero.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Shapes, lines and freehand can be drawn`
 
@@ -175,11 +175,11 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/edit/text.rs`, `src/board/text_edit.rs`
 
-- [ ] **Passo 1:** clicar com a ferramenta Texto, ou duplo clique no vazio, abre um campo no lugar, com a fonte, o tamanho e a cor do elemento e o zoom em uso. Esc ou clicar fora grava; vazio apaga.
-- [ ] **Passo 2:** duplo clique ou Enter numa forma escreve dentro dela: `containerId` no texto, `boundElements` na forma, quebra pela largura, centro nos dois eixos, 5 px de margem. A forma cresce em altura se o texto não couber.
-- [ ] **Passo 3:** em setas, o texto fica no meio, e a linha é interrompida atrás dele.
-- [ ] **Passo 4:** grava `text` (com a quebra), `originalText`, `rawText` se já existir, e a lista `## Text Elements`.
-- [ ] **Passo 5: testes:** quebra, crescimento, redimensionar a forma refaz a quebra, apagar a forma apaga o texto, acento por tecla morta e colar várias linhas.
+- [x] **Passo 1:** clicar com a ferramenta Texto, ou duplo clique no vazio, abre um campo no lugar, com a fonte, o tamanho e a cor do elemento e o zoom em uso. Esc ou clicar fora grava; vazio apaga.
+- [x] **Passo 2:** duplo clique ou Enter numa forma escreve dentro dela: `containerId` no texto, `boundElements` na forma, quebra pela largura, centro nos dois eixos, 5 px de margem. A forma cresce em altura se o texto não couber.
+- [x] **Passo 3:** em setas, o texto fica no meio, e a linha é interrompida atrás dele.
+- [x] **Passo 4:** grava `text` (com a quebra), `originalText`, `rawText` se já existir, e a lista `## Text Elements`.
+- [x] **Passo 5: testes:** quebra, crescimento, redimensionar a forma refaz a quebra, apagar a forma apaga o texto, acento por tecla morta e colar várias linhas.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Drawings hold text`
 
@@ -188,10 +188,10 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/board/style_panel.rs`, `src/edit/{style,order}.rs`
 
-- [ ] **Passo 1:** o painel do canvas, à esquerda, só com algo escolhido ou uma ferramenta de desenho ativa: cor do traço e do fundo (as cinco do Excalidraw e um campo hexadecimal), preenchimento (hachura, cruzado, sólido), espessura (1, 2, 4), estilo (sólido, tracejado, pontilhado), traçado (0, 1, 2), cantos, pontas da seta, fonte, tamanho (16, 20, 28, 36), alinhamento e opacidade. Mostra só o que serve para o que está escolhido; valores diferentes ficam sem marca.
-- [ ] **Passo 2:** o último estilo vale para o próximo elemento, enquanto a aba estiver aberta.
-- [ ] **Passo 3:** camadas (Ctrl+[ e Ctrl+], com Shift para o fundo e a frente), agrupar (Ctrl+G) e desagrupar (Ctrl+Shift+G), duplicar (Ctrl+D ou Alt+arrastar), prender (Ctrl+Shift+L) e alinhar. `index` recebe uma chave entre as vizinhas, no formato do Excalidraw.
-- [ ] **Passo 4: testes:** mudar a cor de vários é uma mudança só no desfazer; a ordem no arquivo bate com a da tela; duplicar um grupo troca todos os ids e mantém as ligações de dentro.
+- [x] **Passo 1:** o painel do canvas, à esquerda, só com algo escolhido ou uma ferramenta de desenho ativa: cor do traço e do fundo (as cinco do Excalidraw e um campo hexadecimal), preenchimento (hachura, cruzado, sólido), espessura (1, 2, 4), estilo (sólido, tracejado, pontilhado), traçado (0, 1, 2), cantos, pontas da seta, fonte, tamanho (16, 20, 28, 36), alinhamento e opacidade. Mostra só o que serve para o que está escolhido; valores diferentes ficam sem marca.
+- [x] **Passo 2:** o último estilo vale para o próximo elemento, enquanto a aba estiver aberta.
+- [x] **Passo 3:** camadas (Ctrl+[ e Ctrl+], com Shift para o fundo e a frente), agrupar (Ctrl+G) e desagrupar (Ctrl+Shift+G), duplicar (Ctrl+D ou Alt+arrastar), prender (Ctrl+Shift+L) e alinhar. `index` recebe uma chave entre as vizinhas, no formato do Excalidraw.
+- [x] **Passo 4: testes:** mudar a cor de vários é uma mudança só no desfazer; a ordem no arquivo bate com a da tela; duplicar um grupo troca todos os ids e mantém as ligações de dentro.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Drawings have style, order and groups`
 
@@ -200,10 +200,10 @@ Fora do repositório, com o mesmo `gpui-kit` do Scriba, na sessão principal.
 **Arquivos**
 - Criar: `src/edit/{history,clipboard}.rs`
 
-- [ ] **Passo 1:** `History` guarda o antes e o depois de cada elemento mudado. Um gesto é um passo. Desfazer sobe `version`, como no Excalidraw. Se o arquivo mudar por fora, a cena é relida e a lista é esvaziada.
-- [ ] **Passo 2:** copiar grava no formato `excalidraw/clipboard`, que o site também lê; colar aceita esse formato, texto (vira elemento de texto) e imagem. Colar cai no ponteiro.
-- [ ] **Passo 3:** uma imagem colada, solta ou escolhida vai para a pasta de anexos e fica em `## Embedded Files`; num `.excalidraw`, entra em `files` como `data:`, com aviso acima de 2 MB.
-- [ ] **Passo 4: testes:** 100 passos para trás e para a frente devolvem os mesmos bytes, fora `version`, `versionNonce` e `updated`; colar no Scriba o que foi copiado do site, com um arquivo de exemplo; mudança por fora com o quadro aberto.
+- [x] **Passo 1:** `History` guarda o antes e o depois de cada elemento mudado. Um gesto é um passo. Desfazer sobe `version`, como no Excalidraw. Se o arquivo mudar por fora, a cena é relida e a lista é esvaziada.
+- [x] **Passo 2:** copiar grava no formato `excalidraw/clipboard`, que o site também lê; colar aceita esse formato, texto (vira elemento de texto) e imagem. Colar cai no ponteiro.
+- [x] **Passo 3:** uma imagem colada, solta ou escolhida vai para a pasta de anexos e fica em `## Embedded Files`; num `.excalidraw`, entra em `files` como `data:`, com aviso acima de 2 MB.
+- [x] **Passo 4: testes:** 100 passos para trás e para a frente devolvem os mesmos bytes, fora `version`, `versionNonce` e `updated`; colar no Scriba o que foi copiado do site, com um arquivo de exemplo; mudança por fora com o quadro aberto.
 
 Limite aceito: apagar um texto que não é o último de `## Text Elements` e desfazer devolve o item no fim da lista. Nada se perde; muda só a ordem no arquivo.
 
@@ -214,40 +214,40 @@ Limite aceito: apagar um texto que não é o último de `## Text Elements` e des
 **Arquivos**
 - Criar: `src/edit/{binding,outline}.rs`
 
-- [ ] **Passo 1:** soltar a ponta de uma seta a até 10 px de uma forma prende: `startBinding` ou `endBinding` com `elementId`, `fixedPoint` e `mode: "orbit"`, e a seta em `boundElements` da forma. A forma ganha um contorno enquanto a ponta está perto. Ctrl impede. Bindings antigos (`focus` e `gap`) são lidos e só reescritos se a ponta mudar.
-- [ ] **Passo 2:** mover, girar ou redimensionar a forma leva a ponta até o contorno, com 5 px de distância, para retângulo, losango, elipse, texto e imagem.
-- [ ] **Passo 3:** apagar a forma solta a seta; duplicar os dois refaz a ligação entre as cópias.
-- [ ] **Passo 4:** uma seta em cotovelo mantém os trechos retos: a ponta anda, e o ponto vizinho anda no eixo dela.
-- [ ] **Passo 5: testes:** cada forma, girada e não; seta presa nos dois lados; ligação para um id que não existe é ignorada e mantida no arquivo.
+- [x] **Passo 1:** soltar a ponta de uma seta a até 10 px de uma forma prende: `startBinding` ou `endBinding` com `elementId`, `fixedPoint` e `mode: "orbit"`, e a seta em `boundElements` da forma. A forma ganha um contorno enquanto a ponta está perto. Ctrl impede. Bindings antigos (`focus` e `gap`) são lidos e só reescritos se a ponta mudar.
+- [x] **Passo 2:** mover, girar ou redimensionar a forma leva a ponta até o contorno, com 5 px de distância, para retângulo, losango, elipse, texto e imagem.
+- [x] **Passo 3:** apagar a forma solta a seta; duplicar os dois refaz a ligação entre as cópias.
+- [x] **Passo 4:** uma seta em cotovelo mantém os trechos retos: a ponta anda, e o ponto vizinho anda no eixo dela.
+- [x] **Passo 5: testes:** cada forma, girada e não; seta presa nos dois lados; ligação para um id que não existe é ignorada e mantida no arquivo.
 
 **Rodar:** `cargo test -p scriba-plugin-draw`. **Commit:** `Arrows follow the shapes they touch`
 
 ### Tarefa 12: link de um elemento para uma nota
 
-- [ ] **Passo 1:** Ctrl+K no elemento escolhido abre a sugestão de notas que já existe. O link é `[[Nota]]`, gravado em `link` e em `## Element Links`. Aceita também `https://`.
-- [ ] **Passo 2:** o elemento com link mostra um ícone no canto superior direito. Clicar nele abre a nota; um endereço abre no navegador, só `http`, `https` e `mailto`.
-- [ ] **Passo 3:** renomear a nota atualiza o link num `.excalidraw.md`, pelo caminho que já existe para notas; se o quadro estiver aberto, a cena é relida.
-- [ ] **Passo 4: testes:** backlinks da nota mostram o desenho; renomear; `javascript:` não abre; link em texto (`[[Nota]]` dentro do texto) também abre.
+- [x] **Passo 1:** Ctrl+K no elemento escolhido abre a sugestão de notas que já existe. O link é `[[Nota]]`, gravado em `link` e em `## Element Links`. Aceita também `https://`.
+- [x] **Passo 2:** o elemento com link mostra um ícone no canto superior direito. Clicar nele abre a nota; um endereço abre no navegador, só `http`, `https` e `mailto`.
+- [x] **Passo 3:** renomear a nota atualiza o link num `.excalidraw.md`, pelo caminho que já existe para notas; se o quadro estiver aberto, a cena é relida.
+- [x] **Passo 4: testes:** backlinks da nota mostram o desenho; renomear; `javascript:` não abre; link em texto (`[[Nota]]` dentro do texto) também abre.
 
 **Arquivos:** `src/board/link.rs`, `src/scene/container.rs`, testes em `crates/scriba-app/tests/views/`.
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Drawing elements link to notes`
 
 ### Tarefa 13: exportar PNG, SVG e `.excalidraw`
 
-- [ ] **Passo 1:** no menu da aba, "Exportar desenho…" abre o diálogo do canvas (`Quadro-estados`): formato, só a seleção, fundo, tema e escala (1x, 2x, 3x), com a prévia. Copiar como PNG fica ao lado de Salvar.
-- [ ] **Passo 2:** PNG por `raster`, SVG por `outline_svg`, e `.excalidraw` com as imagens dentro.
-- [ ] **Passo 3: testes:** o SVG não tem script nem endereço externo; o `.excalidraw` gerado a partir da nota, lido de novo, dá a mesma cena; gravar por cima pergunta.
+- [x] **Passo 1:** no menu da aba, "Exportar desenho…" abre o diálogo do canvas (`Quadro-estados`): formato, só a seleção, fundo, tema e escala (1x, 2x, 3x), com a prévia. Copiar como PNG fica ao lado de Salvar.
+- [x] **Passo 2:** PNG por `raster`, SVG por `outline_svg`, e `.excalidraw` com as imagens dentro.
+- [x] **Passo 3: testes:** o SVG não tem script nem endereço externo; o `.excalidraw` gerado a partir da nota, lido de novo, dá a mesma cena; gravar por cima pergunta.
 
 **Arquivos:** `src/export.rs`, `src/board/export_dialog.rs`, `locales/`.
 **Rodar:** `cargo test -p scriba-plugin-draw`, `T-app views`. **Commit:** `Drawings export to PNG, SVG and Excalidraw`
 
 ### Tarefa 14: desenho novo, página do plugin e primeira abertura
 
-- [ ] **Passo 1:** comando `draw.new`, "Novo desenho", sem atalho: cria `Desenho AAAA-MM-DD HHmm.excalidraw.md` na pasta da nota atual e abre com a ferramenta Seleção. Com uma nota em foco, "Inserir desenho" cria e põe `![[…]]` no cursor.
-- [ ] **Passo 2:** `Plugin` `draw`: título "Quadro", resumo "Desenhos do Excalidraw em arquivos do vault", ícone `Shapes`, grupo Notas, `arrives_off`. Traz: "Aba de desenho", "Desenhos dentro das notas", "Comando Novo desenho". Ao desligar: "Os desenhos continuam no vault e abrem como texto. Nas notas, aparece o nome do arquivo."
-- [ ] **Passo 3:** na primeira abertura, entra na lista de um a um e nas duas opções prontas, como o Mermaid.
-- [ ] **Passo 3b:** registrar com `register_command`, com nomes nos dois locales, os comandos do quadro que hoje são atalhos fixos (camadas, agrupar, desagrupar, duplicar, prender, alinhar, zoom, letras das ferramentas e "Exportar desenho…"), sem Ctrl+Shift+G encobrir o Grafo; e o "Menu do elemento" do canvas `Quadro-estados` (botão direito: Duplicar, Agrupar, Prender no lugar).
-- [ ] **Passo 4: testes:** `every_plugin_has_its_texts`; `each_plugin_leaves_and_comes_back` com o quadro aberto e algo por salvar; `draw.new` na raiz, numa pasta e com nome repetido.
+- [x] **Passo 1:** comando `draw.new`, "Novo desenho", sem atalho: cria `Desenho AAAA-MM-DD HHmm.excalidraw.md` na pasta da nota atual e abre com a ferramenta Seleção. Com uma nota em foco, "Inserir desenho" cria e põe `![[…]]` no cursor.
+- [x] **Passo 2:** `Plugin` `draw`: título "Quadro", resumo "Desenhos do Excalidraw em arquivos do vault", ícone `Shapes`, grupo Notas, `arrives_off`. Traz: "Aba de desenho", "Desenhos dentro das notas", "Comando Novo desenho". Ao desligar: "Os desenhos continuam no vault e abrem como texto. Nas notas, aparece o nome do arquivo."
+- [x] **Passo 3:** na primeira abertura, entra na lista de um a um e nas duas opções prontas, como o Mermaid.
+- [x] **Passo 3b:** registrar com `register_command`, com nomes nos dois locales, os comandos do quadro que hoje são atalhos fixos (camadas, agrupar, desagrupar, duplicar, prender, alinhar, zoom, letras das ferramentas e "Exportar desenho…"), sem Ctrl+Shift+G encobrir o Grafo; e o "Menu do elemento" do canvas `Quadro-estados` (botão direito: Duplicar, Agrupar, Prender no lugar).
+- [x] **Passo 4: testes:** `every_plugin_has_its_texts`; `each_plugin_leaves_and_comes_back` com o quadro aberto e algo por salvar; `draw.new` na raiz, numa pasta e com nome repetido.
 
 **Arquivos:** `src/{lib,commands}.rs`, `crates/scriba-app/src/views/mod.rs`, `locales/`, testes.
 **Rodar:** `T-app shell`, `T-app locales`. **Commit:** `Drawings can be created`
@@ -256,14 +256,14 @@ Limite aceito: apagar um texto que não é o último de `## Text Elements` e des
 
 ## Tarefa 15: fechamento
 
-- [ ] **Código:** `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`.
-- [ ] **Ida e volta de verdade:** um desenho feito no excalidraw.com, editado no Scriba e reaberto lá, elemento por elemento. O mesmo com um `.excalidraw.md` do Obsidian; sem o Obsidian à mão, o teste usa os arquivos de exemplo e as notas da versão dizem isso.
-- [ ] **Telas:** um agente que não escreveu o código compara com o canvas, nos dois temas, e as telas antigas com a 0.2.8.
-- [ ] **Desempenho:** a cena de 500 elementos, com os alvos da Tarefa 1; o vault de 10 mil notas com o plugin ligado e desligado; o tamanho do executável.
-- [ ] **Segurança:** SVG malicioso em imagem, JSON enorme e recursivo, `link` com esquema estranho.
-- [ ] **Revisão (G7):** `/code-review` sobre o que mudou desde a 0.2.8.
-- [ ] **Documentos:** Spec, README com um print, licenças das fontes, `plano-plugins.md`.
-- [ ] **Versão:** `0.2.9`, commit `Version 0.2.9`, push, PR para a `main` com CI verde, tag `v0.2.9`.
+- [x] **Código:** `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`.
+- [x] **Ida e volta de verdade:** um desenho feito no excalidraw.com, editado no Scriba e reaberto lá, elemento por elemento. O mesmo com um `.excalidraw.md` do Obsidian; sem o Obsidian à mão, o teste usa os arquivos de exemplo e as notas da versão dizem isso.
+- [x] **Telas:** um agente que não escreveu o código compara com o canvas, nos dois temas, e as telas antigas com a 0.2.8.
+- [x] **Desempenho:** a cena de 500 elementos, com os alvos da Tarefa 1; o vault de 10 mil notas com o plugin ligado e desligado; o tamanho do executável.
+- [x] **Segurança:** SVG malicioso em imagem, JSON enorme e recursivo, `link` com esquema estranho.
+- [x] **Revisão (G7):** `/code-review` sobre o que mudou desde a 0.2.8.
+- [x] **Documentos:** Spec, README com um print, licenças das fontes, `plano-plugins.md`.
+- [x] **Versão:** `0.2.9`, commit `Version 0.2.9`, push, PR para a `main` com CI verde, tag `v0.2.9`.
 
 ## 3. Riscos
 
