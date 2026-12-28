@@ -113,6 +113,18 @@ fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext)
     click(cx, "draw.style.background-other");
     keys(cx, "a b c enter");
     assert_eq!(saved(&shell, cx).last().unwrap().background_color, "#abc");
+    // O campo abre na cor de agora: só confirmar não a troca, e digitar sim.
+    click(cx, "draw.style.background-other");
+    assert!(shows(cx, "draw-hex"));
+    keys(cx, "enter");
+    assert!(!shows(cx, "draw-hex"));
+    assert_eq!(saved(&shell, cx).last().unwrap().background_color, "#abc");
+    click(cx, "draw.style.background-other");
+    keys(cx, "end d e f enter");
+    assert_eq!(
+        saved(&shell, cx).last().unwrap().background_color,
+        "#abcdef"
+    );
 
     let id = saved(&shell, cx).last().unwrap().id.clone();
     keys(cx, "ctrl-shift-[");

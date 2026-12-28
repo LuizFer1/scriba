@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+use gpui_kit::component::input::{Enter, Escape, Input, InputEvent, InputState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -236,32 +236,47 @@ impl Board {
         }
     }
 
-    /// Abre ou fecha o campo da cor de `prop`.
-    fn toggle_hex(&mut self, prop: Prop, window: &mut Window, cx: &mut Context<Self>) {
+    /// Confirma a cor digitada. O Enter para aqui: seguindo adiante, ele
+    /// trocaria o texto escolhido por uma linha nova.
+    fn confirm_hex(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((prop, state, _)) = &self.panel.hex else {
+            return;
+        };
+        let (prop, value) = (*prop, hex_color(&state.read(cx).value()));
+        if let Some(value) = value {
+            self.close_hex(window, cx);
+            self.set_style(prop, json!(value), window, cx);
+        }
+    }
+
+    /// Abre ou fecha o campo da cor de `prop`, que começa na cor de agora.
+    fn toggle_hex(
+        &mut self,
+        prop: Prop,
+        current: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let open = self.panel.hex.as_ref().is_some_and(|(of, ..)| *of == prop);
         self.close_hex(window, cx);
         if open {
             return;
         }
-        let state = cx.new(|cx| InputState::new(window, cx).placeholder("#1e1e1e"));
-        let subscription = cx.subscribe_in(
-            &state,
-            window,
-            move |this, state, event, window, cx| match event {
-                InputEvent::PressEnter { .. } => {
-                    if let Some(value) = hex_color(&state.read(cx).value()) {
-                        this.close_hex(window, cx);
-                        this.set_style(prop, json!(value), window, cx);
-                    }
-                }
-                InputEvent::Blur => {
-                    this.panel.hex = None;
-                    cx.notify();
-                }
-                _ => {}
-            },
-        );
-        state.update(cx, |state, cx| state.focus(window, cx));
+        let state = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("#1e1e1e")
+                .default_value(current)
+        });
+        let subscription = cx.subscribe(&state, |this, _, event, cx| {
+            if matches!(event, InputEvent::Blur) {
+                this.panel.hex = None;
+                cx.notify();
+            }
+        });
+        state.update(cx, |state, cx| {
+            state.focus(window, cx);
+            state.select_all(window, cx);
+        });
         self.panel.hex = Some((prop, state, subscription));
         cx.notify();
     }
@@ -293,18 +308,23 @@ impl Board {
             });
         let swatches: Vec<Div> = swatches.collect();
         let other = format!("{}-other", section_of.name);
+        let hex = current.and_then(Value::as_str).and_then(hex_color);
+        let hex = hex.unwrap_or_default();
         let more = swatch(
             other,
             "draw.color.other",
             Face::Other,
             false,
             cx,
-            move |this, window, cx| this.toggle_hex(prop, window, cx),
+            move |this, window, cx| this.toggle_hex(prop, &hex, window, cx),
         );
         let field = self.panel.hex.as_ref().filter(|(of, ..)| *of == prop);
         let field = field.map(|(_, state, _)| {
             div()
                 .debug_selector(|| "draw-hex".to_owned())
+                // O foco do campo não encosta no contorno da cor escolhida.
+                .mt(px(SPACE_0P5))
+                .on_action(cx.listener(Self::confirm_hex))
                 .on_action(cx.listener(|this, _: &Escape, window, cx| this.close_hex(window, cx)))
                 .child(Input::new(state))
         });
