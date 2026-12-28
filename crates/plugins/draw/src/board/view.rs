@@ -5,7 +5,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
@@ -14,6 +14,7 @@ use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
+use super::toolbar::rule;
 use super::{Board, Sheet, clipboard, dot_step, pictures};
 use crate::edit::{Command, Event, Layering, Tool};
 use crate::files;
@@ -181,7 +182,28 @@ impl Board {
         .size_full()
     }
 
-    /// Menos, o valor, mais e "Ver tudo", no canto de baixo.
+    /// Desfazer (`back`) ou refazer, apagado quando não há passo.
+    fn history_button(&self, back: bool, cx: &mut Context<Self>) -> Div {
+        let (id, icon, name, command) = if back {
+            ("draw-undo", IconName::Undo2, "draw.undo", Command::Undo)
+        } else {
+            ("draw-redo", IconName::Redo2, "draw.redo", Command::Redo)
+        };
+        let has = matches!(&self.sheet, Some(Ok(sheet)) if sheet.editor.has_step(back));
+        let label = t(name);
+        let off = cx.theme().input;
+        let button = icon_button(id, icon, DRAW_BAR_BUTTON, DRAW_BAR_ICON, false, cx)
+            .tooltip(label.clone())
+            .accessibility_label(label)
+            .when(!has, |this| this.disabled(true).text_color(off))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.act(window, cx, |editor| editor.run(command));
+                window.focus(&this.focus.clone(), cx);
+            }));
+        div().debug_selector(move || id.to_owned()).child(button)
+    }
+
+    /// Menos, o valor, mais, "Ver tudo", desfazer e refazer, no canto de baixo.
     fn zoom_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let button = |id: &'static str, icon, label: SharedString, cx: &App| {
             let button = icon_button(id, icon, DRAW_BAR_BUTTON, DRAW_BAR_ICON, false, cx)
@@ -203,12 +225,14 @@ impl Board {
             .tooltip(t("draw.zoom.reset"))
             .child(div().text_size(zoomed(cx, TEXT_SMALL)).child(percent))
             .on_click(cx.listener(|this, _, _, cx| this.zoom_middle(1., cx)));
+        let history = [true, false].map(|back| self.history_button(back, cx));
         let theme = cx.theme();
         div()
             .absolute()
             .left(px(SPACE_3))
             .bottom(px(SPACE_3))
             .h_flex()
+            .items_center()
             .p(px(DRAW_BAR_PADDING))
             .rounded(px(RADIUS_LG))
             .border_1()
@@ -229,6 +253,8 @@ impl Board {
                     .child(more.on_click(cx.listener(|this, _, _, cx| this.zoom_step(true, cx)))),
             )
             .child(all_box.child(all.on_click(cx.listener(|this, _, _, cx| this.show_all(cx)))))
+            .child(rule(cx))
+            .children(history)
     }
 
     fn board(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

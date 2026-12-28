@@ -156,7 +156,7 @@ fn button(
         .child(button)
 }
 
-fn rule(cx: &App) -> Div {
+pub(super) fn rule(cx: &App) -> Div {
     div()
         .w(px(1.))
         .h(zoomed(cx, DRAW_TOOLS_RULE))

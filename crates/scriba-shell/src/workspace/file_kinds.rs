@@ -55,6 +55,11 @@ pub trait FileView {
         None
     }
     fn focus(&self, window: &mut Window, cx: &mut App);
+    /// Os itens da vista própria na barra de estado, no lugar dos do texto,
+    /// enquanto ele não está à vista.
+    fn status(&self, _: &App) -> Vec<SharedString> {
+        Vec::new()
+    }
     /// Os itens da vista no menu da aba dela, depois dos da janela.
     fn tab_menu(&self, menu: PopupMenu, _: &App) -> PopupMenu {
         menu

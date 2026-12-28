@@ -135,6 +135,56 @@ fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn dragging_the_opacity_is_one_undo_step(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    click(cx, "draw-tool-rectangle");
+    drag(&shell, cx, [500., 80.], [60., 40.]);
+    let opacity =
+        |shell: &Shell, cx: &mut VisualTestContext| saved(shell, cx).last().unwrap().opacity;
+    let count = saved(&shell, cx).len();
+
+    let bar = cx.debug_bounds("draw-opacity").expect("opacidade");
+    let at = |part: f32| point(bar.left() + bar.size.width * part, bar.center().y);
+    cx.simulate_mouse_down(at(0.9), MouseButton::Left, Modifiers::default());
+    for part in [0.7, 0.5, 0.3] {
+        cx.simulate_mouse_move(at(part), MouseButton::Left, Modifiers::default());
+        settle(cx);
+    }
+    cx.simulate_mouse_up(at(0.3), MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(opacity(&shell, cx), 30.);
+
+    click(cx, "draw-undo");
+    assert_eq!(opacity(&shell, cx), 100.);
+    assert_eq!(saved(&shell, cx).len(), count);
+    click(cx, "draw-redo");
+    assert_eq!(opacity(&shell, cx), 30.);
+}
+
+#[gpui_kit::test]
+fn the_status_bar_counts_the_drawing_and_not_its_text(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let total = board(&shell, cx).read_with(cx, |board, _| board.elements());
+    let elements = |count: usize| &*format!("status-file-{count} elementos").leak();
+    assert!(shows(cx, elements(total)));
+    assert!(!shows(cx, "status-file-1 escolhido"));
+    assert!(!shows(cx, "status-cursor") && !shows(cx, "status-reading"));
+
+    click(cx, "draw-tool-rectangle");
+    drag(&shell, cx, [500., 80.], [60., 40.]);
+    assert!(shows(cx, "status-file-1 escolhido"));
+    assert!(shows(cx, elements(total + 1)));
+
+    click(cx, "header-source-text");
+    assert!(shows(cx, "status-cursor"));
+    assert!(!shows(cx, elements(total + 1)));
+}
+
+#[gpui_kit::test]
 fn the_shortcuts_group_align_and_lock_elements(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
     let (shell, cx) = open(cx, &dir, on());

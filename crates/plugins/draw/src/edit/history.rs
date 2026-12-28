@@ -75,6 +75,15 @@ impl History {
         self.future.clear();
     }
 
+    /// Há passo para desfazer (`back`) ou para refazer.
+    fn has_step(&self, back: bool) -> bool {
+        if back {
+            !self.past.is_empty()
+        } else {
+            !self.future.is_empty()
+        }
+    }
+
     /// O passo de antes, ou o seguinte.
     fn step(&mut self, back: bool) -> Option<&Snapshot> {
         let to = if back {
@@ -140,6 +149,10 @@ impl Editor {
             self.history.record(&self.scene);
         }
         changes
+    }
+
+    pub fn has_step(&self, back: bool) -> bool {
+        self.history.has_step(back)
     }
 
     pub(super) fn undo(&mut self, back: bool) -> Changes {

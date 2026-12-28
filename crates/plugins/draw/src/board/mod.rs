@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
-use scriba_shell::i18n::t;
+use scriba_shell::i18n::{t, tf};
 use scriba_shell::workspace::file_kinds::FileView;
 use scriba_shell::workspace::note_view::NoteView;
 use scriba_shell::workspace::panels::PanelContext;
@@ -163,6 +163,10 @@ impl FileView for Host {
         )
     }
 
+    fn status(&self, cx: &App) -> Vec<SharedString> {
+        self.0.read(cx).status()
+    }
+
     fn flush(&self, cx: &mut App) {
         self.0.update(cx, |board, cx| board.flush(cx));
     }
@@ -242,7 +246,7 @@ impl Board {
         self.sheet.as_ref()?.as_ref().err().copied()
     }
 
-    /// Quantos elementos o quadro desenha. Para os testes.
+    /// Quantos elementos o quadro desenha.
     pub fn elements(&self) -> usize {
         self.layers().len()
     }
@@ -258,12 +262,32 @@ impl Board {
         first.map(|(image, _)| image.clone())
     }
 
-    /// Quantos estão escolhidos. Para os testes.
+    /// Quantos estão escolhidos.
     pub fn selected(&self) -> usize {
         match &self.sheet {
             Some(Ok(sheet)) => sheet.editor.selected().count(),
             _ => 0,
         }
+    }
+
+    /// O que a barra de estado diz: os escolhidos, se há, e o total.
+    fn status(&self) -> Vec<SharedString> {
+        let Some(Ok(_)) = &self.sheet else {
+            return Vec::new();
+        };
+        let counted = |one, many, count: usize| {
+            let key = if count == 1 { one } else { many };
+            tf(key, &[("count", &count.to_string())])
+        };
+        let chosen = self.selected();
+        let chosen =
+            (chosen > 0).then(|| counted("draw.status.chosen_one", "draw.status.chosen", chosen));
+        let total = counted(
+            "draw.status.element",
+            "draw.status.elements",
+            self.elements(),
+        );
+        chosen.into_iter().chain([total]).collect()
     }
 
     fn busy(&self) -> bool {

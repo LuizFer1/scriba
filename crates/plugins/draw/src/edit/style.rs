@@ -165,7 +165,14 @@ impl Editor {
     /// Dá o valor aos escolhidos e ao próximo elemento. Uma mudança só, ainda
     /// que sejam vários.
     pub fn set(&mut self, prop: Prop, value: Value) -> Changes {
-        let changes = self.restyle(prop, value);
+        self.slide(prop, value, true)
+    }
+
+    /// Como [`Editor::set`], num controle que se arrasta: só com `done` o
+    /// gesto acabou e vira um passo do desfazer.
+    pub fn slide(&mut self, prop: Prop, value: Value, done: bool) -> Changes {
+        let mut changes = self.restyle(prop, value);
+        changes.done &= done;
         self.recorded(changes)
     }
 

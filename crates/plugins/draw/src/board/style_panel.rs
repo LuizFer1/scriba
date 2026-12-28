@@ -44,10 +44,9 @@ impl Panel {
                 SliderEvent::Change(value) => (value.end(), false),
                 SliderEvent::Release(value) => (value.end(), true),
             };
+            let value = number(f64::from(value));
             this.act(window, cx, |editor| {
-                let mut changes = editor.set(Prop::Opacity, number(f64::from(value)));
-                changes.done &= done;
-                changes
+                editor.slide(Prop::Opacity, value, done)
             });
         });
         Self {
