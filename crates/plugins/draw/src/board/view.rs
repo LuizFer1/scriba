@@ -279,6 +279,10 @@ impl Board {
                 if this.field.is_some() || this.panel.typing() {
                     return;
                 }
+                // Num botão do painel ou da barra, Enter é dele.
+                if event.keystroke.key == "enter" && !this.focus.is_focused(window) {
+                    return;
+                }
                 this.hold_space(true, &event.keystroke.key, cx);
                 this.key(&event.keystroke, window, cx);
             }))

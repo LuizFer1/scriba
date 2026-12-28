@@ -24,12 +24,17 @@ impl Editor {
     }
 
     /// Os escolhidos em blocos que andam juntos: cada grupo, ou cada elemento.
+    /// Quem já vai com outro escolhido fica de fora.
     fn units(&self) -> Vec<BTreeSet<usize>> {
         let mut units: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        let follows = select::follows(&self.scene, &self.selected, true);
         for &ix in &self.selected {
             let Some(element) = self.scene.elements.get(ix) else {
                 continue;
             };
+            if follows(element) {
+                continue;
+            }
             let group = select::group_of(element, self.entered.as_deref());
             let name = group.map_or_else(|| format!("#{ix}"), str::to_owned);
             units.entry(name).or_default().insert(ix);
@@ -62,13 +67,9 @@ impl Editor {
             false if *ix < top => 0,
             false => 2,
         });
-        let moved = self.reorder(order.clone(), &members);
+        let moved = self.reorder(order, &members);
         let elements = match moved.order {
-            Some(_) => {
-                let places = order.iter().enumerate();
-                let found = places.filter(|(_, was)| members.contains(was));
-                found.map(|(now, _)| now).collect()
-            }
+            Some(_) => moved.elements,
             None => members.into_iter().collect(),
         };
         Changes {
@@ -107,7 +108,14 @@ impl Editor {
         if self.selected.is_empty() {
             let elements = self.scene.elements.iter().enumerate();
             let held = elements.filter(|(_, one)| one.locked && !one.is_deleted);
-            self.selected = held.map(|(ix, _)| ix).collect();
+            let held: BTreeSet<usize> = held.map(|(ix, _)| ix).collect();
+            // O texto de uma forma presa vai com ela.
+            let follows = select::follows(&self.scene, &held, false);
+            let elements = &self.scene.elements;
+            let own = held.iter().copied();
+            self.selected = own
+                .filter(|&ix| elements.get(ix).is_some_and(|one| !follows(one)))
+                .collect();
         }
         let locked = !self.selected().all(|one| one.locked);
         let members = self.members();
@@ -144,10 +152,14 @@ impl Editor {
             if by == [0., 0.] {
                 continue;
             }
-            for ix in select::followers(&self.scene, unit, true) {
+            // Também os textos do que a moldura leva.
+            let along = select::followers(&self.scene, unit, true);
+            for ix in select::followers(&self.scene, &along, false) {
+                if !changed.insert(ix) {
+                    continue;
+                }
                 if let Some(element) = self.scene.elements.get_mut(ix) {
                     *element = transform::moved(element, by);
-                    changed.insert(ix);
                 }
             }
         }

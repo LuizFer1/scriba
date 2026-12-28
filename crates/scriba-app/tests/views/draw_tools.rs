@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
@@ -123,4 +124,58 @@ fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext)
     let board = board(&shell, cx);
     let counts = board.read_with(cx, |board, _| (board.elements(), board.painted()));
     assert_eq!(counts.0, counts.1);
+
+    // A opacidade só grava ao soltar.
+    let middle = cx.debug_bounds("draw-opacity").expect("opacidade").center();
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(saved(&shell, cx).last().unwrap().opacity, 100.);
+    cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(saved(&shell, cx).last().unwrap().opacity, 50.);
+}
+
+#[gpui_kit::test]
+fn the_shortcuts_group_align_and_lock_elements(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let before = saved(&shell, cx).len();
+    for at in [[500., 80.], [600., 200.]] {
+        click(cx, "draw-tool-rectangle");
+        drag(&shell, cx, at, [60., 40.]);
+    }
+    let both = |shell: &Shell, cx: &mut VisualTestContext| saved(shell, cx).split_off(before);
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    // O segundo já está escolhido: Shift junta o primeiro, pela borda.
+    let edge = on_screen(&shell, cx, [500., 80.]);
+    cx.simulate_click(edge, shift);
+    settle(cx);
+
+    keys(cx, "ctrl-shift-left");
+    let two = both(&shell, cx);
+    assert_eq!(two[0].x, two[1].x);
+    keys(cx, "ctrl-g");
+    let two = both(&shell, cx);
+    assert_eq!(two[0].group_ids.len(), 1);
+    assert_eq!(two[0].group_ids, two[1].group_ids);
+    keys(cx, "ctrl-shift-l");
+    assert!(both(&shell, cx).iter().all(|one| one.locked));
+}
+
+#[gpui_kit::test]
+fn enter_on_a_focused_button_does_not_open_the_text_of_the_shape(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    click(cx, "draw-tool-rectangle");
+    drag(&shell, cx, [500., 80.], [60., 40.]);
+    let board = board(&shell, cx);
+    let before = board.read_with(cx, |board, _| board.elements());
+    keys(cx, "tab enter");
+    assert!(cx.update(|window, cx| window.focused_input(cx).is_none()));
+    assert_eq!(board.read_with(cx, |board, _| board.elements()), before);
 }

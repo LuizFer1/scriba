@@ -1,6 +1,8 @@
 //! O estilo dos elementos: o que vale para cada um, o valor comum aos
 //! escolhidos e o que o próximo elemento vai ter.
 
+use std::borrow::Cow;
+
 use serde_json::{Value, json};
 
 use super::create::{ID_LENGTH, blank, roundness};
@@ -132,16 +134,16 @@ impl Editor {
 
     /// De quem o painel fala: os escolhidos e os textos neles ou, com uma
     /// ferramenta de desenho, o elemento que ela criaria.
-    fn subjects(&self) -> Vec<Element> {
+    fn subjects(&self) -> Vec<Cow<'_, Element>> {
         if let Some(kind) = self.tool.creates() {
             let id = "x".repeat(ID_LENGTH);
             let mut next = blank(kind, id, [0., 0.], self.clock, 0);
             self.styled(&mut next);
-            return vec![next];
+            return vec![Cow::Owned(next)];
         }
         let chosen = select::followers(&self.scene, &self.selected, false);
         let elements = chosen.iter().filter_map(|&ix| self.scene.elements.get(ix));
-        elements.cloned().collect()
+        elements.map(Cow::Borrowed).collect()
     }
 
     /// Das propriedades `asked`, as que servem ao que o painel fala, cada uma

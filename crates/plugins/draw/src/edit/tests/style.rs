@@ -258,3 +258,70 @@ fn aligning_takes_the_edge_of_all() {
         }
     }
 }
+
+/// Uma forma de 100 por 50 em `x` e o texto dela, a 40 da borda.
+fn labelled(id: &str, label: &str, x: f64, y: f64, more: Value) -> [Value; 2] {
+    let bound = json!({ "boundElements": [{ "type": "text", "id": label }] });
+    let mut shape = rect(id, [x, y, 100., 50.], bound);
+    let mut text = json!({ "id": label, "type": "text", "x": x + 40., "y": y + 12., "width": 20,
+        "height": 25, "text": "oi", "containerId": id });
+    for element in [&mut shape, &mut text] {
+        for (key, value) in more.as_object().into_iter().flatten() {
+            element[key] = value.clone();
+        }
+    }
+    [shape, text]
+}
+
+fn align_left(editor: &mut Editor) {
+    editor.run(Command::Align(Align { axis: 0, side: -1. }));
+}
+
+/// A forma `id` está em `x` e o texto `label` continua a 40 dela.
+fn kept(editor: &Editor, id: &str, label: &str, x: f64) {
+    assert_eq!(element(editor, id).x, x, "{id}");
+    assert_eq!(element(editor, label).x, x + 40., "{label}");
+}
+
+#[test]
+fn aligning_after_ungrouping_moves_each_label_once() {
+    let group = json!({ "groupIds": ["g"] });
+    let [a, t] = labelled("a", "t", 0., 0., group.clone());
+    let [b, u] = labelled("b", "u", 200., 100., group);
+    let mut editor = editor(json!([a, t, b, u]));
+    click(&mut editor, [10., 10.], NONE);
+    editor.run(Command::Ungroup);
+    align_left(&mut editor);
+    kept(&editor, "a", "t", 0.);
+    kept(&editor, "b", "u", 0.);
+}
+
+#[test]
+fn aligning_what_was_just_freed_moves_each_label_once() {
+    let held = json!({ "locked": true });
+    let [a, t] = labelled("a", "t", 0., 0., held.clone());
+    let [b, u] = labelled("b", "u", 200., 100., held);
+    let mut editor = editor(json!([a, t, b, u]));
+    editor.run(Command::Lock);
+    assert!(editor.scene().elements.iter().all(|one| !one.locked));
+    assert_eq!(chosen(&editor), ["a", "b"]);
+    align_left(&mut editor);
+    kept(&editor, "a", "t", 0.);
+    kept(&editor, "b", "u", 0.);
+}
+
+#[test]
+fn aligning_a_frame_takes_what_is_in_it_once() {
+    let [mut child, label] = labelled("c", "t", 120., 20., json!({}));
+    child["frameId"] = json!("f");
+    let mut editor = editor(json!([
+        { "id": "f", "type": "frame", "x": 100, "y": 0, "width": 200, "height": 200 },
+        child,
+        label,
+        rect("o", [0., 300., 20., 20.], json!({})),
+    ]));
+    all_of(&mut editor);
+    align_left(&mut editor);
+    assert_eq!(element(&editor, "f").x, 0.);
+    kept(&editor, "c", "t", 20.);
+}

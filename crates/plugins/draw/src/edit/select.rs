@@ -87,6 +87,26 @@ pub(super) fn inside(scene: &Scene, rect: Rect, entered: Option<&str>) -> BTreeS
         .collect()
 }
 
+/// Se o elemento já vai junto de um dos escolhidos: é o texto escrito nele ou,
+/// ao mover, está na moldura escolhida.
+pub(super) fn follows<'a>(
+    scene: &'a Scene,
+    selected: &BTreeSet<usize>,
+    moving: bool,
+) -> impl Fn(&Element) -> bool + use<'a> {
+    let chosen = || selected.iter().filter_map(|&ix| scene.elements.get(ix));
+    let ids: BTreeSet<&str> = chosen().map(|one| one.id.as_str()).collect();
+    let frames: BTreeSet<&str> = chosen()
+        .filter(|one| moving && one.kind == Kind::Frame)
+        .map(|one| one.id.as_str())
+        .collect();
+    move |one| {
+        let frame = one.raw.get("frameId").and_then(Value::as_str);
+        one.container_id().is_some_and(|id| ids.contains(id))
+            || frame.is_some_and(|id| frames.contains(id))
+    }
+}
+
 /// Os escolhidos e quem vai com eles: os textos escritos neles e, ao mover, o
 /// que está nas molduras escolhidas.
 pub(super) fn followers(
@@ -94,19 +114,9 @@ pub(super) fn followers(
     selected: &BTreeSet<usize>,
     moving: bool,
 ) -> BTreeSet<usize> {
-    let chosen = || selected.iter().filter_map(|&ix| scene.elements.get(ix));
-    let ids: BTreeSet<&str> = chosen().map(|one| one.id.as_str()).collect();
-    let frames: BTreeSet<&str> = chosen()
-        .filter(|one| moving && one.kind == Kind::Frame)
-        .map(|one| one.id.as_str())
-        .collect();
+    let follows = follows(scene, selected, moving);
     let elements = scene.elements.iter().enumerate();
-    let along = elements.filter(|(_, one)| {
-        let frame = one.raw.get("frameId").and_then(Value::as_str);
-        !one.is_deleted
-            && (one.container_id().is_some_and(|id| ids.contains(id))
-                || frame.is_some_and(|id| frames.contains(id)))
-    });
+    let along = elements.filter(|(_, one)| !one.is_deleted && follows(one));
     let along = along.map(|(ix, _)| ix);
     selected.iter().copied().chain(along).collect()
 }
