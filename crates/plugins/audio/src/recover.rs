@@ -146,6 +146,7 @@ fn question_of(found: &Pending, cx: &App) -> Question {
         text,
         ok: t("audio.recover.ok"),
         strong: note.map(SharedString::from),
+        other: None,
     }
 }
 

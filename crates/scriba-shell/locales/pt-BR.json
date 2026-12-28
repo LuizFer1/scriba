@@ -72,6 +72,7 @@
   "dialog.create": "Criar",
   "dialog.rename": "Renomear",
   "dialog.cancel": "Cancelar",
+  "dialog.back": "Voltar",
   "dialog.delete.title": "Apagar {name}?",
   "dialog.delete.note": "A nota vai para a lixeira do sistema.",
   "dialog.delete.folder": "A pasta e tudo o que há nela vão para a lixeira do sistema.",

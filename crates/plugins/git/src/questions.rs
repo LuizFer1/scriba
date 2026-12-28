@@ -78,6 +78,7 @@ fn other_history(vault: PathBuf, window: &mut Window, cx: &mut App) {
         text: t("git.ask.join.text"),
         ok: t("git.ask.join"),
         strong: None,
+        other: None,
     };
     let join = move |cx: &mut App| answer(&vault, Mode::JoinHistories, Job::Sync, cx);
     let clicked = join.clone();

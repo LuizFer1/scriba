@@ -43,13 +43,22 @@ pub enum Profile {
     Manual,
 }
 
-/// Uma pergunta antes de desligar um plugin.
+/// Uma pergunta antes de desligar um plugin ou de sair do app.
 pub struct Question {
     pub title: SharedString,
     pub text: SharedString,
     pub ok: SharedString,
     /// O trecho de `text` que o diálogo destaca.
     pub strong: Option<SharedString>,
+    pub other: Option<Other>,
+}
+
+/// Um segundo jeito de responder a uma [`Question`]: o botão, e o que fazer
+/// antes de seguir.
+#[derive(Clone)]
+pub struct Other {
+    pub label: SharedString,
+    pub first: fn(&mut App),
 }
 
 /// Como a página Plugins apresenta um plugin. Os textos saem do id:

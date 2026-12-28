@@ -17,6 +17,7 @@ use tempfile::TempDir;
 mod agent_changes;
 mod arrivals;
 mod complete;
+mod exiting;
 mod folds;
 mod launch;
 mod lifecycle;

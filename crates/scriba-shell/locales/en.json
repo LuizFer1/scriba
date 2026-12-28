@@ -72,6 +72,7 @@
   "dialog.create": "Create",
   "dialog.rename": "Rename",
   "dialog.cancel": "Cancel",
+  "dialog.back": "Back",
   "dialog.delete.title": "Delete {name}?",
   "dialog.delete.note": "The note is moved to the system trash.",
   "dialog.delete.folder": "The folder and everything in it are moved to the system trash.",

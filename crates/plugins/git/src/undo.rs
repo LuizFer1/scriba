@@ -143,6 +143,7 @@ fn confirm(
         text: undo.question(),
         ok: t("git.undo.confirm"),
         strong: None,
+        other: None,
     };
     let workspace = cx.weak_entity();
     // O desfazer corre depois que o diálogo fechar e devolver o foco: assim ele

@@ -15,6 +15,7 @@ fn asks(title: &'static str) -> Option<Question> {
         text: "x".into(),
         ok: "ok".into(),
         strong: None,
+        other: None,
     })
 }
 

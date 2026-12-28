@@ -1,13 +1,17 @@
 //! Antes de a janela fechar, o app sair ou o vault trocar: os serviços terminam
 //! o que precisa da janela, como pôr uma gravação na nota, e só então se grava o
-//! que falta.
+//! que falta. Para sair, quem tem algo a perder pergunta primeiro.
 
+use std::cell::RefCell;
 use std::time::Duration;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 
 use super::Workspace;
+use super::dialogs::ask_first;
 use super::tabs::Then;
+use crate::plugins::Question;
 use crate::views::runtime;
 
 /// Quanto esperar pelos serviços antes de seguir assim mesmo.
@@ -33,8 +37,35 @@ impl Workspace {
         cx: &mut Context<Self>,
         then: Then,
     ) {
-        let pending = runtime::exiting(cx);
-        self.save_after(pending, window, cx, then);
+        let leave = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            let pending = runtime::exiting(cx);
+            this.save_after(pending, window, cx, then);
+        };
+        match runtime::question_before_exit(cx) {
+            Some(question) => self.ask_to_exit(question, window, cx, Box::new(leave)),
+            None => leave(self, window, cx),
+        }
+    }
+
+    /// Pergunta e, se a resposta for sair, roda `then`. Com outro diálogo aberto,
+    /// ele vem antes: nada acontece.
+    pub(super) fn ask_to_exit(
+        &mut self,
+        question: Question,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: Then,
+    ) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let workspace = cx.weak_entity();
+        let then = RefCell::new(Some(then));
+        let go = move |window: &mut Window, cx: &mut App| {
+            let Some(then) = then.take() else { return };
+            let _ = workspace.update(cx, |this, cx| then(this, window, cx));
+        };
+        ask_first("exit-ask", question, go, window, cx);
     }
 
     fn save_after(

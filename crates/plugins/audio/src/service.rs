@@ -414,5 +414,6 @@ pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
         text: tf("audio.off.text", &[("note", &live.note)]),
         ok: t("audio.off.ok"),
         strong: Some(live.note.clone().into()),
+        other: None,
     })
 }

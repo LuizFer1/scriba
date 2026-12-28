@@ -10,7 +10,7 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{host, tray, vault_scan};
 use crate::app::{self, AppState};
-use crate::plugins::{self, Registrar};
+use crate::plugins::{self, Question, Registrar};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -48,6 +48,9 @@ pub struct Service {
     pub leaving: fn(&mut App) -> Option<Task<()>>,
     /// Como `leaving`, só quando a janela vai fechar ou o app sair.
     pub exiting: fn(&mut App) -> Option<Task<()>>,
+    /// O que perguntar antes de a janela fechar ou o app sair; o `exiting` só
+    /// vem depois da resposta. `None` se não há nada a perder.
+    pub ask_exit: fn(&App) -> Option<Question>,
 }
 
 impl Service {
@@ -64,6 +67,7 @@ impl Service {
         off: |_| {},
         leaving: |_| None,
         exiting: |_| None,
+        ask_exit: |_| None,
     };
 }
 
@@ -175,6 +179,13 @@ pub(crate) fn exiting(cx: &mut App) -> Vec<Task<()>> {
         pending.extend(services.iter().filter_map(|service| (service.exiting)(cx)));
     }
     pending
+}
+
+/// A primeira pergunta de quem está no ar antes de sair.
+pub(crate) fn question_before_exit(cx: &App) -> Option<Question> {
+    cx.try_global::<Runtime>()?;
+    let services = services(cx);
+    services.iter().find_map(|service| (service.ask_exit)(cx))
 }
 
 pub(crate) fn focused(cx: &mut App) {
