@@ -10,6 +10,7 @@ use gpui_kit::*;
 use scriba_shell::app;
 use scriba_shell::views::host;
 use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::file_kinds::file_kinds;
 
 use super::{Finder, GitService, commit_language, shared};
 use crate::warnings::{self, Warning};
@@ -69,11 +70,13 @@ impl GitService {
         self.unsent.0 = self.unsent.1;
         self.since = Some(host::now(cx).timestamp());
         let language = commit_language();
+        let suffixes = file_kinds(cx).extensions();
         let (say, said) = async_channel::unbounded();
         let root = vault.clone();
         let work = cx.background_spawn(async move {
             let mut git = find(&root)?.git;
             git.language = language;
+            git.suffixes = suffixes;
             git.cancel = cancel;
             let mut merged = Synced::default();
             match job {

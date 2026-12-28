@@ -19,6 +19,7 @@ use scriba_shell::ui::question::{self, button};
 use scriba_shell::views::header::labeled;
 use scriba_shell::views::host;
 use scriba_shell::workspace::chrome::radio;
+use scriba_shell::workspace::file_kinds::file_kinds;
 
 use crate::diff_rows::{DiffRow, cut, rows};
 use crate::diff_view::{equal_row, line_row, name_of};
@@ -384,23 +385,24 @@ impl ConflictForm {
     }
 
     /// Onde fica cada versão ao guardar as duas. Só a nota é dita sem a extensão.
-    fn copied(&self, path: &VaultPath) -> SharedString {
+    fn copied(&self, path: &VaultPath, cx: &App) -> SharedString {
         let label = t("conflict.label");
-        let copy = conflict_name(path.stem(), &label, &self.time, path.extension());
-        let (key, name) = match copy.rsplit_once('.') {
-            Some((stem, _)) if path.is_note() => ("git.ask.both.copy", stem),
-            _ => ("git.ask.both.file", copy.as_str()),
+        let (stem, extension) = path.split_name(&file_kinds(cx).extensions());
+        let (key, extension) = match path.is_note() {
+            true => ("git.ask.both.copy", None),
+            false => ("git.ask.both.file", extension),
         };
-        tf(key, &[("name", name)])
+        let name = conflict_name(stem, &label, &self.time, extension);
+        tf(key, &[("name", &name)])
     }
 
     /// O que acontece com o arquivo se `choice` é a resposta.
-    fn hint(&self, conflict: &Conflict, choice: Choice) -> SharedString {
+    fn hint(&self, conflict: &Conflict, choice: Choice, cx: &App) -> SharedString {
         match (&conflict.ours, &conflict.theirs, choice) {
             _ if deletes(conflict, choice) => t("git.ask.deleted.gone"),
             (Side::Deleted, ..) => t("git.ask.deleted.theirs"),
             (_, Side::Deleted, _) => t("git.ask.deleted.ours"),
-            (.., Choice::Both) => self.copied(&conflict.path),
+            (.., Choice::Both) => self.copied(&conflict.path, cx),
             (.., Choice::Ours) => t("git.ask.ours.hint"),
             (.., Choice::Theirs) => t("git.ask.theirs.hint"),
         }
@@ -423,7 +425,7 @@ impl ConflictForm {
                 true => "git.ask.keep",
                 false => label,
             };
-            let hint = self.hint(conflict, *choice);
+            let hint = self.hint(conflict, *choice, cx);
             self.option(id, *choice, label, hint, window, cx)
         });
         let options: Vec<_> = options.collect();

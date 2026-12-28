@@ -64,6 +64,14 @@ fn normalizes_paths() {
     assert!(!p("x.md").has_extension("base") && !p("base").has_extension("base"));
     assert!(p("Ação.Xyz.MD").has_extension("xyz.md"));
     assert_eq!(p("Ação.Xyz.MD").without_extension("xyz.md"), Some("Ação"));
+    let known = ["xyz", "xyz.md"];
+    assert_eq!(
+        p("p/a.b.Xyz.MD").split_name(&known),
+        ("a.b", Some("Xyz.MD"))
+    );
+    assert_eq!(p("a.xyz").split_name(&known), ("a", Some("xyz")));
+    assert_eq!(p("a.b.md").split_name(&known), ("a.b", Some("md")));
+    assert_eq!(p("a").split_name(&known), ("a", None));
     assert!(!p("xyz.md").has_extension("xyz.md") && !p("axyz.md").has_extension("xyz.md"));
     assert!(!p(".base").has_extension("base") && !p("é").has_extension("x"));
 }
@@ -266,6 +274,10 @@ fn conflict_copies_are_named_after_the_file() {
     assert_eq!(
         numbered_name(&name, 2),
         "Diário (conflito 2026-12-09 14.30.05) 2.md"
+    );
+    assert_eq!(
+        numbered_name(&conflict_name("a", "conflict", "t", Some("xyz.md")), 2),
+        "a (conflict t) 2.xyz.md"
     );
     assert_eq!(
         numbered_name(&conflict_name("LEIA", "conflict", "t", None), 3),

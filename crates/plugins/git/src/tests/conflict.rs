@@ -184,6 +184,26 @@ fn a_copy_never_takes_a_name_in_use() {
 }
 
 #[test]
+fn a_copy_of_a_drawing_is_still_a_drawing() {
+    let sandbox = Sandbox::new();
+    let (_server, a, mut b) = pair(&sandbox, &[("d.excalidraw.md", "base\n")]);
+    write(&a, "d.excalidraw.md", b"a\n");
+    write(&b, "d.excalidraw.md", b"b\n");
+    write(&b, &format!("{}.excalidraw.md", copy("d")), b"outra\n");
+    sync(&a);
+    b.suffixes = vec!["excalidraw", "excalidraw.md"];
+    let found = conflicts(&b);
+    resolve(&b, &found, &[Choice::Both]).unwrap();
+    let after = texts(&b);
+    let second = format!("{} 2.excalidraw.md", copy("d"));
+    assert_eq!(
+        after.get(&second).map(String::as_str),
+        Some("a\n"),
+        "{after:?}"
+    );
+}
+
+#[test]
 fn a_note_deleted_on_one_side_asks_which_one_to_keep() {
     let sandbox = Sandbox::new();
     let names = [

@@ -244,7 +244,8 @@ impl Git {
             Language::Portuguese => "conflito",
             Language::English => "conflict",
         };
-        let name = conflict_name(note.stem(), label, time, note.extension());
+        let (stem, extension) = note.split_name(&self.suffixes);
+        let name = conflict_name(stem, label, time, extension);
         // Vazia na raiz do vault; senão, terminada em `/`.
         let folder = note.as_str().strip_suffix(note.name()).unwrap_or_default();
         let mut number = 1;

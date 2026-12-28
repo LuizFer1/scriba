@@ -55,6 +55,8 @@ pub struct Git {
     pub prefix: String,
     /// A das mensagens de commit.
     pub language: Language,
+    /// As extensões compostas, como `excalidraw.md`, que uma cópia mantém.
+    pub(crate) suffixes: Vec<&'static str>,
     /// Ligado, encerra o `fetch` ou o `push` em curso e não começa outro.
     pub cancel: Arc<AtomicBool>,
     /// Se as chamadas deste obedecem a `cancel`: as que mexem no disco vão até o
@@ -107,6 +109,7 @@ impl Git {
             root: vault.to_path_buf(),
             prefix: String::new(),
             language: Language::default(),
+            suffixes: Vec::new(),
             cancel: Arc::default(),
             cancellable: false,
             own: Vec::new(),
