@@ -6,16 +6,17 @@
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{
     App, Asset, ImageAssetLoader, ImageCacheError, ImageSource, RenderImage, Resource,
     SMOOTH_SVG_SCALE_FACTOR,
 };
-use resvg::usvg::fontdb::Database;
+use resvg::usvg::fontdb::{Database, Family, Query};
 use resvg::usvg::{
-    Group, ImageHrefResolver, ImageKind, Node, Options, Paint, Pattern, Transform, Tree,
+    FontResolver, Group, ImageHrefResolver, ImageKind, Node, Options, Paint, Pattern, Size,
+    Transform, Tree, WriteOptions,
 };
 
 /// Os pixels de uma imagem que ainda se abre.
@@ -29,8 +30,6 @@ const MAX_INNER_BYTES: usize = 256 * 1024 * 1024;
 pub const MAX_OWN_BYTES: usize = 512 * 1024 * 1024;
 /// Os níveis de um SVG dentro do outro.
 const MAX_NESTED: usize = 3;
-/// Os endereços de fora que se tiram de um SVG.
-const MAX_OUTSIDE: usize = 100;
 /// Os nós vistos à procura de padrões: máscaras que se citam os multiplicam.
 const MAX_NODES: usize = 2_000_000;
 /// Os grupos um dentro do outro: quem pinta gasta pilha em cada um.
@@ -38,25 +37,29 @@ const MAX_LEVELS: usize = 100;
 /// A pilha de quem lê um SVG de fora, que o `usvg` deixa ir a mil níveis. As
 /// threads de fundo do sistema têm 1 MB.
 const STACK: usize = 64 * 1024 * 1024;
+/// O lado, em pixels, de que o GPUI não passa ao pintar um SVG.
+const MAX_PAINTED: f64 = 8192.;
+
+/// As fontes do sistema, lidas na primeira imagem SVG de uma nota. Demora: fora
+/// da thread da interface.
+static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
+    let mut fonts = Database::new();
+    fonts.load_system_fonts();
+    Arc::new(fonts)
+});
 
 /// O que a leitura de um SVG pediu.
 struct Asked {
-    /// Os endereços de fora dele.
-    outside: Mutex<Vec<String>>,
     /// O que as imagens de dentro ainda podem somar.
     bytes: AtomicUsize,
     nested: AtomicUsize,
-    /// Alguma imagem de dentro não foi aceita.
-    refused: AtomicBool,
 }
 
 impl Asked {
     fn new(bytes: usize) -> Arc<Self> {
         Arc::new(Self {
-            outside: Mutex::default(),
             bytes: bytes.into(),
             nested: AtomicUsize::default(),
-            refused: AtomicBool::default(),
         })
     }
 
@@ -78,19 +81,7 @@ impl Asked {
         let allowed = level < MAX_NESTED && self.allows(data);
         let image = allowed.then(decode).flatten();
         self.nested.fetch_sub(1, Ordering::Relaxed);
-        self.refused.fetch_or(!allowed, Ordering::Relaxed);
         image
-    }
-
-    fn address(&self, address: &str) {
-        let Ok(mut outside) = self.outside.lock() else {
-            return;
-        };
-        if outside.len() == MAX_OUTSIDE {
-            self.refused.store(true, Ordering::Relaxed);
-        } else if !outside.iter().any(|one| one == address) {
-            outside.push(address.to_owned());
-        }
     }
 }
 
@@ -117,17 +108,28 @@ fn readable(data: &[u8]) -> bool {
 
 fn options(asked: &Arc<Asked>, fonts: Arc<Database>) -> Options<'static> {
     let decode = ImageHrefResolver::default_data_resolver();
-    let (inner, outer) = (asked.clone(), asked.clone());
+    let select = FontResolver::default_font_selector();
+    let inner = asked.clone();
     Options {
         fontdb: fonts,
+        font_resolver: FontResolver {
+            // Sem a fonte pedida, a comum ou qualquer uma: o texto não some.
+            select_font: Box::new(move |font, fonts| {
+                let common = Query {
+                    families: &[Family::SansSerif],
+                    ..Query::default()
+                };
+                select(font, fonts)
+                    .or_else(|| fonts.query(&common))
+                    .or_else(|| Some(fonts.faces().next()?.id))
+            }),
+            ..FontResolver::default()
+        },
         image_href_resolver: ImageHrefResolver {
             resolve_data: Box::new(move |mime, data, options| {
                 inner.image(|| decode(mime, data.clone(), options), &data)
             }),
-            resolve_string: Box::new(move |address, _| {
-                outer.address(address);
-                None
-            }),
+            resolve_string: Box::new(|_, _| None),
         },
         ..Options::default()
     }
@@ -228,33 +230,23 @@ fn largest(group: &Group, around: Transform, left: &mut Left) -> f64 {
     most
 }
 
-/// O SVG como o GPUI pode lê-lo, que não tem essas regras: sem os endereços de
-/// fora. Nada, se ele pede mais do que se abre.
-fn defused(data: Vec<u8>) -> Option<Vec<u8>> {
-    let mut text = String::from_utf8(data)
-        .ok()
-        .filter(|text| readable(text.as_bytes()))?;
-    // A segunda leitura confere a troca da primeira.
-    for _ in 0..2 {
-        let asked = Asked::new(MAX_INNER_BYTES);
-        // Os textos não mudam o que é pedido: não é preciso achar as letras.
-        let tree = open(text.as_bytes(), Arc::default(), &asked)?;
-        if asked.refused.load(Ordering::Relaxed) {
-            return None;
-        }
-        let outside = std::mem::take(&mut *asked.outside.lock().ok()?);
-        if outside.is_empty() {
-            let zoom = f64::from(SMOOTH_SVG_SCALE_FACTOR).powi(2);
-            return (largest_pattern(&tree) * zoom <= MAX_PIXELS as f64).then(|| text.into_bytes());
-        }
-        for address in outside {
-            for quote in ['"', '\''] {
-                let written = format!("={quote}{address}{quote}");
-                text = text.replace(&written, &format!("={quote}data:,{quote}"));
-            }
-        }
-    }
-    None
+/// Quantos pixels por unidade o GPUI usa num SVG deste tamanho (`rasterize_tree`).
+fn painted_scale(size: Size) -> f64 {
+    let longest = f64::from(size.width().max(size.height()));
+    f64::from(SMOOTH_SVG_SCALE_FACTOR).min(MAX_PAINTED / longest)
+}
+
+/// O SVG como o GPUI pode lê-lo, que não tem essas regras: escrito de novo a
+/// partir do que foi lido aqui, com os textos em contorno e nada de fora. Nada,
+/// se ele pede mais do que se abre.
+///
+/// Os bytes do arquivo nunca vão ao GPUI: o que uma leitura deixa de ver, como
+/// a máscara de um texto sem fonte, a outra abriria.
+fn defused(data: &[u8]) -> Option<String> {
+    let tree = read(data, FONTS.clone())?;
+    let scale = painted_scale(tree.size()).powi(2);
+    (largest_pattern(&tree) * scale <= MAX_PIXELS as f64)
+        .then(|| tree.to_string(&WriteOptions::default()))
 }
 
 /// O que há num arquivo de imagem, pelo começo dele: o GPUI lê como SVG tudo o
@@ -291,7 +283,11 @@ impl Asset for Loader {
             match picture(&path)? {
                 Some(Picture::Raster) => raster.await,
                 Some(Picture::Svg(data)) => {
-                    let paint = || renderer.render_single_frame(&defused(data)?, 1.).ok();
+                    let paint = || {
+                        renderer
+                            .render_single_frame(defused(&data)?.as_bytes(), 1.)
+                            .ok()
+                    };
                     roomy(paint).flatten().ok_or_else(refused)
                 }
                 None => Err(refused()),
@@ -317,14 +313,15 @@ mod tests {
     // Importação explícita: `use super::*` traria o `test` do GPUI.
     use std::sync::Arc;
 
-    use super::{MAX_PIXELS, defused, largest_pattern, read};
+    use super::{MAX_PIXELS, defused, largest_pattern, read, readable};
+    use resvg::usvg::{Options, Tree};
 
     fn svg(inside: &str) -> String {
         format!("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>{inside}</svg>")
     }
 
     fn safe(inside: &str) -> Option<String> {
-        defused(svg(inside).into_bytes()).map(|data| String::from_utf8(data).unwrap())
+        defused(svg(inside).as_bytes())
     }
 
     #[test]
@@ -335,16 +332,29 @@ mod tests {
                 let image = format!("<image href={quote}{address}{quote} width='5' height='5'/>");
                 let out = safe(&format!("{image}{rect}")).unwrap();
                 assert!(!out.contains(address), "{out}");
-                assert!(out.contains(rect), "{out}");
+                assert!(out.contains("#ff0000"), "{out}");
             }
         }
-        // O endereço escrito de outro jeito não passa: o arquivo não abre.
-        let spaced = "<image href = '//mal.example/a.png' width='5' height='5'/>";
-        assert_eq!(safe(spaced), None);
+        // Nem escrito de outro jeito, nem onde só quem acha a letra do texto o
+        // lê: na máscara e no filtro dele.
         let hidden = "<image href='&#92;&#92;mal.example/a.png' width='5' height='5'/>";
-        assert_eq!(safe(hidden), None);
-        // Sem endereço de fora, os mesmos bytes.
-        assert_eq!(safe(rect), Some(svg(rect)));
+        let masked = format!("<mask id='m'>{hidden}</mask><g mask='url(#m)'><text>oi</text></g>");
+        let filtered = "<filter id='f'><feImage href='//mal.example/a.png'/></filter>\
+                        <text filter='url(#f)'>oi</text>";
+        for inside in [hidden, &masked, filtered] {
+            let out = safe(&format!("{inside}{rect}")).unwrap();
+            assert!(!out.contains("mal.example"), "{out}");
+            assert!(out.contains("#ff0000"), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_text_goes_as_outlines() {
+        // Sem fonte nenhuma, como o GPUI lê o que recebe.
+        let out = safe("<text y='9' font-family='nenhuma'>oi</text>").unwrap();
+        assert!(!out.contains("<text"), "{out}");
+        let tree = Tree::from_str(&out, &Options::default()).unwrap();
+        assert!(tree.root().has_children(), "{out}");
     }
 
     #[test]
@@ -358,6 +368,18 @@ mod tests {
         let filled = "<rect width='9' height='9' fill='url(#p)'/>";
         assert!(safe(&pattern(100, filled)).is_some());
         assert_eq!(safe(&pattern(2_000_000, filled)), None);
+        // Num texto também, e um SVG grande é pintado com menos zoom.
+        let text = "<text y='9' fill='url(#p)'>oi</text>";
+        assert_eq!(safe(&pattern(2_000_000, text)), None);
+        let large = |side: u32| {
+            let inside = pattern(4500, filled);
+            let svg = svg(&inside).replace(
+                "width='10' height='10'",
+                &format!("width='{side}' height='{side}'"),
+            );
+            defused(svg.as_bytes())
+        };
+        assert!(large(10).is_none() && large(5000).is_some());
         // O zoom de um grupo e o de uma máscara também contam.
         let zoomed = format!("<g transform='scale(1000)'>{filled}</g>");
         assert_eq!(safe(&pattern(100, &zoomed)), None);
@@ -381,7 +403,7 @@ mod tests {
         assert!(100_000usize.pow(2) > MAX_PIXELS);
         let hex: String = png.iter().map(|byte| format!("%{byte:02x}")).collect();
         let huge = format!("<image href='data:image/png,{hex}' width='5' height='5'/>");
-        assert_eq!(safe(&huge), None);
+        assert!(!safe(&huge).unwrap().contains("<image"));
 
         let name = "a".repeat(200_000);
         let swollen = |uses: usize| {
@@ -390,9 +412,9 @@ mod tests {
                 svg(&format!("<text>{}</text>", "&e;".repeat(uses)))
             )
         };
-        assert!(defused(swollen(1).into_bytes()).is_some());
-        assert_eq!(defused(swollen(100_000).into_bytes()), None);
-        assert_eq!(defused(vec![0x1f, 0x8b, 0, 0]), None);
+        assert!(readable(swollen(1).as_bytes()));
+        assert_eq!(defused(swollen(100_000).as_bytes()), None);
+        assert_eq!(defused(&[0x1f, 0x8b, 0, 0]), None);
     }
 
     #[test]
