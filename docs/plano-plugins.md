@@ -438,6 +438,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Riscos.** É o maior item do plano. Se for preciso cortar, a Parte 1 sai sozinha como versão e já é útil.
 
+**O que mudou em relação a este plano.** O traço é um porte próprio do `rough.js`, porque o `roughr` usa outro gerador de números e o desenho mudaria ao passar de um programa para o outro. Cada elemento vira uma imagem, e só o que está à vista a mantém. O desenho novo é uma nota `.excalidraw.md`; um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas. As fontes Excalifont e Virgil vão no executável (OFL-1.1). Desagrupar não tem atalho, porque Ctrl+Shift+G já abre o Grafo.
+
 ### 0.3.0 — Plugins da comunidade
 
 **Objetivo.** Qualquer pessoa publica um plugin, e instalar um não põe o vault em risco.

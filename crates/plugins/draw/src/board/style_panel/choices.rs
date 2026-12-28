@@ -50,11 +50,16 @@ const fn choice(id: &'static str, name: &'static str, value: Pick, face: Face) -
 pub(super) struct Section {
     pub prop: Prop,
     pub name: &'static str,
-    pub colors: &'static [&'static str],
+    /// A cor como vai para o arquivo e a chave do nome dela.
+    pub colors: &'static [(&'static str, &'static str)],
     pub choices: &'static [Choice],
 }
 
-const fn colors(prop: Prop, name: &'static str, colors: &'static [&'static str]) -> Section {
+const fn colors(
+    prop: Prop,
+    name: &'static str,
+    colors: &'static [(&'static str, &'static str)],
+) -> Section {
     Section {
         prop,
         name,
@@ -266,12 +271,24 @@ pub(super) const SECTIONS: [Section; 10] = [
     colors(
         Prop::Stroke,
         "draw.style.stroke",
-        &["#1e1e1e", "#e03131", "#2f9e44", "#1971c2", "#f08c00"],
+        &[
+            ("#1e1e1e", "draw.color.default"),
+            ("#e03131", "draw.color.red"),
+            ("#2f9e44", "draw.color.green"),
+            ("#1971c2", "draw.color.blue"),
+            ("#f08c00", "draw.color.orange"),
+        ],
     ),
     colors(
         Prop::Background,
         "draw.style.background",
-        &["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"],
+        &[
+            ("transparent", "draw.color.none"),
+            ("#ffc9c9", "draw.color.red"),
+            ("#b2f2bb", "draw.color.green"),
+            ("#a5d8ff", "draw.color.blue"),
+            ("#ffec99", "draw.color.yellow"),
+        ],
     ),
     options(Prop::Fill, "draw.style.fill", &FILL),
     options(Prop::Width, "draw.style.width", &WIDTH),

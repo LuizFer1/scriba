@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use scriba_shell::i18n::t;
 use serde_json::Value;
 
 use super::colors::color;
@@ -269,7 +270,8 @@ pub(super) fn frame(context: &Context, element: &Element, out: &mut Out) {
     label(context, name.unwrap_or("Frame"), [0., -5.], &mut out.body);
 }
 
-/// Uma caixa tracejada com o nome do tipo: dá para ver, mover e apagar.
+/// Uma caixa tracejada com o nome do tipo e onde ele se vê: dá para mover e
+/// apagar.
 pub(super) fn unknown(context: &Context, element: &Element, out: &mut Out) {
     let (w, h) = size(element);
     let stroke = color(&element.stroke_color, context.theme)
@@ -284,5 +286,24 @@ pub(super) fn unknown(context: &Context, element: &Element, out: &mut Out) {
         escape(&stroke)
     );
     let kind = text_field(element, "type").unwrap_or("?");
-    label(context, kind, [6., 18.], &mut out.body);
+    let note = t("draw.unknown");
+    let gray = color("#999999", context.theme).unwrap_or_default();
+    // O que não cabe na caixa fica de fora, a começar pela explicação.
+    let middle = h.abs() / 2.;
+    let lines: &[(&str, f64, f64)] = match h.abs() {
+        high if high >= 44. => &[(kind, 14., middle - 3.), (&note, 12., middle + 17.)],
+        high if high >= 18. => &[(kind, 14., middle + 5.)],
+        _ => &[],
+    };
+    for &(text, size, y) in lines {
+        let line = Line {
+            x: w.abs() / 2.,
+            y,
+            size,
+            family: super::fonts::PLAIN,
+            color: &gray,
+            anchor: "middle",
+        };
+        line.write(text, &mut out.body);
+    }
 }

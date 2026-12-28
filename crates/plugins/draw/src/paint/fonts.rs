@@ -38,6 +38,9 @@ pub(super) struct Family {
 }
 
 pub(super) const EXCALIDRAW: i64 = 5;
+/// A letra comum, para o que o Scriba escreve por conta própria.
+pub(super) const PLAIN: &str =
+    "'Segoe UI', Helvetica, Arial, 'Liberation Sans', sans-serif, Excalifont";
 
 /// A altura da linha da família, em tamanhos de letra.
 pub(crate) fn line_height(id: i64) -> f64 {

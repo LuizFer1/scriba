@@ -71,6 +71,13 @@ pub(super) fn between(a: Point, b: Point) -> Rect {
     }
 }
 
+/// Tudo o que se pega; o texto escrito numa forma conta como ela.
+pub(super) fn all(scene: &Scene) -> BTreeSet<usize> {
+    let elements = scene.elements.iter().enumerate();
+    let free = elements.filter(|(_, one)| pickable(one) && one.container_id().is_none());
+    free.map(|(ix, _)| ix).collect()
+}
+
 /// O que o laço pega: os elementos inteiros dentro dele, com os grupos.
 pub(super) fn inside(scene: &Scene, rect: Rect, entered: Option<&str>) -> BTreeSet<usize> {
     let holds = |[x, y]: Point| {

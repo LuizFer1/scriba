@@ -13,7 +13,7 @@ use scriba_shell::workspace::{image_file, is_image_file};
 use serde_json::{Value, json};
 
 use super::Board;
-use crate::edit::{Point as ScenePoint, Source};
+use crate::edit::{Command, Point as ScenePoint, Source};
 use crate::export::file_entry;
 use crate::files;
 use crate::paint::{data_url, decode, image_target, parse};
@@ -24,11 +24,12 @@ const HEAVY: usize = 2 * 1024 * 1024;
 /// O tamanho de uma imagem que não diz o seu.
 const UNSIZED: [f64; 2] = [300., 300.];
 
-actions!(draw_board, [Copy, Paste]);
+actions!(draw_board, [Copy, Cut, Paste]);
 
 pub(super) fn bind_keys(cx: &mut App, context: Option<&str>) {
     cx.bind_keys([
         KeyBinding::new("ctrl-c", Copy, context),
+        KeyBinding::new("ctrl-x", Cut, context),
         KeyBinding::new("ctrl-v", Paste, context),
     ]);
 }
@@ -103,6 +104,11 @@ impl Board {
         if let Some(text) = sheet.editor.copy(entry) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+    }
+
+    pub(super) fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        self.copy(&Copy, window, cx);
+        self.act(window, cx, |editor| editor.run(Command::Delete));
     }
 
     pub(super) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {

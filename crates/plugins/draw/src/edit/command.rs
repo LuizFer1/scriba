@@ -9,6 +9,7 @@ const COPY_OFFSET: f64 = 10.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) enum Command {
+    SelectAll,
     Layer(Layering),
     Group,
     Ungroup,
@@ -39,6 +40,13 @@ impl Editor {
             ..Changes::default()
         };
         self.recorded(changes)
+    }
+
+    /// Escolhe tudo o que um clique pega.
+    fn select_all(&mut self) -> Changes {
+        self.entered = None;
+        self.selected = select::all(&self.scene);
+        Changes::default()
     }
 
     /// Apaga os escolhidos, com os textos escritos neles. Os presos ficam.
@@ -84,6 +92,7 @@ impl Editor {
         let changes = match command {
             Command::Undo => return self.undo(true),
             Command::Redo => return self.undo(false),
+            Command::SelectAll => return self.select_all(),
             Command::Layer(to) => self.layer(to),
             Command::Group => self.group(),
             Command::Ungroup => self.ungroup(),

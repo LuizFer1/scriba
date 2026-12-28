@@ -4,10 +4,12 @@
 use gpui_kit::{
     ClipboardEntry, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
 };
+use scriba_app::app::settings;
 use scriba_app::commands::shell::{self, Commands};
 use scriba_app::i18n::{Lang, t_in};
 use scriba_app::plugins::{turn_off, turn_on};
 use scriba_app::settings::Settings;
+use scriba_core::vault::VaultPath;
 use scriba_plugin_draw::Board;
 use scriba_shell::testing::*;
 use tempfile::TempDir;
@@ -67,6 +69,17 @@ fn inserting_a_drawing_embeds_it_at_the_cursor(cx: &mut TestAppContext) {
     run(&shell, cx, "draw.insert");
     let name = created(&dir, "").remove(0);
     let embed = format!("![[{}]]", name.trim_end_matches(".md"));
+    let path = VaultPath::new(&name).unwrap();
+    shell.read_with(cx, |shell, cx| {
+        assert!(
+            shell
+                .index()
+                .read(cx)
+                .data()
+                .files()
+                .any(|one| one == &path)
+        );
+    });
     assert_eq!(active_text(&shell, cx), format!("{NOTE}{embed}"));
     shell.read_with(cx, |shell, _| {
         assert!(shell.active_custom::<Board>().is_none())
@@ -109,6 +122,17 @@ fn the_board_commands_do_not_take_keys_from_notes(cx: &mut TestAppContext) {
     keys(cx, "ctrl-end");
     type_text(cx, "rv1");
     assert_eq!(active_text(&shell, cx), format!("{NOTE}rv1"));
+
+    // Nem lugar na paleta: sem o quadro em foco eles não servem.
+    let ran = |cx: &mut VisualTestContext| {
+        run_from_palette(cx, "draw.command.align_left");
+        let recent = cx.update(|_, cx| settings(cx).palette.recent.clone());
+        recent.iter().any(|id| id == "draw.board.align_left")
+    };
+    assert!(!ran(cx));
+    keys(cx, "escape");
+    run(&shell, cx, "draw.new");
+    assert!(ran(cx));
 }
 
 /// Cria um desenho, desenha um retângulo e devolve o nome do arquivo.

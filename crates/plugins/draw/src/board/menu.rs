@@ -1,7 +1,9 @@
 //! O menu do elemento (canvas `Quadro-estados`), no botão direito. Cada item é a
 //! ação do comando, que também mostra o atalho dele.
 
-use gpui_kit::component::menu::PopupMenu;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Icon;
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::commands::shell::{Commands, RunCommand};
@@ -11,11 +13,10 @@ use super::Board;
 use super::clipboard::Copy;
 use super::view::LinkElement;
 
-fn command(id: &'static str, cx: &App) -> Box<dyn Action> {
-    Box::new(RunCommand {
-        id: id.into(),
-        generation: cx.global::<Commands>().generation,
-    })
+fn item(label: &str, icon: IconName, action: impl Action) -> PopupMenuItem {
+    PopupMenuItem::new(t(label))
+        .icon(Icon::new(icon))
+        .action(Box::new(action))
 }
 
 impl Board {
@@ -59,30 +60,64 @@ impl Board {
                 return menu;
             }
             let grouped = selected.iter().any(|one| !one.group_ids.is_empty());
+            let generation = cx.global::<Commands>().generation;
+            let run = |id: &'static str| RunCommand {
+                id: id.into(),
+                generation,
+            };
             menu.action_context(board.focus.clone())
-                .menu(t("draw.export.copy"), Box::new(Copy))
-                .menu(
-                    t("draw.command.duplicate"),
-                    command("draw.board.duplicate", cx),
-                )
-                .menu(
-                    t("draw.command.copy_png"),
-                    command("draw.board.copy_png", cx),
-                )
+                .item(item("draw.export.copy", IconName::Copy, Copy))
+                .item(item(
+                    "draw.command.duplicate",
+                    IconName::CopyPlus,
+                    run("draw.board.duplicate"),
+                ))
+                .item(item(
+                    "draw.command.copy_png",
+                    IconName::ImageDown,
+                    run("draw.board.copy_png"),
+                ))
                 .separator()
                 .when(selected.len() == 1, |menu| {
-                    menu.menu(t("draw.command.link"), Box::new(LinkElement))
+                    menu.item(item("draw.command.link", IconName::Link, LinkElement))
                 })
-                .menu(t("draw.command.group"), command("draw.board.group", cx))
+                .item(item(
+                    "draw.command.group",
+                    IconName::Group,
+                    run("draw.board.group"),
+                ))
                 .when(grouped, |menu| {
-                    menu.menu(t("draw.command.ungroup"), command("draw.board.ungroup", cx))
+                    menu.item(item(
+                        "draw.command.ungroup",
+                        IconName::Ungroup,
+                        run("draw.board.ungroup"),
+                    ))
                 })
-                .menu(t("draw.command.lock"), command("draw.board.lock", cx))
+                .item(item(
+                    "draw.command.lock",
+                    IconName::Lock,
+                    run("draw.board.lock"),
+                ))
                 .separator()
-                .menu(t("draw.style.layer.front"), command("draw.board.front", cx))
-                .menu(t("draw.style.layer.back"), command("draw.board.back", cx))
+                .item(item(
+                    "draw.style.layer.front",
+                    IconName::BringToFront,
+                    run("draw.board.front"),
+                ))
+                .item(item(
+                    "draw.style.layer.back",
+                    IconName::SendToBack,
+                    run("draw.board.back"),
+                ))
                 .separator()
-                .menu(t("draw.command.delete"), command("draw.board.delete", cx))
+                .item(
+                    item(
+                        "draw.command.delete",
+                        IconName::Trash,
+                        run("draw.board.delete"),
+                    )
+                    .danger(),
+                )
         }
     }
 }

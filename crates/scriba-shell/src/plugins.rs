@@ -255,11 +255,10 @@ pub fn turn_off(cx: &mut App, id: &str) {
 }
 
 /// A escolha de cada plugin numa das duas opções da primeira abertura: só notas
-/// ou, com `full`, tudo. Um plugin sem cartão não é perguntado.
+/// ou, com `full`, tudo.
 pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
     catalogue(cx)
         .iter()
-        .filter(|plugin| plugin.about.is_some())
         .map(|plugin| {
             let on = match plugin.profile {
                 Profile::Notes => true,
@@ -284,22 +283,17 @@ pub(crate) fn mark(cx: &App, draft: &mut BTreeMap<String, bool>, id: &str, on: b
     }
 }
 
-/// Grava a escolha da primeira abertura: ligado ou desligado para cada plugin
-/// com cartão ou citado em `on`, e não se pergunta mais. O que fica ligado traz
-/// o que precisa; o que `on` não cita fica ligado.
+/// Grava a escolha da primeira abertura: ligado ou desligado para cada plugin,
+/// e não se pergunta mais. O que fica ligado traz o que precisa; o que `on` não
+/// cita fica ligado.
 pub fn choose(cx: &mut App, on: &BTreeMap<String, bool>) {
     let wanted = |id: &str| on.get(id).copied().unwrap_or(true);
-    let asked: Vec<&str> = catalogue(cx)
+    let mut choices: BTreeMap<String, bool> = catalogue(cx)
         .iter()
-        .filter(|plugin| plugin.about.is_some() || on.contains_key(plugin.id))
-        .map(|plugin| plugin.id)
+        .map(|plugin| (plugin.id.to_owned(), wanted(plugin.id)))
         .collect();
-    let mut choices: BTreeMap<String, bool> = asked
-        .iter()
-        .map(|&id| (id.to_owned(), wanted(id)))
-        .collect();
-    for id in asked.into_iter().filter(|id| wanted(id)) {
-        let needs = required(cx, id);
+    for plugin in catalogue(cx).iter().filter(|plugin| wanted(plugin.id)) {
+        let needs = required(cx, plugin.id);
         choices.extend(needs.into_iter().map(|need| (need.to_owned(), true)));
     }
     save(cx, |settings| {

@@ -45,7 +45,7 @@ pub(crate) fn locate(names: &[String], panel: &PanelContext, cx: &App) -> Files 
     find(names, &panel.index.read(cx).data(), fs.vault())
 }
 
-/// Lê um arquivo de [`linked`]. Fora da thread da interface.
+/// Lê um arquivo de [`locate`]. Fora da thread da interface.
 pub(crate) fn load(files: &Files) -> impl Fn(&str) -> Option<Vec<u8>> {
     |name| std::fs::read(files.get(name)?).ok()
 }

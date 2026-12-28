@@ -172,34 +172,43 @@ fn a_compound_suffix_of_a_plugin_that_is_off_shows_the_notice(cx: &mut TestAppCo
     assert!(cx.debug_bounds("xyz-view").is_none());
 }
 
-#[gpui_kit::test]
-fn saving_flushes_the_view_and_a_conflict_copy_keeps_the_suffix(cx: &mut TestAppContext) {
-    let dir = vault(&[("a.xyz.md", "um\n")]);
+/// O disco muda enquanto a vista tem texto: a cópia continua do tipo do arquivo.
+fn check_conflict_copy(cx: &mut TestAppContext, suffix: &str) {
+    let name = format!("a.{suffix}");
+    let dir = vault(&[(&name, "um\n")]);
     let (shell, cx) = open_with_xyz_note(cx, manual_save(), &dir);
-    open_note(&shell, cx, "a.xyz.md");
+    open_note(&shell, cx, &name);
     leave_pending(&shell, cx, "dois\n");
     on_shell(&shell, cx, |shell, window, cx| {
         shell.save_active(window, cx)
     });
-    assert_eq!(content(&dir, "a.xyz.md"), "dois\n");
+    assert_eq!(content(&dir, &name), "dois\n");
 
     // O que só a vista tem também é texto local quando o disco muda.
-    std::fs::write(dir.path().join("a.xyz.md"), "de fora\n").unwrap();
+    std::fs::write(dir.path().join(&name), "de fora\n").unwrap();
     leave_pending(&shell, cx, "meu\n");
     on_shell(&shell, cx, |shell, window, cx| {
         shell.save_active(window, cx)
     });
-    assert_eq!(content(&dir, "a.xyz.md"), "de fora\n");
+    assert_eq!(content(&dir, &name), "de fora\n");
     let copy = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .find(|name| name != "a.xyz.md" && name.ends_with(".md"))
+        .find(|other| *other != name && other.starts_with("a ("))
         .expect("cópia de conflito");
-    assert!(
-        copy.starts_with("a (") && copy.ends_with(").xyz.md"),
-        "{copy}"
-    );
+    assert!(copy.ends_with(&format!(").{suffix}")), "{copy}");
     assert_eq!(content(&dir, &copy), "meu\n");
+}
+
+#[gpui_kit::test]
+fn saving_flushes_the_view_and_a_conflict_copy_keeps_the_suffix(cx: &mut TestAppContext) {
+    check_conflict_copy(cx, "xyz.md");
+}
+
+#[gpui_kit::test]
+fn the_conflict_copy_of_a_file_that_is_no_note_keeps_its_kind(cx: &mut TestAppContext) {
+    cx.update(|cx| register_file_kind(&mut Registrar::new("bases", cx), XYZ));
+    check_conflict_copy(cx, "xyz");
 }
 
 #[gpui_kit::test]

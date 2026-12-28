@@ -122,7 +122,7 @@ pub(crate) fn register(cx: &mut Registrar) {
 }
 
 fn board_commands() -> impl IntoIterator<Item = Command<Handler>> {
-    use Change::{Delete, Duplicate, Group, Layer, Lock, Ungroup};
+    use Change::{Delete, Duplicate, Group, Layer, Lock, SelectAll, Ungroup};
     const fn align(axis: usize, side: f64) -> Change {
         Change::Align(Align { axis, side })
     }
@@ -164,6 +164,12 @@ fn board_commands() -> impl IntoIterator<Item = Command<Handler>> {
             "draw.style.layer.front",
             ["ctrl-shift-]"],
             Layer(Layering::Front)
+        ),
+        change!(
+            "select_all",
+            "draw.command.select_all",
+            ["ctrl-a"],
+            SelectAll
         ),
         change!("group", "draw.command.group", ["ctrl-g"], Group),
         // Sem atalho: Ctrl+Shift+G é do Grafo.
@@ -241,6 +247,9 @@ fn create(
     let name = fs.free_name(folder.as_ref(), &base, &format!(".{SUFFIX}"));
     match fs.create_with_extension(folder.as_ref(), &name, SUFFIX, EMPTY) {
         Ok(path) => {
+            // Sem esperar o vigia: o embed e a busca já o acham.
+            let index = workspace.index();
+            index.update(cx, |index, cx| index.note_saved(&path, EMPTY, cx));
             workspace.refresh_tree(cx);
             if let Some(folder) = &folder {
                 workspace.expand(folder, cx);

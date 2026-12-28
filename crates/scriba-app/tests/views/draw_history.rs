@@ -46,6 +46,14 @@ fn copy_paste_and_undo_reach_the_note(cx: &mut TestAppContext) {
     assert_eq!(elements.len(), before + 2);
     assert_eq!(elements.last().unwrap().source_text(), Some("colado"));
 
+    // Recortar tira tudo da cena e colar devolve.
+    keys(cx, "ctrl-a ctrl-x");
+    assert_eq!(saved(&shell, cx).len(), 0);
+    keys(cx, "ctrl-v");
+    assert_eq!(saved(&shell, cx).len(), before + 2);
+    keys(cx, "ctrl-z ctrl-z");
+    assert_eq!(saved(&shell, cx).len(), before + 2);
+
     // O salvamento automático não esvazia a lista.
     wait(cx, 5);
     keys(cx, "ctrl-z ctrl-z");

@@ -369,10 +369,18 @@ impl Workspace {
         // No avulso, o que não existe nele nem aparece.
         let standalone = self.vault.read(cx).mode.is_standalone();
         let commands = cx.global::<Commands>();
+        // Os da vista de um plugin só servem com ela em foco.
+        let focused = window.context_stack();
         let entries = commands
             .registry
             .iter()
             .filter(|command| command.id != "palette.open")
+            .filter(|command| {
+                let mut stack = focused.iter();
+                command
+                    .context
+                    .is_none_or(|name| stack.any(|one| one.contains(name)))
+            })
             .filter(|command| !standalone || command.standalone)
             .map(|command| Entry::Command {
                 id: command.id,

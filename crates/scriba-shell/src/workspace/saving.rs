@@ -136,11 +136,9 @@ impl Workspace {
         let kinds = file_kinds(cx);
         let note = self.note_mut(id)?;
         let time = jiff::Zoned::now().strftime("%Y-%m-%d %H%M%S").to_string();
-        // A cópia é uma nota; a de um tipo que já é nota continua desse tipo.
-        let suffix = kinds
-            .of(&note.path)
-            .filter(|_| note.path.is_note())
-            .map_or("md", |kind| kind.suffix);
+        // A de um tipo de plugin continua desse tipo; a de outro arquivo é uma
+        // nota.
+        let suffix = kinds.of(&note.path).map_or("md", |kind| kind.suffix);
         let stem = kinds.display_name(&note.path);
         let name = conflict_name(stem, &t("conflict.label"), &time, Some(suffix));
         let copy = fs.write_conflict_copy(&note.path, &name, content).ok()?;

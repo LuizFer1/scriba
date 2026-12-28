@@ -29,6 +29,22 @@ fn all_of(editor: &mut Editor) {
 }
 
 #[test]
+fn everything_chosen_leaves_out_what_a_click_does_not_take() {
+    let [shape, label] = labelled("d", "t", 120., 0., json!({}));
+    let mut editor = editor(json!([
+        rect("a", [0., 0., 20., 20.], json!({})),
+        rect("preso", [40., 0., 20., 20.], json!({ "locked": true })),
+        rect("apagado", [80., 0., 20., 20.], json!({ "isDeleted": true })),
+        shape,
+        label,
+    ]));
+    let changes = editor.run(Command::SelectAll);
+    assert!(!changes.done && changes.elements.is_empty());
+    let chosen: Vec<&str> = editor.selected().map(|one| one.id.as_str()).collect();
+    assert_eq!(chosen, ["a", "d"]);
+}
+
+#[test]
 fn a_color_given_to_many_is_one_change() {
     let mut editor = editor(three());
     all_of(&mut editor);

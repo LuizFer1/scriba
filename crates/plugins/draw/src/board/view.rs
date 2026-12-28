@@ -55,6 +55,21 @@ pub(crate) fn bind_keys(cx: &mut App) {
     );
 }
 
+/// O que um quadro sem elementos diz.
+fn empty_notice(cx: &App) -> Div {
+    div()
+        .debug_selector(|| "draw-empty".to_owned())
+        .absolute()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(zoomed(cx, TEXT_BODY))
+        .text_color(cx.theme().muted_foreground)
+        .text_center()
+        .child(t("draw.empty"))
+}
+
 impl Board {
     fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
@@ -257,9 +272,8 @@ impl Board {
             .children(history)
     }
 
-    fn board(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let empty = matches!(&self.sheet, Some(Ok(Sheet { layers, .. })) if layers.is_empty());
-        let cursor = match (self.dragging, self.space) {
+    fn cursor(&self) -> Option<CursorStyle> {
+        match (self.dragging, self.space) {
             (Some(_), _) => Some(CursorStyle::ClosedHand),
             (None, true) => Some(CursorStyle::OpenHand),
             _ => match self.tool() {
@@ -268,7 +282,24 @@ impl Board {
                 Tool::Text => Some(CursorStyle::IBeam),
                 tool => tool.draws().then_some(CursorStyle::Crosshair),
             },
-        };
+        }
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.field.is_some() || self.panel.typing() {
+            return;
+        }
+        // Num botão do painel ou da barra, Enter é dele.
+        if event.keystroke.key == "enter" && !self.focus.is_focused(window) {
+            return;
+        }
+        self.hold_space(true, &event.keystroke.key, cx);
+        self.key(&event.keystroke, window, cx);
+    }
+
+    fn board(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let empty = matches!(&self.sheet, Some(Ok(Sheet { layers, .. })) if layers.is_empty());
+        let cursor = self.cursor();
         let surface = self.surface(cx);
         let bar = self.zoom_bar(cx);
         let tools = self.toolbar(cx);
@@ -292,20 +323,11 @@ impl Board {
                 this.act(window, cx, |editor| editor.run(arrange.0))
             }))
             .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::paste))
             .on_drop(cx.listener(Self::drop_files))
             .on_scroll(cx.listener(Self::wheel))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.field.is_some() || this.panel.typing() {
-                    return;
-                }
-                // Num botão do painel ou da barra, Enter é dele.
-                if event.keystroke.key == "enter" && !this.focus.is_focused(window) {
-                    return;
-                }
-                this.hold_space(true, &event.keystroke.key, cx);
-                this.key(&event.keystroke, window, cx);
-            }))
+            .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
                 this.hold_space(false, &event.keystroke.key, cx)
             }))
@@ -320,21 +342,7 @@ impl Board {
                 cx.listener(|this, _, _, cx| this.release_drag(cx)),
             )
             .child(surface)
-            .when(empty && !typing, |this| {
-                this.child(
-                    div()
-                        .debug_selector(|| "draw-empty".to_owned())
-                        .absolute()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(zoomed(cx, TEXT_BODY))
-                        .text_color(cx.theme().muted_foreground)
-                        .text_center()
-                        .child(t("draw.empty")),
-                )
-            })
+            .when(empty && !typing, |this| this.child(empty_notice(cx)))
             .children(links)
             .children(field)
             .child(bar)

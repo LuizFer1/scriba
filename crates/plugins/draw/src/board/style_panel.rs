@@ -22,7 +22,7 @@ use super::Board;
 use crate::edit::{Command, Prop, number};
 use crate::files;
 use crate::paint::color;
-use choices::{Choice, Face, HEADS, LAYERS, SECTIONS, Section};
+use choices::{Choice, Face as Shown, HEADS, LAYERS, SECTIONS, Section};
 
 /// As propriedades com o valor comum, ou nenhum.
 type Found = Vec<(Prop, Option<Value>)>;
@@ -102,7 +102,7 @@ fn option(
     };
     let (accent, edge) = (theme.accent, theme.input);
     let face = match choice.face {
-        Face::Glyph(side, body) => {
+        Shown::Glyph(side, body) => {
             // Os de caixa 24 aparecem com 16 px, como os das barras.
             let shown = if side > 20 {
                 DRAW_BAR_ICON
@@ -112,7 +112,7 @@ fn option(
             let size = zoomed(cx, shown);
             glyph((side, body), size, ink).into_any_element()
         }
-        Face::Word(word) => div()
+        Shown::Word(word) => div()
             .text_size(zoomed(cx, TEXT_SMALL))
             .text_color(ink)
             .child(t(word))
@@ -135,6 +135,54 @@ fn option(
     div()
         .debug_selector(move || choice.id.to_owned())
         .child(button)
+}
+
+/// O que uma amostra mostra: a cor, ou o ícone de sem cor e de outra cor.
+enum Face {
+    Color(Rgba),
+    Icon(IconName),
+}
+
+/// Uma amostra de cor, com o anel se é a de agora.
+fn swatch(
+    id: String,
+    name: &str,
+    face: Face,
+    on: bool,
+    cx: &mut Context<Board>,
+    click: impl Fn(&mut Board, &mut Window, &mut Context<Board>) + 'static,
+) -> Div {
+    let theme = cx.theme();
+    let (edge, ring, muted) = (theme.input, theme.primary, theme.muted_foreground);
+    let size = zoomed(cx, DRAW_SWATCH);
+    let inside = div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(RADIUS_MD))
+        .border_1()
+        .border_color(edge)
+        .when(on, |this| this.border_2().border_color(ring))
+        .map(|this| match face {
+            Face::Color(fill) => this.bg(fill),
+            Face::Icon(icon) => this.child(
+                Icon::new(icon)
+                    .size(zoomed(cx, DRAW_BAR_ICON))
+                    .text_color(muted),
+            ),
+        });
+    let label = t(name);
+    let button = Button::new(SharedString::from(id.clone()))
+        .ghost()
+        .size(size)
+        .p_0()
+        .rounded(px(RADIUS_MD))
+        .tooltip(label.clone())
+        .accessibility_label(label)
+        .child(inside)
+        .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)));
+    div().debug_selector(move || id).child(button)
 }
 
 fn section(name: &str, cx: &App) -> Div {
@@ -200,56 +248,34 @@ impl Board {
     ) -> Div {
         let prop = section_of.prop;
         let theme = files::theme(cx);
-        let (edge, ring, muted) = (
-            cx.theme().input,
-            cx.theme().primary,
-            cx.theme().muted_foreground,
-        );
-        let swatches = section_of.colors.iter().enumerate().map(|(ix, &css)| {
-            let id = SharedString::from(format!("{}-{ix}", section_of.name));
-            let on = current.and_then(Value::as_str) == Some(css);
-            let fill = color(css, theme).and_then(|hex| Rgba::try_from(hex.as_str()).ok());
-            let selector = id.clone();
-            div()
-                .id(id)
-                .debug_selector(move || selector.to_string())
-                .size(zoomed(cx, DRAW_SWATCH))
-                .rounded(px(RADIUS_MD))
-                .border_1()
-                .border_color(edge)
-                .when(on, |this| this.border_2().border_color(ring))
-                .map(|this| match fill {
-                    Some(fill) => this.bg(fill),
-                    // Sem cor.
-                    None => this.flex().items_center().justify_center().child(
-                        Icon::new(IconName::Slash)
-                            .size(zoomed(cx, DRAW_BAR_ICON))
-                            .text_color(muted),
-                    ),
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
+        let swatches = section_of
+            .colors
+            .iter()
+            .enumerate()
+            .map(|(ix, &(css, name))| {
+                let fill = color(css, theme).and_then(|hex| Rgba::try_from(hex.as_str()).ok());
+                let face = match fill {
+                    Some(fill) => Face::Color(fill),
+                    None => Face::Icon(IconName::Slash),
+                };
+                let on = current.and_then(Value::as_str) == Some(css);
+                let id = format!("{}-{ix}", section_of.name);
+                swatch(id, name, face, on, cx, move |this, window, cx| {
                     this.set_style(prop, json!(css), window, cx);
                     window.focus(&this.focus.clone(), cx);
-                }))
-        });
-        let other = SharedString::from(format!("{}-other", section_of.name));
-        let selector = other.clone();
-        let more = div()
-            .id(other)
-            .debug_selector(move || selector.to_string())
-            .size(zoomed(cx, DRAW_SWATCH))
-            .rounded(px(RADIUS_MD))
-            .border_1()
-            .border_color(edge)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                Icon::new(IconName::Plus)
-                    .size(zoomed(cx, DRAW_BAR_ICON))
-                    .text_color(muted),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| this.toggle_hex(prop, window, cx)));
+                })
+            });
+        let swatches: Vec<Div> = swatches.collect();
+        let other = format!("{}-other", section_of.name);
+        let plus = Face::Icon(IconName::Plus);
+        let more = swatch(
+            other,
+            "draw.color.other",
+            plus,
+            false,
+            cx,
+            move |this, window, cx| this.toggle_hex(prop, window, cx),
+        );
         let field = self.panel.hex.as_ref().filter(|(of, ..)| *of == prop);
         let field = field.map(|(_, state, _)| {
             div()

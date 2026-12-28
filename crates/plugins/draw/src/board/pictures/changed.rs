@@ -33,61 +33,60 @@ fn frame_of(element: &Element) -> Option<&str> {
     element.raw.get("frameId").and_then(Value::as_str)
 }
 
-/// Leva às camadas o que um gesto mudou. O que só andou leva a imagem pronta; o
-/// resto fica por desenhar, como o que está numa moldura mudada ou anda dentro
-/// de uma parada, por causa do recorte dela.
-///
-/// O elemento novo ganha uma camada no fim. A do que saiu da cena sai, e então
-/// são devolvidas as imagens delas: os lugares das outras mudaram, e a pintura
-/// em curso já não serve.
-pub(in crate::board) fn change(
-    layers: &mut Vec<Layer>,
-    scene: &Scene,
-    changes: &Changes,
-) -> Option<Vec<Arc<RenderImage>>> {
-    // As camadas seguem a ordem nova da cena, que é a da pintura; a pintura em
-    // curso é pelos lugares antigos.
-    if let Some(order) = &changes.order {
-        let places = order.iter().enumerate();
-        let places: HashMap<usize, usize> = places.map(|(now, &was)| (was, now)).collect();
-        for layer in layers.iter_mut() {
-            // Sem lugar novo, o elemento saiu da cena.
-            layer.element = places.get(&layer.element).copied().unwrap_or(usize::MAX);
-        }
-        layers.sort_by_key(|layer| layer.element);
+/// Põe as camadas na ordem nova da cena, que é a da pintura.
+fn reorder(layers: &mut [Layer], order: &[usize]) {
+    let places = order.iter().enumerate();
+    let places: HashMap<usize, usize> = places.map(|(now, &was)| (was, now)).collect();
+    for layer in layers.iter_mut() {
+        // Sem lugar novo, o elemento saiu da cena.
+        layer.element = places.get(&layer.element).copied().unwrap_or(usize::MAX);
     }
+    layers.sort_by_key(|layer| layer.element);
+}
+
+/// Tira as camadas do que saiu da cena e devolve as imagens delas, ou nada se
+/// todas ficaram.
+fn drop_gone(layers: &mut Vec<Layer>, scene: &Scene) -> Option<Vec<Arc<RenderImage>>> {
     let lives = |layer: &Layer| {
         let element = scene.elements.get(layer.element);
         element.is_some_and(|one| !one.is_deleted)
     };
-    let gone = layers.iter().any(|layer| !lives(layer)).then(|| {
-        let all = std::mem::take(layers).into_iter();
-        let (kept, gone): (Vec<_>, Vec<_>) = all.partition(lives);
-        *layers = kept;
-        let pictures = gone.into_iter().filter_map(|layer| layer.picture);
-        pictures.filter_map(|picture| picture.image).collect()
-    });
-    let gone = gone.or_else(|| changes.order.as_ref().map(|_| Vec::new()));
-    for &ix in &changes.elements {
+    if layers.iter().all(lives) {
+        return None;
+    }
+    let all = std::mem::take(layers).into_iter();
+    let (kept, gone): (Vec<_>, Vec<_>) = all.partition(lives);
+    *layers = kept;
+    let pictures = gone.into_iter().filter_map(|layer| layer.picture);
+    Some(pictures.filter_map(|picture| picture.image).collect())
+}
+
+/// Dá uma camada, ainda por desenhar, a cada elemento que não tinha.
+fn add_new(layers: &mut Vec<Layer>, scene: &Scene, elements: &[usize]) {
+    for &ix in elements {
         let place = layers.binary_search_by_key(&ix, |layer| layer.element);
         let element = scene.elements.get(ix).filter(|one| !one.is_deleted);
         if let Some(element) = element
             && let Err(place) = place
             && let Some(tree) = parse(EMPTY)
         {
-            layers.insert(
-                place,
-                Layer {
-                    element: ix,
-                    area: area(&[element]),
-                    tree: Arc::new(tree),
-                    picture: None,
-                    version: 0,
-                    stale: true,
-                },
-            );
+            let layer = Layer {
+                element: ix,
+                area: area(&[element]),
+                tree: Arc::new(tree),
+                picture: None,
+                version: 0,
+                stale: true,
+            };
+            layers.insert(place, layer);
         }
     }
+}
+
+/// Leva a cada camada o que mudou no elemento dela. O que só andou leva a
+/// imagem pronta; o resto fica por desenhar, como o que está numa moldura
+/// mudada ou anda dentro de uma parada, por causa do recorte dela.
+fn follow(layers: &mut [Layer], scene: &Scene, changes: &Changes) {
     let changed = changes.elements.iter();
     let changed = changed.filter_map(|&ix| scene.elements.get(ix));
     let frames: HashSet<&str> = changed
@@ -124,7 +123,22 @@ pub(in crate::board) fn change(
         layer.area = to;
         layer.version += 1;
     }
-    gone
+}
+
+/// Leva às camadas o que um gesto mudou. Se os lugares delas mudaram, devolve
+/// as imagens das que saíram, e a pintura em curso já não serve.
+pub(in crate::board) fn change(
+    layers: &mut Vec<Layer>,
+    scene: &Scene,
+    changes: &Changes,
+) -> Option<Vec<Arc<RenderImage>>> {
+    if let Some(order) = &changes.order {
+        reorder(layers, order);
+    }
+    let gone = drop_gone(layers, scene);
+    add_new(layers, scene, &changes.elements);
+    follow(layers, scene, changes);
+    gone.or_else(|| changes.order.as_ref().map(|_| Vec::new()))
 }
 
 /// Apaga um pouco, para a pintura, o que a borracha vai levar.

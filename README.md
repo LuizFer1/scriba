@@ -73,10 +73,11 @@
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
+- **Desenhos.** Um quadro no estilo do Excalidraw, com setas presas às formas, que abre e grava os arquivos `.excalidraw` e os do plugin do Obsidian.
 - **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
 - **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** A base é a nota; o resto são dezessete partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
 - **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço.
@@ -130,6 +131,20 @@ O comando *Gravar áudio* começa a gravar, e a barra de status mostra o tempo, 
 Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozinhos na linha, ganham um tocador com posição, tempo e velocidade, que não muda o tom da voz. Se o Scriba fechar de repente durante uma gravação, a abertura seguinte oferece recuperar o que foi gravado. Nada sai do seu computador.
 
 <img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
+
+## Desenhos
+
+*Novo desenho* cria um quadro no vault, e *Inserir desenho* cria um e o põe na nota em que você está. As ferramentas, os atalhos e o traço são os do [Excalidraw](https://excalidraw.com): formas, setas que acompanham o que ligam, traço livre, texto, imagens, camadas e grupos.
+
+<img alt="Quadro com um fluxo de lançamento de um site: formas à mão ligadas por setas, a barra de ferramentas no alto e o painel de estilo à esquerda" src="docs/readme/quadro.png" width="100%">
+
+- **Na nota.** `![[desenho.excalidraw]]` mostra o desenho no Live, na Leitura e no HTML ou PDF exportado. Um duplo clique abre o quadro.
+- **Ligar a uma nota.** Com o botão direito num elemento, *Ligar a uma nota…* põe um link nele, que conta nos backlinks.
+- **Dois formatos.** O desenho novo é `.excalidraw.md`, o mesmo do plugin do Obsidian: por ser uma nota, o texto dele aparece na busca. Um `.excalidraw` do site também abre e é editado.
+- **Nada se perde.** O que o Scriba não conhece aparece como uma caixa tracejada e fica igual no arquivo. Abrir sem mexer não muda nenhum byte.
+- **Exportar.** PNG, SVG ou `.excalidraw`, no menu da aba.
+
+Ficam de fora a colaboração ao vivo, as bibliotecas de formas e os recursos de IA do Excalidraw. Detalhes em [Spec.md](Spec.md) (D61).
 
 ## Sincronizar com Git
 
