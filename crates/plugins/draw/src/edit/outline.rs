@@ -94,7 +94,7 @@ pub(super) fn rounded(shape: &Element, gap: f64) -> Vec<Point> {
         return edge;
     }
     let side = bounded(shape.width).abs().min(bounded(shape.height).abs());
-    let radius = corner_radius(side, shape) + gap;
+    let radius = corner_radius(side, shape).max(0.) + gap;
     let turn = |(before, corner, after): (Point, Point, Point)| {
         let toward = |to: Point| {
             let way = [to[0] - corner[0], to[1] - corner[1]];

@@ -16,6 +16,8 @@ use crate::scene::{Element, Kind};
 
 /// A distância da ponta presa ao contorno, na cena.
 const GAP: f64 = 5.;
+/// A do contorno que mostra onde ela vai prender.
+const HINT_GAP: f64 = 7.;
 /// A que distância uma ponta solta ainda prende, em pixels de tela.
 const REACH: f64 = 10.;
 /// Longe o bastante para estar fora de qualquer forma.
@@ -443,7 +445,7 @@ impl Editor {
         let [start, end] = found(elements, arrow, ends, self.reach()?);
         let path = path(arrow);
         let tip = end.map_or(path.first(), |_| path.last())?;
-        Some((rounded(elements.get(end.or(start)?)?, GAP), *tip))
+        Some((rounded(elements.get(end.or(start)?)?, HINT_GAP), *tip))
     }
 
     /// Prende as pontas `ends` de uma seta às formas que elas tocam. Devolve os

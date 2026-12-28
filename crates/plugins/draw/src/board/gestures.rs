@@ -223,7 +223,7 @@ impl Board {
 
     /// A cena como está na tela, com o texto aberto e o gesto em curso; nada,
     /// se o texto da nota já é outro.
-    pub(super) fn current(&self, cx: &App) -> Option<Scene> {
+    fn current(&self, cx: &App) -> Option<Scene> {
         let sheet = self.sheet.as_ref()?.as_ref().ok()?;
         if sheet.revision != self.revision(cx) {
             return None;

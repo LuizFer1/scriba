@@ -341,11 +341,14 @@ impl Board {
     /// Do texto às camadas, fora da thread da interface. Até terminar, fica o
     /// desenho anterior.
     fn load(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        // A cena já lida deste texto vale por ele: pode ter o que ainda não foi
-        // escrito, ou não pôde ser.
-        let known = self.current(cx);
-        let text = self.note.read(cx).text(cx);
         let (revision, edits) = (self.revision(cx), self.edits);
+        // A cena já lida deste texto vale por ele: pode ter o que ainda não foi
+        // escrito, ou não pôde ser. Um campo aberto continua por escrever.
+        let known = match &self.sheet {
+            Some(Ok(sheet)) if sheet.revision == revision => Some(sheet.editor.scene().clone()),
+            _ => None,
+        };
+        let text = self.note.read(cx).text(cx);
         self.loading = Some(cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()

@@ -9,9 +9,12 @@ use gpui_kit::{
     Pixels, TestAppContext, VisualTestContext,
 };
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
+use scriba_shell::settings::ThemeChoice;
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, active_text, board, click, drawings, on, on_screen, open, shows};
+use crate::draw::{
+    NOTE, active_text, board, click, drawings, on, on_screen, open, set_theme, shows,
+};
 
 const DRAWING: &str = "desenho.excalidraw.md";
 /// Um lugar sem elemento no desenho de exemplo.
@@ -153,6 +156,31 @@ fn saving_keeps_the_field_and_the_text_view_takes_what_is_in_it(cx: &mut TestApp
     assert!(!shows(cx, "draw-field"));
     let found = saved(&shell, cx);
     assert_eq!(typed(found.last().unwrap()), "metade e fim");
+}
+
+#[gpui_kit::test]
+fn a_new_theme_does_not_write_what_the_field_has(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let (shell, cx) = open(cx, &dir, on());
+    open_note(&shell, cx, DRAWING);
+    let before = saved(&shell, cx);
+    let inside = |found: &[Element]| {
+        let one = found.iter().find(|one| one.id == "Tx81kLpQ").unwrap();
+        typed(one).to_owned()
+    };
+    set_theme(cx, ThemeChoice::Light);
+    settle(cx);
+    click_at(&shell, cx, RECTANGLE);
+    keys(cx, "enter");
+    type_text(cx, "Outro");
+    set_theme(cx, ThemeChoice::Dark);
+    settle(cx);
+    assert!(shows(cx, "draw-field"));
+    // De volta ao que era, não há o que mudar.
+    keys(cx, "ctrl-a");
+    type_text(cx, &inside(&before));
+    keys(cx, "escape");
+    assert_eq!(inside(&saved(&shell, cx)), inside(&before));
 }
 
 #[gpui_kit::test]
