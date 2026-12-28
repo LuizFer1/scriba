@@ -8,6 +8,7 @@ mod computer;
 pub mod flac;
 mod input;
 mod labels;
+mod mono;
 mod notices;
 mod output;
 pub mod pending;
@@ -18,6 +19,7 @@ mod resample;
 mod screens;
 mod service;
 mod settings;
+mod sources;
 mod status;
 mod stretch;
 #[cfg(any(test, feature = "test-support"))]
@@ -32,10 +34,11 @@ pub use computer::ComputerSound;
 pub use input::{Device, Input, InputError, Microphone, Stream};
 pub use output::{Output, Sink, Speakers};
 pub use player::{PlayError, Playback, Player, duration};
-pub use recorder::{RecordError, Recorder, Status};
+pub use recorder::{Missing, RecordError, Recorder, Status};
 pub use screens::tell;
 pub use service::install_input;
 pub use settings::DEVICES_CHECK;
+pub use sources::Source;
 pub use transcribe::install_transcriber;
 
 use gpui_kit::assets::IconName;

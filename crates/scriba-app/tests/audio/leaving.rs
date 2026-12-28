@@ -9,7 +9,7 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use scriba_app::plugins::is_on;
 use scriba_app::workspace::panels::VaultMode;
 use scriba_plugin_audio::pending::{self, Target};
-use scriba_plugin_audio::testing::broken_microphone;
+use scriba_plugin_audio::testing::broken_input;
 use scriba_plugin_audio::{InputError, install_input};
 use scriba_shell::testing::{self, *};
 use scriba_shell::views::host;
@@ -318,7 +318,7 @@ fn a_target_outside_the_vault_still_recovers_the_sound(cx: &mut TestAppContext) 
 /// Pede para gravar num microfone que não abre.
 fn refused(recording: &mut Recording, error: InputError) {
     let folder = recording.pending.path().to_owned();
-    let input = broken_microphone(error);
+    let input = broken_input(error);
     recording
         .rig
         .cx

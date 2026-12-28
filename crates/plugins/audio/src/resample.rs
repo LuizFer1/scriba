@@ -3,7 +3,7 @@
 
 use std::f32::consts::PI;
 
-/// Passagens por zero de cada lado do filtro, na taxa de saída.
+/// Passagens por zero de cada lado do filtro, na menor das duas taxas.
 const HALF: usize = 48;
 
 pub struct Resampler {
@@ -26,8 +26,11 @@ impl Resampler {
             (a, b) = (b, a % b);
         }
         let (up, down) = (to / a, from / a);
-        let cut = 0.46 * to as f32 / from as f32;
-        let half = HALF as f32 * from as f32 / to as f32;
+        // Ao subir a taxa, o que passa é o que a entrada tem: o resto seriam
+        // cópias espelhadas da voz.
+        let lower = from.min(to) as f32;
+        let cut = 0.46 * lower / from as f32;
+        let half = HALF as f32 * from as f32 / lower;
         let reach = half.ceil() as usize;
         let taps = (0..up)
             .map(|phase| weights(phase as f32 / up as f32, cut, half, reach))

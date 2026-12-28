@@ -4,6 +4,7 @@
 mod download;
 mod files;
 mod input;
+mod meeting;
 mod output;
 mod player;
 mod recorder;
@@ -18,11 +19,20 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub use crate::testing::{Feed, tone};
-use crate::{Recorder, Status};
+use crate::{Input, Recorder, Source, Status};
 
 pub fn start(out: impl Write + Seek + Send + 'static) -> (Recorder, Feed) {
     let (input, feed) = crate::testing::microphone();
-    (Recorder::start(input, None, out).unwrap(), feed)
+    let recorder = Recorder::start(default_of(input), None, out).unwrap();
+    (recorder, feed)
+}
+
+/// O aparelho do sistema, por `input`.
+pub fn default_of(input: Arc<dyn Input>) -> Source {
+    Source {
+        input,
+        device: None,
+    }
 }
 
 /// Os avisos até o fim, e o fim.
@@ -91,14 +101,31 @@ impl Seek for Memory {
     }
 }
 
-/// As amostras e a taxa que outro decodificador lê de `path`.
+/// As amostras e a taxa que outro decodificador lê de `path`, que tem um canal.
 pub fn decode(path: &Path) -> (Vec<f32>, u32) {
+    let (samples, channels, rate) = decode_all(path);
+    assert_eq!(channels, 1);
+    (samples, rate)
+}
+
+/// As amostras de todos os canais, quantos são e a taxa.
+pub fn decode_all(path: &Path) -> (Vec<f32>, u16, u32) {
     use rodio::Source as _;
     let file = std::fs::File::open(path).unwrap();
     let decoder = rodio::Decoder::try_from(file).unwrap();
-    let rate = decoder.sample_rate().get();
-    assert_eq!(decoder.channels().get(), 1);
-    (decoder.collect(), rate)
+    let (rate, channels) = (decoder.sample_rate().get(), decoder.channels().get());
+    (decoder.collect(), channels, rate)
+}
+
+/// Quanto de um tom de `pitch` Hz há em `samples`: a altura da onda.
+pub fn strength(samples: &[f32], rate: u32, pitch: f32) -> f32 {
+    let turn = 2. * std::f32::consts::PI * pitch / rate as f32;
+    let (mut sin, mut cos) = (0., 0.);
+    for (n, sample) in samples.iter().enumerate() {
+        sin += sample * (turn * n as f32).sin();
+        cos += sample * (turn * n as f32).cos();
+    }
+    2. * f32::hypot(sin, cos) / samples.len() as f32
 }
 
 /// A frequência, pelas subidas através do zero.

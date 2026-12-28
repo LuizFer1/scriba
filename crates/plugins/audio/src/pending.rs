@@ -35,6 +35,8 @@ pub struct Pending {
     /// Sem o `.json`, a data do próprio arquivo.
     pub started: SystemTime,
     pub duration: Duration,
+    /// Tem o som do computador no segundo canal.
+    pub meeting: bool,
 }
 
 /// Cria em `dir` os arquivos de uma gravação nova e devolve o WAV, vazio.
@@ -110,7 +112,8 @@ pub fn list(dir: &Path) -> Vec<Pending> {
 }
 
 fn read(wav: PathBuf) -> Option<Pending> {
-    let duration = WavReader::open(&wav).ok()?.duration();
+    let sound = WavReader::open(&wav).ok()?;
+    let (duration, meeting) = (sound.duration(), sound.is_meeting());
     if duration.is_zero() {
         return None;
     }
@@ -126,5 +129,6 @@ fn read(wav: PathBuf) -> Option<Pending> {
         target,
         started,
         duration,
+        meeting,
     })
 }

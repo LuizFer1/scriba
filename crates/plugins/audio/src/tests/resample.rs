@@ -1,5 +1,6 @@
 use std::f32::consts::PI;
 
+use super::strength;
 use crate::resample::Resampler;
 
 fn sine(tone: f32, rate: usize) -> Vec<f32> {
@@ -46,4 +47,15 @@ fn keeps_the_voice_and_drops_what_would_alias() {
         let out = rms(&whole(&sine(tone, 48_000), 48_000));
         assert!(out < level * 0.01, "{tone}: {out}");
     }
+}
+
+#[test]
+fn a_higher_rate_does_not_mirror_the_voice() {
+    // A 8 kHz, a cópia espelhada de 2 kHz cairia em 6 kHz.
+    let out = whole(&sine(2_000., 8_000), 8_000);
+    assert_eq!(out.len(), 16_000);
+    let voice = strength(&out, 16_000, 2_000.);
+    assert!((voice - 0.5).abs() < 0.02, "{voice}");
+    let mirrored = strength(&out, 16_000, 6_000.);
+    assert!(mirrored < 0.005, "{mirrored}");
 }

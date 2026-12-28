@@ -7,13 +7,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{Memory, decode, finish, near, start};
+use super::{Memory, decode, decode_all, default_of, finish, near, start};
 use crate::pending::{self, Target};
 use crate::wav::WavWriter;
-use crate::{flac, pending::Pending};
+use crate::{Recorder, flac, pending::Pending, testing};
 
-fn wav(path: &Path, rate: u32, samples: &[i16]) {
-    let mut wav = WavWriter::new(fs::File::create(path).unwrap(), rate).unwrap();
+fn wav(path: &Path, rate: u32, channels: u16, samples: &[i16]) {
+    let mut wav = WavWriter::new(fs::File::create(path).unwrap(), rate, channels).unwrap();
     wav.write(samples).unwrap();
     wav.update_header().unwrap();
 }
@@ -27,7 +27,7 @@ fn flac_keeps_every_sample_of_any_length() {
     let dir = tempfile::tempdir().unwrap();
     let (source, dest) = (dir.path().join("a.wav"), dir.path().join("a.flac"));
     for len in [5, 1600, 4096, 4096 + 5, 20_000] {
-        wav(&source, 8_000, &ramp(len));
+        wav(&source, 8_000, 1, &ramp(len));
         flac::encode(&source, &dest).unwrap();
         let (samples, rate) = decode(&dest);
         assert_eq!(rate, 8_000);
@@ -51,7 +51,7 @@ fn flac_keeps_every_sample_of_any_length() {
 fn nothing_recorded_makes_no_flac() {
     let dir = tempfile::tempdir().unwrap();
     let (source, dest) = (dir.path().join("a.wav"), dir.path().join("a.flac"));
-    wav(&source, 16_000, &[]);
+    wav(&source, 16_000, 1, &[]);
     assert!(flac::encode(&source, &dest).is_err());
     assert!(!dest.exists());
 }
@@ -60,17 +60,81 @@ fn nothing_recorded_makes_no_flac() {
 fn a_wav_cut_anywhere_is_still_a_recording() {
     let dir = tempfile::tempdir().unwrap();
     let (source, dest) = (dir.path().join("a.wav"), dir.path().join("a.flac"));
-    wav(&source, 16_000, &ramp(400));
-    let whole = fs::read(&source).unwrap();
-    for cut in 0..=whole.len() {
-        fs::write(&source, &whole[..cut]).unwrap();
-        let samples = cut.saturating_sub(44) / 2;
-        let encoded = flac::encode(&source, &dest);
-        assert_eq!(encoded.is_ok(), samples > 0, "cut at {cut}: {encoded:?}");
-        if samples > 0 {
-            assert_eq!(decode(&dest).0.len(), samples.max(32), "cut at {cut}");
+    for channels in [1, 2] {
+        wav(&source, 16_000, channels, &ramp(400));
+        let whole = fs::read(&source).unwrap();
+        for cut in 0..=whole.len() {
+            fs::write(&source, &whole[..cut]).unwrap();
+            let frames = cut.saturating_sub(44) / 2 / usize::from(channels);
+            let encoded = flac::encode(&source, &dest);
+            assert_eq!(encoded.is_ok(), frames > 0, "cut at {cut}: {encoded:?}");
+            if frames > 0 {
+                let (samples, found, _) = decode_all(&dest);
+                assert_eq!(found, channels);
+                let kept = samples.len() / usize::from(channels);
+                assert_eq!(kept, frames.max(32), "cut at {cut}");
+            }
         }
     }
+}
+
+#[test]
+fn a_meeting_keeps_each_channel_and_its_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, dest) = (dir.path().join("a.wav"), dir.path().join("a.flac"));
+    for frames in [5, 4096, 4096 + 5, 20_000] {
+        let (own, computer) = (ramp(frames), vec![-300; frames]);
+        let both: Vec<i16> = own
+            .iter()
+            .zip(&computer)
+            .flat_map(|(a, b)| [*a, *b])
+            .collect();
+        wav(&source, 16_000, 2, &both);
+        flac::encode(&source, &dest).unwrap();
+        let (samples, channels, rate) = decode_all(&dest);
+        assert_eq!((channels, rate), (2, 16_000));
+        let short = frames % 4096;
+        let padded = if short < 32 && short > 0 {
+            frames + 32 - short
+        } else {
+            frames
+        };
+        assert_eq!(samples.len(), padded * 2, "{frames}");
+        for (got, want) in samples.iter().zip(&both) {
+            assert!((got * 32768. - f32::from(*want)).abs() < 1., "{frames}");
+        }
+        assert!(flac::is_meeting(&dest));
+    }
+}
+
+#[test]
+fn the_mark_survives_another_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, dest) = (dir.path().join("a.wav"), dir.path().join("a.flac"));
+    wav(&source, 16_000, 2, &ramp(8_192));
+    flac::encode(&source, &dest).unwrap();
+    let whole = fs::read(&dest).unwrap();
+
+    // Outro editor de etiquetas: um bloco vazio antes, mais um comentário e o
+    // nome em minúsculas.
+    let info = &whole[4..4 + 4 + 34];
+    let mut comments = b"\x05\0\0\0Other\x02\0\0\0\x07\0\0\0TITLE=x".to_vec();
+    comments.extend(b"\x18\0\0\0scriba_recording=meeting");
+    let mut edited = [b"fLaC", info, b"\x01\0\0\x03\0\0\0"].concat();
+    edited.extend([0x84, 0, 0, comments.len() as u8]);
+    edited.extend(&comments);
+    let renamed = dir.path().join("Conversa.flac");
+    fs::write(&renamed, &edited).unwrap();
+    assert!(flac::is_meeting(&renamed));
+
+    // Cortado no meio do cabeçalho, ou sem a marca.
+    fs::write(&renamed, &edited[..60]).unwrap();
+    assert!(!flac::is_meeting(&renamed));
+    wav(&source, 16_000, 1, &ramp(8_192));
+    flac::encode(&source, &dest).unwrap();
+    assert!(!flac::is_meeting(&dest));
+    assert!(!flac::is_meeting(&source));
+    assert!(!flac::is_meeting(&dir.path().join("missing.flac")));
 }
 
 fn target() -> Target {
@@ -112,11 +176,37 @@ fn lists_what_was_left_behind() {
     assert_eq!(found[0].wav, path);
     assert_eq!(found[0].started, at(100));
     assert!(near(found[0].duration, 1.0), "{:?}", found[0].duration);
+    assert!(!found[0].meeting);
 
     fs::write(path.with_extension("json"), "{ quebrado").unwrap();
     let found = pending::list(&recordings);
     assert_eq!(notes(&found), [None]);
     assert!(near(found[0].duration, 1.0));
+}
+
+#[test]
+fn a_meeting_left_behind_is_still_a_meeting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, out) = pending::create(dir.path(), target(), at(100)).unwrap();
+    let ((microphone, feed), (computer, playing)) = (testing::microphone(), testing::computer());
+    let computer = Some(default_of(computer));
+    let recorder = Recorder::start(default_of(microphone), computer, out).unwrap();
+    playing.play_with(&feed, 0, 1.2);
+    // Como numa queda: o que há no disco até aqui, sem o fim da gravação.
+    let left = dir.path().join("crash");
+    fs::create_dir(&left).unwrap();
+    let wav = left.join(path.file_name().unwrap());
+    fs::copy(&path, &wav).unwrap();
+
+    let found = pending::list(&left);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].meeting);
+    let seconds = found[0].duration.as_secs_f64();
+    assert!((1.1..=1.2).contains(&seconds), "{seconds}");
+    let dest = wav.with_extension("flac");
+    flac::encode(&wav, &dest).unwrap();
+    assert!(flac::is_meeting(&dest));
+    drop(recorder);
 }
 
 /// Recusa escrever enquanto `broken` estiver ligado.
@@ -152,7 +242,7 @@ fn a_failed_header_does_not_move_the_end() {
         file: file.clone(),
         broken: broken.clone(),
     };
-    let mut wav = WavWriter::new(out, 16_000).unwrap();
+    let mut wav = WavWriter::new(out, 16_000, 1).unwrap();
     wav.write(&[1, 2]).unwrap();
     broken.store(true, Ordering::Relaxed);
     assert!(wav.update_header().is_err());

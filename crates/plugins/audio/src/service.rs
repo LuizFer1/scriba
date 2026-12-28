@@ -22,6 +22,7 @@ use crate::blocks::{NowPlaying, system_devices};
 use crate::input::{Input, InputError, Microphone};
 use crate::pending::{self, Target};
 use crate::recorder::{RecordError, Recorder, Status};
+use crate::sources::Source;
 use crate::wav::WavReader;
 use crate::{flac, notices, screens};
 
@@ -194,7 +195,8 @@ impl Recording {
         let device = pinned.map(|microphone| microphone.id.clone());
         let started =
             pending::create(&folder, target, SystemTime::now()).and_then(|(wav, file)| {
-                let recorder = Recorder::start(input, device, file).inspect_err(|_| {
+                let microphone = Source { input, device };
+                let recorder = Recorder::start(microphone, None, file).inspect_err(|_| {
                     let _ = pending::remove(&wav);
                 })?;
                 Ok((wav, recorder))
@@ -246,6 +248,7 @@ impl Recording {
                             return;
                         }
                     }
+                    Status::Computer(_) => {}
                     Status::Ended { duration, error } => {
                         ended = Some((duration, error));
                         break;
