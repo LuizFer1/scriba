@@ -76,8 +76,9 @@ impl Render for MarkdownEditor {
             Delete => |this, window, cx| this.edit(cx, |b| { b.delete(); }),
             BackspaceWord => |this, window, cx| this.edit(cx, |b| { b.backspace_word(); }),
             DeleteWord => |this, window, cx| this.edit(cx, |b| { b.delete_word(); }),
-            Indent => |this, window, cx| this.indent(cx),
-            Outdent => |this, window, cx| this.outdent(cx),
+            // Na Leitura não há o que recuar: o Tab anda pelos controles da nota.
+            Indent => |this, window, cx| if this.mode == EditorMode::Reading { cx.propagate() } else { this.indent(cx) },
+            Outdent => |this, window, cx| if this.mode == EditorMode::Reading { cx.propagate() } else { this.outdent(cx) },
             Undo => |this, window, cx| this.edit(cx, |b| { b.undo(); }),
             Redo => |this, window, cx| this.edit(cx, |b| { b.redo(); }),
             Left => |this, window, cx| {

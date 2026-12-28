@@ -207,14 +207,17 @@ fn start_export(
         };
         match browser {
             None => {
-                cx.update(|window, cx| {
-                    let result = this.read_with(cx, |this, cx| html_to(this, &note, &dest, cx));
-                    match result {
-                        Ok(Ok(())) => notice(window, cx, "export.done"),
-                        _ => notice(window, cx, "export.failed"),
-                    }
-                })
-                .ok();
+                let Ok(writing) = this.read_with(cx, |this, cx| html_to(this, &note, &dest, cx))
+                else {
+                    return;
+                };
+                let written = writing.await.is_ok();
+                let message = if written {
+                    "export.done"
+                } else {
+                    "export.failed"
+                };
+                cx.update(|window, cx| notice(window, cx, message)).ok();
             }
             Some(browser) => export_pdf(this, &note, &dest, browser, cx).await,
         }

@@ -51,6 +51,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &["tasks"],
     ask: Some(tracking::ask_before_off),
+    arrives_off: false,
 };
 
 fn register(cx: &mut Registrar) {

@@ -118,9 +118,6 @@ pub const UNFINISHED_RADIO: f32 = 16.;
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
 pub const QUESTION_RADIUS: f32 = 10.;
-/// O aviso de que um plugin ligou outro: margem lateral e entrelinha da frase.
-pub const JOINED_PAD_X: f32 = 14.;
-pub const JOINED_LINE_HEIGHT: f32 = 1.45;
 /// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
 pub const ALARM_DIALOG_HEADER: f32 = 48.;
@@ -153,6 +150,47 @@ pub const GRAPH_LEGEND_ROW: f32 = 28.;
 pub const GRAPH_LEGEND_MARK: f32 = 22.;
 pub const GRAPH_CORNER: f32 = 34.;
 pub const GRAPH_ZOOM_VALUE: f32 = 48.;
+/// A barra de zoom do quadro (canvas `Quadro`) e o ponto da grade.
+pub const DRAW_BAR_BUTTON: f32 = 30.;
+pub const DRAW_BAR_ICON: f32 = 16.;
+pub const DRAW_BAR_PADDING: f32 = 3.;
+pub const DRAW_ZOOM_VALUE: f32 = 46.;
+pub const DRAW_GRID_DOT: f32 = 2.;
+/// O diálogo de exportar o desenho: a largura, a altura da prévia e a linha.
+pub const DRAW_EXPORT_WIDTH: f32 = 520.;
+pub const DRAW_EXPORT_PREVIEW: f32 = 212.;
+pub const DRAW_EXPORT_ROW: f32 = 40.;
+/// A barra de ferramentas: do alto do quadro, os botões, o espaço entre eles e
+/// o risco que separa os grupos.
+pub const DRAW_TOOLS_TOP: f32 = 12.;
+pub const DRAW_TOOLS_PADDING: f32 = 4.;
+pub const DRAW_TOOLS_GAP: f32 = 2.;
+pub const DRAW_TOOL_BUTTON: f32 = 32.;
+pub const DRAW_TOOL_ICON: f32 = 17.;
+pub const DRAW_TOOLS_RULE: f32 = 20.;
+/// O painel de estilo do quadro (canvas `Quadro`): de onde começa, a folga
+/// para a barra de zoom, a largura, as amostras de cor e os botões.
+pub const DRAW_PANEL_TOP: f32 = 66.;
+pub const DRAW_PANEL_BOTTOM: f32 = 60.;
+pub const DRAW_PANEL_WIDTH: f32 = 216.;
+pub const DRAW_PANEL_GAP: f32 = 14.;
+pub const DRAW_LABEL_LINE: f32 = 18.;
+pub const DRAW_SWATCH: f32 = 24.;
+pub const DRAW_SWATCH_PLUS: f32 = 13.;
+/// O anel da cor de agora: quanto se afasta dela e a grossura.
+pub const DRAW_SWATCH_RING: [f32; 2] = [3.5, 1.5];
+pub const DRAW_FONT_SAMPLE: f32 = 15.;
+pub const DRAW_OPTION_HEIGHT: f32 = 30.;
+pub const DRAW_OPTION_WIDTH: f32 = 34.;
+pub const DRAW_OPACITY_VALUE: f32 = 26.;
+/// As alças da escolha no quadro: o lado e o canto das quadradas.
+pub const DRAW_HANDLE: f32 = 10.;
+pub const DRAW_HANDLE_RADIUS: f32 = 2.;
+/// Onde uma seta vai prender: a grossura do contorno, e o raio e a borda do
+/// círculo na ponta dela.
+pub const DRAW_TIE: [f32; 3] = [2., 5., 1.5];
+/// O botão do link de um elemento do quadro.
+pub const DRAW_LINK: f32 = 22.;
 /// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
 pub const GRAPH_CARD: [f32; 2] = [220., 56.];
 pub const GRAPH_CARD_CHECK: f32 = 17.;
@@ -309,6 +347,9 @@ pub const NOTICE_INSET: f32 = 24.;
 pub const NOTICE_LIFT: f32 = 20.;
 pub const NOTICE_GAP: f32 = 12.;
 pub const NOTICE_ICON: f32 = 18.;
+pub const NOTICE_PADDING_X: f32 = 14.;
+pub const NOTICE_LINE_HEIGHT: f32 = 1.45;
+pub const NOTICE_BUTTON: f32 = 28.;
 
 /// Altura da barra de status.
 pub const STATUS_BAR_HEIGHT: f32 = 28.;
@@ -432,6 +473,9 @@ pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
 pub const PLUGINS_FILTER: f32 = 220.;
 /// A etiqueta "precisa de" da linha.
 pub const PLUGIN_BADGE: f32 = 20.;
+/// A etiqueta "Novo", ao lado do nome: altura e margem dos lados.
+pub const PLUGIN_NEW: f32 = 18.;
+pub const PLUGIN_NEW_PADDING: f32 = 7.;
 /// O cartão do plugin escolhido: onde começa, o quadro do ícone, os ícones e a
 /// entrelinha de "Se você desligar".
 pub const PLUGINS_ASIDE_TOP: f32 = 50.;
@@ -504,6 +548,57 @@ pub const HELP_LINE_HEIGHT: f32 = 1.45;
 pub const CHIP_LINE_HEIGHT: f32 = 1.2;
 /// O título de um cartão de estado.
 pub const TEXT_HEADING: f32 = 17.;
+
+/// Diagramas: até quanto um mais largo que o texto encolhe antes de rolar, o
+/// último desenho bom sob um erro, o texto e o ícone da linha de erro, o trecho
+/// destacado nela (0,93 do texto, com 1 px em cima e 5 px dos lados) e o texto
+/// dos avisos de vazio e de espera.
+pub const DIAGRAM_MIN_SCALE: f32 = 0.6;
+pub const DIAGRAM_STALE_OPACITY: f32 = 0.4;
+pub const DIAGRAM_ERROR_TEXT: f32 = 13.;
+pub const DIAGRAM_ERROR_ICON: f32 = 15.;
+pub const DIAGRAM_EXCERPT_TEXT: f32 = 12.;
+pub const DIAGRAM_EXCERPT_LINE: f32 = 1.;
+pub const DIAGRAM_EXCERPT_PADDING: f32 = 5.;
+pub const DIAGRAM_NOTE_TEXT: f32 = 14.;
+/// A barra de um diagrama que rola, e o espaço dela com os 10 px de margem.
+pub const DIAGRAM_BAR: f32 = 6.;
+pub const DIAGRAM_SCROLL_SPACE: f32 = 16.;
+
+/// Notas de áudio: o cartão do tocador (folgas, espaço entre as partes e entre o
+/// nome e a barra), o botão redondo e o ícone dele, o nome e o tempo, a barra
+/// (a faixa que recebe o clique, a trilha e a bolinha), o botão e o menu da
+/// velocidade, e o aviso de arquivo que não toca.
+pub const AUDIO_PADDING_X: f32 = 12.;
+pub const AUDIO_PADDING_Y: f32 = 10.;
+pub const AUDIO_GAP: f32 = 12.;
+pub const AUDIO_ROW_GAP: f32 = 2.;
+pub const AUDIO_PLAY: f32 = 32.;
+pub const AUDIO_PLAY_ICON: f32 = 15.;
+/// Com menos que isto entre os botões, o tocador quebra a linha.
+pub const AUDIO_MIDDLE: f32 = 120.;
+pub const AUDIO_NAME_GAP: f32 = 8.;
+pub const AUDIO_NAME_TEXT: f32 = 14.;
+pub const AUDIO_TIME_TEXT: f32 = 13.;
+pub const AUDIO_BAR_HIT: f32 = 14.;
+pub const AUDIO_BAR: f32 = 4.;
+pub const AUDIO_KNOB: f32 = 10.;
+pub const AUDIO_SPEED_HEIGHT: f32 = 26.;
+pub const AUDIO_SPEED_PADDING: f32 = 8.;
+pub const AUDIO_SPEED_RADIUS: f32 = 5.;
+pub const AUDIO_SPEED_MENU: f32 = 132.;
+pub const AUDIO_NOTICE_PADDING: f32 = 12.;
+pub const AUDIO_NOTICE_ICON: f32 = 16.;
+/// A entrelinha da interface, que o editor não deve impor ao tocador.
+pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
+
+/// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
+pub const RECORD_DOT: f32 = 8.;
+pub const RECORD_NOTE_WIDTH: f32 = 320.;
+pub const RECORD_BUTTON: f32 = 22.;
+pub const RECORD_LEVEL_WIDTH: f32 = 3.;
+pub const RECORD_LEVEL_GAP: f32 = 2.;
+pub const RECORD_LEVEL_HEIGHTS: [f32; 5] = [4., 6., 8., 10., 12.];
 
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;

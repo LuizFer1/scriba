@@ -1,20 +1,38 @@
 //! Imagens e notas incorporadas.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::{EMBED_DEPTH, percent_decode};
 use scriba_core::preview::{Image, UnitKind};
+use scriba_core::vault::VaultPath;
 
 use super::Row;
 use crate::editor::MarkdownEditor;
 use crate::editor::resources::Embed;
+use crate::svg::image_source;
 
 const EMBED_LIMIT: usize = 100;
 /// Separa os identificadores dos elementos de cada embed.
 const EMBED_IDS: usize = 1_000_003;
+
+/// Um arquivo embutido que um plugin desenha.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmbedFile {
+    /// `None` se o arquivo não existe.
+    pub path: Option<VaultPath>,
+    /// O alvo escrito, já sem `%20`.
+    pub target: String,
+    /// O texto depois de `|`; vazio se não há.
+    pub label: String,
+    /// Falso dentro de uma nota embutida.
+    pub interactive: bool,
+}
+
+pub type EmbedRenderer = Rc<dyn Fn(&EmbedFile, &mut Window, &mut App) -> AnyElement>;
 
 pub(super) fn is_image_path(target: &str) -> bool {
     let target = target.to_ascii_lowercase();
@@ -60,6 +78,16 @@ impl MarkdownEditor {
                 .child(SharedString::from(source.to_owned()))
                 .into_any_element()
         };
+        if let Some(element) = self.render_file(row, image, window, cx) {
+            // Um id próprio para o que o plugin desenhar aqui dentro.
+            // Dentro de embeds `ix` é enorme, como em `base` abaixo.
+            let id = row.ix.wrapping_mul(EMBED_LIMIT).wrapping_add(image_ix);
+            return div()
+                .id(("embed-file", id))
+                .w_full()
+                .child(element)
+                .into_any_element();
+        }
         if image.embed && !is_image_path(&image.target) {
             if row.depth >= EMBED_DEPTH {
                 return div()
@@ -89,7 +117,7 @@ impl MarkdownEditor {
             Some(path) => {
                 // `![[foto.png|300]]`: o texto alternativo é a largura.
                 let width = image.embed.then(|| image.alt.parse::<f32>().ok()).flatten();
-                img(path)
+                img(image_source(path))
                     .max_w_full()
                     .rounded(px(6.))
                     .when_some(width, |this, width| this.w(px(width)))
@@ -97,6 +125,35 @@ impl MarkdownEditor {
             }
             None => missing(cx),
         }
+    }
+
+    /// O arquivo desenhado por um plugin, se a extensão dele foi registrada.
+    fn render_file(
+        &self,
+        row: &Row,
+        image: &Image,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        if is_image_path(&image.target) || image.target.contains("://") {
+            return None;
+        }
+        let target = percent_decode(&image.target);
+        // O fragmento (`#^frame=…`) não muda o arquivo nem quem o desenha; mas
+        // o nome de um anexo pode ter um `#`.
+        let cut = target.split('#').next().unwrap_or_default().trim_end();
+        let whole = self.resources.embed_renderer(&target);
+        let name = if whole.is_some() { &target } else { cut };
+        let renderer = whole.or_else(|| self.resources.embed_renderer(cut))?;
+        // Sem `|`, o texto alternativo é o próprio alvo.
+        let label = Some(&image.alt).filter(|alt| **alt != image.target);
+        let file = EmbedFile {
+            path: self.resources.file(name, row.origin),
+            label: label.cloned().unwrap_or_default(),
+            interactive: row.keyed,
+            target,
+        };
+        Some(renderer(&file, window, cx))
     }
 
     fn render_embed(

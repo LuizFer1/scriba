@@ -51,6 +51,7 @@ impl Workspace {
         }
         // O texto das notas abertas precisa estar no disco: os links são
         // reescritos lá.
+        self.flush_tabs(cx);
         let dirty = self
             .panes
             .iter()
@@ -202,6 +203,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), super::fs::FsError> {
+        self.flush_tab(id, cx);
         let text = self
             .tab(id)
             .and_then(|tab| tab.note())

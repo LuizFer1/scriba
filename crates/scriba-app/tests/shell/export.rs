@@ -1,3 +1,5 @@
+use gpui_kit::component::ActiveTheme as _;
+use scriba_app::settings::{Appearance, ThemeChoice};
 use scriba_app::views::export::{PdfBrowser, html_to};
 
 use super::plugins::turn;
@@ -11,6 +13,19 @@ const PNG: &[u8] = &[
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae,
     0x42, 0x60, 0x82,
 ];
+
+/// O HTML de `note` como o comando o gravaria em `dest`.
+pub(super) fn export_to(
+    shell: &Shell,
+    cx: &mut VisualTestContext,
+    note: &str,
+    dest: &Path,
+) -> String {
+    let note = vault_path(note);
+    let writing = shell.read_with(cx, |shell, cx| html_to(shell, &note, dest, cx));
+    assert!(cx.foreground_executor().block_test(writing).is_ok());
+    std::fs::read_to_string(dest).unwrap()
+}
 
 fn files_in(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
@@ -39,10 +54,7 @@ fn export_writes_only_the_destination_with_the_blocks_as_they_are_now(cx: &mut T
     open_note(&shell, cx, "nota.md");
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
-    let note = scriba_core::vault::VaultPath::new("nota.md").unwrap();
-    let result = shell.read_with(cx, |shell, cx| html_to(shell, &note, &dest, cx));
-    assert!(result.is_ok());
-    let html = std::fs::read_to_string(&dest).unwrap();
+    let html = export_to(&shell, cx, "nota.md", &dest);
     assert!(html.contains("<mark>"));
     assert!(html.contains("Trecho embutido."));
     assert!(html.contains("data:image/png;base64,"));
@@ -180,4 +192,83 @@ fn an_export_under_way_finishes_when_the_plugin_leaves(cx: &mut TestAppContext) 
         turn(cx, "export", true);
     }
     assert_eq!(files_in(out.path()), ["destino.html", "dialogo.html"]);
+}
+
+const DIAGRAMS: &str = "```mermaid\nflowchart LR\n  A[Ação] --> B\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nsequenceDiagram\n  A->>B: oi\n```\n\n```mermaid\nnada disto\n```\n\n```mermaid\nflowchart LR\n  A[\"<script>x()</script>\"] -->|onclick=x| B\n  click A href \"https://evil.example\"\n  click B \"javascript:alert(1)\"\n```\n\n```mermaid\nstateDiagram-v2\n  A --> B\n```\n\n```mermaid\nclassDiagram\n  A <|-- B\n```\n\n```mermaid\n```\n";
+
+/// Exporta `nota.md` com o Mermaid ligado ou não.
+fn exported(cx: &mut TestAppContext, mermaid: bool, theme: ThemeChoice) -> String {
+    let dir = vault(&[("nota.md", DIAGRAMS)]);
+    let settings = Settings {
+        plugins: [("mermaid".to_owned(), mermaid)].into(),
+        appearance: Appearance {
+            theme,
+            ..Appearance::default()
+        },
+        ..Settings::default()
+    };
+    let (shell, cx) = open(cx, settings, dir.path());
+    open_note(&shell, cx, "nota.md");
+    let dark = cx.update(|_, cx| cx.theme().mode.is_dark());
+    assert_eq!(dark, theme == ThemeChoice::Dark);
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("nota.html");
+    export_to(&shell, cx, "nota.md", &dest)
+}
+
+/// Os valores de `id="…"` do documento.
+fn ids(html: &str) -> Vec<&str> {
+    html.split(" id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[gpui_kit::test]
+fn diagrams_go_out_as_svg_with_their_own_ids_and_no_address(cx: &mut TestAppContext) {
+    let html = exported(cx, true, ThemeChoice::Light);
+    let figures = html.matches("<figure class=\"drawing\"").count();
+    assert_eq!(figures, 6, "{html}");
+    assert_eq!(html.matches("<svg").count(), figures);
+    assert!(html.contains("Ação"));
+    assert!(!html.contains("language-mermaid") && !html.contains("flowchart LR"));
+    assert!(
+        html.contains("<p class=\"unavailable\">"),
+        "erro vira frase"
+    );
+    assert!(html.contains("<p class=\"unavailable\">Diagrama vazio.</p>"));
+    let found = ids(&html);
+    let unique: std::collections::HashSet<_> = found.iter().collect();
+    assert!(found.len() >= 3 && unique.len() == found.len(), "{found:?}");
+    let without_namespaces: String = html
+        .split("xmlns")
+        .enumerate()
+        .map(|(at, part)| match at {
+            0 => part,
+            _ => part.splitn(3, '"').nth(2).unwrap_or_default(),
+        })
+        .collect();
+    assert!(!without_namespaces.contains("http"));
+    assert!(!html.contains("<script") && !html.contains("javascript:"));
+    let attribute = html
+        .split('<')
+        .filter_map(|tag| tag.split_once('>'))
+        .any(|(tag, _)| tag.contains(" on"));
+    assert!(!attribute, "atributo de evento");
+}
+
+#[gpui_kit::test]
+fn a_dark_theme_exports_the_light_diagrams(cx: &mut TestAppContext) {
+    let light = exported(&mut cx.clone(), true, ThemeChoice::Light);
+    let dark = exported(cx, true, ThemeChoice::Dark);
+    let figures = |html: &str| html.split_once("<body>").map(|(_, body)| body.to_owned());
+    assert_eq!(figures(&light), figures(&dark));
+    assert!(dark.contains("#1a1a1c") && !dark.contains("#ececef"));
+}
+
+#[gpui_kit::test]
+fn without_the_plugin_diagrams_go_out_as_code(cx: &mut TestAppContext) {
+    let html = exported(cx, false, ThemeChoice::Light);
+    assert!(html.contains("<pre><code class=\"language-mermaid\">flowchart LR"));
+    assert!(!html.contains("<svg") && !html.contains("<figure"));
 }

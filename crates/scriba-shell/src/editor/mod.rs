@@ -15,6 +15,7 @@
 //! cx.subscribe(&editor, |this, editor, event, cx| { /* … */ }).detach();
 //! ```
 
+mod anchor;
 mod blocks;
 mod buffer;
 mod clipboard;
@@ -55,6 +56,7 @@ use scriba_core::frontmatter::PropertyType;
 use scriba_core::preview::{self, DisplayText, Link, ListMarker, Unit, UnitKind};
 use scriba_core::vault::VaultPath;
 
+pub use anchor::Anchor;
 use buffer::{Buffer, EditKind};
 use complete::Completion;
 pub use complete::CompletionItem;
@@ -66,7 +68,7 @@ pub use inline_fields::{Chip, ChipContext, InlineFields, register_inline_fields}
 pub use keys::*;
 pub use labels::EditorLabels;
 use mouse::Drag;
-pub use render::{CodeBlock, CodeRenderer};
+pub use render::{CodeBlock, CodeRenderer, EmbedFile, EmbedRenderer};
 pub use resources::EmbedSource;
 use resources::Resources;
 
@@ -233,6 +235,8 @@ pub struct MarkdownEditor {
     mode: EditorMode,
     appearance: EditorAppearance,
     options: EditorOptions,
+    /// Sobre um cartão, que tem a cor do fundo dos blocos de código.
+    raised: bool,
     /// Vista desenhada no topo da primeira unidade, rolando com a nota.
     header: Option<AnyView>,
     labels: EditorLabels,
@@ -334,6 +338,7 @@ impl MarkdownEditor {
             appearance: EditorAppearance::default(),
             options: EditorOptions::default(),
             header: None,
+            raised: false,
             labels: EditorLabels::default(),
             inline_fields: None,
             today: SharedString::default(),
@@ -423,6 +428,11 @@ impl MarkdownEditor {
         self.buffer.selection().head
     }
 
+    /// A unidade em que o cursor está.
+    pub fn cursor_unit(&self) -> usize {
+        preview::unit_at(&self.units, self.cursor())
+    }
+
     pub fn select(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.buffer.set_selection(range.start, range.end);
         self.reveal(range.end);
@@ -434,7 +444,7 @@ impl MarkdownEditor {
     pub fn scroll_to_offset(&mut self, offset: usize, cx: &mut Context<Self>) {
         self.buffer.set_selection(offset, offset);
         self.reveal(offset);
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         self.list.scroll_to(ListOffset {
             item_ix: unit,
             offset_in_item: px(0.),
@@ -596,8 +606,7 @@ impl MarkdownEditor {
             return drag.revealed;
         }
         // Na busca o foco está no campo, mas a ocorrência precisa aparecer.
-        (self.focus_handle.is_focused(window) || self.find.is_some())
-            .then(|| preview::unit_at(&self.units, self.cursor()))
+        (self.focus_handle.is_focused(window) || self.find.is_some()).then(|| self.cursor_unit())
     }
 
     fn shows_properties_source(&self, unit: usize) -> bool {

@@ -8,6 +8,7 @@ use super::Workspace;
 use super::blocks::{self, BlockContext};
 use super::disabled_file::DisabledFile;
 use super::file_kinds::{file_kinds, own_view};
+use super::note_view::NoteMode;
 use super::panels;
 use super::tabs::{Content, Tab};
 
@@ -15,6 +16,8 @@ impl Workspace {
     /// Chamado quando a preferência de plugins muda.
     pub(super) fn plugins_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_views(window, cx);
+        // Antes dos blocos: o que um embed mostra depende de quem está ligado.
+        self.refresh_resolvers(cx);
         self.rebuild_blocks(cx);
         self.rebuild_file_views(window, cx);
         self.after_tab_change(window, cx);
@@ -35,7 +38,7 @@ impl Workspace {
             .filter_map(|tab| Some((tab.id, tab.note()?)))
         {
             let editor = note.view.read(cx).editor().clone();
-            editor.update(cx, |editor, _| editor.clear_code_renderers());
+            editor.update(cx, |editor, _| editor.clear_renderers());
             for host in &self.blocks {
                 host.install(id, &editor, cx);
             }
@@ -46,6 +49,10 @@ impl Workspace {
     /// Troca a vista própria das abas de tipo registrado cujo plugin ligou ou
     /// desligou. O texto e o que falta salvar são da aba e ficam como estão.
     fn rebuild_file_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A vista que vai sair entrega antes o que tem.
+        for id in self.tab_ids() {
+            self.flush_and_schedule(id, window, cx);
+        }
         let kinds = file_kinds(cx);
         let context = self.panel_context(cx);
         for tab in self.panes.iter_mut() {
@@ -65,6 +72,10 @@ impl Workspace {
                 .of(&note.path)
                 .map(|_| kinds.owner_off(&note.path).is_some());
             if notice != wanted {
+                if kinds.only_source(&note.path) {
+                    note.view
+                        .update(cx, |view, cx| view.set_mode(NoteMode::Source, cx));
+                }
                 note.custom = own_view(&kinds, &note.path, &note.view, &context, window, cx);
             }
         }

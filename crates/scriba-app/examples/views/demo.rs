@@ -349,3 +349,64 @@ pub fn demo_queries(root: &Path) -> std::io::Result<()> {
         "# Resumo\n\nOs projetos em andamento:\n\n![[Projetos.base]]\n",
     )
 }
+
+const FLOW: &str = "flowchart LR\n  A([Rascunho]) --> B[Revisão]\n  B --> C{Aprovado?}\n  \
+     C -- sim --> D([Publicado])\n  C -- não --> B\n";
+
+/// Notas com diagramas: a do canvas, um de cada tipo, os estados do bloco e um
+/// bloco no fim da nota, para o roteiro digitar nele.
+pub fn demo_diagrams(root: &Path) -> std::io::Result<()> {
+    let block = |body: &str| format!("```mermaid\n{body}```\n");
+    std::fs::create_dir_all(root.join("Projetos"))?;
+    let talk = "sequenceDiagram\n  Autor->>Revisor: envia o texto\n  \
+         Revisor->>Autor: pede ajustes\n  Autor->>Revisor: reenvia\n  \
+         participant Site\n  Revisor->>Site: publica\n";
+    std::fs::write(
+        root.join("Projetos").join("Publicação.md"),
+        format!(
+            "# Publicação\n\nO caminho de um texto, do rascunho até o site.\n\n## Etapas\n\n{}\n\
+             ## Quem faz o quê\n\n{}\nA segunda revisão só acontece se houver pedido de ajuste.\n",
+            block(FLOW),
+            block(talk),
+        ),
+    )?;
+    let kinds = [
+        "classDiagram\n  class Nota {\n    +String título\n    +salvar()\n  }\n  \
+         Nota \"1\" ..> \"*\" Tarefa : contém\n",
+        "stateDiagram-v2\n  [*] --> Aberta\n  Aberta --> EmAndamento : começar\n  \
+         EmAndamento --> Concluída\n  Concluída --> [*]\n",
+        "erDiagram\n  VAULT ||--o{ NOTA : contém\n  NOTA {\n    string titulo\n    \
+         date criada\n  }\n",
+        "gantt\n  title Lançamento\n  dateFormat YYYY-MM-DD\n  axisFormat %d/%m\n  \
+         section Texto\n  Rascunho :done, 2026-12-14, 5d\n  Revisão :active, 2026-12-19, 4d\n  \
+         section Site\n  Publicação :2026-12-23, 2d\n",
+        "pie title Tempo\n  \"Escrita\" : 45\n  \"Revisão\" : 30\n  \"Edição\" : 25\n",
+        "mindmap\n  root((Scriba))\n    Notas\n      Links\n    Tarefas\n",
+    ];
+    let blocks: Vec<String> = kinds.iter().map(|body| block(body)).collect();
+    std::fs::write(
+        root.join("Tipos.md"),
+        format!("# Tipos\n\n{}", blocks.join("\n")),
+    )?;
+    let wide: String = (1..14)
+        .map(|at| format!("  E{at}[Etapa {at}] --> E{}[Etapa {}]\n", at + 1, at + 1))
+        .collect();
+    std::fs::write(
+        root.join("Estados.md"),
+        format!(
+            "# Estados\n\nMais largo que o texto:\n\n{}\nTipo desconhecido:\n\n{}\n\
+             Erro de escrita:\n\n{}\nVazio:\n\n{}\nFim.\n",
+            block(&format!("flowchart LR\n{wide}")),
+            block("fluxo LR\n  A --> B\n"),
+            block(&FLOW.replace("Aprovado?}", "Aprovado?")),
+            block(""),
+        ),
+    )?;
+    std::fs::write(
+        root.join("Digitando.md"),
+        format!(
+            "# Digitando\n\n{}",
+            block("flowchart LR\n  A([Rascunho]) --> B[Revisão]\n  B --> C{Aprovado?}\n")
+        ),
+    )
+}

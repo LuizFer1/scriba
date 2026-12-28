@@ -8,6 +8,10 @@ fn root() -> VaultPath {
 struct NoHost;
 impl Host for NoHost {}
 
+fn to_html(source: &str, from: &VaultPath, options: &ExportOptions, host: &dyn Host) -> String {
+    super::to_html(source, from, options, host).finish()
+}
+
 /// O documento sem o `<head>`, para os testes do corpo não verem o CSS.
 fn body_of(document: String) -> String {
     match document.split_once("</head>") {
@@ -344,6 +348,10 @@ impl Host for Blocks {
                 columns: vec!["Nome".into(), "a<b".into()],
                 rows: vec![vec!["n1".into(), "<i>".into()]],
             }),
+            ("mermaid", "desenho") => Some(BlockResult::Drawing {
+                svg: "<svg id=\"d\"></svg>".into(),
+                label: "Fluxo \"A\" <b>".into(),
+            }),
             _ => None,
         }
     }
@@ -377,6 +385,46 @@ fn base_block_is_an_escaped_table_and_unavailable_a_paragraph() {
     assert!(out.contains("<th>a&lt;b</th>") && out.contains("<td>&lt;i&gt;</td>"));
     assert!(out.contains("<p class=\"unavailable\">Índice &lt;pendente&gt;</p>"));
     assert!(!out.contains("<code"));
+}
+
+#[test]
+fn drawing_block_is_a_named_figure_with_the_svg_as_it_came() {
+    let out = blocks("```mermaid\ndesenho\n```\n");
+    let figure = "<figure class=\"drawing\" role=\"img\" aria-label=\"Fluxo &quot;A&quot; &lt;b&gt;\">\n<svg id=\"d\"></svg>\n</figure>";
+    assert!(out.contains(figure), "{out}");
+    assert!(!out.contains("<code"));
+}
+
+/// Responde todo bloco com um resultado demorado que diz o corpo dele.
+struct Slow;
+impl Host for Slow {
+    fn embed(&self, _: &str, _: &VaultPath) -> Option<Embedded> {
+        Some(Embedded {
+            text: "```x\ndois\n```\n".into(),
+            origin: VaultPath::new("parte.md").ok(),
+        })
+    }
+
+    fn block(&self, _: &str, body: &str) -> Option<BlockResult> {
+        let text = body.trim().to_owned();
+        Some(BlockResult::Later(Box::new(move || {
+            BlockResult::Unavailable(text)
+        })))
+    }
+}
+
+#[test]
+fn slow_blocks_come_out_in_their_places_also_inside_an_embed() {
+    let source = "```x\num\n```\n\n![[parte]]\n\n<!--scriba:later-->\n\n> ```x\n> três\n> ```\n";
+    let out = to_html(source, &root(), &ExportOptions::default(), &Slow);
+    let at = |text: &str| out.find(&format!("<p class=\"unavailable\">{text}</p>"));
+    let (one, embed, two) = (at("um"), out.find("<div class=\"embed\">"), at("dois"));
+    let (typed, three) = (out.find("&lt;!--scriba:later--&gt;"), at("três"));
+    let order = [one, embed, two, typed, three];
+    assert!(
+        order.iter().all(Option::is_some) && order.is_sorted(),
+        "{out}"
+    );
 }
 
 #[test]

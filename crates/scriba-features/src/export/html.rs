@@ -6,7 +6,8 @@ use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Parser, Tag, TagEnd
 
 use super::callouts::Callouts;
 use super::embed::{Pending, Scope, is_embed, render};
-use super::results;
+use super::{LATER, results};
+use scriba_core::blocks::BlockResult;
 use scriba_core::markup;
 use scriba_core::preview::parser_options;
 
@@ -128,7 +129,11 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
 fn code_block<'a>(scope: &Scope, info: CowStr<'a>, body: String, out: &mut Vec<Event<'a>>) {
     let language = info.split_whitespace().next().unwrap_or_default();
     match scope.host.block(language, &body) {
-        Some(result) => out.push(Event::Html(results::render(&result).into())),
+        Some(BlockResult::Later(run)) => {
+            scope.later.borrow_mut().push(run);
+            out.push(Event::Html(LATER.into()));
+        }
+        Some(result) => out.push(Event::Html(results::render(result).into())),
         None => {
             out.push(Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))));
             out.push(Event::Text(body.into()));

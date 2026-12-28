@@ -67,14 +67,42 @@ impl VaultPath {
         }
     }
 
+    /// Se alguma parte do caminho começa por ponto.
+    pub fn is_hidden(&self) -> bool {
+        self.0.split('/').any(|part| part.starts_with('.'))
+    }
+
     pub fn is_note(&self) -> bool {
         self.has_extension("md")
     }
 
-    /// Se a extensão é `extension` (sem o ponto), sem diferenciar maiúsculas.
+    /// Se o nome termina em `.extension`, sem diferenciar maiúsculas. A
+    /// extensão vem sem o primeiro ponto e pode ser composta: `a.b.md` tem as
+    /// extensões `md` e `b.md`.
     pub fn has_extension(&self, extension: &str) -> bool {
-        self.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+        self.without_extension(extension).is_some()
+    }
+
+    /// O nome sem `.extension`, se termina nela e sobra algo antes.
+    pub fn without_extension(&self, extension: &str) -> Option<&str> {
+        let name = self.name();
+        let dot = name.len().checked_sub(extension.len() + 1)?;
+        let tail = name.get(dot..)?.strip_prefix('.')?;
+        let matches = dot > 0 && tail.eq_ignore_ascii_case(extension);
+        name.get(..dot).filter(|_| matches)
+    }
+
+    /// O nome e a extensão dele, que pode ser uma das compostas de `known`, como
+    /// `excalidraw.md`.
+    pub fn split_name(&self, known: &[&'static str]) -> (&str, Option<&str>) {
+        let longest = known
+            .iter()
+            .filter_map(|one| self.without_extension(one))
+            .min_by_key(|stem| stem.len());
+        match longest {
+            Some(stem) => (stem, self.name().get(stem.len() + 1..)),
+            None => (self.stem(), self.extension()),
+        }
     }
 
     /// Pasta que contém o caminho; `None` na raiz do vault.
@@ -96,6 +124,28 @@ impl VaultPath {
 impl fmt::Display for VaultPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// Nome da cópia de conflito de um arquivo.
+pub fn conflict_name(stem: &str, label: &str, time: &str, extension: Option<&str>) -> String {
+    let name = format!("{stem} ({label} {time})");
+    match extension {
+        Some(extension) => format!("{name}.{extension}"),
+        None => name,
+    }
+}
+
+/// O nome de [`conflict_name`] na tentativa `number`: a primeira é ele mesmo, as
+/// outras o numeram.
+pub fn numbered_name(name: &str, number: u32) -> String {
+    if number < 2 {
+        return name.to_owned();
+    }
+    // A extensão, que pode ser composta, vem depois do parêntese.
+    match name.rsplit_once(").") {
+        Some((stem, extension)) => format!("{stem}) {number}.{extension}"),
+        None => format!("{name} {number}"),
     }
 }
 

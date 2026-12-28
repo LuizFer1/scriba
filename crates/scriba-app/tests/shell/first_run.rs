@@ -16,10 +16,13 @@ fn fresh() -> Settings {
 }
 
 #[gpui_kit::test]
-fn notes_only_turns_seven_on_and_seven_off(cx: &mut TestAppContext) {
+fn notes_only_turns_ten_on_and_eight_off(cx: &mut TestAppContext) {
     let dir = vault(&[("a.md", "x\n")]);
     let (_shell, cx) = open(cx, fresh(), dir.path());
-    assert!(cx.update(|_, cx| profile(cx, true).values().all(|on| *on)));
+    // O Git usa a rede com o conteúdo das notas: nenhuma das duas o liga.
+    let mut full = cx.update(|_, cx| profile(cx, true));
+    assert_eq!(full.remove("git"), Some(false));
+    assert!(full.values().all(|on| *on));
     cx.update(|_, cx| {
         let notes = profile(cx, false);
         choose(cx, &notes);
@@ -36,9 +39,12 @@ fn notes_only_turns_seven_on_and_seven_off(cx: &mut TestAppContext) {
     assert_eq!(
         ids(on),
         [
+            "audio",
             "backlinks",
             "daily",
+            "draw",
             "export",
+            "mermaid",
             "outgoing",
             "outline",
             "search",
@@ -48,7 +54,7 @@ fn notes_only_turns_seven_on_and_seven_off(cx: &mut TestAppContext) {
     assert_eq!(
         ids(off),
         [
-            "agents", "bases", "calendar", "graph", "tasks", "timers", "tracking"
+            "agents", "bases", "calendar", "git", "graph", "tasks", "timers", "tracking"
         ]
     );
 }
@@ -212,9 +218,9 @@ fn the_buttons_stay_in_sight_in_a_short_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-notes", cx);
-    assert!(shows(cx, "plugins-count-7-14"));
+    assert!(shows(cx, "plugins-count-10-18"));
     click(cx, "plugin-switch-graph");
-    assert!(shows(cx, "plugins-count-8-14"));
+    assert!(shows(cx, "plugins-count-11-18"));
     assert!(unanswered(cx));
 
     click(cx, "first-run-continue");
@@ -232,7 +238,7 @@ fn one_by_one_starts_from_the_marked_card_and_only_drafts(cx: &mut TestAppContex
 fn time_per_task_brings_tasks_in_the_draft(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-notes", cx);
     click(cx, "plugin-switch-tracking");
-    assert!(shows(cx, "plugins-count-9-14"));
+    assert!(shows(cx, "plugins-count-12-18"));
     click(cx, "first-run-continue");
     assert_eq!(saved_task_and_time(cx), [Some(true), Some(true)]);
 }
@@ -240,10 +246,10 @@ fn time_per_task_brings_tasks_in_the_draft(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn tasks_take_time_per_task_with_them_in_the_draft(cx: &mut TestAppContext) {
     let (_shell, cx) = one_by_one("first-run-full", cx);
-    assert!(shows(cx, "plugins-count-14-14"));
+    assert!(shows(cx, "plugins-count-17-18"));
     click(cx, "plugin-switch-tasks");
     // Sem pergunta: nada está em uso.
-    assert!(shows(cx, "plugins-count-12-14"));
+    assert!(shows(cx, "plugins-count-15-18"));
     click(cx, "first-run-continue");
     assert_eq!(saved_task_and_time(cx), [Some(false), Some(false)]);
 }
@@ -258,7 +264,7 @@ fn back_leaves_nothing_saved(cx: &mut TestAppContext) {
 
     // O rascunho foi embora, e o cartão marcado continua o mesmo.
     click(cx, "first-run-one-by-one");
-    assert!(shows(cx, "plugins-count-7-14"));
+    assert!(shows(cx, "plugins-count-10-18"));
     keys(cx, "escape");
     assert!(shows(cx, "first-run"));
     assert!(unanswered(cx));
@@ -272,6 +278,6 @@ fn the_switches_are_reached_with_tab(cx: &mut TestAppContext) {
     // O primeiro Tab chega a Busca, o primeiro interruptor.
     keys(cx, "tab");
     press_enter(cx);
-    assert!(shows(cx, "plugins-count-13-14"));
+    assert!(shows(cx, "plugins-count-16-18"));
     assert!(unanswered(cx));
 }

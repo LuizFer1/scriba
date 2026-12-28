@@ -110,11 +110,6 @@ impl Document {
     }
 }
 
-/// Nome da cópia de conflito de uma nota.
-pub fn conflict_name(stem: &str, label: &str, time: &str) -> String {
-    format!("{stem} ({label} {time}).md")
-}
-
 #[cfg(test)]
 mod tests {
     use scriba_core::vault::{Vault, VaultPath};
@@ -265,13 +260,5 @@ mod tests {
         assert!(document.is_dirty());
         disk.save(&mut document);
         assert_eq!(disk.bytes(), b"a\r\nbc\r\n");
-    }
-
-    #[test]
-    fn conflict_copies_are_named_after_the_note() {
-        assert_eq!(
-            conflict_name("Diário", "conflito", "2026-12-09 14.30.05"),
-            "Diário (conflito 2026-12-09 14.30.05).md"
-        );
     }
 }

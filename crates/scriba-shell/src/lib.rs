@@ -11,6 +11,7 @@ pub mod property_field;
 pub mod settings;
 pub mod settings_page;
 pub mod single_instance;
+pub mod svg;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod theme;

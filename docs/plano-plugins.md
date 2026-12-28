@@ -353,6 +353,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **Plano B.** `mermaid-rs-renderer` (MIT, 23 tipos), se o `merman` não passar no protótipo.
 
+**O que mudou em relação a este plano.** Entram 46 crates com todos os tipos de diagrama, e não 125: o recurso padrão do `merman` com `parity-svg` basta. Um plugin que chega numa atualização precisou de um jeito próprio de entrar (desligado, com "Novo"), que a 0.2.7, a 0.2.8 e a 0.2.9 reaproveitam. O editor ganhou o bloco que aparece embaixo do código em edição. A exportação passou a calcular os blocos demorados fora da thread da interface. Links e `click` são tirados do texto antes do desenho, porque com eles o `merman` troca de desenho e perde as cores do tema.
+
 ### 0.2.7 — Notas de áudio
 
 **Objetivo.** Gravar pelo microfone para dentro da nota e ouvir ali mesmo.
@@ -373,6 +375,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 **Fora.** Transcrição. Pode vir depois, inclusive como plugin da comunidade.
 
 **Pronto quando.** Uma gravação de 10 minutos entra na nota, toca no Scriba e abre no Obsidian.
+
+**O que mudou em relação a este plano.** O microfone é lido pelo `cpal` direto, e o filtro que baixa a taxa e o esticador que muda a velocidade sem mudar o tom são próprios, porque os do `rodio` não servem. O FLAC de fala fica com metade do tamanho do WAV. A gravação entra perto do cursor, sem partir frase nem bloco. No Linux, a `libasound` passa a ser exigida; o instalador avisa. A lista de modelos de transcrição, para escolher depois, está em [transcricao.md](transcricao.md).
 
 ### 0.2.8 — Git
 
@@ -397,6 +401,8 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 **Testes.** Repositórios locais temporários como origem: enviar, receber, conflito, sem rede, sem `git`, repositório maior que o vault.
 
 **Pronto quando.** Duas cópias do mesmo vault trocam notas, e um conflito na mesma linha não perde nenhum dos dois textos.
+
+**O que mudou em relação a este plano.** A junção é feita fora do vault, com o `git merge-tree`, e só entra pronta: nenhuma nota chega a ter marcas de conflito, e o `git` precisa ser o 2.38 ou mais novo. Os arquivos de estado do Scriba (abas abertas, posição do grafo, relógio correndo) ficam fora do que é guardado, senão entrariam em conflito a cada vez; o registro de tempo dos dois lados é somado. Mudanças em trechos diferentes da mesma nota se juntam sem pergunta. Um repositório ou um link que chegue de outra pessoa junto com as notas para a junção, porque poderia executar programas ou gravar fora do vault. Um rascunho fechado sem salvar não existe em arquivo e não é sincronizado.
 
 ### 0.2.9 — Excalidraw nativo
 
@@ -431,6 +437,23 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 **Pronto quando.** Um desenho feito no excalidraw.com abre no Scriba, é editado, salvo e reaberto lá sem perder elementos. O mesmo vale para um `.excalidraw.md` do Obsidian.
 
 **Riscos.** É o maior item do plano. Se for preciso cortar, a Parte 1 sai sozinha como versão e já é útil.
+
+**O que mudou em relação a este plano.** O traço à mão é um porte próprio do `rough.js`, e não o `roughr`: a mesma semente dá a mesma linha do Excalidraw. O desenho inteiro passa por SVG e vira imagem com o `resvg` que já vinha com o GPUI. Um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas; o clique no link funciona. Um SVG de fora, numa nota ou num desenho, passou a ser lido sem abrir arquivo nem endereço da rede, e com teto de tamanho. Um link de nota só abre endereços da web e de e-mail e arquivos do vault que não são programas; o resto é mostrado na pasta.
+
+**Problemas conhecidos do Quadro.**
+
+- Exportar um `.excalidraw` leva junto as imagens do vault que o desenho cita, com o que houver dentro delas, como o lugar de uma foto.
+- Trocar no disco uma imagem citada, com o mesmo nome, só aparece quando o desenho é reaberto.
+- Colar um SVG ou um JSON muito grande segura a tela enquanto ele é lido.
+- Uma seta em cotovelo fica como veio: o Scriba não refaz a rota dela.
+- As fontes do Excalidraw que não vêm no Scriba aparecem com uma fonte parecida do sistema. O arquivo continua com a original.
+- O menu de um elemento, o fundo do diálogo de exportar e o controle de opacidade são os comuns do programa, e diferem um pouco do desenho aprovado.
+- Gravar um desenho de 500 elementos segura a tela por cerca de 60 ms, 0,3 s depois do último gesto. Um arquivo de 6 MB, por cerca de 90 ms.
+- Quando as imagens de um desenho passam de 512 MB, as que sobram aparecem como uma caixa cinza.
+- Um SVG montado de propósito para gastar memória, com dezenas de camadas ou de máscaras uma dentro da outra, ainda fecha o Scriba, como antes da 0.2.9. Ele não lê arquivo nem rede. A saída é pintar SVG de fora em outro processo, com teto de memória.
+- Busca, Tags, Backlinks e Links de saída mostram `desenho.excalidraw`, com o sufixo que a árvore e a paleta escondem.
+
+**O que mudou em relação a este plano.** O traço é um porte próprio do `rough.js`, porque o `roughr` usa outro gerador de números e o desenho mudaria ao passar de um programa para o outro. Cada elemento vira uma imagem, e só o que está à vista a mantém. O desenho novo é uma nota `.excalidraw.md`; um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas. As fontes Excalifont e Virgil vão no executável (OFL-1.1). Desagrupar não tem atalho, porque Ctrl+Shift+G já abre o Grafo.
 
 ### 0.3.0 — Plugins da comunidade
 

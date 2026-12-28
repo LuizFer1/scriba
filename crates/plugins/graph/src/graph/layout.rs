@@ -10,7 +10,7 @@ impl GraphView {
             return None;
         }
         let root = vault.fs.as_ref()?.root();
-        Some(root.join(".scriba").join("graph").join(self.mode.file()))
+        path_inside(root, Path::new(".scriba/graph").join(self.mode.file())).ok()
     }
 
     pub(super) fn load_positions(&mut self, cx: &App) {

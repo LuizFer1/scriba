@@ -3,7 +3,6 @@ use scriba_app::plugins::{Plugin, Registrar, needed_by, turn_off, turn_on};
 use scriba_app::settings::bars::Bar;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::views::PLUGINS as ALL_PLUGINS;
-use scriba_app::views::export::html_to;
 use scriba_app::workspace::file_kinds::file_kinds;
 use scriba_app::workspace::pane_header::note_menu;
 use scriba_app::workspace::panels::{ViewSpec, register_view};
@@ -12,6 +11,7 @@ use scriba_plugin_notes::query_blocks::QueryBlocks;
 
 use super::bars::{choose, right_click};
 use super::disabled_file::{click, press_enter};
+use super::export::export_to;
 use super::settings_search::{search, settings_state};
 use super::*;
 
@@ -137,14 +137,11 @@ fn blocks_of_a_plugin_that_is_off_are_code(cx: &mut TestAppContext) {
     open_note(&shell, cx, "nota.md");
     let out = tempfile::tempdir().unwrap();
     let dest = out.path().join("nota.html");
-    let path = vault_path("nota.md");
-    let result = shell.read_with(cx, |shell, cx| {
+    shell.read_with(cx, |shell, _| {
         assert!(shell.block_host::<QueryBlocks>().is_none());
         assert!(shell.block_host::<BaseBlocks>().is_none());
-        html_to(shell, &path, &dest, cx)
     });
-    assert!(result.is_ok());
-    let html = std::fs::read_to_string(&dest).unwrap();
+    let html = export_to(&shell, cx, "nota.md", &dest);
     assert!(
         html.contains("<pre><code class=\"language-query\">tag:#x"),
         "{html}"

@@ -509,3 +509,12 @@ fn a_bad_standalone_folders_value_falls_back_to_empty() {
     let settings: Settings = serde_json::from_str(r#"{"standalone_folders": 3}"#).unwrap();
     assert!(settings.standalone_folders.is_empty());
 }
+
+#[test]
+fn the_audio_speed_stays_in_range() {
+    let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio.speed;
+    assert_eq!(read(r#"{}"#), 1.0);
+    assert_eq!(read(r#"{"audio":{"speed":1.5}}"#), 1.5);
+    assert_eq!(read(r#"{"audio":{"speed":9}}"#), 2.0);
+    assert_eq!(read(r#"{"audio":{"speed":"x"}}"#), 1.0);
+}

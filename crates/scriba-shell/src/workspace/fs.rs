@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::file_kinds::FileKinds;
 use super::panels::VaultMode;
 use scriba_core::vault::{EntryKind, FileStamp, Note, TreeSort, Vault, VaultError, VaultPath};
 
@@ -18,12 +19,12 @@ pub struct Node {
 }
 
 impl Node {
-    /// Nome mostrado na árvore: notas sem a extensão, o resto com ela.
-    pub fn label(&self) -> &str {
-        if self.is_dir || !self.path.is_note() {
+    /// Nome mostrado na árvore: notas sem o sufixo, o resto com a extensão.
+    pub fn label(&self, kinds: &FileKinds) -> &str {
+        if self.is_dir {
             self.path.name()
         } else {
-            self.path.stem()
+            kinds.listed_name(&self.path)
         }
     }
 }
@@ -258,8 +259,9 @@ impl VaultFs {
         Ok(self.vault.create_folder(&path)?)
     }
 
-    /// Para onde leva renomear `path` no mesmo lugar. Notas continuam `.md`, e
-    /// os arquivos das `extensions` mantêm a deles.
+    /// Para onde leva renomear `path` no mesmo lugar. Os arquivos das
+    /// `extensions` mantêm a deles, a mais longa que servir; as outras notas
+    /// continuam `.md`.
     pub fn rename_target(
         &self,
         path: &VaultPath,
@@ -268,12 +270,13 @@ impl VaultFs {
         extensions: &[&str],
     ) -> Result<VaultPath, FsError> {
         let name = typed_name(new_name)?;
+        let kept = extensions.iter().filter(|e| path.has_extension(e));
         let name = if is_dir {
             name.to_owned()
+        } else if let Some(extension) = kept.max_by_key(|e| e.len()) {
+            with_extension(name, extension)
         } else if path.is_note() {
             with_note_extension(name)
-        } else if let Some(extension) = extensions.iter().find(|e| path.has_extension(e)) {
-            with_extension(name, extension)
         } else {
             name.to_owned()
         };
@@ -337,7 +340,8 @@ mod tests {
             std::fs::write(dir.path().join(file), "x").unwrap();
         }
         let tree = fs.tree(TreeSort::Name, &["base"]).unwrap();
-        let labels: Vec<_> = tree.iter().map(Node::label).collect();
+        let kinds = FileKinds::default();
+        let labels: Vec<_> = tree.iter().map(|node| node.label(&kinds)).collect();
         assert_eq!(labels, ["Alfa", "zeta", "b", "x.base"]);
         assert_eq!(tree[0].children[0].path, path("Alfa/ç.md"));
     }

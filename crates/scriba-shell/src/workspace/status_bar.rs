@@ -13,7 +13,6 @@ use scriba_core::text_stats;
 
 use super::Workspace;
 use super::bar_menu::bar_menu;
-use super::disabled_file;
 use super::note_view::NoteStats;
 use super::status_items::note_status;
 use super::tabs::Content;
@@ -93,7 +92,12 @@ impl Workspace {
         let note = self.active_note();
         let state = note
             .map(|note| !(note.document.is_dirty() && (!autosave || note.failed || note.blocked)));
-        let text = note.filter(|note| !disabled_file::covers(note, cx));
+        // Com a vista própria do arquivo à frente, o texto escondido não se conta.
+        let own = note
+            .and_then(|note| note.custom.as_ref())
+            .filter(|custom| !custom.shows_text(cx));
+        let text = note.filter(|_| own.is_none());
+        let own_items = own.map_or_else(Vec::new, |custom| custom.status(cx));
         let stats = text.map(|note| note.view.read(cx).stats().clone());
         let words = stats.as_ref().map(words_item);
         let reading = stats.as_ref().filter(|stats| stats.words > 0).map(|stats| {
@@ -208,6 +212,7 @@ impl Workspace {
                 )
             })
             .child(div().flex_1())
+            .children(own_items.into_iter().map(file_item))
             .children(right)
             .children(vault_notes);
         bar.into_any_element()
@@ -234,6 +239,11 @@ fn arranged(
             )
         })
         .collect()
+}
+
+fn file_item(text: SharedString) -> Div {
+    let selector = format!("status-file-{text}");
+    div().debug_selector(move || selector.clone()).child(text)
 }
 
 /// "182 palavras", ou "3 de 182 palavras · 20 caracteres" com seleção.

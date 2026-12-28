@@ -24,6 +24,7 @@ use crate::app;
 use crate::editor::Format;
 use crate::editor::MarkdownEditor;
 use crate::i18n::{t, tf};
+use crate::views::host;
 
 /// Espera sem digitação antes de gravar sozinho.
 pub(crate) const AUTOSAVE_DELAY: Duration = Duration::from_secs(1);
@@ -69,10 +70,10 @@ impl Tab {
 
     pub fn title(&self, cx: &App) -> SharedString {
         match &self.content {
-            Content::Note(note) => note.path.stem().to_owned().into(),
-            Content::View(id) => {
+            Content::Note(note) => file_kinds(cx).display_name(&note.path).to_owned().into(),
+            Content::View(id) => host::view_title(id, cx).unwrap_or_else(|| {
                 panels::view(cx, id).map_or_else(SharedString::default, |spec| t(spec.title_key))
-            }
+            }),
         }
     }
 
@@ -221,17 +222,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(), FsError> {
         let fs = self.fs(cx).ok_or(FsError::NotFound)?;
-        // Só a nota é Markdown: os outros tipos só fazem sentido como texto.
         let kinds = file_kinds(cx);
-        let mode = if kinds.of(path).is_some() {
+        let mode = if kinds.only_source(path) {
             NoteMode::Source
         } else {
             mode
         };
         let document = Document::new(fs.read(path)?);
         let appearance = app::settings(cx).editor.clone();
-        let view =
-            cx.new(|cx| NoteView::new(document.text(), mode, appearance, path.stem(), window, cx));
+        let name = kinds.display_name(path);
+        let view = cx.new(|cx| NoteView::new(document.text(), mode, appearance, name, window, cx));
         let folded = self
             .store
             .read(cx)
@@ -308,8 +308,12 @@ impl Workspace {
         else {
             return;
         };
+        let new_id = new_tab.id;
         self.panes.replace(pane, index, new_tab);
         self.panes.activate(pane, index);
+        for host in &self.blocks {
+            host.tab_replaced(id, new_id, cx);
+        }
         self.after_tab_change(window, cx);
         self.focus_active(window, cx);
     }
@@ -419,7 +423,7 @@ impl Workspace {
 
     /// Formata a seleção da nota em foco.
     pub fn format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.active_note().map(|note| note.view.clone()) else {
+        let Some(view) = self.editable_note(cx).map(|note| note.view.clone()) else {
             return;
         };
         view.update(cx, |view, cx| view.format(format, cx));
@@ -506,9 +510,8 @@ impl Workspace {
     }
 
     pub fn set_mode(&mut self, mode: NoteMode, window: &mut Window, cx: &mut Context<Self>) {
-        // Os tipos registrados não são Markdown: ficam sempre em Fonte.
         let kinds = file_kinds(cx);
-        let typed = |path| kinds.of(&path).is_some();
+        let typed = |path| kinds.only_source(&path);
         if mode != NoteMode::Source && self.active_path().is_some_and(typed) {
             return;
         }

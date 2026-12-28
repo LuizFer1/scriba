@@ -54,6 +54,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 // Vistas, serviços, indicadores e comandos ficam na ordem destas chamadas.

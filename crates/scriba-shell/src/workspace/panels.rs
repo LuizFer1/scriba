@@ -16,6 +16,7 @@
 //! * `Left`: botão no trilho; a vista ocupa a barra lateral esquerda.
 //! * `Right`: aba no painel direito (outline, backlinks).
 //! * `Main`: botão no trilho; abre como aba na área principal.
+//! * `Tab`: só a aba, sem botão; outra vista é que a abre.
 //!
 //! # O que uma vista pode fazer
 //!
@@ -121,6 +122,7 @@ pub enum Placement {
     Left,
     Right,
     Main,
+    Tab,
 }
 
 /// O que uma vista recebe ao ser construída.

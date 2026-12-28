@@ -29,7 +29,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::Bot,
         group: Group::Outside,
-        order: 1,
+        order: 2,
         brings: &[
             Brings {
                 icon: IconName::Terminal,
@@ -55,6 +55,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// Inscreve a linha no cartão do vault aberto.

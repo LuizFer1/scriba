@@ -225,7 +225,7 @@ pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// O interruptor com o clique.
-pub(crate) fn toggle(
+pub fn toggle(
     id: impl Into<ElementId>,
     on: bool,
     flip: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -251,7 +251,7 @@ fn control_box(cx: &App) -> Div {
 }
 
 /// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
-pub(super) fn select(
+pub fn select(
     id: impl Into<ElementId>,
     width: f32,
     choices: Vec<(SharedString, SharedString)>,
@@ -338,7 +338,7 @@ pub(super) fn stepper(
 }
 
 /// Um botão de 32 px: o de contorno das linhas ou o discreto das barras.
-pub(super) fn button(
+pub fn button(
     id: impl Into<ElementId>,
     label: SharedString,
     icon: Option<IconName>,
@@ -359,7 +359,8 @@ pub(super) fn small_button(
     content(base, Some(icon), label, TEXT_SMALL, cx)
 }
 
-fn button_box(id: impl Into<ElementId>, outline: bool, cx: &App) -> Button {
+/// A caixa do `button`, para um conteúdo que não é só um rótulo.
+pub fn button_box(id: impl Into<ElementId>, outline: bool, cx: &App) -> Button {
     let theme = cx.theme();
     let base = Button::new(id)
         .h(zoomed(cx, SETTINGS_CONTROL))

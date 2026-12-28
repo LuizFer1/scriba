@@ -93,7 +93,7 @@ impl Server {
     pub fn vault_path(&self, raw: &str) -> Result<VaultPath, String> {
         let invalid = || self.fail("mcp.error.path_invalid", &[("path", raw)]);
         let path = VaultPath::new(raw).map_err(|_| invalid())?;
-        if path.as_str().split('/').any(|s| s.starts_with('.')) {
+        if path.is_hidden() {
             return Err(invalid());
         }
         Ok(path)

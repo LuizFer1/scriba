@@ -8,7 +8,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::chrome::{icon_button, segmented_sized};
+use super::file_kinds::{FileView, file_kinds};
 use super::note_view::NoteMode;
+use super::tabs::OpenNote;
 use super::{Workspace, disabled_file};
 use crate::app;
 use crate::commands::shell::{self, Commands};
@@ -67,6 +69,15 @@ impl Workspace {
         self.expanded_changed(cx);
     }
 
+    /// A vista própria da aba ativa de `pane`, se ela traz o seletor e está no
+    /// lugar do texto: os modos e a exportação da nota não se aplicam a ela.
+    fn own_view(&self, pane: usize, cx: &App) -> Option<&dyn FileView> {
+        let state = self.panes.panes().get(pane)?;
+        let note = state.items.get(state.active)?.note()?;
+        let custom = note.custom.as_deref()?;
+        (custom.source_switch().is_some() && !custom.shows_text(cx)).then_some(custom)
+    }
+
     /// `None` quando a aba ativa do painel não é uma nota.
     pub(super) fn render_pane_header(
         &self,
@@ -101,7 +112,9 @@ impl Workspace {
             (SEGMENT_HEIGHT, SEGMENT_TEXT)
         };
         let covered = disabled_file::covers(note, cx);
-        let modes = (!covered).then(|| Self::mode_switch(current, pane, segment, cx));
+        let replaced = self.own_view(pane, cx).is_some();
+        let modes = (!covered && !replaced).then(|| Self::mode_switch(current, pane, segment, cx));
+        let source = Self::source_switch(note, pane, segment, cx);
         let star = (!standalone).then(|| Self::favorite_button(favorite, pane, cx));
         // O avulso segue o canvas: botões menores e mais juntos, até a borda.
         let (more_size, gap, right) = if standalone {
@@ -146,6 +159,7 @@ impl Workspace {
                         .children(crumbs),
                 )
                 .children(modes)
+                .children(source)
                 .children(star)
                 .child(more.when(standalone, |more| more.ml(app::zoomed(cx, SPACE_1))))
                 .into_any_element(),
@@ -181,7 +195,7 @@ impl Workspace {
             );
             crumbs.push(crumb_chevron(cx));
         }
-        let stem = path.stem().to_owned();
+        let stem = file_kinds(cx).display_name(path).to_owned();
         let selector = format!("header-crumb-{stem}");
         crumbs.push(
             div()
@@ -231,6 +245,41 @@ impl Workspace {
         )
     }
 
+    /// A vista própria ou o texto do arquivo, se a vista pede o seletor.
+    fn source_switch(
+        note: &OpenNote,
+        pane: usize,
+        size: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let custom = note.custom.as_ref()?;
+        let (own, text) = custom.source_switch()?;
+        let current = usize::from(custom.shows_text(cx));
+        let workspace = cx.weak_entity();
+        let items = vec![
+            ("header-source-own".to_owned(), own),
+            ("header-source-text".to_owned(), text),
+        ];
+        Some(segmented_sized(
+            ("header-source", pane),
+            items,
+            Some(current),
+            move |index, window, cx| {
+                if index == current {
+                    return;
+                }
+                workspace
+                    .update(cx, |this, cx| {
+                        this.focus_pane(pane, window, cx);
+                        this.toggle_file_source(window, cx)
+                    })
+                    .ok();
+            },
+            size,
+            cx,
+        ))
+    }
+
     /// A estrela: favorita ou desfavorita a nota.
     fn favorite_button(favorite: bool, pane: usize, cx: &mut Context<Self>) -> Div {
         let icon = if favorite {
@@ -248,7 +297,7 @@ impl Workspace {
         )
     }
 
-    /// O botão ⋯ com as ações da nota.
+    /// O botão ⋯ com as ações da nota, ou com as da vista própria.
     fn more_menu(pane: usize, (button, icon): (f32, f32), cx: &mut Context<Self>) -> Div {
         let workspace = cx.weak_entity();
         div().debug_selector(|| "header-more".to_owned()).child(
@@ -262,7 +311,15 @@ impl Workspace {
             )
             .tooltip(t("header.more"))
             .dropdown_menu(move |menu, _, cx| {
-                note_menu(cx).into_iter().fold(menu, |menu, (id, title)| {
+                let owner = workspace.upgrade();
+                let own = owner
+                    .as_ref()
+                    .and_then(|this| this.read(cx).own_view(pane, cx));
+                let actions = match own {
+                    Some(_) => BASE_ACTIONS.to_vec(),
+                    None => note_menu(cx),
+                };
+                let menu = actions.into_iter().fold(menu, |menu, (id, title)| {
                     let workspace = workspace.clone();
                     menu.item(PopupMenuItem::new(t(title)).on_click(move |_, window, cx| {
                         workspace
@@ -272,7 +329,11 @@ impl Workspace {
                             })
                             .ok();
                     }))
-                })
+                });
+                match own {
+                    Some(own) => own.tab_menu(menu, cx),
+                    None => menu,
+                }
             }),
         )
     }

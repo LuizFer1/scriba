@@ -10,16 +10,22 @@ use scriba_core::preview::{self, Unit};
 use scriba_core::vault::VaultPath;
 
 use super::MarkdownEditor;
-use super::render::CodeRenderer;
+use super::render::{CodeRenderer, EmbedRenderer};
 
 type ImageResolver = Box<dyn Fn(&str) -> Option<PathBuf>>;
 type EmbedResolver = Box<dyn Fn(&str) -> Option<EmbedSource>>;
+/// Recebe o alvo escrito e a nota embutida onde está escrito (`None` é a nota
+/// aberta).
+type FileResolver = Box<dyn Fn(&str, Option<&VaultPath>) -> Option<VaultPath>>;
 /// Recebe o alvo escrito, se é um wikilink e a nota embutida onde está escrito
 /// (`None` é a nota aberta).
 type LinkResolver = Box<dyn Fn(&str, bool, Option<&VaultPath>) -> bool>;
 
 /// Alvo, se é wikilink e a nota embutida onde está escrito.
 type LinkKey = (String, bool, Option<VaultPath>);
+
+/// Alvo e a nota embutida onde está escrito.
+type FileKey = (String, Option<VaultPath>);
 
 /// O Markdown de uma nota embutida e de onde ele veio.
 pub struct EmbedSource {
@@ -47,10 +53,20 @@ pub(super) struct Resources {
     image_resolver: Option<ImageResolver>,
     embed_resolver: Option<EmbedResolver>,
     link_resolver: Option<LinkResolver>,
+    file_resolver: Option<FileResolver>,
+    files: RefCell<HashMap<FileKey, Option<VaultPath>>>,
     images: RefCell<HashMap<String, Option<PathBuf>>>,
     embeds: RefCell<HashMap<String, Option<Rc<Embed>>>>,
     links: RefCell<HashMap<LinkKey, bool>>,
-    code_renderers: HashMap<String, CodeRenderer>,
+    code_renderers: HashMap<String, Registered>,
+    /// Por extensão, em minúsculas.
+    embed_renderers: HashMap<String, EmbedRenderer>,
+}
+
+struct Registered {
+    renderer: CodeRenderer,
+    /// Desenha também o bloco revelado, enquanto se digita nele.
+    live: bool,
 }
 
 impl Resources {
@@ -75,6 +91,42 @@ impl Resources {
         self.links.get_mut().clear();
     }
 
+    pub fn set_file_resolver(
+        &mut self,
+        resolver: impl Fn(&str, Option<&VaultPath>) -> Option<VaultPath> + 'static,
+    ) {
+        self.file_resolver = Some(Box::new(resolver));
+        self.files.get_mut().clear();
+    }
+
+    pub fn file(&self, target: &str, origin: Option<&VaultPath>) -> Option<VaultPath> {
+        let resolver = self.file_resolver.as_ref()?;
+        let key = (target.to_owned(), origin.cloned());
+        if let Some(found) = self.files.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = resolver(target, origin);
+        self.files.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    pub fn set_embed_renderer(&mut self, extension: &str, renderer: EmbedRenderer) {
+        self.embed_renderers
+            .insert(extension.to_lowercase(), renderer);
+    }
+
+    /// Quem desenha o arquivo de `name`, pela extensão: entre duas que servem,
+    /// como `md` e `excalidraw.md`, a mais longa.
+    pub fn embed_renderer(&self, name: &str) -> Option<EmbedRenderer> {
+        let name = name.to_lowercase();
+        let serving = self.embed_renderers.iter().filter(|(extension, _)| {
+            let rest = name.strip_suffix(extension.as_str());
+            rest.is_some_and(|rest| rest.ends_with('.'))
+        });
+        let (_, renderer) = serving.max_by_key(|(extension, _)| extension.len())?;
+        Some(renderer.clone())
+    }
+
     /// Se o link leva a algum lugar; sem resolvedor, todos levam.
     pub fn link_resolves(&self, target: &str, wiki: bool, origin: Option<&VaultPath>) -> bool {
         let Some(resolver) = self.link_resolver.as_ref() else {
@@ -89,16 +141,28 @@ impl Resources {
         found
     }
 
-    pub fn set_code_renderer(&mut self, language: String, renderer: CodeRenderer) {
-        self.code_renderers.insert(language, renderer);
+    pub fn set_code_renderer(&mut self, language: String, renderer: CodeRenderer, live: bool) {
+        self.code_renderers
+            .insert(language, Registered { renderer, live });
     }
 
-    pub fn clear_code_renderers(&mut self) {
+    pub fn clear_renderers(&mut self) {
         self.code_renderers.clear();
+        self.embed_renderers.clear();
     }
 
     pub fn code_renderer(&self, language: &str) -> Option<CodeRenderer> {
-        self.code_renderers.get(language).cloned()
+        let found = self.code_renderers.get(language)?;
+        Some(found.renderer.clone())
+    }
+
+    /// O renderizador da linguagem, só se ele acompanha a digitação.
+    pub fn live_code_renderer(&self, language: &str) -> Option<CodeRenderer> {
+        let found = self
+            .code_renderers
+            .get(language)
+            .filter(|found| found.live)?;
+        Some(found.renderer.clone())
     }
 
     pub fn image(&self, target: &str) -> Option<PathBuf> {
@@ -139,6 +203,7 @@ impl Resources {
     pub fn clear(&mut self) -> Vec<PathBuf> {
         self.embeds.get_mut().clear();
         self.links.get_mut().clear();
+        self.files.get_mut().clear();
         self.images
             .get_mut()
             .drain()

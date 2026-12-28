@@ -11,6 +11,7 @@ use scriba_core::links::{
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::block_complete::{BlockRequests, block_items};
+use super::file_kinds::{FileKinds, file_kinds};
 use super::index::IndexData;
 use super::linking::link_to;
 use super::store::{VaultConfig, VaultStore};
@@ -29,7 +30,9 @@ pub(super) fn completer(
         let (data, from) = (data.borrow(), location.borrow());
         let config = store.read(cx).config();
         match &context.kind {
-            CompletionKind::Note => note_items(&data, config, &from, &context.query),
+            CompletionKind::Note => {
+                note_items(&data, config, &from, &context.query, &file_kinds(cx))
+            }
             CompletionKind::Heading { note } => {
                 heading_items(&data, config, &from, note, &context.query)
             }
@@ -45,6 +48,7 @@ fn note_items(
     config: &VaultConfig,
     from: &VaultPath,
     query: &str,
+    kinds: &FileKinds,
 ) -> Vec<CompletionItem> {
     let excluded = ExcludedFolders::new(&config.excluded_folders);
     let notes = data.files().filter(|path| !excluded.contains(path));
@@ -54,7 +58,10 @@ fn note_items(
         .map(|found| {
             let alias = found.alias.as_deref();
             CompletionItem {
-                label: alias.unwrap_or_else(|| found.path.stem()).to_owned().into(),
+                label: alias
+                    .unwrap_or_else(|| kinds.display_name(&found.path))
+                    .to_owned()
+                    .into(),
                 detail: Some(found.path.as_str().to_owned().into()),
                 insert: link_to(data, config, from, &found.path, None, alias),
                 key: None,

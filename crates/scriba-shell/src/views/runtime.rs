@@ -33,10 +33,21 @@ pub struct Service {
     pub running: fn(&App) -> bool,
     /// O computador voltou da suspensão; vem depois do `tick` de todos.
     pub woke: fn(&mut App),
+    /// A janela principal voltou a ter o foco.
+    pub focused: fn(&mut App),
+    /// Outro computador pode ter mudado o que há em `.scriba/`: quem o guarda na
+    /// memória relê.
+    pub received: fn(&mut App),
     pub quit: fn(&mut App),
     /// O plugin foi desligado: encerra o que corre. Depois vêm
     /// `vault_changed(None)` e `quit`.
     pub off: fn(&mut App),
+    /// A janela vai fechar, o app sair ou o vault trocar: começa a terminar o
+    /// que precisa dela. A tarefa acaba quando terminou, e largá-la não
+    /// interrompe. `None` se não há nada.
+    pub leaving: fn(&mut App) -> Option<Task<()>>,
+    /// Como `leaving`, só quando a janela vai fechar ou o app sair.
+    pub exiting: fn(&mut App) -> Option<Task<()>>,
 }
 
 impl Service {
@@ -47,8 +58,12 @@ impl Service {
         tick: |_, _, _| {},
         running: |_| false,
         woke: |_| {},
+        focused: |_| {},
+        received: |_| {},
         quit: |_| {},
         off: |_| {},
+        leaving: |_| None,
+        exiting: |_| None,
     };
 }
 
@@ -136,6 +151,41 @@ fn sync_services(cx: &mut App) {
     for service in services_of(cx, |owner| now.contains(&owner) && !before.contains(&owner)) {
         (service.start)(cx);
         (service.vault_changed)(root.as_deref(), cx);
+    }
+}
+
+/// O que falta terminar antes de sair. Pergunta a todos: quem acabou de ser
+/// desligado pode ainda estar terminando.
+pub(crate) fn leaving(cx: &mut App) -> Vec<Task<()>> {
+    if !cx.has_global::<Runtime>() {
+        return Vec::new();
+    }
+    let services = services_of(cx, |_| true);
+    services
+        .iter()
+        .filter_map(|service| (service.leaving)(cx))
+        .collect()
+}
+
+/// Como [`leaving`], para quando a janela vai fechar ou o app sair.
+pub(crate) fn exiting(cx: &mut App) -> Vec<Task<()>> {
+    let mut pending = leaving(cx);
+    if cx.has_global::<Runtime>() {
+        let services = services_of(cx, |_| true);
+        pending.extend(services.iter().filter_map(|service| (service.exiting)(cx)));
+    }
+    pending
+}
+
+pub(crate) fn focused(cx: &mut App) {
+    for service in services(cx) {
+        (service.focused)(cx);
+    }
+}
+
+pub(crate) fn received(cx: &mut App) {
+    for service in services(cx) {
+        (service.received)(cx);
     }
 }
 
@@ -259,9 +309,7 @@ fn should_close(workspace: &WeakEntity<Workspace>, window: &mut Window, cx: &mut
         .update(cx, |workspace, cx| {
             if keep {
                 if app::settings(cx).autosave {
-                    for id in workspace.tab_ids() {
-                        workspace.save_tab(id, window, cx);
-                    }
+                    workspace.save_all(window, cx);
                 }
                 if host::effects(cx).hide_window(window) {
                     return false;

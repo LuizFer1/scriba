@@ -7,6 +7,7 @@ use gpui_kit::*;
 use scriba_core::vault::is_forbidden_name_char;
 
 use super::Workspace;
+use super::file_kinds::file_kinds;
 use super::tabs::Tab;
 use crate::i18n::t;
 use crate::theme::metrics::{CANVAS_TEXT, TITLE_BOTTOM, TITLE_TEXT};
@@ -138,11 +139,12 @@ impl Workspace {
     /// O título de cada aba de nota volta a ser o nome do arquivo: depois de
     /// mover ou renomear, ou de um renomear que falhou.
     pub(super) fn refresh_titles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kinds = file_kinds(cx);
         let titles: Vec<_> = self
             .panes
             .iter()
             .filter_map(Tab::note)
-            .map(|note| (note.view.clone(), note.path.stem().to_owned()))
+            .map(|note| (note.view.clone(), kinds.display_name(&note.path).to_owned()))
             .collect();
         for (view, stem) in titles {
             view.update(cx, |view, cx| view.set_title(&stem, window, cx));

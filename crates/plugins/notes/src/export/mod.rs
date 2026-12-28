@@ -14,10 +14,10 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::{App, AsyncWindowContext, Global, WeakEntity, Window};
+use gpui_kit::{App, AsyncWindowContext, Global, Task, WeakEntity, Window};
 use scriba_core::blocks::BlockResult;
 use scriba_core::vault::{Vault, VaultPath};
-use scriba_features::export::{Embedded, Host, ImageData, image_mime, to_html};
+use scriba_features::export::{Document, Embedded, Host, ImageData, image_mime, to_html};
 use scriba_features::export::{PdfError, find_browser, print_to_pdf};
 
 use dialog::{ExportFormat, open_dialog};
@@ -43,7 +43,7 @@ pub const PLUGIN: Plugin = Plugin {
     about: Some(About {
         icon: IconName::FileDown,
         group: Group::Outside,
-        order: 0,
+        order: 1,
         brings: &[
             Brings {
                 icon: IconName::Terminal,
@@ -60,6 +60,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// Depois de "copiar caminho", na ordem da paleta e dos atalhos.
@@ -124,14 +125,9 @@ impl Host for NoteExportHost<'_> {
     }
 }
 
-/// Grava em `dest`, e só lá, o HTML da nota com o texto da aba (mesmo não
-/// salvo) e os blocos como estão agora.
-pub fn html_to(
-    workspace: &Workspace,
-    note: &VaultPath,
-    dest: &Path,
-    cx: &App,
-) -> Result<(), FsError> {
+/// O HTML da nota com o texto da aba (mesmo não salvo) e os blocos como estão
+/// agora.
+fn document(workspace: &Workspace, note: &VaultPath, cx: &App) -> Result<Document, FsError> {
     let source = workspace.read_note(note, cx)?;
     let fs = workspace.fs(cx).ok_or(FsError::NotFound)?;
     let host = NoteExportHost {
@@ -142,10 +138,24 @@ pub fn html_to(
     };
     let mut options = options::options(&app::settings(cx).export, note.stem());
     options.tokens = theme::light_tokens(cx);
-    let html = to_html(&source, note, &options, &host);
-    std::fs::write(dest, html).map_err(|error| {
-        eprintln!("scriba: {error}");
-        FsError::Io
+    Ok(to_html(&source, note, &options, &host))
+}
+
+/// Grava em `dest`, e só lá, o HTML da nota de agora. Os blocos demorados e a
+/// gravação ficam fora da thread da interface.
+pub fn html_to(
+    workspace: &Workspace,
+    note: &VaultPath,
+    dest: &Path,
+    cx: &App,
+) -> Task<Result<(), FsError>> {
+    let document = document(workspace, note, cx);
+    let dest = dest.to_owned();
+    cx.background_executor().spawn(async move {
+        std::fs::write(dest, document?.finish()).map_err(|error| {
+            eprintln!("scriba: {error}");
+            FsError::Io
+        })
     })
 }
 
@@ -197,9 +207,10 @@ async fn export_pdf(
     let folder = temp_folder();
     let html = folder.join("nota.html");
     let written = std::fs::create_dir_all(&folder).is_ok()
-        && cx
-            .update(|_, cx| this.read_with(cx, |this, cx| html_to(this, note, &html, cx)))
-            .is_ok_and(|result| matches!(result, Ok(Ok(()))));
+        && match this.read_with(cx, |this, cx| html_to(this, note, &html, cx)) {
+            Ok(writing) => writing.await.is_ok(),
+            Err(_) => false,
+        };
     let result = if written {
         let (html, pdf) = (html.clone(), dest.to_owned());
         let print = cx

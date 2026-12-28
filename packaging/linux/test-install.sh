@@ -14,6 +14,7 @@ printf '#!/bin/sh\n' >"$pkg/bin/scriba"
 printf 'png' >"$pkg/share/icons/hicolor/48x48/apps/scriba.png"
 cp "$src/scriba.desktop" "$pkg/share/applications/"
 printf 'license\n' >"$pkg/LICENSE"
+printf 'notices\n' >"$pkg/THIRD-PARTY-NOTICES.txt"
 cp "$src/install.sh" "$src/uninstall.sh" "$pkg/"
 
 # Stubs: xdg-mime guarda os padrões em mimeapps.list; update-desktop-database não faz nada.
@@ -33,13 +34,25 @@ case "$1" in
 esac
 STUB
 printf '#!/bin/sh\n' >"$tmp/stubs/update-desktop-database"
+# O ldconfig lista o que o teste disser que o sistema tem.
+cat >"$tmp/stubs/ldconfig" <<'STUB'
+#!/bin/sh
+printf '\t%s (libc6,x86-64) => /usr/lib/%s\n' "$FAKE_LIB" "$FAKE_LIB"
+STUB
+export FAKE_LIB=libasound.so.2
 chmod +x "$tmp/stubs/"*
 export PATH=$tmp/stubs:$PATH
 printf 'text/markdown=other.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
 
 fail() { echo "FALHOU: $1" >&2; exit 1; }
 
+FAKE_LIB=libc.so.6 sh "$pkg/install.sh" >/dev/null 2>"$tmp/warning" || fail "sem a libasound o install falhou"
+grep -qF 'libasound.so.2' "$tmp/warning" && grep -qF 'libasound2' "$tmp/warning" || fail "libasound ausente sem aviso"
+sh "$pkg/install.sh" >/dev/null 2>"$tmp/warning"
+if grep -qF 'libasound' "$tmp/warning"; then fail "aviso com a libasound presente"; fi
+
 sh "$pkg/install.sh" --set-default
+[ -f "$PREFIX/share/scriba/THIRD-PARTY-NOTICES.txt" ] || fail "avisos de licença não instalados"
 desktop=$PREFIX/share/applications/scriba.desktop
 grep -qF "Exec=\"$PREFIX/bin/scriba\" %u" "$desktop" || fail "Exec sem o caminho completo"
 grep -qF 'MimeType=text/markdown;text/x-markdown;x-scheme-handler/scriba;' "$desktop" || fail "MimeType incompleto"

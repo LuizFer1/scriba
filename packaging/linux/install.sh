@@ -13,6 +13,15 @@ esac
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 prefix=${PREFIX:-"$HOME/.local"}
 
+# O executável não abre sem a ALSA, mesmo com as notas de áudio desligadas.
+# Sem o ldconfig não há como saber, e nada é dito.
+ldconfig=$(command -v ldconfig || echo /sbin/ldconfig)
+libraries=$("$ldconfig" -p 2>/dev/null || true)
+case "$libraries" in
+    '' | *libasound.so.2*) ;;
+    *) echo "Falta a libasound.so.2, sem a qual o Scriba não abre. Instale o pacote libasound2t64 ou libasound2 (Debian, Ubuntu), alsa-lib (Fedora, Arch) ou libasound2 (openSUSE)." >&2 ;;
+esac
+
 install -d "$prefix/bin" "$prefix/share/applications" "$prefix/share/scriba"
 # Copia ao lado e renomeia: funciona com o Scriba aberto.
 install -m 755 "$here/bin/scriba" "$prefix/bin/scriba.new"
@@ -27,7 +36,7 @@ done
 sed "s|^Exec=scriba |Exec=\"$prefix/bin/scriba\" |" \
     "$here/share/applications/scriba.desktop" >"$prefix/share/applications/scriba.desktop"
 
-install -m 644 "$here/LICENSE" "$prefix/share/scriba/LICENSE"
+install -m 644 "$here/LICENSE" "$here/THIRD-PARTY-NOTICES.txt" "$prefix/share/scriba/"
 install -m 755 "$here/uninstall.sh" "$prefix/share/scriba/uninstall.sh"
 
 if command -v update-desktop-database >/dev/null 2>&1; then

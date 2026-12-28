@@ -47,7 +47,7 @@ impl MarkdownEditor {
 
     /// O cursor está num bloco em que `-` e `>` não são marcadores.
     pub(super) fn literal(&self) -> bool {
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         self.units.get(unit).is_some_and(|unit| {
             matches!(
                 unit.kind,

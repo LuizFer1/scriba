@@ -16,6 +16,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::chrome::icon_button;
+use super::file_kinds::file_kinds;
 use super::panels::VaultMode;
 use super::render::shortcut;
 use crate::app;
@@ -397,19 +398,19 @@ impl Workspace {
             .id(id)
             .occlude()
             .debug_selector(move || id.to_owned())
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, _, cx| {
+                let kinds = file_kinds(cx);
                 entries.iter().fold(menu, |menu, (index, path)| {
                     let (workspace, index) = (workspace.clone(), *index);
-                    menu.item(PopupMenuItem::new(path.stem().to_owned()).on_click(
-                        move |_, window, cx| {
-                            workspace
-                                .update(cx, |this, cx| {
-                                    this.focus_pane(pane, window, cx);
-                                    this.nav_jump(index, window, cx)
-                                })
-                                .ok();
-                        },
-                    ))
+                    let name = kinds.listed_name(path).to_owned();
+                    menu.item(PopupMenuItem::new(name).on_click(move |_, window, cx| {
+                        workspace
+                            .update(cx, |this, cx| {
+                                this.focus_pane(pane, window, cx);
+                                this.nav_jump(index, window, cx)
+                            })
+                            .ok();
+                    }))
                 })
             })
             .child(

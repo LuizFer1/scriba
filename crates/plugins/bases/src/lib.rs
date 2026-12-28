@@ -71,6 +71,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 /// A pausa na digitação antes de ler o texto de novo, como a busca do painel.

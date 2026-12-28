@@ -63,6 +63,7 @@ Name: "assoc"; Description: "{cm:AssocMd}"
 [Files]
 Source: "{#Source}\scriba.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Scriba"; Filename: "{app}\scriba.exe"; AppUserModelID: "app.scriba.Scriba"
@@ -113,6 +114,22 @@ Type: filesandordirs; Name: "{localappdata}\Scriba"
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+
+// O `scriba mcp`, que os agentes mantêm aberto, não tem janela para fechar e
+// prende o executável. O Windows deixa renomear um programa em uso: o atual vira
+// `.old`, como na atualização automática, e o aplicativo o apaga depois. A cópia
+// no lugar dele garante que uma instalação interrompida não o perca.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Current, Previous: String;
+begin
+  Result := '';
+  Current := ExpandConstant('{app}\scriba.exe');
+  Previous := Current + '.old';
+  DeleteFile(Previous);
+  if RenameFile(Current, Previous) then
+    CopyFile(Previous, Current, True);
+end;
 
 // "Iniciar com o sistema" é gravado pelo aplicativo. Só sai o que aponta para
 // esta instalação: uma cópia portátil continua como estava.

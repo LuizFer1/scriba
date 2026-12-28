@@ -102,6 +102,23 @@ impl Unit {
         line.len() - title.trim_start_matches([' ', '\t']).len()
     }
 
+    /// O conteúdo de um bloco de código, sem as cercas nem os marcadores de
+    /// citação e de lista em volta.
+    pub fn code(&self, source: &str) -> String {
+        let content = |segment: &&Segment| segment.role == Role::Content;
+        let mut code: String = self
+            .segments
+            .iter()
+            .filter(content)
+            .map(|segment| &source[segment.range.clone()])
+            .collect();
+        // A última quebra é marcador, para o preview não mostrar uma linha vazia.
+        if !code.is_empty() {
+            code.push('\n');
+        }
+        code
+    }
+
     /// Só imagens ou embeds, sem texto em volta.
     pub fn is_media_only(&self, source: &str) -> bool {
         !self.images.is_empty()

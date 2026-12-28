@@ -11,7 +11,8 @@
 //! `tasks-timer`, `timers-quiet`, `timers-missed`, `timers-paused`, `timers-idle`, `pomodoro-end`,
 //! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`, `background`,
-//! `autostart`, `obsidian-prompt`, `updates-ready`. As duas pastas são
+//! `autostart`, `obsidian-prompt`, `updates-ready`, `mermaid`, `mermaid-kinds`,
+//! `mermaid-states`, `mermaid-typing`. As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -375,6 +376,27 @@ async fn play(
                 }
             });
         }
+        "mermaid" | "mermaid-kinds" | "mermaid-states" | "mermaid-typing" => {
+            let file = match scene.as_str() {
+                "mermaid" => "Projetos/Publicação.md",
+                "mermaid-kinds" => "Tipos.md",
+                "mermaid-states" => "Estados.md",
+                _ => "Digitando.md",
+            };
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new(file) {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                    });
+                }
+            });
+            if scene == "mermaid-typing" {
+                pause(cx, 1200).await;
+                press(window, "ctrl-end up up", cx);
+                pause(cx, 1200).await;
+                press(window, "end backspace", cx);
+            }
+        }
         "obsidian-prompt" => {
             let _ = window.update(cx, |_, window, cx| {
                 let folder = std::env::temp_dir().join("Cofre Obsidian");
@@ -506,6 +528,7 @@ fn main() {
             "unfinished" => left_running(&vault),
             graph if graph.starts_with("graph") => demo_graph(&vault),
             "query-blocks" | "base" | "base-embed" => demo_queries(&vault),
+            scene if scene.starts_with("mermaid") => demo_diagrams(&vault),
             "properties" => std::fs::write(
                 vault.join("Ata.md"),
                 concat!(
@@ -538,6 +561,9 @@ fn main() {
             };
             settings.appearance.language = LanguageChoice::PtBr;
             settings.run_in_background = scene == "background";
+            if scene.starts_with("mermaid") {
+                settings.plugins.insert("mermaid".into(), true);
+            }
             scriba_app::init(cx, settings, Some(config.clone()));
             if scene == "updates-ready" {
                 let ready = || Ok(Checked::Ready(Version::new(0, 2, 1)));

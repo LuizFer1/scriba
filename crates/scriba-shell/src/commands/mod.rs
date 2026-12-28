@@ -24,6 +24,9 @@ pub struct Command<H> {
     pub in_note_menu: bool,
     /// O grupo da página Atalhos, quando não é o da área do id.
     pub group: Option<&'static str>,
+    /// O contexto de teclado da vista de um plugin, a única onde os atalhos
+    /// valem; sem ele, o contexto é o que a janela dá ao comando.
+    pub context: Option<&'static str>,
 }
 
 impl<H> Command<H> {
@@ -44,6 +47,7 @@ impl<H> Command<H> {
             on_empty_pane: None,
             in_note_menu: false,
             group: None,
+            context: None,
         }
     }
 
@@ -158,6 +162,17 @@ impl<H> CommandRegistry<H> {
             .map(|(owner, command)| (*owner, command, !self.off.contains(owner)))
     }
 
+    /// Se os dois disputam uma tecla: o da vista de um plugin vale só nela, por
+    /// cima dos da janela, e não a tira deles nem a perde para eles.
+    pub fn competes(&self, a: &str, b: &str) -> bool {
+        self.view_context(a) == self.view_context(b)
+    }
+
+    /// [`Command::context`] de `id`, com o dono ligado ou não.
+    pub fn view_context(&self, id: &str) -> Option<&'static str> {
+        self.find(id).and_then(|(_, command)| command.context)
+    }
+
     /// Anota em `yielded` (comando -> quem ficou com a tecla dele) o que muda
     /// agora que `winner` ganhou os atalhos que guarda. Só cede quem não os tem
     /// à vista para o usuário confirmar a troca: os desligados e os que já
@@ -179,6 +194,7 @@ impl<H> CommandRegistry<H> {
             let wanted = other.stored_keys(overrides);
             if unseen
                 && other.id != winner
+                && self.competes(winner, other.id)
                 && wanted
                     .iter()
                     .any(|own| keys.iter().any(|k| same_keys(own, k)))
@@ -221,6 +237,7 @@ impl<H> CommandRegistry<H> {
                     .filter(|default| {
                         !chosen.iter().any(|(&by, taken)| {
                             same_keys(taken, default)
+                                && self.competes(by, command.id)
                                 && !yields(by, command.id)
                                 && !yields(command.id, by)
                         })
@@ -463,6 +480,21 @@ mod tests {
         let keymap = applied(&overrides(&[("tab.close", "ctrl-n")]));
         assert_eq!(keys(&keymap, "tab.close"), ["ctrl-n"]);
         assert!(keys(&keymap, "note.new").is_empty());
+    }
+
+    #[test]
+    fn a_command_of_a_plugin_view_shares_keys_with_the_window() {
+        let mut registry = registry();
+        let zoom = Command {
+            context: Some("View"),
+            ..Command::new("view_of_plugin.zoom", "x", &["ctrl-n"], 6)
+        };
+        assert!(registry.register("plugin", zoom));
+        let chosen = overrides(&[("tab.close", "ctrl-n")]);
+        let keymap = registry.keymap(&chosen, &BTreeMap::new());
+        assert_eq!(keys(&keymap, "view_of_plugin.zoom"), ["ctrl-n"]);
+        assert!(keys(&keymap, "note.new").is_empty());
+        assert!(!registry.competes("note.new", "view_of_plugin.zoom"));
     }
 
     #[test]

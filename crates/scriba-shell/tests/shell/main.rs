@@ -15,6 +15,7 @@ use scriba_shell::workspace::panels::{Placement, VaultMode, views};
 use tempfile::TempDir;
 
 mod agent_changes;
+mod arrivals;
 mod complete;
 mod folds;
 mod launch;

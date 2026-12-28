@@ -4,12 +4,14 @@ use std::path::PathBuf;
 
 use gpui_kit::*;
 use scriba_core::preview;
+use scriba_core::vault::VaultPath;
 
+use crate::svg;
 use crate::theme::metrics::CARET_WIDTH;
 
 use super::{
-    CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedSource, LeafStyle,
-    MarkdownEditor,
+    CodeRenderer, EditorAppearance, EditorLabels, EditorOptions, EmbedRenderer, EmbedSource,
+    LeafStyle, MarkdownEditor,
 };
 
 impl MarkdownEditor {
@@ -37,6 +39,11 @@ impl MarkdownEditor {
             self.list.remeasure();
             cx.notify();
         }
+    }
+
+    /// O editor aparece sobre um cartão, e não na área da nota.
+    pub fn set_raised(&mut self) {
+        self.raised = true;
     }
 
     /// Textos que o editor mostra, vindos das traduções do app.
@@ -78,17 +85,42 @@ impl MarkdownEditor {
         self.list.remeasure();
     }
 
-    /// Desenha os blocos de código de `language` com `renderer` quando não
-    /// estão revelados; o texto da nota não muda.
-    pub fn set_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
-        self.resources.set_code_renderer(language.into(), renderer);
+    /// Como achar no vault o arquivo de um embed desenhado por
+    /// [`Self::set_embed_renderer`]: recebe o caminho escrito (já sem `%20`).
+    pub fn set_file_resolver(
+        &mut self,
+        resolver: impl Fn(&str, Option<&VaultPath>) -> Option<VaultPath> + 'static,
+    ) {
+        self.resources.set_file_resolver(resolver);
         self.list.remeasure();
     }
 
-    /// Esquece quem desenha blocos de código: até outro se instalar, eles
-    /// aparecem como código.
-    pub fn clear_code_renderers(&mut self) {
-        self.resources.clear_code_renderers();
+    /// Desenha com `renderer` os arquivos embutidos com a extensão `extension`.
+    pub fn set_embed_renderer(&mut self, extension: &str, renderer: EmbedRenderer) {
+        self.resources.set_embed_renderer(extension, renderer);
+        self.list.remeasure();
+    }
+
+    /// Desenha os blocos de código de `language` com `renderer` quando não
+    /// estão revelados; o texto da nota não muda.
+    pub fn set_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
+        self.resources
+            .set_code_renderer(language.into(), renderer, false);
+        self.list.remeasure();
+    }
+
+    /// Como [`Self::set_code_renderer`], mas o desenho acompanha a digitação:
+    /// no Live, o bloco revelado mostra o código com o desenho embaixo.
+    pub fn set_live_code_renderer(&mut self, language: impl Into<String>, renderer: CodeRenderer) {
+        self.resources
+            .set_code_renderer(language.into(), renderer, true);
+        self.list.remeasure();
+    }
+
+    /// Esquece quem desenha blocos de código e arquivos embutidos: até outro
+    /// se instalar, eles aparecem como texto.
+    pub fn clear_renderers(&mut self) {
+        self.resources.clear_renderers();
         self.list.remeasure();
     }
 
@@ -103,7 +135,7 @@ impl MarkdownEditor {
     /// (inclusive os que antes não existiam).
     pub fn invalidate_resources(&mut self, cx: &mut Context<Self>) {
         for path in self.resources.clear() {
-            ImageSource::from(path).remove_asset(cx);
+            svg::forget(&path, cx);
         }
         self.list.remeasure();
         cx.notify();

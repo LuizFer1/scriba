@@ -25,7 +25,7 @@ fn extracts_every_wikilink_form_with_ranges() {
 fn extracts_markdown_links_to_local_files_only() {
     let content = "[a](Nota.md) [b](pasta/Minha%20Nota.md#sec) [c](<Com Espaço.md>) \
         ![d](img/foto.png) [e](https://x.com/a.md) [f](#local) [g](mailto:a@b.com) [h](site) \
-        [**i** `]`](x.md \"título (1)\") [![j](a.png)](b.md)";
+        [**i** `]`](x.md \"título (1)\") [![j](a.png)](b.md) ![k](som.flac)";
     let links = extract(content).links;
     let found: Vec<_> = links.iter().map(|l| l.target.as_str()).collect();
     assert_eq!(
@@ -38,6 +38,7 @@ fn extracts_markdown_links_to_local_files_only() {
             "x.md",
             "b.md",
             "a.png",
+            "som.flac",
         ]
     );
     assert_eq!(

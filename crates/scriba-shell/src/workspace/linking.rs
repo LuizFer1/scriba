@@ -18,16 +18,31 @@ use super::file_kinds::{FileKinds, file_kinds};
 use super::index::IndexData;
 use super::link_complete::completer;
 use super::link_target::{Destination, destination};
+use super::note_view::NoteView;
 use super::store::{VaultConfig, VaultStore};
 use super::tabs::Content;
 use crate::editor::{EmbedSource, MarkdownEditor};
 use crate::i18n::{t, tf};
 
 /// Extensões que um wikilink pode citar sem querer dizer uma nota.
-const ATTACHMENTS: [&str; 17] = [
+const ATTACHMENTS: [&str; 18] = [
     "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif", "pdf", "mp3", "m4a", "wav", "ogg",
-    "mp4", "webm", "mov", "canvas",
+    "flac", "mp4", "webm", "mov", "canvas",
 ];
+
+/// O que um link abre com o programa do sistema. O resto só é mostrado na
+/// pasta: um vault de outra pessoa pode trazer um programa ou um atalho, e um
+/// clique o rodaria.
+const OPENED: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif", "heic", "tif", "tiff", "ico", "psd",
+    "pdf", "epub", "txt", "csv", "tsv", "json", "xml", "yaml", "toml", "log", "rtf", "doc", "docx",
+    "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "mp3", "m4a", "wav", "ogg", "flac", "mp4",
+    "webm", "mov", "mkv", "zip",
+];
+
+fn opens(file: &VaultPath) -> bool {
+    OPENED.iter().any(|one| file.has_extension(one))
+}
 
 /// Liga os resolvedores de imagem e de embed da nota. `location` acompanha a
 /// nota quando ela muda de lugar.
@@ -44,6 +59,13 @@ pub(crate) fn install_resolvers(
     editor.update(cx, |editor, cx| {
         let (images, root) = (data.clone(), vault.root().to_owned());
         let current = location.clone();
+        let (files, opened) = (data.clone(), location.clone());
+        editor.set_file_resolver(move |target, origin| {
+            let opened = opened.borrow();
+            files
+                .borrow()
+                .resolve_any(origin.unwrap_or(&opened), target)
+        });
         editor.set_link_resolver(link_resolver(data.clone(), location.clone(), ready));
         editor.set_completion_provider(completer(data.clone(), location.clone(), store, requests));
         editor.set_image_resolver(move |target| {
@@ -77,6 +99,9 @@ pub fn embed_source(
         data.resolve_any(location, &file)?
     };
     if let Some(kind) = kinds.of(&found) {
+        if kind.named_when_off && kinds.owner_off(&found).is_some() {
+            return None;
+        }
         let content = data.embedded(vault, &found)?;
         return Some(EmbedSource {
             text: (kind.embed)(&content),
@@ -185,6 +210,33 @@ impl Workspace {
         }
     }
 
+    /// O caminho da nota que `view` mostra.
+    pub fn path_of(&self, view: &Entity<NoteView>) -> Option<VaultPath> {
+        let mut notes = self.panes.iter().filter_map(|tab| tab.note());
+        notes
+            .find(|note| note.view == *view)
+            .map(|note| note.path.clone())
+    }
+
+    /// Um link clicado por quem desenha a nota de `view` no lugar do texto.
+    pub fn follow_link_from(
+        &mut self,
+        view: &Entity<NoteView>,
+        target: &str,
+        wiki: bool,
+        new_tab: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self
+            .panes
+            .iter()
+            .find(|tab| tab.note().is_some_and(|note| note.view == *view));
+        if let Some(id) = tab.map(|tab| tab.id) {
+            self.follow_link(id, target, wiki, new_tab, window, cx);
+        }
+    }
+
     /// Um link clicado na nota da aba `id`. Com `new_tab`, abre ao lado das
     /// outras abas; sem, no lugar da atual.
     pub(crate) fn follow_link(
@@ -238,9 +290,15 @@ impl Workspace {
                 self.navigate(found, fragment, new_tab, window, cx);
             }
             Some(found) => {
-                if let Some(full) = self.fs(cx).and_then(|fs| fs.absolute(&found).ok()) {
-                    cx.open_with_system(&full);
+                let Some(full) = self.fs(cx).and_then(|fs| fs.absolute(&found).ok()) else {
+                    return;
+                };
+                if opens(&found) {
+                    return cx.open_with_system(&full);
                 }
+                cx.reveal_path(&full);
+                let message = tf("link.revealed", &[("name", found.name())]);
+                window.push_notification(Notification::info(message), cx);
             }
             None => self.offer_to_create(&source, &file, wiki, new_tab, window, cx),
         }
@@ -471,7 +529,8 @@ impl Workspace {
         }
     }
 
-    /// Cria a nota (e as pastas que faltarem) com `content`.
+    /// Cria a nota (e as pastas que faltarem) com `content`; vazia, com o que
+    /// um arquivo novo do tipo dela traz.
     pub fn create_with(
         &mut self,
         path: &VaultPath,
@@ -480,6 +539,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(fs) = self.fs(cx) else { return false };
+        let content = match file_kinds(cx).of(path) {
+            Some(kind) if content.is_empty() => kind.empty,
+            _ => content,
+        };
         match fs.create_note_at(path, content) {
             Ok(path) => {
                 self.refresh_tree(cx);
@@ -515,4 +578,32 @@ pub fn unresolved_targets(data: &IndexData) -> Vec<Unresolved> {
             .push((reference.source.clone(), reference.link.range.clone()));
     }
     found.into_values().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use scriba_core::vault::VaultPath;
+
+    use super::opens;
+
+    #[test]
+    fn a_link_opens_documents_and_never_a_program() {
+        let open = |name: &str| opens(&VaultPath::new(name).unwrap());
+        for name in ["a.pdf", "p/Foto.JPG", "planilha.xlsx", "aula.mp4"] {
+            assert!(open(name), "{name}");
+        }
+        for name in [
+            "fatura.exe",
+            "fatura.pdf.exe",
+            "a.lnk",
+            "a.bat",
+            "a.hta",
+            "a.url",
+            "a.js",
+            "a.docm",
+            "sem extensao",
+        ] {
+            assert!(!open(name), "{name}");
+        }
+    }
 }

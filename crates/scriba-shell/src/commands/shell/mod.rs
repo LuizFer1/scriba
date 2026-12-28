@@ -2,6 +2,7 @@
 
 mod list;
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui_kit::*;
@@ -106,9 +107,13 @@ pub fn rebind(cx: &mut App) {
 }
 
 /// Onde o atalho do comando vale: os de formatação só com o foco no texto, os
-/// de busca com o foco na nota.
-fn context(command: &str) -> &'static str {
-    match command {
+/// de busca com o foco na nota, e os da vista de um plugin só nela (as letras
+/// das ferramentas do quadro não valem ao digitar numa nota).
+fn context(command: &str, commands: &Commands) -> Cow<'static, str> {
+    if let Some(view) = commands.registry.view_context(command) {
+        return format!("{KEY_CONTEXT} > {view}").into();
+    }
+    Cow::Borrowed(match command {
         "editor.find" | "editor.replace" => NOTE_CONTEXT,
         "editor.paste_plain"
         | "editor.move_item_up"
@@ -116,7 +121,7 @@ fn context(command: &str) -> &'static str {
         | "editor.copy_code_block" => TEXT_CONTEXT,
         _ if command.starts_with("format.") => TEXT_CONTEXT,
         _ => KEY_CONTEXT,
-    }
+    })
 }
 
 fn predicate(context: &str) -> Option<Rc<KeyBindingContextPredicate>> {
@@ -171,7 +176,7 @@ fn bind(cx: &mut App) {
             id: binding.command.into(),
             generation,
         };
-        let predicate = predicate(context(binding.command));
+        let predicate = predicate(&context(binding.command, commands));
         load(&binding.keys, Box::new(action), predicate, cx)
     }));
     cx.bind_keys(bindings);
@@ -180,12 +185,15 @@ fn bind(cx: &mut App) {
 /// Outro comando que já usa o atalho `keys`.
 pub fn command_using(keys: &str, except: &str, cx: &App) -> Option<&'static str> {
     let wanted = strokes(keys)?;
-    cx.global::<Commands>()
+    let commands = cx.global::<Commands>();
+    commands
         .keymap
         .bindings
         .iter()
         .find(|binding| {
-            binding.command != except && strokes(&binding.keys).as_ref() == Some(&wanted)
+            binding.command != except
+                && commands.registry.competes(binding.command, except)
+                && strokes(&binding.keys).as_ref() == Some(&wanted)
         })
         .map(|binding| binding.command)
 }
@@ -193,8 +201,11 @@ pub fn command_using(keys: &str, except: &str, cx: &App) -> Option<&'static str>
 /// Se o editor ou um componente também usa o atalho de `command`: com o foco
 /// neles pode valer o deles.
 pub fn used_elsewhere(command: &str, keys: &str, cx: &App) -> bool {
-    // A busca do editor é a mesma coisa que o comando.
-    if context(command) == NOTE_CONTEXT {
+    // A busca do editor é a mesma coisa que o comando, e na vista de um plugin,
+    // como o quadro, não há texto.
+    let commands = cx.global::<Commands>();
+    let own = commands.registry.view_context(command);
+    if own.is_some() || context(command, commands) == NOTE_CONTEXT {
         return false;
     }
     let Some(wanted) = strokes(keys) else {

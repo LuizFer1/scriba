@@ -201,6 +201,7 @@ impl Workspace {
             .get_or_insert_with(|| new_editor("", NoteMode::Reading, &appearance, cx))
             .clone();
         editor.update(cx, |editor, cx| {
+            editor.set_raised();
             configure_editor(editor, &appearance, zoom, cx);
             editor.set_text(&text, cx);
             editor.scroll_to_offset(start, cx);

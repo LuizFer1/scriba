@@ -1,7 +1,7 @@
-//! A página Plugins com os catorze: os grupos, a etiqueta de quem precisa de outro
+//! A página Plugins com os dezoito: os grupos, a etiqueta de quem precisa de outro
 //! e as relações do cartão.
 
-use scriba_app::plugins::{Group, listed};
+use scriba_app::plugins::{Group, choose, is_new, is_on, listed, profile};
 
 use super::disabled_file::click;
 use super::plugins::turn;
@@ -9,7 +9,7 @@ use super::settings_search::open_plugins;
 use super::*;
 
 /// As linhas da página, de cima para baixo.
-const ROWS: [&str; 14] = [
+const ROWS: [&str; 18] = [
     "plugin-row-search",
     "plugin-row-tags",
     "plugin-row-backlinks",
@@ -18,16 +18,20 @@ const ROWS: [&str; 14] = [
     "plugin-row-daily",
     "plugin-row-graph",
     "plugin-row-bases",
+    "plugin-row-mermaid",
+    "plugin-row-audio",
+    "plugin-row-draw",
     "plugin-row-tasks",
     "plugin-row-calendar",
     "plugin-row-tracking",
     "plugin-row-timers",
+    "plugin-row-git",
     "plugin-row-export",
     "plugin-row-agents",
 ];
 
 #[gpui_kit::test]
-fn the_catalogue_lists_the_fourteen_in_their_groups(cx: &mut TestAppContext) {
+fn the_catalogue_lists_the_eighteen_in_their_groups(cx: &mut TestAppContext) {
     let dir = vault(&[]);
     let (_state, cx) = open_plugins(cx, &dir);
     let all: Vec<(&str, Group)> = cx.update(|_, cx| {
@@ -40,9 +44,9 @@ fn the_catalogue_lists_the_fourteen_in_their_groups(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(ids, ROWS);
     let groups: Vec<Group> = all.into_iter().map(|(_, group)| group).collect();
-    assert_eq!(groups[..8], [Group::Notes; 8]);
-    assert_eq!(groups[8..12], [Group::Time; 4]);
-    assert_eq!(groups[12..], [Group::Outside; 2]);
+    assert_eq!(groups[..11], [Group::Notes; 11]);
+    assert_eq!(groups[11..15], [Group::Time; 4]);
+    assert_eq!(groups[15..], [Group::Outside; 3]);
 
     let tops: Vec<f32> = ROWS
         .into_iter()
@@ -50,16 +54,23 @@ fn the_catalogue_lists_the_fourteen_in_their_groups(cx: &mut TestAppContext) {
         .collect();
     assert!(tops.is_sorted(), "{tops:?}");
     // Entre dois grupos cabe o título do de baixo.
-    for first in [8, 12] {
+    for first in [11, 15] {
         let gap = tops[first] - tops[first - 1];
         assert!(gap > tops[first - 1] - tops[first - 2], "{tops:?}");
     }
-    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
+    // Sem escolha gravada, Mermaid, áudio, Quadro e Git são o que chegou numa atualização.
+    assert!(cx.debug_bounds("plugins-count-14-18").is_some());
+    cx.update(|_, cx| {
+        let full = profile(cx, true);
+        choose(cx, &full);
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("plugins-count-17-18").is_some());
 }
 
 #[gpui_kit::test]
 fn only_who_needs_another_has_the_label(cx: &mut TestAppContext) {
-    const LABELS: [&str; 14] = [
+    const LABELS: [&str; 18] = [
         "plugin-needs-search",
         "plugin-needs-tags",
         "plugin-needs-backlinks",
@@ -68,10 +79,14 @@ fn only_who_needs_another_has_the_label(cx: &mut TestAppContext) {
         "plugin-needs-daily",
         "plugin-needs-graph",
         "plugin-needs-bases",
+        "plugin-needs-mermaid",
+        "plugin-needs-audio",
+        "plugin-needs-draw",
         "plugin-needs-tasks",
         "plugin-needs-calendar",
         "plugin-needs-tracking",
         "plugin-needs-timers",
+        "plugin-needs-git",
         "plugin-needs-export",
         "plugin-needs-agents",
     ];
@@ -162,7 +177,7 @@ fn turning_off_what_another_needs_asks_first(cx: &mut TestAppContext) {
     click(cx, "plugin-ask-cancel");
     assert!(!asking(cx));
     assert!(saved(cx).is_empty());
-    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-18").is_some());
 
     click(cx, "plugin-switch-tasks");
     cx.simulate_keystrokes("enter");
@@ -191,10 +206,46 @@ fn turning_on_with_what_it_needs_says_so(cx: &mut TestAppContext) {
     click(cx, "plugin-switch-tracking");
     assert!(!asking(cx));
     assert_eq!(notices(cx), 1);
-    assert!(cx.debug_bounds("plugins-count-14-14").is_some());
+    assert!(cx.debug_bounds("plugins-count-14-18").is_some());
 
     // Sem nada para ligar junto, não há aviso.
     click(cx, "plugin-switch-graph");
     click(cx, "plugin-switch-graph");
     assert_eq!(notices(cx), 1);
+}
+
+#[gpui_kit::test]
+fn who_updates_keeps_the_fourteen_on_and_the_newer_off(cx: &mut TestAppContext) {
+    // A 0.2.1 não grava escolha; a 0.2.5 grava os catorze na primeira abertura.
+    let ids: Vec<&str> = ROWS
+        .iter()
+        .map(|row| row.trim_start_matches("plugin-row-"))
+        .filter(|id| !["mermaid", "audio", "draw", "git"].contains(id))
+        .collect();
+    let chosen: Vec<String> = ids.iter().map(|id| format!("\"{id}\":true")).collect();
+    let chosen = chosen.join(",");
+    let files = [
+        include_str!("../../../scriba-shell/src/settings/fixtures/settings-0.2.1.json").to_owned(),
+        format!("{{\"plugins\":{{{chosen}}}}}"),
+    ];
+    let config = vault(&[]);
+    let dir = vault(&[]);
+    let [old, recent] = files.map(|file| {
+        std::fs::write(config.path().join("settings.json"), file).unwrap();
+        Settings::load(config.path())
+    });
+    assert!(old.plugins.is_empty());
+    assert_eq!(recent.plugins.len(), 14);
+    let (_shell, cx) = open(cx, old, dir.path());
+    for settings in [None, Some(recent)] {
+        cx.update(|_, cx| {
+            if let Some(settings) = settings {
+                app::update_settings(cx, |current| current.plugins = settings.plugins);
+            }
+            assert!(ids.iter().all(|id| is_on(cx, id) && !is_new(cx, id)));
+            for id in ["mermaid", "audio", "draw", "git"] {
+                assert!(!is_on(cx, id) && is_new(cx, id), "{id}");
+            }
+        });
+    }
 }

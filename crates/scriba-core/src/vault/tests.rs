@@ -62,6 +62,18 @@ fn normalizes_paths() {
     assert!(!p("a.png").is_note());
     assert!(p("x.BASE").has_extension("base"));
     assert!(!p("x.md").has_extension("base") && !p("base").has_extension("base"));
+    assert!(p("Ação.Xyz.MD").has_extension("xyz.md"));
+    assert_eq!(p("Ação.Xyz.MD").without_extension("xyz.md"), Some("Ação"));
+    let known = ["xyz", "xyz.md"];
+    assert_eq!(
+        p("p/a.b.Xyz.MD").split_name(&known),
+        ("a.b", Some("Xyz.MD"))
+    );
+    assert_eq!(p("a.xyz").split_name(&known), ("a", Some("xyz")));
+    assert_eq!(p("a.b.md").split_name(&known), ("a.b", Some("md")));
+    assert_eq!(p("a").split_name(&known), ("a", None));
+    assert!(!p("xyz.md").has_extension("xyz.md") && !p("axyz.md").has_extension("xyz.md"));
+    assert!(!p(".base").has_extension("base") && !p("é").has_extension("x"));
 }
 
 #[test]
@@ -255,6 +267,25 @@ fn write_returns_a_stamp_usable_for_the_next_write() {
 }
 
 #[test]
+fn conflict_copies_are_named_after_the_file() {
+    let name = conflict_name("Diário", "conflito", "2026-12-09 14.30.05", Some("md"));
+    assert_eq!(name, "Diário (conflito 2026-12-09 14.30.05).md");
+    assert_eq!(numbered_name(&name, 1), name);
+    assert_eq!(
+        numbered_name(&name, 2),
+        "Diário (conflito 2026-12-09 14.30.05) 2.md"
+    );
+    assert_eq!(
+        numbered_name(&conflict_name("a", "conflict", "t", Some("xyz.md")), 2),
+        "a (conflict t) 2.xyz.md"
+    );
+    assert_eq!(
+        numbered_name(&conflict_name("LEIA", "conflict", "t", None), 3),
+        "LEIA (conflict t) 3"
+    );
+}
+
+#[test]
 fn writes_conflict_copy_next_to_the_note_without_overwriting() {
     let (dir, vault) = vault();
     put(&dir, "sub/a.md", b"disk");
@@ -395,6 +426,36 @@ fn refuses_symlinks_that_leave_the_vault() {
     ));
     assert!(vault.create_note(&p("out/new.md"), "").is_err());
     assert!(vault.tree().unwrap().is_empty());
+}
+
+/// Um link de pasta; no Windows, uma junção, que não pede privilégio.
+fn link_folder(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "mklink", "/J"]).arg(link).arg(target);
+        assert!(command.output().unwrap().status.success());
+    }
+}
+
+#[test]
+fn the_folder_of_the_app_never_leads_outside() {
+    let outside = TempDir::new().unwrap();
+    put(&outside, "config.json", br#"{"daily_folder": "de fora"}"#);
+    let (dir, _) = vault();
+    let month = ".scriba/time/2026-12.md";
+    assert_eq!(
+        path_inside(dir.path(), month).unwrap(),
+        dir.path().join(month)
+    );
+
+    link_folder(outside.path(), &dir.path().join(".scriba"));
+
+    assert!(path_inside(dir.path(), ".scriba/config.json").is_err());
+    assert!(path_inside(dir.path(), ".scriba/novo.json").is_err());
+    assert_eq!(VaultConfig::read(dir.path()), VaultConfig::default());
 }
 
 #[test]

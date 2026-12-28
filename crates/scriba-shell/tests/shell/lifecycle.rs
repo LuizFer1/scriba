@@ -161,6 +161,7 @@ pub(super) const fn plugin(id: &'static str, register: fn(&mut Registrar)) -> Pl
         about: None,
         needs: &[],
         ask: None,
+        arrives_off: false,
     }
 }
 

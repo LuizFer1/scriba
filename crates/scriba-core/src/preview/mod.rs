@@ -106,18 +106,18 @@ pub struct Block {
 pub(crate) mod blocks;
 mod callout_units;
 mod callouts;
-mod code;
 mod display;
 mod folds;
+mod free_line;
 mod spans;
 mod table;
 mod units;
 
 pub use blocks::{analyze, parser_options};
 pub use callouts::{CalloutFold, CalloutHeader, CalloutKind, parse_header};
-pub use code::code_body;
 pub use display::{DisplayRun, DisplayText, InlineField, inline_fields, is_past};
 pub use folds::{fold_range, is_foldable};
+pub use free_line::free_line;
 pub use spans::{InlineSpan, SpanKind, inline_spans};
 pub use table::{ColumnAlign, TableModel, table};
 pub use units::{LinePrefix, ListMarker, Unit, UnitKind, line_prefix, unit_at, units};

@@ -302,3 +302,35 @@ fn the_shell_names_no_plugin_command() {
         .collect();
     assert!(found.is_empty(), "comando de plugin no shell:\n{found:#?}");
 }
+
+/// O ELK do `merman` traz código EPL-2.0: nenhum recurso pode ligá-lo.
+#[test]
+fn no_epl_layout_is_compiled_in() {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock");
+    let lock = std::fs::read_to_string(lock).unwrap();
+    assert!(
+        lock.contains("name = \"merman\""),
+        "o Cargo.lock não foi lido"
+    );
+    assert!(!lock.contains("merman-elk-layered"));
+}
+
+/// R4: a cena, a edição, a pintura, a exportação e a câmera do quadro são
+/// lógica, testada sem janela.
+#[test]
+fn the_drawing_logic_has_no_window() {
+    let draw = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/draw/src");
+    let mut logic = texts(&draw.join("scene"));
+    logic.extend(texts(&draw.join("edit")));
+    logic.extend(texts(&draw.join("paint")));
+    let files = texts(&draw).into_iter();
+    logic.extend(files.filter(|(file, _)| file.ends_with("src/export.rs")));
+    let camera = texts(&draw.join("board"))
+        .into_iter()
+        .filter(|(file, _)| file.ends_with("camera.rs"));
+    logic.extend(camera);
+    assert!(logic.len() > 10, "{draw:?} não foi lido");
+    for (file, text) in logic {
+        assert!(!text.contains("gpui"), "{file} usa o GPUI");
+    }
+}

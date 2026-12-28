@@ -14,7 +14,7 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::chrome::icon_button;
-use super::file_kinds::file_kinds;
+use super::file_kinds::{FileKinds, file_kinds};
 use super::fs::Node;
 use super::panels::{PanelContext, VaultModel};
 use super::store::VaultStore;
@@ -51,8 +51,17 @@ fn notes_in(node: &Node) -> usize {
 }
 
 /// As linhas visíveis, na ordem em que aparecem.
-pub(crate) fn visible_rows(tree: &[Node], expanded: &BTreeSet<VaultPath>) -> Vec<Row> {
-    fn walk(nodes: &[Node], depth: usize, expanded: &BTreeSet<VaultPath>, out: &mut Vec<Row>) {
+pub(crate) fn visible_rows(
+    tree: &[Node],
+    expanded: &BTreeSet<VaultPath>,
+    kinds: &FileKinds,
+) -> Vec<Row> {
+    fn walk(
+        nodes: &[Node],
+        depth: usize,
+        (expanded, kinds): (&BTreeSet<VaultPath>, &FileKinds),
+        out: &mut Vec<Row>,
+    ) {
         for node in nodes {
             let open = node.is_dir && expanded.contains(&node.path);
             out.push(Row {
@@ -60,16 +69,16 @@ pub(crate) fn visible_rows(tree: &[Node], expanded: &BTreeSet<VaultPath>) -> Vec
                 depth,
                 is_dir: node.is_dir,
                 expanded: open,
-                label: node.label().to_owned(),
+                label: node.label(kinds).to_owned(),
                 notes: if node.is_dir { notes_in(node) } else { 0 },
             });
             if open {
-                walk(&node.children, depth + 1, expanded, out);
+                walk(&node.children, depth + 1, (expanded, kinds), out);
             }
         }
     }
     let mut out = Vec::new();
-    walk(tree, 0, expanded, &mut out);
+    walk(tree, 0, (expanded, kinds), &mut out);
     out
 }
 
@@ -401,6 +410,7 @@ impl FileTree {
             theme.foreground,
             theme.radius,
         );
+        let kinds = file_kinds(cx);
         let rows = favorites.into_iter().enumerate().map(|(index, path)| {
             let selected = active == Some(&path);
             let workspace = self.workspace.clone();
@@ -431,7 +441,7 @@ impl FileTree {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(SharedString::from(path.stem().to_owned())),
+                        .child(SharedString::from(kinds.display_name(&path).to_owned())),
                 )
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     let split = event.modifiers().secondary(cx);
@@ -503,7 +513,7 @@ fn folder_row(root: &Path, cx: &App) -> Div {
 impl Render for FileTree {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vault = self.vault.read(cx);
-        let rows = visible_rows(&vault.tree, &vault.expanded);
+        let rows = visible_rows(&vault.tree, &vault.expanded, &file_kinds(cx));
         let active = vault.active.clone();
         let standalone = vault.mode.is_standalone();
         let folder = vault
@@ -698,7 +708,7 @@ mod tests {
                 .iter()
                 .map(|path| VaultPath::new(path).unwrap())
                 .collect();
-            visible_rows(&tree, &expanded)
+            visible_rows(&tree, &expanded, &Default::default())
                 .iter()
                 .map(|row| format!("{}{}", "-".repeat(row.depth), row.label))
                 .collect::<Vec<_>>()

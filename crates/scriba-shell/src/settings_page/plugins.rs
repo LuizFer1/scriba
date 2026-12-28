@@ -12,16 +12,20 @@ use super::parts;
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
-use crate::plugins::{About, Brings, Group, With, is_on, listed, needs, title};
+use crate::plugins::{About, Brings, Group, With, is_new, is_on, listed, mark_seen, needs, title};
 use crate::theme::metrics::{
-    PLUGIN_BADGE, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE,
-    PLUGIN_OFF_LINE_HEIGHT, PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON, PLUGIN_SUMMARY_LINE,
-    PLUGINS_ASIDE_TOP, PLUGINS_FILTER, RADIUS_LG, RADIUS_MD, SETTINGS_MENU_ITEM,
-    SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4,
-    SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
+    PLUGIN_BADGE, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE, PLUGIN_NEW,
+    PLUGIN_NEW_PADDING, PLUGIN_OFF_LINE_HEIGHT, PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON,
+    PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP, PLUGINS_FILTER, RADIUS_LG, RADIUS_MD,
+    SETTINGS_MENU_ITEM, SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5,
+    SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE,
+    TEXT_SMALL,
 };
 use crate::workspace::panel_parts::field;
 use crate::workspace::{shortcut, switch_plugin};
+
+/// A chave do título da página.
+pub(super) const TITLE: &str = "settings.plugins";
 
 /// O título de cada grupo da lista.
 pub(crate) const GROUPS: [(Group, &str); 3] = [
@@ -61,6 +65,21 @@ impl PluginsPage {
     }
 }
 
+/// Chamada a cada quadro com a página à vista. O primeiro quadro sem ela (outra
+/// página, outra aba, a aba fechada) solta o estado, e os novos passam a vistos.
+pub(super) fn watch_visit(window: &mut Window, cx: &mut App) {
+    struct Visit;
+    window.use_keyed_state("plugins-visit", cx, |_, cx| {
+        cx.on_release(|_, cx| mark_seen(cx)).detach();
+        cx.on_app_quit(|_, cx| {
+            mark_seen(cx);
+            async {}
+        })
+        .detach();
+        Visit
+    });
+}
+
 /// O texto `part` do plugin (`summary`, `about`, `off`).
 fn key(id: &str, part: &str) -> String {
     format!("plugin.{id}.{part}")
@@ -79,7 +98,7 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
     );
     let words = |id| keywords(&key(id, "title"), Some(&key(id, "summary")));
     // Achada pelo título, a página ou a seção fica inteira, como em `Page::filtered`.
-    let page_titled = titled("settings.plugins", search);
+    let page_titled = titled(TITLE, search);
     let mut sections: Vec<Section> = GROUPS
         .iter()
         .filter_map(|&(group, heading)| {
@@ -104,7 +123,7 @@ pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page 
         });
         sections = vec![Section::bare(None, vec![row])];
     }
-    let page = Page::new("settings.plugins", IconName::Blocks, sections)
+    let page = Page::new(TITLE, IconName::Blocks, sections)
         .header(move |_, cx| header(&filter, on, total, cx));
     match all.into_iter().find(|(id, _)| *id == selected) {
         Some((id, about)) => page.aside(PLUGINS_ASIDE_TOP, move |_, cx| card(id, about, cx)),
@@ -197,7 +216,7 @@ fn row(
         },
         cx,
     );
-    plugin_row(id, icon, on, badge, switch, cx)
+    plugin_row(id, icon, on, is_new(cx, id), badge, switch, cx)
         .cursor_pointer()
         .on_click(move |_, _, cx| pick.update(cx, |this, cx| this.select(id, cx)))
 }
@@ -219,12 +238,13 @@ pub(crate) fn plugin_switch(
 }
 
 /// A linha de um plugin, na página Plugins e na primeira abertura: o ícone, o
-/// nome e o resumo, de quem ele precisa (etiqueta no fundo `badge`) e o
+/// nome (com "Novo", se `new`) e o resumo, de quem ele precisa (etiqueta no fundo `badge`) e o
 /// interruptor.
 pub(crate) fn plugin_row(
     id: &'static str,
     icon: IconName,
     on: bool,
+    new: bool,
     badge: Hsla,
     switch: Stateful<Div>,
     cx: &App,
@@ -236,10 +256,13 @@ pub(crate) fn plugin_row(
         (theme.muted_foreground, theme.secondary_foreground)
     };
     let name = div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_LARGE))
         .line_height(zoomed(cx, PLUGIN_NAME_LINE))
         .text_color(name_color)
-        .child(title(id));
+        .child(title(id))
+        .when(new, |this| this.child(new_label(id, cx)));
     let summary = div()
         .text_size(zoomed(cx, TEXT_SMALL))
         .line_height(zoomed(cx, PLUGIN_SUMMARY_LINE))
@@ -265,6 +288,29 @@ pub(crate) fn plugin_row(
                 .map(|need| needs_label(id, need, badge, cx)),
         )
         .child(switch)
+}
+
+/// A etiqueta de quem chegou numa atualização. No claro o fundo é opaco e mais
+/// fraco: sobre a linha escolhida, os 18% do escuro tirariam o contraste do texto.
+fn new_label(id: &'static str, cx: &App) -> Div {
+    let theme = cx.theme();
+    let background = if theme.is_dark() {
+        theme.ring.opacity(0.18)
+    } else {
+        theme.background.blend(theme.ring.opacity(0.08))
+    };
+    div()
+        .debug_selector(move || format!("plugin-new-{id}"))
+        .h_flex()
+        .flex_none()
+        .h(zoomed(cx, PLUGIN_NEW))
+        .px(zoomed(cx, PLUGIN_NEW_PADDING))
+        .rounded_full()
+        .text_size(zoomed(cx, TEXT_CAPTION))
+        .font_semibold()
+        .bg(background)
+        .text_color(theme.link)
+        .child(t("settings.plugins.new"))
 }
 
 /// A etiqueta de quem não funciona sem outro.

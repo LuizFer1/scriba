@@ -2,6 +2,7 @@
 
 mod api;
 mod attachments;
+pub use attachments::{Attached, Deferred, attach_to_disk, image_file, is_image_file};
 mod bar_menu;
 mod block_complete;
 pub mod block_focus;
@@ -22,6 +23,7 @@ pub mod history;
 mod hover_preview;
 pub mod index;
 pub mod inline_title;
+mod leaving;
 mod link_complete;
 mod link_target;
 pub mod linking;
@@ -44,7 +46,7 @@ mod saving;
 mod session;
 mod sidebars;
 mod status_bar;
-pub(crate) use dialogs::switch_plugin;
+pub use dialogs::switch_plugin;
 pub(crate) use rail::rail_items;
 pub mod status_items;
 pub(crate) use status_items::status_items;
@@ -76,12 +78,13 @@ use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::single_instance::Request;
 use crate::update;
+use crate::views::runtime;
 use block_focus::BlockFocus;
 use blocks::{BlockContext, BlockHost};
 use file_kinds::file_kinds;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
-pub use palette::FilePick;
+pub use palette::{FilePick, LinkRun};
 use panels::{PanelContext, Placement, VaultMode, VaultModel, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;
@@ -141,6 +144,8 @@ pub struct Workspace {
     /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
     previous_vault: Option<PathBuf>,
     watch: Option<watcher::Handle>,
+    /// Quando o texto de uma nota mudou pela última vez, nesta janela.
+    edited_at: Option<jiff::Timestamp>,
     bounds_task: Option<Task<()>>,
     /// Vira a data dos prazos vencidos à meia-noite.
     _midnight: Task<()>,
@@ -215,6 +220,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.refresh_today(cx);
+                    cx.defer(runtime::focused);
                 }
             }),
             cx.on_app_quit(|this, cx| {
@@ -249,6 +255,7 @@ impl Workspace {
             plugins: app::settings(cx).plugins.clone(),
             previous_vault: None,
             watch: None,
+            edited_at: None,
             bounds_task: None,
             _midnight: cx.spawn(async move |this, cx| {
                 loop {
@@ -304,6 +311,11 @@ impl Workspace {
         &self.store
     }
 
+    /// Quando se escreveu pela última vez numa nota.
+    pub fn edited_at(&self) -> Option<jiff::Timestamp> {
+        self.edited_at
+    }
+
     pub fn fs(&self, cx: &App) -> Option<VaultFs> {
         self.vault.read(cx).fs.clone()
     }
@@ -351,9 +363,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved(
             window,
             cx,
             Box::new(move |this, window, cx| {
@@ -441,9 +451,7 @@ impl Workspace {
         if self.fs(cx).is_none() {
             return;
         }
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved(
             window,
             cx,
             Box::new(|this, window, cx| {
@@ -526,16 +534,13 @@ impl Workspace {
     }
 
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.tab_ids();
-        self.with_saved(ids, window, cx, Box::new(|_, _, cx| cx.quit()));
+        self.with_all_saved_to_exit(window, cx, Box::new(|_, _, cx| cx.quit()));
     }
 
     /// Sai como [`Self::quit`], perguntando pelo que não foi salvo, e abre de
     /// novo já na versão baixada.
     pub fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.tab_ids();
-        self.with_saved(
-            ids,
+        self.with_all_saved_to_exit(
             window,
             cx,
             Box::new(|_, _, cx| {

@@ -27,7 +27,7 @@ pub use attachments::{AttachmentLocation, attachment_path};
 pub use config::{CONFIG_FILE, SCRIBA_DIR, VaultConfig};
 pub use exclude::ExcludedFolders;
 pub use locate::{Marker, known_vault, marked_root};
-pub use path::{VaultPath, is_forbidden_name_char};
+pub use path::{VaultPath, conflict_name, is_forbidden_name_char, numbered_name};
 pub use tree::{Entry, EntryKind, TreeSort};
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
@@ -204,6 +204,27 @@ fn find_sibling(dir: &Path, name: &str) -> Option<String> {
     found
 }
 
+/// Se nenhum link simbólico leva `path` para fora de `real_root`, a raiz
+/// canônica. Confere o trecho que já existe, seguindo os links.
+fn stays_in(real_root: &Path, path: &Path) -> bool {
+    let existing = path
+        .ancestors()
+        .find(|part| fs::symlink_metadata(part).is_ok());
+    let real = existing.and_then(|existing| fs::canonicalize(existing).ok());
+    real.is_some_and(|real| real.starts_with(real_root))
+}
+
+/// `<root>/<relative>`, para quem lê ou grava em `.scriba/` sem um [`Vault`].
+/// Falha se um link simbólico o levar para fora: a pasta viaja com o vault, e
+/// outra pessoa pode ter posto o link.
+pub fn path_inside(root: &Path, relative: impl AsRef<Path>) -> io::Result<PathBuf> {
+    let path = root.join(relative);
+    match stays_in(&fs::canonicalize(root)?, &path) {
+        true => Ok(path),
+        false => Err(io::ErrorKind::PermissionDenied.into()),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Vault {
     root: PathBuf,
@@ -249,14 +270,9 @@ impl Vault {
     pub fn absolute_path(&self, path: &VaultPath) -> Result<PathBuf, VaultError> {
         let mut full = self.root.clone();
         full.extend(path.as_str().split('/'));
-        // Confere o trecho que já existe, seguindo os links.
-        let existing = full
-            .ancestors()
-            .find(|a| fs::symlink_metadata(a).is_ok())
-            .unwrap_or(&self.root);
-        match fs::canonicalize(existing) {
-            Ok(real) if real.starts_with(&self.real_root) => Ok(full),
-            _ => Err(VaultError::OutsideVault(path.clone())),
+        match stays_in(&self.real_root, &full) {
+            true => Ok(full),
+            false => Err(VaultError::OutsideVault(path.clone())),
         }
     }
 
@@ -341,10 +357,6 @@ impl Vault {
             return Err(VaultError::InvalidName(name.to_owned()));
         }
         let parent = original.parent();
-        let (stem, extension) = match name.rsplit_once('.') {
-            Some((stem, extension)) => (stem, format!(".{extension}")),
-            None => (name, String::new()),
-        };
         let mut candidate = name.to_owned();
         let mut number = 1;
         loop {
@@ -360,7 +372,7 @@ impl Vault {
                 }
             }
             number += 1;
-            candidate = format!("{stem} {number}{extension}");
+            candidate = numbered_name(name, number);
         }
     }
 

@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw"]
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.9"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/LuizFer1/scriba"
@@ -21,6 +21,10 @@ scriba-plugin-graph = { path = "crates/plugins/graph" }
 scriba-plugin-tracking = { path = "crates/plugins/tracking" }
 scriba-plugin-calendar = { path = "crates/plugins/calendar" }
 scriba-plugin-timers = { path = "crates/plugins/timers" }
+scriba-plugin-mermaid = { path = "crates/plugins/mermaid" }
+scriba-plugin-audio = { path = "crates/plugins/audio" }
+scriba-plugin-git = { path = "crates/plugins/git" }
+scriba-plugin-draw = { path = "crates/plugins/draw" }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 gpui-kit = "=0.13.0"
 jiff = "=0.2.46"
@@ -52,3 +56,56 @@ embed-resource = "=3.0.12"
 image = { version = "=0.25.10", default-features = false, features = ["png", "bmp"] }
 # Leitor de YAML dos arquivos .base (R6, só no scriba-features).
 saphyr = "=0.4.1"
+# Desenho do Mermaid em SVG (MIT ou Apache-2.0). Nunca `layout-elk` nem
+# `layout-mermaid-legacy`, que são EPL-2.0.
+merman = { version = "=0.14.0", features = ["parity-svg"] }
+# Notas de áudio. O `rodio` toca e traz o `cpal`, que grava; o `symphonia` que
+# decodifica é MPL-2.0, usado sem alteração. O `flacenc` compacta em FLAC.
+rodio = { version = "=0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
+flacenc = { version = "=0.5.1", default-features = false }
+# O texto compactado dos desenhos do Obsidian (MIT ou Apache-2.0).
+lz-str = "=0.2.1"
+# O desenho dos quadros (R6, MIT ou Apache-2.0). O `resvg` e os de baixo já
+# vinham com o GPUI; só o `perfect_freehand` (MIT) é crate novo.
+resvg = "=0.49.0"
+svgtypes = "=0.16.2"
+imagesize = "=0.15.0"
+base64 = "=0.22.1"
+perfect_freehand = "=0.1.1"
+
+# O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
+# tamanho, porque sozinho dobraria o executável.
+[profile.release.package.merman]
+opt-level = "z"
+[profile.release.package.merman-core]
+opt-level = "z"
+[profile.release.package.merman-core-flow]
+opt-level = "z"
+[profile.release.package.merman-core-graph]
+opt-level = "z"
+[profile.release.package.merman-core-preprocess]
+opt-level = "z"
+[profile.release.package.merman-core-sequence]
+opt-level = "z"
+[profile.release.package.merman-core-structured]
+opt-level = "z"
+[profile.release.package.merman-layout-shoal]
+opt-level = "z"
+[profile.release.package.merman-model]
+opt-level = "z"
+[profile.release.package.merman-render]
+opt-level = "z"
+[profile.release.package.merman-render-charts]
+opt-level = "z"
+[profile.release.package.merman-render-core]
+opt-level = "z"
+[profile.release.package.merman-render-flow]
+opt-level = "z"
+[profile.release.package.merman-render-graph]
+opt-level = "z"
+[profile.release.package.merman-render-sequence]
+opt-level = "z"
+[profile.release.package.merman-render-structured]
+opt-level = "z"
+[profile.release.package.merman-theme-contract]
+opt-level = "z"

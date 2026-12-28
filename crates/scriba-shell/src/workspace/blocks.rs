@@ -10,7 +10,7 @@ use scriba_core::blocks::BlockResult;
 use super::Workspace;
 use super::block_focus::BlockFocus;
 use super::panels::PanelContext;
-use crate::editor::{CodeBlock, MarkdownEditor};
+use crate::editor::{CodeBlock, CodeRenderer, MarkdownEditor};
 use crate::i18n::t;
 use crate::plugins::{Registrar, is_on};
 
@@ -26,8 +26,14 @@ pub struct BlockContext {
 pub trait BlockHost {
     /// Liga o desenho ao editor da aba `tab`.
     fn install(&self, tab: u64, editor: &Entity<MarkdownEditor>, cx: &mut App);
+    /// As extensões dos arquivos embutidos que este hóspede desenha.
+    fn extensions(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// As abas que ainda existem.
     fn keep_tabs(&self, _tabs: &[u64], _cx: &mut App) {}
+    /// A nota da aba `from` deu lugar a outra, na aba `to`: a aba não fechou.
+    fn tab_replaced(&self, _from: u64, _to: u64, _cx: &mut App) {}
     /// O texto da aba mudou.
     fn text_changed(&self, _tab: u64, _text: &str, _cx: &mut App) {}
     /// Para exportar: cada linguagem com quem calcula o resultado de agora.
@@ -74,13 +80,30 @@ pub fn set_renderer<T: 'static>(
     state: &Entity<T>,
     view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
 ) {
+    editor.set_code_renderer(language, bind(state, view));
+}
+
+/// Como [`set_renderer`], com o desenho também embaixo do bloco que está sendo
+/// editado.
+pub fn set_live_renderer<T: 'static>(
+    editor: &mut MarkdownEditor,
+    language: &str,
+    state: &Entity<T>,
+    view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+) {
+    editor.set_live_code_renderer(language, bind(state, view));
+}
+
+fn bind<T: 'static>(
+    state: &Entity<T>,
+    view: impl Fn(&mut T, &CodeBlock, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+) -> CodeRenderer {
     let state = state.clone();
-    let renderer = Rc::new(
+    Rc::new(
         move |block: &CodeBlock, window: &mut Window, cx: &mut App| {
             state.update(cx, |state, cx| view(state, block, window, cx))
         },
-    );
-    editor.set_code_renderer(language, renderer);
+    )
 }
 
 /// O resultado de um bloco que ainda não pode ser calculado.

@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Global, SharedString};
 
-use crate::app;
+use crate::app::{self, AppState};
 use crate::commands::shell;
 use crate::i18n::{Locales, t};
 use crate::settings::Settings;
@@ -28,6 +28,8 @@ pub struct Plugin {
     pub needs: &'static [&'static str],
     /// O que perguntar antes de desligar, se algo está em curso.
     pub ask: Option<fn(&App) -> Option<Question>>,
+    /// Chegou numa atualização: desligado até a pessoa ligar.
+    pub arrives_off: bool,
 }
 
 /// Com qual escolha da primeira abertura o plugin já vem ligado.
@@ -37,6 +39,8 @@ pub enum Profile {
     Notes,
     /// Notas, tarefas e tempo, que traz também os de [`Profile::Notes`].
     Full,
+    /// Nenhuma das duas: só ligado à mão.
+    Manual,
 }
 
 /// Uma pergunta antes de desligar um plugin.
@@ -167,9 +171,38 @@ impl DerefMut for Registrar<'_> {
     }
 }
 
-/// Se o usuário quer o plugin ligado.
+/// Se o usuário quer o plugin ligado; sem escolha, sim, menos o que chega
+/// desligado.
 pub fn chosen(cx: &App, id: &str) -> bool {
-    app::settings(cx).chosen(id)
+    !is_new(cx, id) && app::settings(cx).chosen(id)
+}
+
+/// Se o plugin chegou numa atualização e a pessoa ainda não o viu nem escolheu.
+pub fn is_new(cx: &App, id: &str) -> bool {
+    find(cx, id).is_some_and(|plugin| plugin.arrives_off)
+        && !app::settings(cx).plugins.contains_key(id)
+}
+
+/// Grava os novos como desligados, para a etiqueta não voltar. Sem novos, nada
+/// é gravado; e quem ainda não respondeu à primeira abertura continua sem
+/// responder.
+pub(crate) fn mark_seen(cx: &mut App) {
+    // Também é chamada ao fechar tudo, quando o estado já pode ter saído.
+    if !cx.has_global::<AppState>() {
+        return;
+    }
+    let new: Vec<&str> = catalogue(cx)
+        .iter()
+        .map(|plugin| plugin.id)
+        .filter(|id| is_new(cx, id))
+        .collect();
+    if new.is_empty() {
+        return;
+    }
+    app::update_settings(cx, |settings| {
+        let off = new.into_iter().map(|id| (id.to_owned(), false));
+        settings.plugins.extend(off);
+    });
 }
 
 /// Se o que `owner` registrou vale agora: ligado pelo usuário e com tudo de que
@@ -227,7 +260,11 @@ pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
     catalogue(cx)
         .iter()
         .map(|plugin| {
-            let on = full || plugin.profile == Profile::Notes;
+            let on = match plugin.profile {
+                Profile::Notes => true,
+                Profile::Full => full,
+                Profile::Manual => false,
+            };
             (plugin.id.to_owned(), on)
         })
         .collect()

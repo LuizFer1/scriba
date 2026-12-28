@@ -1,0 +1,26 @@
+[package]
+name = "scriba-plugin-draw"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scriba-core.workspace = true
+scriba-shell.workspace = true
+gpui-kit.workspace = true
+# A imagem pintada vai para o GPUI como um quadro do `image`, que ele já traz.
+image.workspace = true
+serde.workspace = true
+# `preserve_order` mantém a ordem dos campos, `raw_value` dá o trecho de cada um
+# e `float_roundtrip` faz um número gravado voltar igual.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
+lz-str.workspace = true
+# A cena vira SVG e o SVG vira imagem.
+resvg.workspace = true
+perfect_freehand.workspace = true
+# As cores do arquivo, o tipo e o tamanho das imagens e as URLs `data:`.
+svgtypes.workspace = true
+imagesize.workspace = true
+base64.workspace = true

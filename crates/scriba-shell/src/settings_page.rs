@@ -264,6 +264,12 @@ impl Render for SettingsView {
             })
             .collect();
         let page = at.map(|at| visible.swap_remove(at).1);
+        if page
+            .as_ref()
+            .is_some_and(|page| page.title_key == plugins::TITLE)
+        {
+            plugins::watch_visit(window, cx);
+        }
         shell::render(&self.search, menu, page, self.narrow, window, cx)
     }
 }

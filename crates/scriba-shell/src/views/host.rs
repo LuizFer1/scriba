@@ -87,6 +87,9 @@ pub struct StatusItem {
 /// O que a barra diz à direita com uma vista em foco.
 type ViewStatus = fn(&AnyView, &App) -> Option<AnyElement>;
 
+/// O nome da aba de uma vista que muda conforme o que mostra.
+type ViewTitle = fn(&App) -> Option<SharedString>;
+
 struct Host {
     clock: Rc<dyn Fn() -> Zoned>,
     effects: Rc<dyn Effects>,
@@ -96,6 +99,7 @@ struct Host {
     status: Vec<(&'static str, StatusItem)>,
     /// Pelo id da vista.
     view_status: Vec<(&'static str, (&'static str, ViewStatus))>,
+    view_titles: Vec<(&'static str, (&'static str, ViewTitle))>,
     tray: Vec<(&'static str, TrayEntry)>,
     workspace: Option<WeakEntity<Workspace>>,
     window: Option<AnyWindowHandle>,
@@ -121,6 +125,7 @@ pub(super) fn init(cx: &mut App) {
         live,
         status: Vec::new(),
         view_status: Vec::new(),
+        view_titles: Vec::new(),
         tray: Vec::new(),
         workspace: None,
         window: None,
@@ -234,6 +239,22 @@ pub fn render_view_status(id: &str, view: &AnyView, cx: &App) -> Option<AnyEleme
     let mut status = enabled(cx, &cx.global::<Host>().view_status);
     let (_, render) = status.find(|(known, _)| *known == id)?;
     render(view, cx)
+}
+
+/// Registra o nome da aba da vista `id`, no lugar do título dela.
+pub fn register_view_title(cx: &mut Registrar, id: &'static str, title: ViewTitle) {
+    let owner = cx.owner();
+    let titles = &mut cx.global_mut::<Host>().view_titles;
+    if !titles.iter().any(|(_, (known, _))| *known == id) {
+        titles.push((owner, (id, title)));
+    }
+}
+
+/// O nome que a vista `id` dá à aba agora.
+pub fn view_title(id: &str, cx: &App) -> Option<SharedString> {
+    let mut titles = enabled(cx, &cx.global::<Host>().view_titles);
+    let (_, title) = titles.find(|(known, _)| *known == id)?;
+    title(cx)
 }
 
 pub fn register_tray_entry(cx: &mut Registrar, entry: TrayEntry) {

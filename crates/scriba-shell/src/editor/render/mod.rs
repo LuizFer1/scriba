@@ -27,6 +27,7 @@ use super::properties::properties;
 use super::{ChipContext, EditorMode, Frame, MarkdownEditor, Pending, PropertiesDisplay, leaf_key};
 use crate::theme::metrics::{CANVAS_TEXT, CARET_WIDTH, H2_TEXT, TITLE_TEXT};
 pub use code_view::{CodeBlock, CodeRenderer};
+pub use media::{EmbedFile, EmbedRenderer};
 
 /// Uma folha de texto de uma unidade.
 pub(super) struct Part {
@@ -249,7 +250,7 @@ impl MarkdownEditor {
         };
         let mut redraw = self.resolve_pending(window);
 
-        let unit = preview::unit_at(&self.units, self.cursor());
+        let unit = self.cursor_unit();
         let empty_line = self.empty_caret_height(unit, window, cx);
         let caret = self.caret_point(window).map(|(position, geometry)| {
             let line = geometry.line_height();
@@ -353,12 +354,14 @@ impl MarkdownEditor {
                 let Some(hit) = self.hit(position) else {
                     return false;
                 };
-                // A rolagem chegou ao fim: vai para a ponta do documento.
-                if hit.offset == self.cursor() {
-                    let end = if down { self.text().len() } else { 0 };
-                    (end, hit.affinity, select)
-                } else {
-                    (hit.offset, hit.affinity, select)
+                match self.page_from_live_view(&hit, position.y, down, window) {
+                    Some((offset, affinity)) => (offset, affinity, select),
+                    // A rolagem chegou ao fim: vai para a ponta do documento.
+                    None if hit.offset == self.cursor() => {
+                        let end = if down { self.text().len() } else { 0 };
+                        (end, hit.affinity, select)
+                    }
+                    None => (hit.offset, hit.affinity, select),
                 }
             }
         };
@@ -545,7 +548,11 @@ impl MarkdownEditor {
                 element = element
                     .font_family(self.mono_family(cx))
                     .text_size(base * 0.9)
-                    .bg(theme.muted)
+                    .bg(if self.raised {
+                        theme.accent
+                    } else {
+                        theme.muted
+                    })
                     .px(px(12.))
                     .py(px(8.))
                     .rounded(px(6.))
@@ -569,6 +576,7 @@ impl MarkdownEditor {
             element = element.text_color(theme.muted_foreground);
         }
         let copy = self.render_code_copy(row, cx);
-        element.child(text).children(copy).into_any_element()
+        let element = element.child(text).children(copy).into_any_element();
+        self.with_live_view(row, element, window, cx)
     }
 }

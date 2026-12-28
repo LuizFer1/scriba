@@ -84,7 +84,7 @@ impl Colors {
                 foreground: s("#ececef"),
                 surface: s("#19191c"),
                 sidebar: s("#111113"),
-                muted: s("#0a0a0a"),
+                muted: s("#19191c"),
                 muted_foreground: s("#8e8e96"),
                 hover: s("#222226"),
                 border: s("#26262a"),
@@ -128,9 +128,10 @@ impl Colors {
                 overlay: s("#00000033"),
                 scrollbar_thumb: s("#a1a1aa99"),
                 highlight: s("#fff1a1"),
-                success: s("#00bc7d"),
-                warning: s("#fe9a00"),
-                danger: s("#fb2c36"),
+                // Mais escuras que as do outro modo, para aparecer no branco.
+                success: s("#007f55"),
+                warning: s("#a65200"),
+                danger: s("#d11f2a"),
                 info: s("#2b7fff"),
                 callouts: Default::default(),
             }
@@ -193,7 +194,7 @@ pub fn resolve_mode(choice: ThemeChoice, system: WindowAppearance) -> ThemeMode 
 /// A configuração de tema de um modo, a partir das cores já resolvidas.
 fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeConfig {
     let primary = palette.primary.clone();
-    let on_primary = parse_hex(&primary).map_or("#ffffff", readable_foreground);
+    let on = |color: &str| parse_hex(color).map_or("#ffffff", readable_foreground);
     let selection = format!("{}4d", palette.selection);
     let transparent = "#00000000";
     let colors: serde_json::Map<String, serde_json::Value> = [
@@ -214,7 +215,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("popover.foreground", palette.foreground.as_str()),
         ("group_box.background", palette.surface.as_str()),
         ("primary.background", primary.as_str()),
-        ("primary.foreground", on_primary),
+        ("primary.foreground", on(&primary)),
         ("ring", palette.ring.as_str()),
         ("caret", palette.ring.as_str()),
         ("link", palette.link.as_str()),
@@ -224,7 +225,7 @@ fn config(mode: ThemeMode, palette: &Colors, appearance: &Appearance) -> ThemeCo
         ("danger.background", palette.danger.as_str()),
         ("info.background", palette.info.as_str()),
         ("success.foreground", "#ffffff"),
-        ("warning.foreground", "#000000"),
+        ("warning.foreground", on(&palette.warning)),
         ("danger.foreground", "#ffffff"),
         ("info.foreground", "#ffffff"),
         ("sidebar.background", palette.sidebar.as_str()),
@@ -334,8 +335,21 @@ fn with_mode<R>(dark: bool, cx: &App, read: impl FnOnce(&Colors) -> R) -> R {
 
 /// As cores do tema claro, o padrão com o `light` do `theme.json`, para a exportação.
 pub fn light_tokens(cx: &App) -> Vec<(String, String)> {
+    light_colors(cx).token_values()
+}
+
+/// O tema claro com as mesmas cores de [`light_tokens`], para o que a
+/// exportação desenha.
+pub fn light_theme(cx: &App) -> Theme {
+    let config = config(ThemeMode::Light, &light_colors(cx), &Appearance::default());
+    let mut theme = cx.theme().clone();
+    theme.apply_config(&Rc::new(config));
+    theme
+}
+
+fn light_colors(cx: &App) -> Colors {
     let light = cx.try_global::<TokenFile>().map(|file| &file.light);
-    Colors::resolved(false, light.unwrap_or(&Default::default()), None).token_values()
+    Colors::resolved(false, light.unwrap_or(&Default::default()), None)
 }
 
 /// O fundo do texto realçado (`==x==`) no modo ativo do tema.

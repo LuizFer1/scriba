@@ -7,6 +7,7 @@ use super::Workspace;
 use super::note_view::NoteViewEvent;
 use super::tabs::OpenNote;
 use crate::app;
+use crate::views::host;
 
 impl Workspace {
     /// A nota em foco, salvo se a vista do tipo dela ocupa o lugar do editor.
@@ -68,6 +69,7 @@ impl Workspace {
             if let Some(note) = self.note_mut(id) {
                 note.document.set_text(text);
             }
+            self.edited_at = Some(host::now(cx).timestamp());
             if app::settings(cx).autosave {
                 self.schedule_save(id, window, cx);
             }

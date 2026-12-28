@@ -26,6 +26,8 @@ blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--bord
 .properties { font-size: 0.9em; }
 .properties th { width: 1%; white-space: nowrap; }
 .unavailable { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
+.drawing { margin: 1em 0; }
+.drawing svg { max-width: 100%; height: auto; }
 .callout-note { --c: var(--callout_note, #0b57d0); }
 .callout-abstract { --c: var(--callout_abstract, #6e7781); }
 .callout-info { --c: var(--callout_info, #0b57d0); }
@@ -39,7 +41,7 @@ blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--bord
 .callout-bug { --c: var(--callout_bug, #cf222e); }
 .callout-example { --c: var(--callout_example, #6e7781); }
 .callout-quote { --c: var(--callout_quote, #6e7781); }
-@media print { body { max-width: none; padding: 0; } }
+@media print { body { max-width: none; padding: 0; } .drawing { break-inside: avoid; } h1, h2, h3, h4, h5, h6 { break-after: avoid; } }
 </style>
 </head>
 <body>

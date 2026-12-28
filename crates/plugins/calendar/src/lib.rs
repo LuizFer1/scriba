@@ -54,6 +54,7 @@ pub const PLUGIN: Plugin = Plugin {
     }),
     needs: &[],
     ask: None,
+    arrives_off: false,
 };
 
 fn register(cx: &mut Registrar) {

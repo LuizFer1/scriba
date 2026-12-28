@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.5, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.9, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -72,11 +72,15 @@
 - **Calendário.** Visões de mês, semana e dia. Eventos são notas, com repetição e lembretes.
 - **Busca, tags e grafo.** Busca agrupada por nota, árvore de tags e um grafo de notas, tags e tarefas.
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
+- **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
+- **Desenhos.** Um quadro no estilo do Excalidraw, com setas presas às formas, que abre e grava os arquivos `.excalidraw` e os do plugin do Obsidian.
+- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
+- **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
-- **Plugins.** A base é a nota; o resto são catorze partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
-- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço.
 
 <details>
 <summary><b>Todos os recursos, em detalhe</b></summary>
@@ -110,9 +114,51 @@ A interface segue o redesenho aprovado da 0.2.0. A 0.2.1 corrige as telas que ai
 
 ## Primeira abertura
 
-Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar cada parte depois, em *Configurações → Plugins*. Quem atualiza de uma versão anterior não vê a pergunta e continua com tudo ligado.
+Quem abre o Scriba pela primeira vez escolhe com o que começar. Dá para mudar cada parte depois, em *Configurações → Plugins*. Quem atualiza de uma versão anterior não vê a pergunta e continua com tudo que já usava ligado; uma parte nova chega desligada, com a etiqueta “Novo”.
 
 <img alt="Tela Como você quer começar?, com as opções Só notas e Notas, tarefas e tempo, e o link Escolher um a um" src="docs/readme/primeira-abertura.png" width="100%">
+
+## Diagramas
+
+Um bloco de código `mermaid` aparece como diagrama no Live, na Leitura e no HTML ou PDF exportado: fluxograma, sequência, classes, estados, entidade-relacionamento, cronograma e outros tipos do [Mermaid](https://mermaid.js.org/intro/syntax-reference.html). Com o cursor no bloco, o desenho fica embaixo do código e acompanha a digitação. Se o texto tem um erro, uma linha diz onde ele está. Tudo é desenhado no seu computador, sem navegador e sem rede.
+
+<img alt="Nota com um fluxograma e um diagrama de sequência desenhados a partir de blocos mermaid" src="docs/readme/mermaid.png" width="100%">
+
+## Notas de áudio
+
+O comando *Gravar áudio* começa a gravar, e a barra de status mostra o tempo, com pausar e parar. Dá para continuar escrevendo ou trocar de nota. Ao parar, a gravação entra na nota perto de onde o cursor estava, como um arquivo FLAC na pasta de anexos: cerca de 1 MB por minuto de fala. Para gravar com uma tecla só, escolha um atalho em *Configurações → Atalhos*.
+
+Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozinhos na linha, ganham um tocador com posição, tempo e velocidade, que não muda o tom da voz. Se o Scriba fechar de repente durante uma gravação, a abertura seguinte oferece recuperar o que foi gravado. Nada sai do seu computador.
+
+<img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
+
+## Desenhos
+
+*Novo desenho* cria um quadro no vault, e *Inserir desenho* cria um e o põe na nota em que você está. As ferramentas, os atalhos e o traço são os do [Excalidraw](https://excalidraw.com): formas, setas que acompanham o que ligam, traço livre, texto, imagens, camadas e grupos.
+
+<img alt="Quadro com um fluxo de lançamento de um site: formas à mão ligadas por setas, a barra de ferramentas no alto e o painel de estilo à esquerda" src="docs/readme/quadro.png" width="100%">
+
+- **Na nota.** `![[desenho.excalidraw]]` mostra o desenho no Live, na Leitura e no HTML ou PDF exportado. Um duplo clique abre o quadro.
+- **Ligar a uma nota.** Com o botão direito num elemento, *Ligar a uma nota…* põe um link nele, que conta nos backlinks.
+- **Dois formatos.** O desenho novo é `.excalidraw.md`, o mesmo do plugin do Obsidian: por ser uma nota, o texto dele aparece na busca. Um `.excalidraw` do site também abre e é editado.
+- **Nada se perde.** O que o Scriba não conhece aparece como uma caixa tracejada e fica igual no arquivo. Abrir sem mexer não muda nenhum byte.
+- **Exportar.** PNG, SVG ou `.excalidraw`, no menu da aba.
+
+Ficam de fora a colaboração ao vivo, as bibliotecas de formas e os recursos de IA do Excalidraw. Detalhes em [Spec.md](Spec.md) (D61).
+
+## Sincronizar com Git
+
+O plugin *Git* guarda o histórico do vault num repositório e o mantém igual entre os seus computadores. Ele vem desligado: ligue em *Configurações → Plugins*. Usa o [Git](https://git-scm.com/downloads) 2.38 ou mais novo, instalado no computador, com o acesso que você já configurou nele.
+
+<img alt="Painel do Git com quatro notas alteradas, e ao lado a diferença de uma delas, com as linhas que saíram e entraram" src="docs/readme/git.png" width="100%">
+
+- **Começar.** No painel do Git, *Criar repositório* guarda o histórico só neste computador. *Informar um endereço* liga o vault a um repositório vazio que você criou no GitHub, no GitLab ou no seu servidor. No outro computador, clone o repositório e abra a pasta como vault.
+- **Sincronizar agora** guarda as mudanças, recebe as de lá, junta e envia. O Scriba nunca força o envio nem reescreve o histórico. Dá para sincronizar também ao abrir o vault, ou a cada 5, 15, 30 ou 60 minutos.
+- **Conflito.** Se as duas cópias mudaram a mesma linha, o Scriba mostra a diferença e pergunta: guardar as duas, ficar com a daqui ou com a de lá. Até você responder, nada muda nas notas.
+- **O que sai do computador.** Só com um endereço informado, e só para ele: as notas, os anexos e o que está em `.scriba/` (configuração do vault, favoritos e tempo registrado). As abas abertas e as posições do grafo não vão. Num repositório público, qualquer pessoa lê tudo isso.
+- **Vault de outra pessoa.** Um repositório pode mandar o Git executar programas. Num vault que já é um repositório, o Scriba não chama o Git até você autorizar aquele vault.
+
+O Scriba não pede nem guarda senha. Se o acesso for recusado, entre na sua conta pelo Git uma vez e tente de novo. Detalhes em [Spec.md](Spec.md) (D60).
 
 ## Consultas e Bases
 
@@ -176,7 +222,7 @@ Claude Desktop (`claude_desktop_config.json`):
 
 ## Requisitos
 
-- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland.
+- Windows 10 ou 11, x64; ou Linux x86_64 com glibc, em X11 ou Wayland, e a ALSA (`libasound.so.2`), que as distribuições de desktop já trazem.
 - GPU compatível (DirectX no Windows, Vulkan no Linux).
 
 ## Instalar
@@ -210,7 +256,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz por conta própria. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você configurar nada. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 
@@ -258,8 +304,10 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.5, em que tudo além da nota é um plugin que liga e desliga, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.9, que desenha num quadro no estilo do Excalidraw, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
 Apache-2.0. Veja [LICENSE](LICENSE).
+
+O executável inclui bibliotecas de outros autores, cada uma com a licença dela; a lista está em [Cargo.lock](Cargo.lock). As que são MPL-2.0 ([`cssparser` e `cssparser-macros`](https://github.com/servo/rust-cssparser), [`dtoa-short`](https://github.com/upsuper/dtoa-short), [`option-ext`](https://github.com/soc/option-ext) e os crates do [Symphonia](https://github.com/pdeljanov/Symphonia)) entram sem nenhuma mudança; as versões estão em [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

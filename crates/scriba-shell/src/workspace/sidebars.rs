@@ -119,7 +119,7 @@ impl Workspace {
                 self.right_open = true;
                 self.right_auto = false;
             }
-            Placement::Main => self.open_view_tab(spec.id, window, cx),
+            Placement::Main | Placement::Tab => self.open_view_tab(spec.id, window, cx),
         }
         self.remember_session(cx);
         cx.notify();

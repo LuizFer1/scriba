@@ -1,10 +1,12 @@
 //! Embeds expandidos e imagens do corpo: o que `![…]` vira no HTML.
 
 use pulldown_cmark::{CowStr, Event, LinkType};
+use std::cell::RefCell;
 use std::ops::Range;
 
 use super::data_uri::{image_mime, img_tag};
 use super::{Host, html};
+use scriba_core::blocks::Later;
 use scriba_core::links::EMBED_DEPTH;
 use scriba_core::vault::VaultPath;
 
@@ -13,14 +15,17 @@ use scriba_core::vault::VaultPath;
 pub(super) struct Scope<'a> {
     pub host: &'a dyn Host,
     pub from: &'a VaultPath,
+    /// Os blocos demorados, na ordem em que aparecem no documento.
+    pub later: &'a RefCell<Vec<Later>>,
     stack: Vec<(VaultPath, String)>,
 }
 
 impl<'a> Scope<'a> {
-    pub fn root(host: &'a dyn Host, from: &'a VaultPath) -> Self {
+    pub fn root(host: &'a dyn Host, from: &'a VaultPath, later: &'a RefCell<Vec<Later>>) -> Self {
         Scope {
             host,
             from,
+            later,
             stack: vec![(from.clone(), String::new())],
         }
     }
@@ -94,6 +99,7 @@ fn embed(scope: &Scope, target: &str, raw: &str) -> Event<'static> {
     let child = Scope {
         host: scope.host,
         from: &origin,
+        later: scope.later,
         stack,
     };
     let inner = html::body(&found.text, &child);

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
+use scriba_core::links::{LinkStyle, is_openable_url};
 use scriba_core::search::match_files;
 use scriba_core::vault::{ExcludedFolders, VaultPath};
 
@@ -61,6 +62,10 @@ enum Entry {
     Create(VaultPath),
     /// Um arquivo de uma [`FilePick`].
     File(VaultPath),
+    /// Um endereço digitado, para [`Pick::Link`].
+    Url(String),
+    /// Tirar o link, em [`Pick::Link`].
+    Unlink,
     /// Destino de `note.move`; `None` é a raiz do vault.
     Folder(Option<VaultPath>, SharedString),
     Workspace(String),
@@ -81,7 +86,16 @@ enum Pick {
     Open,
     /// Mesclar esta nota na escolhida; a lista não traz a própria nota.
     MergeFrom(VaultPath),
+    /// Ligar algo de `from` a outra nota ou a um endereço; `linked` se já há link.
+    Link {
+        from: VaultPath,
+        linked: bool,
+        run: LinkRun,
+    },
 }
+
+/// Recebe o link escolhido, ou `None` para tirar o que há.
+pub type LinkRun = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
 /// Uma lista de arquivos para escolher um, com o que fazer com o escolhido.
 pub struct FilePick {
@@ -109,10 +123,26 @@ enum Source {
     Workspaces(Vec<Entry>, WorkspaceAction),
 }
 
+/// O que se escolhe num link além de uma nota: o endereço digitado, ou tirar o
+/// que há.
+fn link_entries(query: &str, pick: &Pick) -> Vec<Entry> {
+    let Pick::Link { linked, .. } = pick else {
+        return Vec::new();
+    };
+    let url = query.trim();
+    if is_openable_url(url) {
+        vec![Entry::Url(url.to_owned())]
+    } else if *linked && url.is_empty() {
+        vec![Entry::Unlink]
+    } else {
+        Vec::new()
+    }
+}
+
 /// As notas que `pick` deixa escolher.
 fn pickable(mut notes: Vec<VaultPath>, pick: &Pick) -> Vec<VaultPath> {
-    if let Pick::MergeFrom(current) = pick {
-        notes.retain(|note| note != current);
+    if let Pick::MergeFrom(from) | Pick::Link { from, .. } = pick {
+        notes.retain(|note| note != from);
     }
     notes
 }
@@ -166,6 +196,7 @@ impl Palette {
             }
             // "Criar" fica numa seção só sua, fora da lista que rola.
             Source::Notes(files, pick) => vec![
+                (None, link_entries(query, pick)),
                 (
                     Some(t("quickopen.notes")),
                     matched_notes(query, files, NOTE_LIMIT)
@@ -276,8 +307,8 @@ impl Palette {
             Source::Workspaces(_, action) => Some(*action),
             _ => None,
         };
-        let merge_from = match &self.source {
-            Source::Notes(_, Pick::MergeFrom(from)) => Some(from.clone()),
+        let pick = match &self.source {
+            Source::Notes(_, pick) => Some(pick.clone()),
             _ => None,
         };
         let run_file = match &self.source {
@@ -290,10 +321,24 @@ impl Palette {
             workspace
                 .update(cx, |this, cx| match entry {
                     Entry::Command { id, .. } => shell::run(this, id, window, cx),
-                    Entry::Note(path, _) => match merge_from {
-                        Some(from) => this.confirm_merge(from, path, window, cx),
-                        None => this.go_to_note(&path, false, window, cx),
+                    Entry::Note(path, _) => match pick {
+                        Some(Pick::MergeFrom(from)) => this.confirm_merge(from, path, window, cx),
+                        Some(Pick::Link { from, run, .. }) => {
+                            let link = this.wiki_link(&from, &path, cx);
+                            run(Some(link), window, cx);
+                        }
+                        _ => this.go_to_note(&path, false, window, cx),
                     },
+                    Entry::Url(url) => {
+                        if let Some(Pick::Link { run, .. }) = pick {
+                            run(Some(url), window, cx);
+                        }
+                    }
+                    Entry::Unlink => {
+                        if let Some(Pick::Link { run, .. }) = pick {
+                            run(None, window, cx);
+                        }
+                    }
                     Entry::Create(path) => {
                         if this.create_with(&path, "", window, cx) {
                             this.open_note(&path, false, window, cx);
@@ -324,10 +369,18 @@ impl Workspace {
         // No avulso, o que não existe nele nem aparece.
         let standalone = self.vault.read(cx).mode.is_standalone();
         let commands = cx.global::<Commands>();
+        // Os da vista de um plugin só servem com ela em foco.
+        let focused = window.context_stack();
         let entries = commands
             .registry
             .iter()
             .filter(|command| command.id != "palette.open")
+            .filter(|command| {
+                let mut stack = focused.iter();
+                command
+                    .context
+                    .is_none_or(|name| stack.any(|one| one.contains(name)))
+            })
             .filter(|command| !standalone || command.standalone)
             .map(|command| Entry::Command {
                 id: command.id,
@@ -364,6 +417,29 @@ impl Workspace {
             .collect();
         notes.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
         notes.into_iter().map(|(_, note)| note).collect()
+    }
+
+    /// Escolher a nota ou o endereço de um link escrito em `from`; `linked` se
+    /// já há um, que pode ser tirado.
+    pub fn pick_link(
+        &mut self,
+        from: VaultPath,
+        linked: bool,
+        run: LinkRun,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pick = Pick::Link { from, linked, run };
+        let notes = pickable(self.recent_notes(cx), &pick);
+        self.show_palette(Source::Notes(notes, pick), window, cx);
+    }
+
+    /// O `[[link]]` de `from` para `to`: wikilink seja qual for o estilo do
+    /// vault, que é o que os desenhos guardam.
+    fn wiki_link(&self, from: &VaultPath, to: &VaultPath, cx: &App) -> String {
+        let format = self.store.read(cx).config().link_format;
+        let links = &self.index.read(cx).data().links;
+        links.link_text(from, to, None, None, format, LinkStyle::Wiki)
     }
 
     /// Escolher a nota que recebe o texto da nota em foco.
@@ -414,6 +490,7 @@ impl Workspace {
             Source::Commands(_) => "palette.placeholder",
             Source::Notes(_, Pick::Open) => "quickopen.placeholder",
             Source::Notes(_, Pick::MergeFrom(_)) => "merge.placeholder",
+            Source::Notes(_, Pick::Link { .. }) => "link.pick.placeholder",
             Source::Files(ref pick) => pick.placeholder,
             Source::Folders(_) => "move.placeholder",
             Source::Workspaces(..) => "workspace.placeholder",

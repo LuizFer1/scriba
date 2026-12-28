@@ -15,8 +15,14 @@ pub use css::{PageSetup, Paper};
 pub use data_uri::image_mime;
 pub use pdf::{PdfError, find_browser, print_args, print_to_pdf};
 
-use scriba_core::blocks::BlockResult;
+use std::cell::RefCell;
+
+use scriba_core::blocks::{BlockResult, Later};
 use scriba_core::vault::VaultPath;
+
+/// O lugar de um bloco demorado no documento. O texto da nota sai escapado, e
+/// não pode conter esta marca.
+const LATER: &str = "<!--scriba:later-->";
 
 /// Escolhas de uma exportação.
 #[derive(Debug, Clone, Default)]
@@ -62,8 +68,32 @@ pub trait Host {
     }
 }
 
+/// Um documento HTML à espera dos blocos demorados.
+pub struct Document {
+    html: String,
+    later: Vec<Later>,
+}
+
+impl Document {
+    /// O texto inteiro. Calcula o que falta, e por isso pode demorar.
+    pub fn finish(self) -> String {
+        let mut parts = self.html.split(LATER);
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for (run, after) in self.later.into_iter().zip(parts) {
+            out.push_str(&results::render(run()));
+            out.push_str(after);
+        }
+        out
+    }
+}
+
 /// Documento HTML inteiro da nota `from`.
-pub fn to_html(source: &str, from: &VaultPath, options: &ExportOptions, host: &dyn Host) -> String {
+pub fn to_html(
+    source: &str,
+    from: &VaultPath,
+    options: &ExportOptions,
+    host: &dyn Host,
+) -> Document {
     let title = options.title.as_deref().map(html::escape);
     let mut out = String::from("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str(&format!(
@@ -77,7 +107,12 @@ pub fn to_html(source: &str, from: &VaultPath, options: &ExportOptions, host: &d
     if options.include_frontmatter {
         out.push_str(&properties::table(source));
     }
-    out.push_str(&html::body(source, &embed::Scope::root(host, from)));
+    let later = RefCell::default();
+    let scope = embed::Scope::root(host, from, &later);
+    out.push_str(&html::body(source, &scope));
     out.push_str("</body>\n</html>\n");
-    out
+    Document {
+        html: out,
+        later: later.into_inner(),
+    }
 }
