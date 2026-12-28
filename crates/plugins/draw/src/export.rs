@@ -149,7 +149,7 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
 
     use super::{Format, Options, export, svg};
-    use crate::paint::{Theme, decode, fits};
+    use crate::paint::{Theme, decode, fits, parse, render_whole};
     use crate::scene::Scene;
 
     /// Um PNG de 1x1 pixel.
@@ -248,6 +248,24 @@ mod tests {
         let huge = huge.as_object().cloned().unwrap();
         scene.elements.push(crate::scene::Element::new(huge));
         assert_eq!(width(&scene, 1), None);
+    }
+
+    #[test]
+    fn a_very_wide_png_is_painted_up_to_the_right_edge() {
+        let text = r##"{"elements": [{"id": "a", "type": "rectangle", "width": 10000,
+            "height": 20, "fillStyle": "solid", "backgroundColor": "#ff0000"}]}"##;
+        let scene = Scene::read(text).unwrap();
+        let bare = Options {
+            background: false,
+            scale: 1,
+            ..options()
+        };
+        let drawn = svg(&scene, &bare, &nothing).unwrap();
+        let pixels = render_whole(&parse(&drawn).unwrap(), 1.).unwrap();
+        let (width, height) = (pixels.width(), pixels.height());
+        assert!(width >= 10000, "{width}");
+        let near_the_end = pixels.pixel(width - 100, height / 2).unwrap();
+        assert!(near_the_end.alpha() > 0);
     }
 
     #[test]

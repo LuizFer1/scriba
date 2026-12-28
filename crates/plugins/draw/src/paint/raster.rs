@@ -73,7 +73,7 @@ pub fn render(tree: &Tree, zoom: f64, clip: Option<Rect>) -> Option<Pixels> {
         height: size.height().into(),
     });
     let zoom = zoom.min(MAX_SIDE / view.width).min(MAX_SIDE / view.height);
-    paint(tree, view, zoom)
+    paint(tree, view, zoom, MAX_SIDE)
 }
 
 /// Se um desenho deste tamanho sai inteiro no `zoom` pedido por
@@ -93,15 +93,15 @@ pub fn render_whole(tree: &Tree, zoom: f64) -> Option<Pixels> {
         height: size.height().into(),
     };
     fits(view.width, view.height, zoom)
-        .then(|| paint(tree, view, zoom))
+        .then(|| paint(tree, view, zoom, f64::INFINITY))
         .flatten()
 }
 
-fn paint(tree: &Tree, view: Rect, zoom: f64) -> Option<Pixels> {
+fn paint(tree: &Tree, view: Rect, zoom: f64, max_side: f64) -> Option<Pixels> {
     if !(zoom > 0. && zoom.is_finite()) {
         return None;
     }
-    let side = |length: f64| (length * zoom).ceil().max(1.) as u32;
+    let side = |length: f64| (length * zoom).ceil().clamp(1., max_side) as u32;
     let mut pixels = Pixmap::new(side(view.width), side(view.height))?;
     let transform = Transform::from_row(
         zoom as f32,
