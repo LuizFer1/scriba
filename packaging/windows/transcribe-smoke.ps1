@@ -23,6 +23,10 @@ $info.RedirectStandardInput = $true
 $info.RedirectStandardOutput = $true
 $info.CreateNoWindow = $true
 
+# Num console em UTF-8, como o do GitHub, o PowerShell 5.1 poria um BOM antes do
+# pedido, e o motor não o leria.
+$before = [Console]::InputEncoding
+[Console]::InputEncoding = New-Object Text.UTF8Encoding $false
 $process = [Diagnostics.Process]::Start($info)
 try {
     # A entrada fica aberta: fechada, o processo entende que ninguém quer mais.
@@ -37,5 +41,6 @@ try {
     Write-Error "transcribe-smoke: $_"
     exit 1
 } finally {
+    [Console]::InputEncoding = $before
     if (-not $process.HasExited) { $process.Kill() }
 }
