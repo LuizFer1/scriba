@@ -110,8 +110,7 @@ pub fn rebind(cx: &mut App) {
 /// de busca com o foco na nota, e os da vista de um plugin só nela (as letras
 /// das ferramentas do quadro não valem ao digitar numa nota).
 fn context(command: &str, commands: &Commands) -> Cow<'static, str> {
-    let own = commands.registry.get(command).and_then(|c| c.context);
-    if let Some(view) = own {
+    if let Some(view) = commands.registry.view_context(command) {
         return format!("{KEY_CONTEXT} > {view}").into();
     }
     Cow::Borrowed(match command {
@@ -205,7 +204,7 @@ pub fn used_elsewhere(command: &str, keys: &str, cx: &App) -> bool {
     // A busca do editor é a mesma coisa que o comando, e na vista de um plugin,
     // como o quadro, não há texto.
     let commands = cx.global::<Commands>();
-    let own = commands.registry.get(command).and_then(|c| c.context);
+    let own = commands.registry.view_context(command);
     if own.is_some() || context(command, commands) == NOTE_CONTEXT {
         return false;
     }

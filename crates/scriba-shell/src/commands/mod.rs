@@ -165,8 +165,12 @@ impl<H> CommandRegistry<H> {
     /// Se os dois disputam uma tecla: o da vista de um plugin vale só nela, por
     /// cima dos da janela, e não a tira deles nem a perde para eles.
     pub fn competes(&self, a: &str, b: &str) -> bool {
-        let context = |id| self.find(id).and_then(|(_, command)| command.context);
-        context(a) == context(b)
+        self.view_context(a) == self.view_context(b)
+    }
+
+    /// [`Command::context`] de `id`, com o dono ligado ou não.
+    pub fn view_context(&self, id: &str) -> Option<&'static str> {
+        self.find(id).and_then(|(_, command)| command.context)
     }
 
     /// Anota em `yielded` (comando -> quem ficou com a tecla dele) o que muda
