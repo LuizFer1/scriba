@@ -1,5 +1,6 @@
-//! A gravação do app, uma de cada vez: começa na nota em foco e, ao parar, vira
-//! FLAC na pasta de anexos e entra na nota onde o cursor estava.
+//! A gravação do app, uma de cada vez, só do microfone ou de uma reunião: começa
+//! na nota em foco e, ao parar, vira FLAC na pasta de anexos e entra na nota onde
+//! o cursor estava.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use scriba_shell::app::{self, AppState};
 use scriba_shell::editor::{Anchor, EditorMode};
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Question, is_on};
+use scriba_shell::settings::SoundDevice;
 use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_disk, clock};
 
@@ -184,9 +186,11 @@ impl Recording {
         cx.refresh_windows();
     }
 
-    /// Começa a gravar para a nota em foco, que precisa estar em edição.
+    /// Começa a gravar para a nota em foco, que precisa estar em edição. Numa
+    /// reunião (`meeting`), também o que o computador toca.
     fn start(
         &mut self,
+        meeting: bool,
         workspace: &Workspace,
         handle: WeakEntity<Workspace>,
         window: &mut Window,
@@ -212,14 +216,16 @@ impl Recording {
             note: note.as_str().to_owned(),
             position,
         };
-        let pinned = app::settings(cx).audio.microphone.as_ref();
-        let microphone = Source {
-            input: inputs.microphone,
+        let audio = &app::settings(cx).audio;
+        let source = |input, pinned: Option<&SoundDevice>| Source {
+            input,
             device: pinned.map(|device| device.id.clone()),
         };
+        let microphone = source(inputs.microphone, audio.microphone.as_ref());
+        let computer = meeting.then(|| source(inputs.computer, audio.output.as_ref()));
         let started =
             pending::create(&inputs.folder, target, SystemTime::now()).and_then(|(wav, file)| {
-                let recorder = Recorder::start(microphone, None, file).inspect_err(|_| {
+                let recorder = Recorder::start(microphone, computer, file).inspect_err(|_| {
                     let _ = pending::remove(&wav);
                 })?;
                 Ok((wav, recorder))
@@ -234,7 +240,7 @@ impl Recording {
             vault,
             mode: workspace.vault().read(cx).mode,
             anchor: Some(editor.update(cx, |editor, _| editor.anchor())),
-            name: recording_name(clock::now()),
+            name: recording_name(clock::now(), meeting),
             window: window.window_handle(),
             workspace: handle,
             note,
@@ -302,9 +308,15 @@ impl Recording {
 }
 
 /// O nome do arquivo de uma gravação começada em `at`, sem a extensão.
-pub(crate) fn recording_name(at: DateTime) -> String {
+pub(crate) fn recording_name(at: DateTime, meeting: bool) -> String {
     let date = format_date("YYYY-MM-DD HH.mm", at);
-    tf("audio.recording_name", &[("date", &date)]).to_string()
+    let date = [("date", date.as_str())];
+    let name = if meeting {
+        tf("audio.meeting_name", &date)
+    } else {
+        tf("audio.recording_name", &date)
+    };
+    name.to_string()
 }
 
 /// Também quando ela acaba sozinha (o microfone sumiu, o disco encheu): salva,
@@ -391,9 +403,28 @@ async fn save(
 
 /// `audio.record`: começa a gravar; gravando, para.
 pub(crate) fn record(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    start_or_stop(false, workspace, window, cx);
+}
+
+/// `audio.record_meeting`: como [`record`], com o som do computador.
+pub(crate) fn record_meeting(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    start_or_stop(true, workspace, window, cx);
+}
+
+/// Gravando, qualquer um dos dois comandos para o que estiver em andamento.
+fn start_or_stop(
+    meeting: bool,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
     let handle = cx.weak_entity();
     Recording::shared(cx).update(cx, |recording, cx| match recording.stage {
-        Stage::Idle => recording.start(workspace, handle, window, cx),
+        Stage::Idle => recording.start(meeting, workspace, handle, window, cx),
         Stage::Recording(_) => recording.stop(cx),
         // A anterior ainda está entrando na nota.
         Stage::Saving => {}

@@ -1,6 +1,6 @@
-//! Notas de áudio: grava o microfone para um WAV temporário, que sobrevive a
-//! uma queda, e depois o compacta em FLAC. Toca um áudio de cada vez, em
-//! qualquer velocidade. Na nota, um áudio embutido vira um tocador; o que se
+//! Notas de áudio: grava o microfone e, numa reunião, também o som do computador
+//! para um WAV temporário, que sobrevive a uma queda, e depois o compacta em
+//! FLAC. Toca um áudio de cada vez, em qualquer velocidade. Na nota, um áudio embutido vira um tocador; o que se
 //! grava pelo app entra na nota em foco.
 
 mod blocks;
@@ -62,34 +62,45 @@ pub const PLUGIN: Plugin = Plugin {
         icon: IconName::Mic,
         group: Group::Notes,
         order: 9,
-        brings: &[
-            Brings {
-                icon: IconName::Terminal,
-                key: "plugin.audio.record",
-                command: Some("audio.record"),
-            },
-            Brings {
-                icon: IconName::Play,
-                key: "plugin.audio.player",
-                command: None,
-            },
-            Brings {
-                icon: IconName::Captions,
-                key: "plugin.audio.transcribe",
-                command: Some("audio.transcribe"),
-            },
-            Brings {
-                icon: IconName::PanelBottom,
-                key: "plugin.audio.status",
-                command: None,
-            },
-        ],
+        brings: match BRINGS.split_last() {
+            Some((_, anywhere)) if !service::MEETINGS => anywhere,
+            _ => BRINGS,
+        },
         with: &[],
     }),
     needs: &[],
     ask: Some(service::ask_before_off),
     arrives_off: true,
 };
+
+/// O último só existe onde se gravam reuniões.
+const BRINGS: &[Brings] = &[
+    Brings {
+        icon: IconName::Terminal,
+        key: "plugin.audio.record",
+        command: Some("audio.record"),
+    },
+    Brings {
+        icon: IconName::Play,
+        key: "plugin.audio.player",
+        command: None,
+    },
+    Brings {
+        icon: IconName::Captions,
+        key: "plugin.audio.transcribe",
+        command: Some("audio.transcribe"),
+    },
+    Brings {
+        icon: IconName::PanelBottom,
+        key: "plugin.audio.status",
+        command: None,
+    },
+    Brings {
+        icon: IconName::Users,
+        key: "plugin.audio.record_meeting",
+        command: Some("audio.record_meeting"),
+    },
+];
 
 fn register(cx: &mut Registrar) {
     blocks::register(cx);
@@ -110,7 +121,7 @@ fn register(cx: &mut Registrar) {
         ..Service::IDLE
     };
     register_service(cx, service);
-    let commands: [(&str, &str, Handler); 3] = [
+    let mut commands: Vec<(&str, &str, Handler)> = vec![
         ("audio.record", "cmd.audio_record", service::record),
         ("audio.pause", "cmd.audio_pause", service::pause),
         (
@@ -119,6 +130,10 @@ fn register(cx: &mut Registrar) {
             screens::transcribe_at_cursor,
         ),
     ];
+    if service::MEETINGS {
+        let title = "cmd.audio_record_meeting";
+        commands.push(("audio.record_meeting", title, service::record_meeting));
+    }
     for (id, title, run) in commands {
         let mut command = Command::new(id, title, &[], run);
         command.group = Some("editor");

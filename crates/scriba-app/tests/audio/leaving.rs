@@ -174,6 +174,14 @@ fn a_recording_that_ends_late_still_reaches_its_vault(cx: &mut TestAppContext) {
 
 /// Deixa uma gravação de 2 s, como a de um Scriba que caiu, e reabre o vault.
 fn crashed(recording: &mut Recording, vault_of_it: Option<PathBuf>) -> PathBuf {
+    crashed_with(recording, vault_of_it, &wav(2))
+}
+
+pub(super) fn crashed_with(
+    recording: &mut Recording,
+    vault_of_it: Option<PathBuf>,
+    sound: &[u8],
+) -> PathBuf {
     let root = open_root(recording);
     let target = Target {
         vault: vault_of_it.unwrap_or_else(|| root.clone()),
@@ -182,7 +190,7 @@ fn crashed(recording: &mut Recording, vault_of_it: Option<PathBuf>) -> PathBuf {
     };
     let folder = recording.pending.path();
     let (path, mut file) = pending::create(folder, target, SystemTime::now()).unwrap();
-    std::io::Write::write_all(&mut file, &wav(2)).unwrap();
+    std::io::Write::write_all(&mut file, sound).unwrap();
     drop(file);
     reopen(recording);
     path

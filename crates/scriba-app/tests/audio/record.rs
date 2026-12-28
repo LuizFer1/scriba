@@ -9,7 +9,7 @@ use scriba_app::app;
 use scriba_app::plugins::turn_off;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_plugin_audio::testing::{DEVICE_ID, Feed, OUTPUT_ID, Playing, computer, microphone};
+use scriba_plugin_audio::testing::{DEVICE_ID, Feed, Playing, computer, microphone};
 use scriba_plugin_audio::{DEVICES_CHECK, InputError, duration, install_inputs};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
@@ -74,7 +74,7 @@ pub(super) fn notices(rig: &mut Rig) -> usize {
 }
 
 impl Recording<'_> {
-    fn command(&mut self, key: &str) {
+    pub(super) fn command(&mut self, key: &str) {
         run_from_palette(self.rig.cx, key);
     }
 
@@ -88,6 +88,11 @@ impl Recording<'_> {
 
     /// Espera a gravação entrar em alguma nota e devolve o embed dela.
     pub(super) fn saved(&mut self) -> String {
+        self.saved_as("Gravação ")
+    }
+
+    /// Como [`Self::saved`], com o nome do arquivo começando por `prefix`.
+    pub(super) fn saved_as(&mut self, prefix: &str) -> String {
         self.rig.until("os temporários saírem", |rig| {
             rig.cx.debug_bounds("status-saving").is_none()
         });
@@ -99,7 +104,7 @@ impl Recording<'_> {
         let found = flacs(self.rig.dir.path());
         assert_eq!(found.len(), 1, "{found:?}");
         let name = found[0].file_name().unwrap().to_string_lossy();
-        assert!(name.starts_with("Gravação "), "{name}");
+        assert!(name.starts_with(prefix), "{name}");
         format!("![[{name}]]")
     }
 
@@ -121,7 +126,7 @@ impl Recording<'_> {
 }
 
 /// Abre as configurações nas linhas que têm `query`.
-fn settings_row(recording: &mut Recording, query: &str) {
+pub(super) fn settings_row(recording: &mut Recording, query: &str) {
     let shell = recording.rig.shell.clone();
     on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
         scriba_app::commands::shell::run(workspace, "settings.open", window, cx)
@@ -174,21 +179,6 @@ fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext
     open_note(&shell, recording.rig.cx, "a.md");
     recording.start();
     assert_eq!(recording.feed.asked().as_deref(), Some(DEVICE_ID));
-}
-
-#[gpui_kit::test]
-fn the_output_of_a_meeting_is_picked_in_settings(cx: &mut TestAppContext) {
-    let mut recording = rig(cx);
-    settings_row(&mut recording, "som do computador");
-    recording.rig.click("audio-output");
-    for key in ["down", "down", "enter"] {
-        keys(recording.rig.cx, key);
-    }
-    let audio = |cx: &App| app::settings(cx).audio.clone();
-    let chosen = recording.rig.cx.update(|_, cx| audio(cx));
-    let output = chosen.output.map(|output| output.id);
-    assert_eq!(output.as_deref(), Some(OUTPUT_ID));
-    assert_eq!(chosen.microphone, None);
 }
 
 #[gpui_kit::test]

@@ -186,7 +186,7 @@ fn take_of(found: &Pending, window: &Window, cx: &App) -> Option<Take> {
     let open = workspace.read(cx);
     let zone = host::now(cx).time_zone().clone();
     let started = Timestamp::try_from(found.started).ok()?;
-    let name = service::recording_name(started.to_zoned(zone).datetime());
+    let name = service::recording_name(started.to_zoned(zone).datetime(), found.meeting);
     let vault = match &found.target {
         Some(target) => target.vault.clone(),
         None => open.fs(cx)?.root().to_owned(),
