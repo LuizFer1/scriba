@@ -279,7 +279,7 @@ cargo run -p scriba-core --example scriba-sign -- verify packaging/update-public
 
 A versão do Rust está em [`rust-toolchain.toml`](rust-toolchain.toml); com o [rustup](https://rustup.rs) instalado, `rustup toolchain install` na pasta do projeto a baixa.
 
-**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows.
+**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows, e o [CMake](https://cmake.org/download/) no `PATH`. O motor de transcrição é em C++, e a primeira compilação dele leva alguns minutos.
 
 **Linux (Debian/Ubuntu):** `sh packaging/linux/ci-deps.sh` instala os pacotes de sistema.
 

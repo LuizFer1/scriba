@@ -10,11 +10,17 @@ use scriba_app::single_instance::{Request, TooLarge};
 use scriba_app::views::{PLUGINS, agents};
 use scriba_app::{LOCALES, i18n};
 use scriba_mcp::Server;
+use scriba_plugin_audio::transcribe;
 
 fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // O processo que transcreve um áudio, aberto pelo próprio Scriba: não lê
+    // configuração, não abre janela nem conta como o Scriba aberto.
+    if args == [transcribe::COMMAND] {
+        return ExitCode::from(transcribe::serve());
+    }
     // Antes de tudo: a linha de comando e o MCP usam textos sem abrir janela.
     i18n::add(LOCALES);
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(windows)]
     // O servidor MCP usa a entrada e a saída do processo que o lançou (M1).
     if !args.is_empty() && args[0] != "mcp" {

@@ -383,9 +383,9 @@ impl Voice {
     }
 }
 
-type Audio = Decoder<BufReader<File>>;
+pub(crate) type Audio = Decoder<BufReader<File>>;
 
-fn open(path: &Path) -> Result<Audio, PlayError> {
+pub(crate) fn open(path: &Path) -> Result<Audio, PlayError> {
     let unreadable = |error: io::Error| PlayError::File(error.kind());
     let file = File::open(path).map_err(unreadable)?;
     let length = file.metadata().map_err(unreadable)?.len();
@@ -410,7 +410,7 @@ fn open(path: &Path) -> Result<Audio, PlayError> {
 
 /// Um arquivo estragado pode derrubar o `symphonia` (divisão por zero num
 /// arquivo cortado): aqui isso vira erro, e a thread segue.
-fn guarded<T>(decode: impl FnOnce() -> Result<T, PlayError>) -> Result<T, PlayError> {
+pub(crate) fn guarded<T>(decode: impl FnOnce() -> Result<T, PlayError>) -> Result<T, PlayError> {
     catch_unwind(AssertUnwindSafe(decode)).unwrap_or(Err(PlayError::Format))
 }
 

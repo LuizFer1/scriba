@@ -101,6 +101,23 @@ Crate:
                   Copyright (c) 2021 Stephen Ruiz Ltd
                   Copyright (c) 2025 Sibai Eshak
 
+Transcrição de áudio / Audio transcription
+Licença / License: MIT
+
+  transcribe.cpp 0.6.0  https://crates.io/crates/transcribe-cpp
+                  Copyright (c) 2026 The transcribe.cpp authors
+Dentro dele / Bundled in it:
+  ggml            Copyright (c) 2023-2026 The ggml authors
+  Silero VAD      Copyright (c) 2020-present Silero Team
+  miniz           Copyright 2013-2014 RAD Game Tools and Valve Software
+                  Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+
+Os modelos não vão no Scriba: são baixados quando você pede.
+The models are not part of Scriba: they are downloaded when you ask for them.
+
+O texto da licença MIT, que vale para as duas seções acima:
+The text of the MIT license, for the two sections above:
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

@@ -40,6 +40,7 @@ unicode-segmentation = "=1.14.0"
 gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit", "menu-state"] }
 auto-launch = "=0.6.0"
 windows-sys = "=0.61.2"
+rustix = "=1.1.6"
 raw-window-handle = "=0.6.2"
 # Cache do índice (D2).
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
@@ -63,6 +64,9 @@ merman = { version = "=0.14.0", features = ["parity-svg"] }
 # decodifica é MPL-2.0, usado sem alteração. O `flacenc` compacta em FLAC.
 rodio = { version = "=0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 flacenc = { version = "=0.5.1", default-features = false }
+# Transcrição (MIT, com o ggml dentro): o único que roda os modelos escolhidos
+# sem Python. Compila C++ e precisa do CMake; as opções ficam em `.cargo`.
+transcribe-cpp = { version = "=0.6.0", default-features = false }
 # O texto compactado dos desenhos do Obsidian (MIT ou Apache-2.0).
 lz-str = "=0.2.1"
 # O desenho dos quadros (R6, MIT ou Apache-2.0). O `resvg` e os de baixo já

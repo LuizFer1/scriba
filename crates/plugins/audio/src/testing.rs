@@ -8,6 +8,10 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod transcription;
+
+pub use transcription::{Counter, Dictated, Shelf, Typist, model, models};
+
 use crate::{Device, Input, InputError, Output, Sink, Stream};
 
 /// Quadros por segundo do microfone de mentira, que tem dois canais.

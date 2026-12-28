@@ -1,6 +1,7 @@
 //! Nenhum teste abre um aparelho de som: a entrada é um tom que o teste
 //! empurra, bloco a bloco, e a saída só guarda o que recebe.
 
+mod download;
 mod files;
 mod input;
 mod output;
@@ -8,6 +9,7 @@ mod player;
 mod recorder;
 mod resample;
 mod stretch;
+mod transcribe;
 
 use std::io::{self, Cursor, Seek, SeekFrom, Write};
 use std::path::Path;
