@@ -4,6 +4,7 @@
 mod camera;
 mod clipboard;
 mod gestures;
+mod link;
 mod pictures;
 mod style_panel;
 mod text_edit;

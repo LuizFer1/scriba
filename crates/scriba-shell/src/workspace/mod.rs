@@ -84,7 +84,7 @@ use blocks::{BlockContext, BlockHost};
 use file_kinds::file_kinds;
 use fs::{FsError, VaultFs};
 use index::{Scope, VaultIndex};
-pub use palette::FilePick;
+pub use palette::{FilePick, LinkRun};
 use panels::{PanelContext, Placement, VaultMode, VaultModel, ViewSpec, register_view};
 use panes::Panes;
 use store::VaultStore;

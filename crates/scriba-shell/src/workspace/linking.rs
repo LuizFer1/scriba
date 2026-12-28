@@ -18,6 +18,7 @@ use super::file_kinds::{FileKinds, file_kinds};
 use super::index::IndexData;
 use super::link_complete::completer;
 use super::link_target::{Destination, destination};
+use super::note_view::NoteView;
 use super::store::{VaultConfig, VaultStore};
 use super::tabs::Content;
 use crate::editor::{EmbedSource, MarkdownEditor};
@@ -192,6 +193,33 @@ impl Workspace {
             let vault = fs.vault().clone();
             let deps = (self.store.clone(), self.block_requests.clone());
             install_resolvers(&editor, data.clone(), vault, location, deps, ready, cx);
+        }
+    }
+
+    /// O caminho da nota que `view` mostra.
+    pub fn path_of(&self, view: &Entity<NoteView>) -> Option<VaultPath> {
+        let mut notes = self.panes.iter().filter_map(|tab| tab.note());
+        notes
+            .find(|note| note.view == *view)
+            .map(|note| note.path.clone())
+    }
+
+    /// Um link clicado por quem desenha a nota de `view` no lugar do texto.
+    pub fn follow_link_from(
+        &mut self,
+        view: &Entity<NoteView>,
+        target: &str,
+        wiki: bool,
+        new_tab: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self
+            .panes
+            .iter()
+            .find(|tab| tab.note().is_some_and(|note| note.view == *view));
+        if let Some(id) = tab.map(|tab| tab.id) {
+            self.follow_link(id, target, wiki, new_tab, window, cx);
         }
     }
 

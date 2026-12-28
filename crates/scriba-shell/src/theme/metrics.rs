@@ -176,6 +176,8 @@ pub const DRAW_OPTION_WIDTH: f32 = 34.;
 pub const DRAW_OPACITY_VALUE: f32 = 26.;
 /// As alças da escolha no quadro: o lado e o canto das quadradas.
 pub const DRAW_HANDLE: f32 = 10.;
+/// O botão do link de um elemento do quadro.
+pub const DRAW_LINK: f32 = 22.;
 pub const DRAW_HANDLE_RADIUS: f32 = 2.;
 /// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
 pub const GRAPH_CARD: [f32; 2] = [220., 56.];

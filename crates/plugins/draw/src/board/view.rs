@@ -20,7 +20,7 @@ use crate::scene::Error;
 
 const CONTEXT: &str = "DrawBoard";
 
-actions!(draw_board, [ActualSize, FitAll]);
+actions!(draw_board, [ActualSize, FitAll, LinkElement]);
 
 /// Um comando sobre a escolha.
 #[derive(Clone, PartialEq, Default, Debug, gpui_kit::Action)]
@@ -57,6 +57,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let context = Some(CONTEXT);
     cx.bind_keys([
         KeyBinding::new("ctrl-0", ActualSize, context),
+        KeyBinding::new("ctrl-k", LinkElement, context),
         KeyBinding::new("shift-1", FitAll, context),
         // Onde o sistema entrega o caractere no lugar da tecla.
         KeyBinding::new("!", FitAll, context),
@@ -261,6 +262,7 @@ impl Board {
         let tools = self.toolbar(cx);
         let panel = self.style_panel(window, cx);
         let field = self.text_field(cx);
+        let links = self.link_icons(cx);
         // Com um campo aberto as teclas são dele, também os atalhos do quadro.
         let typing = field.is_some() || self.panel.typing();
         div()
@@ -275,6 +277,7 @@ impl Board {
             .when_some(cursor, |this, cursor| this.cursor(cursor))
             .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.zoom_middle(1., cx)))
             .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
+            .on_action(cx.listener(|this, _: &LinkElement, window, cx| this.pick_link(window, cx)))
             .on_action(cx.listener(|this, arrange: &Arrange, window, cx| {
                 this.act(window, cx, |editor| editor.run(arrange.0))
             }))
@@ -321,6 +324,7 @@ impl Board {
                         .child(t("draw.empty")),
                 )
             })
+            .children(links)
             .children(field)
             .child(bar)
             .child(tools)

@@ -21,6 +21,25 @@ pub(crate) enum Command {
 }
 
 impl Editor {
+    /// Liga o elemento `id`, ou tira o link dele.
+    pub fn link(&mut self, id: &str, link: Option<String>) -> Changes {
+        if self.busy() {
+            return Changes::default();
+        }
+        let mut elements = self.scene.elements.iter_mut().enumerate();
+        let found = elements.find(|(_, one)| one.id == id && !one.is_deleted);
+        let Some((ix, element)) = found.filter(|(_, one)| one.link != link) else {
+            return Changes::default();
+        };
+        element.link = link;
+        let changes = Changes {
+            elements: vec![ix],
+            done: true,
+            ..Changes::default()
+        };
+        self.recorded(changes)
+    }
+
     /// Nada acontece no meio de um gesto.
     pub fn run(&mut self, command: Command) -> Changes {
         if self.busy() {

@@ -220,6 +220,20 @@ impl Palette {
                         .into_any_element(),
                 ],
             ),
+            Entry::Url(url) => (
+                PALETTE_NOTE_ROW,
+                vec![
+                    icon(IconName::ExternalLink, PALETTE_NOTE_ICON),
+                    text(tf("link.pick.url", &[("url", url)])),
+                ],
+            ),
+            Entry::Unlink => (
+                PALETTE_NOTE_ROW,
+                vec![
+                    icon(IconName::X, PALETTE_NOTE_ICON),
+                    text(t("link.pick.remove")),
+                ],
+            ),
             Entry::Create(path) => {
                 let name = path.as_str().strip_suffix(".md").unwrap_or(path.as_str());
                 let hint = match path.parent() {
