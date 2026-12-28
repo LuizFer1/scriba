@@ -10,7 +10,7 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::{ToSpan as _, Zoned};
 use scriba_app::app;
-use scriba_app::settings::Settings;
+use scriba_app::settings::{LanguageChoice, Settings};
 use scriba_app::views::host::{self, Effects, TrayModel};
 use scriba_app::views::{
     self, CALENDAR_VIEW, GRAPH_VIEW, REPORT_VIEW, TASKS_VIEW, TIMERS_VIEW, vault_scan,
@@ -120,10 +120,12 @@ fn open_in<'a>(
     cx: &'a mut TestAppContext,
     vault: TempDir,
     state: TempDir,
-    settings: Settings,
+    mut settings: Settings,
 ) -> Harness<'a> {
     // O vigia de arquivos avisa de outra thread.
     cx.executor().allow_parking();
+    // O idioma é do processo inteiro: o do sistema mudaria os outros testes.
+    settings.appearance.language = LanguageChoice::PtBr;
     let fake = Rc::new(Fake::default());
     fake.tray_available.set(true);
     let now = Rc::new(RefCell::new(start_time()));

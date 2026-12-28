@@ -267,7 +267,7 @@ fn an_embed_of_a_part_shows_the_whole_drawing(cx: &mut TestAppContext) {
     assert!(!shown.contains("elements"), "{shown}");
 }
 
-fn set_theme(cx: &mut VisualTestContext, theme: ThemeChoice) {
+pub(crate) fn set_theme(cx: &mut VisualTestContext, theme: ThemeChoice) {
     cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
 }
 
@@ -404,13 +404,15 @@ fn a_cited_image_that_appears_later_is_drawn(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "nota.md");
     let without = picture(&shell, cx, "desenho.excalidraw.md");
-    assert!(!export(&shell, cx, "nota.md").contains("data:image/png"));
+    // O começo dela, em base64: o emoji do desenho também pode ser um PNG.
+    let cited = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+    assert!(!export(&shell, cx, "nota.md").contains(cited));
 
     std::fs::write(dir.path().join("imagem.png"), PNG).unwrap();
     refresh(&shell, cx);
     let with = picture(&shell, cx, "desenho.excalidraw.md");
     assert!(!Arc::ptr_eq(&without, &with));
-    assert!(export(&shell, cx, "nota.md").contains("data:image/png"));
+    assert!(export(&shell, cx, "nota.md").contains(cited));
 }
 
 #[gpui_kit::test]
