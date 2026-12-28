@@ -1,6 +1,6 @@
 //! O link de um elemento: ligar, abrir pelo ícone, backlinks e renomear.
 
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Scene};
 use scriba_shell::testing::*;
@@ -127,4 +127,32 @@ fn a_plain_excalidraw_file_opens_its_link_too(cx: &mut TestAppContext) {
     click(cx, "draw-link-0");
     let open = shell.read_with(cx, |shell, _| shell.active_path());
     assert_eq!(open, Some(vault_path("Plano.md")));
+}
+
+#[gpui_kit::test]
+fn the_corner_grip_of_a_linked_element_still_resizes(cx: &mut TestAppContext) {
+    let linked = DRAWING.replace(
+        "\"backgroundColor\"",
+        "\"link\": \"[[Plano]]\", \"backgroundColor\"",
+    );
+    let dir = vault(&[("d.excalidraw.md", &linked), ("Plano.md", "x\n")]);
+    let mut settings = Settings::default();
+    settings.appearance.zoom = 1.5;
+    let (shell, cx) = open(cx, &dir, settings);
+    open_note(&shell, cx, "d.excalidraw.md");
+    let middle = on_screen(&shell, cx, [50., 30.]);
+    cx.simulate_click(middle, Modifiers::default());
+    settle(cx);
+    // A alça fica 8 px de tela para fora do canto, nos dois eixos.
+    let grip = on_screen(&shell, cx, [100., 0.]) + point(px(8.), px(-8.));
+    let end = grip + point(px(40.), px(-20.));
+    cx.simulate_mouse_down(grip, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert!(!shows(cx, "draw-link-0"), "sem ícones durante o gesto");
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let open = shell.read_with(cx, |shell, _| shell.active_path());
+    assert_eq!(open, Some(vault_path("d.excalidraw.md")));
+    assert!(element(&shell, cx, "caixa001").width > 100.);
 }

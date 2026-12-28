@@ -7,7 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use scriba_core::links::{LinkKind, extract};
-use scriba_shell::theme::metrics::{DRAW_BAR_ICON, DRAW_HANDLE, DRAW_LINK, RADIUS_MD};
+use scriba_shell::app::zoomed;
+use scriba_shell::theme::metrics::{DRAW_BAR_ICON, DRAW_LINK, RADIUS_MD};
 use scriba_shell::workspace::chrome::icon_button;
 
 use super::Board;
@@ -83,27 +84,33 @@ impl Board {
     }
 
     /// Um botão logo acima e à direita de cada elemento com link, fora das
-    /// alças da escolha.
+    /// alças da escolha. Some durante um gesto, para não lhe tomar o ponteiro.
     pub(super) fn link_icons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(Ok(sheet)) = &self.sheet else {
             return Vec::new();
         };
+        if self.busy() || self.dragging.is_some() {
+            return Vec::new();
+        }
+        let side = f32::from(zoomed(cx, DRAW_LINK));
         let view = self.camera.visible(self.size());
+        let zoom = self.camera.zoom;
         let elements = sheet.editor.scene().elements.iter();
         let linked = elements
             .filter(|element| !element.is_deleted)
             .filter_map(|element| {
-                let [x, y] = Quad::of(element).corners()[1];
+                let quad = Quad::of(element);
+                let [x, y] = quad.corners()[1];
                 let inside = (view.x..=view.x + view.width).contains(&x)
                     && (view.y..=view.y + view.height).contains(&y);
-                Some(([x, y], inside.then(|| destination(element))??))
+                let to = inside.then(|| destination(element))??;
+                Some((quad.badge(f64::from(side), zoom), to))
             });
         linked
             .enumerate()
             .map(|(ix, ([x, y], to))| {
-                let zoom = self.camera.zoom;
-                let left = (x * zoom + self.camera.pan[0]) as f32 + DRAW_HANDLE / 2.;
-                let top = (y * zoom + self.camera.pan[1]) as f32 - DRAW_LINK - DRAW_HANDLE / 2.;
+                let left = (x * zoom + self.camera.pan[0]) as f32 - side / 2.;
+                let top = (y * zoom + self.camera.pan[1]) as f32 - side / 2.;
                 let label = SharedString::from(to.0.clone());
                 let button = icon_button(
                     ("draw-link", ix),

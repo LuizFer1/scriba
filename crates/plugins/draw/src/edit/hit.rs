@@ -15,6 +15,8 @@ const TURN_GAP: f64 = 28.;
 /// Meio lado do quadrado em que uma alça é pega, na tela. Menor que [`PAD`],
 /// para a borda do elemento não ser da alça.
 const REACH: f64 = 7.;
+/// Entre a alça do canto e o botão ao lado dela, na tela.
+const BADGE_GAP: f64 = 2.;
 /// Um lado menor que isto, na tela, não tem alça no meio.
 const SIDE_ROOM: f64 = 32.;
 
@@ -88,6 +90,13 @@ impl Quad {
         let half = self.grown(PAD / zoom).half;
         local[0].abs() <= half[0] && local[1].abs() <= half[1]
     }
+
+    /// Onde fica o meio de um botão de lado `side`, na tela, posto na diagonal
+    /// do canto de cima e à direita sem tocar na alça dele, com qualquer giro.
+    pub fn badge(&self, side: f64, zoom: f64) -> Point {
+        let by = PAD + REACH + side / 2. + BADGE_GAP;
+        self.grown(by / zoom).corners()[1]
+    }
 }
 
 /// As alças de uma caixa e onde ficam na cena: a de giro, se houver, e as oito
@@ -146,4 +155,33 @@ pub(super) fn hit(element: &Element, at: Point, zoom: f64) -> bool {
         .windows(2)
         .any(|side| matches!(side, &[a, b] if segment_distance_sq(at, a, b) <= reach * reach));
     near || (filled(element) && surrounds(&outline, at))
+}
+
+#[cfg(test)]
+mod tests {
+    // Importação explícita: `use super::*` traria o `test` do GPUI.
+    use super::{Quad, grabbed, grips};
+
+    #[test]
+    fn a_badge_never_covers_a_grip_at_any_angle() {
+        for degrees in [0., 45., 90., 135., 180., 270.] {
+            for (side, zoom) in [(22., 1.), (33., 1.), (22., 0.5), (33., 2.)] {
+                let quad = Quad {
+                    center: [10., 20.],
+                    half: [50., 30.],
+                    angle: f64::to_radians(degrees),
+                };
+                let [x, y] = quad.badge(side, zoom);
+                let all = grips(&quad, zoom, true);
+                let half = side / 2. / zoom;
+                for dx in [-half, 0., half] {
+                    for dy in [-half, 0., half] {
+                        let at = [x + dx, y + dy];
+                        let under = grabbed(&quad, &all, at, zoom);
+                        assert_eq!(under, None, "{degrees} {side} {zoom} {dx} {dy}");
+                    }
+                }
+            }
+        }
+    }
 }
