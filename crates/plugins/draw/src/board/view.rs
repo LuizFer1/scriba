@@ -95,7 +95,6 @@ impl Board {
     }
 
     fn moved(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.pointer = Some(event.position);
         let Some(last) = self.dragging else {
             return self.drag_elements(event, window, cx);
         };

@@ -207,7 +207,7 @@ impl Board {
         (new != text).then_some(new)
     }
 
-    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.unsaved = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;
             this.update_in(cx, |this, window, cx| this.save(window, cx))
@@ -225,7 +225,7 @@ impl Board {
     }
 
     /// Escreve o que falta como uma edição, que a janela grava.
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = self.take_unsaved(cx) {
             self.note
                 .update(cx, |note, cx| note.edit_text(&text, window, cx));

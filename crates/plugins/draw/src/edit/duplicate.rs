@@ -124,26 +124,6 @@ impl Editor {
             }
             self.scene.elements.push(copy);
         }
-        // Uma moldura que não veio junto nem está na cena não recorta nada.
-        let frames: BTreeSet<&str> = self
-            .scene
-            .elements
-            .iter()
-            .filter(|one| one.kind == Kind::Frame)
-            .map(|one| one.id.as_str())
-            .collect();
-        let lost: Vec<usize> = (first..self.scene.elements.len())
-            .filter(|&ix| {
-                let frame = self.scene.elements.get(ix);
-                let frame = frame.and_then(|one| one.raw.get("frameId")?.as_str());
-                frame.is_some_and(|id| !frames.contains(id))
-            })
-            .collect();
-        for ix in lost {
-            if let Some(element) = self.scene.elements.get_mut(ix) {
-                element.raw.insert("frameId".into(), Value::Null);
-            }
-        }
         let added: BTreeSet<usize> = (first..self.scene.elements.len()).collect();
         reindex(&mut self.scene.elements, &added);
         added.into_iter().collect()

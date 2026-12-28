@@ -8,13 +8,14 @@ use serde_json::{Map, Value, json};
 use super::hit::Quad;
 use super::text::Typing;
 use super::{Changes, Editor, Point, Tool, select};
-use crate::scene::{Element, Scene};
+use crate::scene::{Element, Kind, Scene};
 
 const CLIPBOARD: &str = "excalidraw/clipboard";
 /// O tamanho dos ids de imagem do Excalidraw (um SHA-1 em hexadecimal).
 const FILE_ID_LENGTH: usize = 40;
 
 /// De onde vem uma imagem do desenho.
+#[derive(Clone)]
 pub(crate) enum Source {
     Vault(String),
     /// A entrada de `files`, com os bytes em `dataURL`.
@@ -26,6 +27,21 @@ fn drawing(text: &str) -> Option<Scene> {
     let scene = Scene::read(text).ok()?;
     let kind = scene.rest.get("type").and_then(Value::as_str);
     (kind == Some(CLIPBOARD)).then_some(scene)
+}
+
+/// Solta da moldura quem foi copiado sem ela: colado fora, seria recortado.
+fn unframe(elements: &mut [Element]) {
+    let frames: BTreeSet<String> = elements
+        .iter()
+        .filter(|one| one.kind == Kind::Frame)
+        .map(|one| one.id.clone())
+        .collect();
+    for element in elements {
+        let frame = element.raw.get("frameId").and_then(Value::as_str);
+        if frame.is_some_and(|id| !frames.contains(id)) {
+            element.raw.insert("frameId".into(), Value::Null);
+        }
+    }
 }
 
 impl Editor {
@@ -68,11 +84,12 @@ impl Editor {
     }
 
     fn paste_elements(&mut self, copied: Scene, at: Point) -> (Changes, Vec<(String, Value)>) {
-        let originals: Vec<Element> = copied
+        let mut originals: Vec<Element> = copied
             .elements
             .into_iter()
             .filter(|one| !one.is_deleted)
             .collect();
+        unframe(&mut originals);
         let Some(around) = Quad::around(originals.iter()) else {
             return Default::default();
         };
@@ -93,6 +110,32 @@ impl Editor {
     /// Guarda no desenho de onde vem a imagem `file`: um arquivo do vault, numa
     /// nota, ou os bytes dele.
     pub fn link_file(&mut self, file: &str, source: Source) {
+        self.history.linked.insert(file.to_owned(), source.clone());
+        self.put_file(file, source);
+    }
+
+    /// O desfazer e o refazer levam junto as imagens que entraram desde a
+    /// abertura: sem elemento que a use, a entrada sai do desenho.
+    pub(super) fn follow_files(&mut self) {
+        let used: BTreeSet<&str> = (self.scene.elements.iter())
+            .filter_map(|one| one.raw.get("fileId")?.as_str())
+            .collect();
+        let linked = self.history.linked.iter();
+        let (kept, gone): (Vec<_>, Vec<_>) = linked.partition(|(id, _)| used.contains(id.as_str()));
+        for (id, _) in gone {
+            self.scene.files.remove(id);
+            self.scene.embedded.remove(id);
+        }
+        let kept: Vec<(String, Source)> = kept
+            .into_iter()
+            .map(|(id, source)| (id.clone(), source.clone()))
+            .collect();
+        for (id, source) in kept {
+            self.put_file(&id, source);
+        }
+    }
+
+    fn put_file(&mut self, file: &str, source: Source) {
         match source {
             Source::Vault(path) => {
                 self.scene

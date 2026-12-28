@@ -97,8 +97,6 @@ pub struct Board {
     /// Onde o arrasto da vista passou por último.
     dragging: Option<Point<Pixels>>,
     space: bool,
-    /// Onde o ponteiro passou por último, para colar ali.
-    pointer: Option<Point<Pixels>>,
     painting: Option<Task<()>>,
     /// O zoom acabou de mudar: as imagens antigas ficam esticadas.
     settling: Option<Task<()>>,
@@ -194,7 +192,6 @@ impl Board {
             density: 1.,
             dragging: None,
             space: false,
-            pointer: None,
             painting: None,
             settling: None,
             _subscriptions: subscriptions,

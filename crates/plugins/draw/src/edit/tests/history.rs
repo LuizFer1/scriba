@@ -182,6 +182,37 @@ fn what_was_copied_goes_with_its_images_and_comes_back() {
 }
 
 #[test]
+fn undoing_an_image_takes_its_file_out_and_redo_puts_it_back() {
+    let mut editor = Editor::new(Scene::read(SITE_SMALL).unwrap());
+    let mut file = SITE_SMALL.to_owned();
+    let (id, _) = editor.insert_image([0., 0.], [10., 10.], 100.);
+    let entry = json!({ "id": id, "dataURL": "data:image/png;base64,AAAA" });
+    editor.link_file(&id, Source::Inline(entry));
+    write(&editor, &mut file, 1);
+    let end = file.clone();
+    undo(&mut editor);
+    write(&editor, &mut file, 2);
+    assert!(!file.contains("base64,AAAA"));
+    assert_eq!(unversioned(&file), unversioned(SITE_SMALL));
+    redo(&mut editor);
+    write(&editor, &mut file, 3);
+    assert_eq!(unversioned(&file), unversioned(&end));
+}
+
+#[test]
+fn a_child_copied_without_its_frame_is_pasted_out_of_it() {
+    let mut editor = editor(json!([
+        { "id": "m", "type": "frame", "x": 0, "y": 0, "width": 100, "height": 100 },
+        rect("a", [10., 10., 20., 20.], json!({ "frameId": "m" })),
+    ]));
+    click(&mut editor, [20., 20.], NONE);
+    let copied = editor.copy(|_| None).unwrap();
+    editor.paste(&copied, [500., 500.]);
+    assert_eq!(editor.scene().elements[2].raw["frameId"], Value::Null);
+    assert_eq!(editor.scene().elements[1].raw["frameId"], json!("m"));
+}
+
+#[test]
 fn loose_text_becomes_a_text_element_and_an_image_a_new_one() {
     let mut editor = editor(json!([]));
     let (changes, _) = editor.paste("um\r\ndois", [10., 10.]);

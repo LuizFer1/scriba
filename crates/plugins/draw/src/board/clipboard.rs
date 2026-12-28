@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 use super::Board;
 use crate::edit::{Point as ScenePoint, Source};
 use crate::files;
-use crate::paint::{data_url, decode, image_target};
+use crate::paint::{data_url, decode, image_target, parse};
 use crate::scene::MAX_BYTES;
 
 /// Acima disto uma imagem dentro de um `.excalidraw` é avisada.
 const HEAVY: usize = 2 * 1024 * 1024;
-/// O tamanho de uma imagem que não diz o seu, como um SVG.
+/// O tamanho de uma imagem que não diz o seu.
 const UNSIZED: [f64; 2] = [300., 300.];
 
 actions!(draw_board, [Copy, Paste]);
@@ -36,6 +36,18 @@ pub(super) fn bind_keys(cx: &mut App, context: Option<&str>) {
 struct Kept {
     source: Source,
     bytes: Vec<u8>,
+}
+
+/// O tamanho que a imagem diz: num SVG, quem o lê é o `usvg`.
+fn natural_size(bytes: &[u8]) -> [f64; 2] {
+    if let Ok(size) = blob_size(bytes) {
+        return [size.width as f64, size.height as f64];
+    }
+    let tree = std::str::from_utf8(bytes).ok().and_then(parse);
+    tree.map_or(UNSIZED, |tree| {
+        let size = tree.size();
+        [size.width(), size.height()].map(f64::from)
+    })
 }
 
 /// O tipo da imagem de um `dataURL` e a extensão do arquivo dela.
@@ -81,20 +93,29 @@ impl Board {
         let Some(item) = cx.read_from_clipboard() else {
             return;
         };
-        let at = self.paste_point();
-        if let Some(text) = item.text().filter(|text| !text.is_empty()) {
+        let at = self.paste_point(window);
+        // Os arquivos copiados vêm antes: `item.text()` daria os caminhos deles.
+        let mut paths = Vec::new();
+        let mut text = String::new();
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::ExternalPaths(copied) => paths.extend_from_slice(copied.paths()),
+                ClipboardEntry::String(copied) => text.push_str(copied.text()),
+                _ => {}
+            }
+        }
+        if !paths.is_empty() {
+            return self.insert_files(&paths, at, window, cx);
+        }
+        if !text.is_empty() {
             return self.paste_text(&text, at, window, cx);
         }
         for entry in item.entries() {
-            match entry {
-                ClipboardEntry::Image(image) => match image_file(image) {
+            if let ClipboardEntry::Image(image) = entry {
+                match image_file(image) {
                     Ok((bytes, _)) => self.insert_image(bytes, at, window, cx),
                     Err(_) => warn("draw.image.unsupported", window, cx),
-                },
-                ClipboardEntry::ExternalPaths(paths) => {
-                    self.insert_files(paths.paths(), at, window, cx)
                 }
-                _ => {}
             }
         }
     }
@@ -118,7 +139,7 @@ impl Board {
                 .and_then(decode)
                 .and_then(|bytes| self.keep_image(bytes, window, cx))
             {
-                self.link_image(&id, kept, cx);
+                self.link_image(&id, kept, window, cx);
             }
         }
     }
@@ -179,8 +200,7 @@ impl Board {
         if self.busy() || !matches!(self.sheet, Some(Ok(_))) {
             return;
         }
-        let natural =
-            blob_size(&bytes).map_or(UNSIZED, |size| [size.width as f64, size.height as f64]);
+        let natural = natural_size(&bytes);
         let Some(kept) = self.keep_image(bytes, window, cx) else {
             return;
         };
@@ -191,7 +211,7 @@ impl Board {
             file = id;
             changes
         });
-        self.link_image(&file, kept, cx);
+        self.link_image(&file, kept, window, cx);
     }
 
     /// Guarda os bytes: nos anexos, se o desenho é uma nota.
@@ -206,6 +226,8 @@ impl Board {
             return None;
         };
         let (mime, extension) = kind(&url)?;
+        // O texto medido tem de ter as imagens que já entraram.
+        self.save(window, cx);
         let text = self.note.read(cx).text(cx);
         if text.trim_start().starts_with('{') {
             // Maior que isto o arquivo não abriria mais.
@@ -238,7 +260,13 @@ impl Board {
     }
 
     /// Liga o `fileId` de um elemento à imagem guardada, que a pintura já acha.
-    fn link_image(&mut self, file: &str, mut kept: Kept, cx: &App) {
+    fn link_image(
+        &mut self,
+        file: &str,
+        mut kept: Kept,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };
@@ -251,6 +279,7 @@ impl Board {
             }
         }
         sheet.editor.link_file(file, kept.source);
+        self.schedule(window, cx);
     }
 
     fn middle(&self) -> ScenePoint {
@@ -259,8 +288,12 @@ impl Board {
     }
 
     /// Onde o ponteiro está, ou o meio da vista.
-    fn paste_point(&self) -> ScenePoint {
-        let pointer = self.pointer.filter(|at| self.bounds.contains(at));
-        pointer.map_or_else(|| self.middle(), |at| self.scene_point(at))
+    fn paste_point(&self, window: &Window) -> ScenePoint {
+        let pointer = window.mouse_position();
+        if self.bounds.contains(&pointer) {
+            self.scene_point(pointer)
+        } else {
+            self.middle()
+        }
     }
 }

@@ -1,8 +1,13 @@
 //! Desfazer, copiar, colar e imagens no quadro.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::{ClipboardItem, Image, ImageFormat, TestAppContext, VisualTestContext};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{
+    ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image, ImageFormat, Modifiers,
+    TestAppContext, VisualTestContext,
+};
 use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
 use scriba_shell::testing::*;
@@ -117,4 +122,93 @@ fn a_change_from_outside_empties_the_undo_list(cx: &mut TestAppContext) {
         saved(&shell, cx).len(),
         Scene::read(NOTE).unwrap().elements.len()
     );
+}
+
+fn outside(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn copy_files(cx: &mut VisualTestContext, paths: &[PathBuf]) {
+    let entry = ClipboardEntry::ExternalPaths(ExternalPaths(paths.iter().cloned().collect()));
+    cx.write_to_clipboard(ClipboardItem {
+        entries: vec![entry],
+    });
+}
+
+fn drop_on_board(cx: &mut VisualTestContext, path: PathBuf) {
+    let position = cx.debug_bounds("draw-board").expect("quadro").center();
+    let paths = ExternalPaths(std::iter::once(path).collect());
+    // O ponteiro chega antes: depois de uma tecla, nada está sob ele.
+    cx.simulate_mouse_move(position, None, Modifiers::default());
+    cx.simulate_event(FileDropEvent::Entered { position, paths });
+    settle(cx);
+    cx.simulate_event(FileDropEvent::Submit { position });
+    settle(cx);
+}
+
+fn warnings(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, cx| window.notifications(cx).len())
+}
+
+#[gpui_kit::test]
+fn a_copied_or_dropped_file_becomes_an_image(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let files = tempfile::tempdir().unwrap();
+    let png = outside(files.path(), "foto.png", PNG);
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"/>"#;
+    let svg = outside(files.path(), "faixa.svg", svg);
+    let other = outside(files.path(), "nada.bin", b"nada");
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    let before = saved(&shell, cx).len();
+    click(cx, "draw-board");
+
+    copy_files(cx, std::slice::from_ref(&png));
+    keys(cx, "ctrl-v");
+    let elements = saved(&shell, cx);
+    assert_eq!(elements.len(), before + 1);
+    assert_eq!(elements.last().unwrap().kind, Kind::Image);
+
+    drop_on_board(cx, svg);
+    let elements = saved(&shell, cx);
+    let image = elements.last().unwrap();
+    assert_eq!(elements.len(), before + 2);
+    assert_eq!(image.width / image.height, 4.);
+
+    assert_eq!(warnings(cx), 0);
+    drop_on_board(cx, other);
+    assert_eq!(saved(&shell, cx).len(), before + 2);
+    assert_eq!(warnings(cx), 1);
+}
+
+#[gpui_kit::test]
+fn an_image_goes_between_drawings_and_a_heavy_one_is_warned(cx: &mut TestAppContext) {
+    let dir = drawings("x\n");
+    let files = tempfile::tempdir().unwrap();
+    let mut heavy = PNG.to_vec();
+    heavy.resize(3 * 1024 * 1024, 0);
+    let heavy = outside(files.path(), "grande.png", &heavy);
+    let (shell, cx) = open(cx, &dir, Settings::default());
+    open_note(&shell, cx, "site.excalidraw");
+    saved(&shell, cx);
+    click(cx, "draw-board");
+    copy_files(cx, &[heavy]);
+    keys(cx, "ctrl-v");
+    saved(&shell, cx);
+    assert_eq!(warnings(cx), 1);
+    keys(cx, "ctrl-c");
+
+    open_note(&shell, cx, "desenho.excalidraw.md");
+    saved(&shell, cx);
+    click(cx, "draw-board");
+    keys(cx, "ctrl-v");
+    let elements = saved(&shell, cx);
+    let file = elements.last().unwrap().raw["fileId"].as_str().unwrap();
+    let scene = Scene::read(&active_text(&shell, cx)).unwrap();
+    let name = scene.embedded[file]
+        .trim_start_matches("[[")
+        .trim_end_matches("]]");
+    assert!(dir.path().join(name).is_file(), "{name}");
 }

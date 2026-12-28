@@ -1,10 +1,10 @@
 //! O desfazer do quadro. Cada passo é a lista de elementos de antes; o que um
 //! passo não mudou é o mesmo valor nos dois lados, sem cópia.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use super::{Changes, Editor, select};
+use super::{Changes, Editor, Source, select};
 use crate::scene::{Element, Kind, Scene};
 
 const MAX_STEPS: usize = 200;
@@ -17,6 +17,8 @@ pub(super) struct History {
     now: Snapshot,
     past: VecDeque<Snapshot>,
     future: Vec<Snapshot>,
+    /// As imagens que entraram desde a abertura, por `fileId`.
+    pub(super) linked: BTreeMap<String, Source>,
 }
 
 fn by_id(snapshot: &Snapshot) -> HashMap<&str, &Arc<Element>> {
@@ -52,6 +54,7 @@ impl History {
             now: snapshot(scene, &old.now),
             past: old.past.clone(),
             future: old.future.clone(),
+            linked: old.linked.clone(),
         }
     }
 
@@ -84,6 +87,44 @@ impl History {
     }
 }
 
+/// De onde vem cada elemento de `new` em `old`, e os que mudaram.
+fn compare(old: &[Element], new: &[Element]) -> (Vec<usize>, BTreeSet<usize>) {
+    let places: HashMap<&str, usize> = old
+        .iter()
+        .enumerate()
+        .map(|(ix, one)| (one.id.as_str(), ix))
+        .collect();
+    // O que não estava na cena não tem lugar de onde vir.
+    let order: Vec<usize> = new
+        .iter()
+        .map(|one| places.get(one.id.as_str()).copied().unwrap_or(usize::MAX))
+        .collect();
+    let mut changed = BTreeSet::new();
+    // O texto de uma seta interrompe a linha dela, mesmo que só ele mude.
+    let mut around = BTreeSet::new();
+    for (ix, (element, &was)) in new.iter().zip(&order).enumerate() {
+        if old.get(was) == Some(element) {
+            continue;
+        }
+        changed.insert(ix);
+        if element.kind == Kind::Text {
+            around.extend(element.container_id());
+        }
+    }
+    let ids: HashSet<&str> = new.iter().map(|one| one.id.as_str()).collect();
+    let gone = old
+        .iter()
+        .filter(|one| one.kind == Kind::Text && !ids.contains(one.id.as_str()));
+    around.extend(gone.filter_map(Element::container_id));
+    let touched = new.iter().enumerate();
+    changed.extend(
+        touched
+            .filter(|(_, one)| around.contains(one.id.as_str()))
+            .map(|(ix, _)| ix),
+    );
+    (order, changed)
+}
+
 impl Editor {
     /// Um gesto acabado é um passo.
     pub(super) fn recorded(&mut self, changes: Changes) -> Changes {
@@ -100,48 +141,23 @@ impl Editor {
         let elements: Vec<Element> = to.iter().map(|one| Element::clone(one)).collect();
         let chosen: BTreeSet<String> = self.selected().map(|one| one.id.clone()).collect();
         let old = std::mem::replace(&mut self.scene.elements, elements);
-        let places: HashMap<&str, usize> = old
-            .iter()
-            .enumerate()
-            .map(|(ix, one)| (one.id.as_str(), ix))
-            .collect();
-        // O que não estava na cena não tem lugar de onde vir.
-        let order: Vec<usize> = (self.scene.elements.iter())
-            .map(|one| places.get(one.id.as_str()).copied().unwrap_or(usize::MAX))
-            .collect();
-        let mut changed = BTreeSet::new();
-        // O texto de uma seta interrompe a linha dela, mesmo que só ele mude.
-        let mut around = BTreeSet::new();
-        for (ix, (element, &was)) in self.scene.elements.iter().zip(&order).enumerate() {
-            let before = old.get(was);
-            if before == Some(element) {
-                continue;
-            }
-            changed.insert(ix);
-            if element.kind == Kind::Text {
-                around.extend(element.container_id());
-            }
-        }
-        let gone = old.iter().filter(|one| {
-            one.kind == Kind::Text && !self.scene.elements.iter().any(|now| now.id == one.id)
-        });
-        around.extend(gone.filter_map(Element::container_id));
-        let elements = self.scene.elements.iter().enumerate();
-        changed.extend(
-            elements
-                .filter(|(_, one)| around.contains(one.id.as_str()))
-                .map(|(ix, _)| ix),
-        );
-        let elements = self.scene.elements.iter().enumerate();
-        self.selected = elements
-            .filter(|(_, one)| select::pickable(one) && chosen.contains(&one.id))
-            .map(|(ix, _)| ix)
-            .collect();
+        let (order, changed) = compare(&old, &self.scene.elements);
+        self.follow_files();
+        self.choose_ids(&chosen);
         Changes {
             elements: changed.into_iter().collect(),
             order: Some(order),
             done: true,
             ..Changes::default()
         }
+    }
+
+    /// Escolhe, pelo id, os que ainda se escolhem.
+    fn choose_ids(&mut self, ids: &BTreeSet<String>) {
+        let elements = self.scene.elements.iter().enumerate();
+        self.selected = elements
+            .filter(|(_, one)| select::pickable(one) && ids.contains(&one.id))
+            .map(|(ix, _)| ix)
+            .collect();
     }
 }
