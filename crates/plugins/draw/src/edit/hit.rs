@@ -181,11 +181,21 @@ fn surrounds(outline: &[Point], at: Point) -> bool {
     crossed.count() % 2 == 1
 }
 
-/// Se o ponto `at` da cena pega o elemento.
-pub(super) fn hit(element: &Element, at: Point, zoom: f64) -> bool {
+/// `at` da cena visto do elemento: a partir de `x`, `y` e sem o giro.
+fn unturned(element: &Element, at: Point) -> Point {
     let quad = Quad::of(element);
     let at = rotate(at, quad.center, -quad.angle);
-    let at = [at[0] - bounded(element.x), at[1] - bounded(element.y)];
+    [at[0] - bounded(element.x), at[1] - bounded(element.y)]
+}
+
+/// Se `at` está dentro do contorno do elemento, mesmo sem preenchimento.
+pub(super) fn within(element: &Element, at: Point) -> bool {
+    surrounds(&outline(element), unturned(element, at))
+}
+
+/// Se o ponto `at` da cena pega o elemento.
+pub(super) fn hit(element: &Element, at: Point, zoom: f64) -> bool {
+    let at = unturned(element, at);
     let reach = HIT_SLACK / zoom + bounded(element.stroke_width).abs() / 2.;
     let outline = outline(element);
     let near = outline

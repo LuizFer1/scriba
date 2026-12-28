@@ -4,6 +4,7 @@
 mod camera;
 mod gestures;
 mod pictures;
+mod text_edit;
 mod toolbar;
 mod view;
 
@@ -81,6 +82,8 @@ pub struct Board {
     edits: u64,
     /// Há um gesto por escrever no texto, depois de uma pausa.
     unsaved: Option<Task<()>>,
+    /// O campo do texto sendo escrito.
+    field: Option<text_edit::Field>,
     camera: Camera,
     /// O desenho já foi enquadrado ao abrir.
     fitted: bool,
@@ -128,6 +131,7 @@ impl FileView for Host {
 
     fn toggle_source(&self, cx: &mut App) {
         self.0.update(cx, |board, cx| {
+            board.close_field(cx);
             board.shows_text = !board.shows_text;
             cx.notify();
         });
@@ -177,6 +181,7 @@ impl Board {
             loading: None,
             edits: 0,
             unsaved: None,
+            field: None,
             camera: Camera::default(),
             fitted: false,
             bounds: Bounds::default(),

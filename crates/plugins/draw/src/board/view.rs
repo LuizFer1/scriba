@@ -48,6 +48,8 @@ impl Board {
 
     fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus.clone(), cx);
+        // Um clique fora do campo grava o que há nele.
+        self.commit_text(window, cx);
         let hand = self.tool() == Tool::Hand;
         if event.button == MouseButton::Middle || self.space || hand {
             self.dragging = Some(event.position);
@@ -105,7 +107,7 @@ impl Board {
             self.paint_grid(grid, window, cx);
         }
         let area = self.bounds;
-        for (image, covers) in pictures::images(&sheet.layers) {
+        for (image, covers) in pictures::shown(&sheet.layers, sheet.editor.hidden()) {
             let at = self.camera.to_screen(covers);
             let bounds = Bounds::new(
                 area.origin + point(px(at.x as f32), px(at.y as f32)),
@@ -215,16 +217,20 @@ impl Board {
             _ => match self.tool() {
                 Tool::Hand => Some(CursorStyle::OpenHand),
                 Tool::Eraser => Some(CursorStyle::Crosshair),
+                Tool::Text => Some(CursorStyle::IBeam),
                 tool => tool.draws().then_some(CursorStyle::Crosshair),
             },
         };
         let surface = self.surface(cx);
         let bar = self.zoom_bar(cx);
         let tools = self.toolbar(cx);
+        let field = self.text_field(cx);
+        // Com o campo aberto as teclas são dele, também os atalhos do quadro.
+        let typing = field.is_some();
         div()
             .id("draw-board")
             .debug_selector(|| "draw-board".to_owned())
-            .key_context(CONTEXT)
+            .when(!typing, |this| this.key_context(CONTEXT))
             .track_focus(&self.focus)
             .relative()
             .size_full()
@@ -235,6 +241,9 @@ impl Board {
             .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
             .on_scroll(cx.listener(Self::wheel))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.field.is_some() {
+                    return;
+                }
                 this.hold_space(true, &event.keystroke.key, cx);
                 this.key(&event.keystroke, window, cx);
             }))
@@ -251,7 +260,7 @@ impl Board {
                 cx.listener(|this, _, _, cx| this.release_drag(cx)),
             )
             .child(surface)
-            .when(empty, |this| {
+            .when(empty && !typing, |this| {
                 this.child(
                     div()
                         .debug_selector(|| "draw-empty".to_owned())
@@ -262,9 +271,11 @@ impl Board {
                         .justify_center()
                         .text_size(zoomed(cx, TEXT_BODY))
                         .text_color(cx.theme().muted_foreground)
+                        .text_center()
                         .child(t("draw.empty")),
                 )
             })
+            .children(field)
             .child(bar)
             .child(tools)
             .into_any_element()

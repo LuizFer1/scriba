@@ -22,11 +22,13 @@ use serde_json::Value;
 use crate::scene::{Element, Kind, Scene};
 
 pub(crate) use colors::color;
+pub(crate) use fonts::bundled as bundled_fonts;
 pub use images::linked_files;
 pub(crate) use lines::is_loop;
 pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;
 pub(crate) use rough::{flatten, segment_distance_sq, spline};
+pub(crate) use text::Font;
 
 /// Além disto um número do arquivo não é desenho, e prenderia o programa.
 const LIMIT: f64 = 1e6;
@@ -57,6 +59,8 @@ struct Context<'a> {
     load: Load<'a>,
     /// As molduras por id, que recortam o que está nelas.
     frames: HashMap<&'a str, &'a Element>,
+    /// Os textos escritos em formas e setas, pelo id de quem os tem.
+    labels: HashMap<&'a str, &'a Element>,
 }
 
 impl<'a> Context<'a> {
@@ -67,11 +71,18 @@ impl<'a> Context<'a> {
             .filter(|one| one.kind == Kind::Frame && !one.is_deleted)
             .map(|one| (one.id.as_str(), one))
             .collect();
+        let labels = scene
+            .elements
+            .iter()
+            .filter(|one| one.kind == Kind::Text && !one.is_deleted)
+            .filter_map(|one| Some((one.container_id()?, one)))
+            .collect();
         Self {
             scene,
             theme,
             load,
             frames,
+            labels,
         }
     }
 }

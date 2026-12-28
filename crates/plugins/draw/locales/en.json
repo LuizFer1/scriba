@@ -3,7 +3,7 @@
   "plugin.draw.file_title": "The drawing board is off",
   "plugin.draw.file_text": "This file is a drawing. Turn the plugin on to see it, or open it as text.",
   "draw.label": "Drawing",
-  "draw.empty": "Empty board.",
+  "draw.empty": "Empty board. Pick a tool\nor double-click to write.",
   "draw.unpainted": "This board could not be drawn.",
   "draw.tool.select": "Selection",
   "draw.tool.hand": "Hand",

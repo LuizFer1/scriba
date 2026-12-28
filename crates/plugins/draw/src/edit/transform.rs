@@ -6,7 +6,6 @@ use std::f64::consts::{PI, TAU};
 use serde_json::Value;
 
 use super::hit::Quad;
-use super::select::container;
 use super::{Drag, Modifiers, Point};
 use crate::paint::{extent, has_points, rotate};
 use crate::scene::{Element, Kind};
@@ -59,7 +58,7 @@ pub(super) fn apply(
                 .collect();
             Box::new(move |before| {
                 // O rótulo de uma seta anda com ela e continua na horizontal.
-                let label = container(before).is_some_and(|id| arrows.contains(&id));
+                let label = before.container_id().is_some_and(|id| arrows.contains(&id));
                 let mut after = turned(before, quad.center, by);
                 if label {
                     after.angle = before.angle;

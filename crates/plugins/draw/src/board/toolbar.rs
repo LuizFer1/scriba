@@ -168,6 +168,7 @@ impl Board {
     }
 
     fn choose(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_text(window, cx);
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };

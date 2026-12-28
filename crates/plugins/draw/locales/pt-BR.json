@@ -3,7 +3,7 @@
   "plugin.draw.file_title": "O Quadro está desligado",
   "plugin.draw.file_text": "Este arquivo é um desenho. Ligue o plugin para ver, ou abra como texto.",
   "draw.label": "Desenho",
-  "draw.empty": "Quadro vazio.",
+  "draw.empty": "Quadro vazio. Escolha uma ferramenta\nou dê um duplo clique para escrever.",
   "draw.unpainted": "Não foi possível desenhar este quadro.",
   "draw.tool.select": "Seleção",
   "draw.tool.hand": "Mão",

@@ -141,6 +141,11 @@ impl Element {
         }
     }
 
+    /// A forma ou seta em que um texto está escrito.
+    pub fn container_id(&self) -> Option<&str> {
+        self.raw.get("containerId")?.as_str()
+    }
+
     /// O texto como foi escrito, com os `[[links]]`, se o elemento é de texto.
     pub fn source_text(&self) -> Option<&str> {
         if self.kind != Kind::Text {

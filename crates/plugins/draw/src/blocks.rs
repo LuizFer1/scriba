@@ -1,6 +1,7 @@
 //! O registro: os dois finais de nome como tipos de arquivo e o que cada janela
 //! monta para desenhar os embutidos e exportá-los.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashSet;
 
@@ -14,6 +15,7 @@ use scriba_shell::workspace::blocks::{BlockContext, BlockExporter, BlockHost, re
 use scriba_shell::workspace::file_kinds::{FileKind, fenced, register_file_kind};
 
 use crate::embed::{Embeds, export};
+use crate::paint::bundled_fonts;
 use crate::{board, files};
 
 /// Os finais de nome de um desenho.
@@ -39,6 +41,9 @@ pub fn register(cx: &mut Registrar) {
         Box::new(Host(cx.new(|cx| Embeds::new(panel, cx))))
     });
     board::bind_keys(cx);
+    // Sem elas o campo de texto usa a fonte do sistema; o desenho não muda.
+    let fonts = bundled_fonts().map(Cow::Borrowed);
+    let _ = cx.text_system().add_fonts(fonts.into());
 }
 
 struct Host(Entity<Embeds>);

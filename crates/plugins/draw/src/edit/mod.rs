@@ -1,11 +1,12 @@
 //! Os gestos do quadro, sem janela: uma máquina de estados que escolhe, move,
-//! redimensiona, gira, cria e apaga os elementos da cena. Os pontos são da cena; o zoom só
-//! diz o tamanho das folgas, que são na tela.
+//! redimensiona, gira, cria, apaga e escreve nos elementos da cena. Os pontos são da cena; o
+//! zoom só diz o tamanho das folgas, que são na tela.
 
 mod create;
 mod eraser;
 mod hit;
 mod select;
+mod text;
 mod transform;
 
 #[cfg(test)]
@@ -19,6 +20,7 @@ use create::Creation;
 pub(crate) use create::Tool;
 use eraser::Erasing;
 pub(crate) use hit::{PAD, Quad};
+pub(crate) use text::{Typing, room, side};
 pub(crate) use transform::Grip;
 
 pub(crate) type Point = [f64; 2];
@@ -42,8 +44,10 @@ pub(crate) enum Event {
     Up,
     /// Esc.
     Cancel,
-    /// Enter: termina a linha ponto a ponto.
+    /// Termina a linha ponto a ponto.
     Finish,
+    /// Enter: termina a linha ou escreve no escolhido.
+    Enter,
     /// Uma seta do teclado, com um passo de 1 na direção dela.
     Nudge {
         by: Point,
@@ -82,6 +86,8 @@ enum State {
     /// Uma linha ponto a ponto, pelo lugar dela na cena.
     Points(usize),
     Erase(Erasing),
+    /// O botão desceu onde vai se escrever: o campo abre quando ele soltar.
+    Write(Box<Typing>),
 }
 
 /// Um arrasto sobre a escolha.
@@ -109,6 +115,8 @@ pub(crate) struct Editor {
     /// O grupo em que o duplo clique entrou.
     entered: Option<String>,
     state: State,
+    /// O texto com o campo aberto.
+    typing: Option<Typing>,
     tool: Tool,
     keeps_tool: bool,
     /// De onde saem os ids e as sementes dos elementos novos.
@@ -123,6 +131,7 @@ impl Editor {
             selected: BTreeSet::new(),
             entered: None,
             state: State::Idle,
+            typing: None,
             tool: Tool::Select,
             keeps_tool: false,
             clock: Stamp {
@@ -180,6 +189,7 @@ impl Editor {
             .map(|(ix, _)| ix)
             .collect();
         self.entered.clone_from(&old.entered);
+        self.typing.clone_from(&old.typing);
         (self.tool, self.keeps_tool) = (old.tool, old.keeps_tool);
         (self.clock, self.made) = (old.clock, old.made);
     }
@@ -197,10 +207,17 @@ impl Editor {
                 State::Erase(_) => self.stop_erasing(true),
                 // O botão solto não mexe na linha ponto a ponto.
                 State::Points(_) => Changes::default(),
+                State::Write(_) => {
+                    if let State::Write(typing) = std::mem::replace(&mut self.state, State::Idle) {
+                        self.open_field(*typing);
+                    }
+                    Changes::default()
+                }
                 _ => self.release(),
             },
             Event::Cancel => self.cancel(),
             Event::Finish => self.finish(),
+            Event::Enter => self.enter(),
             Event::Nudge { by } => self.nudge(by, modifiers),
         }
     }
@@ -208,7 +225,15 @@ impl Editor {
     fn down(&mut self, at: Point, zoom: f64, clicks: usize, modifiers: Modifiers) -> Changes {
         match self.state {
             State::Idle => match self.tool {
-                Tool::Select => self.press(at, zoom, clicks, modifiers),
+                Tool::Select => {
+                    let entered = self.entered.clone();
+                    self.press(at, zoom, clicks, modifiers);
+                    // O duplo clique que entra num grupo não escreve.
+                    if clicks == 2 && !modifiers.shift && entered == self.entered {
+                        self.write_on_release(at, zoom);
+                    }
+                }
+                Tool::Text => self.write_on_release(at, zoom),
                 Tool::Eraser => return self.start_erasing(at, zoom, modifiers),
                 tool if tool.draws() => {
                     self.state = State::Create(Creation {
@@ -325,6 +350,10 @@ impl Editor {
                     return Changes::default();
                 }
                 let shift = transform::apply(drag, &mut self.scene.elements, at, modifiers);
+                if matches!(drag.grip, Grip::Size(_)) {
+                    let gesture = drag.before.iter().map(|(ix, _)| *ix);
+                    text::refit(&mut self.scene.elements, gesture);
+                }
                 Changes {
                     elements: drag.before.iter().map(|(ix, _)| *ix).collect(),
                     shift,
@@ -376,7 +405,7 @@ impl Editor {
                     }
                 }
             }
-            State::Drag(_) => {}
+            State::Drag(_) | State::Write(_) => {}
             State::Create(Creation { ix, .. }) => {
                 if let Some(ix) = ix {
                     return self.discard(ix);

@@ -30,7 +30,7 @@ fn written(editor: &Editor) -> Vec<Value> {
 }
 
 /// Os campos de um elemento de `kind` gravado pelo excalidraw.com.
-fn fields(kind: &str) -> BTreeSet<String> {
+pub(super) fn fields(kind: &str) -> BTreeSet<String> {
     let doc: Value = serde_json::from_str(SITE).unwrap();
     let elements = doc["elements"].as_array().unwrap();
     // O arquivo não tem linha: ela é a seta sem as ligações de cotovelo.

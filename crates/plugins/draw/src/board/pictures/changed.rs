@@ -128,6 +128,7 @@ pub(in crate::board) fn copy(scene: &Scene, layers: &[Layer], jobs: &mut [Job]) 
         ..Scene::default()
     };
     let mut needed = false;
+    let mut arrows = HashSet::new();
     for job in jobs {
         let stale = layers.get(job.index).filter(|layer| layer.stale);
         let Some(element) = stale.and_then(|layer| scene.elements.get(layer.element)) else {
@@ -141,12 +142,19 @@ pub(in crate::board) fn copy(scene: &Scene, layers: &[Layer], jobs: &mut [Job]) 
                 around.embedded.insert(id.to_owned(), listed.clone());
             }
         }
+        if element.kind == Kind::Arrow {
+            arrows.insert(element.id.as_str());
+        }
         job.redraw = Some(element.clone());
         needed = true;
     }
     if needed {
-        let frames = scene.elements.iter().filter(|one| one.kind == Kind::Frame);
-        around.elements = frames.cloned().collect();
+        // As molduras recortam; o texto de uma seta interrompe a linha dela.
+        let consulted = scene.elements.iter().filter(|one| {
+            let label = one.container_id().is_some_and(|id| arrows.contains(id));
+            one.kind == Kind::Frame || label
+        });
+        around.elements = consulted.cloned().collect();
     }
     around
 }

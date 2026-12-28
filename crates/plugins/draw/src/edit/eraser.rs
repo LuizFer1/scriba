@@ -42,7 +42,7 @@ impl Editor {
         let elements = self.scene.elements.iter().enumerate();
         let under = elements.filter(|(_, one)| select::pickable(one) && hit(one, at, zoom));
         let units = under.flat_map(|(ix, one)| {
-            let around = select::container(one).and_then(|id| {
+            let around = one.container_id().and_then(|id| {
                 let mut all = self.scene.elements.iter();
                 all.position(|one| one.id == id && select::pickable(one))
             });

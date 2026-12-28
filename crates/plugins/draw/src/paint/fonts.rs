@@ -18,6 +18,11 @@ static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
     Arc::new(fonts)
 });
 
+/// As do executável, para o campo de texto do quadro usar as mesmas.
+pub(crate) fn bundled() -> [&'static [u8]; 2] {
+    [EXCALIFONT, VIRGIL]
+}
+
 pub(super) fn database() -> Arc<Database> {
     FONTS.clone()
 }

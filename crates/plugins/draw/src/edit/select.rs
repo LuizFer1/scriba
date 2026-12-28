@@ -14,18 +14,13 @@ pub(super) fn pickable(element: &Element) -> bool {
     !element.is_deleted && !element.locked
 }
 
-/// A forma ou seta em que um texto está escrito.
-pub(super) fn container(element: &Element) -> Option<&str> {
-    element.raw.get("containerId").and_then(Value::as_str)
-}
-
 /// O elemento de cima em `at`. Um texto escrito numa forma conta como ela: com
 /// a forma presa, o clique passa para o que está debaixo; apagada, fica o texto.
 pub(super) fn topmost(scene: &Scene, at: Point, zoom: f64) -> Option<usize> {
     let elements = scene.elements.iter().enumerate().rev();
     let mut under = elements.filter(|(_, one)| pickable(one) && hit(one, at, zoom));
     under.find_map(|(ix, found)| {
-        let around = container(found).and_then(|id| {
+        let around = found.container_id().and_then(|id| {
             let mut all = scene.elements.iter();
             all.position(|one| one.id == id && !one.is_deleted)
         });
@@ -83,7 +78,9 @@ pub(super) fn inside(scene: &Scene, rect: Rect, entered: Option<&str>) -> BTreeS
     };
     let elements = scene.elements.iter().enumerate();
     let caught = elements.filter(|(_, one)| {
-        pickable(one) && container(one).is_none() && Quad::of(one).corners().into_iter().all(holds)
+        pickable(one)
+            && one.container_id().is_none()
+            && Quad::of(one).corners().into_iter().all(holds)
     });
     caught
         .flat_map(|(ix, _)| unit(scene, ix, entered))
@@ -107,7 +104,7 @@ pub(super) fn followers(
     let along = elements.filter(|(_, one)| {
         let frame = one.raw.get("frameId").and_then(Value::as_str);
         !one.is_deleted
-            && (container(one).is_some_and(|id| ids.contains(id))
+            && (one.container_id().is_some_and(|id| ids.contains(id))
                 || frame.is_some_and(|id| frames.contains(id)))
     });
     let along = along.map(|(ix, _)| ix);

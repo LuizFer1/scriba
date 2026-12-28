@@ -282,7 +282,18 @@ pub(super) fn put(
 
 /// As imagens prontas e a parte da cena de cada uma, na ordem de desenho.
 pub(super) fn images(layers: &[Layer]) -> impl Iterator<Item = (&Arc<RenderImage>, Rect)> {
-    layers.iter().filter_map(|layer| {
+    shown(layers, None)
+}
+
+/// [`images`] sem a do elemento `hidden`, que o campo de texto cobre.
+pub(super) fn shown(
+    layers: &[Layer],
+    hidden: Option<usize>,
+) -> impl Iterator<Item = (&Arc<RenderImage>, Rect)> {
+    let seen = layers
+        .iter()
+        .filter(move |layer| Some(layer.element) != hidden);
+    seen.filter_map(|layer| {
         let picture = layer.picture.as_ref()?;
         Some((picture.image.as_ref()?, picture.covers))
     })

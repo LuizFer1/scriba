@@ -1,11 +1,18 @@
 //! Linhas e setas: retas, curvas e em cotovelo.
 
+use std::fmt::Write;
+
 use serde_json::Value;
 
 use super::rough::{self, Op, Path, Point};
 use super::shapes::{self, Ink};
-use super::{Context, Out, arrowheads, points};
+use super::{Context, Out, arrowheads, bounded, center, points, rotate};
 use crate::scene::{Element, Kind};
+
+/// A folga da linha em volta do texto dela.
+const GAP: f64 = 5.;
+/// Além disto não há traço a mostrar em volta de uma seta.
+const FAR: f64 = 1e5;
 
 /// A distância entre as pontas que ainda fecha um laço.
 const LOOP: f64 = 8.;
@@ -98,7 +105,33 @@ fn shaft(context: &Context, element: &Element, points: &[Point]) -> Vec<Path> {
     }
 }
 
+/// Um recorte com um buraco onde o texto da seta está. O texto não gira com
+/// ela: os cantos dele são desgirados para as coordenadas da seta.
+fn gap(element: &Element, label: &Element, id: &str) -> String {
+    let [x, y] = [label.x - element.x, label.y - element.y].map(bounded);
+    let [width, height] = [label.width, label.height].map(bounded);
+    let [left, right] = [x - GAP, x + width + GAP];
+    let [top, bottom] = [y - GAP, y + height + GAP];
+    let turn = -bounded(element.angle);
+    let corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+    let [a, b, c, d] = corners.map(|corner| {
+        let [x, y] = rotate(corner, center(element), turn);
+        format!("{x:.2} {y:.2}")
+    });
+    format!(
+        "<clipPath id=\"{id}\"><path clip-rule=\"evenodd\" \
+         d=\"M-{FAR} -{FAR}H{FAR}V{FAR}H-{FAR}ZM{a}L{b}L{c}L{d}Z\"/></clipPath>"
+    )
+}
+
 pub(super) fn draw(context: &Context, element: &Element, out: &mut Out) {
+    let label = context.labels.get(element.id.as_str());
+    let label = label.filter(|_| element.kind == Kind::Arrow);
+    if let Some(label) = label {
+        let id = format!("label{}-{}", element.seed, out.id);
+        out.defs.push_str(&gap(element, label, &id));
+        let _ = write!(out.body, "<g clip-path=\"url(#{id})\">");
+    }
     let points = points(element);
     let paths = shaft(context, element, &points);
     let ink: Ink = shapes::ink(context, element);
@@ -107,5 +140,8 @@ pub(super) fn draw(context: &Context, element: &Element, out: &mut Out) {
         && let Some(outline) = paths.last()
     {
         arrowheads::draw(context, element, &points, &outline.ops, &mut out.body);
+    }
+    if label.is_some() {
+        out.body.push_str("</g>");
     }
 }

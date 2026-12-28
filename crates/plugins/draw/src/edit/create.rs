@@ -35,8 +35,8 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    /// O `type` do elemento que a ferramenta cria. Texto e imagem ainda não
-    /// criam.
+    /// O `type` do elemento que a ferramenta cria arrastando. O texto é escrito
+    /// (`text.rs`) e a imagem ainda não cria.
     fn shape(self) -> Option<&'static str> {
         match self {
             Self::Rectangle => Some("rectangle"),
@@ -76,7 +76,7 @@ fn mix(value: u64) -> u64 {
 }
 
 /// Um elemento novo de `kind` em `at`, com o estilo padrão do Excalidraw.
-fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element {
+pub(super) fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element {
     let roundness = match kind {
         "rectangle" => json!({ "type": 3 }),
         "diamond" | "line" | "arrow" => json!({ "type": 2 }),
@@ -93,6 +93,12 @@ fn blank(kind: &str, id: String, at: Point, stamp: Stamp, seed: u64) -> Element 
         "link": null, "locked": false,
     });
     let own = match kind {
+        "text" => json!({
+            "text": "", "originalText": "", "fontSize": 20, "fontFamily": 5,
+            "textAlign": "left", "verticalAlign": "top", "containerId": null,
+            "lineHeight": 1.25, "autoResize": true, "baseFontSize": null,
+            "labelPosition": null,
+        }),
         "line" | "arrow" => json!({
             "points": [[0, 0]], "startBinding": null, "endBinding": null,
             "startArrowhead": null,
@@ -239,21 +245,22 @@ impl Editor {
         changes
     }
 
-    fn fresh_seed(&mut self) -> u64 {
+    pub(super) fn fresh_seed(&mut self) -> u64 {
         self.made = self.made.wrapping_add(1);
         let Stamp { updated, nonce } = self.clock;
         mix(updated ^ (u64::from(nonce) << 32) ^ mix(self.made))
     }
 
-    fn fresh_id(&mut self) -> String {
+    /// Um id de `length` letras das primeiras `letters` do alfabeto.
+    pub(super) fn fresh_id(&mut self, length: usize, letters: u64) -> String {
         loop {
             let mut bits = 0;
-            let id: String = (0..ID_LENGTH)
+            let id: String = (0..length)
                 .map(|ix| {
                     if ix % 10 == 0 {
                         bits = self.fresh_seed();
                     }
-                    let letter = ID_ALPHABET[(bits % 64) as usize];
+                    let letter = ID_ALPHABET[(bits % letters) as usize];
                     bits >>= 6;
                     char::from(letter)
                 })
@@ -266,7 +273,7 @@ impl Editor {
 
     fn add(&mut self, at: Point) -> Option<usize> {
         let kind = self.tool.shape()?;
-        let (id, seed) = (self.fresh_id(), self.fresh_seed());
+        let (id, seed) = (self.fresh_id(ID_LENGTH, 64), self.fresh_seed());
         let element = blank(kind, id, at, self.clock, seed);
         self.scene.elements.push(element);
         Some(self.scene.elements.len() - 1)

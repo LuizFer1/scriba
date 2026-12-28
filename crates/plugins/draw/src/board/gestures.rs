@@ -56,15 +56,15 @@ impl Board {
         self.apply(changes, window, cx);
     }
 
-    /// Leva à tela o que mudou na cena e, num gesto acabado, ao texto.
-    pub(super) fn apply(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
+    /// Leva às imagens o que mudou na cena.
+    pub(super) fn redraw(&mut self, changes: &Changes, cx: &mut Context<Self>) {
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };
         if !changes.elements.is_empty() {
             self.edits += 1;
             // Aqui só a geometria; o desenho de novo vai com a próxima pintura.
-            let gone = pictures::change(&mut sheet.layers, sheet.editor.scene(), &changes);
+            let gone = pictures::change(&mut sheet.layers, sheet.editor.scene(), changes);
             if let Some(gone) = gone {
                 self.painting = None;
                 for image in gone {
@@ -72,9 +72,15 @@ impl Board {
                 }
             }
         }
+    }
+
+    /// Leva à tela o que mudou na cena e, num gesto acabado, ao texto.
+    pub(super) fn apply(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
+        self.redraw(&changes, cx);
         if changes.done {
             self.schedule(window, cx);
         }
+        self.sync_field(window, cx);
         cx.notify();
     }
 
@@ -145,7 +151,7 @@ impl Board {
         }
         let event = match key.key.as_str() {
             "escape" => Event::Cancel,
-            "enter" => Event::Finish,
+            "enter" => Event::Enter,
             "left" => Event::Nudge { by: [-1., 0.] },
             "right" => Event::Nudge { by: [1., 0.] },
             "up" => Event::Nudge { by: [0., -1.] },
@@ -161,15 +167,20 @@ impl Board {
         self.gesture(event, key.modifiers, window, cx);
     }
 
-    /// O texto da nota com o que o quadro mudou. Nada, se não há o que mudar ou
-    /// se o texto já não é o de onde a cena veio: aí vale o que veio de fora.
+    /// O texto da nota com o que o quadro mudou, e o que há no campo aberto.
+    /// Nada, se não há o que mudar ou se o texto já não é o de onde a cena veio:
+    /// aí vale o que veio de fora.
     pub(super) fn written(&self, cx: &App) -> Option<String> {
         let sheet = self.sheet.as_ref()?.as_ref().ok()?;
         if sheet.revision != self.revision(cx) {
             return None;
         }
         let text = self.note.read(cx).text(cx);
-        let new = sheet.editor.scene().write(&text, stamp()).ok()?;
+        let new = match self.typed(cx) {
+            Some(value) => sheet.editor.scene_with(&value).write(&text, stamp()),
+            None => sheet.editor.scene().write(&text, stamp()),
+        };
+        let new = new.ok()?;
         (new != text).then_some(new)
     }
 
@@ -181,10 +192,13 @@ impl Board {
         }));
     }
 
-    /// O texto a escrever, se há um gesto por escrever; ele deixa de estar
-    /// pendente.
+    /// O texto a escrever, se há um gesto ou um campo aberto por escrever; o
+    /// gesto deixa de estar pendente.
     fn take_unsaved(&mut self, cx: &App) -> Option<String> {
-        self.unsaved.take().and_then(|_| self.written(cx))
+        let gesture = self.unsaved.take().is_some();
+        (gesture || self.field.is_some())
+            .then(|| self.written(cx))
+            .flatten()
     }
 
     /// Escreve o que falta como uma edição, que a janela grava.
@@ -222,6 +236,9 @@ impl Board {
             return;
         };
         let editor = &sheet.editor;
+        if editor.typing().is_some() {
+            return;
+        }
         let zoom = self.camera.zoom;
         let origin = self.bounds.origin;
         let place = |[x, y]: ScenePoint| {
