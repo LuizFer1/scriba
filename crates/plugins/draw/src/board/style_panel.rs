@@ -24,6 +24,9 @@ use crate::files;
 use crate::paint::color;
 use choices::{Choice, Face as Shown, HEADS, LAYERS, SECTIONS, Section};
 
+/// A fonte à mão, que vem com o plugin.
+const HAND: &str = "Excalifont";
+
 /// As propriedades com o valor comum, ou nenhum.
 type Found = Vec<(Prop, Option<Value>)>;
 
@@ -87,6 +90,16 @@ fn glyph(face: (u32, &str), size: Pixels, ink: Hsla) -> Img {
     img(Arc::new(image)).size(size)
 }
 
+/// O nome de uma fonte, escrito nela.
+fn sample(word: &str, family: SharedString, ink: Hsla, cx: &App) -> AnyElement {
+    div()
+        .text_size(zoomed(cx, DRAW_FONT_SAMPLE))
+        .font_family(family)
+        .text_color(ink)
+        .child(t(word))
+        .into_any_element()
+}
+
 /// O botão de uma opção, marcado se é o valor de agora.
 fn option(
     choice: &'static Choice,
@@ -117,6 +130,8 @@ fn option(
             .text_color(ink)
             .child(t(word))
             .into_any_element(),
+        Shown::Hand(word) => sample(word, HAND.into(), ink, cx),
+        Shown::Code(word) => sample(word, theme.mono_font_family.clone(), ink, cx),
     };
     let label = t(choice.name);
     let button = Button::new(choice.id)
@@ -137,10 +152,11 @@ fn option(
         .child(button)
 }
 
-/// O que uma amostra mostra: a cor, ou o ícone de sem cor e de outra cor.
+/// O que uma amostra mostra: a cor, sem cor ou o botão de outra cor.
 enum Face {
     Color(Rgba),
-    Icon(IconName),
+    None,
+    Other,
 }
 
 /// Uma amostra de cor, com o anel se é a de agora.
@@ -153,7 +169,10 @@ fn swatch(
     click: impl Fn(&mut Board, &mut Window, &mut Context<Board>) + 'static,
 ) -> Div {
     let theme = cx.theme();
-    let (edge, ring, muted) = (theme.input, theme.primary, theme.muted_foreground);
+    let (edge, ring) = (theme.input, theme.link);
+    let (none, muted) = (theme.danger, theme.muted_foreground);
+    let [away, thick] = DRAW_SWATCH_RING;
+    let icon = |icon, size, ink| Icon::new(icon).size(zoomed(cx, size)).text_color(ink);
     let size = zoomed(cx, DRAW_SWATCH);
     let inside = div()
         .size_full()
@@ -163,15 +182,17 @@ fn swatch(
         .rounded(px(RADIUS_MD))
         .border_1()
         .border_color(edge)
-        .when(on, |this| this.border_2().border_color(ring))
         .map(|this| match face {
             Face::Color(fill) => this.bg(fill),
-            Face::Icon(icon) => this.child(
-                Icon::new(icon)
-                    .size(zoomed(cx, DRAW_BAR_ICON))
-                    .text_color(muted),
-            ),
+            Face::None => this.child(icon(IconName::Slash, DRAW_SWATCH - 2., none)),
+            Face::Other => this.child(icon(IconName::Plus, DRAW_SWATCH_PLUS, muted)),
         });
+    let around = div()
+        .absolute()
+        .inset(px(-away))
+        .rounded(px(RADIUS_MD + away))
+        .border(px(thick))
+        .border_color(ring);
     let label = t(name);
     let button = Button::new(SharedString::from(id.clone()))
         .ghost()
@@ -182,13 +203,18 @@ fn swatch(
         .accessibility_label(label)
         .child(inside)
         .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)));
-    div().debug_selector(move || id).child(button)
+    div()
+        .debug_selector(move || id)
+        .relative()
+        .child(button)
+        .when(on, |this| this.child(around))
 }
 
 fn section(name: &str, cx: &App) -> Div {
     div().v_flex().gap(px(SPACE_1P5)).child(
         div()
             .text_size(zoomed(cx, TEXT_SMALL))
+            .line_height(zoomed(cx, DRAW_LABEL_LINE))
             .text_color(cx.theme().muted_foreground)
             .child(t(name)),
     )
@@ -256,7 +282,7 @@ impl Board {
                 let fill = color(css, theme).and_then(|hex| Rgba::try_from(hex.as_str()).ok());
                 let face = match fill {
                     Some(fill) => Face::Color(fill),
-                    None => Face::Icon(IconName::Slash),
+                    None => Face::None,
                 };
                 let on = current.and_then(Value::as_str) == Some(css);
                 let id = format!("{}-{ix}", section_of.name);
@@ -267,11 +293,10 @@ impl Board {
             });
         let swatches: Vec<Div> = swatches.collect();
         let other = format!("{}-other", section_of.name);
-        let plus = Face::Icon(IconName::Plus);
         let more = swatch(
             other,
             "draw.color.other",
-            plus,
+            Face::Other,
             false,
             cx,
             move |this, window, cx| this.toggle_hex(prop, window, cx),
@@ -284,7 +309,7 @@ impl Board {
                 .child(Input::new(state))
         });
         section(section_of.name, cx)
-            .child(row().children(swatches).child(more))
+            .child(row().gap(px(SPACE_2)).children(swatches).child(more))
             .children(field)
     }
 
@@ -306,14 +331,14 @@ impl Board {
         section(section_of.name, cx).child(row().children(buttons))
     }
 
-    /// As duas pontas da seta: cada botão põe e tira a sua.
+    /// As duas pontas da seta: cada botão mostra como está a sua, e a troca.
     fn heads(&self, found: &Found, cx: &mut Context<Self>) -> Div {
         let buttons = HEADS.iter().filter_map(|(prop, without, with)| {
             let (_, current) = found.iter().find(|(one, _)| one == prop)?;
             let has = current.as_ref().is_some_and(|value| !value.is_null());
             let choice = if has { with } else { without };
             let (prop, next) = (*prop, if has { Value::Null } else { json!("arrow") });
-            Some(option(choice, has, cx, move |this, window, cx| {
+            Some(option(choice, true, cx, move |this, window, cx| {
                 this.set_style(prop, next.clone(), window, cx)
             }))
         });
@@ -326,6 +351,7 @@ impl Board {
         let text = shown.map_or_else(String::new, |value| format!("{value:.0}"));
         section("draw.style.opacity", cx).child(
             row()
+                .h(zoomed(cx, DRAW_LABEL_LINE))
                 .gap(px(SPACE_2P5))
                 .child(
                     div()

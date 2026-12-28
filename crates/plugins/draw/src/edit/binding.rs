@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::create::measure;
 use super::hit::Quad;
-use super::outline::{around, entry, nearest, surrounds};
+use super::outline::{around, entry, nearest, rounded, surrounds};
 use super::{Changes, Drag, Editor, Grip, Point, State, select, text};
 use crate::paint::{points, rotate};
 use crate::scene::{Element, Kind};
@@ -425,8 +425,8 @@ impl Editor {
         (!self.loose).then(|| REACH / self.zoom)
     }
 
-    /// O contorno da forma que vai prender a ponta que se arrasta.
-    pub fn tie_hint(&self) -> Option<Vec<Point>> {
+    /// O contorno da forma que vai prender a ponta que se arrasta, e a ponta.
+    pub fn tie_hint(&self) -> Option<(Vec<Point>, Point)> {
         let elements = &self.scene.elements;
         let (ix, ends) = match &self.state {
             State::Create(super::Creation { ix: Some(ix), .. }) | State::Points(ix) => {
@@ -441,7 +441,9 @@ impl Editor {
         };
         let arrow = elements.get(ix).filter(|one| one.kind == Kind::Arrow)?;
         let [start, end] = found(elements, arrow, ends, self.reach()?);
-        Some(around(elements.get(end.or(start)?)?, GAP))
+        let path = path(arrow);
+        let tip = end.map_or(path.first(), |_| path.last())?;
+        Some((rounded(elements.get(end.or(start)?)?, GAP), *tip))
     }
 
     /// Prende as pontas `ends` de uma seta às formas que elas tocam. Devolve os

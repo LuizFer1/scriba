@@ -76,12 +76,16 @@ struct Source<'a> {
     block: Option<Block>,
 }
 
+/// O JSON tem mais do que se lê.
+fn crowded(json: &str) -> bool {
+    json.len() > MAX_BYTES || json.bytes().filter(|one| *one == b',').count() > MAX_COMMAS
+}
+
 impl<'a> Source<'a> {
     fn open(text: &'a str) -> Result<Self, Error> {
         if text.len() > MAX_BYTES {
             return Err(error(1, Problem::TooLarge));
         }
-        let crowded = |json: &str| json.bytes().filter(|one| *one == b',').count() > MAX_COMMAS;
         if text.trim_start().starts_with('{') {
             if crowded(text) {
                 return Err(error(1, Problem::TooLarge));
@@ -97,7 +101,7 @@ impl<'a> Source<'a> {
         let block = Block::find(text).ok_or(error(lines, Problem::NoDrawingBlock))?;
         let fence = block.fence_line(text);
         let json = block.json(text).map_err(|problem| error(fence, problem))?;
-        if json.len() > MAX_BYTES || crowded(&json) {
+        if crowded(&json) {
             return Err(error(fence, Problem::TooLarge));
         }
         Ok(Self {
@@ -273,7 +277,7 @@ impl Scene {
         }
         let document = self.document(&kept, &base, source.parse()?, stamp);
         let new_json = json::patch(&source.json, &document);
-        if new_json.len() > MAX_BYTES {
+        if crowded(&new_json) {
             return Err(error(1, Problem::TooLarge));
         }
         let Some(block) = &source.block else {

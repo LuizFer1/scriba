@@ -98,7 +98,8 @@ fn paint(tree: &Tree, view: Rect, zoom: f64, max_side: f64) -> Option<Pixels> {
     if !(zoom > 0. && zoom.is_finite()) {
         return None;
     }
-    let side = |length: f64| (length * zoom).ceil().clamp(1., max_side) as u32;
+    // Um resto de conta não vale um pixel a mais: a imagem seria esticada.
+    let side = |length: f64| (length * zoom - 1e-3).ceil().clamp(1., max_side) as u32;
     let mut pixels = Pixmap::new(side(view.width), side(view.height))?;
     let transform = Transform::from_row(
         zoom as f32,

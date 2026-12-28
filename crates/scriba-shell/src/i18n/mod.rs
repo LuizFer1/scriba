@@ -151,6 +151,16 @@ pub fn tn(key: &str, count: usize) -> SharedString {
     tf(&format!("{key}.{form}"), &[("count", &count.to_string())])
 }
 
+/// `9,8 MB`, e em KB abaixo de um.
+pub fn file_size(bytes: usize) -> String {
+    let megabytes = bytes as f64 / f64::from(1 << 20);
+    if megabytes < 1. {
+        return format!("{} KB", bytes.div_ceil(1024));
+    }
+    let text = format!("{megabytes:.1} MB");
+    text.replace('.', &t("settings.decimal_separator"))
+}
+
 /// Como [`tf`], no idioma pedido.
 pub fn tf_in(lang: Lang, key: &str, args: &[(&str, &str)]) -> SharedString {
     fill(&t_in(lang, key), args).into()
@@ -200,6 +210,13 @@ mod tests {
         for lang in Lang::ALL {
             assert_ne!(t_in(lang, "menu.open").as_ref(), "menu.open");
         }
+    }
+
+    #[test]
+    fn a_file_size_reads_like_the_canvas() {
+        // O separador depende do idioma em que o teste roda.
+        assert_eq!(file_size(10_276_045).replace(',', "."), "9.8 MB");
+        assert_eq!(file_size(2000), "2 KB");
     }
 
     #[test]

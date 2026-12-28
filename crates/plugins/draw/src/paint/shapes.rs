@@ -39,7 +39,7 @@ fn adjusted_roughness(element: &Element) -> f64 {
 }
 
 /// O raio do canto de um lado de tamanho `side`.
-pub(super) fn corner_radius(side: f64, element: &Element) -> f64 {
+pub(crate) fn corner_radius(side: f64, element: &Element) -> f64 {
     let roundness = element.roundness.as_ref();
     match roundness.and_then(|one| one.get("type")?.as_i64()) {
         Some(1 | 2) => side * 0.25,
@@ -287,7 +287,7 @@ pub(super) fn unknown(context: &Context, element: &Element, out: &mut Out) {
     );
     let kind = text_field(element, "type").unwrap_or("?");
     let note = t("draw.unknown");
-    let gray = color("#999999", context.theme).unwrap_or_default();
+    let gray = color("#6b6b6b", context.theme).unwrap_or_default();
     // O que não cabe na caixa fica de fora, a começar pela explicação.
     let middle = h.abs() / 2.;
     let lines: &[(&str, f64, f64)] = match h.abs() {

@@ -17,7 +17,7 @@ use scriba_shell::theme::metrics::{DIAGRAM_NOTE_TEXT, SPACE_1};
 use scriba_shell::workspace::panels::PanelContext;
 
 use crate::files::{self, Files};
-use crate::paint::{Theme, outline_svg, parse, render, svg, trimmed};
+use crate::paint::{MAX_SIDE, Theme, outline_svg, parse, render, svg, trimmed};
 use crate::scene::{Element, Error, Scene};
 
 /// Um mesmo arquivo com outra largura ou outro tema é outra imagem.
@@ -92,11 +92,20 @@ fn paint(scene: &Scene, theme: Theme, files: &Files, width: Option<u32>, sizing:
     let wanted = width.map_or(natural, f64::from);
     let wanted = wanted.min(f64::from(sizing.column)).max(1.);
     let zoom = wanted / size.width * f64::from(sizing.density);
-    match render(&tree, zoom, Some(size)).and_then(files::render_image) {
+    let Some(pixels) = render(&tree, zoom, Some(size)) else {
+        return Drawn::Unpainted;
+    };
+    // Um pixel da imagem para cada um da tela: não há o que reamostrar.
+    let [width, height] = if zoom * size.width <= MAX_SIDE && zoom * size.height <= MAX_SIDE {
+        [pixels.width(), pixels.height()].map(|side| side as f32 / sizing.density)
+    } else {
+        [wanted, wanted * size.height / size.width].map(|side| side as f32)
+    };
+    match files::resizable_image(pixels) {
         Some(image) => Drawn::Picture(Picture {
             image,
-            width: wanted as f32,
-            height: (wanted * size.height / size.width) as f32,
+            width,
+            height,
         }),
         None => Drawn::Unpainted,
     }

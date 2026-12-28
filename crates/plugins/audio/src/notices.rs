@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use scriba_shell::i18n::{t, tf};
+use scriba_shell::i18n::{file_size, t, tf};
 use scriba_shell::ui::notice::{card, card_button};
 
 use crate::input::InputError;
@@ -126,7 +126,7 @@ fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
 }
 
 fn summary(duration: Duration, bytes: usize) -> String {
-    format!("{} · {}", view::spelled(duration), view::size(bytes))
+    format!("{} · {}", view::spelled(duration), file_size(bytes))
 }
 
 /// O botão "Ver na nota".

@@ -291,3 +291,23 @@ fn absurd_values_do_not_bring_the_program_down() {
     }
     assert!(raster(&drawing(&scene(json!([])), Theme::Light), 1., None).is_some());
 }
+
+#[test]
+fn without_room_for_more_images_the_rest_is_still_drawn() {
+    let mut sheet = scene(json!([
+        picture([0., 0., 80., 80.], "a", json!({})),
+        element("rectangle", [100., 0., 80., 80.], json!({})),
+    ]));
+    let file = json!({ "dataURL": data_url("image/png", &four_colors()) });
+    sheet.files.insert("a".into(), file);
+    let shapes = |context: &Context| {
+        let drawn = document(context, &all(&sheet));
+        (drawn.matches("<image").count(), drawn.contains("<path"))
+    };
+    let context = Context::new(&sheet, Theme::Light, NO_FILES);
+    assert_eq!(shapes(&context), (1, true));
+    context.for_images.take(MAX_OWN_BYTES);
+    assert_eq!(shapes(&context), (0, true));
+    context.for_strokes.take(MAX_OWN_BYTES);
+    assert_eq!(shapes(&context), (0, false));
+}

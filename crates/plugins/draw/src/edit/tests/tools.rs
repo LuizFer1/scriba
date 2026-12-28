@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use perfect_freehand::{InputPoint, StrokeOptions, get_stroke_points};
 
 use super::super::Tool;
+use super::super::outline::outline;
 use super::*;
 use crate::paint::{points, segment_distance_sq};
 
@@ -171,6 +172,23 @@ fn the_eraser_takes_what_it_touches_with_its_text_and_group() {
         .collect();
     assert_eq!(gone, [true, true, true, true, false, false]);
     assert_eq!(editor.tool(), Tool::Eraser);
+}
+
+#[test]
+fn the_eraser_takes_a_curve_where_it_leaves_its_points() {
+    let line = json!([{
+        "id": "l", "type": "line", "x": 0, "y": 0, "roundness": { "type": 2 },
+        "points": [[0, 0], [400, 0], [400, 400]],
+    }]);
+    let mut editor = tooled(Tool::Eraser, line);
+    let curve = outline(&editor.scene().elements[0]);
+    let highest = curve
+        .into_iter()
+        .min_by(|a, b| a[1].total_cmp(&b[1]))
+        .unwrap();
+    assert!(highest[1] < -20., "{highest:?}");
+    down(&mut editor, highest, NONE, 1);
+    assert_eq!(editor.doomed().count(), 1);
 }
 
 /// A linha central que o desenho faz de um traço (o `streamline` padrão).

@@ -22,11 +22,14 @@ impl Pick {
     }
 }
 
-/// O que o botão mostra: um desenho, com o lado da caixa dele, ou um texto.
+/// O que o botão mostra: um desenho, com o lado da caixa dele, ou um texto, que
+/// pode estar na fonte que ele nomeia.
 #[derive(Clone, Copy)]
 pub(super) enum Face {
     Glyph(u32, &'static str),
     Word(&'static str),
+    Hand(&'static str),
+    Code(&'static str),
 }
 
 pub(super) struct Choice {
@@ -112,7 +115,7 @@ const WIDTH: [Choice; 3] = [
         "draw-width-thin",
         "draw.style.width.thin",
         Pick::Number(1),
-        Face::Glyph(20, r#"<path d="M3 10 H17" stroke-width="1"/>"#),
+        Face::Glyph(20, r#"<path d="M3 10.5 H17" stroke-width="1"/>"#),
     ),
     choice(
         "draw-width-medium",
@@ -202,7 +205,7 @@ const FONT: [Choice; 3] = [
         "draw-font-hand",
         "draw.style.font.hand",
         Pick::Number(5),
-        Face::Word("draw.style.font.hand"),
+        Face::Hand("draw.style.font.hand"),
     ),
     choice(
         "draw-font-normal",
@@ -214,7 +217,7 @@ const FONT: [Choice; 3] = [
         "draw-font-code",
         "draw.style.font.code",
         Pick::Number(8),
-        Face::Word("draw.style.font.code"),
+        Face::Code("draw.style.font.code"),
     ),
 ];
 

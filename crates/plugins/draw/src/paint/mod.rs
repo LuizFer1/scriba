@@ -36,6 +36,7 @@ pub use raster::{
 };
 use rough::Point;
 pub(crate) use rough::{flatten, segment_distance_sq, spline};
+pub(crate) use shapes::corner_radius;
 #[cfg(test)]
 pub(crate) use text::MEASURED;
 pub(crate) use text::{Font, pieces};
@@ -73,9 +74,32 @@ struct Context<'a> {
     labels: HashMap<&'a str, &'a Element>,
     /// Os endereços das imagens já lidas, por `fileId`.
     images: RefCell<HashMap<String, Option<Rc<str>>>>,
-    /// Os bytes de SVG já montados: a mesma imagem pode estar em milhares de
-    /// elementos.
-    spent: Cell<usize>,
+    /// O que as imagens e o resto do SVG ainda podem somar: a mesma imagem pode
+    /// estar em milhares de elementos, e sem lugar para ela os traços ficam.
+    for_images: Room,
+    for_strokes: Room,
+}
+
+/// Os bytes que ainda cabem.
+struct Room(Cell<usize>);
+
+impl Default for Room {
+    fn default() -> Self {
+        Self(Cell::new(MAX_OWN_BYTES))
+    }
+}
+
+impl Room {
+    fn any(&self) -> bool {
+        self.0.get() > 0
+    }
+
+    /// Gasta `bytes`; se não cabem, mais nada cabe.
+    fn take(&self, bytes: usize) -> bool {
+        let left = self.0.get().checked_sub(bytes);
+        self.0.set(left.unwrap_or_default());
+        left.is_some()
+    }
 }
 
 impl<'a> Context<'a> {
@@ -99,16 +123,9 @@ impl<'a> Context<'a> {
             frames,
             labels,
             images: RefCell::default(),
-            spent: Cell::default(),
+            for_images: Room::default(),
+            for_strokes: Room::default(),
         }
-    }
-
-    fn spend(&self, bytes: usize) {
-        self.spent.set(self.spent.get() + bytes);
-    }
-
-    fn has_room(&self, bytes: usize) -> bool {
-        self.spent.get() + bytes < MAX_OWN_BYTES
     }
 }
 
@@ -178,7 +195,7 @@ fn center(element: &Element) -> Point {
 }
 
 /// Quanto o desenho passa dos cantos: traço, tremido, pontas de seta, nomes.
-fn margin(element: &Element) -> f64 {
+pub(crate) fn margin(element: &Element) -> f64 {
     let ink = 8. + 5. * shapes::stroke_width(element) + 4. * shapes::roughness(element);
     let beyond = match element.kind {
         Kind::Arrow => 50.,
@@ -315,7 +332,7 @@ fn document(context: &Context, elements: &[&Element]) -> String {
     let mut out = Out::default();
     for (id, element) in live(elements).enumerate() {
         // O que passa do que cabe na memória fica de fora.
-        if !context.has_room(0) {
+        if !context.for_strokes.any() {
             break;
         }
         let before = out.body.len() + out.defs.len();
@@ -341,7 +358,10 @@ fn document(context: &Context, elements: &[&Element]) -> String {
         if frame.is_some() {
             out.body.push_str("</g>");
         }
-        context.spend(out.body.len() + out.defs.len() - before);
+        if element.kind != Kind::Image {
+            let grown = out.body.len() + out.defs.len() - before;
+            context.for_strokes.take(grown);
+        }
     }
     let Rect {
         x,

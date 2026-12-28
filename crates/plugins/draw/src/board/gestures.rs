@@ -8,12 +8,12 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
 use scriba_shell::i18n::tf;
-use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
+use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS, DRAW_TIE};
 
 use super::{Board, pictures};
 use crate::edit::{self, Changes, Editor, Event, Grip, PAD, Point as ScenePoint, Quad, Tool};
 use crate::files;
-use crate::scene::{Error, Stamp};
+use crate::scene::{Error, Scene, Stamp};
 
 /// A pausa depois do último gesto até a cena ir para o texto.
 const SAVE_AFTER: Duration = Duration::from_millis(300);
@@ -38,6 +38,22 @@ fn paint_lasso(area: Bounds<Pixels>, color: Hsla, window: &mut Window) {
         color,
         BorderStyle::default(),
     ));
+}
+
+/// Traça o contorno fechado por `corners`.
+fn trace(corners: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Window) {
+    let Some((&first, rest)) = corners.split_first() else {
+        return;
+    };
+    let mut path = PathBuilder::stroke(width);
+    path.move_to(first);
+    for &corner in rest {
+        path.line_to(corner);
+    }
+    path.close();
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
 }
 
 impl Board {
@@ -197,19 +213,26 @@ impl Board {
     /// Nada, se não há o que mudar ou se o texto já não é o de onde a cena veio:
     /// aí vale o que veio de fora.
     pub(super) fn written(&self, cx: &App) -> Result<Option<String>, Error> {
-        let Some(Ok(sheet)) = &self.sheet else {
+        let Some(scene) = self.current(cx) else {
             return Ok(None);
         };
-        if sheet.revision != self.revision(cx) {
-            return Ok(None);
-        }
         let text = self.note.read(cx).text(cx);
-        let new = match self.typed(cx) {
-            Some(value) => sheet.editor.scene_with(&value).write(&text, stamp()),
-            None if self.busy() => sheet.editor.settled().write(&text, stamp()),
-            None => sheet.editor.scene().write(&text, stamp()),
-        }?;
+        let new = scene.write(&text, stamp())?;
         Ok((new != text).then_some(new))
+    }
+
+    /// A cena como está na tela, com o texto aberto e o gesto em curso; nada,
+    /// se o texto da nota já é outro.
+    pub(super) fn current(&self, cx: &App) -> Option<Scene> {
+        let sheet = self.sheet.as_ref()?.as_ref().ok()?;
+        if sheet.revision != self.revision(cx) {
+            return None;
+        }
+        Some(match self.typed(cx) {
+            Some(value) => sheet.editor.scene_with(&value),
+            None if self.busy() => sheet.editor.settled(),
+            None => sheet.editor.scene().clone(),
+        })
     }
 
     pub(super) fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,19 +313,18 @@ impl Board {
             let [x, y] = [x * zoom + self.camera.pan[0], y * zoom + self.camera.pan[1]];
             origin + point(px(x as f32), px(y as f32))
         };
-        let color = cx.theme().primary;
-        let ring = |corners: &[ScenePoint], window: &mut Window| {
-            let Some((&first, rest)) = corners.split_first() else {
-                return;
-            };
-            let mut path = PathBuilder::stroke(px(1.));
-            path.move_to(place(first));
-            for &corner in rest.iter().chain([&first]) {
-                path.line_to(place(corner));
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
+        let color = cx.theme().link;
+        let scale = window.scale_factor();
+        // No meio de um pixel, a linha reta não se divide entre dois.
+        let centered = |side: Pixels| px(((f32::from(side) * scale).floor() + 0.5) / scale);
+        let ring = |corners: &[ScenePoint; 4], window: &mut Window| {
+            let [a, b, ..] = corners;
+            let straight = a[0] == b[0] || a[1] == b[1];
+            let corners = corners.map(|corner| {
+                let at = place(corner);
+                if straight { at.map(centered) } else { at }
+            });
+            trace(&corners, px(1.), color, window);
         };
         if editor.selected().nth(1).is_some() {
             for element in editor.selected() {
@@ -312,8 +334,18 @@ impl Board {
         if let Some(around) = editor.quad() {
             ring(&around.grown(PAD / zoom).corners(), window);
         }
-        if let Some(outline) = editor.tie_hint() {
-            ring(&outline, window);
+        if let Some((outline, tip)) = editor.tie_hint() {
+            let [thick, radius, border] = DRAW_TIE.map(px);
+            let outline: Vec<_> = outline.into_iter().map(place).collect();
+            trace(&outline, thick, color.opacity(0.8), window);
+            window.paint_quad(quad(
+                Bounds::centered_at(place(tip), size(radius * 2., radius * 2.)),
+                radius,
+                cx.theme().background,
+                border,
+                color,
+                BorderStyle::default(),
+            ));
         }
         let half = px(DRAW_HANDLE / 2.);
         for (grip, at) in editor.grips(zoom) {

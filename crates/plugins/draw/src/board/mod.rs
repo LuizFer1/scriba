@@ -21,6 +21,7 @@ use std::time::Duration;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 use scriba_shell::i18n::{t, tf};
+use scriba_shell::theme::metrics::{DRAW_PANEL_BOTTOM, DRAW_PANEL_TOP};
 use scriba_shell::workspace::file_kinds::FileView;
 use scriba_shell::workspace::note_view::NoteView;
 use scriba_shell::workspace::panels::PanelContext;
@@ -340,15 +341,15 @@ impl Board {
     /// Do texto às camadas, fora da thread da interface. Até terminar, fica o
     /// desenho anterior.
     fn load(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        // O que ainda não foi escrito entra na leitura, para não se perder.
-        let pending = self.unsaved.as_ref().map(|_| self.written(cx));
-        let pending = pending.and_then(|written| written.ok().flatten());
-        let text = pending.unwrap_or_else(|| self.note.read(cx).text(cx));
+        // A cena já lida deste texto vale por ele: pode ter o que ainda não foi
+        // escrito, ou não pôde ser.
+        let known = self.current(cx);
+        let text = self.note.read(cx).text(cx);
         let (revision, edits) = (self.revision(cx), self.edits);
         self.loading = Some(cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
-                .spawn(async move { Scene::read(&text) });
+                .spawn(async move { known.map_or_else(|| Scene::read(&text), Ok) });
             let sheet = match read.await {
                 Err(error) => Err(error),
                 Ok(scene) => {
@@ -497,7 +498,8 @@ impl Board {
 
     /// Mostra o desenho inteiro.
     fn fit(&mut self) {
-        self.camera = Camera::fit(pictures::bounds(self.layers()), self.size());
+        let bars = [DRAW_PANEL_TOP, DRAW_PANEL_BOTTOM].map(f64::from);
+        self.camera = Camera::fit(pictures::bounds(self.layers()), self.size(), bars);
     }
 
     pub(crate) fn show_all(&mut self, cx: &mut Context<Self>) {

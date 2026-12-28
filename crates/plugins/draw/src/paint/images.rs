@@ -54,16 +54,16 @@ fn address(context: &Context, element: &Element) -> Option<Rc<str>> {
     let id = element.file_id()?;
     let known = context.images.borrow().get(id).cloned();
     let url = known.unwrap_or_else(|| {
-        let read = context.has_room(0).then(|| bytes(context, id)).flatten();
+        let room = context.for_images.any();
+        let read = room.then(|| bytes(context, id)).flatten();
         let url = read.and_then(|data| data_url(&data)).map(Rc::<str>::from);
-        context.spend(url.as_deref().map_or(0, str::len));
         context
             .images
             .borrow_mut()
             .insert(id.to_owned(), url.clone());
         url
     });
-    url.filter(|url| context.has_room(url.len()))
+    url.filter(|url| context.for_images.take(url.len()))
 }
 
 /// Os bytes de um `dataURL` em base64.

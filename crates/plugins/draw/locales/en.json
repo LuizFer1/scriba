@@ -24,7 +24,7 @@
   "draw.image.pick": "Insert",
   "draw.image.unsupported": "Only PNG, JPEG, GIF, WebP and SVG images go on the board.",
   "draw.image.too_large": "The image is over 50 MB and does not go on the board.",
-  "draw.image.large": "The image is over 2 MB and stays inside the drawing file.",
+  "draw.image.large": "A {size} image inside the drawing. This format keeps the image in the file itself, which goes from {before} to {after}.",
   "draw.tool.select": "Selection",
   "draw.tool.hand": "Hand",
   "draw.tool.rectangle": "Rectangle",

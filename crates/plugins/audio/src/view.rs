@@ -109,16 +109,6 @@ pub(crate) fn spelled(duration: Duration) -> String {
     }
 }
 
-/// `9,8 MB`, e em KB abaixo de um.
-pub(crate) fn size(bytes: usize) -> String {
-    let megabytes = bytes as f64 / f64::from(1 << 20);
-    if megabytes < 1. {
-        return format!("{} KB", bytes.div_ceil(1024));
-    }
-    let text = format!("{megabytes:.1} MB");
-    text.replace('.', &t("settings.decimal_separator"))
-}
-
 /// Algarismos da mesma largura, para o tempo não tremer.
 pub(crate) fn tabular() -> FontFeatures {
     FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
@@ -518,7 +508,7 @@ fn speed_menu(menu: PopupMenu, now: &Entity<NowPlaying>, cx: &App) -> PopupMenu 
 #[cfg(test)]
 mod tests {
     // Sem `*`: o `test` do GPUI tomaria o lugar do padrão.
-    use super::{Duration, clock_time, name, size, spelled, time};
+    use super::{Duration, clock_time, name, spelled, time};
 
     #[test]
     fn times_and_names_read_like_the_canvas() {
@@ -539,8 +529,5 @@ mod tests {
         assert_eq!(spelled(lasting(760)), "12 min 40 s");
         assert_eq!(spelled(lasting(40)), "40 s");
         assert_eq!(spelled(lasting(600)), "10 min");
-        // O separador depende do idioma em que o teste roda.
-        assert_eq!(size(10_276_045).replace(',', "."), "9.8 MB");
-        assert_eq!(size(2000), "2 KB");
     }
 }

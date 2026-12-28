@@ -8,7 +8,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use imagesize::blob_size;
-use scriba_shell::i18n::t;
+use scriba_shell::i18n::{file_size, t, tf};
 use scriba_shell::workspace::{image_file, is_image_file};
 use serde_json::{Value, json};
 
@@ -269,7 +269,13 @@ impl Board {
                 return None;
             }
             if bytes.len() > HEAVY {
-                warn("draw.image.large", window, cx);
+                let sizes = [
+                    ("size", &*file_size(bytes.len())),
+                    ("before", &*file_size(text.len())),
+                    ("after", &*file_size(text.len() + url.len())),
+                ];
+                let message = tf("draw.image.large", &sizes);
+                window.push_notification(Notification::warning(message), cx);
             }
             let created = super::gestures::stamp().updated;
             let entry = json!({ "mimeType": mime, "dataURL": url, "created": created });

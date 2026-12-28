@@ -94,15 +94,55 @@ pub(crate) fn theme(cx: &App) -> Theme {
     }
 }
 
-pub(crate) fn render_image(pixels: Pixels) -> Option<Arc<RenderImage>> {
-    let (width, height) = (pixels.width(), pixels.height());
+/// Os pixels como o GPUI os pinta, com a cor sem o alfa.
+fn unmultiplied(pixels: Pixels) -> Vec<u8> {
     let mut data = pixels.take();
     let pixels = data.as_chunks_mut::<4>().0;
     pixels
         .iter_mut()
         .for_each(|pixel| swap_rgba_pa_to_bgra(pixel));
+    data
+}
+
+/// Dá a cada pixel transparente a cor de um vizinho pintado. Sem isso ele é
+/// preto, e as bordas escurecem quando a imagem aparece em outro tamanho.
+fn spread(data: &mut [u8], width: usize) {
+    let pixels = data.as_chunks_mut::<4>().0;
+    for ix in 0..pixels.len() {
+        if pixels.get(ix).is_none_or(|one| one[3] > 0) {
+            continue;
+        }
+        let (row, column) = (ix / width, ix % width);
+        let rows = row.saturating_sub(1)..=row + 1;
+        let around = rows.flat_map(|row| {
+            let columns = column.saturating_sub(1)..=(column + 1).min(width - 1);
+            columns.map(move |column| row * width + column)
+        });
+        let painted = around.filter_map(|at| pixels.get(at).copied());
+        if let Some([b, g, r, _]) = painted.max_by_key(|one| one[3]).filter(|one| one[3] > 0)
+            && let Some(own) = pixels.get_mut(ix)
+        {
+            *own = [b, g, r, 0];
+        }
+    }
+}
+
+fn frame(width: u32, height: u32, data: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = image::RgbaImage::from_raw(width, height, data)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+}
+
+pub(crate) fn render_image(pixels: Pixels) -> Option<Arc<RenderImage>> {
+    let (width, height) = (pixels.width(), pixels.height());
+    frame(width, height, unmultiplied(pixels))
+}
+
+/// Como [`render_image`], para o que pode aparecer reduzido.
+pub(crate) fn resizable_image(pixels: Pixels) -> Option<Arc<RenderImage>> {
+    let (width, height) = (pixels.width(), pixels.height());
+    let mut data = unmultiplied(pixels);
+    spread(&mut data, width as usize);
+    frame(width, height, data)
 }
 
 /// O motivo de um arquivo não poder ser lido.
@@ -126,4 +166,17 @@ pub(crate) fn reason(error: Error) -> SharedString {
         "draw.error.detail",
         &[("line", &line), ("reason", &problem)],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_see_through_pixel_takes_the_colour_beside_it() {
+        let mut data = [[0; 4], [0; 4], [10, 20, 30, 255], [0; 4]].concat();
+        spread(&mut data, 2);
+        let beside = [10, 20, 30, 0];
+        assert_eq!(data, [beside, beside, [10, 20, 30, 255], beside].concat());
+    }
 }

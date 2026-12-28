@@ -8,12 +8,11 @@ use gpui_kit::{
     ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image, ImageFormat, Modifiers,
     TestAppContext, VisualTestContext,
 };
-use scriba_app::app;
 use scriba_app::settings::ThemeChoice;
 use scriba_plugin_draw::scene::{Element, Kind, MAX_BYTES, MAX_ELEMENTS, Scene};
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, PNG, active_text, board, click, drawings, on, open};
+use crate::draw::{NOTE, PNG, active_text, board, click, drawings, on, open, set_theme};
 
 fn saved(shell: &Shell, cx: &mut VisualTestContext) -> Vec<Element> {
     cx.executor().advance_clock(Duration::from_millis(300));
@@ -244,11 +243,8 @@ fn files_the_board_refuses_are_not_read_and_warn_once(cx: &mut TestAppContext) {
 fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
     let (shell, cx) = open(cx, &dir, on());
-    let set_theme = |cx: &mut VisualTestContext, theme| {
-        cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
-        settle(cx);
-    };
     set_theme(cx, ThemeChoice::Light);
+    settle(cx);
     open_note(&shell, cx, "desenho.excalidraw.md");
     saved(&shell, cx);
     click(cx, "draw-board");
@@ -258,6 +254,7 @@ fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut Test
     keys(cx, "ctrl-z");
     saved(&shell, cx);
     set_theme(cx, ThemeChoice::Dark);
+    settle(cx);
     keys(cx, "ctrl-y");
     saved(&shell, cx);
     // O refazer não escolhe: o clique no meio, onde a imagem caiu.
@@ -271,11 +268,8 @@ fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut Test
 fn an_erased_image_leaves_the_file_and_undo_brings_it_back(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
     let (shell, cx) = open(cx, &dir, on());
-    let set_theme = |cx: &mut VisualTestContext, theme| {
-        cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
-        settle(cx);
-    };
     set_theme(cx, ThemeChoice::Light);
+    settle(cx);
     open_note(&shell, cx, "desenho.excalidraw.md");
     click(cx, "draw-board");
     let before = saved(&shell, cx).len();
@@ -289,6 +283,7 @@ fn an_erased_image_leaves_the_file_and_undo_brings_it_back(cx: &mut TestAppConte
     );
     // Lido de novo, o desenho já não cita a imagem.
     set_theme(cx, ThemeChoice::Dark);
+    settle(cx);
     keys(cx, "ctrl-z");
     assert_eq!(saved(&shell, cx).len(), before);
     let text = active_text(&shell, cx);
@@ -314,6 +309,13 @@ fn a_drawing_past_the_limit_warns_once_and_undo_saves_again(cx: &mut TestAppCont
     assert_eq!(paste(cx, "dois"), 1);
     assert_eq!(paste(cx, "três"), 1);
     assert_eq!(warnings(cx), 1);
+    // O que não pôde ser escrito não se perde quando o desenho é lido de novo.
+    let shown =
+        |cx: &mut VisualTestContext| board(&shell, cx).read_with(cx, |board, _| board.elements());
+    assert_eq!(shown(cx), 3);
+    set_theme(cx, ThemeChoice::Dark);
+    settle(cx);
+    assert_eq!(shown(cx), 3);
     // De volta ao que cabe, o que se muda é escrito.
     keys(cx, "ctrl-z");
     keys(cx, "ctrl-z");

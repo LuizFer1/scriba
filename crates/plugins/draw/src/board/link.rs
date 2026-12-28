@@ -8,7 +8,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use scriba_core::links::{LinkKind, extract};
 use scriba_shell::app::zoomed;
-use scriba_shell::theme::metrics::{DRAW_BAR_ICON, DRAW_LINK, RADIUS_MD};
+use scriba_shell::theme::metrics::{DRAW_LINK, DRAW_SWATCH_PLUS, RADIUS_MD, SPACE_1};
 use scriba_shell::workspace::chrome::icon_button;
 
 use super::Board;
@@ -91,6 +91,10 @@ impl Board {
             return Vec::new();
         }
         let side = f32::from(zoomed(cx, DRAW_LINK));
+        // Perto da borda, o botão fica inteiro à vista.
+        let most = self
+            .size()
+            .map(|room| (room as f32 - side - SPACE_1).max(SPACE_1));
         let view = self.camera.visible(self.size());
         let zoom = self.camera.zoom;
         let elements = sheet.editor.scene().elements.iter();
@@ -109,15 +113,17 @@ impl Board {
             .map(|(ix, ([x, y], to))| {
                 let left = (x * zoom + self.camera.pan[0]) as f32 - side / 2.;
                 let top = (y * zoom + self.camera.pan[1]) as f32 - side / 2.;
+                let (left, top) = (left.clamp(SPACE_1, most[0]), top.clamp(SPACE_1, most[1]));
                 let label = SharedString::from(to.0.clone());
                 let button = icon_button(
                     ("draw-link", ix),
                     IconName::Link,
                     DRAW_LINK,
-                    DRAW_BAR_ICON,
+                    DRAW_SWATCH_PLUS,
                     false,
                     cx,
                 )
+                .text_color(cx.theme().link)
                 .tooltip(label.clone())
                 .accessibility_label(label)
                 .on_click(cx.listener(
@@ -136,6 +142,8 @@ impl Board {
                     .left(px(left))
                     .top(px(top))
                     .rounded(px(RADIUS_MD))
+                    .border_1()
+                    .border_color(cx.theme().input)
                     .bg(cx.theme().popover)
                     .occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -444,6 +444,9 @@ fn what_would_not_open_again_is_not_written() {
     let mut scene = read(SITE);
     scene.files.insert("f".into(), "a".repeat(MAX_BYTES).into());
     assert_eq!(refused(&scene), Problem::TooLarge);
+    let commas = ",".repeat(MAX_COMMAS + 1);
+    scene.files.insert("f".into(), commas.into());
+    assert_eq!(refused(&scene), Problem::TooLarge);
 }
 
 #[test]

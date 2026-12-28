@@ -163,7 +163,18 @@ fn control_far_and_one_shape_for_both_ends_leave_the_arrow_loose() {
     to(&mut editor, [250., 50.], NONE);
     assert!(editor.tie_hint().is_none());
     to(&mut editor, [296., 50.], NONE);
-    assert!(editor.tie_hint().is_some());
+    let (outline, tip) = editor.tie_hint().unwrap();
+    assert_eq!(tip, [296., 50.]);
+    // Afastado da forma por igual, também nos cantos.
+    let gap = |&at: &Point| {
+        let edge = nearest(&around(element(&editor, "b"), 0.), at);
+        (at[0] - edge[0]).hypot(at[1] - edge[1])
+    };
+    let gaps: Vec<_> = outline.iter().map(gap).collect();
+    assert!(
+        gaps.iter().all(|gap| (gap - gaps[0]).abs() < 1e-6),
+        "{gaps:?}"
+    );
     to(&mut editor, [296., 50.], CTRL);
     assert!(editor.tie_hint().is_none());
 }

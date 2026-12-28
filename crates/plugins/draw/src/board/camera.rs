@@ -25,15 +25,17 @@ impl Default for Camera {
 
 impl Camera {
     /// Mostra `area` inteira no meio de uma vista de `size`, sem passar de 100%.
-    pub fn fit(area: Rect, size: [f64; 2]) -> Self {
-        let zoom = (size[0] / area.width).min(size[1] / area.height);
+    /// `bars` é o que as barras cobrem no alto e embaixo.
+    pub fn fit(area: Rect, size: [f64; 2], [top, bottom]: [f64; 2]) -> Self {
+        let free = (size[1] - top - bottom).max(1.);
+        let zoom = (size[0] / area.width).min(free / area.height);
         let zoom = zoom.min(1.).clamp(MIN_ZOOM, MAX_ZOOM);
         let middle = [area.x + area.width / 2., area.y + area.height / 2.];
         Self {
             zoom,
             pan: [
                 size[0] / 2. - middle[0] * zoom,
-                size[1] / 2. - middle[1] * zoom,
+                top + free / 2. - middle[1] * zoom,
             ],
         }
     }
@@ -118,7 +120,7 @@ mod tests {
             width: 2000.,
             height: 500.,
         };
-        let camera = Camera::fit(area, [1000., 800.]);
+        let camera = Camera::fit(area, [1000., 800.], [0., 0.]);
         assert_eq!(camera.zoom, 0.5);
         assert!(close(camera.to_scene([500., 400.]), [1100., 350.]));
 
@@ -129,8 +131,17 @@ mod tests {
                 ..area
             },
             [1000., 800.],
+            [0., 0.],
         );
         assert_eq!(small.zoom, 1.);
         assert!(close(small.to_scene([500., 400.]), [105., 105.]));
+
+        // Nada fica atrás das barras.
+        let tall = Rect {
+            height: 2000.,
+            ..area
+        };
+        let shown = Camera::fit(tall, [1000., 800.], [66., 60.]).to_screen(tall);
+        assert!(close([shown.y, shown.y + shown.height], [66., 740.]));
     }
 }

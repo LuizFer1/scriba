@@ -98,7 +98,7 @@ impl Job {
         let pixels = render(&tree, f64::from(fit * density), None)?;
         let shown = [size.width() * fit, size.height() * fit];
         let full = [size.width().into(), size.height().into()];
-        Some((files::render_image(pixels)?, shown, full))
+        Some((files::resizable_image(pixels)?, shown, full))
     }
 }
 

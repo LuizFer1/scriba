@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use super::hit::{Quad, hit, reach};
 use super::{Changes, Editor, Modifiers, Point, State, select};
+use crate::paint::margin;
 
 /// De quanto em quanto o caminho da borracha é provado, na tela.
 const STEP: f64 = 8.;
@@ -43,8 +44,8 @@ impl Editor {
         let elements = self.scene.elements.iter().enumerate();
         let under = elements.filter(|(_, one)| {
             select::pickable(one) && {
-                // A caixa antes do contorno, que é caro.
-                let around = Quad::of(one).grown(reach(one, zoom));
+                // A caixa antes do contorno, que é caro. Uma curva passa dela.
+                let around = Quad::of(one).grown(reach(one, zoom) + margin(one));
                 let mut path = path.iter().filter(|&&at| {
                     let [x, y] = around.local(at);
                     x.abs() <= around.half[0] && y.abs() <= around.half[1]

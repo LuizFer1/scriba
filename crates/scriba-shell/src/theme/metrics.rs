@@ -158,7 +158,7 @@ pub const DRAW_ZOOM_VALUE: f32 = 46.;
 pub const DRAW_GRID_DOT: f32 = 2.;
 /// O diálogo de exportar o desenho: a largura, a altura da prévia e a linha.
 pub const DRAW_EXPORT_WIDTH: f32 = 520.;
-pub const DRAW_EXPORT_PREVIEW: f32 = 180.;
+pub const DRAW_EXPORT_PREVIEW: f32 = 212.;
 pub const DRAW_EXPORT_ROW: f32 = 40.;
 /// A barra de ferramentas: do alto do quadro, os botões, o espaço entre eles e
 /// o risco que separa os grupos.
@@ -174,15 +174,23 @@ pub const DRAW_PANEL_TOP: f32 = 66.;
 pub const DRAW_PANEL_BOTTOM: f32 = 60.;
 pub const DRAW_PANEL_WIDTH: f32 = 216.;
 pub const DRAW_PANEL_GAP: f32 = 14.;
+pub const DRAW_LABEL_LINE: f32 = 18.;
 pub const DRAW_SWATCH: f32 = 24.;
+pub const DRAW_SWATCH_PLUS: f32 = 13.;
+/// O anel da cor de agora: quanto se afasta dela e a grossura.
+pub const DRAW_SWATCH_RING: [f32; 2] = [3.5, 1.5];
+pub const DRAW_FONT_SAMPLE: f32 = 15.;
 pub const DRAW_OPTION_HEIGHT: f32 = 30.;
 pub const DRAW_OPTION_WIDTH: f32 = 34.;
 pub const DRAW_OPACITY_VALUE: f32 = 26.;
 /// As alças da escolha no quadro: o lado e o canto das quadradas.
 pub const DRAW_HANDLE: f32 = 10.;
+pub const DRAW_HANDLE_RADIUS: f32 = 2.;
+/// Onde uma seta vai prender: a grossura do contorno, e o raio e a borda do
+/// círculo na ponta dela.
+pub const DRAW_TIE: [f32; 3] = [2., 5., 1.5];
 /// O botão do link de um elemento do quadro.
 pub const DRAW_LINK: f32 = 22.;
-pub const DRAW_HANDLE_RADIUS: f32 = 2.;
 /// O cartão de tarefa, em pixels a 100%: tamanho, caixa e folga até "Espera por".
 pub const GRAPH_CARD: [f32; 2] = [220., 56.];
 pub const GRAPH_CARD_CHECK: f32 = 17.;
