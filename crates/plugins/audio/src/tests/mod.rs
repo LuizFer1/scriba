@@ -10,6 +10,7 @@ mod recorder;
 mod resample;
 mod stretch;
 mod transcribe;
+mod volume;
 
 use std::io::{self, Cursor, Seek, SeekFrom, Write};
 use std::path::Path;

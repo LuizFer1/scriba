@@ -40,6 +40,8 @@ unicode-segmentation = "=1.14.0"
 gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit", "menu-state"] }
 auto-launch = "=0.6.0"
 windows-sys = "=0.61.2"
+# As interfaces COM, que o `windows-sys` não tem; já vinha com o GPUI.
+windows = "=0.62.2"
 rustix = "=1.1.6"
 raw-window-handle = "=0.6.2"
 # Cache do índice (D2).

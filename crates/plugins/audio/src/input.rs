@@ -1,6 +1,7 @@
 //! De onde vem o som: a interface que os testes imitam e o microfone de
 //! verdade, pelo `cpal`. O do `rodio` não serve: guarda só 100 ms e desiste
-//! da gravação em qualquer aviso.
+//! da gravação em qualquer aviso. O som do computador está em
+//! [`crate::computer`].
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,25 +9,27 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
 use rodio::cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use rodio::cpal::{self, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
+use rodio::cpal::{
+    self, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedStreamConfig,
+};
 
 /// Blocos na fila entre o driver e quem grava: uns 10 s.
 pub(crate) const QUEUE: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InputError {
-    /// Nenhum microfone.
+    /// Nenhum aparelho.
     NoDevice,
     /// O escolhido nas configurações não está ligado.
     Unplugged,
-    /// O sistema não deixa usar o microfone.
+    /// O sistema não deixa usar o aparelho.
     Denied,
     /// Parou no meio.
     Lost,
     Other(String),
 }
 
-/// Um microfone que se pode escolher.
+/// Um aparelho que se pode escolher.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     /// O que se guarda e com que se abre.
@@ -36,15 +39,15 @@ pub struct Device {
 }
 
 pub trait Input: Send + Sync {
-    /// Abre o microfone de identificador `device`, ou o do sistema.
+    /// Abre o aparelho de identificador `device`, ou o do sistema.
     fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError>;
-    /// Os microfones que [`Self::open`] aceita; vazio se não dá para listar.
+    /// Os aparelhos que [`Self::open`] aceita; vazio se não dá para listar.
     fn devices(&self) -> Vec<Device> {
         Vec::new()
     }
 }
 
-/// Um microfone aberto. Soltar fecha.
+/// Um aparelho aberto. Soltar fecha.
 pub trait Stream {
     fn rate(&self) -> u32;
     fn channels(&self) -> u16;
@@ -57,43 +60,72 @@ pub trait Stream {
 pub struct Microphone;
 
 impl Input for Microphone {
-    fn open(&self, device: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
-        let chosen = device.is_some();
-        // O escolhido pode sumir entre ser achado e ser aberto.
-        let failed = |error| match open_error(error) {
-            InputError::NoDevice if chosen => InputError::Unplugged,
-            error => error,
+    fn open(&self, id: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
+        let host = cpal::default_host();
+        let device = match id {
+            Some(id) => find(id, host.input_devices())?,
+            None => host.default_input_device().ok_or(InputError::NoDevice)?,
         };
-        let device = find(device)?;
-        let supported = device.default_input_config().map_err(failed)?;
-        let config = supported.config();
-        let (send, blocks) = sync_channel(QUEUE);
-        let lost = Arc::new(AtomicBool::new(false));
-        let flag = lost.clone();
-        let stream = match supported.sample_format() {
-            SampleFormat::F32 => build::<f32>(&device, config, send, flag),
-            SampleFormat::I16 => build::<i16>(&device, config, send, flag),
-            SampleFormat::I24 => build::<cpal::I24>(&device, config, send, flag),
-            SampleFormat::I32 => build::<i32>(&device, config, send, flag),
-            SampleFormat::U8 => build::<u8>(&device, config, send, flag),
-            format => return Err(InputError::Other(format!("sample format {format}"))),
-        }
-        .map_err(failed)?;
-        stream.play().map_err(failed)?;
-        Ok(Box::new(Capture {
-            queue: Queue { blocks, lost },
-            config,
-            _stream: stream,
-        }))
+        capture(&device, device.default_input_config(), id.is_some())
     }
 
     fn devices(&self) -> Vec<Device> {
-        let devices = cpal::default_host().input_devices();
-        devices.map_or_else(
-            |_| Vec::new(),
-            |all| choices(all.filter_map(listed).collect()),
-        )
+        list(cpal::default_host().input_devices())
     }
+}
+
+/// Abre `device`, `chosen` nas configurações ou o do sistema, com o som como
+/// ele o entrega.
+pub(crate) fn capture(
+    device: &cpal::Device,
+    supported: Result<SupportedStreamConfig, cpal::Error>,
+    chosen: bool,
+) -> Result<Box<dyn Stream>, InputError> {
+    // O escolhido pode sumir entre ser achado e ser aberto.
+    let failed = |error| match open_error(error) {
+        InputError::NoDevice if chosen => InputError::Unplugged,
+        error => error,
+    };
+    let supported = supported.map_err(failed)?;
+    let config = supported.config();
+    let (send, blocks) = sync_channel(QUEUE);
+    let lost = Arc::new(AtomicBool::new(false));
+    let flag = lost.clone();
+    let stream = match supported.sample_format() {
+        SampleFormat::F32 => build::<f32>(device, config, send, flag),
+        SampleFormat::I16 => build::<i16>(device, config, send, flag),
+        SampleFormat::I24 => build::<cpal::I24>(device, config, send, flag),
+        SampleFormat::I32 => build::<i32>(device, config, send, flag),
+        SampleFormat::U8 => build::<u8>(device, config, send, flag),
+        format => return Err(InputError::Other(format!("sample format {format}"))),
+    }
+    .map_err(failed)?;
+    stream.play().map_err(failed)?;
+    Ok(Box::new(Capture {
+        queue: Queue { blocks, lost },
+        config,
+        _stream: stream,
+    }))
+}
+
+type Found<I> = Result<I, cpal::Error>;
+
+/// Uma opção para cada um de `found`.
+pub(crate) fn list(found: Found<impl Iterator<Item = cpal::Device>>) -> Vec<Device> {
+    found.map_or_else(
+        |_| Vec::new(),
+        |all| choices(all.filter_map(listed).collect()),
+    )
+}
+
+/// O aparelho `id`, se está entre `found`.
+pub(crate) fn find(
+    id: &str,
+    found: Found<impl Iterator<Item = cpal::Device>>,
+) -> Result<cpal::Device, InputError> {
+    let mut all = found.map_err(open_error)?;
+    let found = all.find(|device| device.id().is_ok_and(|found| found.to_string() == id));
+    found.ok_or(InputError::Unplugged)
 }
 
 fn listed(device: cpal::Device) -> Option<Device> {
@@ -131,16 +163,6 @@ pub(crate) fn choices(all: Vec<Device>) -> Vec<Device> {
     kept
 }
 
-fn find(id: Option<&str>) -> Result<cpal::Device, InputError> {
-    let host = cpal::default_host();
-    let Some(id) = id else {
-        return host.default_input_device().ok_or(InputError::NoDevice);
-    };
-    let mut all = host.input_devices().map_err(open_error)?;
-    let found = all.find(|device| device.id().is_ok_and(|found| found.to_string() == id));
-    found.ok_or(InputError::Unplugged)
-}
-
 fn build<T: SizedSample>(
     device: &cpal::Device,
     config: StreamConfig,
@@ -154,7 +176,7 @@ where
     device.build_input_stream(
         config,
         move |data: &[T], _: &_| {
-            // Perdido o microfone, o que ainda chega é de um aparelho trocado.
+            // Perdido o aparelho, o que ainda chega é de outro.
             if gone.load(Ordering::Acquire) {
                 return;
             }
@@ -195,7 +217,7 @@ pub(crate) fn open_error(error: cpal::Error) -> InputError {
     }
 }
 
-/// O que o driver entregou e o aviso de que o microfone se foi.
+/// O que o driver entregou e o aviso de que o aparelho se foi.
 pub(crate) struct Queue {
     pub(crate) blocks: Receiver<Vec<f32>>,
     pub(crate) lost: Arc<AtomicBool>,
