@@ -306,7 +306,7 @@ fn the_text_of_a_deleted_note_can_be_copied(cx: &mut TestAppContext) {
     open_note(&shell, desk.rig.cx, "b.md");
     std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
     typing.say(Event::Done);
-    desk.rig.shows("transcribe-refused");
+    desk.rig.shows("transcribe-no-note");
     // Só ali o texto existe: o aviso não some sozinho.
     wait(desk.rig.cx, 60);
     rename(&shell, desk.rig.cx, "a.wav", "x.wav", false);
@@ -330,13 +330,25 @@ fn a_text_that_no_note_received_is_also_at_the_player(cx: &mut TestAppContext) {
     open_note(&shell, desk.rig.cx, "b.md");
     std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
     dictate(&typing);
-    desk.rig.shows("transcribe-refused");
+    desk.rig.shows("transcribe-no-note");
     desk.rig
         .shows("transcribe-text-O texto não entrou na nota.");
     desk.rig.click("transcribe-copy-c.wav");
     let text = "Primeira frase.\n\nSegunda.";
     assert_eq!(copied(&desk.rig.cx.cx).as_deref(), Some(text));
     desk.rig.shows("audio-transcribe-c.wav");
+}
+
+#[gpui_kit::test]
+fn a_note_that_lost_the_audio_is_named(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    let typing = halfway(&mut desk);
+    let shell = desk.rig.shell.clone();
+    open_note(&shell, desk.rig.cx, "b.md");
+    std::fs::write(desk.rig.dir.path().join("a.md"), "sem áudio\n").unwrap();
+    typing.say(Event::Done);
+    desk.rig.shows("transcribe-refused");
+    assert_eq!(desk.on_disk("a.md"), "sem áudio\n");
 }
 
 #[gpui_kit::test]
@@ -420,7 +432,7 @@ fn a_refused_text_can_be_copied_while_another_audio_is_heard(cx: &mut TestAppCon
     open_note(&shell, desk.rig.cx, "b.md");
     std::fs::remove_file(desk.rig.dir.path().join("a.md")).unwrap();
     typing.say(Event::Done);
-    desk.rig.shows("transcribe-refused");
+    desk.rig.shows("transcribe-no-note");
     desk.started(2);
 
     assert!(!desk.rig.cx.simulate_close());

@@ -134,6 +134,8 @@
   "transcribe.model.time.precise": "7 to 9 min",
   "transcribe.needs_audio": "Put the cursor on the line of an audio file, in Live preview or Source.",
   "transcribe.no_avx2": "Transcription needs a processor with AVX2, which this computer does not have.",
+  "transcribe.no_note.text": "The text of the transcription can be copied.",
+  "transcribe.no_note.title": "The note of the recording is gone",
   "transcribe.off.keep": "Add what's ready and turn off",
   "transcribe.off.lost.copy": "Copy the text and turn off",
   "transcribe.off.lost.ok": "Turn off without the text",

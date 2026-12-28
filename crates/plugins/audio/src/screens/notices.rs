@@ -115,16 +115,22 @@ fn stopped(ticket: &Ticket, cx: &App) -> Notification {
 /// O texto que a nota não recebeu.
 fn refused(ticket: &Ticket, error: &FsError, cx: &App) -> Notification {
     let request = &ticket.request;
-    let text = match error {
+    let title = t("transcribe.refused.title");
+    let (selector, title, text) = match error {
+        FsError::NotFound if !request.has_note() => (
+            "transcribe-no-note",
+            t("transcribe.no_note.title"),
+            t("transcribe.no_note.text"),
+        ),
         FsError::NotFound => {
             let name = audio_name(&request.file);
             let args = [("name", name.as_str()), ("note", request.note.stem())];
-            tf("transcribe.refused.gone", &args)
+            let text = tf("transcribe.refused.gone", &args);
+            ("transcribe-refused", title, text)
         }
-        _ => t("transcribe.refused.other"),
+        _ => ("transcribe-refused", title, t("transcribe.refused.other")),
     };
-    let title = t("transcribe.refused.title");
-    let notice = warning("transcribe-refused", title, text, cx);
+    let notice = warning(selector, title, text, cx);
     let (number, text) = (ticket.id, ticket.text.clone());
     notice.action(move |_, _, cx| {
         let text = text.clone();

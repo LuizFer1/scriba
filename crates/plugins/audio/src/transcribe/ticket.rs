@@ -53,6 +53,11 @@ impl Request {
         })
     }
 
+    /// Se a nota ainda está no vault.
+    pub fn has_note(&self) -> bool {
+        self.vault.join(self.note.as_str()).is_file()
+    }
+
     /// Onde o texto entra.
     pub fn place(&self) -> Place<'_> {
         Place {
