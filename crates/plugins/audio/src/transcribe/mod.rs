@@ -4,6 +4,7 @@
 
 mod chunks;
 mod client;
+mod desk;
 mod download;
 mod engine;
 mod library;
@@ -15,6 +16,7 @@ mod worker;
 
 pub use chunks::append;
 pub use client::{COMMAND, Process, Running, Transcriber};
+pub use desk::{Desk, Tools, install_transcriber};
 pub use download::{Body, DownloadError, Source, Step, Store};
 pub use library::{Library, State};
 pub use machine::{can_transcribe, free_memory};

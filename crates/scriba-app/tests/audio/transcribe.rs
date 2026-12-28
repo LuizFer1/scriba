@@ -6,13 +6,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use gpui_kit::{App, AppContext as _, Context, Entity, Global, TestAppContext};
+use gpui_kit::{App, Context, Entity, Global, TestAppContext};
 use scriba_app::app;
 use scriba_plugin_audio::testing::{Counter, Dictated, Shelf, Typist, models};
 use scriba_plugin_audio::transcribe::{
-    DownloadError, Event, Failure, Library, Model, Outcome, Queue, Request, Stage, State, Store,
-    Ticket,
+    Desk as Shared, DownloadError, Event, Failure, Library, Model, Outcome, Queue, Request, Stage,
+    State, Store, Ticket, Tools, install_transcriber,
 };
+use scriba_shell::plugins::turn_off;
 use scriba_shell::testing::*;
 use tempfile::TempDir;
 
@@ -58,12 +59,17 @@ fn bare<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
         free: |_| None,
         silence: Duration::from_secs(60),
     };
-    let library = rig
-        .cx
-        .update(|_, cx| cx.new(|_| Library::new(store, models)));
-    let queue = rig.cx.update(|_, cx| {
+    let tools = Tools {
+        store,
+        models,
+        transcriber: typist.clone(),
+        able: true,
+        free_memory: || None,
+    };
+    let Shared { library, queue, .. } = rig.cx.update(|_, cx| {
         cx.set_global(Told::default());
-        cx.new(|cx| Queue::new(typist.clone(), library.clone(), tell, cx))
+        install_transcriber(tools, cx);
+        Shared::shared(tell, cx).expect("instalado")
     });
     Desk {
         rig,
@@ -394,4 +400,47 @@ fn a_download_stops_goes_on_and_can_be_erased(cx: &mut TestAppContext) {
     let erased = desk.rig.cx.update(|_, cx| library.update(cx, erase));
     assert!(erased.is_ok());
     assert_eq!(desk.state(light), State::Missing { received: 0 });
+}
+
+#[gpui_kit::test]
+fn keeping_all_places_what_was_heard_of_each_one(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let first = desk.started(1);
+    first.say(Event::Loaded(Duration::from_secs(20)));
+    first.hears("Primeira frase.", 10);
+    first.say(Event::Failed(Failure::Lost));
+    settle(desk.rig.cx);
+    desk.ask("c.wav");
+    let second = desk.started(2);
+    second.say(Event::Loaded(Duration::from_secs(20)));
+    second.hears("Outra.", 5);
+    settle(desk.rig.cx);
+
+    desk.change(|queue, _, cx| {
+        assert!(queue.unsaved().is_some());
+        queue.keep_all(cx);
+        assert!(queue.unsaved().is_none());
+    });
+    let kept = "![[a.wav]]\n\nPrimeira frase.\n\n![[c.wav]]\n\nOutra.\n\nfim\n";
+    assert!(desk.on_disk("a.md").ends_with(kept));
+    assert!(!second.is_alive());
+}
+
+#[gpui_kit::test]
+fn turning_the_plugin_off_ends_the_transcription_and_the_download(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.ask("a.wav");
+    let typing = desk.started(1);
+    desk.shelf.allowed.store(1_000_000, Ordering::SeqCst);
+    let precise = &desk.models[1];
+    desk.download(precise);
+    let received = 1_000_000;
+    desk.becomes(precise, State::Downloading { received });
+
+    desk.rig.cx.update(|_, cx| turn_off(cx, "audio"));
+    settle(desk.rig.cx);
+    assert!(!typing.is_alive());
+    assert_eq!(desk.ticket("a.wav"), None);
+    desk.becomes(precise, State::Missing { received });
 }

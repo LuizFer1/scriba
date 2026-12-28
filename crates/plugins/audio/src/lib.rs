@@ -30,6 +30,7 @@ pub use player::{PlayError, Playback, Player, duration};
 pub use recorder::{RecordError, Recorder, Status};
 pub use service::install_input;
 pub use settings::DEVICES_CHECK;
+pub use transcribe::install_transcriber;
 
 use gpui_kit::assets::IconName;
 use scriba_shell::commands::Command;
@@ -37,6 +38,8 @@ use scriba_shell::commands::shell::{Handler, register_command};
 use scriba_shell::i18n::Locales;
 use scriba_shell::plugins::{About, Brings, Group, Plugin, Profile, Registrar};
 use scriba_shell::views::runtime::{Service, register_service};
+
+use transcribe::Desk;
 
 pub const PLUGIN: Plugin = Plugin {
     id: "audio",
@@ -81,6 +84,11 @@ fn register(cx: &mut Registrar) {
     let service = Service {
         vault_changed: recover::vault_changed,
         leaving: service::leaving,
+        exiting: |cx| {
+            Desk::close(cx);
+            None
+        },
+        off: Desk::close,
         ..Service::IDLE
     };
     register_service(cx, service);

@@ -169,6 +169,13 @@ impl Queue {
         self.tickets.iter().filter(waiting).count()
     }
 
+    /// Um pedido que se perderia ao fechar: em andamento, ou parado no meio com
+    /// texto por decidir.
+    pub fn unsaved(&self) -> Option<&Ticket> {
+        let lost = |one: &&Ticket| one.is_active() || !one.text.is_empty();
+        self.tickets.iter().find(lost)
+    }
+
     fn changed(&self, cx: &mut Context<Self>) {
         cx.notify();
         // A barra de status de todas as janelas mostra a transcrição.
@@ -322,6 +329,15 @@ impl Queue {
             self.changed(cx);
             self.advance(cx);
         }
+    }
+
+    /// Põe nas notas o que já saiu de cada um, para em seguida encerrar tudo.
+    pub fn keep_all(&mut self, cx: &mut Context<Self>) {
+        let all = std::mem::take(&mut self.tickets);
+        for ticket in all.into_iter().filter(|one| !one.text.is_empty()) {
+            self.finish(ticket, cx);
+        }
+        self.changed(cx);
     }
 
     /// Encerra tudo: o plugin foi desligado, ou o app vai fechar.
