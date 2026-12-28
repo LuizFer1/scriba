@@ -16,6 +16,8 @@ pub(crate) enum Command {
     Duplicate,
     Lock,
     Align(Align),
+    Undo,
+    Redo,
 }
 
 impl Editor {
@@ -24,13 +26,16 @@ impl Editor {
         if self.busy() {
             return Changes::default();
         }
-        match command {
+        let changes = match command {
+            Command::Undo => return self.undo(true),
+            Command::Redo => return self.undo(false),
             Command::Layer(to) => self.layer(to),
             Command::Group => self.group(),
             Command::Ungroup => self.ungroup(),
             Command::Duplicate => self.duplicate([COPY_OFFSET; 2]),
             Command::Lock => self.lock(),
             Command::Align(to) => self.align(to),
-        }
+        };
+        self.recorded(changes)
     }
 }

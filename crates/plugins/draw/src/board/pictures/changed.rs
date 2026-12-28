@@ -51,9 +51,8 @@ pub(in crate::board) fn change(
         let places = order.iter().enumerate();
         let places: HashMap<usize, usize> = places.map(|(now, &was)| (was, now)).collect();
         for layer in layers.iter_mut() {
-            if let Some(&now) = places.get(&layer.element) {
-                layer.element = now;
-            }
+            // Sem lugar novo, o elemento saiu da cena.
+            layer.element = places.get(&layer.element).copied().unwrap_or(usize::MAX);
         }
         layers.sort_by_key(|layer| layer.element);
     }
@@ -70,19 +69,23 @@ pub(in crate::board) fn change(
     });
     let gone = gone.or_else(|| changes.order.as_ref().map(|_| Vec::new()));
     for &ix in &changes.elements {
-        let added = layers.last().is_none_or(|last| last.element < ix);
+        let place = layers.binary_search_by_key(&ix, |layer| layer.element);
         let element = scene.elements.get(ix).filter(|one| !one.is_deleted);
-        if let Some(element) = element.filter(|_| added)
+        if let Some(element) = element
+            && let Err(place) = place
             && let Some(tree) = parse(EMPTY)
         {
-            layers.push(Layer {
-                element: ix,
-                area: area(&[element]),
-                tree: Arc::new(tree),
-                picture: None,
-                version: 0,
-                stale: true,
-            });
+            layers.insert(
+                place,
+                Layer {
+                    element: ix,
+                    area: area(&[element]),
+                    tree: Arc::new(tree),
+                    picture: None,
+                    version: 0,
+                    stale: true,
+                },
+            );
         }
     }
     let changed = changes.elements.iter();

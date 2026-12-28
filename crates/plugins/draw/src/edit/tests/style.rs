@@ -69,7 +69,7 @@ fn the_last_style_goes_to_the_next_element_also_after_reading_again() {
     old.choose(Tool::Ellipse);
     old.set(Prop::Width, json!(4));
     let mut new = editor(json!([]));
-    new.keep(&old);
+    new.keep(&old, false);
     assert_eq!(
         new.properties(&[Prop::Width]),
         [(Prop::Width, Some(json!(4)))]

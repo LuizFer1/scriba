@@ -345,6 +345,7 @@ mod alarms;
 mod bases;
 mod calendar;
 mod draw;
+mod draw_history;
 mod draw_text;
 mod draw_tools;
 mod graph;

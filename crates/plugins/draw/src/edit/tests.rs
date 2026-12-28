@@ -9,6 +9,7 @@ use super::{Changes, Editor, Event, Grip, Modifiers, Point, Quad};
 use crate::Camera;
 use crate::scene::{Element, Scene, Stamp};
 
+mod history;
 mod style;
 mod text;
 mod tools;
@@ -439,7 +440,7 @@ fn the_selection_survives_reading_the_scene_again() {
     let mut first = editor(elements.clone());
     click(&mut first, [25., 25.], NONE);
     let mut again = editor(elements);
-    again.keep(&first);
+    again.keep(&first, false);
     assert_eq!(chosen(&again), ["a"]);
 }
 

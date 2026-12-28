@@ -25,6 +25,7 @@ pub(crate) use colors::color;
 pub(crate) use fonts::bundled as bundled_fonts;
 pub(crate) use fonts::line_height;
 pub use images::linked_files;
+pub(crate) use images::{data_url, decode, target as image_target};
 pub(crate) use lines::is_loop;
 pub use raster::{MAX_SIDE, Pixels, Tree, outline_svg, parse, raster, render};
 use rough::Point;

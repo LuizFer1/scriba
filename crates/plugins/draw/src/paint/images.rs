@@ -16,7 +16,7 @@ use crate::scene::{Element, Scene};
 
 /// O alvo de um item de `## Embedded Files` que é um arquivo do vault: nada da
 /// rede, nem equação.
-fn target(listed: &str) -> Option<&str> {
+pub(crate) fn target(listed: &str) -> Option<&str> {
     let inner = listed.trim().trim_start_matches('!').strip_prefix("[[")?;
     let name = inner.split_once("]]")?.0;
     let name = name.split(['|', '#']).next()?.trim();
@@ -33,17 +33,20 @@ fn bytes(context: &Context, element: &Element) -> Option<Vec<u8>> {
     let id = text_field(element, "fileId")?;
     let inline = context.scene.files.get(id);
     match inline.and_then(|file| file.get("dataURL")?.as_str()) {
-        Some(url) => {
-            let (head, data) = url.strip_prefix("data:")?.split_once(',')?;
-            head.ends_with(";base64")
-                .then(|| STANDARD.decode(data).ok())?
-        }
+        Some(url) => decode(url),
         None => (context.load)(target(context.scene.embedded.get(id)?)?),
     }
 }
 
+/// Os bytes de um `dataURL` em base64.
+pub(crate) fn decode(url: &str) -> Option<Vec<u8>> {
+    let (head, data) = url.strip_prefix("data:")?.split_once(',')?;
+    head.ends_with(";base64")
+        .then(|| STANDARD.decode(data).ok())?
+}
+
 /// O tipo vem do começo dos bytes, nunca do nome nem do que o arquivo diz.
-fn data_url(data: Vec<u8>) -> Option<String> {
+pub(crate) fn data_url(data: Vec<u8>) -> Option<String> {
     let (mime, data) = match imagesize::image_type(&data) {
         Ok(ImageType::Png) => ("image/png", data),
         Ok(ImageType::Jpeg) => ("image/jpeg", data),

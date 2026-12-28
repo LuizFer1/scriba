@@ -36,7 +36,7 @@ pub(crate) enum Tool {
 
 impl Tool {
     /// O `type` do elemento que a ferramenta cria arrastando. O texto é escrito
-    /// (`text.rs`) e a imagem ainda não cria.
+    /// (`text.rs`) e a imagem vem de um arquivo.
     fn shape(self) -> Option<&'static str> {
         match self {
             Self::Rectangle => Some("rectangle"),
@@ -255,7 +255,7 @@ impl Editor {
                 self.entered = None;
             }
         }
-        changes
+        self.recorded(changes)
     }
 
     pub(super) fn fresh_seed(&mut self) -> u64 {
@@ -282,6 +282,26 @@ impl Editor {
                 return id;
             }
         }
+    }
+
+    /// Uma imagem de `size` no alto da cena, com os bytes em `file`.
+    pub(super) fn add_image(&mut self, file: &str, at: Point, [width, height]: [f64; 2]) -> usize {
+        let (id, seed) = (self.fresh_id(ID_LENGTH, 64), self.fresh_seed());
+        let mut element = blank("image", id, at, self.clock, seed);
+        (element.width, element.height) = (width, height);
+        element.stroke_color = "transparent".into();
+        for (key, value) in [
+            ("fileId", json!(file)),
+            ("status", json!("saved")),
+            ("scale", json!([1, 1])),
+            ("crop", Value::Null),
+        ] {
+            element.raw.insert(key.into(), value);
+        }
+        self.scene.elements.push(element);
+        let ix = self.scene.elements.len() - 1;
+        super::order::reindex(&mut self.scene.elements, &BTreeSet::from([ix]));
+        ix
     }
 
     fn add(&mut self, at: Point) -> Option<usize> {

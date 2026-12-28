@@ -169,6 +169,10 @@ impl Board {
 
     fn choose(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_text(window, cx);
+        // A imagem não é uma ferramenta: o arquivo é escolhido na hora.
+        if tool == Tool::Image {
+            return self.pick_image(window, cx);
+        }
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };

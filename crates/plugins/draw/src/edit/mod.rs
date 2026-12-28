@@ -2,11 +2,13 @@
 //! redimensiona, gira, cria, apaga e escreve nos elementos da cena. Os pontos são da cena; o
 //! zoom só diz o tamanho das folgas, que são na tela.
 
+mod clipboard;
 mod command;
 mod create;
 mod duplicate;
 mod eraser;
 mod group;
+mod history;
 mod hit;
 mod index;
 mod order;
@@ -24,11 +26,13 @@ use serde_json::Value;
 
 use crate::paint::Rect;
 use crate::scene::{Element, Kind, Scene, Stamp};
+pub(crate) use clipboard::Source;
 pub(crate) use command::Command;
 use create::Creation;
 pub(crate) use create::Tool;
 use eraser::Erasing;
 pub(crate) use group::Align;
+use history::History;
 pub(crate) use hit::{PAD, Quad};
 pub(crate) use order::Layering;
 pub(crate) use style::{Prop, number};
@@ -140,11 +144,13 @@ pub(crate) struct Editor {
     /// De onde saem os ids e as sementes dos elementos novos.
     clock: Stamp,
     made: u64,
+    history: History,
 }
 
 impl Editor {
     pub fn new(scene: Scene) -> Self {
         Self {
+            history: History::new(&scene),
             scene,
             selected: BTreeSet::new(),
             entered: None,
@@ -202,8 +208,12 @@ impl Editor {
         }
     }
 
-    /// Depois de ler a cena de novo, escolhe os mesmos elementos, pelo id.
-    pub fn keep(&mut self, old: &Editor) {
+    /// Depois de ler a cena de novo, escolhe os mesmos elementos, pelo id. Se o
+    /// texto é o que o quadro escreveu (`same_text`), o desfazer continua.
+    pub fn keep(&mut self, old: &Editor, same_text: bool) {
+        if same_text {
+            self.history = History::carried(&old.history, &self.scene);
+        }
         let ids: BTreeSet<&str> = old.selected().map(|one| one.id.as_str()).collect();
         let elements = self.scene.elements.iter().enumerate();
         self.selected = elements
@@ -218,6 +228,11 @@ impl Editor {
     }
 
     pub fn pointer(&mut self, event: Event, modifiers: Modifiers) -> Changes {
+        let changes = self.handle(event, modifiers);
+        self.recorded(changes)
+    }
+
+    fn handle(&mut self, event: Event, modifiers: Modifiers) -> Changes {
         match event {
             Event::Down { at, zoom, clicks } => self.down(at, zoom, clicks, modifiers),
             Event::Move { at } => match self.state {

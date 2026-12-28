@@ -13,7 +13,7 @@ use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
-use super::{Board, Sheet, dot_step, pictures};
+use super::{Board, Sheet, clipboard, dot_step, pictures};
 use crate::edit::{Align as AlignTo, Command, Event, Layering, Tool};
 use crate::files;
 use crate::scene::Error;
@@ -46,6 +46,9 @@ fn arrange_keys() -> impl Iterator<Item = (&'static str, Command)> {
         ("ctrl-shift-right", align(0, 1.)),
         ("ctrl-shift-up", align(1, -1.)),
         ("ctrl-shift-down", align(1, 1.)),
+        ("ctrl-z", Undo),
+        ("ctrl-y", Redo),
+        ("ctrl-shift-z", Redo),
     ]
     .into_iter()
 }
@@ -58,6 +61,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         // Onde o sistema entrega o caractere no lugar da tecla.
         KeyBinding::new("!", FitAll, context),
     ]);
+    clipboard::bind_keys(cx, context);
     cx.bind_keys(
         arrange_keys().map(|(keys, command)| KeyBinding::new(keys, Arrange(command), context)),
     );
@@ -91,6 +95,7 @@ impl Board {
     }
 
     fn moved(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.pointer = Some(event.position);
         let Some(last) = self.dragging else {
             return self.drag_elements(event, window, cx);
         };
@@ -274,6 +279,9 @@ impl Board {
             .on_action(cx.listener(|this, arrange: &Arrange, window, cx| {
                 this.act(window, cx, |editor| editor.run(arrange.0))
             }))
+            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::paste))
+            .on_drop(cx.listener(Self::drop_files))
             .on_scroll(cx.listener(Self::wheel))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.field.is_some() || this.panel.typing() {

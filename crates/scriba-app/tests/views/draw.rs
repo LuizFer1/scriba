@@ -20,7 +20,7 @@ use tempfile::TempDir;
 pub(crate) const NOTE: &str = include_str!("../../../plugins/draw/tests/files/plain.excalidraw.md");
 const SITE: &str = include_str!("../../../plugins/draw/tests/files/site.excalidraw");
 /// Um PNG de 1x1 pixel.
-const PNG: &[u8] = &[
+pub(crate) const PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae,
     0x42, 0x60, 0x82,

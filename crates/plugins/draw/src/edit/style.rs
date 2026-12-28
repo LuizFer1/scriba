@@ -165,6 +165,11 @@ impl Editor {
     /// Dá o valor aos escolhidos e ao próximo elemento. Uma mudança só, ainda
     /// que sejam vários.
     pub fn set(&mut self, prop: Prop, value: Value) -> Changes {
+        let changes = self.restyle(prop, value);
+        self.recorded(changes)
+    }
+
+    fn restyle(&mut self, prop: Prop, value: Value) -> Changes {
         self.style.insert(prop, value.clone());
         if self.busy() || self.selected.is_empty() {
             return Changes::default();

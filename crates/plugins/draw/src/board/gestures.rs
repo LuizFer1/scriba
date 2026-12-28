@@ -17,7 +17,7 @@ const SAVE_AFTER: Duration = Duration::from_millis(300);
 /// Quanto o laço cobre o que está debaixo dele.
 const LASSO_OPACITY: f32 = 0.1;
 
-fn stamp() -> Stamp {
+pub(super) fn stamp() -> Stamp {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default();
     Stamp {
@@ -76,13 +76,15 @@ impl Board {
 
     /// Leva às imagens o que mudou na cena.
     pub(super) fn redraw(&mut self, changes: &Changes, cx: &mut Context<Self>) {
-        if !changes.elements.is_empty() {
+        // Desfazer uma criação só muda a ordem.
+        let changed = !changes.elements.is_empty() || changes.order.is_some();
+        if changed {
             self.forget_preview();
         }
         let Some(Ok(sheet)) = &mut self.sheet else {
             return;
         };
-        if !changes.elements.is_empty() {
+        if changed {
             self.edits += 1;
             // Aqui só a geometria; o desenho de novo vai com a próxima pintura.
             let gone = pictures::change(&mut sheet.layers, sheet.editor.scene(), changes);
@@ -105,7 +107,7 @@ impl Board {
         cx.notify();
     }
 
-    fn scene_point(&self, at: Point<Pixels>) -> ScenePoint {
+    pub(super) fn scene_point(&self, at: Point<Pixels>) -> ScenePoint {
         self.camera.to_scene(self.local(at))
     }
 

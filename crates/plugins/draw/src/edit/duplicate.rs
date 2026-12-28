@@ -72,19 +72,11 @@ impl Editor {
     /// Um nome novo para cada elemento de `copied` e para cada grupo que vai
     /// inteiro. O grupo que só vai em parte, como o em que se entrou, ganha as
     /// cópias.
-    fn names(&mut self, copied: &BTreeSet<usize>) -> Names {
+    fn names(&mut self, originals: &[Element], partial: &BTreeSet<String>) -> Names {
         let mut ids = HashMap::new();
         let mut taken = BTreeSet::new();
-        for &ix in copied {
-            let Some((id, kind)) = self
-                .scene
-                .elements
-                .get(ix)
-                .map(|one| (one.id.clone(), one.kind))
-            else {
-                continue;
-            };
-            let length = if kind == Kind::Text {
+        for element in originals {
+            let length = if element.kind == Kind::Text {
                 text::ID_LENGTH
             } else {
                 ID_LENGTH
@@ -96,38 +88,30 @@ impl Editor {
                     break new;
                 }
             };
-            ids.insert(id, new);
+            ids.insert(element.id.clone(), new);
         }
-        let mut partial = BTreeSet::new();
-        let mut whole = BTreeSet::new();
-        for (ix, element) in self.scene.elements.iter().enumerate() {
-            let set = match copied.contains(&ix) {
-                true => &mut whole,
-                false if select::pickable(element) => &mut partial,
-                false => continue,
-            };
-            set.extend(element.group_ids.iter().cloned());
-        }
+        let whole: BTreeSet<String> = originals
+            .iter()
+            .flat_map(|one| one.group_ids.iter().cloned())
+            .collect();
         let groups = whole
-            .difference(&partial)
+            .difference(partial)
             .map(|group| (group.clone(), self.fresh_id(ID_LENGTH, 64)))
             .collect();
         Names { ids, groups }
     }
 
-    /// Copia os escolhidos, `by` adiante, e escolhe as cópias.
-    pub(super) fn duplicate(&mut self, by: Point) -> Changes {
-        let copied = select::followers(&self.scene, &self.selected, true);
-        if copied.is_empty() {
-            return Changes::default();
-        }
-        let names = self.names(&copied);
+    /// Põe no alto da cena cópias de `originals`, `by` adiante, e devolve os
+    /// lugares delas.
+    pub(super) fn add_copies(
+        &mut self,
+        originals: &[Element],
+        partial: &BTreeSet<String>,
+        by: Point,
+    ) -> Vec<usize> {
+        let names = self.names(originals, partial);
         let first = self.scene.elements.len();
-        let mut selected = BTreeSet::new();
-        for &ix in &copied {
-            let Some(element) = self.scene.elements.get(ix) else {
-                continue;
-            };
+        for element in originals {
             let mut copy = copy_of(element, &names, by);
             copy.seed = (self.fresh_seed() >> 33) as i64;
             for (key, value) in [
@@ -138,16 +122,58 @@ impl Editor {
             ] {
                 copy.raw.insert(key.into(), value);
             }
-            if self.selected.contains(&ix) {
-                selected.insert(self.scene.elements.len());
-            }
             self.scene.elements.push(copy);
+        }
+        // Uma moldura que não veio junto nem está na cena não recorta nada.
+        let frames: BTreeSet<&str> = self
+            .scene
+            .elements
+            .iter()
+            .filter(|one| one.kind == Kind::Frame)
+            .map(|one| one.id.as_str())
+            .collect();
+        let lost: Vec<usize> = (first..self.scene.elements.len())
+            .filter(|&ix| {
+                let frame = self.scene.elements.get(ix);
+                let frame = frame.and_then(|one| one.raw.get("frameId")?.as_str());
+                frame.is_some_and(|id| !frames.contains(id))
+            })
+            .collect();
+        for ix in lost {
+            if let Some(element) = self.scene.elements.get_mut(ix) {
+                element.raw.insert("frameId".into(), Value::Null);
+            }
         }
         let added: BTreeSet<usize> = (first..self.scene.elements.len()).collect();
         reindex(&mut self.scene.elements, &added);
-        self.selected = selected;
+        added.into_iter().collect()
+    }
+
+    /// Copia os escolhidos, `by` adiante, e escolhe as cópias.
+    pub(super) fn duplicate(&mut self, by: Point) -> Changes {
+        let copied = select::followers(&self.scene, &self.selected, true);
+        if copied.is_empty() {
+            return Changes::default();
+        }
+        // Os grupos de quem fica.
+        let elements = self.scene.elements.iter().enumerate();
+        let partial: BTreeSet<String> = elements
+            .filter(|(ix, one)| !copied.contains(ix) && select::pickable(one))
+            .flat_map(|(_, one)| one.group_ids.iter().cloned())
+            .collect();
+        let originals: Vec<Element> = copied
+            .iter()
+            .filter_map(|&ix| self.scene.elements.get(ix).cloned())
+            .collect();
+        let added = self.add_copies(&originals, &partial, by);
+        self.selected = copied
+            .iter()
+            .zip(&added)
+            .filter(|(ix, _)| self.selected.contains(ix))
+            .map(|(_, &new)| new)
+            .collect();
         Changes {
-            elements: added.into_iter().collect(),
+            elements: added,
             done: true,
             ..Changes::default()
         }

@@ -2,6 +2,7 @@
 //! Ver não muda o arquivo; um gesto que muda a cena é escrito no texto.
 
 mod camera;
+mod clipboard;
 mod gestures;
 mod pictures;
 mod style_panel;
@@ -96,6 +97,8 @@ pub struct Board {
     /// Onde o arrasto da vista passou por último.
     dragging: Option<Point<Pixels>>,
     space: bool,
+    /// Onde o ponteiro passou por último, para colar ali.
+    pointer: Option<Point<Pixels>>,
     painting: Option<Task<()>>,
     /// O zoom acabou de mudar: as imagens antigas ficam esticadas.
     settling: Option<Task<()>>,
@@ -191,6 +194,7 @@ impl Board {
             density: 1.,
             dragging: None,
             space: false,
+            pointer: None,
             painting: None,
             settling: None,
             _subscriptions: subscriptions,
@@ -351,7 +355,8 @@ impl Board {
                 return;
             }
             if let Ok(sheet) = &mut sheet {
-                sheet.editor.keep(&old.editor);
+                let same_text = old.revision == sheet.revision;
+                sheet.editor.keep(&old.editor, same_text);
             }
         }
         self.drop_images(cx);

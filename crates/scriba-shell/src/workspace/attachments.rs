@@ -27,7 +27,7 @@ use crate::i18n::t;
 
 /// Os bytes a gravar e a extensão. PNG e os demais formatos entram como
 /// vieram; só o BMP do Windows vira PNG, que o editor sabe mostrar.
-fn file_of(image: &Image) -> Result<(Vec<u8>, &'static str), FsError> {
+pub fn image_file(image: &Image) -> Result<(Vec<u8>, &'static str), FsError> {
     let extension = match image.format {
         ImageFormat::Png => "png",
         ImageFormat::Jpeg => "jpg",
@@ -248,7 +248,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let stored = file_of(image).and_then(|(bytes, extension)| {
+        let stored = image_file(image).and_then(|(bytes, extension)| {
             let base = format!(
                 "{} {}",
                 t("paste.image_prefix"),
@@ -434,6 +434,39 @@ impl Workspace {
             .update(cx, |index, cx| index.note_saved(path, "", cx));
     }
 
+    /// Grava `bytes` na pasta de anexos da nota de `view`, para uma vista que
+    /// guarda o anexo sem um embed no texto.
+    pub fn store_file(
+        &mut self,
+        view: &Entity<NoteView>,
+        file: (&str, &str),
+        bytes: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<VaultPath, FsError> {
+        let note = self.panes.iter().filter_map(Tab::note);
+        let note = note
+            .filter(|one| one.view == *view)
+            .map(|one| one.path.clone())
+            .next()
+            .ok_or(FsError::NotFound)?;
+        self.create_for(&note, file, bytes, cx)
+    }
+
+    fn create_for(
+        &mut self,
+        note: &VaultPath,
+        file: (&str, &str),
+        bytes: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<VaultPath, FsError> {
+        let fs = self.fs(cx).ok_or(FsError::NotFound)?;
+        let config = self.store.read(cx).config().clone();
+        let mode = self.vault.read(cx).mode;
+        let path = create_attachment(&fs, &config, mode, note, file, bytes)?;
+        self.attachment_created(&path, cx);
+        Ok(path)
+    }
+
     /// Cria o arquivo na pasta de anexos de `id`, atualiza a árvore e o
     /// índice; devolve a nota e o embed.
     fn store_attachment(
@@ -444,15 +477,12 @@ impl Workspace {
         bytes: &[u8],
         cx: &mut Context<Self>,
     ) -> Result<(Entity<NoteView>, String), FsError> {
-        let fs = self.fs(cx).ok_or(FsError::NotFound)?;
         let (view, note) = self
             .note_mut(id)
             .map(|open| (open.view.clone(), open.path.clone()))
             .ok_or(FsError::NotFound)?;
+        let path = self.create_for(&note, (base, extension), bytes, cx)?;
         let config = self.store.read(cx).config().clone();
-        let mode = self.vault.read(cx).mode;
-        let path = create_attachment(&fs, &config, mode, &note, (base, extension), bytes)?;
-        self.attachment_created(&path, cx);
         let embed = embed_of(&self.index.read(cx).data(), &config, &note, &path);
         Ok((view, embed))
     }

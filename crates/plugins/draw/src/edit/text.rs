@@ -37,6 +37,11 @@ pub(crate) struct Typing {
 }
 
 impl Typing {
+    /// Um texto solto que vai nascer em `at`.
+    pub(super) fn at(editor: &mut Editor, at: Point) -> Self {
+        editor.new_text(at, None)
+    }
+
     fn of(element: Element) -> Self {
         let original = normalized(element.source_text().unwrap_or_default());
         Self { element, original }
@@ -427,9 +432,21 @@ impl Editor {
             self.selected = place_of(&self.scene.elements, chosen).into_iter().collect();
         }
         // Mesmo sem mudança aqui: o campo pode ter ido para o texto aberto.
-        Changes {
+        self.recorded(Changes {
             elements: elements.into_iter().collect(),
             done: true,
+            ..Changes::default()
+        })
+    }
+
+    /// Um texto colado vira um elemento solto.
+    pub(super) fn paste_text(&mut self, typing: Typing, value: &str) -> Changes {
+        let elements: Vec<usize> = put(&mut self.scene, &typing, value).into_iter().collect();
+        self.tool = Tool::Select;
+        self.selected = elements.iter().copied().collect();
+        Changes {
+            done: !elements.is_empty(),
+            elements,
             ..Changes::default()
         }
     }
