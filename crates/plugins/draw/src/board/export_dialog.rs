@@ -20,7 +20,7 @@ use scriba_shell::workspace::file_kinds::file_kinds;
 use super::Board;
 use super::gestures::stamp;
 use crate::export::{Format, Options, export, svg};
-use crate::files::{self, Contents};
+use crate::files::{self, Contents, Files};
 use crate::paint::{Theme, fits, parse, render};
 use crate::scene::Scene;
 
@@ -34,6 +34,37 @@ const FORMATS: [(&str, Format); 3] = [
 
 /// A prévia pintada, o tamanho dela na caixa e o do desenho.
 type Preview = (Arc<RenderImage>, [f32; 2], [f64; 2]);
+
+/// Põe o desenho na área de transferência como PNG. As imagens de `found`
+/// ainda são lidas; sem isso, `job` já as tem.
+fn copy_png(mut job: Job, found: Option<Files>, window: &mut Window, cx: &mut App) {
+    job.format = Format::Png;
+    window
+        .spawn(cx, async move |cx| {
+            let png = cx.background_executor().spawn(async move {
+                if let Some(found) = found {
+                    job.contents = Arc::new(files::contents(&found));
+                }
+                job.bytes()
+            });
+            let png = png.await;
+            cx.update(|window, cx| {
+                let copied = png.is_some();
+                if let Some(png) = png {
+                    let image = Image::from_bytes(ImageFormat::Png, png);
+                    cx.write_to_clipboard(ClipboardItem::new_image(&image));
+                }
+                let message = if copied {
+                    "draw.export.copied"
+                } else {
+                    "draw.export.failed"
+                };
+                notice(window, cx, message);
+            })
+            .ok();
+        })
+        .detach();
+}
 
 /// O que exportar, sem depender do diálogo continuar aberto.
 #[derive(Clone)]
@@ -127,29 +158,9 @@ impl ExportDialog {
     }
 
     fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut job = self.job.clone();
-        job.format = Format::Png;
+        let job = self.job.clone();
         window.close_dialog(cx);
-        window
-            .spawn(cx, async move |cx| {
-                let png = cx.background_executor().spawn(async move { job.bytes() });
-                let png = png.await;
-                cx.update(|window, cx| {
-                    let copied = png.is_some();
-                    if let Some(png) = png {
-                        let image = Image::from_bytes(ImageFormat::Png, png);
-                        cx.write_to_clipboard(ClipboardItem::new_image(&image));
-                    }
-                    let message = if copied {
-                        "draw.export.copied"
-                    } else {
-                        "draw.export.failed"
-                    };
-                    notice(window, cx, message);
-                })
-                .ok();
-            })
-            .detach();
+        copy_png(job, None, window, cx);
     }
 
     /// Pergunta onde gravar, na pasta do desenho; por cima de um arquivo, quem
@@ -415,38 +426,59 @@ impl Board {
         Some((folder, name, path.name().to_owned()))
     }
 
-    /// Abre o diálogo sobre o desenho como o texto o diz agora.
-    pub(super) fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// O desenho como o texto o diz agora, no tema em uso, e onde estão as
+    /// imagens dele, ainda por ler.
+    fn export_job(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<(Job, Files)> {
         // O que está por escrever entra no que é exportado.
         self.commit_text(window, cx);
         self.save(window, cx);
+        let scene = Scene::read(&self.note.read(cx).text(cx)).ok()?;
+        let found = files::locate(&files::names(&scene), &self.context, cx);
+        let job = Job {
+            scene: Arc::new(scene),
+            contents: Arc::default(),
+            format: Format::Png,
+            options: Options {
+                only: None,
+                background: true,
+                theme: files::theme(cx),
+                scale: 2,
+            },
+        };
+        Some((job, found))
+    }
+
+    /// "Copiar como PNG" do menu do elemento: só o que está escolhido.
+    pub(crate) fn copy_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Ok(sheet)) = &self.sheet else {
+            return;
+        };
+        let selected = sheet.editor.selected_ids();
+        if selected.is_empty() {
+            return;
+        }
+        if let Some((mut job, found)) = self.export_job(window, cx) {
+            job.options.only = Some(selected);
+            copy_png(job, Some(found), window, cx);
+        }
+    }
+
+    /// Abre o diálogo sobre o desenho.
+    pub(crate) fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((job, found)) = self.export_job(window, cx) else {
+            return;
+        };
         let selected = match &self.sheet {
             Some(Ok(sheet)) => sheet.editor.selected_ids(),
             _ => HashSet::new(),
         };
-        let Ok(scene) = Scene::read(&self.note.read(cx).text(cx)) else {
-            return;
-        };
         let Some((folder, name, own)) = self.export_place(cx) else {
             return;
         };
-        let found = files::locate(&files::names(&scene), &self.context, cx);
-        let options = Options {
-            only: None,
-            background: true,
-            theme: files::theme(cx),
-            scale: 2,
-        };
-        let scene = Arc::new(scene);
         let dialog = cx.new(|cx| {
             cx.on_release(ExportDialog::drop_preview).detach();
             ExportDialog {
-                job: Job {
-                    scene,
-                    contents: Arc::default(),
-                    format: Format::Png,
-                    options,
-                },
+                job,
                 selected,
                 folder,
                 name,

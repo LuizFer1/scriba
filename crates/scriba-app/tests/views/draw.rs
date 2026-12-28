@@ -37,6 +37,14 @@ pub(crate) fn drawings(note: &str) -> TempDir {
     ])
 }
 
+/// O Quadro chega desligado: quase todo teste o liga.
+pub(crate) fn on() -> Settings {
+    Settings {
+        plugins: [("draw".to_owned(), true)].into(),
+        ..Settings::default()
+    }
+}
+
 pub(crate) fn open<'a>(
     cx: &'a mut TestAppContext,
     dir: &TempDir,
@@ -101,7 +109,7 @@ fn both_formats_open_and_looking_around_does_not_change_the_file(cx: &mut TestAp
     let dir = drawings("x\n");
     let files = [("desenho.excalidraw.md", NOTE), ("site.excalidraw", SITE)];
     let before = files.map(|(path, _)| modified(&dir, path));
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     for (path, _) in files {
         open_note(&shell, cx, path);
         let board = board(&shell, cx);
@@ -125,7 +133,7 @@ fn both_formats_open_and_looking_around_does_not_change_the_file(cx: &mut TestAp
 #[gpui_kit::test]
 fn the_bar_the_keys_the_wheel_and_the_middle_button_move_the_view(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "site.excalidraw");
     let opened = camera(&shell, cx);
     let image = board(&shell, cx).read_with(cx, |board, _| board.first_image());
@@ -190,7 +198,7 @@ fn the_bar_the_keys_the_wheel_and_the_middle_button_move_the_view(cx: &mut TestA
 #[gpui_kit::test]
 fn a_file_that_cannot_be_read_says_why_and_shows_its_text(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "quebrado.excalidraw");
     let error = board(&shell, cx).read_with(cx, |board, _| board.error());
     let error = error.expect("erro");
@@ -214,7 +222,7 @@ fn a_note_shows_the_drawing_at_the_asked_width_and_a_double_click_opens_it(
     ] {
         let note = format!("# Nota\n\n![[{target}|120]]\n\nfim\n");
         let dir = drawings(&note);
-        let (shell, cx) = open(cx, &dir, Settings::default());
+        let (shell, cx) = open(cx, &dir, on());
         open_note(&shell, cx, "nota.md");
         let bounds = cx.debug_bounds("draw-embed").expect(target);
         assert_eq!(f32::from(bounds.size.width), 120., "{target}");
@@ -248,7 +256,7 @@ fn a_note_shows_the_drawing_at_the_asked_width_and_a_double_click_opens_it(
 #[gpui_kit::test]
 fn an_embed_of_a_part_shows_the_whole_drawing(cx: &mut TestAppContext) {
     let dir = drawings("# Nota\n\n![[desenho.excalidraw#^frame=x|120]]\n\nfim\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "nota.md");
     let bounds = cx.debug_bounds("draw-embed").expect("desenho");
     assert_eq!(f32::from(bounds.size.width), 120.);
@@ -271,7 +279,7 @@ fn the_old_picture_stays_while_the_new_one_is_painted(cx: &mut TestAppContext) {
             theme: ThemeChoice::Light,
             ..Appearance::default()
         },
-        ..Settings::default()
+        ..on()
     };
     let (shell, cx) = open(cx, &dir, settings);
     open_note(&shell, cx, "nota.md");
@@ -303,7 +311,7 @@ fn the_old_picture_stays_while_the_new_one_is_painted(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn space_drags_the_view_until_the_board_loses_the_focus(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "site.excalidraw");
     let at = cx.debug_bounds("draw-board").unwrap().center();
     let to = at + point(px(25.), px(15.));
@@ -350,7 +358,7 @@ fn space_drags_the_view_until_the_board_loses_the_focus(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn an_embed_is_drawn_again_when_the_file_or_the_theme_changes(cx: &mut TestAppContext) {
     let dir = drawings("# Nota\n\n![[site.excalidraw]]\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "nota.md");
     let first = picture(&shell, cx, "site.excalidraw");
 
@@ -375,7 +383,7 @@ fn an_embed_is_drawn_again_when_the_file_or_the_theme_changes(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn the_tab_follows_a_change_made_outside(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "quebrado.excalidraw");
     assert!(shows(cx, "draw-error"));
 
@@ -393,7 +401,7 @@ fn the_tab_follows_a_change_made_outside(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_cited_image_that_appears_later_is_drawn(cx: &mut TestAppContext) {
     let dir = drawings("# Nota\n\n![[desenho.excalidraw]]\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "nota.md");
     let without = picture(&shell, cx, "desenho.excalidraw.md");
     assert!(!export(&shell, cx, "nota.md").contains("data:image/png"));
@@ -409,7 +417,7 @@ fn a_cited_image_that_appears_later_is_drawn(cx: &mut TestAppContext) {
 fn plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
     let note = "# Nota\n\n![[desenho.excalidraw]]\n";
     let dir = drawings(note);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     open_note(&shell, cx, "nota.md");
     assert!(shows(cx, "draw-embed"));
@@ -447,7 +455,7 @@ fn plugin_leaves_and_comes_back(cx: &mut TestAppContext) {
 fn the_export_has_the_drawing_in_outlines_or_the_reason(cx: &mut TestAppContext) {
     let note = "![[desenho.excalidraw]]\n\n![[desenho.excalidraw.md]]\n\n![[site.excalidraw]]\n\n![[quebrado.excalidraw]]\n";
     let dir = drawings(note);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "nota.md");
     let html = export(&shell, cx, "nota.md");
     assert_eq!(
@@ -482,7 +490,7 @@ fn rectangle(text: &str) -> [f64; 2] {
 #[gpui_kit::test]
 fn a_dragged_element_is_written_to_the_note(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let zoom = camera(&shell, cx).zoom;
     let start = on_screen(&shell, cx, [120., 100.]);
@@ -539,7 +547,7 @@ fn a_gesture_made_while_the_drawing_is_read_again_is_kept(cx: &mut TestAppContex
             theme: ThemeChoice::Light,
             ..Appearance::default()
         },
-        ..Settings::default()
+        ..on()
     };
     let (shell, cx) = open(cx, &dir, settings);
     open_note(&shell, cx, "desenho.excalidraw.md");
@@ -564,7 +572,7 @@ pub(crate) fn active_text(shell: &Shell, cx: &mut VisualTestContext) -> String {
 #[gpui_kit::test]
 fn a_pulled_handle_resizes_the_element_and_its_picture(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let zoom = camera(&shell, cx).zoom;
     let inside = on_screen(&shell, cx, [120., 100.]);
@@ -602,7 +610,7 @@ fn a_pulled_handle_resizes_the_element_and_its_picture(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn losing_the_focus_in_a_drag_ends_the_gesture_where_it_is(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     cx.update(|window, _| window.activate_window());
     settle(cx);
@@ -633,7 +641,7 @@ fn a_dragged_frame_takes_its_child_and_keeps_the_pictures(cx: &mut TestAppContex
         {"id": "a", "type": "rectangle", "x": 50, "y": 50, "width": 20, "height": 20, "frameId": "f"}
     ]}"#;
     let dir = vault(&[("moldura.excalidraw", FRAMED)]);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "moldura.excalidraw");
     let zoom = camera(&shell, cx).zoom;
     let board = board(&shell, cx);

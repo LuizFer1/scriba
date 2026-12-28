@@ -1,11 +1,10 @@
 //! Exportar o desenho pelo menu da aba.
 
 use gpui_kit::{ClipboardEntry, Modifiers, MouseButton, TestAppContext, VisualTestContext};
-use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::Scene;
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, click, drawings, on_screen, open, shows};
+use crate::draw::{NOTE, click, drawings, on, on_screen, open, shows};
 
 /// "Exportar desenho…" é o último item do menu da aba.
 fn open_export(cx: &mut VisualTestContext) {
@@ -21,7 +20,7 @@ fn open_export(cx: &mut VisualTestContext) {
 fn the_tab_menu_saves_and_copies_the_drawing(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
     let out = tempfile::tempdir().unwrap();
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
 
     open_export(cx);
@@ -60,7 +59,7 @@ fn the_tab_menu_saves_and_copies_the_drawing(cx: &mut TestAppContext) {
 fn each_format_shows_its_choices_and_enter_saves_the_selection(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
     let out = tempfile::tempdir().unwrap();
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
 
     // Sem nada escolhido, "Só o que está escolhido" não liga.

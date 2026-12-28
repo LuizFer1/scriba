@@ -4,11 +4,10 @@ use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
-use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, active_text, board, click, drawings, on_screen, open, shows};
+use crate::draw::{NOTE, active_text, board, click, drawings, on, on_screen, open, shows};
 
 /// Os elementos do texto depois da pausa.
 fn saved(shell: &Shell, cx: &mut VisualTestContext) -> Vec<Element> {
@@ -31,7 +30,7 @@ fn drag(shell: &Shell, cx: &mut VisualTestContext, from: [f64; 2], size: [f32; 2
 #[gpui_kit::test]
 fn the_bar_and_the_letters_create_and_erase_elements(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let before = saved(&shell, cx).len();
     let board = board(&shell, cx);
@@ -78,7 +77,7 @@ fn the_bar_and_the_letters_create_and_erase_elements(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_selector_in_the_header_swaps_the_board_and_the_text(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     click(cx, "header-source-text");
     assert!(!shows(cx, "draw-board"));
@@ -100,7 +99,7 @@ fn the_selector_in_the_header_swaps_the_board_and_the_text(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     assert!(!shows(cx, "draw-style"));
     click(cx, "draw-tool-rectangle");
@@ -138,7 +137,7 @@ fn the_panel_and_the_shortcuts_style_and_order_elements(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn the_shortcuts_group_align_and_lock_elements(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let before = saved(&shell, cx).len();
     for at in [[500., 80.], [600., 200.]] {
@@ -169,7 +168,7 @@ fn the_shortcuts_group_align_and_lock_elements(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn enter_on_a_focused_button_does_not_open_the_text_of_the_shape(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     click(cx, "draw-tool-rectangle");
     drag(&shell, cx, [500., 80.], [60., 40.]);

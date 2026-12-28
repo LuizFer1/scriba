@@ -18,6 +18,9 @@ pub const KEY_CONTEXT: &str = "Scriba";
 const TEXT_CONTEXT: &str = "Scriba > ScribaEditor";
 /// A nota com o foco, incluindo os campos da busca nela.
 const NOTE_CONTEXT: &str = "Scriba > ScribaMarkdown";
+/// O quadro de um desenho com o foco: os atalhos dele, como as letras das
+/// ferramentas, não valem ao digitar numa nota.
+const BOARD_CONTEXT: &str = "Scriba > DrawBoard";
 /// O contexto em que o editor liga os atalhos da busca dele.
 const EDITOR_FIND_CONTEXT: &str = "ScribaMarkdown";
 
@@ -115,6 +118,7 @@ fn context(command: &str) -> &'static str {
         | "editor.move_item_down"
         | "editor.copy_code_block" => TEXT_CONTEXT,
         _ if command.starts_with("format.") => TEXT_CONTEXT,
+        _ if command.starts_with("draw.board.") => BOARD_CONTEXT,
         _ => KEY_CONTEXT,
     }
 }
@@ -193,8 +197,8 @@ pub fn command_using(keys: &str, except: &str, cx: &App) -> Option<&'static str>
 /// Se o editor ou um componente também usa o atalho de `command`: com o foco
 /// neles pode valer o deles.
 pub fn used_elsewhere(command: &str, keys: &str, cx: &App) -> bool {
-    // A busca do editor é a mesma coisa que o comando.
-    if context(command) == NOTE_CONTEXT {
+    // A busca do editor é a mesma coisa que o comando, e no quadro não há texto.
+    if matches!(context(command), NOTE_CONTEXT | BOARD_CONTEXT) {
         return false;
     }
     let Some(wanted) = strokes(keys) else {

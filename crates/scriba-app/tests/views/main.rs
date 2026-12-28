@@ -348,6 +348,7 @@ mod draw;
 mod draw_export;
 mod draw_history;
 mod draw_links;
+mod draw_new;
 mod draw_text;
 mod draw_tools;
 mod graph;

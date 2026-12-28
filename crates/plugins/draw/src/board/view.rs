@@ -4,6 +4,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -14,54 +15,37 @@ use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
 use super::{Board, Sheet, clipboard, dot_step, pictures};
-use crate::edit::{Align as AlignTo, Command, Event, Layering, Tool};
+use crate::edit::{Command, Event, Layering, Tool};
 use crate::files;
 use crate::scene::Error;
 
 const CONTEXT: &str = "DrawBoard";
 
-actions!(draw_board, [ActualSize, FitAll, LinkElement]);
+actions!(draw_board, [LinkElement]);
 
 /// Um comando sobre a escolha.
 #[derive(Clone, PartialEq, Default, Debug, gpui_kit::Action)]
 #[action(namespace = draw_board, no_json)]
 struct Arrange(Command);
 
-/// Os atalhos dos comandos. Com Shift, há sistemas que entregam o caractere.
+/// Os atalhos fixos; os outros são comandos, em `commands.rs`.
 fn arrange_keys() -> impl Iterator<Item = (&'static str, Command)> {
-    use Command::*;
-    let align = |axis, side| Align(AlignTo { axis, side });
+    use Command::{Layer, Redo, Undo};
     [
-        ("ctrl-[", Layer(Layering::Backward)),
-        ("ctrl-]", Layer(Layering::Forward)),
-        ("ctrl-shift-[", Layer(Layering::Back)),
-        ("ctrl-{", Layer(Layering::Back)),
-        ("ctrl-shift-]", Layer(Layering::Front)),
-        ("ctrl-}", Layer(Layering::Front)),
-        ("ctrl-g", Group),
-        ("ctrl-shift-g", Ungroup),
-        ("ctrl-d", Duplicate),
-        ("ctrl-shift-l", Lock),
-        ("ctrl-shift-left", align(0, -1.)),
-        ("ctrl-shift-right", align(0, 1.)),
-        ("ctrl-shift-up", align(1, -1.)),
-        ("ctrl-shift-down", align(1, 1.)),
         ("ctrl-z", Undo),
         ("ctrl-y", Redo),
         ("ctrl-shift-z", Redo),
+        // Com Shift, há sistemas que entregam o caractere. Fora do registro,
+        // para o menu mostrar a tecla e não ele.
+        ("ctrl-{", Layer(Layering::Back)),
+        ("ctrl-}", Layer(Layering::Front)),
     ]
     .into_iter()
 }
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let context = Some(CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("ctrl-0", ActualSize, context),
-        KeyBinding::new("ctrl-k", LinkElement, context),
-        KeyBinding::new("shift-1", FitAll, context),
-        // Onde o sistema entrega o caractere no lugar da tecla.
-        KeyBinding::new("!", FitAll, context),
-    ]);
+    cx.bind_keys([KeyBinding::new("ctrl-k", LinkElement, context)]);
     clipboard::bind_keys(cx, context);
     cx.bind_keys(
         arrange_keys().map(|(keys, command)| KeyBinding::new(keys, Arrange(command), context)),
@@ -275,8 +259,6 @@ impl Board {
             .overflow_hidden()
             .bg(cx.theme().background)
             .when_some(cursor, |this, cursor| this.cursor(cursor))
-            .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.zoom_middle(1., cx)))
-            .on_action(cx.listener(|this, _: &FitAll, _, cx| this.show_all(cx)))
             .on_action(cx.listener(|this, _: &LinkElement, window, cx| this.pick_link(window, cx)))
             .on_action(cx.listener(|this, arrange: &Arrange, window, cx| {
                 this.act(window, cx, |editor| editor.run(arrange.0))
@@ -301,6 +283,7 @@ impl Board {
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::press))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::pick))
             .on_mouse_move(cx.listener(Self::moved))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::drop_elements))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::drop_elements))
@@ -329,6 +312,7 @@ impl Board {
             .child(bar)
             .child(tools)
             .children(panel)
+            .context_menu(self.element_menu(cx))
             .into_any_element()
     }
 

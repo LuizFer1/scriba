@@ -8,11 +8,10 @@ use gpui_kit::{
     ClipboardItem, EntityInputHandler as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
     Pixels, TestAppContext, VisualTestContext,
 };
-use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Kind, Scene};
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, active_text, board, click, drawings, on_screen, open, shows};
+use crate::draw::{NOTE, active_text, board, click, drawings, on, on_screen, open, shows};
 
 const DRAWING: &str = "desenho.excalidraw.md";
 /// Um lugar sem elemento no desenho de exemplo.
@@ -66,7 +65,7 @@ fn double_click_at(shell: &Shell, cx: &mut VisualTestContext, at: [f64; 2]) {
 #[gpui_kit::test]
 fn typed_letters_stay_in_the_field_and_escape_writes_them(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, DRAWING);
     let before = saved(&shell, cx).len();
     let board = board(&shell, cx);
@@ -95,7 +94,7 @@ fn typed_letters_stay_in_the_field_and_escape_writes_them(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn a_dead_key_and_a_pasted_block_end_in_the_text_with_a_click_outside(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, DRAWING);
     double_click_at(&shell, cx, EMPTY);
     // A tecla morta: o acento fica marcado até a letra chegar.
@@ -119,7 +118,7 @@ fn a_dead_key_and_a_pasted_block_end_in_the_text_with_a_click_outside(cx: &mut T
 #[gpui_kit::test]
 fn enter_writes_inside_the_shape_and_closing_the_tab_keeps_it(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, DRAWING);
     click_at(&shell, cx, RECTANGLE);
     keys(cx, "enter");
@@ -138,7 +137,7 @@ fn enter_writes_inside_the_shape_and_closing_the_tab_keeps_it(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn saving_keeps_the_field_and_the_text_view_takes_what_is_in_it(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, DRAWING);
     double_click_at(&shell, cx, EMPTY);
     type_text(cx, "metade");
@@ -159,7 +158,7 @@ fn saving_keeps_the_field_and_the_text_view_takes_what_is_in_it(cx: &mut TestApp
 #[gpui_kit::test]
 fn the_field_opens_where_the_element_is_at_any_zoom(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, DRAWING);
     let quadro = board(&shell, cx);
     // O campo tem 4 px antes do texto, outros 4 depois e 10 para o cursor.

@@ -9,11 +9,11 @@ use gpui_kit::{
     TestAppContext, VisualTestContext,
 };
 use scriba_app::app;
-use scriba_app::settings::{Settings, ThemeChoice};
+use scriba_app::settings::ThemeChoice;
 use scriba_plugin_draw::scene::{Element, Kind, MAX_BYTES, Scene};
 use scriba_shell::testing::*;
 
-use crate::draw::{NOTE, PNG, active_text, board, click, drawings, open};
+use crate::draw::{NOTE, PNG, active_text, board, click, drawings, on, open};
 
 fn saved(shell: &Shell, cx: &mut VisualTestContext) -> Vec<Element> {
     cx.executor().advance_clock(Duration::from_millis(300));
@@ -31,7 +31,7 @@ fn copy_image(cx: &mut VisualTestContext) {
 #[gpui_kit::test]
 fn copy_paste_and_undo_reach_the_note(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let before = saved(&shell, cx).len();
     let board = board(&shell, cx);
@@ -61,7 +61,7 @@ fn copy_paste_and_undo_reach_the_note(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_pasted_image_goes_to_the_attachments_or_into_the_file(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     for (path, is_note) in [("desenho.excalidraw.md", true), ("site.excalidraw", false)] {
         open_note(&shell, cx, path);
         saved(&shell, cx);
@@ -90,7 +90,7 @@ fn a_pasted_image_goes_to_the_attachments_or_into_the_file(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_change_from_outside_empties_the_undo_list(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     click(cx, "draw-board");
     cx.write_to_clipboard(ClipboardItem::new_string("colado".into()));
@@ -161,7 +161,7 @@ fn a_copied_or_dropped_file_becomes_an_image(cx: &mut TestAppContext) {
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"/>"#;
     let svg = outside(files.path(), "faixa.svg", svg);
     let other = outside(files.path(), "nada.bin", b"nada");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let before = saved(&shell, cx).len();
     click(cx, "draw-board");
@@ -191,7 +191,7 @@ fn an_image_goes_between_drawings_and_a_heavy_one_is_warned(cx: &mut TestAppCont
     let mut heavy = PNG.to_vec();
     heavy.resize(3 * 1024 * 1024, 0);
     let heavy = outside(files.path(), "grande.png", &heavy);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "site.excalidraw");
     saved(&shell, cx);
     click(cx, "draw-board");
@@ -222,7 +222,7 @@ fn files_the_board_refuses_are_not_read_and_warn_once(cx: &mut TestAppContext) {
     let huge = outside(files.path(), "enorme.png", PNG);
     let file = std::fs::File::options().write(true).open(&huge).unwrap();
     file.set_len(MAX_BYTES as u64 + 1).unwrap();
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "desenho.excalidraw.md");
     let before = saved(&shell, cx).len();
     click(cx, "draw-board");
@@ -235,7 +235,7 @@ fn files_the_board_refuses_are_not_read_and_warn_once(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_image_redone_after_the_drawing_is_read_again_keeps_its_bytes(cx: &mut TestAppContext) {
     let dir = drawings("x\n");
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     let set_theme = |cx: &mut VisualTestContext, theme| {
         cx.update(|_, cx| app::update_settings(cx, |settings| settings.appearance.theme = theme));
         settle(cx);

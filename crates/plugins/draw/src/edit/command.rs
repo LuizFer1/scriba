@@ -2,7 +2,7 @@
 
 use super::group::Align;
 use super::order::Layering;
-use super::{Changes, Editor};
+use super::{Changes, Editor, Point, select};
 
 /// Quanto a cópia de Ctrl+D fica adiante do original.
 const COPY_OFFSET: f64 = 10.;
@@ -16,6 +16,7 @@ pub(crate) enum Command {
     Duplicate,
     Lock,
     Align(Align),
+    Delete,
     Undo,
     Redo,
 }
@@ -40,6 +41,41 @@ impl Editor {
         self.recorded(changes)
     }
 
+    /// Apaga os escolhidos, com os textos escritos neles. Os presos ficam.
+    fn delete(&mut self) -> Changes {
+        let gone = select::followers(&self.scene, &self.selected, false);
+        if self.has_locked() || gone.is_empty() {
+            return Changes::default();
+        }
+        for &ix in &gone {
+            if let Some(element) = self.scene.elements.get_mut(ix) {
+                element.is_deleted = true;
+            }
+        }
+        self.selected.clear();
+        Changes {
+            done: true,
+            elements: gone.into_iter().collect(),
+            ..Changes::default()
+        }
+    }
+
+    /// O botão direito em `at`: escolhe o que está ali, a não ser que já esteja
+    /// na escolha.
+    pub fn pick(&mut self, at: Point, zoom: f64) {
+        if self.busy() {
+            return;
+        }
+        if let Some(ix) = select::topmost(&self.scene, at, zoom) {
+            let unit = select::unit(&self.scene, ix, self.entered.as_deref());
+            if !unit.is_subset(&self.selected) {
+                self.selected = unit;
+            }
+        } else if !self.quad().is_some_and(|quad| quad.holds(at, zoom)) {
+            self.selected.clear();
+        }
+    }
+
     /// Nada acontece no meio de um gesto.
     pub fn run(&mut self, command: Command) -> Changes {
         if self.busy() {
@@ -54,6 +90,7 @@ impl Editor {
             Command::Duplicate => self.duplicate([COPY_OFFSET; 2]),
             Command::Lock => self.lock(),
             Command::Align(to) => self.align(to),
+            Command::Delete => self.delete(),
         };
         self.recorded(changes)
     }

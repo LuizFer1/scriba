@@ -58,7 +58,7 @@ impl Board {
     }
 
     /// Um comando do painel ou de um atalho sobre a escolha.
-    pub(super) fn act(
+    pub(crate) fn act(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -164,14 +164,11 @@ impl Board {
         self.gesture(Event::Up, event.modifiers, window, cx);
     }
 
-    /// As ferramentas, Enter, Esc e as setas.
+    /// Enter, Esc e as setas.
     pub(super) fn key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
         let modified = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
         if modified {
             return;
-        }
-        if !key.modifiers.shift && self.tool_key(&key.key, window, cx) {
-            return cx.stop_propagation();
         }
         let event = match key.key.as_str() {
             "escape" => Event::Cancel,

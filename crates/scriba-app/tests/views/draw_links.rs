@@ -1,11 +1,10 @@
 //! O link de um elemento: ligar, abrir pelo ícone, backlinks e renomear.
 
 use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
-use scriba_app::settings::Settings;
 use scriba_plugin_draw::scene::{Element, Scene};
 use scriba_shell::testing::*;
 
-use crate::draw::{active_text, board, click, on_screen, open, shows};
+use crate::draw::{active_text, board, click, on, on_screen, open, shows};
 
 const DRAWING: &str = r##"---
 excalidraw-plugin: parsed
@@ -59,7 +58,7 @@ fn backlinks(shell: &Shell, cx: &mut VisualTestContext, path: &str) -> Vec<Strin
 #[gpui_kit::test]
 fn a_linked_element_counts_in_backlinks_opens_and_follows_renames(cx: &mut TestAppContext) {
     let dir = vault(&[("d.excalidraw.md", DRAWING), ("Plano.md", "x\n")]);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "d.excalidraw.md");
     // Só o texto, que cita a nota, tem ícone.
     assert!(shows(cx, "draw-link-0") && !shows(cx, "draw-link-1"));
@@ -101,7 +100,7 @@ fn an_address_opens_in_the_browser_and_a_script_does_not(cx: &mut TestAppContext
         "\"link\": \"javascript:alert(1)\", \"backgroundColor\"",
     );
     let dir = vault(&[("d.excalidraw.md", DRAWING), ("s.excalidraw.md", &script)]);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "s.excalidraw.md");
     click(cx, "draw-link-0");
     assert_eq!(cx.opened_url(), None);
@@ -122,7 +121,7 @@ fn a_plain_excalidraw_file_opens_its_link_too(cx: &mut TestAppContext) {
         {"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 90, "height": 60,
          "link": "[[Plano]]"}]}"#;
     let dir = vault(&[("d.excalidraw", site), ("Plano.md", "x\n")]);
-    let (shell, cx) = open(cx, &dir, Settings::default());
+    let (shell, cx) = open(cx, &dir, on());
     open_note(&shell, cx, "d.excalidraw");
     click(cx, "draw-link-0");
     let open = shell.read_with(cx, |shell, _| shell.active_path());
@@ -136,7 +135,7 @@ fn the_corner_grip_of_a_linked_element_still_resizes(cx: &mut TestAppContext) {
         "\"link\": \"[[Plano]]\", \"backgroundColor\"",
     );
     let dir = vault(&[("d.excalidraw.md", &linked), ("Plano.md", "x\n")]);
-    let mut settings = Settings::default();
+    let mut settings = on();
     settings.appearance.zoom = 1.5;
     let (shell, cx) = open(cx, &dir, settings);
     open_note(&shell, cx, "d.excalidraw.md");

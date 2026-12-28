@@ -6,6 +6,7 @@ mod clipboard;
 mod export_dialog;
 mod gestures;
 mod link;
+mod menu;
 mod pictures;
 mod style_panel;
 mod text_edit;
@@ -468,7 +469,7 @@ impl Board {
         self.camera = Camera::fit(pictures::bounds(self.layers()), self.size());
     }
 
-    fn show_all(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn show_all(&mut self, cx: &mut Context<Self>) {
         let zoom = self.camera.zoom;
         self.fit();
         if self.camera.zoom != zoom {
@@ -487,12 +488,12 @@ impl Board {
     }
 
     /// Zoom em torno do meio do quadro: os botões e o teclado.
-    fn zoom_middle(&mut self, zoom: f64, cx: &mut Context<Self>) {
+    pub(crate) fn zoom_middle(&mut self, zoom: f64, cx: &mut Context<Self>) {
         let [width, height] = self.size();
         self.zoom_to(zoom, [width / 2., height / 2.], cx);
     }
 
-    fn zoom_step(&mut self, up: bool, cx: &mut Context<Self>) {
+    pub(crate) fn zoom_step(&mut self, up: bool, cx: &mut Context<Self>) {
         let factor = if up { ZOOM_STEP } else { 1. / ZOOM_STEP };
         self.zoom_middle(self.camera.zoom * factor, cx);
     }

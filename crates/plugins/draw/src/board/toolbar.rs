@@ -1,11 +1,13 @@
-//! A barra de ferramentas do quadro (canvas `Quadro`), no alto, e as teclas
-//! dela, que valem só com o foco no quadro.
+//! A barra de ferramentas do quadro (canvas `Quadro`), no alto. As teclas dela
+//! são comandos, que valem só com o foco no quadro.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
+use scriba_shell::commands::display_keys;
+use scriba_shell::commands::shell::Commands;
 use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::chrome::icon_button;
@@ -18,8 +20,8 @@ struct Entry {
     id: &'static str,
     name: &'static str,
     icon: IconName,
-    /// A letra, que também aparece na dica, e o número.
-    keys: [&'static str; 2],
+    /// O comando que a escolhe: a tecla dele aparece na dica.
+    command: &'static str,
 }
 
 const fn entry(
@@ -27,14 +29,14 @@ const fn entry(
     id: &'static str,
     name: &'static str,
     icon: IconName,
-    keys: [&'static str; 2],
+    command: &'static str,
 ) -> Entry {
     Entry {
         tool,
         id,
         name,
         icon,
-        keys,
+        command,
     }
 }
 
@@ -45,77 +47,77 @@ const TOOLS: [Entry; 11] = [
         "draw-tool-select",
         "draw.tool.select",
         IconName::MousePointer2,
-        ["v", "1"],
+        "draw.board.select",
     ),
     entry(
         Tool::Hand,
         "draw-tool-hand",
         "draw.tool.hand",
         IconName::Hand,
-        ["h", ""],
+        "draw.board.hand",
     ),
     entry(
         Tool::Rectangle,
         "draw-tool-rectangle",
         "draw.tool.rectangle",
         IconName::Square,
-        ["r", "2"],
+        "draw.board.rectangle",
     ),
     entry(
         Tool::Diamond,
         "draw-tool-diamond",
         "draw.tool.diamond",
         IconName::Diamond,
-        ["d", "3"],
+        "draw.board.diamond",
     ),
     entry(
         Tool::Ellipse,
         "draw-tool-ellipse",
         "draw.tool.ellipse",
         IconName::Circle,
-        ["o", "4"],
+        "draw.board.ellipse",
     ),
     entry(
         Tool::Arrow,
         "draw-tool-arrow",
         "draw.tool.arrow",
         IconName::ArrowRight,
-        ["a", "5"],
+        "draw.board.arrow",
     ),
     entry(
         Tool::Line,
         "draw-tool-line",
         "draw.tool.line",
         IconName::Minus,
-        ["l", "6"],
+        "draw.board.line",
     ),
     entry(
         Tool::Freedraw,
         "draw-tool-freedraw",
         "draw.tool.freedraw",
         IconName::Pencil,
-        ["p", "7"],
+        "draw.board.freedraw",
     ),
     entry(
         Tool::Text,
         "draw-tool-text",
         "draw.tool.text",
         IconName::Type,
-        ["t", "8"],
+        "draw.board.text",
     ),
     entry(
         Tool::Image,
         "draw-tool-image",
         "draw.tool.image",
         IconName::Image,
-        ["9", ""],
+        "draw.board.image",
     ),
     entry(
         Tool::Eraser,
         "draw-tool-eraser",
         "draw.tool.eraser",
         IconName::Eraser,
-        ["e", "0"],
+        "draw.board.eraser",
     ),
 ];
 
@@ -123,13 +125,16 @@ fn button(
     id: &'static str,
     name: &str,
     icon: IconName,
-    key: &str,
+    command: &str,
     on: bool,
     click: impl Fn(&mut Board, &mut Window, &mut Context<Board>) + 'static,
     cx: &mut Context<Board>,
 ) -> Div {
     let label = t(name);
-    let tip: SharedString = format!("{label} ({})", key.to_uppercase()).into();
+    let tip = match cx.global::<Commands>().keymap.keys_for(command) {
+        Some(keys) => format!("{label} ({})", display_keys(keys)).into(),
+        None => label.clone(),
+    };
     let button = icon_button(id, icon, DRAW_TOOL_BUTTON - 2., DRAW_TOOL_ICON, on, cx)
         .tooltip(tip)
         .accessibility_label(label)
@@ -167,7 +172,7 @@ impl Board {
         }
     }
 
-    fn choose(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn choose(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_text(window, cx);
         // A imagem não é uma ferramenta: o arquivo é escolhido na hora.
         if tool == Tool::Image {
@@ -180,31 +185,11 @@ impl Board {
         self.apply(changes, window, cx);
     }
 
-    fn keep_tool(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn keep_tool(&mut self, cx: &mut Context<Self>) {
         if let Some(Ok(sheet)) = &mut self.sheet {
             sheet.editor.keep_tool();
             cx.notify();
         }
-    }
-
-    /// A letra ou o número de uma ferramenta, ou o Q do cadeado.
-    pub(super) fn tool_key(
-        &mut self,
-        key: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if key == "q" {
-            self.keep_tool(cx);
-            return true;
-        }
-        let found = TOOLS
-            .iter()
-            .find(|one| !key.is_empty() && one.keys.contains(&key));
-        if let Some(found) = found {
-            self.choose(found.tool, window, cx);
-        }
-        found.is_some()
     }
 
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -219,7 +204,7 @@ impl Board {
                         this.choose(tool, window, cx)
                     };
                 let on = tool == current;
-                button(one.id, one.name, one.icon, one.keys[0], on, choose, cx)
+                button(one.id, one.name, one.icon, one.command, on, choose, cx)
             })
             .collect();
         let rest = tools.split_off(2);
@@ -227,7 +212,7 @@ impl Board {
             "draw-tool-lock",
             "draw.tool.lock",
             IconName::Lock,
-            "q",
+            "draw.board.keep_tool",
             locked,
             |this, _, cx| this.keep_tool(cx),
             cx,

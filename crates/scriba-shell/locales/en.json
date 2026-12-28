@@ -36,7 +36,7 @@
   "first_run.subtitle": "You can turn each part on and off later, in Settings, Plugins.",
   "first_run.notes.title": "Notes only",
   "first_run.notes.summary": "Write, link and find notes in Markdown.",
-  "first_run.notes.list": "Search, tags, backlinks, outline, outgoing links, diagrams, daily note and templates, export",
+  "first_run.notes.list": "Search, tags, backlinks, outline, outgoing links, diagrams, drawings, daily note and templates, export",
   "first_run.full.title": "Notes, tasks and time",
   "first_run.full.summary": "Everything in “Notes only”, plus due dates, a calendar and a clock.",
   "first_run.full.list": "Tasks, calendar and events, time per task, timers, graph, bases, AI agents",
