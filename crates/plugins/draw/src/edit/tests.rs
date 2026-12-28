@@ -9,6 +9,8 @@ use super::{Changes, Editor, Event, Grip, Modifiers, Point, Quad};
 use crate::Camera;
 use crate::scene::{Element, Scene, Stamp};
 
+mod tools;
+
 const CAMERA: Camera = Camera {
     zoom: 2.,
     pan: [30., -40.],

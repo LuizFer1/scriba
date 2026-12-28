@@ -10,6 +10,7 @@ use gpui_kit::*;
 use super::chrome::{icon_button, segmented_sized};
 use super::file_kinds::file_kinds;
 use super::note_view::NoteMode;
+use super::tabs::OpenNote;
 use super::{Workspace, disabled_file};
 use crate::app;
 use crate::commands::shell::{self, Commands};
@@ -102,7 +103,13 @@ impl Workspace {
             (SEGMENT_HEIGHT, SEGMENT_TEXT)
         };
         let covered = disabled_file::covers(note, cx);
-        let modes = (!covered).then(|| Self::mode_switch(current, pane, segment, cx));
+        // Com o seletor na vista própria, os modos da nota não se aplicam.
+        let replaced = note
+            .custom
+            .as_ref()
+            .is_some_and(|custom| custom.source_switch().is_some() && !custom.shows_text(cx));
+        let modes = (!covered && !replaced).then(|| Self::mode_switch(current, pane, segment, cx));
+        let source = Self::source_switch(note, pane, segment, cx);
         let star = (!standalone).then(|| Self::favorite_button(favorite, pane, cx));
         // O avulso segue o canvas: botões menores e mais juntos, até a borda.
         let (more_size, gap, right) = if standalone {
@@ -147,6 +154,7 @@ impl Workspace {
                         .children(crumbs),
                 )
                 .children(modes)
+                .children(source)
                 .children(star)
                 .child(more.when(standalone, |more| more.ml(app::zoomed(cx, SPACE_1))))
                 .into_any_element(),
@@ -230,6 +238,41 @@ impl Workspace {
             size,
             cx,
         )
+    }
+
+    /// A vista própria ou o texto do arquivo, se a vista pede o seletor.
+    fn source_switch(
+        note: &OpenNote,
+        pane: usize,
+        size: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let custom = note.custom.as_ref()?;
+        let (own, text) = custom.source_switch()?;
+        let current = usize::from(custom.shows_text(cx));
+        let workspace = cx.weak_entity();
+        let items = vec![
+            ("header-source-own".to_owned(), own),
+            ("header-source-text".to_owned(), text),
+        ];
+        Some(segmented_sized(
+            ("header-source", pane),
+            items,
+            Some(current),
+            move |index, window, cx| {
+                if index == current {
+                    return;
+                }
+                workspace
+                    .update(cx, |this, cx| {
+                        this.focus_pane(pane, window, cx);
+                        this.toggle_file_source(window, cx)
+                    })
+                    .ok();
+            },
+            size,
+            cx,
+        ))
     }
 
     /// A estrela: favorita ou desfavorita a nota.

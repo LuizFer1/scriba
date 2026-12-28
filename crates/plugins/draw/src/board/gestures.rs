@@ -9,7 +9,7 @@ use gpui_kit::*;
 use scriba_shell::theme::metrics::{DRAW_HANDLE, DRAW_HANDLE_RADIUS};
 
 use super::{Board, pictures};
-use crate::edit::{self, Event, Grip, PAD, Point as ScenePoint, Quad};
+use crate::edit::{self, Changes, Event, Grip, PAD, Point as ScenePoint, Quad, Tool};
 use crate::scene::Stamp;
 
 /// A pausa depois do último gesto até a cena ir para o texto.
@@ -24,6 +24,11 @@ fn stamp() -> Stamp {
         updated: now.as_millis() as u64,
         nonce: now.subsec_nanos(),
     }
+}
+
+/// Esc volta à Seleção mesmo sem nada escolhido.
+fn event_needs_nothing(event: Event, tool: Tool) -> bool {
+    matches!(event, Event::Cancel) && tool != Tool::Select
 }
 
 fn paint_lasso(area: Bounds<Pixels>, color: Hsla, window: &mut Window) {
@@ -45,18 +50,32 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Ok(sheet)) = &mut self.sheet else {
-            return;
-        };
         let modifiers = edit::Modifiers {
             shift: modifiers.shift,
             alt: modifiers.alt,
         };
+        let Some(Ok(sheet)) = &mut self.sheet else {
+            return;
+        };
         let changes = sheet.editor.pointer(event, modifiers);
+        self.apply(changes, window, cx);
+    }
+
+    /// Leva à tela o que mudou na cena e, num gesto acabado, ao texto.
+    pub(super) fn apply(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Ok(sheet)) = &mut self.sheet else {
+            return;
+        };
         if !changes.elements.is_empty() {
             self.edits += 1;
             // Aqui só a geometria; o desenho de novo vai com a próxima pintura.
-            pictures::change(&mut sheet.layers, sheet.editor.scene(), &changes);
+            let gone = pictures::change(&mut sheet.layers, sheet.editor.scene(), &changes);
+            if let Some(gone) = gone {
+                self.painting = None;
+                for image in gone {
+                    cx.drop_image(image, None);
+                }
+            }
         }
         if changes.done {
             self.schedule(window, cx);
@@ -77,6 +96,9 @@ impl Board {
     ) {
         // O gesto anterior vai para o texto antes de outro começar.
         self.save(window, cx);
+        if let Some(Ok(sheet)) = &mut self.sheet {
+            sheet.editor.stamp(stamp());
+        }
         let down = Event::Down {
             at: self.scene_point(event.position),
             zoom: self.camera.zoom,
@@ -94,12 +116,15 @@ impl Board {
         if !self.busy() {
             return;
         }
-        // Sem o botão, ele foi solto fora da janela.
-        let next = match event.pressed_button {
-            Some(MouseButton::Left) => Event::Move {
+        // Sem o botão, ele foi solto fora da janela; a linha ponto a ponto
+        // segue o ponteiro solto.
+        let hovering = matches!(&self.sheet, Some(Ok(sheet)) if sheet.editor.by_points());
+        let next = if hovering || event.pressed_button == Some(MouseButton::Left) {
+            Event::Move {
                 at: self.scene_point(event.position),
-            },
-            _ => Event::Up,
+            }
+        } else {
+            Event::Up
         };
         self.gesture(next, event.modifiers, window, cx);
     }
@@ -114,18 +139,26 @@ impl Board {
         self.gesture(Event::Up, event.modifiers, window, cx);
     }
 
-    /// Esc e as setas, quando há um gesto ou uma escolha.
+    /// As ferramentas, Enter, Esc e as setas.
     pub(super) fn key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let modified = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
+        if modified {
+            return;
+        }
+        if !key.modifiers.shift && self.tool_key(&key.key, window, cx) {
+            return cx.stop_propagation();
+        }
         let event = match key.key.as_str() {
             "escape" => Event::Cancel,
+            "enter" => Event::Finish,
             "left" => Event::Nudge { by: [-1., 0.] },
             "right" => Event::Nudge { by: [1., 0.] },
             "up" => Event::Nudge { by: [0., -1.] },
             "down" => Event::Nudge { by: [0., 1.] },
             _ => return,
         };
-        let modified = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
-        if modified || !(self.busy() || self.selected() > 0) {
+        let holding = event_needs_nothing(event, self.tool());
+        if !(holding || self.busy() || self.selected() > 0) {
             return;
         }
         cx.stop_propagation();

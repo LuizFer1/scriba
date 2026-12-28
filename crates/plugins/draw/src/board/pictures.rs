@@ -13,7 +13,7 @@ use crate::files::render_image;
 use crate::paint::{Load, MAX_SIDE, Rect, Theme, Tree, layers, parse, render};
 use crate::scene::{Element, Scene};
 
-pub(super) use changed::{change, copy, redraw};
+pub(super) use changed::{change, copy, fade, redraw};
 
 /// O que as imagens fora da vista podem ocupar junto com as de dentro.
 const KEPT_BYTES: usize = 128 * 1024 * 1024;

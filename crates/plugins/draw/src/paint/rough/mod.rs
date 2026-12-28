@@ -7,7 +7,7 @@ mod pen;
 
 use std::f64::consts::PI;
 
-pub(super) use geometry::simplify;
+pub(crate) use geometry::simplify;
 use geometry::{flat_path, through};
 pub(crate) use geometry::{flatten, segment_distance_sq, spline};
 use pen::Pen;

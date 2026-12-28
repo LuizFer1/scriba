@@ -1,7 +1,9 @@
 //! Os gestos do quadro, sem janela: uma máquina de estados que escolhe, move,
-//! redimensiona e gira os elementos da cena. Os pontos são da cena; o zoom só
+//! redimensiona, gira, cria e apaga os elementos da cena. Os pontos são da cena; o zoom só
 //! diz o tamanho das folgas, que são na tela.
 
+mod create;
+mod eraser;
 mod hit;
 mod select;
 mod transform;
@@ -12,7 +14,10 @@ mod tests;
 use std::collections::BTreeSet;
 
 use crate::paint::Rect;
-use crate::scene::{Element, Kind, Scene};
+use crate::scene::{Element, Kind, Scene, Stamp};
+use create::Creation;
+pub(crate) use create::Tool;
+use eraser::Erasing;
 pub(crate) use hit::{PAD, Quad};
 pub(crate) use transform::Grip;
 
@@ -37,6 +42,8 @@ pub(crate) enum Event {
     Up,
     /// Esc.
     Cancel,
+    /// Enter: termina a linha ponto a ponto.
+    Finish,
     /// Uma seta do teclado, com um passo de 1 na direção dela.
     Nudge {
         by: Point,
@@ -71,6 +78,10 @@ enum State {
         kept: BTreeSet<usize>,
     },
     Drag(Drag),
+    Create(Creation),
+    /// Uma linha ponto a ponto, pelo lugar dela na cena.
+    Points(usize),
+    Erase(Erasing),
 }
 
 /// Um arrasto sobre a escolha.
@@ -98,6 +109,11 @@ pub(crate) struct Editor {
     /// O grupo em que o duplo clique entrou.
     entered: Option<String>,
     state: State,
+    tool: Tool,
+    keeps_tool: bool,
+    /// De onde saem os ids e as sementes dos elementos novos.
+    clock: Stamp,
+    made: u64,
 }
 
 impl Editor {
@@ -107,6 +123,13 @@ impl Editor {
             selected: BTreeSet::new(),
             entered: None,
             state: State::Idle,
+            tool: Tool::Select,
+            keeps_tool: false,
+            clock: Stamp {
+                updated: 0,
+                nonce: 0,
+            },
+            made: 0,
         }
     }
 
@@ -157,21 +180,49 @@ impl Editor {
             .map(|(ix, _)| ix)
             .collect();
         self.entered.clone_from(&old.entered);
+        (self.tool, self.keeps_tool) = (old.tool, old.keeps_tool);
+        (self.clock, self.made) = (old.clock, old.made);
     }
 
     pub fn pointer(&mut self, event: Event, modifiers: Modifiers) -> Changes {
         match event {
-            Event::Down { at, zoom, clicks } => {
-                if !self.busy() {
-                    self.press(at, zoom, clicks, modifiers);
-                }
-                Changes::default()
-            }
-            Event::Move { at } => self.drag_to(at, modifiers),
-            Event::Up => self.release(),
+            Event::Down { at, zoom, clicks } => self.down(at, zoom, clicks, modifiers),
+            Event::Move { at } => match self.state {
+                State::Create(_) | State::Points(_) => self.create_to(at, modifiers),
+                State::Erase(_) => self.erase_to(at, modifiers),
+                _ => self.drag_to(at, modifiers),
+            },
+            Event::Up => match self.state {
+                State::Create(_) => self.release_creation(),
+                State::Erase(_) => self.stop_erasing(true),
+                // O botão solto não mexe na linha ponto a ponto.
+                State::Points(_) => Changes::default(),
+                _ => self.release(),
+            },
             Event::Cancel => self.cancel(),
+            Event::Finish => self.finish(),
             Event::Nudge { by } => self.nudge(by, modifiers),
         }
+    }
+
+    fn down(&mut self, at: Point, zoom: f64, clicks: usize, modifiers: Modifiers) -> Changes {
+        match self.state {
+            State::Idle => match self.tool {
+                Tool::Select => self.press(at, zoom, clicks, modifiers),
+                Tool::Eraser => return self.start_erasing(at, zoom, modifiers),
+                tool if tool.draws() => {
+                    self.state = State::Create(Creation {
+                        from: at,
+                        zoom,
+                        ix: None,
+                    });
+                }
+                _ => {}
+            },
+            State::Points(_) => return self.add_point(at, zoom, clicks, modifiers),
+            _ => {}
+        }
+        Changes::default()
     }
 
     fn press(&mut self, at: Point, zoom: f64, clicks: usize, modifiers: Modifiers) {
@@ -260,7 +311,6 @@ impl Editor {
 
     fn drag_to(&mut self, at: Point, modifiers: Modifiers) -> Changes {
         match &mut self.state {
-            State::Idle => Changes::default(),
             State::Lasso { from, to, kept } => {
                 *to = at;
                 let rect = select::between(*from, at);
@@ -281,6 +331,7 @@ impl Editor {
                     done: false,
                 }
             }
+            _ => Changes::default(),
         }
     }
 
@@ -311,6 +362,7 @@ impl Editor {
         let mut changes = Changes::default();
         match std::mem::replace(&mut self.state, State::Idle) {
             State::Idle => {
+                self.tool = Tool::Select;
                 self.selected.clear();
                 self.entered = None;
             }
@@ -325,6 +377,16 @@ impl Editor {
                 }
             }
             State::Drag(_) => {}
+            State::Create(Creation { ix, .. }) => {
+                if let Some(ix) = ix {
+                    return self.discard(ix);
+                }
+            }
+            State::Points(ix) => return self.discard(ix),
+            state @ State::Erase(_) => {
+                self.state = state;
+                return self.stop_erasing(false);
+            }
         }
         changes
     }

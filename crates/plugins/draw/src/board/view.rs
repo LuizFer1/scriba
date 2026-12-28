@@ -14,7 +14,7 @@ use scriba_shell::workspace::chrome::icon_button;
 use scriba_shell::workspace::panel_parts::action_button;
 
 use super::{Board, Sheet, dot_step, pictures};
-use crate::edit::Event;
+use crate::edit::{Event, Tool};
 use crate::files;
 use crate::scene::Error;
 
@@ -48,7 +48,8 @@ impl Board {
 
     fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus.clone(), cx);
-        if event.button == MouseButton::Middle || self.space {
+        let hand = self.tool() == Tool::Hand;
+        if event.button == MouseButton::Middle || self.space || hand {
             self.dragging = Some(event.position);
             cx.notify();
         } else {
@@ -81,6 +82,7 @@ impl Board {
     pub(super) fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.space = false;
         self.dragging = None;
+        self.gesture(Event::Finish, Modifiers::default(), window, cx);
         self.gesture(Event::Up, Modifiers::default(), window, cx);
         cx.notify();
     }
@@ -208,10 +210,15 @@ impl Board {
         let cursor = match (self.dragging, self.space) {
             (Some(_), _) => Some(CursorStyle::ClosedHand),
             (None, true) => Some(CursorStyle::OpenHand),
-            _ => None,
+            _ => match self.tool() {
+                Tool::Hand => Some(CursorStyle::OpenHand),
+                Tool::Eraser => Some(CursorStyle::Crosshair),
+                tool => tool.draws().then_some(CursorStyle::Crosshair),
+            },
         };
         let surface = self.surface(cx);
         let bar = self.zoom_bar(cx);
+        let tools = self.toolbar(cx);
         div()
             .id("draw-board")
             .debug_selector(|| "draw-board".to_owned())
@@ -257,6 +264,7 @@ impl Board {
                 )
             })
             .child(bar)
+            .child(tools)
             .into_any_element()
     }
 

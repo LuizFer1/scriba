@@ -5,12 +5,18 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use gpui_kit::RenderImage;
 use serde_json::Value;
 
 use super::{Job, Layer};
 use crate::edit::Changes;
 use crate::paint::{Load, Rect, Theme, area, parse, svg};
 use crate::scene::{Element, Kind, Scene};
+
+/// A opacidade do que vai ser apagado.
+const FADED: f64 = 0.2;
+/// O desenho de uma camada nova até a primeira pintura.
+const EMPTY: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>";
 
 /// `part`, que está em `from`, no mesmo lugar relativo de `to`.
 pub(super) fn stretched(part: Rect, from: Rect, to: Rect) -> Rect {
@@ -30,7 +36,42 @@ fn frame_of(element: &Element) -> Option<&str> {
 /// Leva às camadas o que um gesto mudou. O que só andou leva a imagem pronta; o
 /// resto fica por desenhar, como o que está numa moldura mudada ou anda dentro
 /// de uma parada, por causa do recorte dela.
-pub(in crate::board) fn change(layers: &mut [Layer], scene: &Scene, changes: &Changes) {
+///
+/// O elemento novo ganha uma camada no fim. A do que saiu da cena sai, e então
+/// são devolvidas as imagens delas: os lugares das outras mudaram, e a pintura
+/// em curso já não serve.
+pub(in crate::board) fn change(
+    layers: &mut Vec<Layer>,
+    scene: &Scene,
+    changes: &Changes,
+) -> Option<Vec<Arc<RenderImage>>> {
+    let lives = |layer: &Layer| {
+        let element = scene.elements.get(layer.element);
+        element.is_some_and(|one| !one.is_deleted)
+    };
+    let gone = layers.iter().any(|layer| !lives(layer)).then(|| {
+        let all = std::mem::take(layers).into_iter();
+        let (kept, gone): (Vec<_>, Vec<_>) = all.partition(lives);
+        *layers = kept;
+        let pictures = gone.into_iter().filter_map(|layer| layer.picture);
+        pictures.filter_map(|picture| picture.image).collect()
+    });
+    for &ix in &changes.elements {
+        let added = layers.last().is_none_or(|last| last.element < ix);
+        let element = scene.elements.get(ix).filter(|one| !one.is_deleted);
+        if let Some(element) = element.filter(|_| added)
+            && let Some(tree) = parse(EMPTY)
+        {
+            layers.push(Layer {
+                element: ix,
+                area: area(&[element]),
+                tree: Arc::new(tree),
+                picture: None,
+                version: 0,
+                stale: true,
+            });
+        }
+    }
     let changed = changes.elements.iter();
     let changed = changed.filter_map(|&ix| scene.elements.get(ix));
     let frames: HashSet<&str> = changed
@@ -65,6 +106,16 @@ pub(in crate::board) fn change(layers: &mut [Layer], scene: &Scene, changes: &Ch
         }
         layer.area = to;
         layer.version += 1;
+    }
+    gone
+}
+
+/// Apaga um pouco, para a pintura, o que a borracha vai levar.
+pub(in crate::board) fn fade(jobs: &mut [Job], doomed: &HashSet<&str>) {
+    for element in jobs.iter_mut().filter_map(|job| job.redraw.as_mut()) {
+        if doomed.contains(element.id.as_str()) {
+            element.opacity *= FADED;
+        }
     }
 }
 
@@ -115,8 +166,6 @@ pub(in crate::board) fn redraw(jobs: &mut [Job], around: &Scene, theme: Theme, l
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-
-    use gpui_kit::RenderImage;
 
     use super::super::{images, paint_now, put, read, run, wanted};
     use super::*;

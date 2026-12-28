@@ -17,7 +17,7 @@ use scriba_plugin_draw::{Board, Camera, Embeds};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
-const NOTE: &str = include_str!("../../../plugins/draw/tests/files/plain.excalidraw.md");
+pub(crate) const NOTE: &str = include_str!("../../../plugins/draw/tests/files/plain.excalidraw.md");
 const SITE: &str = include_str!("../../../plugins/draw/tests/files/site.excalidraw");
 /// Um PNG de 1x1 pixel.
 const PNG: &[u8] = &[
@@ -28,7 +28,7 @@ const PNG: &[u8] = &[
 const BROKEN: &str = "{\n  \"type\": \"excalidraw\",\n  \"elements\": [ nada ]\n}\n";
 
 /// Um vault com um desenho de cada formato e `nota.md` com o texto dado.
-fn drawings(note: &str) -> TempDir {
+pub(crate) fn drawings(note: &str) -> TempDir {
     vault(&[
         ("desenho.excalidraw.md", NOTE),
         ("site.excalidraw", SITE),
@@ -37,7 +37,7 @@ fn drawings(note: &str) -> TempDir {
     ])
 }
 
-fn open<'a>(
+pub(crate) fn open<'a>(
     cx: &'a mut TestAppContext,
     dir: &TempDir,
     settings: Settings,
@@ -45,7 +45,7 @@ fn open<'a>(
     testing::open(cx, scriba_app::init, settings, dir.path())
 }
 
-fn board(shell: &Shell, cx: &mut VisualTestContext) -> Entity<Board> {
+pub(crate) fn board(shell: &Shell, cx: &mut VisualTestContext) -> Entity<Board> {
     let board = shell.read_with(cx, |shell, _| shell.active_custom::<Board>());
     board.expect("quadro")
 }
@@ -66,13 +66,13 @@ fn picture(shell: &Shell, cx: &mut VisualTestContext, path: &str) -> Arc<RenderI
     embeds(shell, cx, |embeds| embeds.image(&path)).expect("imagem")
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
+pub(crate) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).expect(selector);
     cx.simulate_click(bounds.center(), Modifiers::default());
     settle(cx);
 }
 
-fn shows(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+pub(crate) fn shows(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
 }
 
@@ -464,7 +464,7 @@ fn the_export_has_the_drawing_in_outlines_or_the_reason(cx: &mut TestAppContext)
 }
 
 /// Onde o ponto `at` da cena aparece na janela.
-fn on_screen(shell: &Shell, cx: &mut VisualTestContext, at: [f64; 2]) -> Point<Pixels> {
+pub(crate) fn on_screen(shell: &Shell, cx: &mut VisualTestContext, at: [f64; 2]) -> Point<Pixels> {
     let camera = camera(shell, cx);
     let origin = cx.debug_bounds("draw-board").unwrap().origin;
     let [x, y] = [0, 1].map(|axis| (at[axis] * camera.zoom + camera.pan[axis]) as f32);
@@ -557,7 +557,7 @@ fn a_gesture_made_while_the_drawing_is_read_again_is_kept(cx: &mut TestAppContex
     assert_eq!(rectangle(&text), [101.25, 80.]);
 }
 
-fn active_text(shell: &Shell, cx: &mut VisualTestContext) -> String {
+pub(crate) fn active_text(shell: &Shell, cx: &mut VisualTestContext) -> String {
     shell.read_with(cx, |shell, _| shell.active_text().unwrap().to_owned())
 }
 

@@ -114,7 +114,7 @@ pub(super) fn flat_path(segments: &[Op]) -> Vec<Point> {
 
 /// Ramer–Douglas–Peucker, com pilha própria: um traço longo não estoura a do
 /// programa.
-pub(in crate::paint) fn simplify(points: &[Point], distance: f64) -> Vec<Point> {
+pub(crate) fn simplify(points: &[Point], distance: f64) -> Vec<Point> {
     let mut out = Vec::new();
     let mut waiting = vec![points];
     while let Some(points) = waiting.pop() {

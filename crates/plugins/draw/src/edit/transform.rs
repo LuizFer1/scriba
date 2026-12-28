@@ -12,7 +12,7 @@ use crate::paint::{extent, has_points, rotate};
 use crate::scene::{Element, Kind};
 
 /// O passo do giro com Shift.
-const SNAP: f64 = PI / 12.;
+pub(super) const SNAP: f64 = PI / 12.;
 
 /// Por onde a escolha é arrastada.
 #[derive(Debug, Clone, Copy, PartialEq)]

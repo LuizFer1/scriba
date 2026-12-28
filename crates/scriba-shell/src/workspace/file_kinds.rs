@@ -48,6 +48,11 @@ pub trait FileView {
     /// O texto está à vista, no lugar da vista própria.
     fn shows_text(&self, cx: &App) -> bool;
     fn toggle_source(&self, cx: &mut App);
+    /// Os nomes da vista própria e do texto, para quem põe o seletor entre os
+    /// dois na barra da aba.
+    fn source_switch(&self) -> Option<(SharedString, SharedString)> {
+        None
+    }
     fn focus(&self, window: &mut Window, cx: &mut App);
     /// Escreve no [`NoteView`] que a vista recebeu o que ela ainda não
     /// escreveu; sem nada pendente, não mexe no texto. É chamado no meio de uma

@@ -4,6 +4,7 @@
 mod camera;
 mod gestures;
 mod pictures;
+mod toolbar;
 mod view;
 
 pub use camera::Camera;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::*;
+use scriba_shell::i18n::t;
 use scriba_shell::workspace::file_kinds::FileView;
 use scriba_shell::workspace::note_view::NoteView;
 use scriba_shell::workspace::panels::PanelContext;
@@ -114,6 +116,10 @@ impl FileView for Host {
 
     fn shows_text(&self, cx: &App) -> bool {
         self.0.read(cx).shows_text
+    }
+
+    fn source_switch(&self) -> Option<(SharedString, SharedString)> {
+        Some((t("draw.view.board"), t("draw.view.text")))
     }
 
     fn flush(&self, cx: &mut App) {
@@ -384,6 +390,7 @@ impl Board {
         // Uma pintura por vez: o que um gesto mudar enquanto ela corre vai na
         // seguinte, como estiver então.
         let around = pictures::copy(sheet.editor.scene(), &sheet.layers, &mut jobs);
+        pictures::fade(&mut jobs, &sheet.editor.doomed().collect());
         let (theme, contents) = (sheet.theme, sheet.contents.clone());
         self.painting = Some(cx.spawn(async move |this, cx| {
             let painted = cx
