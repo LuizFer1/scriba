@@ -51,6 +51,21 @@ Cortar nas pausas de cada lado gera trechos menores que os blocos de 20 a 35 s. 
 
 Oito respostas de 0,4 a 0,9 s ("Sim", "Ok", "Isso") saíram todas; "Aham" virou "Uh-huh". Um minuto de chiado e teclado não gerou texto.
 
+## Separar quem fala (0.2.12)
+
+[Nemotron 3 Diarization](https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf), Q8_0, 109 MB, no mesmo `transcribe-cpp`, com 2 threads. Ouve só o canal dos participantes e sai da memória antes de o Cohere Nano entrar. Medido em 2026-12-29 no processo do Scriba:
+
+| | Conversa de teste, 8,5 min | Reunião real, cerca de 90 min, metade em silêncio |
+|---|---|---|
+| Separar as vozes | 44 s | 8 min 35 s |
+| Total | 1 min 41 s | 15 min 32 s |
+| Pico de memória | 568 MB | 653 MB |
+| Erro | 9,3% (8,8% na 0.2.11) | sem referência |
+
+- Com as 56 falas num canal só e 8 vozes, o erro foi de 10,5%, contra 11,4% em blocos.
+- O modelo corta as pontas das falas. Cada fala se estica até o som vizinho que ninguém marcou; sem isso, o erro no canal dos participantes era de 6,3%, e com isso é de 4,9%.
+- Um segundo modelo concordou em 242 de 254 falas de 0,8 s ou mais, e em 42 de 58 das mais curtas.
+
 ## Como entra no Scriba
 
 - [`transcribe-cpp`](https://crates.io/crates/transcribe-cpp) 0.6.0, MIT, compila C++ com CMake: Cohere, Parakeet Ultra, Whisper.

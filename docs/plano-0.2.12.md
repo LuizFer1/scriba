@@ -1,6 +1,6 @@
 # Scriba 0.2.12 — A transcrição da reunião separada por fala
 
-> **Estado:** aprovado em 2026-12-29, numa versão só, com o horário em cada fala. As telas (canvas, linha "0.2.12 Reunião por fala") esperam a aprovação do usuário.
+> **Estado:** aprovado em 2026-12-29, numa versão só, com o horário em cada fala. As telas foram aprovadas no mesmo dia (canvas, linha "0.2.12 Reunião por fala") e estão no código. Falta lançar.
 
 **Objetivo:** cada fala da reunião vira um parágrafo, com o nome de quem falou.
 
@@ -67,9 +67,11 @@ Uma por commit, com o teste escrito antes. Testes com vozes de mentira: nenhum c
 - [x] **3. Modelo de vozes** em `models.rs`, com revisão fixa e o mesmo download dos outros: continua de onde parou e confere a soma.
 - [x] **4. Separar as vozes** no processo `scriba transcribe`, com progresso e cancelamento. Se falhar, a transcrição segue como "Participantes" e um aviso diz por quê.
 - [x] **5. Falas por pessoa** (§3, item 2): função pura em arquivo próprio, ao lado de `sides.rs`.
-- [ ] **6. Configurações:** "Separar os participantes", com o tamanho, a memória e o limite de 8 vozes.
-- [ ] **7. Trocar o nome, juntar e corrigir.** Uma edição só, que Ctrl+Z desfaz.
-- [ ] **8. Ponta a ponta no app,** com a reunião de teste, e revisão visual por outro agente.
+- [x] **6. Configurações:** "Separar os participantes", com o tamanho, a memória e o limite de 8 vozes.
+- [x] **7. Trocar o nome, juntar e corrigir.** Uma edição só, que Ctrl+Z desfaz.
+- [x] **8. Ponta a ponta no app,** com a reunião de teste, e revisão visual por outro agente.
+
+Na tarefa 8, o Scriba de verdade, numa pasta isolada, separou e transcreveu a conversa de teste com os dois modelos e trocou o nome de uma voz. Outro agente comparou as telas com o canvas, no escuro, no claro, em inglês e em 960x720; o que ele apontou foi corrigido e reconferido. O aviso continua no alto à direita, como os outros do Scriba; no canvas ele fica embaixo.
 
 **Medido na tarefa 0:**
 
@@ -102,7 +104,7 @@ O horário passa de uma hora (`1:02:15`). O texto se reconhece pela forma `**nom
 
 - [x] **Áudio colado no texto.** `![[audio.flac]]` logo abaixo de uma frase, sem linha em branco, aparece como imagem quebrada. Deve virar tocador.
 - [x] **Fala repetida.** Uma mesma fala saiu como "Participantes" e como "Eu", provavelmente porque o microfone ouviu o alto-falante. Quando os dois lados dizem o mesmo no mesmo instante, fica só "Participantes".
-- [ ] **Microfone mudo.** O Scriba avisa quando falta o som do computador, mas não quando o microfone só entrega silêncio absoluto. Usar o mesmo aviso.
+- [x] **Microfone mudo.** O Scriba avisa quando falta o som do computador, mas não quando o microfone só entrega silêncio absoluto. Usar o mesmo aviso.
 
 ## 6. Riscos
 

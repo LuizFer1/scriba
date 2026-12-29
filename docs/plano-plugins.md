@@ -584,6 +584,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 | 0.2.9 | Excalidraw, baixa prioridade | Quadro de desenho | GG |
 | 0.2.10 | Transcrição ([plano](plano-0.2.10.md)) | Áudio vira texto na nota | M |
 | 0.2.11 | Gravar reunião, no Windows (D63) | A reunião entra na nota, e o texto diz quem falou | M |
+| 0.2.12 | Reunião por fala ([plano](plano-0.2.12.md)) | Cada fala com o nome e o horário | M |
 | 0.3.0 | Comunidade | Catálogo de plugins | GG |
 
 O tamanho é relativo, sem prazo: P é um recurso isolado, M mexe em várias telas, G reorganiza boa parte do código e GG é um produto dentro do produto.

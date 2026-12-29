@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.11, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 0.2.12, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -139,6 +139,7 @@ No Windows, o comando *Gravar reunião* grava o microfone e o som do computador 
 - **Use fone.** Com caixas de som, o microfone também ouve os participantes, e as falas deles saem repetidas como suas.
 - **Entra tudo o que o computador toca,** também notificações e músicas. Com o Windows sem som, os participantes não são gravados.
 - **Outra saída de som.** O Scriba ouve a saída padrão do Windows. Se passar 1 minuto sem som do computador, um aviso oferece *Gravar todas* as saídas, e a gravação continua. Para ouvir sempre todas, ou uma fixa, use *Configurações → Notas de áudio → Som do computador*.
+- **Microfone mudo.** Depois de 1 minuto sem nenhum som do microfone, um aviso leva às configurações de som do Windows.
 - **Avise quem está na reunião.** O Scriba não avisa ninguém de que está gravando.
 
 ### Transcrever
@@ -154,15 +155,21 @@ Na primeira vez, o Scriba pede para escolher e baixar um modelo. Depois disso, f
 
 Os dois são do [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (Apache-2.0). O modelo, a língua do áudio, entre 14, e a opção de tirar hesitações ficam em *Configurações → Notas de áudio*. O processador precisa ter AVX2, que quase todos têm desde 2013.
 
-Numa reunião gravada pelo Scriba, cada parágrafo começa por quem falou:
+Numa reunião gravada pelo Scriba, cada fala vira um parágrafo, com quem falou e a posição no áudio:
 
 ```
-Eu: Conseguiu olhar o relatório?
+**Eu** (0:12): Conseguiu olhar o relatório?
 
-Participantes: Olhei ontem, falta só a parte de custos.
+**Participante 1** (0:15): Olhei ontem, falta só a parte de custos.
+
+**Participante 2** (0:21): Eu termino essa parte hoje.
 ```
 
-Os participantes não são separados entre si.
+<img alt="Nota de uma reunião: o tocador com o botão Quem falou e, embaixo, cada fala com o nome e o horário" src="docs/readme/reuniao.png" width="100%">
+
+- **Separar os participantes** usa mais um modelo, de 109 MB ([Nemotron 3 Diarization](https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf), OpenMDW 1.1). O Scriba pergunta na primeira reunião. São cerca de 300 MB de memória e 1 min a mais por 10 min de áudio, e até 8 vozes. Sem ele, todos saem como "Participantes".
+- **Dar nomes.** O botão *Quem falou*, no tocador, toca um trecho de cada voz e troca o nome na transcrição toda. O mesmo nome em duas linhas junta as duas.
+- **Corrigir uma fala.** Com o cursor nela, use o comando *Trocar quem falou*. O modelo às vezes erra a pessoa, mais em falas curtas ou quando duas pessoas falam juntas.
 
 <img alt="Nota com duas gravações: a primeira já tem o texto embaixo, e a segunda está sendo transcrita, em 40%" src="docs/readme/transcricao.png" width="100%">
 
@@ -338,7 +345,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.11, que grava reuniões e separa a sua fala da dos participantes, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.12, que transcreve reuniões por fala, com quem falou e o horário, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
