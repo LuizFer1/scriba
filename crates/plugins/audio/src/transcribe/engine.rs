@@ -82,7 +82,6 @@ struct Nemotron(DiarizeSession);
 pub fn voices(model: &Path) -> Result<Box<dyn Separator>, Failure> {
     let options = DiarizeSessionOptions {
         n_threads: threads(),
-        ..Default::default()
     };
     let session = open(model)?.diarize_session_with(&options);
     Ok(Box::new(Nemotron(session.map_err(failed)?)))

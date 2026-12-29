@@ -4,7 +4,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, StyledExt as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, Icon, StyledExt as _, ThemeStyled as _, WindowExt as _,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -14,11 +14,11 @@ use scriba_shell::settings_page::model::{Row, Section, keywords};
 use scriba_shell::settings_page::parts;
 use scriba_shell::theme::metrics::{
     AUDIO_NOTICE_ICON, HELP_LINE_HEIGHT, MODEL_ACTIONS, MODEL_BUTTON, MODEL_ROW_Y, MODEL_STAT,
-    PLUGIN_OFF_LINE_HEIGHT, SETTINGS_SELECT, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5,
-    SPACE_3, SPACE_4, STATUS_ICON, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
+    PLUGIN_OFF_LINE_HEIGHT, RADIUS_MD, SETTINGS_SELECT, SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2,
+    SPACE_2P5, SPACE_3, SPACE_4, STATUS_ICON, TEXT_BODY, TEXT_CAPTION, TEXT_SMALL,
 };
 
-use super::parts::{bar, choice, heading, once, small};
+use super::parts::{bar, choice, heading, once, ringed, small};
 use super::texts;
 use crate::labels::tabular;
 use crate::transcribe::{
@@ -93,14 +93,16 @@ fn draw_voices(desk: &Desk, cx: &App) -> Div {
     );
     let costs = || {
         div()
-            .mt(zoomed(cx, SPACE_1P5))
+            .mt(zoomed(cx, SPACE_2))
             .child(t("settings.audio.separate.costs"))
     };
     let help = parts::help(t(SEPARATE_HELP), cx)
         .v_flex()
         .when(missing, |this| this.child(costs()))
         .children(progress(library, model, cx))
-        .when(missing, |this| this.child(source(model, cx)));
+        .when(missing, |this| {
+            this.child(source(model, cx).mt(zoomed(cx, SPACE_0P5)))
+        });
     let control = div()
         .h_flex()
         .gap(zoomed(cx, SPACE_3))
@@ -155,7 +157,10 @@ fn draw_model(desk: &Desk, model: &'static Model, window: &mut Window, cx: &mut 
         .children(progress(library, model, cx))
         .child(source(model, cx));
     let selector = format!("model-{}", model.id);
-    let area = choice(selector, texts::spoken(model), on, &focus, body, window, cx)
+    let ring = ringed(&focus, window);
+    let area = choice(selector, texts::spoken(model), on, &focus, body, cx)
+        .rounded(px(RADIUS_MD))
+        .when(ring, |this| this.focus_ring_style(window, cx))
         .on_click(move |_, _, cx| choose(model, cx));
     div()
         .debug_selector(move || format!("model-{}-{}", model.id, state_name(state)))

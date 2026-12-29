@@ -12,13 +12,13 @@ use scriba_shell::editor::Anchor;
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Question;
 use scriba_shell::theme::metrics::{
-    CHOICE_GAP, PLUGIN_OFF_LINE_HEIGHT, RADIUS_MD, SETTINGS_CONTROL, SPACE_2P5, SPACE_3,
+    MODEL_NAME_LINE, PLUGIN_OFF_LINE_HEIGHT, RADIUS_MD, SETTINGS_CONTROL, SPACE_2P5, SPACE_3,
     SPEAKER_ROW, SPEAKER_ROW_Y, TEXT_BODY,
 };
 use scriba_shell::ui::question::{self, button};
 use scriba_shell::workspace::Workspace;
 
-use super::parts::{cancel, choice, framed};
+use super::parts::{cancel, choice, framed, listed};
 use super::text_edit::edit;
 use crate::labels::time;
 use crate::speeches::{clean, speech_at, transcript_at, voices};
@@ -165,6 +165,7 @@ impl Change {
             .h_flex()
             .gap(zoomed(cx, SPACE_3))
             .text_size(zoomed(cx, TEXT_BODY))
+            .line_height(zoomed(cx, MODEL_NAME_LINE))
             .child(div().min_w_0().child(label.clone()))
             .when(on && other, |this| {
                 let field = Styled::h(Input::new(&self.other), zoomed(cx, SETTINGS_CONTROL))
@@ -174,22 +175,12 @@ impl Change {
                     .text_size(zoomed(cx, TEXT_BODY));
                 this.child(div().flex_1().min_w_0().child(field))
             });
-        let border = cx.theme().border;
-        choice(
-            selector,
-            (label, None),
-            on,
-            &self.focus[at],
-            body,
-            window,
-            cx,
-        )
-        .min_h(zoomed(cx, SPEAKER_ROW))
-        .px(zoomed(cx, CHOICE_GAP))
-        .py(zoomed(cx, SPEAKER_ROW_Y))
-        .rounded_none()
-        .when(at > 0, |this| this.border_t_1().border_color(border))
-        .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
+        let focus = &self.focus[at];
+        let option = choice(selector, (label, None), on, focus, body, cx);
+        listed(at, option, focus, window, cx)
+            .min_h(zoomed(cx, SPEAKER_ROW))
+            .py(zoomed(cx, SPEAKER_ROW_Y))
+            .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
     }
 }
 

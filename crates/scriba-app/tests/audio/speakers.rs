@@ -146,7 +146,16 @@ fn the_command_changes_one_speech(cx: &mut TestAppContext) {
 fn another_person_gets_a_name(cx: &mut TestAppContext) {
     let mut desk = desk(cx);
     change_at(&mut desk, "Combinado");
+    desk.rig.shows("speaker-other");
+    // Da primeira linha à última; o diálogo ainda pode estar chegando.
+    let height = |desk: &mut Desk| {
+        let mut top = |row| desk.rig.cx.debug_bounds(row).unwrap().top();
+        top("speaker-other") - top("speaker-choice-0")
+    };
+    let before = height(&mut desk);
     desk.rig.click("speaker-other");
+    // O campo só cresce a linha dele: as de cima ficam no lugar.
+    assert_eq!(height(&mut desk), before);
     // Sem o nome, não há o que trocar.
     desk.rig.click("speaker-ok");
     desk.rig.shows("speaker");

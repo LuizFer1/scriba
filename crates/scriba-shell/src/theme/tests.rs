@@ -212,3 +212,16 @@ fn zoom_scales_the_rem_size(cx: &mut TestAppContext) {
         assert_eq!(cx.theme().font_size, gpui_kit::px(UI_FONT_SIZE));
     });
 }
+
+#[gpui_kit::test]
+fn the_notices_fit_their_text_at_any_zoom(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let mut appearance = Appearance::default();
+        apply(&appearance, None, cx);
+        assert_eq!(cx.theme().notification.width, gpui_kit::px(470.0));
+        appearance.zoom = 1.5;
+        apply(&appearance, None, cx);
+        assert_eq!(cx.theme().notification.width, gpui_kit::px(705.0));
+    });
+}

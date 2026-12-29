@@ -345,6 +345,8 @@ pub const TIMER_EMPTY_ICON: f32 = 32.;
 /// O aviso de alarme na janela: largura, distância da borda direita e da
 /// barra de status, espaço entre avisos e o ícone.
 pub const NOTICE_WIDTH: f32 = 440.;
+/// Os avisos que passam, no canto da janela.
+pub const CARD_WIDTH: f32 = 470.;
 pub const NOTICE_INSET: f32 = 24.;
 pub const NOTICE_LIFT: f32 = 20.;
 pub const NOTICE_GAP: f32 = 12.;

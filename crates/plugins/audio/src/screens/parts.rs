@@ -3,14 +3,14 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::{
-    MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_LG, RADIUS_MD, SPACE_2, SPACE_3, TEXT_BODY,
-    TEXT_CAPTION, THEME_RADIO,
+    CHOICE_GAP, MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_LG, RADIUS_MD, SPACE_0P5,
+    SPACE_2, SPACE_3, TEXT_BODY, TEXT_CAPTION, THEME_RADIO,
 };
 use scriba_shell::ui::question;
 use scriba_shell::views::header::content;
@@ -139,11 +139,10 @@ pub(super) fn choice(
     on: bool,
     focus: &FocusHandle,
     body: impl IntoElement,
-    window: &Window,
     cx: &App,
 ) -> Stateful<Div> {
-    let ring = focus.is_focused(window) && window.last_input_was_keyboard();
     let toggled = if on { Toggled::True } else { Toggled::False };
+    let alone = description.is_none();
     div()
         .id(SharedString::from(selector.clone()))
         .debug_selector(move || selector)
@@ -154,10 +153,10 @@ pub(super) fn choice(
         .track_focus(focus)
         .cursor_pointer()
         .flex()
+        .when(alone, |this| this.items_center())
         .flex_1()
         .min_w_0()
         .gap(zoomed(cx, SPACE_3))
-        .rounded(px(RADIUS_MD))
         .child(
             div()
                 .h_flex()
@@ -166,5 +165,32 @@ pub(super) fn choice(
                 .child(radio(on, THEME_RADIO, cx)),
         )
         .child(div().flex_1().min_w_0().v_flex().child(body))
-        .when(ring, |this| this.focus_ring_style(window, cx))
+}
+
+/// A opção `at` de uma lista em [`framed`], de borda a borda. O anel de foco
+/// vai por dentro: a moldura corta o que passa dela.
+pub(super) fn listed(
+    at: usize,
+    option: Stateful<Div>,
+    focus: &FocusHandle,
+    window: &Window,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let ring = div()
+        .absolute()
+        .inset(zoomed(cx, SPACE_0P5))
+        .rounded(px(RADIUS_MD))
+        .border_2()
+        .border_color(theme.ring);
+    option
+        .relative()
+        .flex_none()
+        .px(zoomed(cx, CHOICE_GAP))
+        .when(at > 0, |this| this.border_t_1().border_color(theme.border))
+        .when(ringed(focus, window), |this| this.child(ring))
+}
+
+pub(super) fn ringed(focus: &FocusHandle, window: &Window) -> bool {
+    focus.is_focused(window) && window.last_input_was_keyboard()
 }

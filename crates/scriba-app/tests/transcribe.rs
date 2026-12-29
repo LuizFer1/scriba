@@ -15,6 +15,7 @@ fn said(audio: &Path) -> Vec<Event> {
         model: std::env::temp_dir().join("modelo-que-nao-existe.gguf"),
         language: "pt".into(),
         clean: false,
+        voices: None,
     };
     let running = process.start(&job).unwrap();
     let mut events = Vec::new();

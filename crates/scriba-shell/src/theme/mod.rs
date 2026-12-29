@@ -315,6 +315,7 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
         } else {
             global.light_theme = Rc::new(theme);
         }
+        global.notification.width = gpui_kit::px(metrics::CARD_WIDTH * appearance.zoom);
     }
     cx.set_global(all);
     Theme::change(resolve_mode(appearance.theme, system), window, cx);

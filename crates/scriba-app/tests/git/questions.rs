@@ -31,6 +31,13 @@ fn hook(vault: &Path, name: &str, script: &str) {
     assert!(path.is_file());
 }
 
+/// Clica no botão do aviso, depois que ele acaba de descer: antes, está atrás
+/// da barra de título.
+fn answer_warning(cx: &mut VisualTestContext) {
+    wait(cx, 1);
+    click(cx, "git-warning-action");
+}
+
 #[gpui_kit::test]
 fn an_asked_conflict_asks_and_keeps_both(cx: &mut TestAppContext) {
     let rig = rig(cx, &[("a.md", "um\n")]);
@@ -295,7 +302,7 @@ fn a_refused_access_shows_the_answer_without_the_password(cx: &mut TestAppContex
     run_from_palette(cx, "cmd.git_sync");
 
     assert!(shown(cx, "git-warn-denied"));
-    click(cx, "git-warning-action");
+    answer_warning(cx);
     assert!(shown(cx, "git-response"));
     click(cx, "git-copy");
     let copied = cx
@@ -370,7 +377,7 @@ fn another_history_found_on_its_own_is_warned(cx: &mut TestAppContext) {
     assert!(!shown(cx, "git-ask-history"));
     assert!(shown(cx, "git-warn-history"));
 
-    click(cx, "git-warning-action");
+    answer_warning(cx);
     assert!(shown(cx, "git-ask-history"));
 
     // Logo ao abrir, o foco está em "Cancelar": o Enter da digitação não
@@ -440,7 +447,7 @@ fn a_missing_signer_found_on_its_own_is_warned(cx: &mut TestAppContext) {
     assert!(!shown(cx, "git-ask-signer"));
     assert!(shown(cx, "git-warn-signer"));
 
-    click(cx, "git-warning-action");
+    answer_warning(cx);
     assert!(shown(cx, "git-ask-signer"));
 
     // Deixada para depois, é avisada uma vez.
@@ -482,7 +489,7 @@ fn without_the_server_the_notice_offers_to_try_again(cx: &mut TestAppContext) {
         &server(root.path()),
         &["init", "--quiet", "--bare", "-b", "main"],
     );
-    click(cx, "git-warning-action");
+    answer_warning(cx);
     assert_eq!(stop(cx), None);
     // O aviso sai com uma animação.
     wait(cx, 2);

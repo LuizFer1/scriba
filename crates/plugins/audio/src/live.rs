@@ -144,7 +144,7 @@ impl Fault {
     fn show<Id: 'static>(&self, window: &mut Window, cx: &mut App) {
         let (title, text) = (self.title.clone(), self.text.clone());
         let color = |theme: &component::Theme| theme.warning;
-        let mut notice = card(self.selector, self.icon.clone(), color, title, text, cx)
+        let mut notice = card(self.selector, self.icon, color, title, text, cx)
             .id::<Id>()
             .autohide(false);
         if let Some(Action { id, label, run }) = self.action {

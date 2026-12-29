@@ -4,18 +4,17 @@
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Other, Question};
-use scriba_shell::theme::metrics::{CHOICE_GAP, HELP_LINE_HEIGHT, SPACE_0P5, SPACE_3, TEXT_SMALL};
+use scriba_shell::theme::metrics::{HELP_LINE_HEIGHT, SPACE_0P5, SPACE_3, TEXT_SMALL};
 use scriba_shell::ui::question::{self, button};
 use scriba_shell::workspace::Workspace;
 
 use super::names::ask_names;
-use super::parts::{cancel, choice, framed, heading};
+use super::parts::{cancel, choice, framed, heading, listed};
 use super::{separate, texts};
 use crate::labels::audio_name;
 use crate::speeches::speeches;
@@ -213,25 +212,15 @@ impl Choices {
 impl Render for Choices {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let models = self.library.read(cx).models;
-        let border = cx.theme().border;
         let rows = models.iter().enumerate().map(|(at, model)| {
             let body = option_body(model, at == 0, cx);
             let on = self.chosen == model;
             let selector = format!("transcribe-choice-{}", model.id);
-            choice(
-                selector,
-                texts::spoken(model),
-                on,
-                &self.focus[at],
-                body,
-                window,
-                cx,
-            )
-            .px(zoomed(cx, CHOICE_GAP))
-            .py(zoomed(cx, SPACE_3))
-            .rounded_none()
-            .when(at > 0, |this| this.border_t_1().border_color(border))
-            .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
+            let focus = &self.focus[at];
+            let option = choice(selector, texts::spoken(model), on, focus, body, cx);
+            listed(at, option, focus, window, cx)
+                .py(zoomed(cx, SPACE_3))
+                .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
         });
         let rows: Vec<_> = rows.collect();
         framed(cx)
