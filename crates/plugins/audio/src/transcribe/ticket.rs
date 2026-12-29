@@ -7,13 +7,14 @@ use std::time::Duration;
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 use scriba_shell::editor::Anchor;
-use scriba_shell::i18n::t;
+use scriba_shell::i18n::{t, tf};
 use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Place, Workspace};
 
 use super::models::Model;
 use super::sides::Side;
-use super::worker::Failure;
+use super::worker::{Failure, Said};
+use crate::labels::time;
 
 /// Um áudio a transcrever, e a nota que o recebe.
 #[derive(Clone)]
@@ -90,6 +91,8 @@ impl Request {
 pub enum Stage {
     /// Espera a vez, ou o modelo acabar de chegar.
     Waiting,
+    /// Numa reunião, o modelo de vozes ouve os participantes.
+    Separating,
     /// O modelo está indo para a memória.
     Loading,
     Hearing,
@@ -103,13 +106,17 @@ pub struct Ticket {
     pub request: Request,
     pub model: &'static Model,
     pub stage: Stage,
-    /// Até onde o áudio já foi ouvido.
+    /// Até onde o áudio já foi ouvido, neste estágio.
     pub heard: Duration,
     pub total: Duration,
     /// O que já saiu.
     pub text: String,
-    /// Numa reunião, de quem é o último parágrafo de `text`.
-    speaker: Option<Side>,
+    /// Numa reunião, de quem é o último parágrafo de `text`, e onde começa.
+    paragraph: Option<(Side, Duration)>,
+    /// As vozes não puderam ser separadas.
+    pub unseparated: bool,
+    /// Quantos participantes falaram, se foram separados.
+    pub voices: u8,
     /// O texto da tentativa anterior e até onde ela foi, enquanto esta corre.
     earlier: Option<(String, Duration)>,
     /// O modelo está sendo baixado por causa deste pedido.
@@ -136,7 +143,9 @@ impl Ticket {
             heard: Duration::ZERO,
             total: Duration::ZERO,
             text: String::new(),
-            speaker: None,
+            paragraph: None,
+            unseparated: false,
+            voices: 0,
             earlier: None,
             fetching: false,
             id,
@@ -145,7 +154,10 @@ impl Ticket {
     }
 
     pub(super) fn is_active(&self) -> bool {
-        matches!(self.stage, Stage::Loading | Stage::Hearing)
+        matches!(
+            self.stage,
+            Stage::Separating | Stage::Loading | Stage::Hearing
+        )
     }
 
     /// Não corre nem espera a vez: só falta a pessoa decidir.
@@ -177,31 +189,37 @@ impl Ticket {
         self.stage = Stage::Loading;
         let heard = std::mem::take(&mut self.heard);
         let text = std::mem::take(&mut self.text);
-        self.speaker = None;
+        self.paragraph = None;
+        (self.unseparated, self.voices) = (false, 0);
         self.earlier = (!text.is_empty()).then_some((text, heard));
     }
 
-    /// Junta ao que já saiu o que `side` disse numa reunião: as falas seguidas
-    /// de um lado ficam num parágrafo, com o nome dele no começo.
-    pub(super) fn say(&mut self, side: Side, text: &str) {
-        if text.is_empty() {
+    /// Junta ao que já saiu o que alguém disse numa reunião. Cada parágrafo
+    /// começa com o nome e a posição no áudio: `**Eu** (0:12): …`.
+    pub(super) fn say(&mut self, said: &Said) {
+        if said.text.is_empty() {
             return;
         }
-        if self.speaker == Some(side) {
+        let paragraph = Some((said.side, said.from));
+        if self.paragraph == paragraph {
             self.text.push(' ');
         } else {
             if !self.text.is_empty() {
                 self.text.push_str("\n\n");
             }
-            let name = match side {
+            let name = match said.side {
                 Side::Own => t("transcribe.side.own"),
                 Side::Others => t("transcribe.side.others"),
+                Side::Voice(number) => {
+                    self.voices = self.voices.max(number);
+                    tf("transcribe.side.voice", &[("number", &number.to_string())])
+                }
             };
-            self.text.push_str(&name);
-            self.text.push_str(": ");
-            self.speaker = Some(side);
+            let start = format!("**{name}** ({}): ", time(said.from));
+            self.text.push_str(&start);
+            self.paragraph = paragraph;
         }
-        self.text.push_str(text);
+        self.text.push_str(&said.text);
     }
 
     /// Para de ouvir, e fica com o texto da tentativa que foi mais longe.

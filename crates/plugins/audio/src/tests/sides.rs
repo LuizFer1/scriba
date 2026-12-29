@@ -8,21 +8,23 @@ use std::time::Duration;
 
 use super::strength;
 use crate::flac;
-use crate::transcribe::{Engine, Event, Failure, Job, LONGEST, Piece, RATE, Side, pieces, run};
+use crate::transcribe::{
+    Engine, Event, Failure, Job, LONGEST, Piece, RATE, Separator, Side, pieces, run,
+};
 use crate::wav::WavWriter;
 
-const OWN: f32 = 300.;
-const OTHERS: f32 = 1_100.;
+pub const OWN: f32 = 300.;
+pub const OTHERS: f32 = 1_100.;
 
 /// O som de um lado.
-struct Lane {
-    sound: Vec<f32>,
+pub struct Lane {
+    pub sound: Vec<f32>,
     pitch: f32,
 }
 
 impl Lane {
     /// `seconds` com um chiado de volume `noise`.
-    fn new(pitch: f32, seconds: f32, noise: f32) -> Self {
+    pub fn new(pitch: f32, seconds: f32, noise: f32) -> Self {
         let mut seed = 7_u32;
         let hiss = (0..(seconds * RATE as f32) as usize).map(|_| {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -35,7 +37,7 @@ impl Lane {
     }
 
     /// Fala entre `from` e `to`, com três sílabas por segundo.
-    fn speaks(mut self, from: f32, to: f32, volume: f32) -> Self {
+    pub fn speaks(mut self, from: f32, to: f32, volume: f32) -> Self {
         let turn = 2. * std::f32::consts::PI / RATE as f32;
         let span = (from * RATE as f32) as usize..(to * RATE as f32) as usize;
         for (n, sample) in self.sound[span].iter_mut().enumerate() {
@@ -56,7 +58,7 @@ impl Lane {
         self
     }
 
-    fn levels(&self) -> Vec<f32> {
+    pub fn levels(&self) -> Vec<f32> {
         let level = |frame: &[f32]| frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32;
         self.sound.chunks(RATE / 50).map(level).collect()
     }
@@ -66,7 +68,7 @@ impl Lane {
 fn found(own: &Lane, others: &Lane) -> Vec<(Side, f32, f32)> {
     let seconds = |frame: usize| frame as f32 / 50.;
     let of = |Piece { side, frames }| (side, seconds(frames.start), seconds(frames.end));
-    let pieces = pieces(&[own.levels(), others.levels()]);
+    let pieces = pieces(&[own.levels(), others.levels()], None);
     pieces.into_iter().map(of).collect()
 }
 
@@ -171,7 +173,7 @@ impl Engine for Ear {
 }
 
 /// O FLAC de uma reunião com os dois lados.
-fn meeting(dir: &Path, own: &Lane, others: &Lane) -> PathBuf {
+pub fn meeting(dir: &Path, own: &Lane, others: &Lane) -> PathBuf {
     let (wav, dest) = (dir.join("a.wav"), dir.join("a.flac"));
     let both = own.sound.iter().zip(&others.sound);
     let samples: Vec<i16> = both
@@ -185,6 +187,11 @@ fn meeting(dir: &Path, own: &Lane, others: &Lane) -> PathBuf {
     dest
 }
 
+/// Um áudio que não pede a separação das vozes.
+pub fn no_voices(_: &Path) -> Result<Box<dyn Separator>, Failure> {
+    panic!("não devia carregar o modelo de vozes")
+}
+
 /// O que foi dito, e o tamanho do que o motor ouviu.
 fn transcribe(audio: PathBuf, breaks: usize) -> (Vec<Event>, Vec<usize>) {
     let job = Job {
@@ -192,13 +199,14 @@ fn transcribe(audio: PathBuf, breaks: usize) -> (Vec<Event>, Vec<usize>) {
         model: "modelo-que-nao-existe.gguf".into(),
         language: "pt".into(),
         clean: false,
+        voices: None,
     };
     let (heard, mut events) = (Arc::<Mutex<Vec<usize>>>::default(), Vec::new());
     let engine = Ear {
         heard: heard.clone(),
         breaks,
     };
-    run(&job, |_| Ok(Box::new(engine)), &mut |event| {
+    run(&job, |_| Ok(Box::new(engine)), no_voices, &mut |event| {
         events.push(event);
         Ok(())
     })
@@ -210,7 +218,7 @@ fn transcribe(audio: PathBuf, breaks: usize) -> (Vec<Event>, Vec<usize>) {
 /// As falas, e até onde o áudio tinha sido ouvido em cada uma.
 fn said(events: &[Event]) -> Vec<(Side, &str, f64)> {
     let said = events.iter().filter_map(|event| match event {
-        Event::Said(side, text, until) => Some((*side, text.as_str(), until.as_secs_f64())),
+        Event::Said(said) => Some((said.side, said.text.as_str(), said.until.as_secs_f64())),
         _ => None,
     });
     said.collect()
@@ -289,6 +297,7 @@ fn a_meeting_stops_when_nobody_listens() {
         model: "x".into(),
         language: "pt".into(),
         clean: false,
+        voices: None,
     };
     let heard = Arc::<Mutex<Vec<usize>>>::default();
     let engine = Ear {
@@ -299,7 +308,7 @@ fn a_meeting_stops_when_nobody_listens() {
         Event::Said(..) => Err(io::ErrorKind::BrokenPipe.into()),
         _ => Ok(()),
     };
-    let end = run(&job, |_| Ok(Box::new(engine)), &mut tell);
+    let end = run(&job, |_| Ok(Box::new(engine)), no_voices, &mut tell);
     assert_eq!(end.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     assert_eq!(heard.lock().unwrap().len(), 1);
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::sides::no_voices;
 use crate::transcribe::{
     Engine, Event, Failure, Job, LONGEST, Process, RATE, Transcriber, append, cut, is_silent,
     listen, run, without_loops,
@@ -99,6 +100,7 @@ fn job(audio: &Path) -> Job {
         model: PathBuf::from("modelo-que-nao-existe.gguf"),
         language: "pt".into(),
         clean: false,
+        voices: None,
     }
 }
 
@@ -112,10 +114,15 @@ fn transcribe(audio: &Path, breaks: usize) -> (Vec<Event>, Vec<usize>) {
             breaks,
         },
     );
-    run(&job(audio), |_| Ok(Box::new(engine)), &mut |event| {
-        events.push(event);
-        Ok(())
-    })
+    run(
+        &job(audio),
+        |_| Ok(Box::new(engine)),
+        no_voices,
+        &mut |event| {
+            events.push(event);
+            Ok(())
+        },
+    )
     .unwrap();
     let heard = heard.lock().unwrap().clone();
     (events, heard)
@@ -215,6 +222,7 @@ fn a_missing_or_broken_audio_does_not_load_the_model() {
         run(
             &job(&audio),
             |_| panic!("não devia carregar"),
+            no_voices,
             &mut |event| {
                 events.push(event);
                 Ok(())
@@ -240,6 +248,7 @@ fn stops_when_nobody_listens() {
     let end = run(
         &job(&audio),
         |_| Ok(Box::new(engine)),
+        no_voices,
         &mut |event| match event {
             Event::Text(..) => Err(io::ErrorKind::BrokenPipe.into()),
             _ => Ok(()),

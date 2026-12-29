@@ -6,6 +6,7 @@ mod chunks;
 mod client;
 mod desk;
 mod download;
+mod echo;
 mod engine;
 mod library;
 mod machine;
@@ -15,6 +16,7 @@ mod queue;
 mod sides;
 mod sound;
 mod ticket;
+mod voices;
 mod worker;
 
 pub use chunks::append;
@@ -23,14 +25,17 @@ pub use desk::{Desk, Tools, install_transcriber};
 pub use download::{Body, DownloadError, Source, Step, Store};
 pub use library::{Library, State, choose};
 pub use machine::{can_transcribe, free_memory};
-pub use models::{LIGHT, MODELS, Model, PRECISE};
+pub use models::{LIGHT, MODELS, Model, PRECISE, VOICES};
 pub use queue::{LANGUAGES, Outcome, Queue, Tell, spoken};
 pub use sides::Side;
 pub use ticket::{Request, Stage, Ticket};
-pub use worker::{Engine, Event, Failure, Job, run, serve};
+pub use voices::Voiced;
+pub use worker::{Engine, Event, Failure, Job, Said, Separator, SoundFeed, Stop, run, serve};
 
 #[cfg(test)]
 pub(crate) use chunks::{LONGEST, RATE, cut, is_silent, without_loops};
+#[cfg(test)]
+pub(crate) use echo::repeats;
 #[cfg(test)]
 pub(crate) use sides::{Piece, pieces};
 #[cfg(test)]

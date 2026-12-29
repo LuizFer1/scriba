@@ -176,8 +176,10 @@
   "transcribe.refused.title": "O texto não entrou na nota",
   "transcribe.resume": "Continuar",
   "transcribe.retry": "Tentar de novo",
+  "transcribe.separating": "Separando as vozes… {percent}",
   "transcribe.side.others": "Participantes",
   "transcribe.side.own": "Eu",
+  "transcribe.side.voice": "Participante {number}",
   "transcribe.silent.text": "{name} não tem voz que dê para transcrever.",
   "transcribe.silent.title": "Nenhuma fala encontrada",
   "transcribe.so_far": "{part} de {total}",
@@ -192,6 +194,7 @@
   "transcribe.status.failed": "O download do modelo {name} parou",
   "transcribe.status.loading": "Preparando {name}",
   "transcribe.status.more": "mais {count} na fila",
+  "transcribe.status.separating": "Separando as vozes de {name}",
   "transcribe.stopped": "Parou em {heard} de {total}.",
   "transcribe.tight.text": "Há {free} livre, e ele usa {memory}. Sobra pouco para os outros programas até terminar. Fechar alguns ajuda.",
   "transcribe.tight.title": "Pouca memória para o modelo {name}"

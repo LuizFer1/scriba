@@ -164,28 +164,30 @@ fn a_microphone_that_goes_away_ends_the_meeting(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn each_side_of_a_meeting_has_its_paragraphs(cx: &mut TestAppContext) {
+fn each_speech_of_a_meeting_has_its_paragraph(cx: &mut TestAppContext) {
     let mut desk = desk(cx);
     desk.ask("a.wav");
     let typing = desk.started(1);
     let total = Duration::from_secs(20);
     typing.say(Event::Loaded(total));
-    typing.hears_from(Side::Own, "Conseguiu olhar o relatório?", 3);
-    typing.hears_from(Side::Others, "Olhei ontem.", 6);
+    typing.hears_from(Side::Own, "Conseguiu olhar o relatório?", 1, 3);
+    typing.hears_from(Side::Voice(1), "Olhei ontem.", 4, 6);
     // Uma tosse, sem texto, não separa as falas dos outros.
-    typing.hears_from(Side::Own, "", 7);
-    typing.hears_from(Side::Others, "Falta só a parte de custos.", 10);
+    typing.hears_from(Side::Own, "", 6, 7);
+    typing.hears_from(Side::Voice(1), "Falta só a parte de custos.", 4, 9);
+    typing.hears_from(Side::Voice(2), "Eu termino.", 9, 10);
     settle(desk.rig.cx);
-    let text = "Eu: Conseguiu olhar o relatório?\n\n\
-                Participantes: Olhei ontem. Falta só a parte de custos.";
+    let text = "**Eu** (0:01): Conseguiu olhar o relatório?\n\n\
+                **Participante 1** (0:04): Olhei ontem. Falta só a parte de custos.\n\n\
+                **Participante 2** (0:09): Eu termino.";
     let (_, so_far, percent) = desk.ticket("a.wav").unwrap();
     assert_eq!((so_far.as_str(), percent), (text, 50));
 
-    typing.hears_from(Side::Own, "Certo.", 12);
+    typing.hears_from(Side::Others, "Certo.", 11, 12);
     typing.say(Event::Text(String::new(), total));
     typing.say(Event::Done);
     assert_eq!(desk.told(), ["a.wav em a.md"]);
-    let written = format!("![[a.wav]]\n\n{text}\n\nEu: Certo.\n\n![[c.wav]]");
+    let written = format!("![[a.wav]]\n\n{text}\n\n**Participantes** (0:11): Certo.\n\n![[c.wav]]");
     assert!(desk.on_disk("a.md").contains(&written));
 }
 
@@ -195,13 +197,13 @@ fn a_meeting_heard_again_starts_with_the_name(cx: &mut TestAppContext) {
     desk.ask("a.wav");
     let first = desk.started(1);
     first.say(Event::Loaded(Duration::from_secs(20)));
-    first.hears_from(Side::Own, "Oi.", 3);
+    first.hears_from(Side::Own, "Oi.", 2, 3);
     first.say(Event::Failed(Failure::Lost));
     settle(desk.rig.cx);
     desk.change(|queue, audio, cx| queue.retry(audio, cx));
     let second = desk.started(2);
     second.say(Event::Loaded(Duration::from_secs(20)));
-    second.hears_from(Side::Own, "Oi, gente.", 5);
+    second.hears_from(Side::Own, "Oi, gente.", 2, 5);
     settle(desk.rig.cx);
-    assert_eq!(desk.ticket("a.wav").unwrap().1, "Eu: Oi, gente.");
+    assert_eq!(desk.ticket("a.wav").unwrap().1, "**Eu** (0:02): Oi, gente.");
 }

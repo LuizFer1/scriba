@@ -130,6 +130,14 @@ pub(crate) fn footer(audio: &Path, target: &str, cx: &App) -> Option<Div> {
 fn line(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
     match &ticket.stage {
         Stage::Waiting => waiting(ticket, queue, library),
+        Stage::Separating => {
+            let percent = ticket.percent();
+            let text = tf(
+                "transcribe.separating",
+                &[("percent", &format!("{percent}%"))],
+            );
+            Line::going("separating", text, f32::from(percent) / 100.)
+        }
         Stage::Loading => Line::going("loading", t("transcribe.loading"), LOADING),
         Stage::Hearing => {
             let percent = ticket.percent();

@@ -176,8 +176,10 @@
   "transcribe.refused.title": "The text did not go into the note",
   "transcribe.resume": "Resume",
   "transcribe.retry": "Try again",
+  "transcribe.separating": "Separating the voices… {percent}",
   "transcribe.side.others": "Participants",
   "transcribe.side.own": "Me",
+  "transcribe.side.voice": "Participant {number}",
   "transcribe.silent.text": "{name} has no voice that can be transcribed.",
   "transcribe.silent.title": "No speech found",
   "transcribe.so_far": "{part} of {total}",
@@ -192,6 +194,7 @@
   "transcribe.status.failed": "The {name} model download stopped",
   "transcribe.status.loading": "Preparing {name}",
   "transcribe.status.more": "{count} more in the queue",
+  "transcribe.status.separating": "Separating the voices in {name}",
   "transcribe.stopped": "Stopped at {heard} of {total}.",
   "transcribe.tight.text": "{free} is free, and it uses {memory}. That leaves little for other programs until it ends. Closing some helps.",
   "transcribe.tight.title": "Little memory for the {name} model"

@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::*;
 use scriba_core::vault::VaultPath;
@@ -136,7 +137,7 @@ impl Queue {
     pub fn unsaved(&self) -> Option<&Ticket> {
         let lost = |one: &&Ticket| one.is_active() || one.has_text();
         let order = |one: &&Ticket| match one.stage {
-            Stage::Loading | Stage::Hearing => 0,
+            Stage::Separating | Stage::Loading | Stage::Hearing => 0,
             Stage::Waiting | Stage::Stopped(_) => 1,
             Stage::Refused => 2,
         };
@@ -196,6 +197,7 @@ impl Queue {
             model,
             language: spoken(cx).to_owned(),
             clean: app::settings(cx).audio.transcription.clean,
+            voices: None,
         };
         let id = ticket.id;
         let transcriber = self.transcriber.clone();
@@ -244,17 +246,25 @@ impl Queue {
             return;
         }
         match event {
+            Event::Separating(heard, total) => {
+                ticket.stage = Stage::Separating;
+                (ticket.heard, ticket.total) = (heard, total);
+            }
+            Event::Unseparated => {
+                ticket.stage = Stage::Loading;
+                ticket.unseparated = true;
+            }
             Event::Loaded(total) => {
                 ticket.stage = Stage::Hearing;
-                ticket.total = total;
+                (ticket.heard, ticket.total) = (Duration::ZERO, total);
             }
             Event::Text(text, heard) => {
                 append(&mut ticket.text, &text);
                 ticket.heard = heard;
             }
-            Event::Said(side, text, heard) => {
-                ticket.say(side, &text);
-                ticket.heard = heard;
+            Event::Said(said) => {
+                ticket.say(&said);
+                ticket.heard = said.until;
             }
             Event::Done => {
                 let ticket = self.tickets.remove(at);

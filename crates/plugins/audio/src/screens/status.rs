@@ -80,6 +80,7 @@ fn transcription(_: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let name = audio_name(&ticket.request.file);
     // Sem saber quanto o áudio dura, ainda não há porcentagem.
     let (key, percent) = match ticket.stage {
+        Stage::Separating => ("transcribe.status.separating", Some(ticket.percent())),
         Stage::Hearing => ("transcribe.status", Some(ticket.percent())),
         _ => ("transcribe.status.loading", None),
     };

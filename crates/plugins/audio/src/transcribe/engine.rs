@@ -1,30 +1,47 @@
 //! O motor em C++. Só roda no processo que transcreve.
 
+use std::path::Path;
+
 use transcribe_cpp::{
-    Backend, Error, Model, ModelOptions, RunOptions, Session, SessionOptions, TranscriptStyle,
+    Backend, DiarizeOptions, DiarizeSession, DiarizeSessionOptions, Error, Model, ModelOptions,
+    RunOptions, Session, SessionOptions, SpeakerSegment, TranscriptStyle,
 };
 
+use super::chunks::RATE;
 use super::machine;
-use super::worker::{Engine, Failure, Job};
+use super::sides::FRAME;
+use super::voices::Voiced;
+use super::worker::{Engine, Failure, Job, Separator, SoundFeed, Stop};
 
 struct Cohere {
     session: Session,
     options: RunOptions,
 }
 
-/// Carrega o modelo de `job`: leva segundos e ocupa a memória toda dele.
-pub fn load(job: &Job) -> Result<Box<dyn Engine>, Failure> {
+fn failed(error: Error) -> Failure {
+    Failure::Model(error.to_string())
+}
+
+fn open(model: &Path) -> Result<Model, Failure> {
     if !machine::can_transcribe() {
         return Err(Failure::Machine);
     }
-    let failed = |error: Error| Failure::Model(error.to_string());
     let options = ModelOptions {
         backend: Backend::Cpu,
         ..Default::default()
     };
-    let model = Model::load_with(&job.model, &options).map_err(failed)?;
+    Model::load_with(model, &options).map_err(failed)
+}
+
+fn threads() -> i32 {
+    i32::try_from(machine::threads()).unwrap_or(2)
+}
+
+/// Carrega o modelo de `job`: leva segundos e ocupa a memória toda dele.
+pub fn load(job: &Job) -> Result<Box<dyn Engine>, Failure> {
+    let model = open(&job.model)?;
     let options = SessionOptions {
-        n_threads: i32::try_from(machine::threads()).unwrap_or(2),
+        n_threads: threads(),
         ..Default::default()
     };
     let style = if job.clean {
@@ -57,4 +74,43 @@ impl Engine for Cohere {
             Err(error) => Err(Failure::Engine(error.to_string())),
         }
     }
+}
+
+struct Nemotron(DiarizeSession);
+
+/// Carrega o modelo de vozes.
+pub fn voices(model: &Path) -> Result<Box<dyn Separator>, Failure> {
+    let options = DiarizeSessionOptions {
+        n_threads: threads(),
+        ..Default::default()
+    };
+    let session = open(model)?.diarize_session_with(&options);
+    Ok(Box::new(Nemotron(session.map_err(failed)?)))
+}
+
+impl Separator for Nemotron {
+    fn separate(&mut self, next: SoundFeed) -> Result<Vec<Voiced>, Stop> {
+        let failed = |error: Error| Failure::Engine(error.to_string());
+        // Aos poucos: o som inteiro de uma reunião longa não cabe na conta da
+        // memória.
+        let mut stream = self.0.stream(&DiarizeOptions::default()).map_err(failed)?;
+        loop {
+            let sound = next()?;
+            if sound.is_empty() {
+                break;
+            }
+            stream.feed(&sound).map_err(failed)?;
+        }
+        let found = stream.flush().map_err(failed)?;
+        Ok(found.segments.iter().filter_map(voiced).collect())
+    }
+}
+
+fn voiced(segment: &SpeakerSegment) -> Option<Voiced> {
+    const MILLISECONDS: usize = 1000 * FRAME / RATE;
+    let frame = |at: i64| Some(usize::try_from(at).ok()? / MILLISECONDS);
+    Some(Voiced {
+        voice: u8::try_from(segment.speaker_id).ok()?,
+        frames: frame(segment.t0_ms)?..frame(segment.t1_ms)?,
+    })
 }

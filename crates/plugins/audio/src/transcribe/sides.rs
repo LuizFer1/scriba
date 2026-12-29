@@ -6,20 +6,21 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use super::chunks::{LONGEST, RATE, SHORTEST};
+use super::voices::{self, Voiced};
 
 /// Amostras do motor em um quadro.
 pub const FRAME: usize = RATE / 50;
-const SECOND: usize = RATE / FRAME;
+pub const SECOND: usize = RATE / FRAME;
 /// Um som mais curto que isto é um estalo ou uma tecla, e não fala.
 const CLICK: usize = SECOND / 12;
 /// Uma pausa menor que isto não separa duas falas.
 const PAUSE: usize = SECOND * 3 / 5;
 /// O que se guarda em volta de uma fala: as pontas são baixas demais para o
 /// limiar.
-const MARGIN: usize = SECOND / 5;
+pub const MARGIN: usize = SECOND / 5;
 /// Falas seguidas do mesmo lado, com uma pausa de até isto, vão juntas ao motor:
 /// com mais contexto, ele erra menos.
-const GAP: usize = SECOND * 2;
+pub const GAP: usize = SECOND * 2;
 /// O ruído de fundo se mede em trechos assim, cada um com os vizinhos.
 const STRETCH: usize = 30 * SECOND;
 /// Um em cada tantos quadros é só o ruído: as pausas de quem fala.
@@ -37,8 +38,10 @@ const MUTE: f32 = 1e-9;
 pub enum Side {
     /// Quem gravou, no microfone.
     Own,
-    /// Os outros, no som do computador.
+    /// Os outros, no som do computador, sem saber qual deles.
     Others,
+    /// Um dos outros, contando de 1 na ordem em que falaram.
+    Voice(u8),
 }
 
 /// Um trecho de fala de um lado.
@@ -48,30 +51,61 @@ pub struct Piece {
     pub frames: Range<usize>,
 }
 
-/// Os trechos de fala, dado o volume de cada quadro de cada lado: a média dos
-/// quadrados.
-pub fn pieces([own, others]: &[Vec<f32>; 2]) -> Vec<Piece> {
-    let of = |side, levels| {
-        let spoken = spoken(levels).into_iter();
-        spoken.map(move |frames| Piece { side, frames })
+/// Os trechos de fala, na ordem em que começam, dado o volume de cada quadro de
+/// cada lado: a média dos quadrados. Com `marked`, o que o modelo de vozes ouviu
+/// nos outros, cada trecho deles é de uma pessoa.
+pub fn pieces([own, others]: &[Vec<f32>; 2], marked: Option<Vec<Voiced>>) -> Vec<Piece> {
+    let of = |side, spoken: Vec<Range<usize>>| {
+        let piece = move |frames| Piece { side, frames };
+        spoken.into_iter().map(piece)
     };
-    let mut found: Vec<Piece> = of(Side::Own, own).chain(of(Side::Others, others)).collect();
+    let mut found: Vec<Piece> = of(Side::Own, spoken(own)).collect();
+    let Some(marked) = marked else {
+        found.extend(of(Side::Others, spoken(others)));
+        return join(found);
+    };
+    found.extend(voices::turns(marked, &spoken(others)));
+    let mut whole = join(found);
+    voices::widen(&mut whole, others.len());
+    let parts = whole.into_iter().flat_map(|piece| {
+        let parts = split(others, piece.frames).into_iter();
+        parts.map(move |frames| Piece {
+            side: piece.side,
+            frames,
+        })
+    });
+    let mut parts: Vec<Piece> = parts.collect();
+    parts.sort_by_key(|piece| piece.frames.start);
+    parts
+}
+
+/// Junta as falas seguidas de um lado. Quem falou só por cima dele, e acabou
+/// antes, não as separa.
+fn join(mut found: Vec<Piece>) -> Vec<Piece> {
     found.sort_by_key(|piece| piece.frames.start);
     let mut joined: Vec<Piece> = Vec::with_capacity(found.len());
     for piece in found {
-        match joined.last_mut() {
-            Some(last) if last.takes(&piece) => last.frames.end = piece.frames.end,
-            _ => joined.push(piece),
+        let last = joined.iter().rposition(|last| last.side == piece.side);
+        let fits = last.filter(|at| {
+            let last = &joined[*at];
+            let inside = |other: &Piece| other.frames.end <= last.frames.end;
+            last.takes(&piece) && joined[at + 1..].iter().all(inside)
+        });
+        match fits {
+            Some(at) => {
+                let end = &mut joined[at].frames.end;
+                *end = piece.frames.end.max(*end);
+            }
+            None => joined.push(piece),
         }
     }
     joined
 }
 
 impl Piece {
-    /// Se `next`, o próximo a começar entre os dois lados, cabe neste.
+    /// Se `next`, que começa depois, cabe neste.
     fn takes(&self, next: &Self) -> bool {
-        self.side == next.side
-            && next.frames.start.saturating_sub(self.frames.end) <= GAP
+        next.frames.start.saturating_sub(self.frames.end) <= GAP
             && next.frames.end - self.frames.start <= LONGEST / FRAME
     }
 }

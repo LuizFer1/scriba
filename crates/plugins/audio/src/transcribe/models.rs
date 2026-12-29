@@ -39,6 +39,18 @@ pub const PRECISE: Model = Model {
     memory: 1_810_000_000,
 };
 
+/// Diz quem falou quando, numa reunião; não escreve nada. Soma e memória são as
+/// medidas em `docs/plano-0.2.12.md`.
+pub static VOICES: Model = Model {
+    id: "voices",
+    name: "Nemotron 3 Diarization",
+    page: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
+    url: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/resolve/dfb4385f5adcd8a108821404b787dbf3835b4590/Nemotron-3-Diarization-Q8_0.gguf",
+    bytes: 108_664_384,
+    sha256: "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028",
+    memory: 300_000_000,
+};
+
 /// Na ordem em que aparecem; o primeiro é o recomendado.
 pub static MODELS: [Model; 2] = [LIGHT, PRECISE];
 

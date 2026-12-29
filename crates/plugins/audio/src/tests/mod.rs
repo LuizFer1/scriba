@@ -13,6 +13,7 @@ mod resample;
 mod sides;
 mod stretch;
 mod transcribe;
+mod voices;
 mod volume;
 
 use std::io::{self, Cursor, Seek, SeekFrom, Write};

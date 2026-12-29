@@ -6,13 +6,14 @@
 //! acaba.
 
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use super::sides::Side;
 use super::sound::{Sound, time};
+use super::voices::Voiced;
 use super::{chunks, engine, meeting};
 use crate::player::{PlayError, duration};
 
@@ -25,19 +26,37 @@ pub struct Job {
     pub language: String,
     /// Sem hesitações nem repetições.
     pub clean: bool,
+    /// O modelo que separa os participantes de uma reunião; sem ele, ficam
+    /// juntos.
+    pub voices: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
+    /// Separa as vozes: até onde já ouviu, e quanto o áudio dura.
+    Separating(Duration, Duration),
+    /// As vozes não puderam ser separadas; os outros ficam juntos.
+    Unseparated,
     /// O modelo está na memória, e o áudio dura isto.
     Loaded(Duration),
     /// O texto de mais um bloco, vazio se ninguém falou, e até onde ele vai.
     Text(String, Duration),
-    /// Numa reunião, a fala de um lado, e até onde o áudio já foi ouvido.
-    Said(Side, String, Duration),
+    Said(Said),
     Done,
     Failed(Failure),
+}
+
+/// O que alguém disse numa reunião.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Said {
+    pub side: Side,
+    /// Onde começa o parágrafo a que `text` pertence.
+    pub from: Duration,
+    /// Vazio se o motor não entendeu nada.
+    pub text: String,
+    /// Até onde o áudio já foi ouvido.
+    pub until: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +76,14 @@ pub enum Failure {
 /// Quem ouve um bloco de som e devolve o texto.
 pub trait Engine {
     fn hear(&mut self, sound: &[f32]) -> Result<String, Failure>;
+}
+
+/// Mais um pedaço do som dos participantes; vazio no fim.
+pub type SoundFeed<'a> = &'a mut dyn FnMut() -> Result<Vec<f32>, Stop>;
+
+/// Quem ouve os participantes, do começo ao fim, e diz quando cada um falou.
+pub trait Separator {
+    fn separate(&mut self, next: SoundFeed) -> Result<Vec<Voiced>, Stop>;
 }
 
 impl From<PlayError> for Failure {
@@ -81,7 +108,8 @@ pub fn serve() -> u8 {
         std::process::exit(0);
     });
     let mut out = io::stdout().lock();
-    u8::from(run(&job, engine::load, &mut |event| tell(&mut out, &event)).is_err())
+    let mut tell = |event| tell(&mut out, &event);
+    u8::from(run(&job, engine::load, engine::voices, &mut tell).is_err())
 }
 
 fn tell(out: &mut impl Write, event: &Event) -> io::Result<()> {
@@ -109,11 +137,17 @@ pub(crate) fn listen(out: impl BufRead, mut heard: impl FnMut(Event)) {
 pub type Listener<'a> = &'a mut dyn FnMut(Event) -> io::Result<()>;
 
 type Loaded = Result<Box<dyn Engine>, Failure>;
+type Separates = Result<Box<dyn Separator>, Failure>;
 
-/// Transcreve `job` com o motor de `load`, contando a `tell` como vai. Só falha
-/// se ninguém ouve.
-pub fn run(job: &Job, load: impl FnOnce(&Job) -> Loaded, tell: Listener) -> io::Result<()> {
-    let end = match transcribe(job, load, tell) {
+/// Transcreve `job` com o motor de `load`, e as vozes de `voices` se ele pede,
+/// contando a `tell` como vai. Só falha se ninguém ouve.
+pub fn run(
+    job: &Job,
+    load: impl FnOnce(&Job) -> Loaded,
+    voices: impl FnOnce(&Path) -> Separates,
+    tell: Listener,
+) -> io::Result<()> {
+    let end = match transcribe(job, load, voices, tell) {
         Ok(()) => Event::Done,
         Err(Stop::Failed(failure)) => Event::Failed(failure),
         Err(Stop::Unheard(error)) => return Err(error),
@@ -121,6 +155,7 @@ pub fn run(job: &Job, load: impl FnOnce(&Job) -> Loaded, tell: Listener) -> io::
     tell(end)
 }
 
+#[derive(Debug)]
 pub enum Stop {
     Failed(Failure),
     Unheard(io::Error),
@@ -132,23 +167,33 @@ impl<F: Into<Failure>> From<F> for Stop {
     }
 }
 
-fn transcribe(job: &Job, load: impl FnOnce(&Job) -> Loaded, tell: Listener) -> Result<(), Stop> {
+fn transcribe(
+    job: &Job,
+    load: impl FnOnce(&Job) -> Loaded,
+    voices: impl FnOnce(&Path) -> Separates,
+    tell: Listener,
+) -> Result<(), Stop> {
     // O áudio antes do modelo: um arquivo estragado responde na hora.
-    let mut sound = Sound::open(&job.audio)?;
+    let sound = Sound::open(&job.audio)?;
     let total = duration(&job.audio)?;
-    let pieces = match sound.is_meeting() {
-        true => Some(meeting::find(&mut sound)?),
-        false => None,
+    if !sound.is_meeting() {
+        let mut engine = load(job)?;
+        tell(Event::Loaded(total)).map_err(Stop::Unheard)?;
+        return hear(sound, engine.as_mut(), tell);
+    }
+    // Um modelo de cada vez na memória: o das vozes sai aqui.
+    let pieces = match &job.voices {
+        Some(model) => meeting::separate(sound, || voices(model), total, tell)?,
+        None => None,
+    };
+    let pieces = match pieces {
+        Some(pieces) => pieces,
+        None => meeting::find(Sound::open(&job.audio)?)?,
     };
     let mut engine = load(job)?;
     tell(Event::Loaded(total)).map_err(Stop::Unheard)?;
-    match pieces {
-        Some(pieces) => {
-            let again = Sound::open(&job.audio)?;
-            meeting::hear(again, &pieces, total, engine.as_mut(), tell)
-        }
-        None => hear(sound, engine.as_mut(), tell),
-    }
+    let again = Sound::open(&job.audio)?;
+    meeting::hear(again, &pieces, total, engine.as_mut(), tell)
 }
 
 /// Um áudio comum, do começo ao fim, em blocos.
