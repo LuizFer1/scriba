@@ -66,28 +66,35 @@ Oito respostas de 0,4 a 0,9 s ("Sim", "Ok", "Isso") saíram todas; "Aham" virou 
 - O modelo corta as pontas das falas. Cada fala se estica até o som vizinho que ninguém marcou; sem isso, o erro no canal dos participantes era de 6,3%, e com isso é de 4,9%.
 - Um segundo modelo concordou em 242 de 254 falas de 0,8 s ou mais, e em 42 de 58 das mais curtas.
 
-## Mais de 8 vozes (pesquisa, depois da 0.2.12)
+## Mais de 8 vozes (pesquisa pausada em 2026-12-29, sem conclusão)
 
 O Nemotron tem 8 saídas fixas. Quem passa disso divide o número com outra pessoa ou fica sem voz. O microfone é outro canal, então hoje cabem 9 pessoas numa reunião.
 
-**Recomendado: o mesmo modelo em partes de 1 min, e um segundo modelo que religa cada pessoa pela voz.** O limite passa a ser de 8 vozes por minuto, e não por reunião. O segundo modelo é o [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), de 27 MB, CC-BY-4.0, sem cadastro.
+**O caminho mais promissor: o mesmo modelo em partes de 1 min, e um segundo modelo que religa cada pessoa pela voz.** O limite passa a ser de 8 vozes por minuto, e não por reunião. O segundo modelo é o [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), de 27 MB, CC-BY-4.0, sem cadastro.
 
-Medido em 2026-12-29, CPU, 2 threads. O erro é a parte do tempo falado com a pessoa errada, sem pessoa ou com pessoa a mais, com 0,25 s de folga em cada borda:
+Medido em 2026-12-29, CPU, 2 threads, com o corte de semelhança de 0,55 fixado antes. O erro é a parte do tempo falado com a pessoa errada, sem pessoa ou com pessoa a mais, com 0,25 s de folga em cada borda. Nenhuma destas gravações está na lista de treino do Nemotron:
 
-| Gravações | Vozes | Nemotron no arquivo inteiro (hoje) | Partes de 1 min + voz |
+| Gravação | Pessoas | Arquivo inteiro (hoje) | Partes de 1 min + voz |
 |---|---|---|---|
-| 7 do VoxConverse, usadas para ajustar | 9 a 17 | 17,1% | 1,9% |
-| 7 do VoxConverse, novas, com o ajuste já fixo | 9 a 20 | 19,6% | 1,5% |
-| Conversa em português, montada com falas do CORAA-MUPE | 14 | 53,3% | 15,4% |
-| 3 do VoxConverse | 7 e 8 | 1,0% | 1,6% |
+| Teleconferência em inglês (Earnings-21) | 5 | 0,5% | 0,6% |
+| Teleconferência | 6 | 0,6% | 0,7% |
+| Teleconferência | 10 | 22,7% | 21,7% |
+| Teleconferência | 11 | 8,2% | 5,9% |
+| Teleconferência | 19 | 29,1% | 23,7% |
+| Conversa em português, montada com falas do CORAA-MUPE | 6 | 5,4% | 7,0% |
+| Conversa montada | 11 | 28,1% | 13,6% |
+| Conversa montada, sem contar as pausas dentro das falas | 14 | 46,6% | 7,7% |
+| Conversa montada | 16 | 44,5% | 14,9% |
 
-- Em português, 13,6 dos 15,4 pontos são tempo sem voz marcada, quase todo em pausas dentro das falas.
-- Partes de 3 min erram mais (25,5% em português): com muita gente, um trecho só já passa de 8 vozes.
-- Corte de semelhança: 0,55. De 0,50 a 0,65 o resultado muda pouco.
-- Religar as vozes custa cerca de 16 s por 10 min de áudio. O pico foi de 378 MB, com os dois modelos no mesmo processo.
-- Na reunião real de 44,5 min, saem 8 vozes com 20 s ou mais e quase os mesmos minutos de hoje (diferença de 3,8%). Saem também 12 vozes de poucos segundos, uma delas com cerca de 18 s. É preciso uma regra para essas sobras.
+- Até 6 pessoas, o caminho novo fica igual ou um pouco pior. Só vale para reuniões grandes.
+- Na teleconferência de 10 pessoas, 21,5 pontos são fala que o Nemotron não marcou nos primeiros 16 min, nos dois caminhos. Religar as vozes não resolve isso.
+- **Corte de 0,65:** foi melhor nas teleconferências de 10, 11 e 19 pessoas (21,7%, 1,6% e 7,0%), mas foi escolhido depois de ver o resultado. Falta confirmar em gravações novas.
+- O pico foi de 378 MB, com os dois modelos no mesmo processo. O tempo total ficou perto do de hoje; as medidas variam muito, porque a máquina estava em uso.
+- Na reunião real de 44,5 min, saem 8 vozes com 20 s ou mais nos dois caminhos, com 3,8% de diferença. Saem também 12 vozes de poucos segundos, uma delas com cerca de 18 s. É preciso uma regra para essas sobras.
 
-**Cuidados.** O VoxConverse vem de vídeos do YouTube, como o VoxCeleb, que treinou o segundo modelo: a mesma pessoa pode estar nos dois. A conversa em português é montada, com cada pessoa numa gravação própria, o que ajuda a distinguir. Falta uma reunião real com mais de 9 pessoas.
+**Números que não valem.** Uma medição anterior no VoxConverse deu de 1,5% a 1,9%. O VoxConverse está na lista de treino do Nemotron, então esses números são otimistas demais.
+
+**Cuidados.** Na conversa montada, cada pessoa vem de uma gravação própria, o que ajuda a distinguir. Falta uma reunião real, em português, com mais de 9 pessoas.
 
 **Como entraria.** Com até 7 vozes no arquivo inteiro, tudo fica como hoje. Se o modelo achar 8, o Scriba refaz em partes. Para rodar o segundo modelo em Rust, a escolher num protótipo: o [`sherpa-onnx`](https://crates.io/crates/sherpa-onnx) 2.0.4 (Apache-2.0), que já tem a função pronta, ou o [`tract`](https://crates.io/crates/tract-onnx) (MIT ou Apache-2.0), só em Rust, em que falta escrever o preparo do som.
 
@@ -95,7 +102,7 @@ Medido em 2026-12-29, CPU, 2 threads. O erro é a parte do tempo falado com a pe
 
 | Caminho | Limite de vozes | Por que não |
 |---|---|---|
-| pyannote 3.0 + voz + agrupamento, pelo `sherpa-onnx` | nenhum | Em 4 gravações, erro de 2,3% a 5,2% no melhor corte testado. Com 5 e 7 vozes erra mais que o de hoje, e leva cerca de 3 vezes o tempo, ou mais |
+| pyannote 3.0 + voz + agrupamento, pelo `sherpa-onnx` | nenhum | Nas conversas de 11, 14 e 16 pessoas, erro de 18,8%, 30,5% e 12,0%. Acha vozes demais (de 27 a 51), leva de 2 a 3 vezes o tempo e chegou a 1.125 MB |
 | [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) | nenhum declarado | Pede cadastro para baixar, e não há versão oficial fora do Python. Não medido |
 | [TitaNet num fork do transcribe.cpp](https://github.com/christian-oudard/transcribe.cpp/blob/main/docs/models/speakerverification_en_titanet_large.md) | nenhum | Não está no motor oficial. Não medido |
 | Streaming Sortformer | 4 | Menos que hoje |
@@ -103,7 +110,13 @@ Medido em 2026-12-29, CPU, 2 threads. O erro é a parte do tempo falado com a pe
 
 Os [autores do Nemotron 3](https://arxiv.org/abs/2611.12246) dizem que pretendem aumentar o número de vozes.
 
-Código e resultados: `target-referencia/proto-quem-fala/muitas/` (fora do git).
+**Para retomar**
+
+1. Confirmar o corte de 0,65 nas teleconferências `e4366893` (9 pessoas), `e4360366` (15) e `e4382825` (18). Só a primeira etapa da `e4366893` rodou. Para cada uma: `nemo.py 60`, `vozes.py nemo60 resnet34`, `nemo.py 0` e `junta.py nemo60 resnet34`. São cerca de 35 min, um processo por vez.
+2. Definir a regra das vozes de poucos segundos.
+3. Levar a recomendação ao usuário. Só depois da resposta dele isto vira versão.
+
+Código e resultados: `target-referencia/proto-quem-fala/muitas/` (fora do git). O `resumo.py` refaz a tabela.
 
 ## Como entra no Scriba
 
