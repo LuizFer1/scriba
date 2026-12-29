@@ -128,6 +128,8 @@ pub enum Placement {
 /// O que uma vista recebe ao ser construída.
 #[derive(Clone)]
 pub struct PanelContext {
+    /// O id da vista em construção; vazio fora dela.
+    pub view: &'static str,
     pub workspace: WeakEntity<Workspace>,
     pub vault: Entity<VaultModel>,
     /// Links, tags e busca do vault; muda quando algo é indexado.
@@ -167,12 +169,25 @@ pub fn register_view(cx: &mut Registrar, spec: ViewSpec) -> bool {
     true
 }
 
+/// Tira as vistas de `owner`.
+pub(crate) fn unregister(cx: &mut App, owner: &str) {
+    let views = &mut cx.default_global::<ViewRegistry>().views;
+    views.retain(|(known, _)| *known != owner);
+}
+
 /// Todas as vistas registradas, cada uma com o estado do plugin dela.
 fn registered(cx: &App) -> impl Iterator<Item = (bool, ViewSpec)> {
     cx.global::<ViewRegistry>()
         .views
         .iter()
         .map(|(owner, view)| (is_on(cx, owner), *view))
+}
+
+/// De quem é a vista `id`.
+pub(super) fn owner(cx: &App, id: &str) -> Option<&'static str> {
+    let views = &cx.global::<ViewRegistry>().views;
+    let (owner, _) = views.iter().find(|(_, view)| view.id == id)?;
+    Some(owner)
 }
 
 /// As vistas dos plugins ligados.

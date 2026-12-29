@@ -11,6 +11,7 @@ use super::file_kinds::{file_kinds, own_view};
 use super::note_view::NoteMode;
 use super::panels;
 use super::tabs::{Content, Tab};
+use crate::guests;
 
 impl Workspace {
     /// Chamado quando a preferência de plugins muda.
@@ -21,6 +22,13 @@ impl Workspace {
         self.rebuild_blocks(cx);
         self.rebuild_file_views(window, cx);
         self.after_tab_change(window, cx);
+    }
+
+    /// Solta as vistas de convidados: a versão que as construiu pode ter saído.
+    pub(super) fn forget_guests(&mut self, cx: &App) {
+        let ours = |id: &str| panels::owner(cx, id).is_some_and(|own| !guests::is_guest(cx, own));
+        self.views.retain(|id, _| ours(id));
+        self.view_focus.retain(|id, _| ours(id));
     }
 
     /// Troca os hóspedes de blocos e faz as notas abertas se desenharem com

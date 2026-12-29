@@ -1,6 +1,6 @@
 # Scriba 1.0.0 — Plugins da comunidade
 
-> **Estado:** aguardando aprovação. O protótipo do motor (tarefa 0) está feito; nada entrou no código do Scriba.
+> **Estado:** aprovado pelo usuário em 2026-12-29, com a API do §3 e o motor `wasmi`. Em andamento, na branch `feature/plugins-comunidade`.
 > **De onde vem:** é a etapa que o [plano de plugins](plano-plugins.md) chamava de 0.3.0. O usuário a renumerou em 2026-12-29. O que ele já decidiu continua: WASM isolado, sem webview, ligar e desligar na hora. As telas são as do canvas, linha "Plugins da comunidade".
 
 **Objetivo:** qualquer pessoa publica um plugin, e instalar um não põe o vault em risco.
@@ -175,7 +175,7 @@ crates/
 
 O `scriba-shell` continua sem conhecer nenhum deles, mas muda:
 
-- Os registros de comando, vista, bloco, indicador e página de configurações guardam funções fixas, feitas uma vez ao abrir. Passam a aceitar funções criadas com o app aberto e a tirar tudo o que é de um dono, porque um plugin é instalado e removido sem reiniciar. O mesmo vale para a lista de plugins.
+- Os registros de comando e de vista e a lista de plugins eram feitos uma vez, ao abrir. Passam a aceitar funções criadas com o app aberto e a tirar tudo o que é de um dono (`scriba_shell::guests`), porque um plugin é instalado e removido sem reiniciar. Os de bloco, indicador e página de configurações ficam como estão: ali entra um item só, da `plugins/community`, que decide o que mostrar.
 - Os textos de um plugin ficam numa tabela só dele: na de hoje, uma chave repetida troca o texto do Scriba.
 - O resultado de um bloco (`BlockResult`, no `scriba-core`) ganha um caso para o conteúdo do §3.3, e a exportação passa a dizer de que nota é o bloco.
 
@@ -186,7 +186,7 @@ Uma por commit, com o teste escrito antes. Um cargo por vez.
 Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **barras** (SVG), **palavras repetidas** (painel da nota ativa), **nota ao acaso** (comando) e **citação do dia** (rede e nota do dia). A API só é dada por fechada depois que os cinco funcionam.
 
 - [x] **0. Protótipo do motor** (§1).
-- [ ] **1. Registros que mudam com o app aberto** (§5). Os plugins oficiais não mudam de comportamento.
+- [x] **1. Registros que mudam com o app aberto** (§5). Os plugins oficiais não mudam de comportamento.
 - [ ] **2. `scriba-plugin-api`:** as mensagens e o manifesto do §3 e os ajudantes para Rust.
 - [ ] **3. Motor:** carregar, chamar, os limites, os 14 abusos do §1, o das várias memórias e 10 mil chamadas seguidas sem crescer.
 - [ ] **4. Pacote:** o manifesto, o `.zip` e `scriba plugin check <pasta>`.
@@ -207,7 +207,7 @@ As tarefas 1 a 14 não dependem do repositório público nem da chave.
 
 ## 7. O que depende do usuário
 
-1. Aprovar este plano, em especial a API do §3.
+1. ~~Aprovar este plano, em especial a API do §3.~~ Aprovado em 2026-12-29.
 2. Criar o repositório público `scriba-plugins`, autorizar a geração da chave do catálogo e guardá-la como segredo dele. Faz falta a partir da tarefa 15.
 3. Dizer quem revisa os plugins enviados. Sem resposta, é ele.
 4. Autorizar push, PR para a `main` e release.

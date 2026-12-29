@@ -9,6 +9,7 @@ use gpui_kit::{App, Global, SharedString};
 
 use crate::app::{self, AppState};
 use crate::commands::shell;
+use crate::guests;
 use crate::i18n::{Locales, t};
 use crate::settings::Settings;
 
@@ -183,8 +184,11 @@ impl DerefMut for Registrar<'_> {
 }
 
 /// Se o usuário quer o plugin ligado; sem escolha, sim, menos o que chega
-/// desligado.
+/// desligado e os convidados.
 pub fn chosen(cx: &App, id: &str) -> bool {
+    if guests::is_guest(cx, id) {
+        return app::settings(cx).plugins.get(id) == Some(&true);
+    }
     !is_new(cx, id) && app::settings(cx).chosen(id)
 }
 

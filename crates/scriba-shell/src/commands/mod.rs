@@ -51,6 +51,21 @@ impl<H> Command<H> {
         }
     }
 
+    /// O mesmo comando com `run` trocado pelo que `change` devolve.
+    pub fn map<K>(self, change: impl FnOnce(H) -> K) -> Command<K> {
+        Command {
+            id: self.id,
+            title_key: self.title_key,
+            default_keys: self.default_keys,
+            run: change(self.run),
+            standalone: self.standalone,
+            on_empty_pane: self.on_empty_pane,
+            in_note_menu: self.in_note_menu,
+            group: self.group,
+            context: self.context,
+        }
+    }
+
     /// As teclas que o comando guarda, esteja ligado ou não: a escolha do
     /// usuário (vazia, nenhuma) ou os padrões.
     pub fn stored_keys<'a>(&self, overrides: &'a BTreeMap<String, String>) -> Vec<&'a str> {
@@ -132,6 +147,11 @@ impl<H> CommandRegistry<H> {
         }
         self.commands.insert(at, (owner, command));
         true
+    }
+
+    /// Tira os comandos de `owner`.
+    pub fn remove(&mut self, owner: &str) {
+        self.commands.retain(|(known, _)| *known != owner);
     }
 
     /// O comando `id` e o dono dele, esteja ligado ou não.

@@ -4,6 +4,7 @@
 pub mod app;
 pub mod commands;
 pub mod editor;
+pub mod guests;
 pub mod i18n;
 pub mod keycaps;
 pub mod plugins;

@@ -12,7 +12,7 @@ use scriba_core::search::fold_text;
 use super::keyboard::{Filter, KeyboardEditor, State, assign, title};
 use super::parts;
 use crate::app::{self, zoomed};
-use crate::commands::shell::{self, Commands, Handler};
+use crate::commands::shell::{self, Commands};
 use crate::commands::{Command, area_of, display_keys};
 use crate::i18n::{t, tf};
 use crate::keycaps::{keycaps, keys};
@@ -51,7 +51,7 @@ const FILTERS: [(Filter, &str); 3] = [
 
 /// O grupo que o comando diz ou o da área dele, com as exceções do desenho:
 /// tema e zoom vão para Aparência.
-fn group_of(command: &Command<Handler>) -> usize {
+fn group_of<H>(command: &Command<H>) -> usize {
     if command.id.starts_with("view.theme") || command.id.starts_with("view.zoom") {
         return 2;
     }

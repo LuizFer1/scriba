@@ -69,6 +69,7 @@ impl Workspace {
     /// O que uma vista construída nesta janela recebe.
     pub(super) fn panel_context(&self, cx: &Context<Self>) -> PanelContext {
         PanelContext {
+            view: "",
             workspace: cx.weak_entity(),
             vault: self.vault.clone(),
             index: self.index.clone(),
@@ -87,7 +88,10 @@ impl Workspace {
         if let Some(view) = self.views.get(spec.id) {
             return Some(view.clone());
         }
-        let context = self.panel_context(cx);
+        let context = PanelContext {
+            view: spec.id,
+            ..self.panel_context(cx)
+        };
         let before = window.focused(cx);
         let view = (spec.build)(&context, window, cx);
         if let Some(focus) = window.focused(cx)
