@@ -16,8 +16,8 @@ use scriba_shell::theme::metrics::{
 use scriba_shell::ui::question::{self, button};
 use scriba_shell::workspace::Workspace;
 
-use super::parts::{choice, heading};
-use super::texts;
+use super::parts::{cancel, choice, heading};
+use super::{separate, texts};
 use crate::labels::audio_name;
 use crate::transcribe::{Desk, Library, Model, Queue, Request, Stage, State, choose};
 
@@ -93,13 +93,12 @@ fn check_memory(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let queue = desk.queue.clone();
-    let push = move |model: &'static Model, cx: &mut App| {
-        let request = request.clone();
-        queue.update(cx, |queue, cx| queue.push(request, model, false, cx));
+    let own = desk.clone();
+    let push = move |model: &'static Model, window: &mut Window, cx: &mut App| {
+        separate::push(&own, request.clone(), model, window, cx);
     };
     let Some(free) = desk.short_of_memory(model, cx) else {
-        push(model, cx);
+        push(model, window, cx);
         return;
     };
     let library = desk.library.read(cx);
@@ -132,16 +131,13 @@ fn check_memory(
             let push = pushed.clone();
             let button = button(id, label, cx).on_click(move |_, window, cx| {
                 window.close_dialog(cx);
-                push(model, cx);
+                let push = push.clone();
+                window.defer(cx, move |window, cx| push(model, window, cx));
             });
             (id, button)
         };
-        let cancel = button("transcribe-memory-cancel", t("dialog.cancel"), cx)
-            .ghost()
-            .text_color(cx.theme().secondary_foreground)
-            .on_click(|_, window, cx| window.close_dialog(cx));
         let (id, go_on) = answer("transcribe-memory-ok", t("transcribe.memory.go_on"), model);
-        let mut buttons = vec![("transcribe-memory-cancel", cancel)];
+        let mut buttons = vec![cancel("transcribe-memory-cancel", cx)];
         match lighter {
             None => buttons.push((id, go_on.primary().font_semibold())),
             Some(lighter) => {
@@ -154,8 +150,11 @@ fn check_memory(
         }
         buttons
     };
-    let on_ok = move |_: &mut Window, cx: &mut App| {
-        push(lighter.unwrap_or(model), cx);
+    let on_ok = move |window: &mut Window, cx: &mut App| {
+        let push = push.clone();
+        window.defer(cx, move |window, cx| {
+            push(lighter.unwrap_or(model), window, cx)
+        });
         true
     };
     question::ask("transcribe-memory", question, buttons, on_ok, window, cx);
@@ -282,10 +281,6 @@ fn choose_model(
             false => t("transcribe.choose.ok"),
         };
         let go = clicked.clone();
-        let cancel = button("transcribe-choose-cancel", t("dialog.cancel"), cx)
-            .ghost()
-            .text_color(cx.theme().secondary_foreground)
-            .on_click(|_, window, cx| window.close_dialog(cx));
         let ok = button("transcribe-choose-ok", label, cx)
             .primary()
             .font_semibold()
@@ -294,7 +289,7 @@ fn choose_model(
                 go(window, cx);
             });
         vec![
-            ("transcribe-choose-cancel", cancel),
+            cancel("transcribe-choose-cancel", cx),
             ("transcribe-choose-ok", ok),
         ]
     };

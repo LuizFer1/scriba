@@ -81,6 +81,9 @@
   "settings.audio.output.all": "All outputs",
   "settings.audio.output.help": "What Record meeting hears: the Windows output, a fixed one, or all",
   "settings.audio.recording": "Recording",
+  "settings.audio.separate": "Separate the participants",
+  "settings.audio.separate.costs": "300 MB of memory · 1 more min per 10 min of audio",
+  "settings.audio.separate.help": "Tells who said each part of a meeting recorded by Scriba. Recognizes up to 8 voices",
   "settings.audio.transcription": "Transcription",
   "settings.audio.transcription.help": "Turns audio into text on this computer. The audio is not sent anywhere.",
   "settings.audio.transcription.note": "Memory is only used while transcribing. Times vary with the computer.",
@@ -198,5 +201,10 @@
   "transcribe.status.separating": "Separating the voices in {name}",
   "transcribe.stopped": "Stopped at {heard} of {total}.",
   "transcribe.tight.text": "{free} is free, and it uses {memory}. That leaves little for other programs until it ends. Closing some helps.",
-  "transcribe.tight.title": "Little memory for the {name} model"
+  "transcribe.tight.title": "Little memory for the {name} model",
+  "transcribe.voices.ok": "Download and separate",
+  "transcribe.voices.skip": "Go on without separating",
+  "transcribe.voices.text": "Scriba can tell who said each part. To do that, it downloads a {size} model, only once. The separation happens on this computer and takes about 1 more min per 10 min of audio.",
+  "transcribe.voices.title": "Separate who speaks in this meeting?",
+  "transcribe.voices.without": "Transcribe without separating"
 }

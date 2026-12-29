@@ -18,6 +18,7 @@ pub fn model(id: &'static str, bytes: &[u8]) -> Model {
     Model {
         id,
         name: "Teste",
+        license: "MIT",
         page: "https://exemplo.invalid",
         // O endereço diz de quem é, para o servidor de mentira.
         url: id,

@@ -54,6 +54,13 @@ const FETCH: Button = Button {
     act: Queue::fetch,
 };
 
+const WITHOUT: Button = Button {
+    part: "without",
+    label: "transcribe.voices.skip",
+    outline: false,
+    act: Queue::go_without_voices,
+};
+
 const fn keep(outline: bool) -> Button {
     Button {
         part: "keep",
@@ -175,6 +182,11 @@ fn waiting(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
         };
     };
     let name = texts::of("name", model);
+    // Sem as vozes ainda dá para transcrever.
+    let other = match library.voices == model {
+        true => WITHOUT,
+        false => CANCEL,
+    };
     match library.state(model) {
         State::Ready => Line::going("loading", t("transcribe.loading"), LOADING),
         State::Downloading { received } => {
@@ -189,11 +201,11 @@ fn waiting(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
                 label: "transcribe.download.short",
                 ..FETCH
             };
-            Line::still("missing", text, vec![fetch, CANCEL])
+            Line::still("missing", text, vec![fetch, other])
         }
         State::Failed(error) => {
             let text = texts::problem(error, model, library);
-            Line::still("no-model", text, vec![FETCH, CANCEL]).warning()
+            Line::still("no-model", text, vec![FETCH, other]).warning()
         }
     }
 }

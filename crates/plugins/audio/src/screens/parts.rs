@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_shell::app::zoomed;
@@ -12,6 +12,7 @@ use scriba_shell::theme::metrics::{
     MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_MD, SPACE_2, SPACE_3, TEXT_BODY,
     TEXT_CAPTION, THEME_RADIO,
 };
+use scriba_shell::ui::question;
 use scriba_shell::views::header::content;
 use scriba_shell::workspace::chrome::radio;
 
@@ -79,6 +80,15 @@ pub(super) fn once(
             act(window, cx);
         }
     }
+}
+
+/// O "Cancelar" de uma pergunta, com o nome dele.
+pub(super) fn cancel(id: &'static str, cx: &App) -> (&'static str, Button) {
+    let button = question::button(id, t("dialog.cancel"), cx)
+        .ghost()
+        .text_color(cx.theme().secondary_foreground)
+        .on_click(|_, window, cx| window.close_dialog(cx));
+    (id, button)
 }
 
 /// O nome de um modelo, com a etiqueta do recomendado.

@@ -1,5 +1,5 @@
 //! A seção "Transcrição" da página "Notas de áudio": os dois modelos com o que
-//! cada um gasta, a língua do áudio e o jeito de escrever.
+//! cada um gasta, a língua do áudio, o jeito de escrever e quem fala.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
@@ -21,10 +21,14 @@ use scriba_shell::theme::metrics::{
 use super::parts::{bar, choice, heading, once, small};
 use super::texts;
 use crate::labels::tabular;
-use crate::transcribe::{Desk, DownloadError, LANGUAGES, Library, Model, State, choose, spoken};
+use crate::transcribe::{
+    Desk, DownloadError, LANGUAGES, Library, Model, State, choose, separate, spoken,
+};
 
 const TITLE: &str = "settings.audio.transcription";
 const HELP: &str = "settings.audio.transcription.help";
+const SEPARATE: &str = "settings.audio.separate";
+const SEPARATE_HELP: &str = "settings.audio.separate.help";
 const NOTE: &str = "settings.audio.transcription.note";
 
 /// `None` se este app não transcreve (os testes que não instalam nada).
@@ -46,6 +50,7 @@ pub(crate) fn section(cx: &App) -> Option<Section> {
         Some("settings.audio.clean.help"),
         |_, cx| clean(cx),
     ));
+    rows.push(voices_row(&desk));
     Some(Section::card(TITLE, rows).explained(HELP, Some(NOTE)))
 }
 
@@ -69,6 +74,46 @@ fn unable(cx: &App) -> Div {
                 .text_color(theme.warning),
         )
         .child(div().flex_1().min_w_0().child(t("transcribe.no_avx2")))
+}
+
+/// Separar quem fala, com o modelo que faz isso.
+fn voices_row(desk: &Desk) -> Row {
+    let desk = desk.clone();
+    let words = keywords(SEPARATE, Some(SEPARATE_HELP));
+    Row::new(words, move |_, cx| draw_voices(&desk, cx))
+}
+
+fn draw_voices(desk: &Desk, cx: &App) -> Div {
+    let library = desk.library.read(cx);
+    let model = library.voices;
+    let state = library.state(model);
+    let missing = matches!(
+        state,
+        State::Missing { received: 0 } | State::Failed(DownloadError::NoSpace { .. })
+    );
+    let costs = || {
+        div()
+            .mt(zoomed(cx, SPACE_1P5))
+            .child(t("settings.audio.separate.costs"))
+    };
+    let help = parts::help(t(SEPARATE_HELP), cx)
+        .v_flex()
+        .when(missing, |this| this.child(costs()))
+        .children(progress(library, model, cx))
+        .when(missing, |this| this.child(source(model, cx)));
+    let control = div()
+        .h_flex()
+        .gap(zoomed(cx, SPACE_3))
+        .children(actions(desk, model, state, cx))
+        .when(state == State::Ready, |this| this.child(separates(cx)));
+    let row = parts::option_row(
+        t(SEPARATE),
+        Some(help.into_any_element()),
+        control.into_any_element(),
+        cx,
+    );
+    row.debug_selector(move || format!("model-{}-{}", model.id, state_name(state)))
+        .items_start()
 }
 
 fn model_row(desk: &Desk, model: &'static Model) -> Row {
@@ -263,7 +308,7 @@ fn source(model: &'static Model, cx: &App) -> Div {
         .mt(zoomed(cx, SPACE_2))
         .text_size(zoomed(cx, TEXT_SMALL))
         .text_color(theme.muted_foreground)
-        .child(format!("{} · Apache-2.0 ·\u{a0}", model.name))
+        .child(format!("{} · {} ·\u{a0}", model.name, model.license))
         .child(link)
 }
 
@@ -283,6 +328,7 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
     let download = |label: SharedString, icon: Option<IconName>| {
         let library = desk.library.clone();
         let start = once(move |_, cx| {
+            wanted(&library, model, true, cx);
             library.update(cx, |library, cx| library.download(model, cx));
         });
         button("download", label, icon, true).on_click(start)
@@ -295,7 +341,9 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
             .when(busy, |button| button.tooltip(t("transcribe.in_use")))
             .on_click(once(move |window, cx| {
                 let erased = library.update(cx, |library, cx| library.remove(model, cx));
-                if erased.is_err() {
+                if erased.is_ok() {
+                    wanted(&library, model, false, cx);
+                } else {
                     let message = Notification::error(t("transcribe.erase.failed"));
                     window.push_notification(message.title(t("error.title")), cx);
                 }
@@ -316,8 +364,11 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
         ],
         State::Downloading { .. } => {
             let library = desk.library.clone();
-            let cancel = button("cancel", t("dialog.cancel"), None, false)
-                .on_click(once(move |_, cx| library.read(cx).cancel(model)));
+            let cancel =
+                button("cancel", t("dialog.cancel"), None, false).on_click(once(move |_, cx| {
+                    wanted(&library, model, false, cx);
+                    library.read(cx).cancel(model);
+                }));
             vec![cancel.into_any_element()]
         }
         State::Checking => Vec::new(),
@@ -327,6 +378,25 @@ fn actions(desk: &Desk, model: &'static Model, state: State, cx: &App) -> Vec<An
         }
         State::Failed(_) => vec![download(t("transcribe.retry"), None).into_any_element()],
     }
+}
+
+/// Baixar o modelo de vozes liga a separação; desistir dele, ou apagá-lo,
+/// desliga.
+fn wanted(library: &Entity<Library>, model: &Model, on: bool, cx: &mut App) {
+    if library.read(cx).voices == model {
+        separate(on, cx);
+    }
+}
+
+fn separates(cx: &App) -> Div {
+    let on = app::settings(cx).audio.transcription.separate == Some(true);
+    let id = "transcribe-separate";
+    div().debug_selector(|| id.to_owned()).child(parts::toggle(
+        id,
+        on,
+        |on, _, cx| separate(on, cx),
+        cx,
+    ))
 }
 
 fn language(cx: &mut App) -> Div {

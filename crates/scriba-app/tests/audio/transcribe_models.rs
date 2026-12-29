@@ -24,7 +24,7 @@ fn bare<'a>(cx: &'a mut TestAppContext) -> Desk<'a> {
 
 /// As configurações com a busca por "transcrição", numa janela em que a seção
 /// inteira cabe.
-fn settings(desk: &mut Desk) -> Entity<SettingsView> {
+pub(super) fn settings(desk: &mut Desk) -> Entity<SettingsView> {
     let shell = desk.rig.shell.clone();
     desk.rig.cx.simulate_resize(size(px(1280.), px(1400.)));
     on_shell(&shell, desk.rig.cx, |shell, window, cx| {
@@ -53,7 +53,7 @@ fn chosen(desk: &mut Desk) -> &'static str {
     desk.rig.cx.update(|_, cx| library.read(cx).chosen(cx).id)
 }
 
-fn hidden(desk: &mut Desk, selector: &'static str) -> bool {
+pub(super) fn hidden(desk: &mut Desk, selector: &'static str) -> bool {
     settle(desk.rig.cx);
     desk.rig.cx.debug_bounds(selector).is_none()
 }

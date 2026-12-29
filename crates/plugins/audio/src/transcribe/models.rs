@@ -10,6 +10,7 @@ pub struct Model {
     /// O nome nas configurações.
     pub id: &'static str,
     pub name: &'static str,
+    pub license: &'static str,
     /// A página do autor.
     pub page: &'static str,
     pub url: &'static str,
@@ -22,6 +23,7 @@ pub struct Model {
 pub const LIGHT: Model = Model {
     id: "light",
     name: "Cohere Transcribe 2 Nano",
+    license: "Apache-2.0",
     page: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf",
     url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf",
     bytes: 334_728_224,
@@ -32,6 +34,7 @@ pub const LIGHT: Model = Model {
 pub const PRECISE: Model = Model {
     id: "precise",
     name: "Cohere Transcribe 2",
+    license: "Apache-2.0",
     page: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf",
     url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf",
     bytes: 1_404_711_296,
@@ -44,6 +47,7 @@ pub const PRECISE: Model = Model {
 pub static VOICES: Model = Model {
     id: "voices",
     name: "Nemotron 3 Diarization",
+    license: "OpenMDW 1.1",
     page: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
     url: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/resolve/dfb4385f5adcd8a108821404b787dbf3835b4590/Nemotron-3-Diarization-Q8_0.gguf",
     bytes: 108_664_384,

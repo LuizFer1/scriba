@@ -81,6 +81,9 @@
   "settings.audio.output.all": "Todas as saídas",
   "settings.audio.output.help": "O que o Gravar reunião ouve: a saída do Windows, uma fixa ou todas",
   "settings.audio.recording": "Gravação",
+  "settings.audio.separate": "Separar os participantes",
+  "settings.audio.separate.costs": "300 MB de memória · mais 1 min por 10 min de áudio",
+  "settings.audio.separate.help": "Diz quem falou cada trecho de uma reunião gravada pelo Scriba. Reconhece até 8 vozes",
   "settings.audio.transcription": "Transcrição",
   "settings.audio.transcription.help": "Transforma o áudio em texto neste computador. O áudio não é enviado para nenhum lugar.",
   "settings.audio.transcription.note": "A memória só é usada durante a transcrição. Os tempos variam com o computador.",
@@ -198,5 +201,10 @@
   "transcribe.status.separating": "Separando as vozes de {name}",
   "transcribe.stopped": "Parou em {heard} de {total}.",
   "transcribe.tight.text": "Há {free} livre, e ele usa {memory}. Sobra pouco para os outros programas até terminar. Fechar alguns ajuda.",
-  "transcribe.tight.title": "Pouca memória para o modelo {name}"
+  "transcribe.tight.title": "Pouca memória para o modelo {name}",
+  "transcribe.voices.ok": "Baixar e separar",
+  "transcribe.voices.skip": "Seguir sem separar",
+  "transcribe.voices.text": "O Scriba pode dizer quem falou cada trecho. Para isso, baixa um modelo de {size}, uma vez só. A separação acontece neste computador e leva cerca de 1 min a mais por 10 min de áudio.",
+  "transcribe.voices.title": "Separar quem fala nesta reunião?",
+  "transcribe.voices.without": "Transcrever sem separar"
 }

@@ -6,6 +6,7 @@ mod ask;
 mod footer;
 mod notices;
 mod parts;
+mod separate;
 mod settings;
 mod status;
 mod texts;

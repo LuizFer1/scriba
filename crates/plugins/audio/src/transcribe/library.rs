@@ -38,6 +38,13 @@ pub fn choose(model: &Model, cx: &mut App) {
     });
 }
 
+/// Separa, ou não, quem fala nas próximas reuniões.
+pub fn separate(on: bool, cx: &mut App) {
+    app::update_settings(cx, |settings| {
+        settings.audio.transcription.separate = Some(on);
+    });
+}
+
 /// O que a thread do download conta.
 enum News {
     Step(Step),

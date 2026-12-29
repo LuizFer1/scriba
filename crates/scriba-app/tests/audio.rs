@@ -19,6 +19,8 @@ mod record;
 mod transcribe;
 #[path = "audio/transcribe_kept.rs"]
 mod transcribe_kept;
+#[path = "audio/transcribe_meeting.rs"]
+mod transcribe_meeting;
 #[path = "audio/transcribe_models.rs"]
 mod transcribe_models;
 #[path = "audio/transcribe_player.rs"]
@@ -52,16 +54,22 @@ const RATE: u32 = 8_000;
 
 /// `seconds` de silêncio em WAV, mono e 16 bits.
 pub(crate) fn wav(seconds: u32) -> Vec<u8> {
-    let data = RATE * 2 * seconds;
+    wav_of(seconds, 1)
+}
+
+/// Como [`wav`], com `channels` canais.
+fn wav_of(seconds: u32, channels: u8) -> Vec<u8> {
+    let frame = 2 * channels;
+    let data = RATE * u32::from(frame) * seconds;
     let mut bytes = Vec::new();
     bytes.extend(b"RIFF");
     bytes.extend((36 + data).to_le_bytes());
     bytes.extend(b"WAVEfmt ");
     bytes.extend(16u32.to_le_bytes());
-    bytes.extend([1, 0, 1, 0]);
+    bytes.extend([1, 0, channels, 0]);
     bytes.extend(RATE.to_le_bytes());
-    bytes.extend((RATE * 2).to_le_bytes());
-    bytes.extend([2, 0, 16, 0]);
+    bytes.extend((RATE * u32::from(frame)).to_le_bytes());
+    bytes.extend([frame, 0, 16, 0]);
     bytes.extend(b"data");
     bytes.extend(data.to_le_bytes());
     bytes.resize(bytes.len() + data as usize, 0);
