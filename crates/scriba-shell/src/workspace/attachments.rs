@@ -472,7 +472,7 @@ impl Workspace {
             return;
         };
         let text = open.document.text();
-        let Some(at) = line_embedding(text, file, at).or(at) else {
+        let Some(at) = self.embed_end(file, place.anchor, cx).or(at) else {
             return;
         };
         // Na linha dele, o cursor mostraria o `![[…]]` no lugar do que ele
@@ -484,6 +484,14 @@ impl Workspace {
         let editor = open.view.read(cx).editor().clone();
         self.reveal_in_active(at..at, window, cx);
         editor.update(cx, |editor, cx| editor.select(beside..beside, cx));
+    }
+
+    /// Onde acaba, na nota em foco, a linha que embute `file`; de várias, a mais
+    /// perto de `anchor`.
+    pub fn embed_end(&self, file: &VaultPath, anchor: Option<&Anchor>, cx: &App) -> Option<usize> {
+        let open = self.active_note()?;
+        let near = anchor.and_then(|anchor| open.view.read(cx).editor().read(cx).anchored(anchor));
+        line_embedding(open.document.text(), file, near)
     }
 
     /// A nota de `place` como ela está agora, já sabendo o que mudou no disco.

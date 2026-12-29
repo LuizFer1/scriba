@@ -33,27 +33,29 @@ pub(crate) fn opening(name: &str, at: Duration) -> String {
     format!("**{name}** ({}): ", time(at))
 }
 
-/// As falas da transcrição que começa em `from`, logo abaixo do áudio. Ela acaba
-/// onde o tempo volta: ali começa outra.
+/// As falas da transcrição que começa em `from`, logo abaixo do áudio.
 pub(crate) fn speeches(note: &str, from: usize) -> Vec<Speech> {
-    let mut found: Vec<Speech> = Vec::new();
+    transcripts(note, from).swap_remove(0)
+}
+
+/// As falas de cada transcrição de `from` em diante. Uma acaba em outro áudio,
+/// que tem as falas dele, ou onde o tempo volta: ali começa outra.
+fn transcripts(note: &str, from: usize) -> Vec<Vec<Speech>> {
+    let mut all = Vec::new();
+    let mut now: Vec<Speech> = Vec::new();
     let mut at = from;
     for line in note.get(from..).unwrap_or_default().split_inclusive('\n') {
-        let start = at;
+        let speech = read(line, at);
         at += line.len();
-        // Outro áudio tem as falas dele.
-        if embeds_audio(line) {
-            break;
+        let last = now.last().map(|speech| speech.at);
+        let back = speech.as_ref().is_some_and(|one| Some(one.at) < last);
+        if back || embeds_audio(line) {
+            all.push(std::mem::take(&mut now));
         }
-        let Some(speech) = read(line, start) else {
-            continue;
-        };
-        if found.last().is_some_and(|last| speech.at < last.at) {
-            break;
-        }
-        found.push(speech);
+        now.extend(speech);
     }
-    found
+    all.push(now);
+    all
 }
 
 fn embeds_audio(line: &str) -> bool {
@@ -142,6 +144,30 @@ pub(crate) fn rename(
         (new != old).then(|| (speech.name.clone(), new.clone()))
     };
     speeches.iter().filter_map(change).collect()
+}
+
+/// `text` com as trocas de `edits`, que estão na ordem dele.
+pub(crate) fn apply(text: &str, edits: &[(Range<usize>, String)]) -> String {
+    let mut text = text.to_owned();
+    for (range, new) in edits.iter().rev() {
+        text.replace_range(range.clone(), new);
+    }
+    text
+}
+
+/// Onde a posição `at` fica depois de `edits`.
+pub(crate) fn shifted(at: usize, edits: &[(Range<usize>, String)]) -> usize {
+    let before = edits.iter().filter(|(range, _)| range.end <= at);
+    before.fold(at, |at, (range, new)| at + new.len() - range.len())
+}
+
+/// A transcrição em que `cursor` está, e qual das falas é a dele.
+pub(crate) fn transcript_at(note: &str, cursor: usize) -> Option<(Vec<Speech>, usize)> {
+    let own = speech_at(note, cursor)?;
+    transcripts(note, 0).into_iter().find_map(|speeches| {
+        let at = speeches.iter().position(|one| *one == own)?;
+        Some((speeches, at))
+    })
 }
 
 /// A fala em que `cursor` está, em qualquer transcrição da nota.

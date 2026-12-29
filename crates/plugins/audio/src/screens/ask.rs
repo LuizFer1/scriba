@@ -10,15 +10,15 @@ use scriba_core::vault::VaultPath;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Other, Question};
-use scriba_shell::theme::metrics::{
-    CHOICE_GAP, HELP_LINE_HEIGHT, RADIUS_LG, SPACE_0P5, SPACE_3, TEXT_SMALL,
-};
+use scriba_shell::theme::metrics::{CHOICE_GAP, HELP_LINE_HEIGHT, SPACE_0P5, SPACE_3, TEXT_SMALL};
 use scriba_shell::ui::question::{self, button};
 use scriba_shell::workspace::Workspace;
 
-use super::parts::{cancel, choice, heading};
+use super::names::ask_names;
+use super::parts::{cancel, choice, framed, heading};
 use super::{separate, texts};
 use crate::labels::audio_name;
+use crate::speeches::speeches;
 use crate::transcribe::{Desk, Library, Model, Queue, Request, Stage, State, choose};
 
 /// Um áudio embutido na nota de uma aba em edição.
@@ -31,14 +31,36 @@ pub(crate) struct Spot {
     pub ends: usize,
 }
 
-/// O clique no botão do tocador.
+impl Spot {
+    fn request(&self, window: &Window, cx: &mut App) -> Option<Request> {
+        let place = (&self.file, self.ends);
+        let request = self.workspace.update(cx, |workspace, cx| {
+            Request::new(workspace, self.tab, place, window, cx)
+        });
+        request.ok().flatten()
+    }
+
+    /// Se a transcrição de uma reunião já está abaixo dele.
+    pub(crate) fn has_speeches(&self, cx: &App) -> bool {
+        let below = self.workspace.read_with(cx, |workspace, _| {
+            let note = workspace.tab(self.tab)?.note()?;
+            Some(!speeches(note.document.text(), self.ends).is_empty())
+        });
+        below.ok().flatten().unwrap_or_default()
+    }
+}
+
+/// O clique em "Transcrever", no tocador.
 pub(crate) fn transcribe(spot: &Spot, window: &mut Window, cx: &mut App) {
-    let place = (&spot.file, spot.ends);
-    let request = spot.workspace.update(cx, |workspace, cx| {
-        Request::new(workspace, spot.tab, place, window, cx)
-    });
-    if let Ok(Some(request)) = request {
+    if let Some(request) = spot.request(window, cx) {
         ask(request, window, cx);
+    }
+}
+
+/// O clique em "Quem falou", no tocador.
+pub(crate) fn who_spoke(spot: &Spot, window: &mut Window, cx: &mut App) {
+    if let Some(request) = spot.request(window, cx) {
+        ask_names(request, window, cx);
     }
 }
 
@@ -196,24 +218,26 @@ impl Render for Choices {
             let body = option_body(model, at == 0, cx);
             let on = self.chosen == model;
             let selector = format!("transcribe-choice-{}", model.id);
-            choice(selector, model, on, &self.focus[at], body, window, cx)
-                .px(zoomed(cx, CHOICE_GAP))
-                .py(zoomed(cx, SPACE_3))
-                .rounded_none()
-                .when(at > 0, |this| this.border_t_1().border_color(border))
-                .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
+            choice(
+                selector,
+                texts::spoken(model),
+                on,
+                &self.focus[at],
+                body,
+                window,
+                cx,
+            )
+            .px(zoomed(cx, CHOICE_GAP))
+            .py(zoomed(cx, SPACE_3))
+            .rounded_none()
+            .when(at > 0, |this| this.border_t_1().border_color(border))
+            .on_click(cx.listener(move |this, _, window, cx| this.choose(at, window, cx)))
         });
         let rows: Vec<_> = rows.collect();
-        div()
+        framed(cx)
             .id("transcribe-choices")
             .role(Role::RadioGroup)
             .on_key_down(cx.listener(|this, event, window, cx| this.step(event, window, cx)))
-            .v_flex()
-            .overflow_hidden()
-            .rounded(px(RADIUS_LG))
-            .border_1()
-            .border_color(border)
-            .bg(cx.theme().sidebar)
             .children(rows)
     }
 }

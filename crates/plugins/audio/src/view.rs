@@ -28,7 +28,7 @@ use scriba_shell::ui::notice::card_button;
 use crate::blocks::{Length, NowPlaying, Owner};
 use crate::labels::{file_name, name, tabular, time};
 use crate::player::PlayError;
-use crate::screens::{Spot, footer, transcribe};
+use crate::screens::{Spot, footer, transcribe, who_spoke};
 use crate::transcribe::Desk;
 
 const SPEEDS: [f32; 5] = [0.75, 1., 1.25, 1.5, 2.];
@@ -207,7 +207,7 @@ impl Audio {
         let footer = footer.flatten();
         // Quem já está na fila tem o rodapé no lugar do botão.
         let (narrow, probe) = narrow(window, cx);
-        let offer = footer.is_none().then(|| self.transcribe(narrow, cx));
+        let offer = footer.is_none().then(|| self.offer(narrow, cx));
         let parts = row(cx)
             .relative()
             .child(probe)
@@ -235,15 +235,37 @@ impl Audio {
             .into_any_element()
     }
 
-    /// O botão "Transcrever"; numa coluna estreita, só o ícone. `None` se a
-    /// nota não está em edição ou o computador não transcreve.
-    fn transcribe(&self, narrow: bool, cx: &App) -> Option<Button> {
+    /// O botão "Transcrever" ou, com a reunião já transcrita abaixo, "Quem
+    /// falou". `None` se a nota não está em edição ou o computador não
+    /// transcreve.
+    fn offer(&self, narrow: bool, cx: &App) -> Option<Button> {
         let spot = self.spot.clone()?;
+        if spot.has_speeches(cx) {
+            let button = self.labeled("speakers", IconName::Users, "speakers.title", narrow, cx);
+            return Some(button.on_click(move |_, window, cx| who_spoke(&spot, window, cx)));
+        }
         Desk::opened(cx).filter(|desk| desk.able)?;
-        let theme = cx.theme();
-        let label = t("audio.transcribe");
-        let button = self
-            .outlined("transcribe", TRANSCRIBE_PADDING, cx)
+        let button = self.labeled(
+            "transcribe",
+            IconName::Captions,
+            "audio.transcribe",
+            narrow,
+            cx,
+        );
+        Some(button.on_click(move |_, window, cx| transcribe(&spot, window, cx)))
+    }
+
+    /// Um botão com ícone e o texto `key`; numa coluna estreita, só o ícone.
+    fn labeled(
+        &self,
+        part: &'static str,
+        icon: IconName,
+        key: &str,
+        narrow: bool,
+        cx: &App,
+    ) -> Button {
+        let label = t(key);
+        self.outlined(part, TRANSCRIBE_PADDING, cx)
             .accessibility_label(label.clone())
             .when(narrow, |button| button.tooltip(label.clone()))
             .child(
@@ -252,14 +274,13 @@ impl Audio {
                     .items_center()
                     .gap(zoomed(cx, SPACE_1P5))
                     .text_size(zoomed(cx, AUDIO_TIME_TEXT))
-                    .text_color(theme.secondary_foreground)
-                    .child(Icon::new(IconName::Captions).size(zoomed(cx, TRANSCRIBE_ICON)))
+                    .text_color(cx.theme().secondary_foreground)
+                    .child(Icon::new(icon).size(zoomed(cx, TRANSCRIBE_ICON)))
                     .when(!narrow, |this| {
-                        let selector = self.selector("transcribe-label");
+                        let selector = self.selector(&format!("{part}-label"));
                         this.child(div().debug_selector(selector).child(label))
                     }),
-            );
-        Some(button.on_click(move |_, window, cx| transcribe(&spot, window, cx)))
+            )
     }
 
     /// Um botão de contorno da altura do da velocidade.

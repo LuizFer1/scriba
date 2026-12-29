@@ -9,7 +9,7 @@ use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
 use scriba_shell::theme::metrics::{
-    MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_MD, SPACE_2, SPACE_3, TEXT_BODY,
+    MODEL_NAME_LINE, PLUGIN_BADGE, PROGRESS_BAR, RADIUS_LG, RADIUS_MD, SPACE_2, SPACE_3, TEXT_BODY,
     TEXT_CAPTION, THEME_RADIO,
 };
 use scriba_shell::ui::question;
@@ -119,11 +119,23 @@ pub(super) fn heading(model: &Model, recommended: bool, cx: &App) -> Div {
         .when(recommended, |this| this.child(badge()))
 }
 
-/// A escolha de um modelo: o círculo e, ao lado, `body`. Clicar em qualquer
-/// parte, ou Espaço com o foco, escolhe.
+/// A moldura de uma lista num diálogo.
+pub(super) fn framed(cx: &App) -> Div {
+    div()
+        .v_flex()
+        .overflow_hidden()
+        .rounded(px(RADIUS_LG))
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().sidebar)
+}
+
+/// Uma opção de um grupo: o círculo e, ao lado, `body`. Clicar em qualquer
+/// parte, ou Espaço com o foco, escolhe. O leitor de tela diz `label` e a
+/// descrição.
 pub(super) fn choice(
     selector: String,
-    model: &Model,
+    (label, description): (SharedString, Option<SharedString>),
     on: bool,
     focus: &FocusHandle,
     body: impl IntoElement,
@@ -137,8 +149,8 @@ pub(super) fn choice(
         .debug_selector(move || selector)
         .role(Role::RadioButton)
         .aria_toggled(toggled)
-        .aria_label(texts::of("name", model))
-        .aria_description(texts::of("fit", model))
+        .aria_label(label)
+        .when_some(description, |this, text| this.aria_description(text))
         .track_focus(focus)
         .cursor_pointer()
         .flex()

@@ -134,6 +134,11 @@ fn register(cx: &mut Registrar) {
             "cmd.audio_transcribe",
             screens::transcribe_at_cursor,
         ),
+        (
+            "audio.change_speaker",
+            "cmd.audio_change_speaker",
+            screens::change_speaker,
+        ),
     ];
     if service::MEETINGS {
         let title = "cmd.audio_record_meeting";

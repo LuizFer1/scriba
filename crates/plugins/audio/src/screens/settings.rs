@@ -155,7 +155,7 @@ fn draw_model(desk: &Desk, model: &'static Model, window: &mut Window, cx: &mut 
         .children(progress(library, model, cx))
         .child(source(model, cx));
     let selector = format!("model-{}", model.id);
-    let area = choice(selector, model, on, &focus, body, window, cx)
+    let area = choice(selector, texts::spoken(model), on, &focus, body, window, cx)
         .on_click(move |_, _, cx| choose(model, cx));
     div()
         .debug_selector(move || format!("model-{}-{}", model.id, state_name(state)))

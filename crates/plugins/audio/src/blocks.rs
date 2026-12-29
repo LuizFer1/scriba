@@ -96,9 +96,33 @@ fn stamp(path: &Path) -> Stamp {
     Some((meta.modified().ok()?, meta.len()))
 }
 
+/// De onde até onde ouvir; sem fim, até o áudio acabar.
+pub(crate) type Stretch = (Duration, Option<Duration>);
+
+/// Um trecho que se ouve sozinho.
+struct Part {
+    range: Stretch,
+    /// O tocador já chegou nele: um aviso de antes do pulo não vale.
+    entered: bool,
+}
+
 struct Current {
     owner: Owner,
     playback: Playback,
+    /// Só este trecho; `None` toca até o fim.
+    part: Option<Part>,
+}
+
+impl Current {
+    /// Se o trecho acaba em `position`.
+    fn part_ends(&mut self, position: Duration) -> bool {
+        self.part.as_mut().is_some_and(|part| {
+            let (from, until) = part.range;
+            let over = until.is_some_and(|until| position >= until);
+            part.entered |= position >= from && !over;
+            part.entered && over
+        })
+    }
 }
 
 /// O tocador do app, um para todas as janelas.
@@ -219,7 +243,42 @@ impl NowPlaying {
         if let (Some(current), Some(player)) = (&mut self.current, &self.player) {
             player.pause();
             current.playback.playing = false;
+            current.part = None;
             cx.notify();
+        }
+    }
+
+    /// Toca só o trecho `range` de `path`.
+    pub(crate) fn play_part(
+        &mut self,
+        owner: Owner,
+        path: &Path,
+        range: Stretch,
+        cx: &mut Context<Self>,
+    ) {
+        self.seek(owner, path, range.0, cx);
+        if let Some((current, player)) = self.current_of(path) {
+            if !current.playback.playing {
+                player.resume();
+                current.playback.playing = true;
+            }
+            let entered = false;
+            current.part = Some(Part { range, entered });
+        }
+    }
+
+    /// O trecho de `path` que está tocando sozinho.
+    pub(crate) fn part_of(&self, path: &Path) -> Option<Stretch> {
+        let current = self.current.as_ref()?;
+        let playing = current.playback.playing && current.playback.path == path;
+        let part = current.part.as_ref().filter(|_| playing)?;
+        Some(part.range)
+    }
+
+    /// Cala o trecho que toca sozinho, se há um.
+    pub(crate) fn end_part(&mut self, cx: &mut Context<Self>) {
+        if self.current.as_ref().is_some_and(|now| now.part.is_some()) {
+            self.pause(cx);
         }
     }
 
@@ -236,6 +295,7 @@ impl NowPlaying {
             player.resume();
         }
         current.playback.playing = !current.playback.playing;
+        current.part = None;
         cx.notify();
     }
 
@@ -248,6 +308,7 @@ impl NowPlaying {
         player.seek(to);
         current.owner = owner;
         current.playback.position = to;
+        current.part = None;
         cx.notify();
     }
 
@@ -294,7 +355,11 @@ impl NowPlaying {
                 duration,
                 error: None,
             };
-            self.current = Some(Current { owner, playback });
+            self.current = Some(Current {
+                owner,
+                playback,
+                part: None,
+            });
             self.watch = Some(Self::follow_player(cx));
         }
         cx.notify();
@@ -412,8 +477,11 @@ impl NowPlaying {
         // A tela só mostra segundos: entre um e outro nada muda.
         let shown = |p: &Playback| (p.playing, p.position.as_secs(), p.duration, p.error.clone());
         let changed = shown(&current.playback) != shown(&update);
+        let ended = current.part_ends(update.position);
         current.playback = update;
-        if changed {
+        if ended {
+            self.pause(cx);
+        } else if changed {
             cx.notify();
         }
     }

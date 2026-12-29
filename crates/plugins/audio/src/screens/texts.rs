@@ -15,6 +15,11 @@ pub(super) fn of(part: &str, model: &Model) -> SharedString {
     t(&format!("transcribe.model.{part}.{}", model.id))
 }
 
+/// O nome e para quem serve `model`, para o leitor de tela.
+pub(super) fn spoken(model: &Model) -> (SharedString, Option<SharedString>) {
+    (of("name", model), Some(of("fit", model)))
+}
+
 /// `335 MB` ou `1,4 GB`, em milhares, como a página do modelo mostra.
 pub(super) fn size(bytes: u64) -> String {
     let megabytes = (bytes + MEGABYTE / 2) / MEGABYTE;

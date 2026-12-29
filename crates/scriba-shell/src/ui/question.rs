@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::DialogTitle;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::zoomed;
@@ -27,7 +28,7 @@ pub fn ask(
     ask_with(selector, question, None, buttons, on_ok, window, cx);
 }
 
-/// Como [`ask`], com `middle` entre o texto e os botões.
+/// Como [`ask`], com `middle` entre o texto, que pode faltar, e os botões.
 pub fn ask_with(
     selector: &'static str,
     question: Question,
@@ -98,13 +99,15 @@ fn body(
                 .line_height(relative(CANVAS_LINE_HEIGHT))
                 .child(question.title.clone()),
         )
-        .child(
-            div()
-                .text_size(zoomed(cx, TEXT_BODY))
-                .line_height(relative(PLUGIN_OFF_LINE_HEIGHT))
-                .text_color(theme.secondary_foreground)
-                .child(StyledText::new(question.text.clone()).with_highlights(strong)),
-        )
+        .when(!question.text.is_empty(), |this| {
+            this.child(
+                div()
+                    .text_size(zoomed(cx, TEXT_BODY))
+                    .line_height(relative(PLUGIN_OFF_LINE_HEIGHT))
+                    .text_color(theme.secondary_foreground)
+                    .child(StyledText::new(question.text.clone()).with_highlights(strong)),
+            )
+        })
         .children(middle)
         .child(
             div()

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::speeches::{clean, opening, rename, speech_at, speeches, voices};
+use crate::speeches::{apply, clean, opening, rename, shifted, speeches, transcript_at, voices};
 
 const NOTE: &str = "# Reunião
 
@@ -35,11 +35,7 @@ fn renamed(names: &[(&str, &str)]) -> String {
     let found = speeches(NOTE, below("![[a.flac]]"));
     let owned = |(old, new): &(&str, &str)| ((*old).to_owned(), (*new).to_owned());
     let names: Vec<_> = names.iter().map(owned).collect();
-    let mut text = NOTE.to_owned();
-    for (range, name) in rename(NOTE, &found, &names).into_iter().rev() {
-        text.replace_range(range, &name);
-    }
-    text
+    apply(NOTE, &rename(NOTE, &found, &names))
 }
 
 #[test]
@@ -121,6 +117,18 @@ fn a_new_name_reaches_every_speech_of_that_audio_only() {
 }
 
 #[test]
+fn a_place_in_the_text_follows_the_new_names() {
+    let found = speeches(NOTE, below("![[a.flac]]"));
+    let names = [("Participante 1".to_owned(), "Ana".to_owned())];
+    let edits = rename(NOTE, &found, &names);
+    let text = apply(NOTE, &edits);
+    for words in ["Pauta", "Olhei", "Certo", "De outra"] {
+        let at = shifted(NOTE.find(words).unwrap(), &edits);
+        assert!(text[at..].starts_with(words), "{words}");
+    }
+}
+
+#[test]
 fn a_typed_name_cannot_break_the_text() {
     assert_eq!(clean("  Ana \n Maria "), Some("Ana Maria".to_owned()));
     assert_eq!(clean("**Ana**"), Some("Ana".to_owned()));
@@ -128,10 +136,16 @@ fn a_typed_name_cannot_break_the_text() {
 }
 
 #[test]
-fn the_cursor_finds_its_speech() {
-    let cursor = NOTE.find("falta só").unwrap();
-    let found = speech_at(NOTE, cursor).unwrap();
-    assert_eq!(&NOTE[found.name], "Participante 1");
-    assert_eq!(speech_at(NOTE, NOTE.find("anotação").unwrap()), None);
-    assert_eq!(speech_at(NOTE, NOTE.len()), None);
+fn the_cursor_finds_its_speech_and_the_others_of_that_audio() {
+    let at = |words: &str| transcript_at(NOTE, NOTE.find(words).unwrap());
+    let (found, one) = at("falta só").unwrap();
+    assert_eq!((found.len(), one), (4, 1));
+    let (found, one) = at("De outra").unwrap();
+    assert_eq!((found.len(), one), (1, 0));
+    assert_eq!(at("anotação"), None);
+    assert_eq!(transcript_at(NOTE, NOTE.len()), None);
+    // De duas transcrições do mesmo áudio, a do cursor.
+    let twice = "**Eu** (0:01): a\n\n**Eu** (0:09): b\n\n**Bia** (0:01): c\n";
+    let (found, one) = transcript_at(twice, twice.find("c\n").unwrap()).unwrap();
+    assert_eq!((found.len(), one), (1, 0));
 }

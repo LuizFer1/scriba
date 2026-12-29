@@ -5,7 +5,7 @@
 //! fechar, recuperar e os avisos, em `audio/leaving.rs`; transcrever, em
 //! `audio/transcribe.rs`, com o texto que não se perde em
 //! `audio/transcribe_kept.rs` e as telas em `audio/transcribe_models.rs` e
-//! `audio/transcribe_player.rs`.
+//! `audio/transcribe_player.rs`; de quem é cada fala, em `audio/speakers.rs`.
 
 #[path = "audio/leaving.rs"]
 mod leaving;
@@ -15,6 +15,8 @@ mod meeting;
 mod outputs;
 #[path = "audio/record.rs"]
 mod record;
+#[path = "audio/speakers.rs"]
+mod speakers;
 #[path = "audio/transcribe.rs"]
 mod transcribe;
 #[path = "audio/transcribe_kept.rs"]

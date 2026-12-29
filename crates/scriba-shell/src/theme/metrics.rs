@@ -617,6 +617,15 @@ pub const MODEL_STAT: f32 = 88.;
 pub const MODEL_BUTTON: f32 = 28.;
 pub const MODEL_NAME_LINE: f32 = 20.;
 
+/// Quem fala numa reunião: em "Quem falou", o botão de ouvir, a coluna das falas
+/// e a altura a partir da qual a lista rola; na troca de uma fala, cada opção.
+pub const SPEAKER_PLAY: f32 = 28.;
+pub const SPEAKER_PLAY_ICON: f32 = 13.;
+pub const SPEAKER_COUNT: f32 = 116.;
+pub const SPEAKERS_HEIGHT: f32 = 424.;
+pub const SPEAKER_ROW: f32 = 40.;
+pub const SPEAKER_ROW_Y: f32 = 9.;
+
 /// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
 pub const RECORD_DOT: f32 = 8.;
 pub const RECORD_NOTE_WIDTH: f32 = 320.;
