@@ -8,6 +8,7 @@ mod computer;
 pub mod flac;
 mod input;
 mod labels;
+mod live;
 mod mix;
 mod mono;
 mod notices;
@@ -125,6 +126,7 @@ fn register(cx: &mut Registrar) {
         ..Service::IDLE
     };
     register_service(cx, service);
+    live::register(cx);
     notices::register(cx);
     let mut commands: Vec<(&str, &str, Handler)> = vec![
         ("audio.record", "cmd.audio_record", service::record),

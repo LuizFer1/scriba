@@ -8,89 +8,23 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_shell::i18n::{file_size, t, tf};
 use scriba_shell::plugins::Registrar;
-use scriba_shell::ui::notice::{card, card_button, done};
+use scriba_shell::ui::notice::{card, card_button};
 use scriba_shell::views::host;
 
 use crate::input::InputError;
 use crate::labels;
-use crate::recorder::{Missing, RecordError};
-use crate::service::{End, Recording, Saved, Take};
+use crate::recorder::RecordError;
+use crate::service::{End, Saved, Take};
 
 pub(crate) fn fail(key: &str, window: &mut Window, cx: &mut App) {
     window.push_notification(Notification::error(t(key)).title(t("error.title")), cx);
 }
 
-/// O aviso do que falta do som do computador na reunião em andamento, um por
-/// vez.
-struct LiveNotice;
-
-/// A etiqueta dele no sistema.
-const LIVE: &str = "audio:computer";
-/// A do aviso de que a gravação parou sozinha.
+/// A etiqueta, no sistema, do aviso de que a gravação parou sozinha.
 const STOPPED: &str = "audio:stopped";
-const HEAR_ALL: &str = "hear-all-outputs";
 
 pub(crate) fn register(cx: &mut Registrar) {
-    host::register_notice_click(cx, &[LIVE, STOPPED], clicked);
-}
-
-/// Avisa o que falta do som do computador, também fora do Scriba, porque quem
-/// está na reunião está em outra janela; `None` tira o aviso. Com `all`, já se
-/// ouvem todas as saídas, e não há o que oferecer.
-pub(crate) fn computer(missing: Option<Missing>, all: bool, window: &mut Window, cx: &mut App) {
-    let Some(missing) = missing else {
-        return clear_live(window, cx);
-    };
-    let (title, text) = match (missing, all) {
-        (Missing::Lost, false) => ("audio.output.lost.title", "audio.output.lost.text"),
-        (Missing::Lost, true) => ("audio.output.lost.title", "audio.output.lost.all"),
-        (_, false) => ("audio.output.quiet.title", "audio.output.quiet.text"),
-        (_, true) => ("audio.output.quiet.title", "audio.output.quiet.all"),
-    };
-    let mut notice = computer_notice(title, text, cx)
-        .id::<LiveNotice>()
-        .autohide(false);
-    let mut actions = Vec::new();
-    if !all {
-        let label = t("audio.output.hear_all");
-        actions.push(SystemNotificationAction {
-            id: HEAR_ALL.into(),
-            label: label.clone(),
-        });
-        notice = notice.pr_0().action(move |_, _, cx| {
-            // Depois do clique: dentro dele o aviso ainda está em uso.
-            card_button(HEAR_ALL, label.clone(), cx)
-                .on_click(|_, window, cx| window.defer(cx, hear_all))
-        });
-    }
-    window.push_notification(notice, cx);
-    cx.show_system_notification(SystemNotification {
-        tag: LIVE.into(),
-        title: t(title),
-        body: t(text),
-        actions,
-    });
-}
-
-pub(crate) fn clear_live(window: &mut Window, cx: &mut App) {
-    window.remove_notification::<LiveNotice>(cx);
-    cx.dismiss_system_notification(LIVE).detach();
-}
-
-fn hear_all(window: &mut Window, cx: &mut App) {
-    clear_live(window, cx);
-    if Recording::shared(cx).update(cx, |recording, _| recording.hear_all()) {
-        done(window, cx, "audio.output.hearing_all");
-    }
-}
-
-/// O clique na notificação do sistema: o botão age sem trazer o Scriba.
-fn clicked(response: SystemNotificationResponse, cx: &mut App) {
-    if response.action_id.as_deref() == Some(HEAR_ALL) {
-        host::with_workspace(cx, |_, window, cx| hear_all(window, cx));
-    } else {
-        host::show_main_window(cx);
-    }
+    host::register_notice_click(cx, &[STOPPED], |_, cx| host::show_main_window(cx));
 }
 
 /// Os avisos do fim de uma gravação.
@@ -120,10 +54,11 @@ pub(crate) fn tell(
     if lost {
         tell_lost(take, &saved, window, cx);
     }
-    if end.silent {
-        tell_silent(take, &saved, window, cx);
-    }
-    if !lost && !end.silent {
+    // Um microfone que sumiu já foi dito.
+    let mute = end.mute && !lost;
+    if end.silent || mute {
+        tell_silent(take, &saved, (end, mute), window, cx);
+    } else if !lost {
         tell_saved(take, &saved, window, cx);
     }
 }
@@ -227,9 +162,41 @@ fn computer_notice(title: &str, text: &str, cx: &App) -> Notification {
     )
 }
 
-fn tell_silent(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
-    let notice = computer_notice("audio.output.silent.title", "audio.output.silent.text", cx);
-    window.push_notification(with_show(notice, take, saved), cx);
+/// Diz de quem não veio som: do computador, do microfone (`mute`) ou de nenhum.
+fn tell_silent(
+    take: &Take,
+    saved: &Saved,
+    (end, mute): (&End, bool),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let notice = match (end.silent, mute) {
+        (true, false) => {
+            computer_notice("audio.output.silent.title", "audio.output.silent.text", cx)
+        }
+        (false, true) if end.meeting => {
+            let title = "audio.mute.only_computer.title";
+            mute_notice(
+                "audio-only-computer",
+                title,
+                "audio.mute.only_computer.text",
+                cx,
+            )
+        }
+        (silent, _) => {
+            let text = match silent {
+                true => "audio.mute.silence.both",
+                false => "audio.mute.silence.text",
+            };
+            mute_notice("audio-silence", "audio.mute.silence.title", text, cx)
+        }
+    };
+    window.push_notification(with_show(notice.autohide(false), take, saved), cx);
+}
+
+fn mute_notice(selector: &'static str, title: &str, text: &str, cx: &App) -> Notification {
+    let icon = IconName::TriangleAlert;
+    card(selector, icon, |theme| theme.warning, t(title), t(text), cx)
 }
 
 /// Diz fora do Scriba que a gravação parou no meio: quem grava pode estar em

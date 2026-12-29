@@ -23,12 +23,13 @@ use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_di
 use crate::blocks::{NowPlaying, system_devices};
 use crate::computer::ComputerSound;
 use crate::input::{Input, InputError, Microphone};
+use crate::live::Faults;
 use crate::mix::ALL_OUTPUTS;
 use crate::pending::{self, Target};
 use crate::recorder::{Missing, RecordError, Recorder, Status};
 use crate::sources::Source;
 use crate::wav::WavReader;
-use crate::{flac, notices, screens};
+use crate::{flac, live, notices, screens};
 
 /// Só no Windows se ouve o que o computador toca. Os testes do app não usam
 /// aparelho nenhum, e valem em qualquer sistema.
@@ -129,8 +130,11 @@ pub(crate) struct End {
     /// Quanto ela disse ter; sem essa palavra, vale o que ficou no WAV.
     pub duration: Option<Duration>,
     pub failure: Option<RecordError>,
-    /// Era uma reunião, e nada se ouviu do computador.
+    pub meeting: bool,
+    /// Numa reunião, nada se ouviu do computador.
     pub silent: bool,
+    /// Nada se ouviu do microfone.
+    pub mute: bool,
 }
 
 /// A gravação que entrou numa nota.
@@ -287,18 +291,25 @@ impl Recording {
             all_outputs,
         };
         self.set(Stage::Recording(live), cx);
-        Self::follow(take, status, cx);
+        Self::follow(take, meeting, status, cx);
     }
 
     /// Acompanha a gravação até o fim e então a põe na nota.
-    fn follow(take: Take, status: async_channel::Receiver<Status>, cx: &mut Context<Self>) {
+    fn follow(
+        take: Take,
+        meeting: bool,
+        status: async_channel::Receiver<Status>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             // Sem o fim, a thread caiu no meio: também é uma falha.
             let died = InputError::Other("the recorder stopped".into());
             let mut end = End {
                 failure: Some(RecordError::Input(died)),
+                meeting,
                 ..End::default()
             };
+            let mut faults = Faults::new(meeting);
             while let Ok(status) = status.recv().await {
                 match status {
                     Status::Progress {
@@ -316,14 +327,18 @@ impl Recording {
                         }
                     }
                     Status::Computer(Some(Missing::Silent)) => end.silent = true,
-                    Status::Computer(missing) => {
+                    Status::Microphone(Some(Missing::Silent)) => end.mute = true,
+                    Status::Computer(_) | Status::Microphone(_) => {
                         let all = this.read_with(cx, |this, _| this.hears_all());
                         let all = all.unwrap_or_default();
-                        let _ = take.window.update(cx, |_, window, cx| {
-                            notices::computer(missing, all, window, cx);
+                        let _ = take.window.update(cx, |_, window, cx| match status {
+                            Status::Computer(missing) => faults.computer(missing, all, window, cx),
+                            Status::Microphone(missing) => {
+                                faults.microphone(missing.is_some(), all, window, cx);
+                            }
+                            _ => {}
                         });
                     }
-                    Status::Microphone(_) => {}
                     Status::Ended { duration, error } => {
                         (end.duration, end.failure) = (Some(duration), error);
                         break;
@@ -363,7 +378,7 @@ async fn conclude(this: WeakEntity<Recording>, take: Take, end: End, cx: &mut As
     let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
     let _ = take
         .window
-        .update(cx, |_, window, cx| notices::clear_live(window, cx));
+        .update(cx, |_, window, cx| live::clear_all(window, cx));
     let saved = save(&take, end.duration, cx).await;
     let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
     let _ = take.window.update(cx, |_, window, cx| {

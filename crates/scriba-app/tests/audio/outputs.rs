@@ -37,7 +37,8 @@ fn listen(recording: &mut Recording, seconds: usize, output: Option<&Playing>) {
         if let Some(output) = output {
             output.push(sound(1_000., at * second, second));
         }
-        recording.feed.push(vec![0.; 2 * OWN_RATE]);
+        // O ruído da sala, sem ninguém falar.
+        recording.feed.push(vec![0.001; 2 * OWN_RATE]);
     }
     settle(recording.rig.cx);
 }

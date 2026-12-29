@@ -39,9 +39,13 @@ struct Names {
     _fields: Vec<Subscription>,
 }
 
-/// Pergunta os nomes de quem fala na transcrição de `request`, na nota em foco.
+/// Pergunta os nomes de quem fala na transcrição de `request`, com a nota dela em
+/// foco.
 pub(crate) fn ask_names(request: Request, window: &mut Window, cx: &mut App) {
-    let found = request.workspace.read_with(cx, |workspace, cx| {
+    let found = request.workspace.update(cx, |workspace, cx| {
+        if workspace.active_path().as_ref() != Some(&request.note) {
+            workspace.show_embed(&request.place(), &request.file, window, cx);
+        }
         let from = workspace.embed_end(&request.file, request.anchor.as_ref(), cx)?;
         let text = workspace.active_text()?;
         let voices = voices(text, &speeches(text, from));

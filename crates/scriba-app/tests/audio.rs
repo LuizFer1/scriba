@@ -1,7 +1,8 @@
 //! O tocador dos áudios embutidos na nota, sobre um vault temporário e com uma
 //! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
 //! com um microfone de mentira, está em `audio/record.rs`, e uma reunião, em
-//! `audio/meeting.rs`, com a falta do som do computador em `audio/outputs.rs`;
+//! `audio/meeting.rs`, com a falta do som do computador em `audio/outputs.rs` e a do microfone em
+//! `audio/mute.rs`;
 //! fechar, recuperar e os avisos, em `audio/leaving.rs`; transcrever, em
 //! `audio/transcribe.rs`, com o texto que não se perde em
 //! `audio/transcribe_kept.rs` e as telas em `audio/transcribe_models.rs` e
@@ -11,6 +12,8 @@
 mod leaving;
 #[path = "audio/meeting.rs"]
 mod meeting;
+#[path = "audio/mute.rs"]
+mod mute;
 #[path = "audio/outputs.rs"]
 mod outputs;
 #[path = "audio/record.rs"]

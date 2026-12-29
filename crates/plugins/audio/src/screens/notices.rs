@@ -5,11 +5,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::*;
-use scriba_shell::i18n::{t, tf};
+use scriba_shell::i18n::{t, tf, tn};
 use scriba_shell::ui::notice::{card, card_button};
 use scriba_shell::workspace::Attached;
 use scriba_shell::workspace::fs::FsError;
 
+use super::names::ask_names;
 use super::texts;
 use crate::labels::{audio_name, spelled, time};
 use crate::transcribe::{Desk, Outcome, Request, Ticket};
@@ -18,11 +19,20 @@ use crate::transcribe::{Desk, Outcome, Request, Ticket};
 pub fn tell(ticket: &Ticket, outcome: Outcome, cx: &mut App) {
     let request = &ticket.request;
     let workspace = request.workspace.clone();
+    let placed_text = matches!(outcome, Outcome::Placed(_));
     let _ = request.window.update(cx, |_, window, cx| {
         let active = workspace.read_with(cx, |workspace, _| workspace.active_path());
         let active = active.ok().flatten();
+        if placed_text && ticket.unseparated {
+            window.push_notification(unseparated(cx), cx);
+        }
         let notice = match outcome {
-            Outcome::Placed(attached) if active.as_ref() == Some(&attached.note) => return,
+            Outcome::Placed(attached) if active.as_ref() == Some(&attached.note) => {
+                if ticket.voices == 0 {
+                    return;
+                }
+                separated(ticket, cx)
+            }
             Outcome::Placed(attached) => placed(ticket, attached, cx),
             Outcome::Silent => silent(ticket, cx),
             Outcome::Refused(error) => refused(ticket, &error, cx),
@@ -46,11 +56,47 @@ fn placed(ticket: &Ticket, attached: Attached, cx: &App) -> Notification {
         let length = spelled(ticket.total);
         (
             tf("transcribe.done.title", &note),
-            tf("transcribe.done.text", &[("time", &length)]),
+            done_text(ticket, &length),
         )
     };
     let notice = plain("transcribe-done", title, text, cx);
     with_show(notice, "show-transcription", ticket)
+}
+
+/// `32 min 10 s de áudio · 3 participantes`.
+fn done_text(ticket: &Ticket, length: &str) -> SharedString {
+    let text = tf("transcribe.done.text", &[("time", length)]);
+    if ticket.voices == 0 {
+        return text;
+    }
+    let people = tn("transcribe.participants", ticket.voices.into());
+    format!("{text} · {people}").into()
+}
+
+/// As vozes já têm número, e podem ter nome.
+fn separated(ticket: &Ticket, cx: &App) -> Notification {
+    let title = tn("transcribe.voices.done", ticket.voices.into());
+    let selector = "transcribe-voices-done";
+    let text = t("transcribe.voices.done.text");
+    let color = |theme: &Theme| theme.secondary_foreground;
+    let request = ticket.request.clone();
+    let notice = card(selector, IconName::Users, color, title, text, cx);
+    notice.pr_0().action(move |_, _, cx| {
+        let request = request.clone();
+        card_button("name-speakers", t("transcribe.voices.name"), cx).on_click(cx.listener(
+            move |notification, _, window, cx| {
+                notification.dismiss(window, cx);
+                let request = request.clone();
+                window.defer(cx, move |window, cx| ask_names(request, window, cx));
+            },
+        ))
+    })
+}
+
+fn unseparated(cx: &App) -> Notification {
+    let title = t("transcribe.voices.failed");
+    let text = t("transcribe.voices.failed.text");
+    warning("transcribe-unseparated", title, text, cx)
 }
 
 /// O botão "Ver na nota", que leva ao tocador; `id` o nomeia nos testes.
