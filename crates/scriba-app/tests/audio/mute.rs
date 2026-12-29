@@ -1,7 +1,7 @@
 //! O que o app diz de um microfone que não dá som nenhum, durante a gravação e
 //! no fim dela.
 
-use gpui_kit::{SystemNotificationResponse, TestAppContext};
+use gpui_kit::TestAppContext;
 use scriba_plugin_audio::testing::{Feed, RATE, microphone_at, sound};
 use scriba_shell::testing::*;
 
@@ -74,7 +74,7 @@ fn the_notice_leads_to_the_sound_settings(cx: &mut TestAppContext) {
     recording.rig.shows(MUTE);
     let shown = delivered(&recording).remove(0);
     let action_id = Some(shown.actions[0].id.clone());
-    let response = SystemNotificationResponse {
+    let response = gpui_kit::SystemNotificationResponse {
         tag: shown.tag,
         action_id,
     };
