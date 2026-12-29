@@ -14,7 +14,7 @@ use scriba_shell::i18n::{t, tf, tn};
 use scriba_shell::plugins::Question;
 use scriba_shell::theme::metrics::{
     CHOICE_GAP, RADIUS_MD, SETTINGS_CONTROL, SPACE_1, SPACE_2P5, SPACE_3, SPEAKER_COUNT,
-    SPEAKER_PLAY, SPEAKER_PLAY_ICON, SPEAKERS_HEIGHT, TEXT_BODY, TEXT_SMALL,
+    SPEAKER_PLAY, SPEAKER_PLAY_ICON, SPEAKERS_HEIGHT, SPEAKERS_REST, TEXT_BODY, TEXT_SMALL,
 };
 use scriba_shell::ui::question::{self, button};
 
@@ -258,7 +258,11 @@ impl Names {
 }
 
 impl Render for Names {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // "Eu" e as oito vozes à vista. Numa janela baixa, a lista rola, e o
+        // diálogo, que começa a um décimo da altura, continua inteiro.
+        let room = window.viewport_size().height * 0.9 - zoomed(cx, SPEAKERS_REST);
+        let height = zoomed(cx, SPEAKERS_HEIGHT).min(room);
         let typed = self.typed(cx);
         let mut rows = Vec::new();
         for (at, row) in self.rows.iter().enumerate() {
@@ -268,7 +272,7 @@ impl Render for Names {
         framed(cx).child(
             div()
                 .id("speakers-list")
-                .max_h(zoomed(cx, SPEAKERS_HEIGHT))
+                .max_h(height)
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
                 .children(rows),

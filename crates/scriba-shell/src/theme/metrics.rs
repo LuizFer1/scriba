@@ -347,6 +347,7 @@ pub const TIMER_EMPTY_ICON: f32 = 32.;
 pub const NOTICE_WIDTH: f32 = 440.;
 /// Os avisos que passam, no canto da janela.
 pub const CARD_WIDTH: f32 = 470.;
+pub const CARD_LIFT: f32 = 24.;
 pub const NOTICE_INSET: f32 = 24.;
 pub const NOTICE_LIFT: f32 = 20.;
 pub const NOTICE_GAP: f32 = 12.;
@@ -619,12 +620,14 @@ pub const MODEL_STAT: f32 = 88.;
 pub const MODEL_BUTTON: f32 = 28.;
 pub const MODEL_NAME_LINE: f32 = 20.;
 
-/// Quem fala numa reunião: em "Quem falou", o botão de ouvir, a coluna das falas
-/// e a altura a partir da qual a lista rola; na troca de uma fala, cada opção.
+/// Quem fala numa reunião: em "Quem falou", o botão de ouvir, a coluna das falas,
+/// a altura das nove linhas e o que o diálogo tem além delas; na troca de uma
+/// fala, cada opção.
 pub const SPEAKER_PLAY: f32 = 28.;
 pub const SPEAKER_PLAY_ICON: f32 = 13.;
 pub const SPEAKER_COUNT: f32 = 116.;
-pub const SPEAKERS_HEIGHT: f32 = 424.;
+pub const SPEAKERS_HEIGHT: f32 = 477.;
+pub const SPEAKERS_REST: f32 = 190.;
 pub const SPEAKER_ROW: f32 = 40.;
 pub const SPEAKER_ROW_Y: f32 = 9.;
 

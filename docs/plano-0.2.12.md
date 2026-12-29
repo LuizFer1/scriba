@@ -71,7 +71,7 @@ Uma por commit, com o teste escrito antes. Testes com vozes de mentira: nenhum c
 - [x] **7. Trocar o nome, juntar e corrigir.** Uma edição só, que Ctrl+Z desfaz.
 - [x] **8. Ponta a ponta no app,** com a reunião de teste, e revisão visual por outro agente.
 
-Na tarefa 8, o Scriba de verdade, numa pasta isolada, separou e transcreveu a conversa de teste com os dois modelos e trocou o nome de uma voz. Outro agente comparou as telas com o canvas, no escuro, no claro, em inglês e em 960x720; o que ele apontou foi corrigido e reconferido. O aviso continua no alto à direita, como os outros do Scriba; no canvas ele fica embaixo.
+Na tarefa 8, o Scriba de verdade, numa pasta isolada, separou e transcreveu a conversa de teste com os dois modelos e trocou o nome de uma voz. Outro agente comparou as telas com o canvas, no escuro, no claro, em inglês e em 960x720; o que ele apontou foi corrigido e reconferido. Os avisos do Scriba desceram para o canto inferior direito, como no canvas; com um alarme aberto, que ocupa esse canto, eles sobem.
 
 **Medido na tarefa 0:**
 

@@ -1,4 +1,6 @@
 use super::*;
+use gpui_kit::Anchor;
+use gpui_kit::component::ActiveTheme as _;
 use scriba_plugin_calendar::event_dialog::{EventForm, Target, open_event_dialog};
 
 const NOTE: (&str, &str) = (
@@ -48,10 +50,14 @@ fn snoozing_ten_minutes_brings_the_alarm_back_later(cx: &mut TestAppContext) {
 fn dismissing_removes_the_alarm_and_the_notice(cx: &mut TestAppContext) {
     let mut h = open(cx, &[NOTE]);
     h.wait(65);
+    // O canto é dos alarmes: os outros avisos sobem enquanto há um.
+    let place = |h: &mut Harness| h.cx.update(|_, cx| cx.theme().notification.placement);
+    assert_eq!(place(&mut h), Anchor::TopRight);
     h.click("alarm-notice-dismiss");
     h.wait(1);
     assert_eq!(pending(&mut h), 0);
     assert!(!has(&mut h, "alarm-notice"));
+    assert_eq!(place(&mut h), Anchor::BottomRight);
 }
 
 #[gpui_kit::test]

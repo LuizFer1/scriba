@@ -1,7 +1,7 @@
 //! Os nomes de quem fala numa reunião transcrita: o botão "Quem falou" do
 //! tocador, o diálogo que ouve e troca, e o comando que corrige uma fala só.
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px, size};
 use scriba_app::commands::shell::run;
 use scriba_plugin_audio::tell;
 use scriba_shell::testing::*;
@@ -125,6 +125,26 @@ fn each_voice_plays_its_longest_speech_and_stops(cx: &mut TestAppContext) {
     desk.rig.sounding();
     desk.rig.click("speakers-cancel");
     desk.rig.silent();
+}
+
+/// "Eu" e as oito vozes que o modelo separa.
+#[gpui_kit::test]
+fn every_voice_fits_in_the_dialog(cx: &mut TestAppContext) {
+    let speech = |voice| format!("**Participante {voice}** (0:0{voice}): Oi.\n\n");
+    let speeches: String = (1..=8).map(speech).collect();
+    let note = format!("# Nota\n\n![[a.wav]]\n\n**Eu** (0:00): Oi.\n\n{speeches}");
+    let mut desk = bare_with(cx, &note, tell, |_| {});
+    desk.has(0);
+    let bottom = |desk: &mut Desk, name| desk.rig.cx.debug_bounds(name).unwrap().bottom();
+    desk.rig.cx.simulate_resize(size(px(1280.), px(1000.)));
+    desk.rig.click("audio-speakers-a.wav");
+    desk.rig.shows("speakers-ok");
+    let save = desk.rig.cx.debug_bounds("speakers-ok").unwrap().top();
+    assert!(bottom(&mut desk, "speakers-name-8") < save);
+    // Numa janela baixa, a lista rola, e os botões continuam à vista.
+    desk.rig.cx.simulate_resize(size(px(1280.), px(600.)));
+    settle(desk.rig.cx);
+    assert!(bottom(&mut desk, "speakers-ok") < px(600.));
 }
 
 #[gpui_kit::test]

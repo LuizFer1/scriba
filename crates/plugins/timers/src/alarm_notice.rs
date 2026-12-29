@@ -26,6 +26,7 @@ use scriba_shell::theme::metrics::{
     RADIUS_LG, SPACE_0P5, SPACE_1P5, SPACE_2P5, SPACE_3, SPACE_4, STATUS_BAR_HEIGHT, TEXT_CAPTION,
     TEXT_LARGE, TEXT_SMALL, TIMER_BUTTON, TIMER_SMALL_BUTTON,
 };
+use scriba_shell::theme::raise_notices;
 use scriba_shell::views::{host, tray::show_view};
 use scriba_shell::workspace::overlay::register_overlay;
 
@@ -109,20 +110,28 @@ fn refresh(cx: &mut App) {
     host::with_workspace(cx, |_, _, cx| cx.notify());
 }
 
+/// Muda os avisos abertos. Enquanto há um, o canto é deles, e os outros avisos
+/// do Scriba sobem.
+fn change(cx: &mut App, with: impl FnOnce(&mut Vec<Notice>)) {
+    with(&mut cx.default_global::<Open>().0);
+    raise_notices(is_open(cx), cx);
+}
+
 fn put(notice: Notice, cx: &mut App) {
-    let open = &mut cx.default_global::<Open>().0;
-    open.retain(|known| known.tag != notice.tag);
-    open.push(notice);
+    change(cx, |open| {
+        open.retain(|known| known.tag != notice.tag);
+        open.push(notice);
+    });
     refresh(cx);
 }
 
 fn forget(tag: &str, cx: &mut App) {
-    cx.default_global::<Open>().0.retain(|open| open.tag != tag);
+    change(cx, |open| open.retain(|open| open.tag != tag));
 }
 
 /// Os timers saíram: os avisos não voltam com eles.
 pub(super) fn clear(cx: &mut App) {
-    cx.default_global::<Open>().0.clear();
+    change(cx, Vec::clear);
 }
 
 /// A ação de um botão pelo id (também o das notificações do sistema).
@@ -165,7 +174,7 @@ pub fn is_open(cx: &App) -> bool {
 
 /// Fecha os avisos, sem dispensar nada.
 pub(super) fn close_all(window: &mut Window, cx: &mut App) {
-    cx.default_global::<Open>().0.clear();
+    change(cx, Vec::clear);
     window.refresh();
 }
 

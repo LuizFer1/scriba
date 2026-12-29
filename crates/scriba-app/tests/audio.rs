@@ -142,8 +142,13 @@ impl Rig<'_> {
     }
 
     pub(crate) fn click(&mut self, selector: &'static str) {
-        self.shows(selector);
-        let bounds = self.cx.debug_bounds(selector).expect(selector);
+        // Um aviso chega deslizando: espera ele parar.
+        let mut last = None;
+        self.until(selector, |rig| {
+            let bounds = rig.cx.debug_bounds(selector);
+            bounds.is_some() && std::mem::replace(&mut last, bounds) == bounds
+        });
+        let bounds = last.expect(selector);
         self.cx
             .simulate_click(bounds.center(), Modifiers::default());
         settle(self.cx);
