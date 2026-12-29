@@ -2,5 +2,24 @@
 //! permissões e o catálogo. Não conhece a janela.
 
 mod engine;
+mod gate;
+mod log;
+pub mod manifest;
+mod package;
+mod permission;
+mod problem;
+pub mod records;
+mod store;
+mod worker;
 
 pub use engine::{Engine, Failure, Host, Limits, Stop};
+pub use gate::Gate;
+pub use log::{Line, Log};
+pub use manifest::{Manifest, Surroundings};
+pub use package::Package;
+pub use permission::Permission;
+pub use problem::{PackageError, Problem, What};
+pub use records::{LoadError, Origin, Record, Records};
+pub use scriba_plugin_api::API;
+pub use store::Store;
+pub use worker::Worker;

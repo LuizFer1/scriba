@@ -21,6 +21,7 @@ fn main() -> ExitCode {
     }
     // Antes de tudo: a linha de comando e o MCP usam textos sem abrir janela.
     i18n::add(LOCALES);
+    i18n::add(scriba_plugin_community::LOCALES);
     #[cfg(windows)]
     // O servidor MCP usa a entrada e a saída do processo que o lançou (M1).
     if !args.is_empty() && args[0] != "mcp" {
@@ -44,6 +45,10 @@ fn main() -> ExitCode {
     let code = match cli::parse(args, &cwd, &known) {
         Ok(Invocation::Help) => print(cli::help()),
         Ok(Invocation::Version) => print(cli::version()),
+        Ok(Invocation::CheckPlugin(folder)) => match scriba_plugin_community::check(&folder) {
+            Ok(ready) => print(ready),
+            Err(why) => fail(&CliError::Plugin(why)),
+        },
         Ok(Invocation::Launch(request)) => start(request, on),
         Ok(Invocation::Mcp { .. }) if !on(agents::PLUGIN.id) => fail(&CliError::AgentsOff),
         Ok(Invocation::Mcp { vault }) => mcp(vault),

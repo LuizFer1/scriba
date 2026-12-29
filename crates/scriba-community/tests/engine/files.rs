@@ -17,7 +17,12 @@ fn module(memory: &str, extra: &str, call: &str) -> Vec<u8> {
 }
 
 fn load(wasm: &[u8]) -> Result<Engine, Failure> {
-    Engine::new(wasm, Box::new(Notebook::default()), Limits::default())
+    Engine::new(
+        wasm,
+        Box::new(Notebook::default()),
+        Limits::default(),
+        Stop::default(),
+    )
 }
 
 #[track_caller]

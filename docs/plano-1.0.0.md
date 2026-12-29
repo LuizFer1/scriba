@@ -191,7 +191,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **1. Registros que mudam com o app aberto** (§5). Os plugins oficiais não mudam de comportamento.
 - [x] **2. `scriba-plugin-api`:** as mensagens do §3 e os ajudantes para Rust.
 - [x] **3. Motor:** carregar, chamar, os limites, os 14 abusos do §1, o das várias memórias e 10 mil chamadas seguidas sem crescer.
-- [ ] **4. Pacote:** o manifesto, o `.zip` e `scriba plugin check <pasta>`.
+- [x] **4. Pacote:** o manifesto, o `.zip` e `scriba plugin check <pasta>`.
 - [ ] **5. Carregar de uma pasta,** ainda sem tela, com as permissões aceitas guardadas à parte (C8).
 - [ ] **6. Blocos,** no Live, na Leitura e na exportação, com o SVG restrito. Provas: tempo de leitura e barras.
 - [ ] **7. Notas:** ler, buscar, criar, alterar, nota do dia e lixeira, com o filtro de caminhos e o "Desfazer" de notas fechadas.

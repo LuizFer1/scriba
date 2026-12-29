@@ -90,8 +90,8 @@ fn requests_and_writes_have_a_limit_per_call() {
 
 #[test]
 fn it_can_be_stopped_from_outside() {
-    let mut engine = guest(&Notebook::default());
-    let stop = engine.stop();
+    let stop = Stop::default();
+    let mut engine = stoppable(&Notebook::default(), stop.clone());
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(100));
         stop.stop();

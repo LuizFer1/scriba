@@ -1,0 +1,115 @@
+use std::path::{Path, PathBuf};
+
+use scriba_community::records::package_dir;
+use scriba_community::{LoadError, Origin, Package, Permission, Record, Records, Surroundings};
+use serde_json::{Value, json};
+
+const AROUND: Surroundings = Surroundings {
+    block_taken: |_| false,
+    keys_valid: |_| true,
+};
+
+/// Um plugin em `folder`; o WASM não importa aqui.
+fn write(folder: &Path, version: &str, permissions: &[&str]) -> Package {
+    let manifest = json!({
+        "id": "prova", "version": version, "api": "1.0", "name": { "en": "Proof" },
+        "summary": { "en": "Proof" }, "author": "x", "license": "MIT",
+        "repository": "https://x.com", "permissions": permissions,
+        "contributes": { "options": [
+            { "id": "ppm", "type": "number", "default": 220, "title": { "en": "Speed" } },
+        ] },
+    });
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), "x").unwrap();
+    Package::from_folder(folder, AROUND).unwrap()
+}
+
+fn installed(dir: &Path, origin: Origin) -> (PathBuf, Record) {
+    let folder = match &origin {
+        Origin::Catalog => package_dir(dir, "prova"),
+        Origin::Folder(folder) => folder.clone(),
+    };
+    let package = write(&folder, "1.0.0", &["notes:read"]);
+    (folder, Record::accepted(&package.manifest, origin))
+}
+
+#[test]
+fn records_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(Records::load(dir.path()), Records::default());
+    let (_, record) = installed(dir.path(), Origin::Folder(dir.path().join("dev")));
+    let mut records = Records {
+        allowed: true,
+        ..Records::default()
+    };
+    records.plugins.insert("prova".to_owned(), record);
+    records.save(dir.path()).unwrap();
+    assert_eq!(Records::load(dir.path()), records);
+}
+
+#[test]
+fn a_broken_file_installs_nothing_and_is_kept_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("community.json"), "{ \"allowed\": tru").unwrap();
+    assert_eq!(Records::load(dir.path()), Records::default());
+    let kept = std::fs::read_to_string(dir.path().join("community.json.bak")).unwrap();
+    assert!(kept.contains("tru"));
+}
+
+#[test]
+fn a_manifest_that_asks_for_more_does_not_load() {
+    let dir = tempfile::tempdir().unwrap();
+    for origin in [Origin::Catalog, Origin::Folder(dir.path().join("dev"))] {
+        let (folder, record) = installed(dir.path(), origin);
+        assert!(record.open("prova", dir.path(), AROUND).is_ok());
+        write(&folder, "1.0.0", &["notes:read", "network:x.com"]);
+        let Err(LoadError::Asks(more)) = record.open("prova", dir.path(), AROUND) else {
+            panic!("carregou");
+        };
+        let more: Vec<_> = more.into_iter().collect();
+        assert_eq!(more, [Permission::Network("x.com".to_owned())]);
+        // Pedir menos não é problema.
+        write(&folder, "1.0.0", &[]);
+        assert!(record.open("prova", dir.path(), AROUND).is_ok());
+    }
+}
+
+/// Alterar notas já inclui ler.
+#[test]
+fn who_accepted_writing_accepted_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = write(dir.path(), "1.0.0", &["notes:write"]);
+    let record = Record::accepted(&package.manifest, Origin::Folder(dir.path().into()));
+    write(dir.path(), "1.0.0", &["notes:write", "notes:read"]);
+    assert!(record.open("prova", dir.path(), AROUND).is_ok());
+}
+
+#[test]
+fn only_a_folder_changes_version_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let (folder, record) = installed(dir.path(), Origin::Catalog);
+    write(&folder, "1.0.1", &["notes:read"]);
+    let result = record.open("prova", dir.path(), AROUND);
+    assert!(matches!(result, Err(LoadError::OtherVersion(_))));
+    let (folder, record) = installed(dir.path(), Origin::Folder(dir.path().join("dev")));
+    write(&folder, "1.0.1", &["notes:read"]);
+    assert!(record.open("prova", dir.path(), AROUND).is_ok());
+    let result = record.open("outro", dir.path(), AROUND);
+    assert!(matches!(result, Err(LoadError::OtherPlugin(id)) if id == "prova"));
+}
+
+#[test]
+fn an_option_that_no_longer_fits_goes_back_to_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = write(dir.path(), "1.0.0", &[]);
+    let mut record = Record::accepted(&package.manifest, Origin::Catalog);
+    let ppm = |record: &Record| record.options(&package.manifest)["ppm"].clone();
+    assert_eq!(ppm(&record), json!(220));
+    record.options.insert("ppm".to_owned(), json!(300));
+    record.options.insert("sumiu".to_owned(), Value::Null);
+    assert_eq!(ppm(&record), json!(300));
+    assert_eq!(record.options(&package.manifest).len(), 1);
+    record.options.insert("ppm".to_owned(), json!("muito"));
+    assert_eq!(ppm(&record), json!(220));
+}

@@ -7539,6 +7539,7 @@ dependencies = [
  "scriba-plugin-audio",
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
+ "scriba-plugin-community",
  "scriba-plugin-draw",
  "scriba-plugin-git",
  "scriba-plugin-graph",
@@ -7558,11 +7559,17 @@ dependencies = [
 name = "scriba-community"
 version = "0.2.12"
 dependencies = [
+ "getrandom 0.4.4",
+ "jiff 0.2.46",
+ "scriba-core",
  "scriba-plugin-api",
+ "semver",
  "serde",
  "serde_json",
+ "tempfile",
  "wasmi",
  "wat",
+ "zip",
 ]
 
 [[package]]
@@ -7667,6 +7674,14 @@ dependencies = [
  "scriba-plugin-tracking",
  "scriba-shell",
  "serde_json",
+]
+
+[[package]]
+name = "scriba-plugin-community"
+version = "0.2.12"
+dependencies = [
+ "scriba-community",
+ "scriba-shell",
 ]
 
 [[package]]

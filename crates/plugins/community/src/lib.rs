@@ -1,0 +1,27 @@
+//! Os plugins da comunidade dentro do Scriba. O motor, o pacote e o catálogo
+//! ficam em `scriba-community`, que não conhece a janela.
+
+mod check;
+
+pub use check::{AROUND, check, explain};
+
+use scriba_shell::i18n::Locales;
+use scriba_shell::plugins::{Plugin, Profile};
+
+pub const LOCALES: Locales = Locales {
+    pt_br: include_str!("../locales/pt-BR.json"),
+    en: include_str!("../locales/en.json"),
+};
+
+/// O que recebe os plugins da comunidade. Não é um plugin que se desliga: fica
+/// fora da página, e sem nenhum instalado não acrescenta nada.
+pub const PLUGIN: Plugin = Plugin {
+    id: "community",
+    profile: Profile::Notes,
+    locales: LOCALES,
+    register: |_| {},
+    about: None,
+    needs: &[],
+    ask: None,
+    arrives_off: false,
+};

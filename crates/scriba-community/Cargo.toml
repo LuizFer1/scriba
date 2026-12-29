@@ -7,10 +7,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+scriba-core.workspace = true
 scriba-plugin-api.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+semver = { workspace = true, features = ["serde"] }
+getrandom.workspace = true
+jiff.workspace = true
 wasmi.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 wat.workspace = true

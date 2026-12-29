@@ -1,0 +1,18 @@
+{
+  "plugin.community.title": "Comunidade",
+  "community.check.ready": "{name} {version}: pronto para instalar.",
+  "community.check.asks": "Pede: {permissions}",
+  "community.check.asks_nothing": "Não pede nenhuma permissão.",
+  "community.package.missing": "Falta o arquivo {file}.",
+  "community.package.too_large": "O arquivo {file} é grande demais.",
+  "community.package.manifest": "O manifest.json não pôde ser lido: {error}",
+  "community.package.api": "O plugin foi feito para a API {asked}, e este Scriba tem a {ours}. Atualize o Scriba.",
+  "community.package.problems": "O manifest.json tem erros:",
+  "community.package.unfit": "O plugin.wasm não roda: {error}",
+  "community.package.io": "Não foi possível abrir o plugin: {error}",
+  "community.problem.missing": "falta",
+  "community.problem.invalid": "não é válido",
+  "community.problem.too_long": "é longo demais",
+  "community.problem.repeated": "está repetido",
+  "community.problem.taken": "já é do Scriba"
+}

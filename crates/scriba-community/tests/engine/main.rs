@@ -11,7 +11,7 @@ mod honest;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use scriba_community::{Engine, Failure, Host, Limits};
+use scriba_community::{Engine, Failure, Host, Limits, Stop};
 use scriba_plugin_api::{Answer, Block, Call, Context, Message, Part, Reply, Request};
 use serde_json::json;
 
@@ -38,16 +38,21 @@ impl Host for Notebook {
 
 /// Com tempo de sobra, para a máquina ocupada não mudar o resultado.
 fn guest(host: &Notebook) -> Engine {
+    stoppable(host, Stop::default())
+}
+
+fn stoppable(host: &Notebook, stop: Stop) -> Engine {
     let own = Duration::from_secs(30);
     let total = Duration::from_secs(60);
-    Engine::new(&GUEST, Box::new(host.clone()), Limits { own, total }).unwrap()
+    Engine::new(&GUEST, Box::new(host.clone()), Limits { own, total }, stop).unwrap()
 }
 
 /// Para os que têm de acabar por tempo.
 fn hurried(host: &Notebook) -> Engine {
     let own = Duration::from_millis(400);
     let total = Duration::from_secs(3);
-    Engine::new(&GUEST, Box::new(host.clone()), Limits { own, total }).unwrap()
+    let limits = Limits { own, total };
+    Engine::new(&GUEST, Box::new(host.clone()), limits, Stop::default()).unwrap()
 }
 
 fn call(message: Message) -> Call {

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw", "crates/plugins/community"]
 
 [workspace.package]
 version = "0.2.12"
@@ -14,6 +14,8 @@ scriba-core = { path = "crates/scriba-core" }
 scriba-features = { path = "crates/scriba-features" }
 scriba-shell = { path = "crates/scriba-shell" }
 scriba-mcp = { path = "crates/scriba-mcp" }
+scriba-community = { path = "crates/scriba-community" }
+scriba-plugin-community = { path = "crates/plugins/community" }
 scriba-plugin-api = { path = "crates/scriba-plugin-api" }
 scriba-plugin-notes = { path = "crates/plugins/notes" }
 scriba-plugin-bases = { path = "crates/plugins/bases" }

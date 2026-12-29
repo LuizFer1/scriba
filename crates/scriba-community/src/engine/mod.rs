@@ -87,7 +87,6 @@ impl Stop {
 pub struct Engine {
     module: Module,
     limits: Limits,
-    stop: Stop,
     /// A memória em uso, ou só o estado, à espera da próxima.
     live: Live,
 }
@@ -100,7 +99,12 @@ enum Live {
 }
 
 impl Engine {
-    pub fn new(wasm: &[u8], host: Box<dyn Host>, limits: Limits) -> Result<Self, Failure> {
+    pub fn new(
+        wasm: &[u8],
+        host: Box<dyn Host>,
+        limits: Limits,
+        stop: Stop,
+    ) -> Result<Self, Failure> {
         if wasm.len() > FILE {
             return Err(Failure::Unfit("the file is too large".to_owned()));
         }
@@ -111,20 +115,14 @@ impl Engine {
             .wasm_multi_memory(false)
             .enforced_limits(EnforcedLimits::strict());
         let module = Module::new(&wasmi::Engine::new(&config), wasm).map_err(unfit)?;
-        let stop = Stop::default();
-        let state = State::new(host, stop.clone());
+        let state = State::new(host, stop);
         // Já aqui, para recusar na instalação o que não teria como rodar.
         let instance = Instance::new(&module, state).map_err(|(why, _)| why)?;
         Ok(Self {
             module,
             limits,
-            stop,
             live: Live::Waiting(instance.into_state()),
         })
-    }
-
-    pub fn stop(&self) -> Stop {
-        self.stop.clone()
     }
 
     /// Chama o plugin. Numa memória nova, [`Message::Start`] vai antes.

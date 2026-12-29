@@ -269,11 +269,15 @@ pub fn turn_off(cx: &mut App, id: &str) {
     set_on(cx, &ids, false);
 }
 
+/// Os que são uma escolha da pessoa: o que está fora da página não é.
+fn choosable(cx: &App) -> impl Iterator<Item = &Plugin> {
+    catalogue(cx).iter().filter(|plugin| plugin.about.is_some())
+}
+
 /// A escolha de cada plugin numa das duas opções da primeira abertura: só notas
 /// ou, com `full`, tudo.
 pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
-    catalogue(cx)
-        .iter()
+    choosable(cx)
         .map(|plugin| {
             let on = match plugin.profile {
                 Profile::Notes => true,
@@ -303,8 +307,7 @@ pub(crate) fn mark(cx: &App, draft: &mut BTreeMap<String, bool>, id: &str, on: b
 /// cita fica ligado.
 pub fn choose(cx: &mut App, on: &BTreeMap<String, bool>) {
     let wanted = |id: &str| on.get(id).copied().unwrap_or(true);
-    let mut choices: BTreeMap<String, bool> = catalogue(cx)
-        .iter()
+    let mut choices: BTreeMap<String, bool> = choosable(cx)
         .map(|plugin| (plugin.id.to_owned(), wanted(plugin.id)))
         .collect();
     for plugin in catalogue(cx).iter().filter(|plugin| wanted(plugin.id)) {

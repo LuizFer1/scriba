@@ -1,0 +1,98 @@
+//! A porta entre um plugin e o Scriba: o que ele não tem permissão de pedir
+//! para aqui, e o que não depende da janela se responde aqui.
+
+use std::collections::BTreeSet;
+use std::time::Instant;
+
+use jiff::Zoned;
+use scriba_plugin_api::{Answer, Error, ErrorKind, Now, Request, Result};
+use serde_json::Value;
+
+use crate::store::Store;
+use crate::{Host, Log, Permission};
+
+/// O maior sorteio de uma vez, em bytes.
+const RANDOM: u32 = 1024;
+
+pub struct Gate {
+    granted: BTreeSet<Permission>,
+    store: Store,
+    log: Log,
+    /// Quem responde ao que passa: as notas e a janela.
+    app: Box<dyn Host>,
+}
+
+impl Gate {
+    pub fn new(granted: BTreeSet<Permission>, store: Store, log: Log, app: Box<dyn Host>) -> Self {
+        Self {
+            granted,
+            store,
+            log,
+            app,
+        }
+    }
+
+    fn allows(&self, request: &Request) -> bool {
+        let has = |permission| self.granted.contains(&permission);
+        match request {
+            Request::NotesList | Request::NotesRead { .. } | Request::NotesSearch { .. } => {
+                has(Permission::ReadNotes) || has(Permission::WriteNotes)
+            }
+            Request::NotesCreate { .. }
+            | Request::NotesEdit { .. }
+            | Request::NotesTrash { .. }
+            | Request::NotesDaily { .. } => has(Permission::WriteNotes),
+            Request::StoreGet { .. }
+            | Request::StoreSet { .. }
+            | Request::Open { .. }
+            | Request::Notice { .. }
+            | Request::Refresh
+            | Request::Log { .. }
+            | Request::Now
+            | Request::Random { .. } => true,
+            // A rede chega na tarefa 10. Um pedido novo nasce negado.
+            _ => false,
+        }
+    }
+}
+
+impl Host for Gate {
+    fn answer(&mut self, request: Request, until: Instant) -> Answer {
+        if !self.allows(&request) {
+            return Answer::Error(Error::new(ErrorKind::Denied, ""));
+        }
+        let result = match request {
+            Request::StoreGet { key } => Ok(self.store.get(&key)),
+            Request::StoreSet { key, value } => self.store.set(key, value).map(|()| Value::Null),
+            Request::Log { text } => {
+                self.log.write(&text);
+                Ok(Value::Null)
+            }
+            Request::Now => now(),
+            Request::Random { bytes } => random(bytes),
+            other => return self.app.answer(other, until),
+        };
+        result.map_or_else(Answer::Error, Answer::Ok)
+    }
+}
+
+fn now() -> Result<Value> {
+    let now = Zoned::now();
+    let time = Now {
+        date: now.date().to_string(),
+        time: now.strftime("%H:%M:%S").to_string(),
+        zone: now.time_zone().iana_name().unwrap_or("UTC").to_owned(),
+        offset_minutes: now.offset().seconds() / 60,
+        unix_ms: now.timestamp().as_millisecond(),
+    };
+    Ok(serde_json::to_value(time)?)
+}
+
+fn random(bytes: u32) -> Result<Value> {
+    if bytes > RANDOM {
+        return Err(Error::new(ErrorKind::TooLarge, ""));
+    }
+    let mut drawn = vec![0_u8; bytes as usize];
+    getrandom::fill(&mut drawn).map_err(|error| Error::from(error.to_string()))?;
+    Ok(drawn.into())
+}
