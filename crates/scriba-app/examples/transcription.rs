@@ -8,8 +8,11 @@
 //! Cenas dos modelos: `missing`, `ready`, `downloading`, `checking`,
 //! `interrupted`, `damaged`, `no-space`, `no-avx`. Com os modelos prontos, o que
 //! acontece ao clicar em Transcrever: `loading`, `halfway`, `failing`, `silent`,
-//! `done`, `later` (acaba em 8 s), `fails-later`, `low-memory`. Os "modelos"
-//! ocupam 1,7 GB em `PASTA_DE_CONFIG/models`: apague a pasta depois.
+//! `done`, `later` (acaba em 8 s), `fails-later`, `low-memory`. Numa reunião, com
+//! o modelo de vozes pronto: `voices`, `separating`, `meeting`, `meeting-later` e
+//! `unseparated`; ou chegando: `voices-downloading` e `voices-interrupted`. Em
+//! `mute`, o microfone que grava não dá som. Os "modelos" ocupam 1,8 GB em
+//! `PASTA_DE_CONFIG/models`: apague a pasta depois.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -21,12 +24,14 @@ use gpui_kit::*;
 use scriba_app::app;
 use scriba_app::settings::Settings;
 use scriba_app::workspace::Workspace;
-use scriba_plugin_audio::testing::{Deck, Dictated, FakeOutput, Typist};
+use scriba_plugin_audio::testing::{
+    COMPUTER_TONE, Deck, Dictated, FakeOutput, RATE, Typist, computer, microphone_at, sound,
+};
 use scriba_plugin_audio::transcribe::{
-    Body, Event, Failure, Job, LIGHT, MODELS, Model, PRECISE, Running, Source, Store, Tools,
+    Body, Event, Failure, Job, LIGHT, MODELS, Model, PRECISE, Running, Side, Source, Store, Tools,
     Transcriber, VOICES,
 };
-use scriba_plugin_audio::{duration, install, install_transcriber, tell};
+use scriba_plugin_audio::{duration, install, install_inputs, install_transcriber, tell};
 
 /// O que já veio de um download, dos 335 MB do Leve.
 const RECEIVED: u64 = 134_000_000;
@@ -35,6 +40,40 @@ const SPEECH: [&str; 2] = [
      entrega, porque a gráfica está com muito pedido no fim do ano.",
     "Se a prova impressa chegar até sexta, dá para aprovar na segunda e receber tudo antes \
      do dia quinze. O frete fica por conta deles.",
+];
+
+/// O que já veio do modelo de vozes, dos 109 MB.
+const VOICES_RECEIVED: u64 = 43_600_000;
+/// Quem disse o quê numa reunião, com o segundo em que começou.
+const TALK: [(Side, u64, &str); 6] = [
+    (
+        Side::Own,
+        12,
+        "Conseguiu olhar o relatório que eu mandei ontem?",
+    ),
+    (
+        Side::Voice(1),
+        15,
+        "Olhei, falta só a parte de custos. A gráfica ficou de mandar o preço do papel fosco \
+         até quinta.",
+    ),
+    (
+        Side::Voice(2),
+        24,
+        "Eu termino essa parte hoje. Se o preço vier diferente, eu aviso no grupo.",
+    ),
+    (
+        Side::Voice(1),
+        33,
+        "Então a prova impressa pode ficar para segunda. O miolo não muda, continua em noventa \
+         gramas.",
+    ),
+    (Side::Own, 41, "Fechado."),
+    (
+        Side::Voice(3),
+        43,
+        "Só confirma o endereço da entrega, porque o depósito mudou no mês passado.",
+    ),
 ];
 
 /// Um servidor que não entrega mais nada: ou emudece, ou a conexão cai.
@@ -72,8 +111,24 @@ impl Transcriber for Actor {
         let running = self.typist.start(job)?;
         let total = duration(&job.audio).unwrap_or_default();
         let typing = self.typist.started().pop().expect("acabou de começar");
-        if self.scene == "loading" {
-            return Ok(running);
+        match self.scene.as_str() {
+            "loading" => return Ok(running),
+            "separating" => {
+                typing.say(Event::Separating(total.mul_f32(0.401), total));
+                return Ok(running);
+            }
+            "meeting" | "unseparated" => {
+                talk(&typing, total, self.scene == "meeting");
+                return Ok(running);
+            }
+            "meeting-later" => {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(8));
+                    talk(&typing, total, true);
+                });
+                return Ok(running);
+            }
+            _ => {}
         }
         typing.say(Event::Loaded(total));
         if self.scene != "silent" {
@@ -104,6 +159,40 @@ fn finish(typing: &Dictated, total: Duration) {
     typing.say(Event::Done);
 }
 
+/// A reunião inteira; sem as vozes (`split`), os outros são um só.
+fn talk(typing: &Dictated, total: Duration, split: bool) {
+    if !split {
+        typing.say(Event::Unseparated);
+    }
+    typing.say(Event::Loaded(total));
+    for (side, from, text) in TALK {
+        let side = match side {
+            Side::Voice(_) if !split => Side::Others,
+            side => side,
+        };
+        typing.hears_from(side, text, from, total.as_secs());
+    }
+    typing.say(Event::Done);
+}
+
+/// Um microfone mudo e um computador que toca, com o primeiro minuto de uma vez.
+fn mute(cx: &mut App, folder: PathBuf) {
+    const FRAMES: usize = 16_000;
+    let (microphone, feed) = microphone_at(FRAMES as u32);
+    let (computer, playing) = computer();
+    install_inputs(microphone, computer, folder, cx);
+    std::thread::spawn(move || {
+        for second in 0..3600 {
+            let from = second * RATE as usize;
+            playing.push(sound(COMPUTER_TONE, from, RATE as usize));
+            feed.push(vec![0.; 2 * FRAMES]);
+            if second > 61 {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    });
+}
+
 fn file(path: PathBuf, bytes: u64) -> io::Result<()> {
     File::create(path)?.set_len(bytes)
 }
@@ -117,14 +206,23 @@ fn prepare(scene: &str, folder: &Path) -> io::Result<()> {
         "downloading" | "interrupted" => file(part(&LIGHT), RECEIVED),
         "damaged" => file(part(&LIGHT), LIGHT.bytes),
         "checking" => file(part(&PRECISE), PRECISE.bytes),
-        _ => MODELS
-            .iter()
-            .try_for_each(|model| file(model.file(folder), model.bytes)),
+        _ => {
+            for model in &MODELS {
+                file(model.file(folder), model.bytes)?;
+            }
+            match scene {
+                "voices-downloading" | "voices-interrupted" => file(part(&VOICES), VOICES_RECEIVED),
+                "voices" | "separating" | "meeting" | "meeting-later" | "unseparated" => {
+                    file(VOICES.file(folder), VOICES.bytes)
+                }
+                _ => Ok(()),
+            }
+        }
     }
 }
 
 fn tools(scene: &str, folder: PathBuf) -> Tools {
-    let broken = scene == "interrupted";
+    let broken = scene.ends_with("interrupted");
     Tools {
         store: Store {
             folder,
@@ -162,9 +260,11 @@ fn main() {
         return;
     }
     let tools = tools(scene, folder);
+    let muted = (scene == "mute").then(|| config.join("recordings"));
     let arriving = match scene.as_str() {
         "downloading" | "interrupted" | "damaged" => Some(&MODELS[0]),
         "checking" | "no-space" => Some(&MODELS[1]),
+        "voices-downloading" | "voices-interrupted" => Some(&VOICES),
         _ => None,
     };
 
@@ -174,6 +274,9 @@ fn main() {
             gpui_kit::init(cx);
             scriba_app::init(cx, Settings::load(&config), Some(config));
             install(Arc::new(FakeOutput(Arc::<Deck>::default())), cx);
+            if let Some(folder) = muted {
+                mute(cx, folder);
+            }
             let desk = install_transcriber(tools, tell, cx);
             if let Some(model) = arriving {
                 desk.library
