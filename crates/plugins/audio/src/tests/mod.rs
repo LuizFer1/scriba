@@ -12,6 +12,7 @@ mod player;
 mod recorder;
 mod resample;
 mod sides;
+mod speeches;
 mod stretch;
 mod transcribe;
 mod voices;

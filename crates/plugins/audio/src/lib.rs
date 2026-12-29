@@ -21,6 +21,7 @@ mod screens;
 mod service;
 mod settings;
 mod sources;
+mod speeches;
 mod status;
 mod stretch;
 #[cfg(any(test, feature = "test-support"))]

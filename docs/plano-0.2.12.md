@@ -61,15 +61,34 @@ O `transcribe-cpp` 0.6.0, que o Scriba já usa, separa vozes também em Rust (`M
 
 Uma por commit, com o teste escrito antes. Testes com vozes de mentira: nenhum carrega um modelo.
 
-- [ ] **0. Protótipo.** Gerar o texto por fala da reunião de teste e comparar com o atual. Falas curtas têm menos contexto: medir o erro nos 56 trechos de `docs/transcricao.md`. **Se passar de 11,4%** (o erro dos blocos comuns), juntar falas vizinhas da mesma pessoa antes de seguir.
-- [ ] **1. Parágrafos sem o modelo.** Em `ticket.rs`, `say` abre parágrafo numa pausa de mais de 2 s ou, passados 60 s, no fim de uma frase. O evento `Said` passa a levar o começo da fala.
-- [ ] **2. Horário** no começo de cada parágrafo.
-- [ ] **3. Modelo de vozes** em `models.rs`, com revisão fixa e o mesmo download dos outros: continua de onde parou e confere a soma.
-- [ ] **4. Separar as vozes** no processo `scriba transcribe`, com progresso e cancelamento. Se falhar, a transcrição segue como "Participantes" e um aviso diz por quê.
-- [ ] **5. Falas por pessoa** (§3, item 2): função pura em arquivo próprio, ao lado de `sides.rs`.
+- [x] **0. Protótipo.** Gerar o texto por fala da reunião de teste e comparar com o atual. Falas curtas têm menos contexto: medir o erro nos 56 trechos de `docs/transcricao.md`. **Se passar de 11,4%** (o erro dos blocos comuns), juntar falas vizinhas da mesma pessoa antes de seguir.
+- [x] **1. Parágrafos sem o modelo.** Em `ticket.rs`, `say` abre parágrafo numa pausa de mais de 2 s ou, passados 60 s, no fim de uma frase. O evento `Said` passa a levar o começo da fala.
+- [x] **2. Horário** no começo de cada parágrafo.
+- [x] **3. Modelo de vozes** em `models.rs`, com revisão fixa e o mesmo download dos outros: continua de onde parou e confere a soma.
+- [x] **4. Separar as vozes** no processo `scriba transcribe`, com progresso e cancelamento. Se falhar, a transcrição segue como "Participantes" e um aviso diz por quê.
+- [x] **5. Falas por pessoa** (§3, item 2): função pura em arquivo próprio, ao lado de `sides.rs`.
 - [ ] **6. Configurações:** "Separar os participantes", com o tamanho, a memória e o limite de 8 vozes.
 - [ ] **7. Trocar o nome, juntar e corrigir.** Uma edição só, que Ctrl+Z desfaz.
 - [ ] **8. Ponta a ponta no app,** com a reunião de teste, e revisão visual por outro agente.
+
+**Medido na tarefa 0:**
+
+| Áudio | Erro |
+|---|---|
+| 56 trechos num canal só, 8 vozes separadas | 10,5% (o limite era 11,4%) |
+| O canal dos participantes da conversa de teste | 4,9% (4,8% na 0.2.11) |
+
+**Medido no processo pronto** (modelo Leve):
+
+| | Conversa de teste, 8,5 min | Reunião real, cerca de 90 min, metade em silêncio |
+|---|---|---|
+| Separar as vozes | 44 s | 8 min 35 s |
+| Total | 1 min 41 s | 15 min 32 s |
+| Memória, no pico | 568 MB | 653 MB |
+| Erro | 9,3% (8,8% na 0.2.11) | sem referência |
+| Parágrafos | 51 | 369, o maior com 189 palavras |
+
+O modelo corta as pontas das falas. Sem corrigir isso, o segundo erro era de 6,3%; por isso cada fala se estica até o som vizinho que ninguém marcou.
 
 As telas das tarefas 6 e 7, e os avisos do microfone mudo, passam pelo canvas e pela aprovação do usuário antes do código. O que o canvas acrescentou:
 
@@ -81,8 +100,8 @@ O horário passa de uma hora (`1:02:15`). O texto se reconhece pela forma `**nom
 
 ## 5. Defeitos vistos na mesma reunião
 
-- [ ] **Áudio colado no texto.** `![[audio.flac]]` logo abaixo de uma frase, sem linha em branco, aparece como imagem quebrada. Deve virar tocador.
-- [ ] **Fala repetida.** Uma mesma fala saiu como "Participantes" e como "Eu", provavelmente porque o microfone ouviu o alto-falante. Quando os dois lados dizem o mesmo no mesmo instante, fica só "Participantes".
+- [x] **Áudio colado no texto.** `![[audio.flac]]` logo abaixo de uma frase, sem linha em branco, aparece como imagem quebrada. Deve virar tocador.
+- [x] **Fala repetida.** Uma mesma fala saiu como "Participantes" e como "Eu", provavelmente porque o microfone ouviu o alto-falante. Quando os dois lados dizem o mesmo no mesmo instante, fica só "Participantes".
 - [ ] **Microfone mudo.** O Scriba avisa quando falta o som do computador, mas não quando o microfone só entrega silêncio absoluto. Usar o mesmo aviso.
 
 ## 6. Riscos

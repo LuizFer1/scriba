@@ -27,8 +27,11 @@ const EXTENSIONS: [&str; 5] = ["flac", "wav", "mp3", "m4a", "ogg"];
 
 /// Se o tocador toca `file`.
 pub(crate) fn is_audio(file: &VaultPath) -> bool {
-    let name = file.as_str().rsplit_once('.');
-    name.is_some_and(|(_, extension)| {
+    is_audio_name(file.as_str())
+}
+
+pub(crate) fn is_audio_name(file: &str) -> bool {
+    file.rsplit_once('.').is_some_and(|(_, extension)| {
         let mut known = EXTENSIONS.iter();
         known.any(|one| one.eq_ignore_ascii_case(extension))
     })

@@ -15,7 +15,7 @@ use super::library::{Library, State};
 use super::models::Model;
 use super::sides::Side;
 use super::worker::{Failure, Said};
-use crate::labels::time;
+use crate::speeches::opening;
 
 /// Um áudio a transcrever, e a nota que o recebe.
 #[derive(Clone)]
@@ -235,8 +235,7 @@ impl Ticket {
                     tf("transcribe.side.voice", &[("number", &number.to_string())])
                 }
             };
-            let start = format!("**{name}** ({}): ", time(said.from));
-            self.text.push_str(&start);
+            self.text.push_str(&opening(&name, said.from));
             self.paragraph = paragraph;
         }
         self.text.push_str(&said.text);
