@@ -1,6 +1,6 @@
 # Scriba 0.2.12 — A transcrição da reunião separada por fala
 
-> **Estado:** aprovado em 2026-12-29, numa versão só, com o horário em cada fala. As telas foram aprovadas no mesmo dia (canvas, linha "0.2.12 Reunião por fala") e estão no código. Falta lançar.
+> **Estado:** aprovado em 2026-12-29, numa versão só, com o horário em cada fala. As telas foram aprovadas no mesmo dia (canvas, linha "0.2.12 Reunião por fala") e estão no código. Lançado no mesmo dia.
 
 **Objetivo:** cada fala da reunião vira um parágrafo, com o nome de quem falou.
 

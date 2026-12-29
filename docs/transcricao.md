@@ -66,6 +66,45 @@ Oito respostas de 0,4 a 0,9 s ("Sim", "Ok", "Isso") saíram todas; "Aham" virou 
 - O modelo corta as pontas das falas. Cada fala se estica até o som vizinho que ninguém marcou; sem isso, o erro no canal dos participantes era de 6,3%, e com isso é de 4,9%.
 - Um segundo modelo concordou em 242 de 254 falas de 0,8 s ou mais, e em 42 de 58 das mais curtas.
 
+## Mais de 8 vozes (pesquisa, depois da 0.2.12)
+
+O Nemotron tem 8 saídas fixas. Quem passa disso divide o número com outra pessoa ou fica sem voz. O microfone é outro canal, então hoje cabem 9 pessoas numa reunião.
+
+**Recomendado: o mesmo modelo em partes de 1 min, e um segundo modelo que religa cada pessoa pela voz.** O limite passa a ser de 8 vozes por minuto, e não por reunião. O segundo modelo é o [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), de 27 MB, CC-BY-4.0, sem cadastro.
+
+Medido em 2026-12-29, CPU, 2 threads. O erro é a parte do tempo falado com a pessoa errada, sem pessoa ou com pessoa a mais, com 0,25 s de folga em cada borda:
+
+| Gravações | Vozes | Nemotron no arquivo inteiro (hoje) | Partes de 1 min + voz |
+|---|---|---|---|
+| 7 do VoxConverse, usadas para ajustar | 9 a 17 | 17,1% | 1,9% |
+| 7 do VoxConverse, novas, com o ajuste já fixo | 9 a 20 | 19,6% | 1,5% |
+| Conversa em português, montada com falas do CORAA-MUPE | 14 | 53,3% | 15,4% |
+| 3 do VoxConverse | 7 e 8 | 1,0% | 1,6% |
+
+- Em português, 13,6 dos 15,4 pontos são tempo sem voz marcada, quase todo em pausas dentro das falas.
+- Partes de 3 min erram mais (25,5% em português): com muita gente, um trecho só já passa de 8 vozes.
+- Corte de semelhança: 0,55. De 0,50 a 0,65 o resultado muda pouco.
+- Religar as vozes custa cerca de 16 s por 10 min de áudio. O pico foi de 378 MB, com os dois modelos no mesmo processo.
+- Na reunião real de 44,5 min, saem 8 vozes com 20 s ou mais e quase os mesmos minutos de hoje (diferença de 3,8%). Saem também 12 vozes de poucos segundos, uma delas com cerca de 18 s. É preciso uma regra para essas sobras.
+
+**Cuidados.** O VoxConverse vem de vídeos do YouTube, como o VoxCeleb, que treinou o segundo modelo: a mesma pessoa pode estar nos dois. A conversa em português é montada, com cada pessoa numa gravação própria, o que ajuda a distinguir. Falta uma reunião real com mais de 9 pessoas.
+
+**Como entraria.** Com até 7 vozes no arquivo inteiro, tudo fica como hoje. Se o modelo achar 8, o Scriba refaz em partes. Para rodar o segundo modelo em Rust, a escolher num protótipo: o [`sherpa-onnx`](https://crates.io/crates/sherpa-onnx) 2.0.4 (Apache-2.0), que já tem a função pronta, ou o [`tract`](https://crates.io/crates/tract-onnx) (MIT ou Apache-2.0), só em Rust, em que falta escrever o preparo do som.
+
+**Outros caminhos**
+
+| Caminho | Limite de vozes | Por que não |
+|---|---|---|
+| pyannote 3.0 + voz + agrupamento, pelo `sherpa-onnx` | nenhum | Em 4 gravações, erro de 2,3% a 5,2% no melhor corte testado. Com 5 e 7 vozes erra mais que o de hoje, e leva cerca de 3 vezes o tempo, ou mais |
+| [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) | nenhum declarado | Pede cadastro para baixar, e não há versão oficial fora do Python. Não medido |
+| [TitaNet num fork do transcribe.cpp](https://github.com/christian-oudard/transcribe.cpp/blob/main/docs/models/speakerverification_en_titanet_large.md) | nenhum | Não está no motor oficial. Não medido |
+| Streaming Sortformer | 4 | Menos que hoje |
+| DiariZen | — | Licença não comercial |
+
+Os [autores do Nemotron 3](https://arxiv.org/abs/2611.12246) dizem que pretendem aumentar o número de vozes.
+
+Código e resultados: `target-referencia/proto-quem-fala/muitas/` (fora do git).
+
 ## Como entra no Scriba
 
 - [`transcribe-cpp`](https://crates.io/crates/transcribe-cpp) 0.6.0, MIT, compila C++ com CMake: Cohere, Parakeet Ultra, Whisper.
