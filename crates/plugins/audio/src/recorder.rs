@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::input::{InputError, QUEUE};
 use crate::sources::{Source, Sources};
-use crate::watch::Watch;
+use crate::watch::{Mute, Watch};
 use crate::wav::WavWriter;
 
 /// Quanto esperar por som antes de olhar os pedidos.
@@ -22,7 +22,8 @@ pub enum RecordError {
     Disk(io::ErrorKind),
 }
 
-/// O que falta do som do computador numa reunião. A gravação continua.
+/// O que falta do som do computador numa reunião, ou do microfone. A gravação
+/// continua.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// A saída sumiu no meio; daqui em diante, só o microfone.
@@ -40,6 +41,8 @@ pub enum Status {
     Progress { duration: Duration, level: u8 },
     /// Só quando muda; `None` se não falta mais.
     Computer(Option<Missing>),
+    /// Como [`Self::Computer`], do microfone: ele não deu som nenhum até agora.
+    Microphone(Option<Missing>),
     /// A última: o arquivo está fechado, com o que deu para gravar.
     Ended {
         duration: Duration,
@@ -149,6 +152,9 @@ fn record(
         {
             let _ = tell.send_blocking(Status::Computer(missing));
         }
+        if let Some(missing) = track.mute.news() {
+            let _ = tell.send_blocking(Status::Microphone(missing));
+        }
         if wishes.stop && wishes.paused {
             break None;
         }
@@ -164,6 +170,9 @@ fn record(
     let silent = track.watch.as_ref().is_some_and(|watch| watch.silent);
     if silent && track.written > 0 {
         let _ = tell.send_blocking(Status::Computer(Some(Missing::Silent)));
+    }
+    if track.mute.is_mute() && track.written > 0 {
+        let _ = tell.send_blocking(Status::Microphone(Some(Missing::Silent)));
     }
     (track.duration(), error.or(closed.map_err(disk).err()))
 }
@@ -222,6 +231,7 @@ struct Track<W> {
     energy: f32,
     /// Só numa reunião.
     watch: Option<Watch>,
+    mute: Mute,
 }
 
 impl<W: Write + Seek> Track<W> {
@@ -235,6 +245,7 @@ impl<W: Write + Seek> Track<W> {
             heard: 0,
             energy: 0.,
             watch: (channels > 1).then(|| Watch::new(rate)),
+            mute: Mute::new(rate),
         })
     }
 
@@ -268,6 +279,7 @@ impl<W: Write + Seek> Track<W> {
         self.heard += frames;
         for frame in block.chunks_exact(self.channels) {
             self.energy += frame[0] * frame[0];
+            self.mute.hear(frame[0]);
             if let (Some(watch), Some(computer)) = (&mut self.watch, frame.get(1)) {
                 watch.hear(*computer);
             }

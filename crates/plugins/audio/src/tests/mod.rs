@@ -5,6 +5,7 @@ mod download;
 mod files;
 mod input;
 mod meeting;
+mod mute;
 mod output;
 mod outputs;
 mod player;

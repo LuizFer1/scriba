@@ -323,6 +323,7 @@ impl Recording {
                             notices::computer(missing, all, window, cx);
                         });
                     }
+                    Status::Microphone(_) => {}
                     Status::Ended { duration, error } => {
                         (end.duration, end.failure) = (Some(duration), error);
                         break;
