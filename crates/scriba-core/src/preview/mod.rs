@@ -107,6 +107,7 @@ pub(crate) mod blocks;
 mod callout_units;
 mod callouts;
 mod display;
+mod embed_lines;
 mod folds;
 mod free_line;
 mod spans;

@@ -35,7 +35,7 @@ fn shift(range: &Range<usize>, by: usize) -> Range<usize> {
 }
 
 /// A fatia de `unit` em `range`, com segmentos, links e imagens cortados.
-fn part(unit: &Unit, range: Range<usize>) -> Unit {
+pub(super) fn part(unit: &Unit, range: Range<usize>) -> Unit {
     let mut segments = unit.segments.clone();
     clip_segments(&mut segments, &range);
     let inside = |at: &Range<usize>| range.start <= at.start && at.end <= range.end;
@@ -61,7 +61,7 @@ fn part(unit: &Unit, range: Range<usize>) -> Unit {
 }
 
 /// Torna `range` marcador, partindo os segmentos que o cruzam.
-fn hide(segments: &mut Vec<Segment>, range: Range<usize>) {
+pub(super) fn hide(segments: &mut Vec<Segment>, range: Range<usize>) {
     let mut out = Vec::with_capacity(segments.len() + 2);
     for segment in segments.drain(..) {
         let cut = segment.range.start.max(range.start)..segment.range.end.min(range.end);

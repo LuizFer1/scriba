@@ -1,5 +1,6 @@
 use super::blocks::{analyze_marked, clip_segments, push_segment, trim_line_end};
 use super::callout_units::{mark_callouts, split_callout};
+use super::embed_lines::split_embed_lines;
 use super::spans::{InlineSpan, SpanKind, mark_spans};
 use super::table::table_in;
 use super::{
@@ -339,7 +340,8 @@ pub fn units(source: &str) -> Vec<Unit> {
             in_comment: false,
             callout: None,
         };
-        units.extend(split_callout(source, unit));
+        let parts = split_callout(source, unit).into_iter();
+        units.extend(parts.flat_map(|unit| split_embed_lines(source, unit)));
         cursor = end;
     }
     gap_units(source, cursor..source.len(), &mut units);

@@ -244,6 +244,20 @@ fn only_one_audio_plays(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_audio_right_below_a_sentence_has_its_player(cx: &mut TestAppContext) {
+    let note = "# Nota\n\nA reunião de hoje:\n![[a.wav]]\nFim.\n";
+    let mut rig = rig(cx, note);
+    rig.shows("audio-stopped-a.wav");
+    rig.start();
+    // O cursor passa pela linha do áudio, e o texto não muda.
+    keys(rig.cx, "ctrl-home down down down down");
+    type_text(rig.cx, "O ");
+    let shell = rig.shell.clone();
+    let text = shell.read_with(rig.cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert_eq!(text.unwrap(), note.replace("Fim.", "O Fim."));
+}
+
+#[gpui_kit::test]
 fn a_missing_or_broken_file_says_so(cx: &mut TestAppContext) {
     let note = "# Nota\n\n![[falta.wav]]\n\n![[x.ogg]]\n\nfim\n";
     let mut rig = rig(cx, note);
