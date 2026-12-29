@@ -1,6 +1,6 @@
-# Scriba — Plano de plugins: 0.2.2 a 0.3.0
+# Scriba — Plano de plugins: 0.2.2 a 1.0.0
 
-> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. A 0.2.2 saiu em 2026-12-25; a 0.2.3 está em andamento.
+> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. Da 0.2.2 à 0.2.12, tudo foi lançado. Falta a comunidade, que este plano chamava de 0.3.0 e o usuário renumerou para **1.0.0** em 2026-12-29.
 > **Escrito em:** 2026-12-22, sobre a branch `v0.1-scaffold` no commit `f34a16c` (versão 0.2.1).
 > **Escopo:** separar o Scriba em uma base de notas e plugins oficiais, criar quatro plugins novos (Mermaid, Notas de áudio, Git, Excalidraw) e abrir para plugins da comunidade.
 > **Como foi feito:** leitura do código, do Spec e do plano anterior, e consulta aos crates candidatos no crates.io. Nada foi compilado nem medido. O que não pôde ser conferido está marcado como **a verificar**.
@@ -14,7 +14,7 @@ São quatro trabalhos com riscos diferentes, nesta ordem:
 | A. Modularizar | 0.2.2 a 0.2.5 | O que já existe vira plugin oficial, que liga e desliga | Médio: muito código muda de lugar |
 | B. Plugins oficiais novos | 0.2.6, 0.2.7, 0.2.8 | Mermaid, Notas de áudio, Git | Baixo a médio |
 | C. Excalidraw | 0.2.9, **baixa prioridade** | Quadro de desenho nativo | Alto: é um editor gráfico inteiro |
-| D. Comunidade, por último | 0.3.0 | Plugins de terceiros em WASM isolado, com catálogo | Alto: tecnologia nova no projeto |
+| D. Comunidade, por último | 1.0.0 | Plugins de terceiros em WASM isolado, com catálogo | Alto: tecnologia nova no projeto |
 
 O bloco A vem primeiro porque os outros dependem dele. O Excalidraw só começa com o resto fechado, e outro plugin oficial pode passar na frente dele.
 
@@ -30,7 +30,7 @@ O bloco A vem primeiro porque os outros dependem dele. O Excalidraw só começa 
 | PL4 | Quem instala pela primeira vez **escolhe na primeira abertura** entre só notas e notas com tarefas, tempo e calendário. Quem já usa o Scriba continua com tudo ligado. |
 | PL5 | Sincronização por Git entra como plugin oficial. Gráficos de dados na nota, LaTeX e Kanban ficam de fora por enquanto. |
 | PL8 | Ligar e desligar um plugin vale na hora, sem reiniciar. |
-| PL15 | Os plugins da comunidade saem na 0.3.0, que é a última versão deste plano (decidido em 2026-12-26; antes, os oficiais novos vinham depois dela). O Excalidraw tem baixa prioridade. |
+| PL15 | Os plugins da comunidade saem na 1.0.0, que é a última versão deste plano (decidido em 2026-12-26, com o número 0.3.0; renumerada em 2026-12-29). O Excalidraw tem baixa prioridade. |
 | PL16 | O Grafo é um plugin próprio. O relatório de tempo, com os gráficos, fica no plugin Tempo por tarefa. |
 
 A PL2 e a PL3 mantêm a promessa do README de "sem navegador embutido".
@@ -48,7 +48,7 @@ Apresentadas em 2026-12-22, sem objeção do usuário.
 | PL11 | O índice (links, tags, texto) fica na base. Os painéis que o mostram viram plugin. | Renomear uma nota atualiza os links e precisa do índice |
 | PL12 | A caixa `- [ ]` simples fica na base. Prazo, prioridade, recorrência e os chips vão para o plugin Tarefas. | A caixa é Markdown; o resto é gestão de tarefas |
 | PL13 | Os plugins da comunidade ficam na pasta de configuração do usuário, fora do vault. | Um vault sincronizado ou recebido de alguém não pode trazer código junto |
-| PL14 | Cada versão sai como release estável, com CI verde, como na P1 do plano anterior. A 0.2.5, a 0.2.9 e a 0.3.0 saem por PR para a `main`. | Mantém o fluxo atual |
+| PL14 | Cada versão sai como release estável, com CI verde, como na P1 do plano anterior. A 0.2.5, a 0.2.9 e a 1.0.0 saem por PR para a `main`. | Mantém o fluxo atual |
 
 ### 2.3 Caminhos descartados
 
@@ -107,7 +107,7 @@ crates/
   plugins/
     notes/            busca, tags, backlinks, estrutura, links de saída, diárias, exportar
     tasks/  tracking/  calendar/  timers/  graph/  bases/
-    community/        executa os plugins WASM (0.3.0)
+    community/        executa os plugins WASM (1.0.0)
     mermaid/  audio/  git/  draw/        (0.2.6 em diante)
   scriba-app/         o executável: a lista de plugins, a linha de comando e o plugin agents
 ```
@@ -455,7 +455,9 @@ Fora das próprias features, são só esses os arquivos do core que dependem del
 
 **O que mudou em relação a este plano.** O traço é um porte próprio do `rough.js`, porque o `roughr` usa outro gerador de números e o desenho mudaria ao passar de um programa para o outro. Cada elemento vira uma imagem, e só o que está à vista a mantém. O desenho novo é uma nota `.excalidraw.md`; um `.excalidraw` puro não entra nos backlinks, porque o índice só lê notas. As fontes Excalifont e Virgil vão no executável (OFL-1.1). Desagrupar não tem atalho, porque Ctrl+Shift+G já abre o Grafo.
 
-### 0.3.0 — Plugins da comunidade
+### 1.0.0 — Plugins da comunidade
+
+**Detalhe.** O protótipo, a API e as tarefas estão em [plano-1.0.0.md](plano-1.0.0.md). Onde os dois divergem, vale o de lá.
 
 **Objetivo.** Qualquer pessoa publica um plugin, e instalar um não põe o vault em risco.
 
@@ -540,7 +542,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 
 **Pronto quando.** Um plugin escrito só com o modelo e o guia é publicado, instalado e atualizado, e nenhum dos plugins maliciosos trava a janela ou lê o que não devia.
 
-**Release.** PR para a `main` e tag `v0.3.0`.
+**Release.** PR para a `main` e tag `v1.0.0`.
 
 ## 7. Riscos
 
@@ -551,7 +553,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 | A abstração fica maior que o ganho | Cada ponto de extensão tem dois usuários ou uma justificativa (§4.3) |
 | Combinações de plugins ligados e desligados | Só as relações declaradas em `needs` e `uses` existem, e cada uma tem teste (GP4) |
 | Um plugin da comunidade abusa do acesso | Isolamento, permissões, compilação a partir do código e lista de bloqueio |
-| Ninguém escreve plugins | Os oficiais já cobrem o uso, e os dois exemplos da 0.3.0 servem de ponto de partida |
+| Ninguém escreve plugins | Os oficiais já cobrem o uso, e os dois exemplos da 1.0.0 servem de ponto de partida |
 | `merman` é muito novo (0.13.1 saiu em 2026-12-19) | Versão travada, protótipo e plano B |
 
 ## 8. Mudanças no Spec e no README
@@ -566,8 +568,8 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 ## 9. O que depende do usuário
 
 1. Aprovar no canvas as telas novas: página de plugins, primeira abertura, tocador de áudio, painel do Git, catálogo e quadro de desenho.
-2. Confirmar o merge na `main` da 0.3.0.
-3. Para a 0.3.0: criar o repositório público `scriba-plugins`, gerar a chave do catálogo e guardá-la como segredo do repositório.
+2. Confirmar o merge na `main` da 1.0.0.
+3. Para a 1.0.0: criar o repositório público `scriba-plugins`, gerar a chave do catálogo e guardá-la como segredo do repositório.
 4. Revisar os PRs de plugins da comunidade, ou decidir quem revisa.
 
 ## 10. Resumo
@@ -585,6 +587,6 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 | 0.2.10 | Transcrição ([plano](plano-0.2.10.md)) | Áudio vira texto na nota | M |
 | 0.2.11 | Gravar reunião, no Windows (D63) | A reunião entra na nota, e o texto diz quem falou | M |
 | 0.2.12 | Reunião por fala ([plano](plano-0.2.12.md)) | Cada fala com o nome e o horário | M |
-| 0.3.0 | Comunidade | Catálogo de plugins | GG |
+| 1.0.0 | Comunidade ([plano](plano-1.0.0.md)) | Catálogo de plugins | GG |
 
 O tamanho é relativo, sem prazo: P é um recurso isolado, M mexe em várias telas, G reorganiza boa parte do código e GG é um produto dentro do produto.
