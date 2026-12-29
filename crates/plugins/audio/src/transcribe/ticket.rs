@@ -11,6 +11,7 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::workspace::panels::VaultMode;
 use scriba_shell::workspace::{Place, Workspace};
 
+use super::library::{Library, State};
 use super::models::Model;
 use super::sides::Side;
 use super::worker::{Failure, Said};
@@ -105,6 +106,8 @@ pub enum Stage {
 pub struct Ticket {
     pub request: Request,
     pub model: &'static Model,
+    /// O modelo que separa as vozes, se é para separar.
+    pub splitter: Option<&'static Model>,
     pub stage: Stage,
     /// Até onde o áudio já foi ouvido, neste estágio.
     pub heard: Duration,
@@ -119,8 +122,8 @@ pub struct Ticket {
     pub voices: u8,
     /// O texto da tentativa anterior e até onde ela foi, enquanto esta corre.
     earlier: Option<(String, Duration)>,
-    /// O modelo está sendo baixado por causa deste pedido.
-    pub(super) fetching: bool,
+    /// Os modelos que estão sendo baixados por causa deste pedido.
+    pub(super) fetching: Vec<&'static Model>,
     /// Distingue este pedido de outro do mesmo áudio.
     pub id: u64,
     /// O processo; soltar encerra.
@@ -139,6 +142,7 @@ impl Ticket {
         Self {
             request,
             model,
+            splitter: None,
             stage: Stage::Waiting,
             heard: Duration::ZERO,
             total: Duration::ZERO,
@@ -147,10 +151,26 @@ impl Ticket {
             unseparated: false,
             voices: 0,
             earlier: None,
-            fetching: false,
+            fetching: Vec::new(),
             id,
             process: None,
         }
+    }
+
+    /// Os modelos que ele usa.
+    pub fn models(&self) -> impl Iterator<Item = &'static Model> + use<> {
+        [self.model].into_iter().chain(self.splitter)
+    }
+
+    /// O modelo que ainda falta chegar.
+    pub fn missing(&self, library: &Library) -> Option<&'static Model> {
+        let mut models = self.models();
+        models.find(|model| library.state(model) != State::Ready)
+    }
+
+    /// Ainda vai usar `model`.
+    pub(super) fn needs(&self, model: &Model) -> bool {
+        !self.is_over() && self.models().any(|one| one.id == model.id)
     }
 
     pub(super) fn is_active(&self) -> bool {

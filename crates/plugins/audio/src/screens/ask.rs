@@ -96,7 +96,7 @@ fn check_memory(
     let queue = desk.queue.clone();
     let push = move |model: &'static Model, cx: &mut App| {
         let request = request.clone();
-        queue.update(cx, |queue, cx| queue.push(request, model, cx));
+        queue.update(cx, |queue, cx| queue.push(request, model, false, cx));
     };
     let Some(free) = desk.short_of_memory(model, cx) else {
         push(model, cx);

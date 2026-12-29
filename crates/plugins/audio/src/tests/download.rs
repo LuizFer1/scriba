@@ -238,7 +238,10 @@ fn two_windows_do_not_download_the_same_model() {
 
 #[test]
 fn the_real_models_are_pinned() {
-    for model in &crate::transcribe::MODELS {
+    for model in crate::transcribe::MODELS
+        .iter()
+        .chain([&crate::transcribe::VOICES])
+    {
         assert!(model.url.starts_with(&format!("{}/resolve/", model.page)));
         let revision = model.url.split('/').nth_back(1).unwrap();
         assert_eq!(revision.len(), 40, "{}: revisão fixa", model.id);
@@ -252,7 +255,10 @@ fn the_real_models_are_pinned() {
 #[ignore = "usa a internet"]
 fn the_author_still_serves_the_pinned_files() {
     let store = Store::system(std::env::temp_dir());
-    for model in &crate::transcribe::MODELS {
+    for model in crate::transcribe::MODELS
+        .iter()
+        .chain([&crate::transcribe::VOICES])
+    {
         let from = model.bytes - 1000;
         let mut body = store.source.fetch(model.url, from).unwrap();
         assert_eq!(body.from, from);

@@ -12,7 +12,7 @@ use super::client::{Process, Transcriber};
 use super::download::Store;
 use super::library::Library;
 use super::machine::{can_transcribe, free_memory};
-use super::models::{MODELS, Model};
+use super::models::{MODELS, Model, VOICES};
 use super::queue::{Queue, Tell};
 use super::ticket::Stage;
 use crate::blocks::system_devices;
@@ -22,6 +22,7 @@ use crate::blocks::system_devices;
 pub struct Tools {
     pub store: Store,
     pub models: &'static [Model; 2],
+    pub voices: &'static Model,
     pub transcriber: Arc<dyn Transcriber>,
     /// Se o processador tem o que o motor usa.
     pub able: bool,
@@ -36,6 +37,7 @@ impl Tools {
         Some(Self {
             store: Store::system(local_dir().join("models")),
             models: &MODELS,
+            voices: &VOICES,
             transcriber: Arc::new(Process::new(program)),
             able: can_transcribe(),
             free_memory,
@@ -45,7 +47,7 @@ impl Tools {
 
 /// Transcreve com `tools`; `tell` avisa o fim de cada transcrição.
 pub fn install_transcriber(tools: Tools, tell: Tell, cx: &mut App) -> Desk {
-    let library = cx.new(|_| Library::new(tools.store, tools.models));
+    let library = cx.new(|_| Library::new(tools.store, tools.models, tools.voices));
     let queue = cx.new(|cx| Queue::new(tools.transcriber, library.clone(), tell, cx));
     let desk = Desk {
         library,

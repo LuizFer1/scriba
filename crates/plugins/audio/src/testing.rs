@@ -12,7 +12,7 @@ mod computer;
 mod transcription;
 
 pub use computer::{COMPUTER_TONE, OUTPUT, OUTPUT_ID, Playing, computer};
-pub use transcription::{Counter, Dictated, Shelf, Typist, model, models};
+pub use transcription::{Counter, Dictated, Shelf, Typist, model, models, voices};
 
 use crate::{Device, Input, InputError, Output, Sink, Stream};
 

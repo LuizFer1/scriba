@@ -34,6 +34,13 @@ pub struct Transcription {
     /// Sem hesitações nem repetições.
     #[serde(deserialize_with = "super::lenient")]
     pub clean: bool,
+    /// Separar os participantes de uma reunião. Sem resposta, a primeira
+    /// reunião pergunta.
+    #[serde(
+        deserialize_with = "super::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub separate: Option<bool>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }

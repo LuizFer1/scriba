@@ -152,6 +152,7 @@
   "transcribe.model.memory.precise": "1,8 GB",
   "transcribe.model.name.light": "Leve",
   "transcribe.model.name.precise": "Preciso",
+  "transcribe.model.name.voices": "de vozes",
   "transcribe.model.time.light": "1 a 3 min",
   "transcribe.model.time.precise": "7 a 9 min",
   "transcribe.needs_audio": "Ponha o cursor na linha de um áudio, em Live preview ou Fonte.",

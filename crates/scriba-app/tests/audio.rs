@@ -23,6 +23,8 @@ mod transcribe_kept;
 mod transcribe_models;
 #[path = "audio/transcribe_player.rs"]
 mod transcribe_player;
+#[path = "audio/transcribe_voices.rs"]
+mod transcribe_voices;
 
 use std::path::Path;
 use std::sync::Arc;

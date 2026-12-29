@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, Context, Entity, Global, TestAppContext};
 use scriba_app::app;
-use scriba_plugin_audio::testing::{Counter, Dictated, Shelf, Typist, models};
+use scriba_plugin_audio::testing::{Counter, Dictated, Shelf, Typist, models, voices};
 use scriba_plugin_audio::transcribe::{
     DownloadError, Event, Failure, Library, Model, Outcome, Queue, Request, Stage, State, Store,
     Tell, Ticket, Tools, install_transcriber,
@@ -72,6 +72,7 @@ pub(super) fn bare_with<'a>(
     let mut tools = Tools {
         store,
         models,
+        voices: voices(),
         transcriber: typist.clone(),
         able: true,
         free_memory: || None,
@@ -117,6 +118,12 @@ impl Desk<'_> {
         self.rig.cx.update(|_, cx| library.update(cx, start));
     }
 
+    /// O modelo que separa as vozes.
+    pub fn voices(&mut self) -> &'static Model {
+        let library = self.library.clone();
+        self.rig.cx.update(|_, cx| library.read(cx).voices)
+    }
+
     pub fn state(&mut self, model: &Model) -> State {
         let library = self.library.clone();
         self.rig.cx.update(|_, cx| library.read(cx).state(model))
@@ -131,6 +138,11 @@ impl Desk<'_> {
 
     /// Pede a transcrição de `file`, embutido na nota em foco.
     pub fn ask(&mut self, file: &str) {
+        self.ask_for(file, false);
+    }
+
+    /// Como [`Self::ask`], com `separate` se as vozes devem ser separadas.
+    pub fn ask_for(&mut self, file: &str, separate: bool) {
         let (shell, queue) = (self.rig.shell.clone(), self.queue.clone());
         let library = self.library.clone();
         on_shell(&shell, self.rig.cx, |shell, window, cx| {
@@ -140,7 +152,7 @@ impl Desk<'_> {
             let place = (&vault_path(file), ends);
             let request = Request::new(shell, tab, place, window, cx).unwrap();
             let model = library.read(cx).chosen(cx);
-            queue.update(cx, |queue, cx| queue.push(request, model, cx));
+            queue.update(cx, |queue, cx| queue.push(request, model, separate, cx));
         });
     }
 

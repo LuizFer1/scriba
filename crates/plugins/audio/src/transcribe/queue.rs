@@ -15,7 +15,7 @@ use scriba_shell::workspace::{Attached, Workspace, insert_below_on_disk};
 
 use super::chunks::append;
 use super::client::{Running, Transcriber};
-use super::library::{Library, State};
+use super::library::Library;
 use super::models::Model;
 use super::ticket::{Request, Stage, Ticket, release};
 use super::worker::{Event, Failure, Job};
@@ -107,8 +107,7 @@ impl Queue {
     /// Quem está na frente de `audio`, se ele espera a vez. Quem ainda não tem o
     /// modelo deixa passar.
     pub fn before(&self, audio: &Path, library: &Library) -> Option<&Ticket> {
-        let next =
-            |one: &&Ticket| one.stage == Stage::Waiting && library.state(one.model) == State::Ready;
+        let next = |one: &&Ticket| one.stage == Stage::Waiting && one.missing(library).is_none();
         let at = self.position(audio)?;
         let ahead = self.tickets[..at].iter().rev().find(next);
         ahead.or_else(|| self.active())
@@ -116,8 +115,7 @@ impl Queue {
 
     /// Se algum pedido ainda vai usar `model`.
     pub fn needs(&self, model: &Model) -> bool {
-        let needs = |one: &Ticket| one.model.id == model.id && !one.is_over();
-        self.tickets.iter().any(needs)
+        self.tickets.iter().any(|one| one.needs(model))
     }
 
     /// Se há texto que ainda pode entrar na nota.
@@ -150,30 +148,66 @@ impl Queue {
         cx.refresh_windows();
     }
 
-    /// Põe `request` no fim da fila, para o `model` transcrever; se falta
-    /// baixá-lo, baixa. Um áudio já pedido não entra de novo.
-    pub fn push(&mut self, request: Request, model: &'static Model, cx: &mut Context<Self>) {
+    /// Põe `request` no fim da fila, para o `model` transcrever, com as vozes
+    /// separadas antes se `separate`; o que falta baixar, baixa. Um áudio já
+    /// pedido não entra de novo.
+    pub fn push(
+        &mut self,
+        request: Request,
+        model: &'static Model,
+        separate: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.of(&request.audio).is_some() {
             return;
         }
         self.last += 1;
         let audio = request.audio.clone();
-        self.tickets.push(Ticket::new(request, model, self.last));
+        let mut ticket = Ticket::new(request, model, self.last);
+        ticket.splitter = separate.then(|| self.library.read(cx).voices);
+        self.tickets.push(ticket);
         self.fetch(&audio, cx);
         self.changed(cx);
         self.advance(cx);
     }
 
-    /// Baixa o modelo que `audio` espera, ou continua de onde parou.
+    /// Baixa os modelos que `audio` espera, ou continua de onde pararam.
     pub fn fetch(&mut self, audio: &Path, cx: &mut Context<Self>) {
         let Some(at) = self.position(audio) else {
             return;
         };
         let ticket = &mut self.tickets[at];
-        let model = ticket.model;
-        ticket.fetching |= self
-            .library
-            .update(cx, |library, cx| library.download(model, cx));
+        for model in ticket.models() {
+            let started = self
+                .library
+                .update(cx, |library, cx| library.download(model, cx));
+            ticket.fetching.extend(started.then_some(model));
+        }
+    }
+
+    /// Transcreve `audio` sem esperar o modelo de vozes.
+    pub fn go_without_voices(&mut self, audio: &Path, cx: &mut Context<Self>) {
+        let Some(at) = self.position(audio) else {
+            return;
+        };
+        let Some(voices) = self.tickets[at].splitter.take() else {
+            return;
+        };
+        let fetching = &mut self.tickets[at].fetching;
+        let own: Vec<_> = fetching.extract_if(.., |one| *one == voices).collect();
+        self.give_up(own, cx);
+        self.changed(cx);
+        self.advance(cx);
+    }
+
+    /// Quem baixava `models` não os quer mais: param, se ninguém mais espera.
+    fn give_up(&mut self, models: Vec<&'static Model>, cx: &App) {
+        for model in models {
+            match self.tickets.iter_mut().find(|one| one.needs(model)) {
+                Some(next) => next.fetching.push(model),
+                None => self.library.read(cx).cancel(model),
+            }
+        }
     }
 
     /// Começa o próximo, se nada está em andamento. Quem espera um modelo que
@@ -184,11 +218,14 @@ impl Queue {
         }
         let library = self.library.read(cx);
         let next = self.tickets.iter_mut().find_map(|one| {
-            let waiting = one.stage == Stage::Waiting;
-            let model = waiting.then(|| library.file(one.model)).flatten()?;
-            Some((one, model))
+            if one.stage != Stage::Waiting || one.missing(library).is_some() {
+                return None;
+            }
+            let model = library.file(one.model)?;
+            let voices = one.splitter.and_then(|voices| library.file(voices));
+            Some((one, model, voices))
         });
-        let Some((ticket, model)) = next else {
+        let Some((ticket, model, voices)) = next else {
             return;
         };
         ticket.begin();
@@ -197,7 +234,7 @@ impl Queue {
             model,
             language: spoken(cx).to_owned(),
             clean: app::settings(cx).audio.transcription.clean,
-            voices: None,
+            voices,
         };
         let id = ticket.id;
         let transcriber = self.transcriber.clone();
@@ -295,7 +332,6 @@ impl Queue {
             return;
         };
         let ticket = &mut self.tickets[at];
-        let model = ticket.model;
         let fetching = std::mem::take(&mut ticket.fetching);
         ticket.end(cx);
         if ticket.is_over() || ticket.text.is_empty() {
@@ -303,13 +339,7 @@ impl Queue {
         } else {
             ticket.stage = Stage::Stopped(None);
         }
-        if fetching {
-            let waits = |one: &&mut Ticket| one.model.id == model.id && !one.is_over();
-            match self.tickets.iter_mut().find(waits) {
-                Some(next) => next.fetching = true,
-                None => self.library.read(cx).cancel(model),
-            }
-        }
+        self.give_up(fetching, cx);
         self.changed(cx);
         self.advance(cx);
     }

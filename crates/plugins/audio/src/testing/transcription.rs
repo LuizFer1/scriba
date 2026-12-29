@@ -35,7 +35,14 @@ pub fn models() -> &'static [Model; 2] {
     Box::leak(Box::new([model("light", LIGHT), model("precise", PRECISE)]))
 }
 
-/// O servidor dos [`models`]. Entrega até `allowed` bytes e espera.
+const VOICES: &[u8] = &[3; 2_000_000];
+
+/// O que separa as vozes.
+pub fn voices() -> &'static Model {
+    Box::leak(Box::new(model("voices", VOICES)))
+}
+
+/// O servidor dos [`models`] e do [`voices`]. Entrega até `allowed` bytes e espera.
 #[derive(Default)]
 pub struct Shelf {
     pub allowed: AtomicUsize,
@@ -56,7 +63,11 @@ impl Source for Counter {
     fn fetch(&self, url: &str, from: u64) -> io::Result<Body> {
         let slow = Slow {
             shelf: self.0.clone(),
-            bytes: if url == "light" { LIGHT } else { PRECISE },
+            bytes: match url {
+                "light" => LIGHT,
+                "voices" => VOICES,
+                _ => PRECISE,
+            },
             at: from as usize,
         };
         Ok(Body {

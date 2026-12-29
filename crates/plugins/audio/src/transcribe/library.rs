@@ -48,6 +48,8 @@ pub struct Library {
     store: Store,
     /// Na ordem em que aparecem; o primeiro é o recomendado.
     pub models: &'static [Model; 2],
+    /// O que separa as vozes de uma reunião.
+    pub voices: &'static Model,
     states: HashMap<&'static str, State>,
     /// Como parar cada download em andamento.
     stops: HashMap<&'static str, Arc<AtomicBool>>,
@@ -56,10 +58,11 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn new(store: Store, models: &'static [Model; 2]) -> Self {
+    pub fn new(store: Store, models: &'static [Model; 2], voices: &'static Model) -> Self {
         let mut library = Self {
             store,
             models,
+            voices,
             states: HashMap::new(),
             stops: HashMap::new(),
             failed: Vec::new(),
@@ -77,8 +80,12 @@ impl Library {
         }
     }
 
+    fn all(&self) -> impl Iterator<Item = &'static Model> + use<> {
+        self.models.iter().chain([self.voices])
+    }
+
     fn look(&mut self) {
-        for model in self.models {
+        for model in self.all() {
             if self.stops.contains_key(model.id) {
                 continue;
             }
@@ -108,7 +115,7 @@ impl Library {
             matches!(state, State::Downloading { .. } | State::Checking)
         };
         let failed = || self.failed.first().copied();
-        self.models.iter().find(coming).or_else(failed)
+        self.all().find(coming).or_else(failed)
     }
 
     /// A pessoa foi ver por que os downloads falharam.

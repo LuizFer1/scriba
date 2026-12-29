@@ -24,7 +24,7 @@ use scriba_app::workspace::Workspace;
 use scriba_plugin_audio::testing::{Deck, Dictated, FakeOutput, Typist};
 use scriba_plugin_audio::transcribe::{
     Body, Event, Failure, Job, LIGHT, MODELS, Model, PRECISE, Running, Source, Store, Tools,
-    Transcriber,
+    Transcriber, VOICES,
 };
 use scriba_plugin_audio::{duration, install, install_transcriber, tell};
 
@@ -136,6 +136,7 @@ fn tools(scene: &str, folder: PathBuf) -> Tools {
             silence: Duration::from_secs(3600),
         },
         models: &MODELS,
+        voices: &VOICES,
         transcriber: Arc::new(Actor {
             scene: scene.to_owned(),
             typist: Typist::default(),

@@ -164,17 +164,19 @@ fn line(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
 
 /// O que falta para a vez dele: o modelo chegar, ou os outros acabarem.
 fn waiting(ticket: &Ticket, queue: &Queue, library: &Library) -> Line {
-    let model = ticket.model;
-    let name = texts::of("name", model);
-    match library.state(model) {
-        State::Ready => match queue.before(&ticket.request.audio, library) {
+    let Some(model) = ticket.missing(library) else {
+        return match queue.before(&ticket.request.audio, library) {
             Some(before) => {
                 let name = audio_name(&before.request.file);
                 let text = tf("transcribe.queued", &[("name", &name)]);
                 Line::still("queued", text, vec![CANCEL])
             }
             None => Line::going("loading", t("transcribe.loading"), LOADING),
-        },
+        };
+    };
+    let name = texts::of("name", model);
+    match library.state(model) {
+        State::Ready => Line::going("loading", t("transcribe.loading"), LOADING),
         State::Downloading { received } => {
             let part = texts::fraction(received, model);
             let args = [("name", name.as_str()), ("percent", &texts::percent(part))];
