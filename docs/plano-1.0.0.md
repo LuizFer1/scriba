@@ -29,6 +29,8 @@ Os dois motores rodaram o mesmo plugin em Rust (114 KB), com a mesma troca de me
 
 O `wasmi` não tem relógio próprio. O protótipo roda o plugin em fatias e confere a hora entre elas, e foi assim que o laço parou em 1,00 s.
 
+**Atualizado em 2026-12-29, ao escrever o motor:** por padrão, o `wasmi` conta com uma otimização que o compilador não garante. Numa compilação sem ela, um laço do plugin estourou a pilha e derrubou o programa inteiro. O Scriba usa o modo que não depende disso (`portable-dispatch`), cerca de 2,5 vezes mais lento: 9 ms para contar as palavras de 100 KB e 163 ms para ordenar 300 mil números. Continua folgado para um bloco.
+
 A revisão do plano achou dois furos, reproduzidos no protótipo:
 
 - Um arquivo com 21 memórias de 62 MB passava pelo limite de 64 MB, porque o limite vale por memória. Com uma memória só por plugin, é recusado.
@@ -187,8 +189,8 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 
 - [x] **0. Protótipo do motor** (§1).
 - [x] **1. Registros que mudam com o app aberto** (§5). Os plugins oficiais não mudam de comportamento.
-- [ ] **2. `scriba-plugin-api`:** as mensagens e o manifesto do §3 e os ajudantes para Rust.
-- [ ] **3. Motor:** carregar, chamar, os limites, os 14 abusos do §1, o das várias memórias e 10 mil chamadas seguidas sem crescer.
+- [x] **2. `scriba-plugin-api`:** as mensagens do §3 e os ajudantes para Rust.
+- [x] **3. Motor:** carregar, chamar, os limites, os 14 abusos do §1, o das várias memórias e 10 mil chamadas seguidas sem crescer.
 - [ ] **4. Pacote:** o manifesto, o `.zip` e `scriba plugin check <pasta>`.
 - [ ] **5. Carregar de uma pasta,** ainda sem tela, com as permissões aceitas guardadas à parte (C8).
 - [ ] **6. Blocos,** no Live, na Leitura e na exportação, com o SVG restrito. Provas: tempo de leitura e barras.

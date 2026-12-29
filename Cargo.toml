@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw"]
 
 [workspace.package]
 version = "0.2.12"
@@ -14,6 +14,7 @@ scriba-core = { path = "crates/scriba-core" }
 scriba-features = { path = "crates/scriba-features" }
 scriba-shell = { path = "crates/scriba-shell" }
 scriba-mcp = { path = "crates/scriba-mcp" }
+scriba-plugin-api = { path = "crates/scriba-plugin-api" }
 scriba-plugin-notes = { path = "crates/plugins/notes" }
 scriba-plugin-bases = { path = "crates/plugins/bases" }
 scriba-plugin-tasks = { path = "crates/plugins/tasks" }
@@ -78,6 +79,26 @@ svgtypes = "=0.16.2"
 imagesize = "=0.15.0"
 base64 = "=0.22.1"
 perfect_freehand = "=0.1.1"
+# O motor dos plugins da comunidade (MIT ou Apache-2.0): um interpretador. Sem
+# `portable-dispatch` ele conta com uma otimização que o compilador não garante,
+# e na falta dela um laço do plugin estoura a pilha e fecha o Scriba.
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "portable-dispatch"] }
+# Escreve, nos testes, os arquivos que o motor tem de recusar.
+wat = "1"
+
+# Um plugin da comunidade, compilado para `wasm32-unknown-unknown`.
+[profile.plugin]
+inherits = "release"
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+
+# Sem isso, os testes do motor levariam minutos.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
 
 # O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
 # tamanho, porque sozinho dobraria o executável.
