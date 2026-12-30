@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/scriba-app/tests/community/mirror", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw", "crates/plugins/community", "examples/plugins/*"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/scriba-catalog", "crates/scriba-app/tests/community/mirror", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw", "crates/plugins/community", "examples/plugins/*"]
 
 [workspace.package]
 version = "0.2.12"

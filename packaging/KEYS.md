@@ -69,3 +69,24 @@ Ao abrir à mão uma compilação de release para testar, medir ou tirar captura
 O índice do catálogo é assinado com **outra** chave. A pública fica em [`catalog-public-key.txt`](catalog-public-key.txt); enquanto o arquivo disser `PLACEHOLDER`, nada é consultado e só se instala de uma pasta. O texto assinado começa com `scriba-catalog-v1`, e o das atualizações com `scriba-update-v1`: uma assinatura não serve no lugar da outra.
 
 O aplicativo lê `index.signed` e os pacotes em `https://github.com/LuizFer1/scriba-plugins/releases/download/catalog/`. As mesmas execuções de desenvolvimento de cima não consultam o catálogo. `SCRIBA_CATALOG_URL` troca o endereço por um servidor local, e `SCRIBA_CATALOG_PUBLIC_KEY`, na compilação, troca a chave.
+
+A ferramenta que monta e assina o índice é `crates/scriba-catalog`; quem a chama é o workflow do repositório `scriba-plugins`.
+
+### Criar a chave do catálogo (uma vez)
+
+1. Gere o par, fora dos dois repositórios, e copie a pública para `packaging/catalog-public-key.txt`:
+
+   ```sh
+   cargo run -p scriba-core --example scriba-sign -- keygen "$HOME/scriba-catalog.key"
+   ```
+
+2. No repositório `scriba-plugins`, crie o ambiente `catalog`, só para a branch `main`, e guarde nele a privada:
+
+   ```sh
+   gh secret set SCRIBA_CATALOG_KEY --repo LuizFer1/scriba-plugins --env catalog < "$HOME/scriba-catalog.key"
+   ```
+
+3. Faça uma cópia offline da privada e apague o arquivo.
+4. Depois de publicar a versão do Scriba que traz a chave pública, rode o workflow *Catálogo* à mão com `first` marcado. Ele cria o release `catalog` com um índice vazio. Da segunda vez em diante, `first` fica desmarcado: marcado, ele esvaziaria o catálogo.
+
+Se a chave vazar, o caminho é o de cima: outro par, outra versão do Scriba.

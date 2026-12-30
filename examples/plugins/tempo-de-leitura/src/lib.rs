@@ -14,7 +14,9 @@ impl Plugin for ReadingTime {
             Some(note) if block.body.trim().is_empty() => notes::read(note)?,
             _ => block.body.clone(),
         };
-        let words = text.split_whitespace().count();
+        // As marcas do Markdown (`##`, `-`, `|`) não são palavras.
+        let word = |word: &&str| word.contains(char::is_alphanumeric);
+        let words = text.split_whitespace().filter(word).count();
         let speed = context.number("ppm").unwrap_or(220.).max(1.);
         let minutes = (words as f64 / speed).ceil();
         Ok(Content::markdown(match context.language.as_str() {
@@ -45,6 +47,6 @@ mod tests {
         let expected = Content::markdown("**3 min** de leitura · 250 palavras");
         assert_eq!(note, Ok(expected));
         let expected = Content::markdown("**1 min** de leitura · 2 palavras");
-        assert_eq!(show("duas palavras"), Ok(expected));
+        assert_eq!(show("## duas\n- palavras — |"), Ok(expected));
     }
 }

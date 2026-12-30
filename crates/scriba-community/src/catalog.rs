@@ -27,7 +27,7 @@ use crate::{Package, PackageError, Surroundings};
 const INDEX: &str = "index.signed";
 const KEPT: &str = "catalog.signed";
 /// O que a assinatura diz que o texto é.
-const SIGNED_NAME: &str = "index";
+pub const SIGNED_NAME: &str = "index";
 const MAX_INDEX: u64 = 8 << 20;
 const MAX_PACKAGE: u64 = 12 << 20;
 const MAX_README: u64 = 1 << 20;
@@ -132,7 +132,11 @@ struct WrittenEntry {
 }
 
 impl Catalog {
-    fn read(signed: &[u8], key: &PublicKey, around: Surroundings) -> Result<Self, CatalogError> {
+    pub fn read(
+        signed: &[u8],
+        key: &PublicKey,
+        around: Surroundings,
+    ) -> Result<Self, CatalogError> {
         let end = signed.iter().position(|byte| *byte == b'\n');
         let (signature, text) = signed.split_at(end.map_or(signed.len(), |end| end + 1));
         let signature = str::from_utf8(signature).map_err(|_| CatalogError::Signature)?;

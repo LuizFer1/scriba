@@ -7559,6 +7559,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "scriba-catalog"
+version = "0.2.12"
+dependencies = [
+ "jiff 0.2.46",
+ "scriba-community",
+ "scriba-core",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "wat",
+ "zip",
+]
+
+[[package]]
 name = "scriba-community"
 version = "0.2.12"
 dependencies = [
