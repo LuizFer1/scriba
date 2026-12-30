@@ -85,7 +85,7 @@ Um plugin é um tipo com `Default` que implementa `Plugin`. Escreva só as funç
 
 | Função | Quando é chamada | O que devolve |
 |---|---|---|
-| `start` | ao ligar, depois de uma falha e ao trocar de vault | nada |
+| `start` | ao ligar, depois de uma falha e ao abrir um vault; sem vault, não vem | nada |
 | `command` | a pessoa usou o comando | nada |
 | `block` | desenhar um bloco | conteúdo |
 | `panel` | desenhar um painel ou uma aba | conteúdo |

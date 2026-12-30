@@ -3,9 +3,10 @@
 
 use gpui_kit::Focusable as _;
 use scriba_app::plugins::{is_on, turn_on};
+use scriba_app::single_instance::Request;
 use serde_json::json;
 
-use super::blocks::{MIRROR, mirror_with, note, open_with, shown, wait_for};
+use super::blocks::{MIRROR, mirror, mirror_with, note, open_with, shown, wait_for};
 use super::*;
 
 const RANDOM: &str = "nota-ao-acaso";
@@ -76,9 +77,31 @@ fn a_saved_note_is_told_but_not_what_a_plugin_saved(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!dir.path().join("eco-eco-nota.md").exists());
     type_at_the_end(&shell, cx, "y");
-    cx.executor().advance_clock(Duration::from_millis(300));
-    wait_for(&shell, cx, r#"[1,["nota.md""#);
+    until(cx, |cx| {
+        cx.executor().advance_clock(Duration::from_millis(300));
+        shown(&shell, cx).contains(r#"[1,["nota.md""#)
+    });
     assert!(!shown(&shell, cx).contains("eco"));
+}
+
+/// Iniciado antes, ele seria interrompido no meio e iniciado de novo.
+#[gpui_kit::test]
+fn a_plugin_starts_when_a_vault_opens(cx: &mut TestAppContext) {
+    let config = mirror("");
+    let settings = config.settings();
+    let (shell, cx) = testing::launch_with(cx, init, settings, Request::Activate);
+    let running = |cx: &mut VisualTestContext| {
+        plugins(cx).read_with(cx, |it, _| Some(it.loaded(MIRROR)?.is_running()))
+    };
+    until(cx, |cx| running(cx).is_some());
+    assert_eq!(running(cx), Some(false));
+    let dir = vault(&[("nota.md", &note(MIRROR, "guardado"))]);
+    on_shell(&shell, cx, |shell, window, cx| {
+        shell.open_external(dir.path(), window, cx)
+    });
+    settle(cx);
+    testing::open_note(&shell, cx, "nota.md");
+    wait_for(&shell, cx, "[1,null]");
 }
 
 #[gpui_kit::test]

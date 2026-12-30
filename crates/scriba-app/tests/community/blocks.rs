@@ -60,7 +60,8 @@ pub fn shown(shell: &Shell, cx: &mut VisualTestContext) -> String {
 }
 
 pub fn wait_for(shell: &Shell, cx: &mut VisualTestContext, text: &str) {
-    until(cx, |cx| shown(shell, cx).contains(text));
+    let came = happens(cx, |cx| shown(shell, cx).contains(text));
+    assert!(came, "{text} não veio: {}", shown(shell, cx));
 }
 
 pub fn pause(cx: &mut VisualTestContext) {

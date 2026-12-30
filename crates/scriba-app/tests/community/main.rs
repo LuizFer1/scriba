@@ -83,19 +83,22 @@ impl Config {
         self.dir.path().join("dev").join(id)
     }
 
+    fn settings(&self) -> Settings {
+        self.records.save(self.dir.path()).unwrap();
+        CONFIG.set(Some(self.dir.clone()));
+        Settings {
+            plugins: self.on.clone(),
+            ..pt_br_settings()
+        }
+    }
+
     /// O aplicativo aberto em `vault`, já com os plugins lidos.
     fn open<'a>(
         &self,
         cx: &'a mut TestAppContext,
         vault: &Path,
     ) -> (Shell, &'a mut VisualTestContext) {
-        self.records.save(self.dir.path()).unwrap();
-        CONFIG.set(Some(self.dir.clone()));
-        let settings = Settings {
-            plugins: self.on.clone(),
-            ..pt_br_settings()
-        };
-        let (shell, cx) = testing::open(cx, init, settings, vault);
+        let (shell, cx) = testing::open(cx, init, self.settings(), vault);
         settle(cx);
         (shell, cx)
     }
@@ -119,15 +122,22 @@ fn plugins(cx: &mut VisualTestContext) -> Entity<Community> {
 }
 
 /// Espera `ready`, que depende da thread de um plugin.
-fn until(cx: &mut VisualTestContext, mut ready: impl FnMut(&mut VisualTestContext) -> bool) {
+fn until(cx: &mut VisualTestContext, ready: impl FnMut(&mut VisualTestContext) -> bool) {
+    assert!(happens(cx, ready), "não aconteceu");
+}
+
+fn happens(
+    cx: &mut VisualTestContext,
+    mut ready: impl FnMut(&mut VisualTestContext) -> bool,
+) -> bool {
     for _ in 0..500 {
         settle(cx);
         if ready(cx) {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("não aconteceu");
+    false
 }
 
 /// Chama o plugin direto e espera a resposta.

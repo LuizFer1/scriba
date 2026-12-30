@@ -58,6 +58,9 @@ pub struct Community {
     pub(crate) remembering: Option<Task<()>>,
     /// Quem vigia a pasta de cada um dos que vieram de uma.
     pub(crate) watches: BTreeMap<String, Task<()>>,
+    /// Se há um vault: sem um, ninguém inicia. Iniciado antes, um plugin seria
+    /// interrompido e iniciado de novo.
+    vault: bool,
     /// O que cada plugin mudou, à espera de um "Desfazer".
     pub(crate) changes: BTreeMap<String, Batch>,
     /// Quem está gravando agora é um plugin, ou o "Desfazer" de um.
@@ -211,6 +214,7 @@ fn start(cx: &mut App) {
             reading: BTreeMap::new(),
             remembering: None,
             watches: BTreeMap::new(),
+            vault: false,
             changes: BTreeMap::new(),
             writing: false,
             shelf: Shelf::new(cx),
@@ -226,6 +230,9 @@ fn start(cx: &mut App) {
 
 fn vault_changed(_: Option<&Path>, cx: &mut App) {
     change(cx, |community, cx| {
+        let store = community.store.as_ref();
+        // No modo avulso não vem a pasta, mas há um.
+        community.vault = store.is_some_and(|store| store.read(cx).root().is_some());
         // Uma memória nova: o que ele fazia era do vault de antes.
         for loaded in community.loaded.values_mut() {
             loaded.running.take();
@@ -463,7 +470,7 @@ impl Community {
                     loaded.running.take();
                     loaded.status = Line::default();
                 }
-                (true, false) => starting.push(id.clone()),
+                (true, false) if self.vault => starting.push(id.clone()),
                 _ => {}
             }
         }

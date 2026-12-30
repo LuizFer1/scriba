@@ -66,7 +66,7 @@ Importa só `scriba.host_call(endereço, tamanho) -> tamanho da resposta` e `scr
 
 | Mensagem | Quando | Resposta |
 |---|---|---|
-| `start` | A cada memória nova (ao ligar, depois de uma falha) e a cada troca de vault | nada |
+| `start` | A cada memória nova (ao ligar, depois de uma falha) e a cada vault aberto. Sem vault, ninguém inicia | nada |
 | `command` | A pessoa usou o comando | nada |
 | `block` | Desenhar um bloco: linguagem, corpo, largura e tema | conteúdo |
 | `panel` | Desenhar um painel ou uma aba | conteúdo |
