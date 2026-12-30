@@ -4,6 +4,7 @@ use gpui_kit::{Bounds, Focusable as _, Modifiers, Pixels, px};
 use scriba_app::settings::ThemeChoice;
 use scriba_app::views::export::html_to;
 use scriba_app::workspace::note_view::NoteMode;
+use scriba_core::blocks::BlockResult;
 use scriba_core::vault::VaultPath;
 use scriba_plugin_community::Blocks;
 
@@ -333,4 +334,28 @@ fn the_exported_page_has_the_blocks_with_the_light_colors(cx: &mut TestAppContex
     );
     assert!(html.contains("<p>&lt;oi&gt;</p>") && !html.contains("Sumir"));
     assert!(html.contains("Espelho parou por um erro."));
+}
+
+/// A janela atende o pedido do plugin enquanto a exportação espera em outra
+/// thread, como no app: no teste, o executor do GPUI tem uma thread só.
+#[gpui_kit::test]
+fn an_exported_block_can_read_the_notes(cx: &mut TestAppContext) {
+    let config = mirror("\"notes:read\"");
+    let (_dir, shell, cx) = open_with(&config, cx, &[("nota.md", ""), ("b.md", "")]);
+    let nota = VaultPath::new("nota.md").unwrap();
+    let result = shell.read_with(cx, |shell, cx| {
+        shell.block_exporters(cx)[MIRROR]("pede", &nota)
+    });
+    let BlockResult::Later(run) = result else {
+        panic!("a exportação esperaria na janela");
+    };
+    let waiting = std::thread::spawn(run);
+    until(cx, |_| waiting.is_finished());
+    let BlockResult::Several(parts) = waiting.join().unwrap() else {
+        panic!("sem partes");
+    };
+    let [BlockResult::Text { text, .. }] = parts.as_slice() else {
+        panic!("era um texto");
+    };
+    assert_eq!(text, r#"{"ok":["b.md","nota.md"]}"#);
 }
