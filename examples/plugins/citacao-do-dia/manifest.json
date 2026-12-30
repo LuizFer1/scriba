@@ -1,0 +1,26 @@
+{
+  "id": "citacao-do-dia",
+  "version": "1.0.0",
+  "api": "1.0",
+  "name": { "pt-BR": "Citação do dia", "en": "Quote of the day" },
+  "summary": {
+    "pt-BR": "Põe uma citação no alto da nota do dia.",
+    "en": "Puts a quote at the top of the daily note."
+  },
+  "author": "LuizFer1",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/LuizFer1/scriba",
+  "icon": "quote",
+  "permissions": ["notes:write", "network:zenquotes.io"],
+  "contributes": {
+    "commands": [
+      {
+        "id": "add",
+        "title": {
+          "pt-BR": "Pôr a citação do dia na nota do dia",
+          "en": "Add the quote of the day to the daily note"
+        }
+      }
+    ]
+  }
+}

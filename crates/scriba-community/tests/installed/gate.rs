@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use scriba_community::{Gate, Host, Log, Store};
-use scriba_plugin_api::{Answer, Block, ErrorKind, Method, Now, Panel, Request};
+use scriba_community::{Fetch, Gate, Host, Log, Store, WebCall};
+use scriba_plugin_api::{Answer, Block, ErrorKind, Method, Now, Panel, Request, Response};
 use scriba_plugin_api::{Event, Message, Source};
 use serde_json::{Value, json};
 
@@ -16,11 +15,29 @@ impl Host for Passed {
     }
 }
 
+/// A internet: devolve o que foi pedido a ela.
+struct Echo;
+
+impl Fetch for Echo {
+    fn fetch(&self, call: &WebCall, _: Instant) -> scriba_plugin_api::Result<Response> {
+        let headers: Vec<_> = call.headers().collect();
+        let body = format!("{} {headers:?} {}", call.url(), call.body());
+        Ok(Response { status: 200, body })
+    }
+}
+
 fn gate(permissions: &[&str], file: &Path) -> (Gate, Log) {
     let granted = permissions.iter().map(|text| text.parse().unwrap());
     let log = Log::default();
     let store = Store::new(file.to_owned());
-    let gate = Gate::new(granted.collect(), store, log.clone(), Box::new(Passed));
+    let granted = granted.collect();
+    let gate = Gate::new(
+        granted,
+        store,
+        log.clone(),
+        Box::new(Echo),
+        Box::new(Passed),
+    );
     (gate, log)
 }
 
@@ -46,6 +63,16 @@ fn get(key: &str) -> Request {
 
 fn command() -> Message {
     Message::Command { id: "x".to_owned() }
+}
+
+fn http(url: &str, headers: &[(&str, &str)], body: &str) -> Request {
+    let pair = |(name, value): &(&str, &str)| ((*name).to_owned(), (*value).to_owned());
+    Request::Http {
+        method: Method::Post,
+        url: url.to_owned(),
+        headers: headers.iter().map(pair).collect(),
+        body: body.to_owned(),
+    }
 }
 
 /// Cada pedido, com o que é preciso para ele passar.
@@ -79,12 +106,7 @@ fn each_request_needs_its_permission() {
         Request::Notice { text: text() },
         Request::Refresh,
     ];
-    let web = [Request::Http {
-        method: Method::Get,
-        url: "https://y.com/".to_owned(),
-        headers: BTreeMap::new(),
-        body: String::new(),
-    }];
+    let web = [http("https://x.com/", &[], "")];
     let passes = |permissions: &[&str], requests: &[Request]| -> Vec<bool> {
         let (mut gate, _) = gate(permissions, Path::new("nada"));
         gate.begin(&command());
@@ -106,7 +128,8 @@ fn each_request_needs_its_permission() {
         assert_eq!(passes(permissions, &reads), [may_read], "{permissions:?}");
         assert_eq!(passes(permissions, &writes), [may_write], "{permissions:?}");
         assert_eq!(passes(permissions, &free), [true]);
-        assert_eq!(passes(permissions, &web), [false]);
+        let may_browse = permissions.contains(&"network:x.com");
+        assert_eq!(passes(permissions, &web), [may_browse]);
     }
 }
 
@@ -160,6 +183,62 @@ fn a_call_opens_one_note_and_gives_one_notice() {
         assert_eq!(ask(&mut gate, open()), Err(ErrorKind::Limited));
         assert_eq!(ask(&mut gate, notice()), Err(ErrorKind::Limited));
     }
+}
+
+#[test]
+fn the_web_is_only_the_address_in_the_manifest() {
+    let (mut gate, _) = gate(&["network:api.x.com"], Path::new("nada"));
+    let mut visit = |url: &str| ask(&mut gate, http(url, &[], "")).map(|it| it["body"].clone());
+    for url in ["https://api.x.com/a?b=c", "https://API.x.com:443/a?b=c"] {
+        let went = visit(url).unwrap();
+        assert!(went.as_str().unwrap().contains("/a?b=c "), "{went}");
+    }
+    for url in [
+        "http://api.x.com/",
+        "https://x.com/",
+        "https://y.api.x.com/",
+        "https://api.x.com.evil.com/",
+        "https://api.x.com:8443/",
+        "https://api.x.com@evil.com/",
+        "https://evil.com@api.x.com/",
+        "https://a:b@api.x.com/",
+        "https://api.x.com./",
+        "https://127.0.0.1/",
+        "https://[::1]/",
+        "ftp://api.x.com/",
+        "file:///c:/x",
+        "/api.x.com",
+        "https://evil.com#@api.x.com/",
+        "https://evil.com\\@api.x.com/",
+    ] {
+        assert!(visit(url).is_err(), "{url}");
+    }
+}
+
+#[test]
+fn a_web_call_has_few_headers_and_a_size() {
+    let (mut gate, _) = gate(&["network:x.com"], Path::new("nada"));
+    let mut send = |header: &str, value: &str, body: &str| {
+        ask(&mut gate, http("https://x.com/", &[(header, value)], body))
+    };
+    for name in ["Accept", "accept-language", "AUTHORIZATION", "Content-Type"] {
+        assert!(send(name, "x", "").is_ok(), "{name}");
+    }
+    for name in [
+        "Host",
+        "Cookie",
+        "Origin",
+        "X-Forwarded-For",
+        "Transfer-Encoding",
+        "",
+    ] {
+        assert_eq!(send(name, "x", ""), Err(ErrorKind::Denied), "{name}");
+    }
+    let split = send("Accept", "x\r\nHost: y.com", "");
+    assert_eq!(split, Err(ErrorKind::Invalid));
+    assert!(send("Accept", "x", &"x".repeat(1 << 20)).is_ok());
+    let large = send("Accept", "x", &"x".repeat((1 << 20) + 1));
+    assert_eq!(large, Err(ErrorKind::TooLarge));
 }
 
 #[test]

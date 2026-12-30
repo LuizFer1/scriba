@@ -7572,6 +7572,7 @@ dependencies = [
  "serde_json",
  "svgtypes",
  "tempfile",
+ "ureq",
  "wasmi",
  "wat",
  "zip",
@@ -7601,6 +7602,14 @@ name = "scriba-example-barras"
 version = "1.0.0"
 dependencies = [
  "scriba-plugin-api",
+]
+
+[[package]]
+name = "scriba-example-citacao-do-dia"
+version = "1.0.0"
+dependencies = [
+ "scriba-plugin-api",
+ "serde_json",
 ]
 
 [[package]]

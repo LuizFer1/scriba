@@ -1,15 +1,15 @@
 //! A porta entre um plugin e o Scriba: o que ele não tem permissão de pedir
 //! para aqui, e o que não depende da janela se responde aqui.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use jiff::Zoned;
-use scriba_plugin_api::{Answer, Error, ErrorKind, Message, Now, Request, Result};
+use scriba_plugin_api::{Answer, Error, ErrorKind, Message, Method, Now, Request, Result};
 use serde_json::Value;
 
 use crate::store::Store;
-use crate::{Host, Log, Permission};
+use crate::{Fetch, Host, Log, Permission, WebCall};
 
 /// O maior sorteio de uma vez, em bytes.
 const RANDOM: u32 = 1024;
@@ -18,6 +18,7 @@ pub struct Gate {
     granted: BTreeSet<Permission>,
     store: Store,
     log: Log,
+    web: Box<dyn Fetch>,
     /// Quem responde ao que passa: as notas e a janela.
     app: Box<dyn Host>,
     turn: Turn,
@@ -38,11 +39,18 @@ enum Turn {
 }
 
 impl Gate {
-    pub fn new(granted: BTreeSet<Permission>, store: Store, log: Log, app: Box<dyn Host>) -> Self {
+    pub fn new(
+        granted: BTreeSet<Permission>,
+        store: Store,
+        log: Log,
+        web: Box<dyn Fetch>,
+        app: Box<dyn Host>,
+    ) -> Self {
         Self {
             granted,
             store,
             log,
+            web,
             app,
             turn: Turn::Drawing,
             opened: false,
@@ -72,9 +80,29 @@ impl Gate {
             | Request::Log { .. }
             | Request::Now
             | Request::Random { .. } => true,
-            // A rede chega na tarefa 10. Um pedido novo nasce negado.
+            // Qual endereço, é [`WebCall`] que confere.
+            Request::Http { .. } => true,
+            // Um pedido novo nasce negado.
             _ => false,
         }
+    }
+}
+
+impl Gate {
+    fn browse(
+        &self,
+        method: Method,
+        url: &str,
+        headers: BTreeMap<String, String>,
+        body: String,
+        until: Instant,
+    ) -> Result<Value> {
+        let call = WebCall::new(&self.granted, method, url, headers, body);
+        let answer = call.and_then(|call| self.web.fetch(&call, until));
+        if let Err(why) = &answer {
+            self.log.write(&format!("http: {why}"));
+        }
+        Ok(serde_json::to_value(answer?)?)
     }
 }
 
@@ -109,6 +137,12 @@ impl Host for Gate {
                 self.log.write(&text);
                 Ok(Value::Null)
             }
+            Request::Http {
+                method,
+                url,
+                headers,
+                body,
+            } => self.browse(method, &url, headers, body, until),
             Request::Now => now(),
             Request::Random { bytes } => random(bytes),
             other => return self.app.answer(other, until),

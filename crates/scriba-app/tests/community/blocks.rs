@@ -135,7 +135,10 @@ fn typing_asks_once_after_a_pause_and_keeps_what_was_there(cx: &mut TestAppConte
     assert_eq!(shown(&shell, cx), "a #1");
     pause(cx);
     wait_for(&shell, cx, "bcda #2");
-    assert_eq!(blocks(&shell, cx, |blocks, cx| blocks.contents(cx).len()), 1);
+    assert_eq!(
+        blocks(&shell, cx, |blocks, cx| blocks.contents(cx).len()),
+        1
+    );
 }
 
 /// O que o bloco mostra depois que se escreve em outro lugar da nota.

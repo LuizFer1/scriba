@@ -16,6 +16,7 @@ getrandom.workspace = true
 roxmltree.workspace = true
 svgtypes.workspace = true
 jiff.workspace = true
+ureq.workspace = true
 wasmi.workspace = true
 zip.workspace = true
 

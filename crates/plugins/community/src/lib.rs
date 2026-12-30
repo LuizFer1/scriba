@@ -19,7 +19,7 @@ mod undo;
 pub use blocks::Blocks;
 pub use check::{AROUND, check, explain};
 pub use panel::PanelView;
-pub use service::{Community, community, use_folder};
+pub use service::{Community, community, use_folder, use_network};
 
 use scriba_shell::i18n::Locales;
 use scriba_shell::plugins::{Plugin, Profile};

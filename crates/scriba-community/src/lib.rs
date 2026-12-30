@@ -13,6 +13,7 @@ mod problem;
 pub mod records;
 mod store;
 pub mod svg;
+mod web;
 mod worker;
 
 pub use engine::{Engine, Failure, Host, Limits, Stop};
@@ -26,4 +27,5 @@ pub use problem::{PackageError, Problem, What};
 pub use records::{LoadError, Origin, Record, Records};
 pub use scriba_plugin_api::API;
 pub use store::Store;
+pub use web::{Fetch, Net, WebCall};
 pub use worker::Worker;

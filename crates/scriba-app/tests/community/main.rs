@@ -12,7 +12,7 @@ use gpui_kit::{App, Entity, TestAppContext, VisualTestContext};
 use scriba_app::settings::Settings;
 use scriba_community::{Failure, Origin, Package, Record, Records};
 use scriba_plugin_api::{Message, Reply};
-use scriba_plugin_community::{AROUND, Community, community, use_folder};
+use scriba_plugin_community::{AROUND, Community, community, use_folder, use_network};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
@@ -25,6 +25,7 @@ mod events;
 mod loading;
 mod notes;
 mod panels;
+mod web;
 
 thread_local! {
     /// A pasta de configuração do teste, que `Init` não tem como receber.
@@ -34,6 +35,8 @@ thread_local! {
 fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     scriba_app::init(cx, settings, dir);
     use_folder(CONFIG.with_borrow(Clone::clone), cx);
+    // Nenhum teste sai para a internet.
+    use_network(web::network, cx);
 }
 
 /// Uma pasta de configuração com os plugins de prova `ids` aceitos.

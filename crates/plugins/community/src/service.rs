@@ -12,7 +12,7 @@ use gpui_kit::component::{self, ActiveTheme as _};
 use gpui_kit::{App, AppContext as _, Entity, Global, Task};
 use scriba_community::records::data_file;
 use scriba_community::{
-    Failure, Gate, Limits, LoadError, Log, Package, Record, Records, Store, Worker,
+    Failure, Fetch, Gate, Limits, LoadError, Log, Net, Package, Record, Records, Store, Worker,
 };
 use scriba_core::vault::VaultPath;
 use scriba_plugin_api::{Call, Context, Message, Reply};
@@ -120,6 +120,15 @@ impl Global for Folder {}
 
 pub fn use_folder(folder: PathBuf, cx: &mut App) {
     cx.set_global(Folder(folder));
+}
+
+/// Em vez da internet, para os testes.
+struct Network(fn() -> Box<dyn Fetch>);
+
+impl Global for Network {}
+
+pub fn use_network(network: fn() -> Box<dyn Fetch>, cx: &mut App) {
+    cx.set_global(Network(network));
 }
 
 pub fn community(cx: &App) -> Option<Entity<Community>> {
@@ -396,10 +405,15 @@ impl Community {
         let folder = self.folder.as_deref()?;
         Some(loaded.running.get_or_init(|| {
             let (asks, asked) = async_channel::unbounded();
+            let web = match cx.try_global::<Network>() {
+                Some(network) => network.0(),
+                None => Box::new(Net::new()),
+            };
             let gate = Gate::new(
                 loaded.package.manifest.permissions.clone(),
                 Store::new(data_file(folder, id)),
                 loaded.log.clone(),
+                web,
                 Box::new(Door::new(asks)),
             );
             let wasm = loaded.package.wasm.clone();

@@ -202,7 +202,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **7. Notas:** ler, buscar, criar, alterar, nota do dia e lixeira, com o filtro de caminhos e o "Desfazer" de notas fechadas.
 - [x] **8. Comandos, atalhos, indicador e `saved`.** Três falhas seguidas desligam o plugin. Prova: nota ao acaso.
 - [x] **9. Painéis e abas.** Cada um também é um comando na paleta; os da direita ficam num menu ao lado das abas do Scriba, onde os títulos não caberiam. Prova: palavras repetidas.
-- [ ] **10. Rede,** com as recusas do §4. Prova: citação do dia.
+- [x] **10. Rede,** com as recusas do §4. O proxy que conta é o das variáveis de ambiente (`HTTPS_PROXY` e parecidas). Um pedido espera no máximo 20 s, para o plugin ainda poder dizer que não deu. Prova: citação do dia.
 - [ ] **11. Opções:** a página gerada a partir do manifesto. **Aqui a API fecha.**
 - [ ] **12. Aba Comunidade, parte local:** liberar, instalados, instalar de uma pasta, recarregar e ver o registro.
 - [ ] **13. Catálogo:** índice assinado, instalar, atualizar, perguntar quando a versão nova quer mais permissões, e bloquear. Testado com um servidor local.

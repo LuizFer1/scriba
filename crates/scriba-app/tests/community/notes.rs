@@ -52,7 +52,7 @@ fn writer<'a>(
     (dir, shell, cx)
 }
 
-fn configure(
+pub fn configure(
     shell: &Shell,
     cx: &mut VisualTestContext,
     change: impl FnOnce(&mut scriba_core::vault::VaultConfig),
@@ -62,7 +62,7 @@ fn configure(
     settle(cx);
 }
 
-fn text_of(shell: &Shell, cx: &mut VisualTestContext) -> String {
+pub fn text_of(shell: &Shell, cx: &mut VisualTestContext) -> String {
     let editor = cx.update(|_, cx| shell.read(cx).active_editor(cx).unwrap());
     editor.read_with(cx, |editor, _| editor.text().to_owned())
 }
