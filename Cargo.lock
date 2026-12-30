@@ -7533,9 +7533,11 @@ dependencies = [
  "embed-resource",
  "gpui-kit",
  "jiff 0.2.46",
+ "scriba-community",
  "scriba-core",
  "scriba-features",
  "scriba-mcp",
+ "scriba-plugin-api",
  "scriba-plugin-audio",
  "scriba-plugin-bases",
  "scriba-plugin-calendar",
@@ -7589,6 +7591,21 @@ dependencies = [
  "tar",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "scriba-example-nota-ao-acaso"
+version = "1.0.0"
+dependencies = [
+ "scriba-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "scriba-example-tempo-de-leitura"
+version = "1.0.0"
+dependencies = [
+ "scriba-plugin-api",
 ]
 
 [[package]]
@@ -7680,7 +7697,11 @@ dependencies = [
 name = "scriba-plugin-community"
 version = "0.2.12"
 dependencies = [
+ "async-channel",
+ "gpui-kit",
  "scriba-community",
+ "scriba-core",
+ "scriba-plugin-api",
  "scriba-shell",
 ]
 

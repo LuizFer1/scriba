@@ -1,0 +1,25 @@
+{
+  "id": "nota-ao-acaso",
+  "version": "1.0.0",
+  "api": "1.0",
+  "name": { "pt-BR": "Nota ao acaso", "en": "Random note" },
+  "summary": {
+    "pt-BR": "Abre uma nota qualquer do vault, para reler o que ficou para trás.",
+    "en": "Opens any note of the vault, to reread what was left behind."
+  },
+  "author": "LuizFer1",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/LuizFer1/scriba",
+  "icon": "dices",
+  "permissions": ["notes:read"],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": { "pt-BR": "Abrir uma nota ao acaso", "en": "Open a random note" },
+        "keys": "ctrl-alt-j"
+      }
+    ],
+    "status": true
+  }
+}

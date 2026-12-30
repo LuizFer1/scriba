@@ -2,8 +2,11 @@
 //! ficam em `scriba-community`, que não conhece a janela.
 
 mod check;
+mod context;
+mod service;
 
 pub use check::{AROUND, check, explain};
+pub use service::{Community, community, use_folder};
 
 use scriba_shell::i18n::Locales;
 use scriba_shell::plugins::{Plugin, Profile};
@@ -19,7 +22,7 @@ pub const PLUGIN: Plugin = Plugin {
     id: "community",
     profile: Profile::Notes,
     locales: LOCALES,
-    register: |_| {},
+    register: service::register,
     about: None,
     needs: &[],
     ask: None,

@@ -1,0 +1,13 @@
+[package]
+name = "scriba-example-tempo-de-leitura"
+description = "Plugin de exemplo do Scriba: o tempo de leitura num bloco"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+scriba-plugin-api.workspace = true
