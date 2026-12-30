@@ -44,6 +44,12 @@ fn hosts(permissions: &BTreeSet<Permission>) -> String {
     hosts.collect::<Vec<_>>().join(", ")
 }
 
+/// Os nomes dos blocos entre aspas: soltos numa frase, parecem palavras dela.
+fn quoted(blocks: &[String]) -> String {
+    let blocks = blocks.iter().map(|block| format!("“{block}”"));
+    blocks.collect::<Vec<_>>().join(", ")
+}
+
 fn may_read(permissions: &BTreeSet<Permission>) -> Option<Line> {
     let writes = permissions.contains(&Permission::WriteNotes);
     let reads = permissions.contains(&Permission::ReadNotes);
@@ -64,10 +70,7 @@ fn may_connect(permissions: &BTreeSet<Permission>, sent: &[String]) -> Option<Li
     let text = if sent.is_empty() {
         t("community.may.connect.text")
     } else {
-        tf(
-            "community.may.connect.blocks",
-            &[("blocks", &sent.join(", "))],
-        )
+        tf("community.may.connect.blocks", &[("blocks", &quoted(sent))])
     };
     (!hosts.is_empty()).then(|| line("plugin-may-connect", IconName::Globe, title, text))
 }
@@ -76,7 +79,7 @@ fn may_connect(permissions: &BTreeSet<Permission>, sent: &[String]) -> Option<Li
 pub(crate) fn all(manifest: &Manifest) -> Vec<Line> {
     let permissions = &manifest.permissions;
     let notes = may_read(permissions).unwrap_or_else(|| {
-        let blocks = manifest.contributes.blocks.join(", ");
+        let blocks = quoted(&manifest.contributes.blocks);
         let text = if blocks.is_empty() {
             SharedString::default()
         } else {
@@ -122,8 +125,8 @@ pub(crate) fn added(
     });
     // Com um endereço novo, a linha dele já diz todos os blocos.
     let blocks = (network.is_none() && !more.blocks.is_empty()).then(|| {
-        let blocks: Vec<_> = more.blocks.iter().map(String::as_str).collect();
-        let title = tf("community.asks.blocks", &[("blocks", &blocks.join(", "))]);
+        let blocks: Vec<_> = more.blocks.iter().cloned().collect();
+        let title = tf("community.asks.blocks", &[("blocks", &quoted(&blocks))]);
         let hosts = hosts(&manifest.permissions);
         let text = tf("community.asks.blocks.text", &[("hosts", &hosts)]);
         line("plugin-asks-blocks", IconName::Globe, title, text)
