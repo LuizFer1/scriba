@@ -21,7 +21,8 @@ pub use crate::i18n::Words;
 pub type Run = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
 /// Um plugin que chega com o app aberto. Os ids dos comandos e das vistas
-/// ganham o dele na frente.
+/// ganham o dele na frente, e são de todos: cada vista também é um comando, que
+/// a abre.
 pub struct Guest {
     pub id: String,
     pub title: Words,
@@ -83,7 +84,11 @@ pub fn join(cx: &mut App, guest: Guest) {
             rail: false,
             build: view.build,
         };
-        register_view(&mut Registrar::new(id, cx), spec);
+        let registrar = &mut Registrar::new(id, cx);
+        register_view(registrar, spec);
+        // É por aqui que se chega a uma que não tem botão em lugar nenhum.
+        let open: Run = Rc::new(move |workspace, window, cx| workspace.open_view(name, window, cx));
+        shell::register_run(registrar, Command::new(name, name, &[], open));
     }
     i18n::lend(id, texts);
     cx.default_global::<Guests>().ids.insert(id);

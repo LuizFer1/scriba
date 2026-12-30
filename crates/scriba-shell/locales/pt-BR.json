@@ -156,6 +156,7 @@
   "mode.source": "Fonte",
   "mode.reading": "Leitura",
   "right_panel.empty": "Nenhum painel disponível ainda.",
+  "right_panel.guests": "Painéis de plugins",
   "palette.placeholder": "Digite um comando…",
   "palette.empty": "Nenhum comando encontrado.",
   "palette.hint.navigate": "navegar",

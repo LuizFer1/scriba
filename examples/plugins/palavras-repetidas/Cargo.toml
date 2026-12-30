@@ -1,0 +1,13 @@
+[package]
+name = "scriba-example-palavras-repetidas"
+description = "Plugin de exemplo do Scriba: as palavras que mais se repetem na nota"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+scriba-plugin-api.workspace = true

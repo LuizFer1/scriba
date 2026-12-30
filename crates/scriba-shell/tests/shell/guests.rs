@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{
     AppContext as _, Context, Global, IntoElement, ParentElement as _, Render, Window, div,
 };
-use scriba_shell::commands::shell::Commands;
+use scriba_shell::commands::shell::{Commands, run};
 use scriba_shell::guests::{Guest, GuestCommand, GuestView, Words, join, leave};
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::{is_on, title, turn_off, turn_on};
@@ -188,4 +188,39 @@ fn the_texts_of_a_guest_never_replace_ours(cx: &mut TestAppContext) {
     thief.commands[0].id = "files".to_owned();
     enter(cx, thief);
     assert_eq!(t("view.files"), ours);
+}
+
+#[gpui_kit::test]
+fn each_view_of_a_guest_is_a_command_that_opens_it(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = open(cx, pt_br_settings(), dir.path());
+    enter(cx, guest(None, first));
+    switch(cx, true);
+    on_shell(&shell, cx, |shell, window, cx| run(shell, VIEW, window, cx));
+    assert!(shell.read_with(cx, |shell, _| shell.panel::<Panel>(VIEW).is_some()));
+}
+
+#[gpui_kit::test]
+fn a_right_view_of_a_guest_is_in_a_menu_and_not_among_the_tabs(cx: &mut TestAppContext) {
+    let dir = vault(&[("a.md", "x\n")]);
+    let (shell, cx) = open(cx, pt_br_settings(), dir.path());
+    let mut side = guest(None, first);
+    side.views[0].placement = Placement::Right;
+    enter(cx, side);
+    switch(cx, true);
+    on_shell(&shell, cx, |shell, _, cx| {
+        if !shell.right_open() {
+            shell.toggle_right_sidebar(cx);
+        }
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("right-community.probe.panel").is_none());
+    let menu = cx.debug_bounds("right-guests").unwrap();
+    cx.simulate_click(menu.center(), Modifiers::default());
+    settle(cx);
+    keys(cx, "down");
+    keys(cx, "enter");
+    settle(cx);
+    let right = shell.read_with(cx, |shell, _| shell.open_right_view());
+    assert_eq!(right, Some(VIEW));
 }

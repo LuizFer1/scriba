@@ -17,7 +17,7 @@ use scriba_community::{
 use scriba_core::vault::VaultPath;
 use scriba_plugin_api::{Call, Context, Message, Reply};
 use scriba_shell::app::{self, AppState};
-use scriba_shell::guests::{self, Guest, GuestCommand, Run, Words};
+use scriba_shell::guests::{self, Guest, GuestCommand, GuestView, Run, Words};
 use scriba_shell::i18n::language;
 use scriba_shell::plugins::{Registrar, is_on, turn_off};
 use scriba_shell::views::host;
@@ -27,14 +27,15 @@ use scriba_shell::workspace::store::VaultStore;
 
 use crate::check::AROUND;
 use crate::context::context;
+use crate::icon::icon;
 use crate::notes::{Door, serve};
 use crate::status::Line;
 use crate::undo::Batch;
-use crate::{blocks, events, notices, status};
+use crate::{blocks, events, notices, panel, status};
 
 /// O que um plugin da comunidade tem na frente do id, para nunca se passar por
 /// um do Scriba.
-const PREFIX: &str = "community.";
+pub(crate) const PREFIX: &str = "community.";
 /// Tantas falhas seguidas desligam o plugin.
 const FAILURES: u32 = 3;
 
@@ -455,10 +456,17 @@ fn guest(package: &Package) -> Guest {
             run,
         }
     });
+    let views = manifest.contributes.panels.iter().map(|spec| GuestView {
+        id: spec.id.clone(),
+        title: words(&spec.title),
+        icon: icon(&manifest.icon),
+        placement: panel::placement(spec.place),
+        build: panel::build,
+    });
     Guest {
         id: guest_id(&manifest.id),
         title: words(&manifest.name),
         commands: commands.collect(),
-        views: Vec::new(),
+        views: views.collect(),
     }
 }

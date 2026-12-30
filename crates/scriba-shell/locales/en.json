@@ -156,6 +156,7 @@
   "mode.source": "Source",
   "mode.reading": "Reading",
   "right_panel.empty": "No panels available yet.",
+  "right_panel.guests": "Plugin panels",
   "palette.placeholder": "Type a command…",
   "palette.empty": "No commands found.",
   "palette.hint.navigate": "navigate",

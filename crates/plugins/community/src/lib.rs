@@ -5,16 +5,20 @@ mod blocks;
 mod check;
 mod content;
 mod context;
+mod drawing;
 mod events;
 mod export;
+mod icon;
 mod notes;
 mod notices;
+mod panel;
 mod service;
 mod status;
 mod undo;
 
 pub use blocks::Blocks;
 pub use check::{AROUND, check, explain};
+pub use panel::PanelView;
 pub use service::{Community, community, use_folder};
 
 use scriba_shell::i18n::Locales;

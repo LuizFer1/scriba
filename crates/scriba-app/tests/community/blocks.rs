@@ -51,7 +51,7 @@ fn blocks<T>(
 pub fn shown(shell: &Shell, cx: &mut VisualTestContext) -> String {
     blocks(shell, cx, |blocks, cx| {
         let texts = blocks
-            .contents()
+            .contents(cx)
             .into_iter()
             .map(|view| view.read(cx).texts(cx).join("|"));
         texts.collect::<Vec<_>>().join("\n")
@@ -62,7 +62,7 @@ pub fn wait_for(shell: &Shell, cx: &mut VisualTestContext, text: &str) {
     until(cx, |cx| shown(shell, cx).contains(text));
 }
 
-fn pause(cx: &mut VisualTestContext) {
+pub fn pause(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_millis(300));
     settle(cx);
 }
@@ -71,7 +71,7 @@ fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> 
     cx.debug_bounds(selector).expect(selector)
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
+pub fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let at = bounds(cx, selector).center();
     cx.simulate_click(at, Modifiers::default());
     settle(cx);
@@ -135,7 +135,7 @@ fn typing_asks_once_after_a_pause_and_keeps_what_was_there(cx: &mut TestAppConte
     assert_eq!(shown(&shell, cx), "a #1");
     pause(cx);
     wait_for(&shell, cx, "bcda #2");
-    assert_eq!(blocks(&shell, cx, |blocks, _| blocks.contents().len()), 1);
+    assert_eq!(blocks(&shell, cx, |blocks, cx| blocks.contents(cx).len()), 1);
 }
 
 /// O que o bloco mostra depois que se escreve em outro lugar da nota.
@@ -233,7 +233,7 @@ fn inside_an_embed_nothing_is_clicked(cx: &mut TestAppContext) {
 }
 
 fn problems(shell: &Shell, cx: &mut VisualTestContext) -> Vec<String> {
-    let texts = blocks(shell, cx, |blocks, _| blocks.problems());
+    let texts = blocks(shell, cx, |blocks, cx| blocks.problems(cx));
     texts.iter().map(ToString::to_string).collect()
 }
 

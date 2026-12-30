@@ -24,6 +24,7 @@ mod check;
 mod events;
 mod loading;
 mod notes;
+mod panels;
 
 thread_local! {
     /// A pasta de configuração do teste, que `Init` não tem como receber.

@@ -11,7 +11,7 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::ui::notice::card;
 use scriba_shell::views::host;
 
-use crate::blocks::explain;
+use crate::drawing::explain;
 use crate::service::community;
 
 /// O maior aviso de um plugin, em caracteres.

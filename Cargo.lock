@@ -7612,6 +7612,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "scriba-example-palavras-repetidas"
+version = "1.0.0"
+dependencies = [
+ "scriba-plugin-api",
+]
+
+[[package]]
 name = "scriba-example-tempo-de-leitura"
 version = "1.0.0"
 dependencies = [

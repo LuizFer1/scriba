@@ -14,7 +14,8 @@
 //! ```
 //!
 //! * `Left`: botão no trilho; a vista ocupa a barra lateral esquerda.
-//! * `Right`: aba no painel direito (outline, backlinks).
+//! * `Right`: aba no painel direito (outline, backlinks); a de um convidado fica
+//!   num menu ao lado delas.
 //! * `Main`: botão no trilho; abre como aba na área principal.
 //! * `Tab`: só a aba, sem botão; outra vista é que a abre.
 //!
@@ -46,6 +47,7 @@ use super::Workspace;
 use super::fs::{Node, VaultFs};
 use super::index::VaultIndex;
 use super::store::VaultStore;
+use crate::guests;
 use crate::plugins::{Registrar, is_on};
 
 /// O que se sabe do vault aberto. A janela atualiza; as vistas observam.
@@ -188,6 +190,11 @@ pub(super) fn owner(cx: &App, id: &str) -> Option<&'static str> {
     let views = &cx.global::<ViewRegistry>().views;
     let (owner, _) = views.iter().find(|(_, view)| view.id == id)?;
     Some(owner)
+}
+
+/// A vista `id` é de um plugin que entrou com o app aberto.
+pub(super) fn is_from_guest(cx: &App, id: &str) -> bool {
+    owner(cx, id).is_some_and(|owner| guests::is_guest(cx, owner))
 }
 
 /// As vistas dos plugins ligados.

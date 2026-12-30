@@ -3,8 +3,8 @@
 
 use scriba_plugin_api::runtime::ask;
 use scriba_plugin_api::{
-    Answer, Block, Content, Context, Event, Part, Plugin, Request, Result, Source, notes, plugin,
-    store,
+    Answer, Block, Content, Context, Event, Panel, Part, Plugin, Request, Result, Source, notes,
+    plugin, store,
 };
 
 #[derive(Default)]
@@ -65,12 +65,23 @@ impl Plugin for Mirror {
         self.show(block)
     }
 
+    /// O id, a nota em foco e quantas vezes desenhou; falha numa nota `panic`.
+    fn panel(&mut self, panel: &Panel, context: &Context) -> Result<Content> {
+        self.calls += 1;
+        let note = context.note.as_deref().unwrap_or("nenhuma");
+        assert_ne!(note, "panic.md");
+        let text = format!("{} {note} #{}", panel.id, self.calls);
+        Ok(Content::text(text).with(Part::button("usar", "Usar")))
+    }
+
     /// O mesmo conteúdo, com o que a pessoa fez no fim.
     fn event(&mut self, event: &Event, _: &Context) -> Result<Content> {
-        let Source::Block(block) = &event.source else {
-            return Ok(Content::default());
+        let shown = match &event.source {
+            Source::Block(block) => self.show(block)?,
+            Source::Panel(panel) => Content::text(&panel.id),
+            _ => Content::default(),
         };
         let did = format!("{}={}", event.part, event.value);
-        Ok(self.show(block)?.with(Part::text(did)))
+        Ok(shown.with(Part::text(did)))
     }
 }

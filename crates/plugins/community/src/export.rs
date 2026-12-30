@@ -6,8 +6,8 @@ use scriba_core::blocks::{BlockResult, TextStyle};
 use scriba_plugin_api::{Content, Part, Reply, TextStyle as Style};
 use scriba_shell::i18n::t;
 
-use crate::blocks::explain;
 use crate::content::refusal;
+use crate::drawing::explain;
 
 /// A largura do texto na página exportada, em pixels: 48 rem menos as margens.
 pub(crate) const WIDTH: f32 = 736.;
