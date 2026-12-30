@@ -1,14 +1,17 @@
 //! O desenho da janela: barra de título, trilho, barras laterais e painéis com
 //! abas.
 
+use gpui_kit::assets::IconName;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::chrome::segmented;
-use super::panels::{Placement, views};
+use super::chrome::{icon_button, segmented, segmented_tight};
+use super::panels::{self, Placement, ViewSpec, views};
+use super::sidebars::first_right;
 use super::tabs::Content;
 use crate::app;
 use crate::commands::display_keys;
@@ -27,10 +30,10 @@ pub fn shortcut(command: &str, cx: &App) -> Option<String> {
 
 impl Workspace {
     fn render_right(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let specs = views(cx, Placement::Right);
-        let current = self
-            .right_view
-            .or_else(|| specs.first().map(|spec| spec.id));
+        let (guests, specs): (Vec<ViewSpec>, Vec<ViewSpec>) = views(cx, Placement::Right)
+            .into_iter()
+            .partition(|spec| panels::is_from_guest(cx, spec.id));
+        let current = self.right_view.or_else(|| first_right(cx));
         let content = current.and_then(|id| self.view(id, window, cx));
         let selected = specs.iter().position(|spec| Some(spec.id) == current);
         let workspace = cx.weak_entity();
@@ -42,17 +45,24 @@ impl Workspace {
                 (format!("right-{}", spec.id), label)
             })
             .collect();
-        let tabs = segmented(
-            "right-tabs",
-            items,
-            selected,
-            move |index, window, cx| {
-                workspace
-                    .update(cx, |this, cx| this.open_view(ids[index], window, cx))
-                    .ok();
-            },
-            cx,
-        );
+        let pick = move |index: usize, window: &mut Window, cx: &mut App| {
+            workspace
+                .update(cx, |this, cx| this.open_view(ids[index], window, cx))
+                .ok();
+        };
+        let tabs = if guests.is_empty() {
+            segmented("right-tabs", items, selected, pick, cx)
+        } else {
+            segmented_tight("right-tabs", items, selected, pick, cx)
+        };
+        let tabs = div()
+            .id("right-tabs-row")
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_x_scroll()
+            .when(!specs.is_empty(), |this| this.child(tabs));
+        let more = (!guests.is_empty()).then(|| Self::guest_panels(guests, current, cx));
         let theme = cx.theme();
         div()
             .v_flex()
@@ -67,8 +77,10 @@ impl Workspace {
                             .h_flex()
                             .flex_none()
                             .h(app::zoomed(cx, crate::theme::HEADER_HEIGHT))
+                            .gap(app::zoomed(cx, SPACE_1))
                             .px(app::zoomed(cx, SPACE_2))
-                            .child(tabs),
+                            .child(tabs)
+                            .children(more),
                     )
                     .child(div().flex_1().min_h_0().child(view)),
                 None => this.child(
@@ -79,6 +91,35 @@ impl Workspace {
                 ),
             })
             .into_any_element()
+    }
+
+    /// Os painéis dos convidados, num menu: são quantos a pessoa instalar, com
+    /// títulos que não caberiam entre as abas.
+    fn guest_panels(
+        specs: Vec<ViewSpec>,
+        current: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let workspace = cx.weak_entity();
+        let on = specs.iter().any(|spec| Some(spec.id) == current);
+        let button = icon_button("right-guests", IconName::Puzzle, ICON_BUTTON, 16., on, cx)
+            .tooltip(t("right_panel.guests"))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                specs.iter().fold(menu, |menu, spec| {
+                    let (workspace, id) = (workspace.clone(), spec.id);
+                    // Com um ícone, o menu não mostraria a marca do que está aberto.
+                    let item = PopupMenuItem::new(t(spec.title_key)).checked(Some(id) == current);
+                    menu.item(item.on_click(move |_, window, cx| {
+                        workspace
+                            .update(cx, |this, cx| this.open_view(id, window, cx))
+                            .ok();
+                    }))
+                })
+            });
+        div()
+            .flex_none()
+            .debug_selector(|| "right-guests".to_owned())
+            .child(button)
     }
 
     /// Um painel com abas; `right`, o painel direito, fica sob a barra de abas.

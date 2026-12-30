@@ -2,8 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use gpui_kit::assets::IconName;
 use scriba_shell::plugins::{
-    Plugin, Question, choose, chosen, is_on, needed_by, question, turn_off, turn_on,
+    About, Group, Plugin, Question, choose, chosen, is_on, needed_by, question, turn_off, turn_on,
 };
 
 use super::lifecycle::plugin;
@@ -15,21 +16,37 @@ fn asks(title: &'static str) -> Option<Question> {
         text: "x".into(),
         ok: "ok".into(),
         strong: None,
+        other: None,
     })
+}
+
+/// Um que está na página Plugins: só esses são uma escolha.
+fn listed(id: &'static str) -> Plugin {
+    Plugin {
+        about: Some(About {
+            icon: IconName::Puzzle,
+            group: Group::Notes,
+            order: 0,
+            brings: &[],
+            with: &[],
+        }),
+        ..plugin(id, |_| {})
+    }
 }
 
 fn init_chain(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     let plugins = [
-        plugin("low", |_| {}),
+        listed("low"),
         Plugin {
             needs: &["low"],
-            ..plugin("mid", |_| {})
+            ..listed("mid")
         },
         Plugin {
             needs: &["mid"],
             ask: Some(|_| asks("high")),
-            ..plugin("high", |_| {})
+            ..listed("high")
         },
+        plugin("hidden", |_| {}),
     ];
     app::init(cx, settings, dir, &plugins);
 }

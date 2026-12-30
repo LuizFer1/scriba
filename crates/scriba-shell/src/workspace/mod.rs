@@ -2,7 +2,9 @@
 
 mod api;
 mod attachments;
-pub use attachments::{Attached, Deferred, attach_to_disk, image_file, is_image_file};
+pub use attachments::{
+    Attached, Deferred, Place, attach_to_disk, image_file, insert_below_on_disk, is_image_file,
+};
 mod bar_menu;
 mod block_complete;
 pub mod block_focus;
@@ -74,6 +76,7 @@ use scriba_core::vault::{TreeSort, VaultPath};
 
 use crate::app::{self, AppState, Launch};
 use crate::commands::shell::{self, RunCommand};
+use crate::guests;
 use crate::i18n::{t, tf};
 use crate::plugins::Registrar;
 use crate::single_instance::Request;
@@ -141,6 +144,8 @@ pub struct Workspace {
     first_run: first_run::FirstRun,
     /// A preferência de plugins que a janela já aplicou.
     plugins: BTreeMap<String, bool>,
+    /// Os convidados que a janela já conhece, pela revisão da lista.
+    guests: u64,
     /// O vault normal aberto antes de entrar no modo avulso, para "Voltar para".
     previous_vault: Option<PathBuf>,
     watch: Option<watcher::Handle>,
@@ -175,6 +180,7 @@ impl Workspace {
         let owner = cx.weak_entity();
         let context = BlockContext {
             panel: PanelContext {
+                view: "",
                 workspace: owner.clone(),
                 vault: vault.clone(),
                 index: index.clone(),
@@ -253,6 +259,7 @@ impl Workspace {
             view_focus: HashMap::new(),
             first_run: first_run::FirstRun::new(cx),
             plugins: app::settings(cx).plugins.clone(),
+            guests: guests::revision(cx),
             previous_vault: None,
             watch: None,
             edited_at: None,

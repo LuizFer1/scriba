@@ -6,8 +6,8 @@ pub mod mcp_host;
 pub mod views;
 
 pub use scriba_shell::{
-    app, commands, editor, i18n, plugins, settings, settings_page, single_instance, theme, ui,
-    update, workspace,
+    app, commands, editor, guests, i18n, plugins, settings, settings_page, single_instance, theme,
+    ui, update, workspace,
 };
 
 use std::path::PathBuf;

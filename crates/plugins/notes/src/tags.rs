@@ -21,6 +21,7 @@ use scriba_shell::plugins::Registrar;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::chrome::icon_button;
+use scriba_shell::workspace::file_kinds::file_kinds;
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::panel_parts::{command_button, empty_state, field, header};
 use scriba_shell::workspace::panels::{PanelContext, Placement, ViewSpec, register_view};
@@ -284,6 +285,7 @@ impl Tags {
                 .text_size(zoomed(cx, TEXT_SMALL))
                 .hover(move |style| style.bg(hover))
         };
+        let kinds = file_kinds(cx);
         let mut rows: Vec<AnyElement> = notes
             .iter()
             .take(*shown)
@@ -300,7 +302,7 @@ impl Tags {
                         div()
                             .min_w_0()
                             .truncate()
-                            .child(SharedString::from(path.stem().to_owned())),
+                            .child(SharedString::from(kinds.display_name(path).to_owned())),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.workspace

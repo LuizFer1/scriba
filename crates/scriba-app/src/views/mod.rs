@@ -15,6 +15,7 @@ use crate::plugins::Plugin;
 use scriba_plugin_audio::PLUGIN as AUDIO;
 use scriba_plugin_bases::PLUGIN as BASES;
 use scriba_plugin_calendar::PLUGIN as CALENDAR;
+use scriba_plugin_community::PLUGIN as COMMUNITY;
 use scriba_plugin_draw::PLUGIN as DRAW;
 use scriba_plugin_git::PLUGIN as GIT;
 use scriba_plugin_graph::PLUGIN as GRAPH;
@@ -25,7 +26,7 @@ use scriba_plugin_timers::PLUGIN as TIMERS;
 use scriba_plugin_tracking::PLUGIN as TRACKING;
 
 /// Na ordem em que se registram, que é a das vistas.
-pub const PLUGINS: [Plugin; 18] = [
+pub const PLUGINS: [Plugin; 19] = [
     SEARCH,
     TAGS,
     OUTLINE,
@@ -44,4 +45,5 @@ pub const PLUGINS: [Plugin; 18] = [
     AUDIO,
     GIT,
     DRAW,
+    COMMUNITY,
 ];

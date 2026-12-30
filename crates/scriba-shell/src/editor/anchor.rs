@@ -8,6 +8,7 @@ use super::MarkdownEditor;
 use super::buffer::Edit;
 
 /// Uma posição tomada por [`MarkdownEditor::anchor`].
+#[derive(Clone)]
 pub struct Anchor(Rc<Cell<usize>>);
 
 /// As posições que um texto está acompanhando.
@@ -55,8 +56,12 @@ impl Anchors {
 impl MarkdownEditor {
     /// A posição do cursor, que daqui em diante acompanha as edições.
     pub fn anchor(&mut self) -> Anchor {
-        let at = self.cursor();
-        self.buffer.anchors.add(at)
+        self.anchor_at(self.cursor())
+    }
+
+    /// Como [`Self::anchor`], da posição `at`.
+    pub fn anchor_at(&mut self, at: usize) -> Anchor {
+        self.buffer.anchors.add(at.min(self.buffer.text().len()))
     }
 
     /// Onde `anchor` está agora; `None` se não é do texto deste editor.

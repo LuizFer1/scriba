@@ -2,6 +2,7 @@
 //! na nota onde o cursor estava quando a gravação começou.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Modifiers, TestAppContext, Window};
@@ -9,8 +10,8 @@ use scriba_app::app;
 use scriba_app::plugins::turn_off;
 use scriba_app::settings_page::SettingsView;
 use scriba_app::workspace::note_view::NoteMode;
-use scriba_plugin_audio::testing::{DEVICE_ID, Feed, microphone};
-use scriba_plugin_audio::{InputError, duration, install_input};
+use scriba_plugin_audio::testing::{DEVICE_ID, Feed, Playing, computer, microphone};
+use scriba_plugin_audio::{DEVICES_CHECK, Input, InputError, duration, install_inputs};
 use scriba_shell::testing::{self, *};
 use tempfile::TempDir;
 
@@ -23,6 +24,7 @@ pub(super) struct Recording<'a> {
     /// Onde ficam os temporários.
     pub pending: TempDir,
     pub feed: Feed,
+    pub playing: Playing,
 }
 
 /// A janela com `a.md` aberta e o cursor depois de `um`.
@@ -31,13 +33,28 @@ pub(super) fn rig<'a>(cx: &'a mut TestAppContext) -> Recording<'a> {
 }
 
 fn rig_with<'a>(cx: &'a mut TestAppContext, note: &str) -> Recording<'a> {
+    rig_hearing(cx, note, microphone())
+}
+
+/// Como [`rig`], com outro microfone.
+pub(super) fn rig_hearing<'a>(
+    cx: &'a mut TestAppContext,
+    note: &str,
+    (microphone, feed): (Arc<dyn Input>, Feed),
+) -> Recording<'a> {
     let mut rig = player_rig(cx, note);
     let pending = tempfile::tempdir().unwrap();
-    let (input, feed) = microphone();
+    let (computer, playing) = computer();
     let folder = pending.path().to_owned();
-    rig.cx.update(|_, cx| install_input(input, folder, cx));
+    rig.cx
+        .update(|_, cx| install_inputs(microphone, computer, folder, cx));
     select(&mut rig, note.find("um").unwrap() + 2);
-    Recording { rig, pending, feed }
+    Recording {
+        rig,
+        pending,
+        feed,
+        playing,
+    }
 }
 
 fn select(rig: &mut Rig, at: usize) {
@@ -67,7 +84,7 @@ pub(super) fn notices(rig: &mut Rig) -> usize {
 }
 
 impl Recording<'_> {
-    fn command(&mut self, key: &str) {
+    pub(super) fn command(&mut self, key: &str) {
         run_from_palette(self.rig.cx, key);
     }
 
@@ -81,6 +98,11 @@ impl Recording<'_> {
 
     /// Espera a gravação entrar em alguma nota e devolve o embed dela.
     pub(super) fn saved(&mut self) -> String {
+        self.saved_as("Gravação ")
+    }
+
+    /// Como [`Self::saved`], com o nome do arquivo começando por `prefix`.
+    pub(super) fn saved_as(&mut self, prefix: &str) -> String {
         self.rig.until("os temporários saírem", |rig| {
             rig.cx.debug_bounds("status-saving").is_none()
         });
@@ -92,7 +114,7 @@ impl Recording<'_> {
         let found = flacs(self.rig.dir.path());
         assert_eq!(found.len(), 1, "{found:?}");
         let name = found[0].file_name().unwrap().to_string_lossy();
-        assert!(name.starts_with("Gravação "), "{name}");
+        assert!(name.starts_with(prefix), "{name}");
         format!("![[{name}]]")
     }
 
@@ -113,9 +135,8 @@ impl Recording<'_> {
     }
 }
 
-#[gpui_kit::test]
-fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
-    let mut recording = rig(cx);
+/// Abre as configurações nas linhas que têm `query`.
+pub(super) fn settings_row(recording: &mut Recording, query: &str) {
     let shell = recording.rig.shell.clone();
     on_shell(&shell, recording.rig.cx, |workspace, window, cx| {
         scriba_app::commands::shell::run(workspace, "settings.open", window, cx)
@@ -125,8 +146,37 @@ fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext
     });
     let view = view.unwrap().downcast::<SettingsView>().ok().unwrap();
     recording.rig.cx.update(|window, cx| {
-        view.update(cx, |view, cx| view.set_query("microfone", window, cx));
+        view.update(cx, |view, cx| view.set_query(query, window, cx));
     });
+}
+
+#[gpui_kit::test]
+fn a_microphone_plugged_with_the_page_open_joins_the_list(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    settings_row(&mut recording, "microfone");
+    recording.rig.shows("audio-microphone");
+    recording.feed.plug("wasapi:new", "Microfone novo");
+    recording.rig.cx.executor().advance_clock(DEVICES_CHECK);
+    settle(recording.rig.cx);
+    recording.rig.click("audio-microphone");
+    for key in ["down", "down", "down", "enter"] {
+        keys(recording.rig.cx, key);
+    }
+    let chosen = recording
+        .rig
+        .cx
+        .update(|_, cx| app::settings(cx).audio.microphone.clone());
+    assert_eq!(
+        chosen.map(|chosen| chosen.id).as_deref(),
+        Some("wasapi:new")
+    );
+}
+
+#[gpui_kit::test]
+fn the_microphone_picked_in_settings_is_the_one_recorded(cx: &mut TestAppContext) {
+    let mut recording = rig(cx);
+    let shell = recording.rig.shell.clone();
+    settings_row(&mut recording, "microfone");
     recording.rig.click("audio-microphone");
     // "Padrão do sistema" e, abaixo, o que a entrada lista.
     for key in ["down", "down", "enter"] {

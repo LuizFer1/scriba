@@ -4,6 +4,7 @@
 //! (`locales/*.json`). Trechos variáveis usam `{nome}`. Outros crates juntam
 //! os textos deles com [`add`].
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{LazyLock, PoisonError, RwLock};
@@ -58,12 +59,25 @@ const SHELL: Locales = Locales {
 
 type Table = BTreeMap<String, SharedString>;
 
+/// Um texto nos dois idiomas.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Words {
+    pub pt_br: String,
+    pub en: String,
+}
+
 #[derive(Default)]
 struct Tables {
     pt_br: Table,
     en: Table,
     /// Já juntados: os plugins de um crate dividem os mesmos textos.
     added: Vec<Locales>,
+}
+
+thread_local! {
+    /// Os textos de quem entrou com o app aberto, por dono. Ficam na thread da
+    /// interface, a única que os mostra.
+    static LENT: RefCell<BTreeMap<String, BTreeMap<String, Words>>> = RefCell::default();
 }
 
 impl Tables {
@@ -105,6 +119,15 @@ fn parse(source: &str) -> Table {
     serde_json::from_str(source).unwrap_or_default()
 }
 
+/// Empresta os textos de `owner`. Nunca valem no lugar de um que já existe.
+pub(crate) fn lend(owner: &str, texts: BTreeMap<String, Words>) {
+    LENT.with_borrow_mut(|lent| lent.insert(owner.to_owned(), texts));
+}
+
+pub(crate) fn take_back(owner: &str) {
+    LENT.with_borrow_mut(|lent| lent.remove(owner));
+}
+
 static CURRENT: AtomicU8 = AtomicU8::new(1);
 
 /// Troca o idioma do aplicativo e dos textos dos componentes.
@@ -129,10 +152,17 @@ pub fn language() -> Lang {
 /// Texto de `key` no idioma pedido; a própria chave se ela não existir.
 pub fn t_in(lang: Lang, key: &str) -> SharedString {
     let tables = TABLES.read().unwrap_or_else(PoisonError::into_inner);
-    match tables.get(lang).get(key) {
-        Some(text) => text.clone(),
-        None => SharedString::from(key.to_owned()),
+    if let Some(text) = tables.get(lang).get(key) {
+        return text.clone();
     }
+    LENT.with_borrow(|lent| {
+        let text = lent.values().find_map(|texts| texts.get(key));
+        let text = text.map(|words| match lang {
+            Lang::PtBr => words.pt_br.as_str(),
+            Lang::En => words.en.as_str(),
+        });
+        SharedString::from(text.unwrap_or(key).to_owned())
+    })
 }
 
 /// Texto de `key` no idioma atual.

@@ -1,0 +1,26 @@
+{
+  "id": "tempo-de-leitura",
+  "version": "1.0.0",
+  "api": "1.0",
+  "name": { "pt-BR": "Tempo de leitura", "en": "Reading time" },
+  "summary": {
+    "pt-BR": "Mostra quanto tempo leva para ler a nota, num bloco leitura.",
+    "en": "Shows how long the note takes to read, in a leitura block."
+  },
+  "author": "LuizFer1",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/LuizFer1/scriba",
+  "icon": "book-open-check",
+  "permissions": ["notes:read"],
+  "contributes": {
+    "blocks": ["leitura"],
+    "options": [
+      {
+        "id": "ppm",
+        "type": "number",
+        "default": 220,
+        "title": { "pt-BR": "Palavras por minuto", "en": "Words per minute" }
+      }
+    ]
+  }
+}

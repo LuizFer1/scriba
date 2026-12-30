@@ -64,7 +64,7 @@ pub(super) fn register(cx: &mut Registrar) {
     vault_scan::register_reader(cx, event_facts::reader());
     let alarms = cx.new(|_| Alarms::default());
     cx.set_global(Shared(alarms));
-    cx.on_system_notification_response(alarm_notice::handle_response);
+    host::register_notice_click(cx, alarm_notice::TAGS, alarm_notice::clicked);
     let scan = vault_scan::shared(cx);
     cx.observe(&scan, |_, cx| {
         shared(cx).update(cx, |alarms, cx| alarms.refresh(cx));

@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::civil::Date;
 use scriba_core::blocks::{BlockResult, TaskLine};
+use scriba_core::vault::VaultPath;
 use scriba_features::tasks::{
     BlockWarning, GroupKey, Status, Task, group, parse_block, select_block,
 };
@@ -394,7 +395,7 @@ impl BlockHost for Host {
 
     fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
         let snapshot = task_facts::ready_tasks(cx);
-        let tasks = move |body: &str| match &snapshot {
+        let tasks = move |body: &str, _: &VaultPath| match &snapshot {
             Some(tasks) => BlockResult::Tasks(task_groups(run(tasks, body, today()))),
             None => unavailable(),
         };

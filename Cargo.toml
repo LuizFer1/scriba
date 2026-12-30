@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw"]
+members = ["crates/scriba-core", "crates/scriba-features", "crates/scriba-shell", "crates/scriba-app", "crates/scriba-mcp", "crates/scriba-plugin-api", "crates/scriba-community", "crates/scriba-community/tests/guest", "crates/scriba-catalog", "crates/scriba-app/tests/community/mirror", "crates/plugins/notes", "crates/plugins/bases", "crates/plugins/tasks", "crates/plugins/graph", "crates/plugins/tracking", "crates/plugins/calendar", "crates/plugins/timers", "crates/plugins/mermaid", "crates/plugins/audio", "crates/plugins/git", "crates/plugins/draw", "crates/plugins/community", "examples/plugins/*"]
 
 [workspace.package]
-version = "0.2.9"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/LuizFer1/scriba"
@@ -14,6 +14,9 @@ scriba-core = { path = "crates/scriba-core" }
 scriba-features = { path = "crates/scriba-features" }
 scriba-shell = { path = "crates/scriba-shell" }
 scriba-mcp = { path = "crates/scriba-mcp" }
+scriba-community = { path = "crates/scriba-community" }
+scriba-plugin-community = { path = "crates/plugins/community" }
+scriba-plugin-api = { path = "crates/scriba-plugin-api" }
 scriba-plugin-notes = { path = "crates/plugins/notes" }
 scriba-plugin-bases = { path = "crates/plugins/bases" }
 scriba-plugin-tasks = { path = "crates/plugins/tasks" }
@@ -40,6 +43,9 @@ unicode-segmentation = "=1.14.0"
 gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit", "menu-state"] }
 auto-launch = "=0.6.0"
 windows-sys = "=0.61.2"
+# As interfaces COM, que o `windows-sys` não tem; já vinha com o GPUI.
+windows = "=0.62.2"
+rustix = "=1.1.6"
 raw-window-handle = "=0.6.2"
 # Cache do índice (D2).
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
@@ -63,15 +69,39 @@ merman = { version = "=0.14.0", features = ["parity-svg"] }
 # decodifica é MPL-2.0, usado sem alteração. O `flacenc` compacta em FLAC.
 rodio = { version = "=0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 flacenc = { version = "=0.5.1", default-features = false }
+# Transcrição (MIT, com o ggml dentro): o único que roda os modelos escolhidos
+# sem Python. Compila C++ e precisa do CMake; as opções ficam em `.cargo`.
+transcribe-cpp = { version = "=0.6.0", default-features = false }
 # O texto compactado dos desenhos do Obsidian (MIT ou Apache-2.0).
 lz-str = "=0.2.1"
 # O desenho dos quadros (R6, MIT ou Apache-2.0). O `resvg` e os de baixo já
 # vinham com o GPUI; só o `perfect_freehand` (MIT) é crate novo.
 resvg = "=0.49.0"
 svgtypes = "=0.16.2"
+roxmltree = "=0.21.2"
 imagesize = "=0.15.0"
 base64 = "=0.22.1"
 perfect_freehand = "=0.1.1"
+# O motor dos plugins da comunidade (MIT ou Apache-2.0): um interpretador. Sem
+# `portable-dispatch` ele conta com uma otimização que o compilador não garante,
+# e na falta dela um laço do plugin estoura a pilha e fecha o Scriba.
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "portable-dispatch"] }
+# Escreve, nos testes, os arquivos que o motor tem de recusar.
+wat = "1"
+
+# Um plugin da comunidade, compilado para `wasm32-unknown-unknown`.
+[profile.plugin]
+inherits = "release"
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+
+# Sem isso, os testes do motor levariam minutos.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
 
 # O Mermaid desenha em segundo plano, em poucos milissegundos: compilado para
 # tamanho, porque sozinho dobraria o executável.

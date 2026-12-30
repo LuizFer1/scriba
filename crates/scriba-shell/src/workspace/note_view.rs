@@ -7,6 +7,7 @@ use gpui_kit::*;
 
 use super::file_tree::DraggedEntry;
 use super::inline_title::{InlineTitle, InlineTitleEvent};
+use crate::app::AppState;
 use crate::editor::{
     EditorAppearance, EditorLabels, EditorMode, EditorOptions, Format, MarkdownEditor,
     MarkdownEditorEvent, PropertiesDisplay, registered_inline_fields,
@@ -174,6 +175,26 @@ pub(super) fn new_editor(
         let mut editor = MarkdownEditor::new(text, cx);
         editor.set_mode(mode.editor(), cx);
         configure_editor(&mut editor, appearance, zoom, cx);
+        editor
+    })
+}
+
+/// `text` em Markdown para pôr dentro de outra tela, com `size` px sem zoom ou o
+/// tamanho das notas. Só mostra, e segue as configurações.
+pub fn still_text(text: &str, size: Option<f32>, cx: &mut App) -> Entity<MarkdownEditor> {
+    let text = text.to_owned();
+    cx.new(|cx| {
+        let mut editor = MarkdownEditor::new(text, cx);
+        editor.set_still();
+        editor.set_mode(EditorMode::Reading, cx);
+        let configure = move |editor: &mut MarkdownEditor, cx: &mut Context<MarkdownEditor>| {
+            let settings = crate::app::settings(cx);
+            let (mut appearance, zoom) = (settings.editor.clone(), settings.appearance.zoom);
+            appearance.font_size = size.unwrap_or(appearance.font_size);
+            configure_editor(editor, &appearance, zoom, cx);
+        };
+        configure(&mut editor, cx);
+        cx.observe_global::<AppState>(configure).detach();
         editor
     })
 }

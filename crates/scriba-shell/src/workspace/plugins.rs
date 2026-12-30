@@ -23,6 +23,13 @@ impl Workspace {
         self.after_tab_change(window, cx);
     }
 
+    /// Solta as vistas de convidados: a versão que as construiu pode ter saído.
+    pub(super) fn forget_guests(&mut self, cx: &App) {
+        let ours = |id: &str| panels::owner(cx, id).is_some() && !panels::is_from_guest(cx, id);
+        self.views.retain(|id, _| ours(id));
+        self.view_focus.retain(|id, _| ours(id));
+    }
+
     /// Troca os hóspedes de blocos e faz as notas abertas se desenharem com
     /// eles. Os desenhos antigos saem dos editores: eles seguram os hóspedes.
     fn rebuild_blocks(&mut self, cx: &mut Context<Self>) {

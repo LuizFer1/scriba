@@ -90,6 +90,9 @@ type ViewStatus = fn(&AnyView, &App) -> Option<AnyElement>;
 /// O nome da aba de uma vista que muda conforme o que mostra.
 type ViewTitle = fn(&App) -> Option<SharedString>;
 
+/// O que fazer com o clique numa notificação do sistema.
+type NoticeClick = fn(SystemNotificationResponse, &mut App);
+
 struct Host {
     clock: Rc<dyn Fn() -> Zoned>,
     effects: Rc<dyn Effects>,
@@ -101,6 +104,8 @@ struct Host {
     view_status: Vec<(&'static str, (&'static str, ViewStatus))>,
     view_titles: Vec<(&'static str, (&'static str, ViewTitle))>,
     tray: Vec<(&'static str, TrayEntry)>,
+    /// Pelo começo das etiquetas de quem as mostra.
+    notice_clicks: Vec<(&'static str, (&'static [&'static str], NoticeClick))>,
     workspace: Option<WeakEntity<Workspace>>,
     window: Option<AnyWindowHandle>,
 }
@@ -118,6 +123,8 @@ pub(super) fn init(cx: &mut App) {
     // Antes de qualquer aviso: sem identidade o sistema os descarta. Só escreve
     // no registro do Windows quando o primeiro é mostrado.
     cx.set_app_identity("app.scriba.Scriba", "Scriba");
+    // O sistema aceita um tratador só; cada plugin registra o seu aqui.
+    cx.on_system_notification_response(notice_clicked);
     cx.set_global(Host {
         clock: Rc::new(Zoned::now),
         effects,
@@ -127,6 +134,7 @@ pub(super) fn init(cx: &mut App) {
         view_status: Vec::new(),
         view_titles: Vec::new(),
         tray: Vec::new(),
+        notice_clicks: Vec::new(),
         workspace: None,
         window: None,
     });
@@ -269,6 +277,29 @@ pub fn register_tray_entry(cx: &mut Registrar, entry: TrayEntry) {
 /// Os itens dos donos ligados, na ordem do menu.
 pub fn tray_entries(cx: &App) -> Vec<TrayEntry> {
     enabled(cx, &cx.global::<Host>().tray).collect()
+}
+
+/// Registra quem trata os cliques nas notificações do sistema cuja etiqueta
+/// começa por uma de `tags`.
+pub fn register_notice_click(
+    cx: &mut Registrar,
+    tags: &'static [&'static str],
+    clicked: NoticeClick,
+) {
+    let owner = cx.owner();
+    let clicks = &mut cx.global_mut::<Host>().notice_clicks;
+    if !clicks.iter().any(|(_, (known, _))| *known == tags) {
+        clicks.push((owner, (tags, clicked)));
+    }
+}
+
+/// Uma notificação pode ser clicada depois de o plugin dela sair.
+fn notice_clicked(response: SystemNotificationResponse, cx: &mut App) {
+    let clicked = enabled(cx, &cx.global::<Host>().notice_clicks)
+        .find(|(tags, _)| tags.iter().any(|tag| response.tag.starts_with(tag)));
+    if let Some((_, clicked)) = clicked {
+        clicked(response, cx);
+    }
 }
 
 pub(super) fn set_main_window(

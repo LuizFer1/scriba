@@ -7,7 +7,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_core::preview;
 use scriba_shell::app::{self, zoomed};
 use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::i18n::{t, tf};
@@ -114,38 +113,6 @@ fn title<'a>(body: &'a str, kind: &str) -> Option<&'a str> {
         .or_else(statement)
         .map(|title| title.trim().trim_matches('"'))
         .filter(|title| !title.is_empty())
-}
-
-/// Onde o cursor fica ao clicar no desenho: o começo do corpo do bloco `unit`;
-/// sem corpo, o fim da linha vazia dentro dele ou da que o abre.
-fn first_body_line(text: &str, unit: usize) -> Option<usize> {
-    let unit = preview::units(text).into_iter().nth(unit)?;
-    let mut segments = unit.segments.iter();
-    if let Some(body) = segments.find(|segment| segment.role == preview::Role::Content) {
-        return Some(body.range.start);
-    }
-    let block = text.get(unit.range.clone())?;
-    let blank = usize::from(block.lines().count() > 2);
-    let before: usize = block.split_inclusive('\n').take(blank).map(str::len).sum();
-    let line = block.lines().nth(blank).map_or(0, str::len);
-    Some(unit.range.start + before + line)
-}
-
-fn place_cursor(
-    editor: &WeakEntity<MarkdownEditor>,
-    unit: usize,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    editor
-        .update(cx, |editor, cx| {
-            let Some(at) = first_body_line(editor.text(), unit) else {
-                return;
-            };
-            window.focus(&editor.focus_handle(cx), cx);
-            editor.select(at..at, cx);
-        })
-        .ok();
 }
 
 /// Um aviso no lugar do desenho.
@@ -420,7 +387,9 @@ impl Diagrams {
             .when(block.editable && !block.editing, |this| {
                 this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
-                    place_cursor(&clicked, unit, window, cx);
+                    clicked
+                        .update(cx, |editor, cx| editor.enter_block(unit, window, cx))
+                        .ok();
                 })
             })
             .children(parts)

@@ -39,6 +39,7 @@ pub const FOOTER_KEYS_DROP: f32 = 2.;
 pub const SEGMENT_HEIGHT: f32 = 22.;
 pub const SEGMENT_TEXT: f32 = 13.;
 pub const SEGMENT_PADDING: f32 = 12.;
+pub const SEGMENT_PADDING_TIGHT: f32 = 7.;
 /// Canto da caixa; o do segmento é 2 px menor, por causa da folga.
 pub const SEGMENT_RADIUS: f32 = 7.;
 /// O interruptor: trilho e botão.
@@ -117,6 +118,8 @@ pub const UNFINISHED_DIALOG_TOP: f32 = 190.;
 pub const UNFINISHED_RADIO: f32 = 16.;
 /// A pergunta antes de desligar um plugin.
 pub const QUESTION_WIDTH: f32 = 420.;
+/// Com três botões, ou com algo entre o texto e eles.
+pub const QUESTION_WIDE: f32 = 570.;
 pub const QUESTION_RADIUS: f32 = 10.;
 /// Diálogo de alarme novo: largura, cabeçalho, raio e o campo da hora.
 pub const ALARM_DIALOG_WIDTH: f32 = 360.;
@@ -343,6 +346,9 @@ pub const TIMER_EMPTY_ICON: f32 = 32.;
 /// O aviso de alarme na janela: largura, distância da borda direita e da
 /// barra de status, espaço entre avisos e o ícone.
 pub const NOTICE_WIDTH: f32 = 440.;
+/// Os avisos que passam, no canto da janela.
+pub const CARD_WIDTH: f32 = 470.;
+pub const CARD_LIFT: f32 = 24.;
 pub const NOTICE_INSET: f32 = 24.;
 pub const NOTICE_LIFT: f32 = 20.;
 pub const NOTICE_GAP: f32 = 12.;
@@ -459,6 +465,8 @@ pub const SETTINGS_ROW: f32 = 60.;
 pub const SETTINGS_SUMMARY_ROW: f32 = 44.;
 /// Seletores (fonte e idioma) e campos de pasta.
 pub const SETTINGS_SELECT: f32 = 240.;
+/// A margem acima do título de uma seção com um texto que a explica.
+pub const SETTINGS_EXPLAINED_TOP: f32 = 28.;
 pub const SETTINGS_SELECT_WIDE: f32 = 260.;
 pub const SETTINGS_FIELD: f32 = 300.;
 /// A altura dos controles das linhas (seletor, passo, campo, botão).
@@ -471,6 +479,9 @@ pub const PLUGIN_ROW_ICON: f32 = 18.;
 pub const PLUGIN_NAME_LINE: f32 = 20.;
 pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
 pub const PLUGINS_FILTER: f32 = 220.;
+pub const PLUGINS_FILTER_MIN: f32 = 160.;
+/// A linha do título de uma página das configurações.
+pub const SETTINGS_TITLE_LINE: f32 = 34.;
 /// A etiqueta "precisa de" da linha.
 pub const PLUGIN_BADGE: f32 = 20.;
 /// A etiqueta "Novo", ao lado do nome: altura e margem dos lados.
@@ -592,6 +603,38 @@ pub const AUDIO_NOTICE_ICON: f32 = 16.;
 /// A entrelinha da interface, que o editor não deve impor ao tocador.
 pub const AUDIO_LINE_HEIGHT: f32 = 1.4;
 
+/// Transcrição: numa coluna mais estreita que esta o botão fica só com o ícone;
+/// a folga dele e o espaço até o ícone; o rodapé do tocador, com os botões.
+pub const TRANSCRIBE_NARROW: f32 = 440.;
+pub const TRANSCRIBE_PADDING: f32 = 9.;
+pub const TRANSCRIBE_ICON: f32 = 14.;
+pub const TRANSCRIBE_FOOTER: f32 = 38.;
+/// Com uma linha de botões, soma a altura do rodapé; com duas, é o respiro.
+pub const TRANSCRIBE_FOOTER_Y: f32 = 5.5;
+pub const TRANSCRIBE_FOOTER_ICON: f32 = 15.;
+pub const TRANSCRIBE_BUTTON: f32 = 26.;
+/// Uma barra de progresso, e o mínimo dela ao lado do texto.
+pub const PROGRESS_BAR: f32 = 4.;
+pub const PROGRESS_MIN: f32 = 60.;
+/// A linha de um modelo: as folgas, a coluna dos botões, cada medida dele e o
+/// ícone de pronto; na pergunta, a linha tem 12 px em cima e embaixo.
+pub const MODEL_ROW_Y: f32 = 14.;
+pub const MODEL_ACTIONS: f32 = 146.;
+pub const MODEL_STAT: f32 = 88.;
+pub const MODEL_BUTTON: f32 = 28.;
+pub const MODEL_NAME_LINE: f32 = 20.;
+
+/// Quem fala numa reunião: em "Quem falou", o botão de ouvir, a coluna das falas,
+/// a altura das nove linhas e o que o diálogo tem além delas; na troca de uma
+/// fala, cada opção.
+pub const SPEAKER_PLAY: f32 = 28.;
+pub const SPEAKER_PLAY_ICON: f32 = 13.;
+pub const SPEAKER_COUNT: f32 = 116.;
+pub const SPEAKERS_HEIGHT: f32 = 477.;
+pub const SPEAKERS_REST: f32 = 190.;
+pub const SPEAKER_ROW: f32 = 40.;
+pub const SPEAKER_ROW_Y: f32 = 9.;
+
 /// A gravação na barra de status: o ponto, os botões e as barrinhas de nível.
 pub const RECORD_DOT: f32 = 8.;
 pub const RECORD_NOTE_WIDTH: f32 = 320.;
@@ -599,6 +642,15 @@ pub const RECORD_BUTTON: f32 = 22.;
 pub const RECORD_LEVEL_WIDTH: f32 = 3.;
 pub const RECORD_LEVEL_GAP: f32 = 2.;
 pub const RECORD_LEVEL_HEIGHTS: [f32; 5] = [4., 6., 8., 10., 12.];
+
+/// O conteúdo de um plugin da comunidade.
+pub const PROBLEM_ICON: f32 = 16.;
+pub const PROBLEM_PADDING: f32 = 14.;
+pub const PROBLEM_BUTTON: f32 = 28.;
+/// Uma linha de lista ou de tabela de um plugin.
+pub const PART_ROW: f32 = 30.;
+pub const PART_FIELD: f32 = 240.;
+pub const PART_CHECK: f32 = 16.;
 
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;

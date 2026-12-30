@@ -1,5 +1,5 @@
 use scriba_app::commands::Command;
-use scriba_app::commands::shell::Handler;
+use scriba_app::guests::Run;
 
 use super::*;
 
@@ -372,7 +372,7 @@ fn commands_say_where_they_show(cx: &mut TestAppContext) {
     });
     cx.update(|cx| {
         let registry = &cx.global::<Commands>().registry;
-        let ids = |asks: fn(&Command<Handler>) -> bool| -> Vec<&str> {
+        let ids = |asks: fn(&Command<Run>) -> bool| -> Vec<&str> {
             let asking = registry.iter().filter(|command| asks(command));
             asking.map(|command| command.id).collect()
         };

@@ -77,6 +77,22 @@ fn normalizes_paths() {
 }
 
 #[test]
+fn a_path_is_under_itself_and_its_folders() {
+    assert!(p("a/b.md").is_under(&p("a")));
+    assert!(p("A/b.md").is_under(&p("a")));
+    assert!(p("a/b.md").is_under(&p("a/b.md")));
+    assert!(!p("ab/c.md").is_under(&p("a")));
+}
+
+#[test]
+fn a_path_follows_the_folder_that_moved() {
+    let moved = |path: &str, old: &str, new: &str| p(path).moved(&p(old), &p(new));
+    assert_eq!(moved("a/b.md", "a/b.md", "z.md"), Some(p("z.md")));
+    assert_eq!(moved("A/b/c.md", "a", "x/y"), Some(p("x/y/b/c.md")));
+    assert_eq!(moved("ab/c.md", "a", "x"), None);
+}
+
+#[test]
 fn open_requires_an_existing_folder() {
     let dir = TempDir::new().unwrap();
     assert!(Vault::open(dir.path().join("missing")).is_err());
@@ -629,4 +645,29 @@ fn a_flat_vault_ignores_subfolders() {
         normal.find_note("c", &["base"]).unwrap(),
         Some(p("sub/c.md"))
     );
+}
+
+#[test]
+fn the_real_path_has_no_other_names() {
+    let (dir, vault) = vault();
+    put(&dir, "Secreta/x.md", b"");
+    let real = |path: &str| vault.real_path(&p(path)).unwrap();
+    assert_eq!(real("Secreta/x.md"), p("Secreta/x.md"));
+    assert_eq!(real("Secreta/Nova/y.md"), p("Secreta/Nova/y.md"));
+    if cfg!(windows) {
+        for alias in ["secreta/X.MD", "Secreta./x.md", "Secreta /x.md"] {
+            assert_eq!(real(alias), p("Secreta/x.md"), "{alias}");
+        }
+        assert_eq!(real("SECRETA./nova.md"), p("Secreta/nova.md"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_path_follows_links_inside_the_vault() {
+    let (dir, vault) = vault();
+    put(&dir, "Secreta/x.md", b"");
+    std::os::unix::fs::symlink(dir.path().join("Secreta"), dir.path().join("outra")).unwrap();
+    let real = vault.real_path(&p("outra/nova.md")).unwrap();
+    assert_eq!(real, p("Secreta/nova.md"));
 }

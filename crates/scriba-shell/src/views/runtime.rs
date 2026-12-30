@@ -10,7 +10,7 @@ use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use super::{host, tray, vault_scan};
 use crate::app::{self, AppState};
-use crate::plugins::{self, Registrar};
+use crate::plugins::{self, Question, Registrar};
 use crate::workspace::Workspace;
 use crate::workspace::index::VaultIndex;
 use crate::workspace::panels::VaultModel;
@@ -35,6 +35,11 @@ pub struct Service {
     pub woke: fn(&mut App),
     /// A janela principal voltou a ter o foco.
     pub focused: fn(&mut App),
+    /// No vault aberto, uma nota, arquivo ou pasta passou do primeiro caminho
+    /// para o segundo. A janela está em uso.
+    pub moved: fn(&Path, &VaultPath, &VaultPath, &mut App),
+    /// Uma nota foi gravada pelo Scriba no vault aberto.
+    pub saved: fn(&VaultPath, &mut App),
     /// Outro computador pode ter mudado o que há em `.scriba/`: quem o guarda na
     /// memória relê.
     pub received: fn(&mut App),
@@ -48,6 +53,9 @@ pub struct Service {
     pub leaving: fn(&mut App) -> Option<Task<()>>,
     /// Como `leaving`, só quando a janela vai fechar ou o app sair.
     pub exiting: fn(&mut App) -> Option<Task<()>>,
+    /// O que perguntar antes de a janela fechar ou o app sair; o `exiting` só
+    /// vem depois da resposta. `None` se não há nada a perder.
+    pub ask_exit: fn(&App) -> Option<Question>,
 }
 
 impl Service {
@@ -59,11 +67,14 @@ impl Service {
         running: |_| false,
         woke: |_| {},
         focused: |_| {},
+        moved: |_, _, _, _| {},
+        saved: |_, _| {},
         received: |_| {},
         quit: |_| {},
         off: |_| {},
         leaving: |_| None,
         exiting: |_| None,
+        ask_exit: |_| None,
     };
 }
 
@@ -177,9 +188,33 @@ pub(crate) fn exiting(cx: &mut App) -> Vec<Task<()>> {
     pending
 }
 
+/// A primeira pergunta de quem está no ar antes de sair.
+pub(crate) fn question_before_exit(cx: &App) -> Option<Question> {
+    cx.try_global::<Runtime>()?;
+    let services = services(cx);
+    services.iter().find_map(|service| (service.ask_exit)(cx))
+}
+
 pub(crate) fn focused(cx: &mut App) {
     for service in services(cx) {
         (service.focused)(cx);
+    }
+}
+
+/// No vault em `root`, `old` agora é `new`.
+pub(crate) fn moved(root: &Path, old: &VaultPath, new: &VaultPath, cx: &mut App) {
+    if cx.has_global::<Runtime>() {
+        for service in services(cx) {
+            (service.moved)(root, old, new, cx);
+        }
+    }
+}
+
+pub(crate) fn saved(path: &VaultPath, cx: &mut App) {
+    if cx.has_global::<Runtime>() {
+        for service in services(cx) {
+            (service.saved)(path, cx);
+        }
     }
 }
 

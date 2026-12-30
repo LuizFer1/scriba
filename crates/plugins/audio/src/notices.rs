@@ -7,42 +7,63 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use scriba_shell::i18n::{file_size, t, tf};
+use scriba_shell::plugins::Registrar;
 use scriba_shell::ui::notice::{card, card_button};
+use scriba_shell::views::host;
 
 use crate::input::InputError;
+use crate::labels;
 use crate::recorder::RecordError;
-use crate::service::{Saved, Take};
-use crate::view;
+use crate::service::{End, Saved, Take};
 
 pub(crate) fn fail(key: &str, window: &mut Window, cx: &mut App) {
     window.push_notification(Notification::error(t(key)).title(t("error.title")), cx);
+}
+
+/// A etiqueta, no sistema, do aviso de que a gravação parou sozinha.
+const STOPPED: &str = "audio:stopped";
+
+pub(crate) fn register(cx: &mut Registrar) {
+    host::register_notice_click(cx, &[STOPPED], |_, cx| host::show_main_window(cx));
 }
 
 /// Os avisos do fim de uma gravação.
 pub(crate) fn tell(
     take: &Take,
     saved: Result<Option<Saved>, ()>,
-    failure: Option<RecordError>,
+    end: &End,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let lost = failure == Some(RecordError::Input(InputError::Lost));
-    // O que se ouviu até o microfone sumir entrou: um aviso só diz as duas coisas.
-    if lost && let Ok(Some(saved)) = &saved {
-        tell_lost(take, saved, window, cx);
-        return;
+    let lost = end.failure == Some(RecordError::Input(InputError::Lost));
+    let entered = matches!(saved, Ok(Some(_)));
+    if end.failure.is_some() {
+        tell_stopped(lost, &saved, cx);
     }
-    if let Some(failure) = failure {
-        tell_problem(&failure, window, cx);
+    if let Some(failure) = &end.failure
+        && !(lost && entered)
+    {
+        tell_problem(failure, window, cx);
     }
-    match saved {
-        Ok(Some(saved)) => tell_saved(take, &saved, window, cx),
-        Ok(None) => {}
-        Err(()) => fail("audio.error.save", window, cx),
+    let saved = match saved {
+        Ok(Some(saved)) => saved,
+        Ok(None) => return,
+        Err(()) => return fail("audio.error.save", window, cx),
+    };
+    // O que se ouviu entrou: um aviso só diz isso e o que faltou.
+    if lost {
+        tell_lost(take, &saved, window, cx);
+    }
+    // Um microfone que sumiu já foi dito.
+    let mute = end.mute && !lost;
+    if end.silent || mute {
+        tell_silent(take, &saved, (end, mute), window, cx);
+    } else if !lost {
+        tell_saved(take, &saved, window, cx);
     }
 }
 
-/// O aviso de um problema com o microfone.
+/// O aviso de um problema com o microfone ou com o som do computador.
 #[derive(Debug, PartialEq, Eq)]
 struct Warning {
     title: &'static str,
@@ -51,10 +72,12 @@ struct Warning {
     settings: bool,
 }
 
-/// `None` se a falha não é do microfone.
+/// `None` se a falha não é de nenhum dos dois.
 fn warning_of(failure: &RecordError, windows: bool) -> Option<Warning> {
-    let RecordError::Input(error) = failure else {
-        return None;
+    let error = match failure {
+        RecordError::Input(error) => error,
+        RecordError::Computer(error) => return Some(computer_warning(error)),
+        RecordError::Disk(_) => return None,
     };
     let (title, text, settings) = match error {
         InputError::Unplugged => ("audio.unplugged.title", "audio.unplugged.text", false),
@@ -74,12 +97,35 @@ fn warning_of(failure: &RecordError, windows: bool) -> Option<Warning> {
     })
 }
 
+fn computer_warning(error: &InputError) -> Warning {
+    let (title, text) = match error {
+        InputError::Unplugged => (
+            "audio.output.unplugged.title",
+            "audio.output.unplugged.text",
+        ),
+        InputError::NoDevice | InputError::Lost => {
+            ("audio.output.none.title", "audio.output.none.text")
+        }
+        InputError::Denied | InputError::Other(_) => {
+            ("audio.output.failed.title", "audio.output.failed.text")
+        }
+    };
+    Warning {
+        title,
+        text,
+        settings: false,
+    }
+}
+
 fn tell_problem(failure: &RecordError, window: &mut Window, cx: &mut App) {
     let Some(problem) = warning_of(failure, cfg!(windows)) else {
         fail("audio.error.record", window, cx);
         return;
     };
-    let mut notice = warning(problem.title, t(problem.text), cx);
+    let mut notice = match failure {
+        RecordError::Computer(_) => computer_notice(problem.title, problem.text, cx),
+        _ => warning(problem.title, t(problem.text), cx),
+    };
     if problem.settings {
         notice = notice.pr_0().action(|_, _, cx| {
             card_button("open-microphone-settings", t("audio.open_settings"), cx).on_click(
@@ -104,10 +150,83 @@ fn warning(title: &str, text: SharedString, cx: &App) -> Notification {
     )
 }
 
+/// Um aviso sobre o som do computador.
+fn computer_notice(title: &str, text: &str, cx: &App) -> Notification {
+    card(
+        "audio-computer-warning",
+        IconName::VolumeOff,
+        |theme| theme.warning,
+        t(title),
+        t(text),
+        cx,
+    )
+}
+
+/// Diz de quem não veio som: do computador, do microfone (`mute`) ou de nenhum.
+fn tell_silent(
+    take: &Take,
+    saved: &Saved,
+    (end, mute): (&End, bool),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let notice = match (end.silent, mute) {
+        (true, false) => {
+            computer_notice("audio.output.silent.title", "audio.output.silent.text", cx)
+        }
+        (false, true) if end.meeting => {
+            let title = "audio.mute.only_computer.title";
+            mute_notice(
+                "audio-only-computer",
+                title,
+                "audio.mute.only_computer.text",
+                cx,
+            )
+        }
+        (silent, _) => {
+            let text = match silent {
+                true => "audio.mute.silence.both",
+                false => "audio.mute.silence.text",
+            };
+            mute_notice("audio-silence", "audio.mute.silence.title", text, cx)
+        }
+    };
+    window.push_notification(with_show(notice.autohide(false), take, saved), cx);
+}
+
+fn mute_notice(selector: &'static str, title: &str, text: &str, cx: &App) -> Notification {
+    let icon = IconName::TriangleAlert;
+    card(selector, icon, |theme| theme.warning, t(title), t(text), cx)
+}
+
+/// Diz fora do Scriba que a gravação parou no meio: quem grava pode estar em
+/// outra janela. Se ela nem começou, quem a pediu está olhando.
+fn tell_stopped(lost: bool, saved: &Result<Option<Saved>, ()>, cx: &mut App) {
+    let title = if lost {
+        "audio.lost.title"
+    } else {
+        "audio.error.record"
+    };
+    let body = match saved {
+        Ok(Some(saved)) => entered_text(saved),
+        Ok(None) => return,
+        Err(()) => t("audio.error.save"),
+    };
+    cx.show_system_notification(SystemNotification {
+        tag: STOPPED.into(),
+        title: t(title),
+        body,
+        actions: Vec::new(),
+    });
+}
+
+fn entered_text(saved: &Saved) -> SharedString {
+    let length = labels::spelled(saved.duration);
+    tf("audio.lost.text", &[("time", &length)])
+}
+
 fn tell_lost(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
-    let length = view::spelled(saved.duration);
-    let text = tf("audio.lost.text", &[("time", &length)]);
-    let notice = warning("audio.lost.title", text, cx);
+    let notice = warning("audio.lost.title", entered_text(saved), cx);
     window.push_notification(with_show(notice, take, saved), cx);
 }
 
@@ -126,7 +245,7 @@ fn tell_saved(take: &Take, saved: &Saved, window: &mut Window, cx: &mut App) {
 }
 
 fn summary(duration: Duration, bytes: usize) -> String {
-    format!("{} · {}", view::spelled(duration), file_size(bytes))
+    format!("{} · {}", labels::spelled(duration), file_size(bytes))
 }
 
 /// O botão "Ver na nota".
@@ -159,7 +278,7 @@ mod tests {
     use super::{InputError, RecordError, warning_of};
 
     #[test]
-    fn each_microphone_problem_says_what_to_do() {
+    fn each_problem_says_what_to_do() {
         let of = |error, windows| {
             let found = warning_of(&RecordError::Input(error), windows)?;
             Some((found.title, found.settings))
@@ -174,6 +293,16 @@ mod tests {
         let linux = Some(("audio.denied.title_linux", false));
         assert_eq!(of(InputError::Denied, false), linux);
         assert_eq!(of(InputError::Other("x".into()), true), None);
+        // Do computador, o aviso é sempre dele, e não do microfone.
+        for (error, title) in [
+            (InputError::Unplugged, "audio.output.unplugged.title"),
+            (InputError::NoDevice, "audio.output.none.title"),
+            (InputError::Denied, "audio.output.failed.title"),
+            (InputError::Other("x".into()), "audio.output.failed.title"),
+        ] {
+            let found = warning_of(&RecordError::Computer(error), true).unwrap();
+            assert_eq!((found.title, found.settings), (title, false));
+        }
         let full = RecordError::Disk(std::io::ErrorKind::StorageFull);
         assert_eq!(warning_of(&full, true), None);
     }

@@ -511,10 +511,54 @@ fn a_bad_standalone_folders_value_falls_back_to_empty() {
 }
 
 #[test]
+fn a_sound_device_that_cannot_be_read_goes_back_to_the_system_one() {
+    let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio;
+    let pinned = |device: &str| format!(r#"{{"audio":{{"speed":1.5,{device}}}}}"#);
+    let audio = read(&pinned(r#""output":{"id":"wasapi:a","name":"Fone"}"#));
+    let output = audio.output.clone().unwrap();
+    assert_eq!(
+        (output.id.as_str(), output.name.as_str()),
+        ("wasapi:a", "Fone")
+    );
+    assert_eq!(audio.microphone, None);
+    let saved = serde_json::to_value(&audio).unwrap();
+    assert_eq!(saved["output"]["id"], "wasapi:a");
+
+    for broken in ["3", "null", r#""Fone""#, r#"{"id":"wasapi:a"}"#] {
+        for key in ["output", "microphone"] {
+            let audio = read(&pinned(&format!(r#""{key}":{broken}"#)));
+            assert_eq!((audio.output, audio.microphone), (None, None), "{broken}");
+            assert_eq!(audio.speed, 1.5, "o resto fica");
+        }
+    }
+    let default = serde_json::to_value(read("{}")).unwrap();
+    assert!(default.get("output").is_none());
+}
+
+#[test]
 fn the_audio_speed_stays_in_range() {
     let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio.speed;
     assert_eq!(read(r#"{}"#), 1.0);
     assert_eq!(read(r#"{"audio":{"speed":1.5}}"#), 1.5);
     assert_eq!(read(r#"{"audio":{"speed":9}}"#), 2.0);
     assert_eq!(read(r#"{"audio":{"speed":"x"}}"#), 1.0);
+}
+
+#[test]
+fn the_transcription_choices_keep_what_this_version_does_not_know() {
+    let read = |json: &str| Settings::parse(json.as_bytes()).unwrap().audio;
+    let json =
+        r#"{"audio":{"transcription":{"model":"huge","language":"xx","clean":true,"new":1}}}"#;
+    let audio = read(json);
+    assert_eq!(audio.transcription.model.as_deref(), Some("huge"));
+    assert!(audio.transcription.clean);
+    let saved = serde_json::to_value(&audio).unwrap();
+    let wanted: serde_json::Value = serde_json::from_str(json).unwrap();
+    assert_eq!(saved["transcription"], wanted["audio"]["transcription"]);
+
+    let broken = read(r#"{"audio":{"speed":1.5,"transcription":{"model":3,"clean":"x"}}}"#);
+    assert_eq!(broken.transcription, Transcription::default());
+    assert_eq!(broken.speed, 1.5);
+    let saved = serde_json::to_value(&broken).unwrap();
+    assert!(saved.get("transcription").is_none());
 }

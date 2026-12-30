@@ -17,6 +17,8 @@ pub(super) struct Scope<'a> {
     pub from: &'a VaultPath,
     /// Os blocos demorados, na ordem em que aparecem no documento.
     pub later: &'a RefCell<Vec<Later>>,
+    /// O texto não é do vault: links e imagens viram só o nome.
+    pub outside: bool,
     stack: Vec<(VaultPath, String)>,
 }
 
@@ -26,6 +28,7 @@ impl<'a> Scope<'a> {
             host,
             from,
             later,
+            outside: false,
             stack: vec![(from.clone(), String::new())],
         }
     }
@@ -55,6 +58,9 @@ pub(super) fn render(scope: &Scope, pending: Pending, source: &str) -> Event<'st
     }
     let size = wiki.then(|| pending.text.parse::<u32>().ok()).flatten();
     let alt = if size.is_some() { file } else { &pending.text };
+    if scope.outside {
+        return text(alt);
+    }
     if is_external(&pending.dest) {
         let href = html::attr(&pending.dest);
         return Event::Html(format!("<a href=\"{href}\">{}</a>", html::attr(alt)).into());
@@ -100,6 +106,7 @@ fn embed(scope: &Scope, target: &str, raw: &str) -> Event<'static> {
         host: scope.host,
         from: &origin,
         later: scope.later,
+        outside: scope.outside,
         stack,
     };
     let inner = html::body(&found.text, &child);

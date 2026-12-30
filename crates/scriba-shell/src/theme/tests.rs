@@ -212,3 +212,21 @@ fn zoom_scales_the_rem_size(cx: &mut TestAppContext) {
         assert_eq!(cx.theme().font_size, gpui_kit::px(UI_FONT_SIZE));
     });
 }
+
+#[gpui_kit::test]
+fn the_notices_fit_their_text_at_any_zoom(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let mut appearance = Appearance::default();
+        apply(&appearance, None, cx);
+        let notices = &cx.theme().notification;
+        assert_eq!(notices.width, gpui_kit::px(470.0));
+        // Sobre a barra de status, no canto de baixo, longe dos botões do alto.
+        assert_eq!(notices.placement, gpui_kit::Anchor::BottomRight);
+        assert_eq!(notices.margins.right, gpui_kit::px(24.0));
+        assert_eq!(notices.margins.bottom, gpui_kit::px(52.0));
+        appearance.zoom = 1.5;
+        apply(&appearance, None, cx);
+        assert_eq!(cx.theme().notification.width, gpui_kit::px(705.0));
+    });
+}

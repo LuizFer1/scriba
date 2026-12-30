@@ -237,6 +237,10 @@ pub struct MarkdownEditor {
     options: EditorOptions,
     /// Sobre um cartão, que tem a cor do fundo dos blocos de código.
     raised: bool,
+    /// Só mostra o texto, todo, sem rolagem nem edição.
+    still: bool,
+    /// Num cartão ou painel: títulos e espaços menores que os de uma nota.
+    compact: bool,
     /// Vista desenhada no topo da primeira unidade, rolando com a nota.
     header: Option<AnyView>,
     labels: EditorLabels,
@@ -339,6 +343,8 @@ impl MarkdownEditor {
             options: EditorOptions::default(),
             header: None,
             raised: false,
+            still: false,
+            compact: false,
             labels: EditorLabels::default(),
             inline_fields: None,
             today: SharedString::default(),

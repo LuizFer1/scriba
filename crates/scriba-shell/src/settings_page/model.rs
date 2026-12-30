@@ -7,7 +7,7 @@ use scriba_core::search::fold_text;
 
 use super::registry::Group;
 use crate::i18n::{Lang, language, t, t_in};
-use crate::theme::metrics::SPACE_6;
+use crate::theme::metrics::{SETTINGS_EXPLAINED_TOP, SPACE_6};
 
 /// Desenha uma parte da página quando ela está aberta.
 pub(super) type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
@@ -50,8 +50,12 @@ impl Row {
 
 pub struct Section {
     pub(super) title_key: Option<&'static str>,
-    /// O que vai ao lado do título ("definido em theme.json").
+    /// O que vai ao lado do título ("definido em theme.json", um campo de busca).
     pub(super) badge: Option<Build>,
+    /// O que a seção faz, sob o título.
+    pub(super) help_key: Option<&'static str>,
+    /// Uma ressalva sobre as linhas, sob o cartão.
+    pub(super) note_key: Option<&'static str>,
     pub(super) rows: Vec<Row>,
     /// Num cartão com divisores; sem ele, as linhas ficam soltas (os cartões de tema).
     pub(super) framed: bool,
@@ -64,28 +68,44 @@ impl Section {
         Self {
             title_key: Some(title_key),
             badge: None,
+            help_key: None,
+            note_key: None,
             rows,
             framed: true,
             top: SPACE_6,
         }
     }
 
-    pub(super) fn bare(title_key: Option<&'static str>, rows: Vec<Row>) -> Self {
+    pub fn bare(title_key: Option<&'static str>, rows: Vec<Row>) -> Self {
         Self {
             title_key,
             badge: None,
+            help_key: None,
+            note_key: None,
             rows,
             framed: false,
             top: SPACE_6,
         }
     }
 
-    pub(super) fn top(mut self, top: f32) -> Self {
+    pub fn top(mut self, top: f32) -> Self {
         self.top = top;
         self
     }
 
-    pub(super) fn badge<E: IntoElement>(
+    /// Explica a seção antes das linhas, e o que elas não dizem, depois.
+    pub fn explained(mut self, help_key: &'static str, note_key: Option<&'static str>) -> Self {
+        (self.help_key, self.note_key) = (Some(help_key), note_key);
+        self.top(SETTINGS_EXPLAINED_TOP)
+    }
+
+    /// Uma ressalva sob o cartão.
+    pub fn note(mut self, note_key: &'static str) -> Self {
+        self.note_key = Some(note_key);
+        self
+    }
+
+    pub fn badge<E: IntoElement>(
         mut self,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {
@@ -165,6 +185,15 @@ impl Page {
     ) -> Self {
         self.aside = Some((top, build(draw)));
         self
+    }
+
+    /// Se a busca acha algo nela.
+    pub(super) fn finds(&self, query: &str) -> bool {
+        titled(self.title_key, query)
+            || self.sections.iter().any(|section| {
+                section.title_key.is_some_and(|key| titled(key, query))
+                    || section.rows.iter().any(|row| matches(&row.words, query))
+            })
     }
 
     /// Só as linhas que a busca acha; uma página ou seção achada pelo título

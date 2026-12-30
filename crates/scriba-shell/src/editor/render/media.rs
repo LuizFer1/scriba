@@ -7,7 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::links::{EMBED_DEPTH, percent_decode};
-use scriba_core::preview::{Image, UnitKind};
+use scriba_core::preview::{Image, Unit, UnitKind, unit_at};
 use scriba_core::vault::VaultPath;
 
 use super::Row;
@@ -30,6 +30,9 @@ pub struct EmbedFile {
     pub label: String,
     /// Falso dentro de uma nota embutida.
     pub interactive: bool,
+    /// Onde a linha dele acaba no texto da nota, para pôr algo logo abaixo;
+    /// `None` se a nota não está em edição.
+    pub ends: Option<usize>,
 }
 
 pub type EmbedRenderer = Rc<dyn Fn(&EmbedFile, &mut Window, &mut App) -> AnyElement>;
@@ -39,6 +42,17 @@ pub(super) fn is_image_path(target: &str) -> bool {
     [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"]
         .iter()
         .any(|extension| target.ends_with(extension))
+}
+
+/// As linhas de um texto dentro de outra coisa, que não se editam nem se clicam.
+struct Lines<'a> {
+    source: &'a str,
+    units: &'a [Unit],
+    origin: Option<&'a VaultPath>,
+    /// Onde começam os identificadores delas.
+    base: usize,
+    depth: u8,
+    limit: usize,
 }
 
 impl MarkdownEditor {
@@ -135,6 +149,33 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
+        let (renderer, file) = self.embed_file(row.source, image, row.origin, row.keyed)?;
+        Some(renderer(&file, window, cx))
+    }
+
+    /// O arquivo embutido na linha do cursor que um plugin desenha.
+    pub fn file_at_cursor(&self) -> Option<EmbedFile> {
+        let cursor = self.cursor();
+        let unit = self.units.get(unit_at(&self.units, cursor))?;
+        let before = self.source[..cursor].rfind('\n').map_or(0, |at| at + 1);
+        let after = self.source[cursor..].find('\n');
+        let line = before..after.map_or(self.source.len(), |at| cursor + at);
+        let on_line = |image: &&Image| line.contains(&image.range.start);
+        let files = unit.images.iter().filter(on_line);
+        let mut files =
+            files.filter_map(|image| Some(self.embed_file(&self.source, image, None, true)?.1));
+        files.next()
+    }
+
+    /// Quem desenha o arquivo de `image`, escrito em `source`, e o que ele
+    /// recebe. `keyed` é falso dentro de uma nota embutida.
+    fn embed_file(
+        &self,
+        source: &str,
+        image: &Image,
+        origin: Option<&VaultPath>,
+        keyed: bool,
+    ) -> Option<(EmbedRenderer, EmbedFile)> {
         if is_image_path(&image.target) || image.target.contains("://") {
             return None;
         }
@@ -147,13 +188,18 @@ impl MarkdownEditor {
         let renderer = whole.or_else(|| self.resources.embed_renderer(cut))?;
         // Sem `|`, o texto alternativo é o próprio alvo.
         let label = Some(&image.alt).filter(|alt| **alt != image.target);
+        let line_end = || {
+            let rest = &source[image.range.end..];
+            image.range.end + rest.find(['\r', '\n']).unwrap_or(rest.len())
+        };
         let file = EmbedFile {
-            path: self.resources.file(name, row.origin),
+            ends: (keyed && !self.reading()).then(line_end),
+            path: self.resources.file(name, origin),
             label: label.cloned().unwrap_or_default(),
-            interactive: row.keyed,
+            interactive: keyed,
             target,
         };
-        Some(renderer(&file, window, cx))
+        Some((renderer, file))
     }
 
     fn render_embed(
@@ -164,32 +210,77 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut element = div()
+        let lines = Lines {
+            source: &embed.source,
+            units: &embed.units,
+            origin: embed.origin.as_ref(),
+            base,
+            depth,
+            limit: EMBED_LIMIT,
+        };
+        let element = div()
             .id(("embed", base))
             .debug_selector(move || format!("embed-{depth}"))
             .w_full()
             .border_l_2()
             .border_color(cx.theme().border)
             .pl(px(12.));
+        element
+            .children(self.render_lines(lines, window, cx))
+            .into_any_element()
+    }
+
+    /// O texto todo, da altura dele: as linhas de um embed, sem a nota em volta.
+    pub(in crate::editor) fn render_still(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (source, units) = (self.source.clone(), self.units.clone());
+        let lines = Lines {
+            source: &source,
+            units: &units,
+            origin: None,
+            base: 0,
+            depth: 1,
+            limit: usize::MAX,
+        };
+        let family = self.text_family(cx);
+        div()
+            .w_full()
+            .font_family(family)
+            .text_size(self.appearance.font_size)
+            .line_height(relative(self.appearance.line_height))
+            .children(self.render_lines(lines, window, cx))
+            .into_any_element()
+    }
+
+    fn render_lines(
+        &mut self,
+        lines: Lines,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         // As propriedades são da nota, não do trecho incorporado.
         let reading = self.reading();
-        let shown = embed
+        let shown = lines
             .units
             .iter()
             .filter(|unit| unit.kind != UnitKind::Frontmatter)
             .filter(|unit| !(reading && unit.in_comment));
-        for (ix, unit) in shown.take(EMBED_LIMIT).enumerate() {
+        let mut rows = Vec::new();
+        for (ix, unit) in shown.take(lines.limit).enumerate() {
             let row = Row {
-                source: &embed.source,
+                source: lines.source,
                 unit,
-                ix: base.wrapping_add(ix),
+                ix: lines.base.wrapping_add(ix),
                 revealed: false,
                 keyed: false,
-                depth,
-                origin: embed.origin.as_ref(),
+                depth: lines.depth,
+                origin: lines.origin,
             };
-            element = element.child(self.render_row(&row, window, cx));
+            rows.push(self.render_row(&row, window, cx));
         }
-        element.into_any_element()
+        rows
     }
 }

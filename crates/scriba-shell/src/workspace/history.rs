@@ -2,7 +2,6 @@
 
 use scriba_core::vault::VaultPath;
 
-use super::tabs::is_under;
 use crate::settings::HistoryEntry;
 
 /// No máximo tantas entradas; as mais antigas saem primeiro.
@@ -137,19 +136,16 @@ impl History {
     pub fn remove(&mut self, path: &VaultPath) {
         let before = self.entries[..self.at.min(self.entries.len())]
             .iter()
-            .filter(|visit| is_under(&visit.path, path))
+            .filter(|visit| visit.path.is_under(path))
             .count();
-        self.entries.retain(|visit| !is_under(&visit.path, path));
+        self.entries.retain(|visit| !visit.path.is_under(path));
         self.at = (self.at - before).min(self.entries.len().saturating_sub(1));
     }
 
     /// Renomear ou mover `old` para `new` vale também para o que está dentro.
     pub fn retarget(&mut self, old: &VaultPath, new: &VaultPath) {
         for visit in &mut self.entries {
-            if is_under(&visit.path, old)
-                && let Some(rest) = visit.path.as_str().get(old.as_str().len()..)
-                && let Ok(path) = VaultPath::new(&format!("{new}{rest}"))
-            {
+            if let Some(path) = visit.path.moved(old, new) {
                 visit.path = path;
             }
         }

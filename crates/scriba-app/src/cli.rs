@@ -28,6 +28,8 @@ pub enum Invocation {
     Mcp {
         vault: Option<String>,
     },
+    /// Conferir o plugin da comunidade desta pasta.
+    CheckPlugin(PathBuf),
     /// Abrir a janela, com o pedido que ela deve cumprir (se houver).
     Launch(Option<Request>),
 }
@@ -58,6 +60,7 @@ pub enum Usage {
     UnknownOption(String),
     Unexpected(String),
     TaskNeedsAdd,
+    PluginNeedsCheck,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +80,8 @@ pub enum CliError {
     TaskNeedsNote,
     /// `mcp` com o plugin Agentes de IA desligado.
     AgentsOff,
+    /// O plugin conferido não está pronto; a mensagem já é a final.
+    Plugin(String),
     /// O pedido passa do limite do canal entre instâncias.
     TooLarge,
 }
@@ -113,6 +118,7 @@ impl CliError {
             Self::TaskOff => t("external.task_off").to_string(),
             Self::TaskNeedsNote => t("external.task_needs_note").to_string(),
             Self::TooLarge => t("cli.error.too_large").to_string(),
+            Self::Plugin(why) => why.clone(),
             Self::AgentsOff => t("mcp.error.agents_off").to_string(),
             Self::Lookup(error) => tf("cli.error.lookup", &[("error", error)]).to_string(),
         }
@@ -127,6 +133,7 @@ impl Usage {
             Self::UnknownOption(option) => ("cli.error.unknown_option", option.as_str()),
             Self::Unexpected(arg) => ("cli.error.unexpected", arg.as_str()),
             Self::TaskNeedsAdd => return t("cli.error.task_add").to_string(),
+            Self::PluginNeedsCheck => return t("cli.error.plugin_check").to_string(),
         };
         tf(key, &[("arg", arg)]).to_string()
     }
@@ -172,6 +179,13 @@ pub fn parse(
         return Ok(Invocation::Mcp {
             vault: scan.option("--vault"),
         });
+    }
+    if args.first().map(String::as_str) == Some("plugin") {
+        if args.get(1).map(String::as_str) != Some("check") {
+            return Err(CliError::Usage(Usage::PluginNeedsCheck));
+        }
+        let folder = Scan::new(&args[2..], &[])?.single("folder")?;
+        return Ok(Invocation::CheckPlugin(cwd.join(folder)));
     }
     let request = match args.first().map(String::as_str) {
         Some(name @ ("open" | "new" | "task")) => Some(subcommand(name, &args[1..], cwd, known)?),

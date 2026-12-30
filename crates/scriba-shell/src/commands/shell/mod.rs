@@ -7,9 +7,10 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::{Command, CommandRegistry, Keymap, strokes};
+use super::{Command, CommandRegistry, Keymap, is_valid_keys, same_keys, strokes};
 use crate::app;
 use crate::editor::MarkdownEditor;
+use crate::guests::Run;
 use crate::plugins::{BASE, Registrar, is_on};
 use crate::workspace::Workspace;
 
@@ -33,9 +34,13 @@ pub struct RunCommand {
 
 pub type Handler = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
 
+fn shared(command: Command<Handler>) -> Command<Run> {
+    command.map(|run| Rc::new(run) as Run)
+}
+
 #[derive(Default)]
 pub struct Commands {
-    pub registry: CommandRegistry<Handler>,
+    pub registry: CommandRegistry<Run>,
     /// Atalhos efetivos, depois do que o usuário configurou.
     pub keymap: Keymap,
     /// Muda a cada [`rebind`]: os atalhos de montagens anteriores não valem.
@@ -49,7 +54,7 @@ impl Global for Commands {}
 pub fn init(cx: &mut App) {
     let mut registry = CommandRegistry::default();
     for command in list::all() {
-        registry.register(BASE, command);
+        registry.register(BASE, shared(command));
     }
     cx.set_global(Commands {
         registry,
@@ -59,6 +64,11 @@ pub fn init(cx: &mut App) {
 
 /// Registra o comando de uma feature, no fim; um id repetido é recusado.
 pub fn register_command(cx: &mut Registrar, command: Command<Handler>) -> bool {
+    register_run(cx, shared(command))
+}
+
+/// Como [`register_command`], para o que só se conhece com o app aberto.
+pub(crate) fn register_run(cx: &mut Registrar, command: Command<Run>) -> bool {
     let owner = cx.owner();
     let commands = cx.global_mut::<Commands>();
     commands.registry.register(owner, command)
@@ -68,7 +78,27 @@ pub fn register_command(cx: &mut Registrar, command: Command<Handler>) -> bool {
 pub fn register_command_after(cx: &mut Registrar, anchor: &str, command: Command<Handler>) -> bool {
     let owner = cx.owner();
     let commands = cx.global_mut::<Commands>();
-    commands.registry.register_after(owner, anchor, command)
+    commands
+        .registry
+        .register_after(owner, anchor, shared(command))
+}
+
+/// Tira os comandos de `owner`; os atalhos dele saem no próximo [`rebind`].
+pub(crate) fn unregister(cx: &mut App, owner: &str) {
+    cx.global_mut::<Commands>().registry.remove(owner);
+}
+
+/// Se `keys` não é um atalho, ou já é de um comando, mesmo desligado, ou do
+/// editor.
+pub(crate) fn is_taken(keys: &str, cx: &App) -> bool {
+    let overrides = &app::settings(cx).keybindings;
+    let registry = &cx.global::<Commands>().registry;
+    let stored = registry
+        .iter_all()
+        .flat_map(|(_, command, _)| command.stored_keys(overrides));
+    !is_valid_keys(keys)
+        || stored.into_iter().any(|own| same_keys(own, keys))
+        || used_elsewhere("", keys, cx)
 }
 
 /// Com todos os comandos registrados: liga os atalhos e avisa os personalizados
@@ -223,7 +253,11 @@ pub fn used_elsewhere(command: &str, keys: &str, cx: &App) -> bool {
 
 /// Executa um comando pelo id.
 pub fn run(workspace: &mut Workspace, id: &str, window: &mut Window, cx: &mut Context<Workspace>) {
-    let handler = cx.global::<Commands>().registry.get(id).map(|c| c.run);
+    let handler = cx
+        .global::<Commands>()
+        .registry
+        .get(id)
+        .map(|c| c.run.clone());
     if let Some(handler) = handler {
         handler(workspace, window, cx);
     }

@@ -538,19 +538,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(fs) = self.fs(cx) else { return false };
         let content = match file_kinds(cx).of(path) {
             Some(kind) if content.is_empty() => kind.empty,
             _ => content,
         };
-        match fs.create_note_at(path, content) {
-            Ok(path) => {
-                self.refresh_tree(cx);
-                self.index.update(cx, |index, cx| {
-                    index.note_saved(&path, content, cx);
-                });
-                true
-            }
+        match self.create_note(path, content, cx) {
+            Ok(_) => true,
             Err(error) => {
                 self.report(error, window, cx);
                 false

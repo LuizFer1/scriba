@@ -400,6 +400,52 @@ fn reports_links_with_their_targets() {
 }
 
 #[test]
+fn a_file_alone_in_its_line_is_a_unit_of_its_own() {
+    let texts = |source: &str| -> Vec<(String, bool)> {
+        let found = units(source);
+        let of = |unit: &Unit| {
+            let media = unit.is_media_only(source);
+            (source[unit.range.clone()].to_owned(), media)
+        };
+        found.iter().map(of).collect()
+    };
+    let is = |text: &str, media| (text.to_owned(), media);
+    let source = "um **dois**\n![[a.flac]]\n![[b.wav|B]]\ntrês";
+    let wanted = [
+        is("um **dois**\n", false),
+        is("![[a.flac]]\n", true),
+        is("![[b.wav|B]]\n", true),
+        is("três", false),
+    ];
+    assert_eq!(texts(source), wanted);
+    // A quebra que separa as unidades não aparece no texto.
+    let first = &units(source)[0];
+    let content = first
+        .segments
+        .iter()
+        .filter(|one| one.role == Role::Content);
+    let content: String = content.map(|one| &source[one.range.clone()]).collect();
+    assert_eq!(content, "um dois");
+
+    let list = "- item\n  ![[a.flac]]\n";
+    let found = units(list);
+    assert!(found[0].marker.is_some() && found[1].marker.is_none());
+    assert_eq!(
+        (found[1].list_depth, found[1].is_media_only(list)),
+        (1, true)
+    );
+
+    // No meio da frase, e as imagens, ficam onde estão.
+    for whole in [
+        "um\n![[a.flac]] dois",
+        "um\n![[foto.png]]",
+        "um\n![x](a.flac)",
+    ] {
+        assert_eq!(texts(whole), [is(whole, false)]);
+    }
+}
+
+#[test]
 fn images_and_embeds_become_one_object_when_hidden() {
     let source = "antes ![alt](a.png) depois\n\n![[nota]]\n";
     let units = units(source);

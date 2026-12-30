@@ -9,6 +9,7 @@ use gpui_kit::{App, Global, SharedString};
 
 use crate::app::{self, AppState};
 use crate::commands::shell;
+use crate::guests;
 use crate::i18n::{Locales, t};
 use crate::settings::Settings;
 
@@ -43,13 +44,24 @@ pub enum Profile {
     Manual,
 }
 
-/// Uma pergunta antes de desligar um plugin.
+/// Uma pergunta antes de desligar um plugin ou de sair do app.
 pub struct Question {
     pub title: SharedString,
     pub text: SharedString,
     pub ok: SharedString,
     /// O trecho de `text` que o diálogo destaca.
     pub strong: Option<SharedString>,
+    pub other: Option<Other>,
+}
+
+/// Um segundo jeito de responder a uma [`Question`]: o botão, e o que fazer
+/// antes de seguir.
+#[derive(Clone)]
+pub struct Other {
+    pub label: SharedString,
+    pub first: fn(&mut App),
+    /// É a resposta que não perde nada: o botão principal, e o que Enter faz.
+    pub main: bool,
 }
 
 /// Como a página Plugins apresenta um plugin. Os textos saem do id:
@@ -172,8 +184,11 @@ impl DerefMut for Registrar<'_> {
 }
 
 /// Se o usuário quer o plugin ligado; sem escolha, sim, menos o que chega
-/// desligado.
+/// desligado e os convidados.
 pub fn chosen(cx: &App, id: &str) -> bool {
+    if guests::is_guest(cx, id) {
+        return app::settings(cx).plugins.get(id) == Some(&true);
+    }
     !is_new(cx, id) && app::settings(cx).chosen(id)
 }
 
@@ -254,11 +269,15 @@ pub fn turn_off(cx: &mut App, id: &str) {
     set_on(cx, &ids, false);
 }
 
+/// Os que são uma escolha da pessoa: o que está fora da página não é.
+fn choosable(cx: &App) -> impl Iterator<Item = &Plugin> {
+    catalogue(cx).iter().filter(|plugin| plugin.about.is_some())
+}
+
 /// A escolha de cada plugin numa das duas opções da primeira abertura: só notas
 /// ou, com `full`, tudo.
 pub fn profile(cx: &App, full: bool) -> BTreeMap<String, bool> {
-    catalogue(cx)
-        .iter()
+    choosable(cx)
         .map(|plugin| {
             let on = match plugin.profile {
                 Profile::Notes => true,
@@ -288,8 +307,7 @@ pub(crate) fn mark(cx: &App, draft: &mut BTreeMap<String, bool>, id: &str, on: b
 /// cita fica ligado.
 pub fn choose(cx: &mut App, on: &BTreeMap<String, bool>) {
     let wanted = |id: &str| on.get(id).copied().unwrap_or(true);
-    let mut choices: BTreeMap<String, bool> = catalogue(cx)
-        .iter()
+    let mut choices: BTreeMap<String, bool> = choosable(cx)
         .map(|plugin| (plugin.id.to_owned(), wanted(plugin.id)))
         .collect();
     for plugin in catalogue(cx).iter().filter(|plugin| wanted(plugin.id)) {

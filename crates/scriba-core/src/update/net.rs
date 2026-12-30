@@ -33,7 +33,8 @@ pub trait Fetch {
     fn ask(&self, url: &str) -> io::Result<Response>;
 
     /// Pede `url`, seguindo redirecionamentos. Só com status 200 copia o
-    /// conteúdo para `out`, sem passar de `limit` bytes.
+    /// conteúdo para `out`; se ele passa de `limit` bytes, o erro é
+    /// [`io::ErrorKind::FileTooLarge`].
     fn get(&self, url: &str, limit: u64, out: &mut dyn Write) -> io::Result<Response>;
 }
 

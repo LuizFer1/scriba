@@ -14,8 +14,8 @@ use scriba_shell::theme::metrics::{
 };
 use scriba_shell::views::host::{self, StatusItem};
 
+use crate::labels;
 use crate::service::{Live, Recording, Stage};
-use crate::view;
 
 pub(crate) fn register(cx: &mut scriba_shell::plugins::Registrar) {
     host::register_status_item(
@@ -71,7 +71,7 @@ fn live_item(live: &Live, cx: &App) -> AnyElement {
             "audio.pause_recording",
         )
     };
-    let time = view::clock_time(live.duration);
+    let time = labels::clock_time(live.duration);
     let shown = format!("recording-time-{time}");
     item(selector, cx)
         .text_color(theme.foreground)
@@ -94,7 +94,7 @@ fn live_item(live: &Live, cx: &App) -> AnyElement {
                 .flex_none()
                 .debug_selector(move || shown.clone())
                 .font_semibold()
-                .font_features(view::tabular())
+                .font_features(labels::tabular())
                 .child(time),
         )
         .when(!live.paused, |this| this.child(level(live.level, cx)))

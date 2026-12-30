@@ -1,12 +1,37 @@
 //! O tocador dos áudios embutidos na nota, sobre um vault temporário e com uma
 //! saída de som de mentira, que "toca" só o que o teste deixa. Gravar pelo app,
-//! com um microfone de mentira, está em `audio/record.rs`; fechar, recuperar e
-//! os avisos, em `audio/leaving.rs`.
+//! com um microfone de mentira, está em `audio/record.rs`, e uma reunião, em
+//! `audio/meeting.rs`, com a falta do som do computador em `audio/outputs.rs` e a do microfone em
+//! `audio/mute.rs`;
+//! fechar, recuperar e os avisos, em `audio/leaving.rs`; transcrever, em
+//! `audio/transcribe.rs`, com o texto que não se perde em
+//! `audio/transcribe_kept.rs` e as telas em `audio/transcribe_models.rs` e
+//! `audio/transcribe_player.rs`; de quem é cada fala, em `audio/speakers.rs`.
 
 #[path = "audio/leaving.rs"]
 mod leaving;
+#[path = "audio/meeting.rs"]
+mod meeting;
+#[path = "audio/mute.rs"]
+mod mute;
+#[path = "audio/outputs.rs"]
+mod outputs;
 #[path = "audio/record.rs"]
 mod record;
+#[path = "audio/speakers.rs"]
+mod speakers;
+#[path = "audio/transcribe.rs"]
+mod transcribe;
+#[path = "audio/transcribe_kept.rs"]
+mod transcribe_kept;
+#[path = "audio/transcribe_meeting.rs"]
+mod transcribe_meeting;
+#[path = "audio/transcribe_models.rs"]
+mod transcribe_models;
+#[path = "audio/transcribe_player.rs"]
+mod transcribe_player;
+#[path = "audio/transcribe_voices.rs"]
+mod transcribe_voices;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -34,16 +59,22 @@ const RATE: u32 = 8_000;
 
 /// `seconds` de silêncio em WAV, mono e 16 bits.
 pub(crate) fn wav(seconds: u32) -> Vec<u8> {
-    let data = RATE * 2 * seconds;
+    wav_of(seconds, 1)
+}
+
+/// Como [`wav`], com `channels` canais.
+fn wav_of(seconds: u32, channels: u8) -> Vec<u8> {
+    let frame = 2 * channels;
+    let data = RATE * u32::from(frame) * seconds;
     let mut bytes = Vec::new();
     bytes.extend(b"RIFF");
     bytes.extend((36 + data).to_le_bytes());
     bytes.extend(b"WAVEfmt ");
     bytes.extend(16u32.to_le_bytes());
-    bytes.extend([1, 0, 1, 0]);
+    bytes.extend([1, 0, channels, 0]);
     bytes.extend(RATE.to_le_bytes());
-    bytes.extend((RATE * 2).to_le_bytes());
-    bytes.extend([2, 0, 16, 0]);
+    bytes.extend((RATE * u32::from(frame)).to_le_bytes());
+    bytes.extend([frame, 0, 16, 0]);
     bytes.extend(b"data");
     bytes.extend(data.to_le_bytes());
     bytes.resize(bytes.len() + data as usize, 0);
@@ -105,16 +136,26 @@ impl Rig<'_> {
         self.until(selector, |rig| rig.cx.debug_bounds(selector).is_some());
     }
 
+    /// Um diálogo ou aviso que fecha ainda é desenhado por um instante.
+    pub(crate) fn leaves(&mut self, selector: &'static str) {
+        self.until(selector, |rig| rig.cx.debug_bounds(selector).is_none());
+    }
+
     pub(crate) fn click(&mut self, selector: &'static str) {
-        self.shows(selector);
-        let bounds = self.cx.debug_bounds(selector).expect(selector);
+        // Um aviso chega deslizando: espera ele parar.
+        let mut last = None;
+        self.until(selector, |rig| {
+            let bounds = rig.cx.debug_bounds(selector);
+            bounds.is_some() && std::mem::replace(&mut last, bounds) == bounds
+        });
+        let bounds = last.expect(selector);
         self.cx
             .simulate_click(bounds.center(), Modifiers::default());
         settle(self.cx);
     }
 
     /// Aperta e solta a tecla: os botões só agem ao soltar.
-    fn press(&mut self, key: &'static str) {
+    pub(crate) fn press(&mut self, key: &'static str) {
         keys(self.cx, key);
         let keystroke = Keystroke::parse(key).unwrap();
         self.cx.simulate_event(KeyUpEvent { keystroke });
@@ -218,6 +259,20 @@ fn only_one_audio_plays(cx: &mut TestAppContext) {
     rig.shows("audio-playing-c.wav");
     rig.shows("audio-stopped-a.wav");
     rig.until("trocar de saída", |rig| rig.open_tapes() == [false, true]);
+}
+
+#[gpui_kit::test]
+fn an_audio_right_below_a_sentence_has_its_player(cx: &mut TestAppContext) {
+    let note = "# Nota\n\nA reunião de hoje:\n![[a.wav]]\nFim.\n";
+    let mut rig = rig(cx, note);
+    rig.shows("audio-stopped-a.wav");
+    rig.start();
+    // O cursor passa pela linha do áudio, e o texto não muda.
+    keys(rig.cx, "ctrl-home down down down down");
+    type_text(rig.cx, "O ");
+    let shell = rig.shell.clone();
+    let text = shell.read_with(rig.cx, |shell, _| shell.active_text().map(str::to_owned));
+    assert_eq!(text.unwrap(), note.replace("Fim.", "O Fim."));
 }
 
 #[gpui_kit::test]

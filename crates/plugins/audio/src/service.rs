@@ -1,5 +1,6 @@
-//! A gravação do app, uma de cada vez: começa na nota em foco e, ao parar, vira
-//! FLAC na pasta de anexos e entra na nota onde o cursor estava.
+//! A gravação do app, uma de cada vez, só do microfone ou de uma reunião: começa
+//! na nota em foco e, ao parar, vira FLAC na pasta de anexos e entra na nota onde
+//! o cursor estava.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,52 +16,77 @@ use scriba_shell::app::{self, AppState};
 use scriba_shell::editor::{Anchor, EditorMode};
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::{Question, is_on};
+use scriba_shell::settings::SoundDevice;
 use scriba_shell::workspace::panels::VaultMode;
-use scriba_shell::workspace::{Attached, Deferred, Workspace, attach_to_disk, clock};
+use scriba_shell::workspace::{Attached, Deferred, Place, Workspace, attach_to_disk, clock};
 
 use crate::blocks::{NowPlaying, system_devices};
+use crate::computer::ComputerSound;
 use crate::input::{Input, InputError, Microphone};
+use crate::live::Faults;
+use crate::mix::ALL_OUTPUTS;
 use crate::pending::{self, Target};
-use crate::recorder::{RecordError, Recorder, Status};
+use crate::recorder::{Missing, RecordError, Recorder, Status};
+use crate::sources::Source;
 use crate::wav::WavReader;
-use crate::{flac, notices};
+use crate::{flac, live, notices, screens};
+
+/// Só no Windows se ouve o que o computador toca. Os testes do app não usam
+/// aparelho nenhum, e valem em qualquer sistema.
+pub(crate) const MEETINGS: bool = cfg!(any(windows, test, feature = "test-support"));
 
 /// De onde o som vem e onde fica o que ainda não virou nota.
 #[derive(Clone)]
-struct Microphones {
-    input: Arc<dyn Input>,
+struct Inputs {
+    microphone: Arc<dyn Input>,
+    computer: Arc<dyn Input>,
     folder: PathBuf,
 }
 
-impl Global for Microphones {}
+impl Global for Inputs {}
 
-/// Grava o que `input` ouve, com os temporários em `folder`, no lugar do
-/// microfone do sistema e da pasta de dados.
-pub fn install_input(input: Arc<dyn Input>, folder: PathBuf, cx: &mut App) {
-    cx.set_global(Microphones { input, folder });
+/// Grava o que `microphone` e `computer` ouvem, com os temporários em `folder`,
+/// no lugar dos aparelhos do sistema e da pasta de dados.
+pub fn install_inputs(
+    microphone: Arc<dyn Input>,
+    computer: Arc<dyn Input>,
+    folder: PathBuf,
+    cx: &mut App,
+) {
+    cx.set_global(Inputs {
+        microphone,
+        computer,
+        folder,
+    });
 }
 
-fn microphones(cx: &App) -> Option<Microphones> {
-    if let Some(installed) = cx.try_global::<Microphones>() {
+fn inputs(cx: &App) -> Option<Inputs> {
+    if let Some(installed) = cx.try_global::<Inputs>() {
         return Some(installed.clone());
     }
     if !system_devices() {
         return None;
     }
-    Some(Microphones {
-        input: Arc::new(Microphone),
+    Some(Inputs {
+        microphone: Arc::new(Microphone),
+        computer: Arc::new(ComputerSound),
         folder: app::config_folder(cx)?.join("recordings"),
     })
 }
 
 /// Por onde se ouve neste app.
-pub(crate) fn input(cx: &App) -> Option<Arc<dyn Input>> {
-    microphones(cx).map(|microphones| microphones.input)
+pub(crate) fn microphone(cx: &App) -> Option<Arc<dyn Input>> {
+    inputs(cx).map(|inputs| inputs.microphone)
+}
+
+/// Por onde se ouve o que o computador toca.
+pub(crate) fn computer(cx: &App) -> Option<Arc<dyn Input>> {
+    inputs(cx).map(|inputs| inputs.computer)
 }
 
 /// Onde ficam os temporários das gravações.
 pub(crate) fn folder(cx: &App) -> Option<PathBuf> {
-    microphones(cx).map(|microphones| microphones.folder)
+    inputs(cx).map(|inputs| inputs.folder)
 }
 
 /// O que a barra de status mostra de uma gravação em andamento.
@@ -72,6 +98,8 @@ pub(crate) struct Live {
     pub duration: Duration,
     /// De 0 a 5.
     pub level: u8,
+    /// Ouve todas as saídas do computador.
+    all_outputs: bool,
 }
 
 #[derive(Default)]
@@ -94,6 +122,19 @@ pub(crate) struct Take {
     pub name: String,
     pub window: AnyWindowHandle,
     pub workspace: WeakEntity<Workspace>,
+}
+
+/// Como uma gravação acabou.
+#[derive(Default)]
+pub(crate) struct End {
+    /// Quanto ela disse ter; sem essa palavra, vale o que ficou no WAV.
+    pub duration: Option<Duration>,
+    pub failure: Option<RecordError>,
+    pub meeting: bool,
+    /// Numa reunião, nada se ouviu do computador.
+    pub silent: bool,
+    /// Nada se ouviu do microfone.
+    pub mute: bool,
 }
 
 /// A gravação que entrou numa nota.
@@ -149,6 +190,10 @@ impl Recording {
         }
     }
 
+    fn hears_all(&self) -> bool {
+        matches!(&self.stage, Stage::Recording(live) if live.all_outputs)
+    }
+
     pub(crate) fn toggle_pause(&mut self, cx: &mut Context<Self>) {
         let Stage::Recording(live) = &mut self.stage else {
             return;
@@ -162,9 +207,22 @@ impl Recording {
         cx.refresh_windows();
     }
 
-    /// Começa a gravar para a nota em foco, que precisa estar em edição.
+    /// Passa a ouvir todas as saídas do computador; `false` se já não há
+    /// gravação.
+    pub(crate) fn hear_all(&mut self) -> bool {
+        let Stage::Recording(live) = &mut self.stage else {
+            return false;
+        };
+        live.recorder.hear_all();
+        live.all_outputs = true;
+        true
+    }
+
+    /// Começa a gravar para a nota em foco, que precisa estar em edição. Numa
+    /// reunião (`meeting`), também o que o computador toca.
     fn start(
         &mut self,
+        meeting: bool,
         workspace: &Workspace,
         handle: WeakEntity<Workspace>,
         window: &mut Window,
@@ -179,7 +237,7 @@ impl Recording {
             window.push_notification(Notification::warning(t("audio.needs_note")), cx);
             return;
         };
-        let Some(Microphones { input, folder }) = microphones(cx) else {
+        let Some(inputs) = inputs(cx) else {
             notices::fail("audio.error.record", window, cx);
             return;
         };
@@ -190,11 +248,20 @@ impl Recording {
             note: note.as_str().to_owned(),
             position,
         };
-        let pinned = app::settings(cx).audio.microphone.as_ref();
-        let device = pinned.map(|microphone| microphone.id.clone());
+        let audio = &app::settings(cx).audio;
+        let source = |input, pinned: Option<&SoundDevice>| Source {
+            input,
+            device: pinned.map(|device| device.id.clone()),
+        };
+        let microphone = source(inputs.microphone, audio.microphone.as_ref());
+        let computer = meeting.then(|| source(inputs.computer, audio.output.as_ref()));
+        let output = computer
+            .as_ref()
+            .and_then(|source| source.device.as_deref());
+        let all_outputs = output == Some(ALL_OUTPUTS);
         let started =
-            pending::create(&folder, target, SystemTime::now()).and_then(|(wav, file)| {
-                let recorder = Recorder::start(input, device, file).inspect_err(|_| {
+            pending::create(&inputs.folder, target, SystemTime::now()).and_then(|(wav, file)| {
+                let recorder = Recorder::start(microphone, computer, file).inspect_err(|_| {
                     let _ = pending::remove(&wav);
                 })?;
                 Ok((wav, recorder))
@@ -209,7 +276,7 @@ impl Recording {
             vault,
             mode: workspace.vault().read(cx).mode,
             anchor: Some(editor.update(cx, |editor, _| editor.anchor())),
-            name: recording_name(clock::now()),
+            name: recording_name(clock::now(), meeting),
             window: window.window_handle(),
             workspace: handle,
             note,
@@ -221,15 +288,28 @@ impl Recording {
             paused: false,
             duration: Duration::ZERO,
             level: 0,
+            all_outputs,
         };
         self.set(Stage::Recording(live), cx);
-        Self::follow(take, status, cx);
+        Self::follow(take, meeting, status, cx);
     }
 
     /// Acompanha a gravação até o fim e então a põe na nota.
-    fn follow(take: Take, status: async_channel::Receiver<Status>, cx: &mut Context<Self>) {
+    fn follow(
+        take: Take,
+        meeting: bool,
+        status: async_channel::Receiver<Status>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
-            let mut ended = None;
+            // Sem o fim, a thread caiu no meio: também é uma falha.
+            let died = InputError::Other("the recorder stopped".into());
+            let mut end = End {
+                failure: Some(RecordError::Input(died)),
+                meeting,
+                ..End::default()
+            };
+            let mut faults = Faults::new(meeting);
             while let Ok(status) = status.recv().await {
                 match status {
                     Status::Progress {
@@ -246,21 +326,26 @@ impl Recording {
                             return;
                         }
                     }
+                    Status::Computer(Some(Missing::Silent)) => end.silent = true,
+                    Status::Microphone(Some(Missing::Silent)) => end.mute = true,
+                    Status::Computer(_) | Status::Microphone(_) => {
+                        let all = this.read_with(cx, |this, _| this.hears_all());
+                        let all = all.unwrap_or_default();
+                        let _ = take.window.update(cx, |_, window, cx| match status {
+                            Status::Computer(missing) => faults.computer(missing, all, window, cx),
+                            Status::Microphone(missing) => {
+                                faults.microphone(missing.is_some(), all, window, cx);
+                            }
+                            _ => {}
+                        });
+                    }
                     Status::Ended { duration, error } => {
-                        ended = Some((duration, error));
+                        (end.duration, end.failure) = (Some(duration), error);
                         break;
                     }
                 }
             }
-            // Sem o fim, a thread caiu no meio: também é uma falha.
-            let (heard, failure) = match ended {
-                Some((duration, error)) => (Some(duration), error),
-                None => {
-                    let died = InputError::Other("the recorder stopped".into());
-                    (None, Some(RecordError::Input(died)))
-                }
-            };
-            conclude(this, take, heard, failure, cx).await;
+            conclude(this, take, end, cx).await;
         })
         .detach();
     }
@@ -271,36 +356,38 @@ impl Recording {
             return None;
         }
         self.set(Stage::Saving, cx);
-        Some(cx.spawn(async move |this, cx| conclude(this, take, None, None, cx).await))
+        Some(cx.spawn(async move |this, cx| conclude(this, take, End::default(), cx).await))
     }
 }
 
 /// O nome do arquivo de uma gravação começada em `at`, sem a extensão.
-pub(crate) fn recording_name(at: DateTime) -> String {
+pub(crate) fn recording_name(at: DateTime, meeting: bool) -> String {
     let date = format_date("YYYY-MM-DD HH.mm", at);
-    tf("audio.recording_name", &[("date", &date)]).to_string()
+    let date = [("date", date.as_str())];
+    let name = if meeting {
+        tf("audio.meeting_name", &date)
+    } else {
+        tf("audio.recording_name", &date)
+    };
+    name.to_string()
 }
 
 /// Também quando ela acaba sozinha (o microfone sumiu, o disco encheu): salva,
 /// libera a próxima e avisa.
-async fn conclude(
-    this: WeakEntity<Recording>,
-    take: Take,
-    heard: Option<Duration>,
-    failure: Option<RecordError>,
-    cx: &mut AsyncApp,
-) {
+async fn conclude(this: WeakEntity<Recording>, take: Take, end: End, cx: &mut AsyncApp) {
     let _ = this.update(cx, |this, cx| this.set(Stage::Saving, cx));
-    let saved = save(&take, heard, cx).await;
+    let _ = take
+        .window
+        .update(cx, |_, window, cx| live::clear_all(window, cx));
+    let saved = save(&take, end.duration, cx).await;
     let _ = this.update(cx, |this, cx| this.set(Stage::Idle, cx));
     let _ = take.window.update(cx, |_, window, cx| {
-        notices::tell(&take, saved, failure, window, cx);
+        notices::tell(&take, saved, &end, window, cx);
     });
 }
 
 /// Compacta e põe na nota; só então os temporários são apagados. `None` se não
-/// havia som: não há o que guardar. `heard` é quanto a gravação disse ter; sem
-/// essa palavra, vale o que ficou no WAV.
+/// havia som: não há o que guardar. `heard` é o [`End::duration`].
 async fn save(
     take: &Take,
     heard: Option<Duration>,
@@ -332,10 +419,12 @@ async fn save(
     });
     let bytes = encoded.await.map_err(|error| failed(&error))?;
     let item = Deferred {
-        vault: &take.vault,
-        mode: take.mode,
-        note: &take.note,
-        anchor: take.anchor.as_ref(),
+        place: Place {
+            vault: &take.vault,
+            mode: take.mode,
+            note: &take.note,
+            anchor: take.anchor.as_ref(),
+        },
         name: &take.name,
         extension: "flac",
         bytes: &bytes,
@@ -363,9 +452,28 @@ async fn save(
 
 /// `audio.record`: começa a gravar; gravando, para.
 pub(crate) fn record(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    start_or_stop(false, workspace, window, cx);
+}
+
+/// `audio.record_meeting`: como [`record`], com o som do computador.
+pub(crate) fn record_meeting(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    start_or_stop(true, workspace, window, cx);
+}
+
+/// Gravando, qualquer um dos dois comandos para o que estiver em andamento.
+fn start_or_stop(
+    meeting: bool,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
     let handle = cx.weak_entity();
     Recording::shared(cx).update(cx, |recording, cx| match recording.stage {
-        Stage::Idle => recording.start(workspace, handle, window, cx),
+        Stage::Idle => recording.start(meeting, workspace, handle, window, cx),
         Stage::Recording(_) => recording.stop(cx),
         // A anterior ainda está entrando na nota.
         Stage::Saving => {}
@@ -401,8 +509,13 @@ pub(crate) fn idle(cx: &App) -> bool {
         .is_none_or(|shared| matches!(shared.0.read(cx).stage, Stage::Idle))
 }
 
-/// Desligar o plugin gravando pergunta antes; a resposta para e salva.
+/// Desligar o plugin transcrevendo ou gravando pergunta antes. Com os dois, a
+/// pergunta é a da transcrição: a gravação para e entra na nota de todo jeito.
 pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
+    screens::before_off(cx).or_else(|| ask_recording(cx))
+}
+
+fn ask_recording(cx: &App) -> Option<Question> {
     let recording = cx.try_global::<Shared>()?.0.read(cx);
     let Stage::Recording(live) = &recording.stage else {
         return None;
@@ -412,5 +525,6 @@ pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
         text: tf("audio.off.text", &[("note", &live.note)]),
         ok: t("audio.off.ok"),
         strong: Some(live.note.clone().into()),
+        other: None,
     })
 }

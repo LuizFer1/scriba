@@ -395,16 +395,16 @@ fn turning_timers_off_is_like_closing_the_app(cx: &mut TestAppContext) {
     assert_eq!(sessions[0].end.seconds_since(sessions[0].start), 90);
     assert_eq!(h.cx.read(|cx| timers.read(cx).countdowns().len()), 0);
     // O clique num aviso do sistema que ficou não traz a janela.
-    let click_notice = |h: &mut Harness| {
+    let click_notice = |h: &mut Harness, tag: &'static str| {
         h.cx.cx
             .simulate_system_notification_response(SystemNotificationResponse {
-                tag: "alarm:0".into(),
+                tag: tag.into(),
                 action_id: None,
             });
         settle(h.cx);
         h.fake.shown.get()
     };
-    assert_eq!(click_notice(&mut h), 0);
+    assert_eq!(click_notice(&mut h, "alarm:0"), 0);
 
     turn(&mut h, "timers", true);
     assert!(!has(&mut h, "alarm-notice"));
@@ -414,7 +414,9 @@ fn turning_timers_off_is_like_closing_the_app(cx: &mut TestAppContext) {
     });
     assert_eq!((status, countdowns), (Status::Paused, 1));
     assert_eq!(h.sessions().len(), 1);
-    assert_eq!(click_notice(&mut h), 1);
+    // Nem o clique no aviso de outro plugin.
+    assert_eq!(click_notice(&mut h, "outro:0"), 0);
+    assert_eq!(click_notice(&mut h, "alarm:0"), 1);
 }
 
 #[gpui_kit::test]

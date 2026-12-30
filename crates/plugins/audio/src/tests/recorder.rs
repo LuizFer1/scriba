@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::{Memory, finish, frequency, near, start};
+use super::{Memory, default_of, finish, frequency, near, start};
 use crate::{Input, InputError, RecordError, Recorder, Status, Stream, flac};
 
 /// Grava num arquivo de verdade e devolve o WAV e o que o FLAC dele tem.
@@ -118,7 +118,7 @@ impl Input for Blocked {
 #[test]
 fn a_microphone_that_does_not_open_says_why() {
     let out = Memory::new(usize::MAX);
-    let recorder = Recorder::start(Arc::new(Blocked), None, out.clone()).unwrap();
+    let recorder = Recorder::start(default_of(Arc::new(Blocked)), None, out.clone()).unwrap();
     let (_, duration, error) = finish(&recorder);
     assert_eq!(error, Some(RecordError::Input(InputError::Denied)));
     assert_eq!(duration, Duration::ZERO);
@@ -142,13 +142,13 @@ fn nothing_is_written_after_the_disk_fails() {
 
 /// Um microfone mono que já tem tudo na fila, e só entrega o primeiro bloco
 /// depois do aviso do teste.
-struct Backlog {
-    rate: u32,
-    blocks: VecDeque<Vec<f32>>,
-    go: Receiver<()>,
+pub struct Backlog {
+    pub rate: u32,
+    pub blocks: VecDeque<Vec<f32>>,
+    pub go: Receiver<()>,
 }
 
-struct Once(Mutex<Option<Backlog>>);
+pub struct Once(pub Mutex<Option<Backlog>>);
 
 impl Input for Once {
     fn open(&self, _: Option<&str>) -> Result<Box<dyn Stream>, InputError> {
@@ -184,7 +184,7 @@ fn stopping_keeps_what_was_queued_and_a_low_rate_is_not_converted() {
         };
         let out = Memory::new(usize::MAX);
         let input = Arc::new(Once(Mutex::new(Some(backlog))));
-        let recorder = Recorder::start(input, None, out.clone()).unwrap();
+        let recorder = Recorder::start(default_of(input), None, out.clone()).unwrap();
         recorder.stop();
         drop(go);
         let (_, duration, error) = finish(&recorder);

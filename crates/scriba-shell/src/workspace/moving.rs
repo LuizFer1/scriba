@@ -10,8 +10,8 @@ use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::index::{Scope, moves_for};
-use super::tabs::is_under;
 use crate::i18n::tf;
+use crate::views::runtime;
 
 impl Workspace {
     /// Arrasta `path` para dentro de `folder` (`None` é a raiz).
@@ -23,7 +23,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         // Para dentro de si mesma ou onde já está: nada a fazer.
-        if folder.is_some_and(|folder| is_under(folder, path)) || path.parent().as_ref() == folder {
+        if folder.is_some_and(|folder| folder.is_under(path)) || path.parent().as_ref() == folder {
             return;
         }
         let Ok(target) = VaultPath::child(folder, path.name()) else {
@@ -116,6 +116,7 @@ impl Workspace {
         self.store
             .update(cx, |store, cx| store.retarget(path, Some(&moved), cx));
         self.retarget_vault_state(path, &moved, cx);
+        runtime::moved(fs.root(), path, &moved, cx);
         let _ = self.apply_link_edits(edits, window, cx);
         self.refresh_tree(cx);
         self.refresh_resolvers(cx);
@@ -129,12 +130,7 @@ impl Workspace {
         self.vault.update(cx, |vault, cx| {
             vault.expanded = std::mem::take(&mut vault.expanded)
                 .into_iter()
-                .map(|folder| match folder.as_str().get(old.as_str().len()..) {
-                    Some(rest) if is_under(&folder, old) => {
-                        VaultPath::new(&format!("{new}{rest}")).unwrap_or(folder)
-                    }
-                    _ => folder,
-                })
+                .map(|folder| folder.moved(old, new).unwrap_or(folder))
                 .collect();
             cx.notify();
         });

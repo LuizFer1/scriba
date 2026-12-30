@@ -9,8 +9,8 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use scriba_app::plugins::is_on;
 use scriba_app::workspace::panels::VaultMode;
 use scriba_plugin_audio::pending::{self, Target};
-use scriba_plugin_audio::testing::broken_microphone;
-use scriba_plugin_audio::{InputError, install_input};
+use scriba_plugin_audio::testing::{broken_input, computer};
+use scriba_plugin_audio::{InputError, install_inputs};
 use scriba_shell::testing::{self, *};
 use scriba_shell::views::host;
 use scriba_shell::workspace::switch_plugin;
@@ -174,6 +174,14 @@ fn a_recording_that_ends_late_still_reaches_its_vault(cx: &mut TestAppContext) {
 
 /// Deixa uma gravação de 2 s, como a de um Scriba que caiu, e reabre o vault.
 fn crashed(recording: &mut Recording, vault_of_it: Option<PathBuf>) -> PathBuf {
+    crashed_with(recording, vault_of_it, &wav(2))
+}
+
+pub(super) fn crashed_with(
+    recording: &mut Recording,
+    vault_of_it: Option<PathBuf>,
+    sound: &[u8],
+) -> PathBuf {
     let root = open_root(recording);
     let target = Target {
         vault: vault_of_it.unwrap_or_else(|| root.clone()),
@@ -182,7 +190,7 @@ fn crashed(recording: &mut Recording, vault_of_it: Option<PathBuf>) -> PathBuf {
     };
     let folder = recording.pending.path();
     let (path, mut file) = pending::create(folder, target, SystemTime::now()).unwrap();
-    std::io::Write::write_all(&mut file, &wav(2)).unwrap();
+    std::io::Write::write_all(&mut file, sound).unwrap();
     drop(file);
     reopen(recording);
     path
@@ -318,11 +326,11 @@ fn a_target_outside_the_vault_still_recovers_the_sound(cx: &mut TestAppContext) 
 /// Pede para gravar num microfone que não abre.
 fn refused(recording: &mut Recording, error: InputError) {
     let folder = recording.pending.path().to_owned();
-    let input = broken_microphone(error);
+    let (microphone, computer) = (broken_input(error), computer().0);
     recording
         .rig
         .cx
-        .update(|_, cx| install_input(input, folder, cx));
+        .update(|_, cx| install_inputs(microphone, computer, folder, cx));
     run_from_palette(recording.rig.cx, "cmd.audio_record");
     recording.rig.until("o aviso", |rig| notices(rig) > 0);
     assert_eq!(notices(&mut recording.rig), 1);

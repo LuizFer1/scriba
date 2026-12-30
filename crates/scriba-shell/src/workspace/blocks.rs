@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 use scriba_core::blocks::BlockResult;
+use scriba_core::vault::VaultPath;
 
 use super::Workspace;
 use super::block_focus::BlockFocus;
@@ -42,7 +43,8 @@ pub trait BlockHost {
     fn entity(&self) -> AnyEntity;
 }
 
-pub type BlockExporter<'a> = Box<dyn Fn(&str) -> BlockResult + 'a>;
+/// O resultado de um bloco com este corpo, da nota em que ele está.
+pub type BlockExporter<'a> = Box<dyn Fn(&str, &VaultPath) -> BlockResult + 'a>;
 
 type Build = fn(&BlockContext, &mut App) -> Box<dyn BlockHost>;
 

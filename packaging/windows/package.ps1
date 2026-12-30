@@ -25,15 +25,22 @@ $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 
 if (-not $Binary) {
     $flags = $env:RUSTFLAGS
+    $engine = $env:TRANSCRIBE_CMAKE_ARGS
     Push-Location $root
     try {
         # O runtime do C vai dentro do executável: o Windows não traz o
         # VCRUNTIME140.dll, e o pacote e a atualização são esse arquivo só.
         $env:RUSTFLAGS = "$flags -C target-feature=+crt-static".Trim()
+        # O CMake do motor de transcrição não segue a opção acima; as outras
+        # opções dele são as do .cargo/config.toml.
+        $options = Select-String -Path '.cargo\config.toml' -Pattern '^TRANSCRIBE_CMAKE_ARGS = "(.+)"$'
+        if (-not $options) { throw 'não achei TRANSCRIBE_CMAKE_ARGS no .cargo\config.toml' }
+        $env:TRANSCRIBE_CMAKE_ARGS = $options.Matches[0].Groups[1].Value + ' -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'
         cargo build --release --locked -p scriba-app
         if ($LASTEXITCODE -ne 0) { throw "cargo build falhou ($LASTEXITCODE)" }
     } finally {
         $env:RUSTFLAGS = $flags
+        $env:TRANSCRIBE_CMAKE_ARGS = $engine
         Pop-Location
     }
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
@@ -42,7 +49,7 @@ if (-not $Binary) {
 
 # Um executável que ainda pede a DLL não abre num Windows sem o redistribuível.
 $image = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Binary).Path))
-if ($image -match 'VCRUNTIME\d+\.dll') {
+if ($image -match '(VCRUNTIME|MSVCP)\d+(_\d+)?\.dll') {
     $problem = "o executável depende de $($Matches[0]): compile com -C target-feature=+crt-static"
     if ($RequireInstaller) { throw $problem }
     Write-Warning $problem

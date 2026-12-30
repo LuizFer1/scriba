@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-use gpui_kit::{App, Global, Hsla, Window, WindowAppearance};
+use gpui_kit::{Anchor, App, Global, Hsla, Window, WindowAppearance, px};
 use scriba_core::preview::CalloutKind;
 use serde_json::json;
 
@@ -316,8 +316,28 @@ pub fn apply(appearance: &Appearance, window: Option<&mut Window>, cx: &mut App)
             global.light_theme = Rc::new(theme);
         }
     }
+    place_notices(appearance.zoom, cx);
     cx.set_global(all);
     Theme::change(resolve_mode(appearance.theme, system), window, cx);
+}
+
+/// Os avisos que passam ficam embaixo, longe dos botões do alto da janela.
+fn place_notices(zoom: f32, cx: &mut App) {
+    let zoomed = |size: f32| px(size * zoom);
+    let notices = &mut Theme::global_mut(cx).notification;
+    notices.width = zoomed(metrics::CARD_WIDTH);
+    notices.placement = Anchor::BottomRight;
+    notices.margins.right = zoomed(metrics::NOTICE_INSET);
+    notices.margins.bottom = zoomed(metrics::STATUS_BAR_HEIGHT + metrics::CARD_LIFT);
+}
+
+/// Sobe os avisos que passam enquanto outra coisa ocupa o canto deles.
+pub fn raise_notices(raised: bool, cx: &mut App) {
+    let place = match raised {
+        true => Anchor::TopRight,
+        false => Anchor::BottomRight,
+    };
+    Theme::global_mut(cx).notification.placement = place;
 }
 
 /// Aplica `pick` às cores do modo ativo; sem `apply`, usa os padrões do modo.

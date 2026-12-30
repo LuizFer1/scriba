@@ -319,12 +319,26 @@ impl Workspace {
     }
 
     /// Resposta ao botão de fechar da janela: `true` deixa fechar já. Com um
-    /// serviço por terminar, a janela fecha quando ele acabar.
+    /// serviço por terminar ou uma pergunta a fazer, a janela fecha depois.
     pub(crate) fn request_window_close(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let Some(question) = runtime::question_before_exit(cx) else {
+            return self.close_when_done(window, cx);
+        };
+        let close = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            if this.close_when_done(window, cx) {
+                window.remove_window();
+            }
+        };
+        self.ask_to_exit(question, window, cx, Box::new(close));
+        false
+    }
+
+    /// Como [`Self::request_window_close`], já respondida a pergunta.
+    fn close_when_done(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let pending = runtime::exiting(cx);
         if pending.is_empty() {
             return self.close_if_saved(window, cx);

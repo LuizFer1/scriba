@@ -120,8 +120,8 @@ impl Host for NoteExportHost<'_> {
         })
     }
 
-    fn block(&self, language: &str, body: &str) -> Option<BlockResult> {
-        self.exporters.get(language).map(|run| run(body))
+    fn block(&self, language: &str, body: &str, from: &VaultPath) -> Option<BlockResult> {
+        self.exporters.get(language).map(|run| run(body, from))
     }
 }
 

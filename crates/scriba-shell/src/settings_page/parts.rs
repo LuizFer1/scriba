@@ -8,7 +8,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -22,7 +22,7 @@ use crate::theme::metrics::{
 use crate::workspace::chrome::{icon_button, switch};
 
 /// O título de uma seção, acima do cartão, com `top` de margem em cima.
-pub(crate) fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
+pub fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .h_flex()
@@ -54,7 +54,7 @@ pub fn caption(text: impl IntoElement, cx: &App) -> Div {
 }
 
 /// A caixa dos cartões: borda, canto de 8 px e o fundo da barra lateral.
-pub(super) fn frame(cx: &App) -> Div {
+pub fn frame(cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .v_flex()
@@ -66,7 +66,7 @@ pub(super) fn frame(cx: &App) -> Div {
 }
 
 /// Um cartão com as linhas separadas por um divisor.
-pub(crate) fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
+pub fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
     let border = cx.theme().border;
     frame(cx).children(rows.into_iter().enumerate().map(|(index, row)| {
         div()
@@ -250,21 +250,9 @@ fn control_box(cx: &App) -> Div {
         .border_color(theme.input)
 }
 
-/// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
-pub fn select(
-    id: impl Into<ElementId>,
-    width: f32,
-    choices: Vec<(SharedString, SharedString)>,
-    current: SharedString,
-    pick: impl Fn(SharedString, &mut App) + 'static,
-    cx: &App,
-) -> AnyElement {
+/// A caixa fechada de um seletor, com o rótulo da opção atual.
+fn select_box(id: ElementId, width: f32, label: SharedString, cx: &App) -> Button {
     let theme = cx.theme();
-    let label = choices
-        .iter()
-        .find(|(value, _)| *value == current)
-        .map_or(current.clone(), |(_, label)| label.clone());
-    let pick = Rc::new(pick);
     Button::new(id)
         .outline()
         .w(zoomed(cx, width))
@@ -289,6 +277,41 @@ pub fn select(
                         .text_color(theme.muted_foreground),
                 ),
         )
+}
+
+fn label_of(choices: &[(SharedString, SharedString)], current: &SharedString) -> SharedString {
+    choices
+        .iter()
+        .find(|(value, _)| value == current)
+        .map_or(current.clone(), |(_, label)| label.clone())
+}
+
+/// Como [`select`], enquanto as opções são lidas: não abre, porque um menu
+/// aberto não ganha as opções que chegam depois.
+pub fn select_waiting(
+    id: impl Into<ElementId>,
+    width: f32,
+    choices: &[(SharedString, SharedString)],
+    current: &SharedString,
+    cx: &App,
+) -> AnyElement {
+    select_box(id.into(), width, label_of(choices, current), cx)
+        .disabled(true)
+        .into_any_element()
+}
+
+/// Um seletor de `width` px que abre a lista de `choices` `(valor, rótulo)`.
+pub fn select(
+    id: impl Into<ElementId>,
+    width: f32,
+    choices: Vec<(SharedString, SharedString)>,
+    current: SharedString,
+    pick: impl Fn(SharedString, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let label = label_of(&choices, &current);
+    let pick = Rc::new(pick);
+    select_box(id.into(), width, label, cx)
         .dropdown_menu(move |menu, _, _| {
             let menu = choices.iter().fold(menu, |menu, (value, label)| {
                 let (value, pick) = (value.clone(), pick.clone());
@@ -348,8 +371,20 @@ pub fn button(
     content(button_box(id, outline, cx), icon, label, TEXT_BODY, cx)
 }
 
+/// O `button` com contorno do que apaga algo. O vermelho é do rótulo: no botão, a
+/// cor de quando o mouse passa o cobriria.
+pub fn danger_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+    let text = div()
+        .text_size(zoomed(cx, TEXT_BODY))
+        .text_color(cx.theme().danger)
+        .child(label.clone());
+    button_box(id, true, cx)
+        .accessibility_label(label)
+        .child(text)
+}
+
 /// O `button` discreto e baixo, de 28 px com texto de 13 ("Procurar agora").
-pub(super) fn small_button(
+pub fn small_button(
     id: impl Into<ElementId>,
     label: SharedString,
     icon: IconName,

@@ -4,6 +4,7 @@
 pub mod app;
 pub mod commands;
 pub mod editor;
+pub mod guests;
 pub mod i18n;
 pub mod keycaps;
 pub mod plugins;
@@ -17,6 +18,7 @@ pub mod testing;
 pub mod theme;
 pub mod ui;
 pub mod update;
+pub mod watch;
 pub mod workspace;
 
 /// O que as vistas das features usam do shell.

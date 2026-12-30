@@ -9,8 +9,8 @@ use gpui_kit::*;
 
 use crate::app;
 use crate::theme::metrics::{
-    DASH, DASH_GAP, FINE_BORDER, RADIO_RING, SEGMENT_HEIGHT, SEGMENT_PADDING, SEGMENT_RADIUS,
-    SEGMENT_TEXT, SWITCH_HEIGHT, SWITCH_KNOB, SWITCH_WIDTH,
+    DASH, DASH_GAP, FINE_BORDER, RADIO_RING, SEGMENT_HEIGHT, SEGMENT_PADDING,
+    SEGMENT_PADDING_TIGHT, SEGMENT_RADIUS, SEGMENT_TEXT, SWITCH_HEIGHT, SWITCH_KNOB, SWITCH_WIDTH,
 };
 
 /// Um botão de `size` px com o ícone de `icon_size`; ligado, fica com o fundo
@@ -74,8 +74,21 @@ pub fn segmented(
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
-    let size = (SEGMENT_HEIGHT, SEGMENT_TEXT);
-    segmented_sized(id, items, selected, on_select, size, cx)
+    let size = (SEGMENT_HEIGHT, SEGMENT_TEXT, SEGMENT_PADDING);
+    segments(id, items, selected, on_select, size, cx)
+}
+
+/// `segmented` com menos margem em cada segmento, para uma linha dividida com
+/// um botão.
+pub fn segmented_tight(
+    id: impl Into<ElementId>,
+    items: Vec<(String, SharedString)>,
+    selected: Option<usize>,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let size = (SEGMENT_HEIGHT, SEGMENT_TEXT, SEGMENT_PADDING_TIGHT);
+    segments(id, items, selected, on_select, size, cx)
 }
 
 /// `segmented` com segmentos de outra `(altura, texto)` (o dos diálogos).
@@ -85,6 +98,18 @@ pub fn segmented_sized(
     selected: Option<usize>,
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     (height, text): (f32, f32),
+    cx: &App,
+) -> Stateful<Div> {
+    let size = (height, text, SEGMENT_PADDING);
+    segments(id, items, selected, on_select, size, cx)
+}
+
+fn segments(
+    id: impl Into<ElementId>,
+    items: Vec<(String, SharedString)>,
+    selected: Option<usize>,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    (height, text, padding): (f32, f32, f32),
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
@@ -114,7 +139,7 @@ pub fn segmented_sized(
                 .flex()
                 .items_center()
                 .h(app::zoomed(cx, height))
-                .px(app::zoomed(cx, SEGMENT_PADDING))
+                .px(app::zoomed(cx, padding))
                 .rounded(px(SEGMENT_RADIUS - 2.))
                 .text_size(app::zoomed(cx, text))
                 .cursor_pointer()

@@ -1,0 +1,16 @@
+[package]
+name = "scriba-example-nota-ao-acaso"
+description = "Plugin de exemplo do Scriba: abre uma nota qualquer"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+scriba-plugin-api.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

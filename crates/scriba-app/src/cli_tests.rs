@@ -319,3 +319,17 @@ fn task_add_is_refused_without_the_plugins_it_uses() {
     }
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn plugin_check_takes_a_folder() {
+    let got = run(&["plugin", "check", "meu-plugin"]);
+    let folder = PathBuf::from("/cwd").join("meu-plugin");
+    assert_eq!(got, Ok(Invocation::CheckPlugin(folder)));
+    assert_eq!(usage(&["plugin"]), Usage::PluginNeedsCheck);
+    assert_eq!(usage(&["plugin", "install", "x"]), Usage::PluginNeedsCheck);
+    assert_eq!(usage(&["plugin", "check"]), Usage::Missing("folder"));
+    assert_eq!(
+        usage(&["plugin", "check", "a", "b"]),
+        Usage::Unexpected(text("b"))
+    );
+}

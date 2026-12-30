@@ -1,42 +1,20 @@
 //! Vigia o `theme.json` na pasta de configuração e reaplica as cores ao salvar.
 
 use std::path::Path;
-use std::time::Duration;
 
 use gpui_kit::App;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use notify::{EventKind, RecursiveMode, Watcher as _};
 
 use super::tokens::FILE_NAME;
-use crate::app;
+use crate::{app, watch};
 
-/// Espera curta para juntar a rajada de eventos de uma gravação.
-const SETTLE: Duration = Duration::from_millis(100);
-
-/// Começa a vigiar `dir` (sem descer nas subpastas); só o `theme.json` conta, pois
-/// o `settings.json` é regravado ali o tempo todo. Sem vigia o aplicativo funciona,
-/// só não percebe edições.
+/// Começa a vigiar `dir`; só o `theme.json` conta, pois o `settings.json` é
+/// regravado ali o tempo todo. Sem vigia o aplicativo funciona, só não percebe
+/// edições.
 pub fn start(dir: &Path, cx: &mut App) {
-    let (sender, signals) = async_channel::bounded(1);
-    let started = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        let relevant = match event {
-            Ok(event) => {
-                !matches!(event.kind, EventKind::Access(_))
-                    && (event.need_rescan() || event.paths.iter().any(|path| is_theme_file(path)))
-            }
-            Err(_) => true,
-        };
-        if relevant {
-            let _ = sender.try_send(());
-        }
-    })
-    .and_then(|mut watcher| {
-        watcher.watch(dir, RecursiveMode::NonRecursive)?;
-        Ok(watcher)
-    });
-    let watcher = match started {
-        Ok(watcher) => watcher,
+    let changes = match watch::files(dir, &[FILE_NAME]) {
+        Ok(changes) => changes,
         Err(error) => {
             eprintln!("scriba: sem vigia do {FILE_NAME}: {error}");
             return;
@@ -44,26 +22,12 @@ pub fn start(dir: &Path, cx: &mut App) {
     };
     let dir = dir.to_owned();
     cx.spawn(async move |cx| {
-        // O vigia vive enquanto a tarefa.
-        let _watcher = watcher;
         let mut shown = cx.update(|cx| super::file_warnings(cx).to_vec());
-        while signals.recv().await.is_ok() {
-            // Reinicia a espera a cada evento novo, até haver uma pausa.
-            loop {
-                cx.background_executor().timer(SETTLE).await;
-                if signals.try_recv().is_err() {
-                    break;
-                }
-                while signals.try_recv().is_ok() {}
-            }
+        while changes.next(cx).await {
             cx.update(|cx| reload(&dir, &mut shown, cx));
         }
     })
     .detach();
-}
-
-fn is_theme_file(path: &Path) -> bool {
-    path.file_name().is_some_and(|name| name == FILE_NAME)
 }
 
 /// Relê o arquivo, reaplica as cores e avisa dos problemas, sem repetir `shown`.

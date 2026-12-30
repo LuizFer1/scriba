@@ -20,7 +20,7 @@ use super::index::Scope;
 use super::tabs::{Tab, Then};
 use super::{Workspace, cause};
 use crate::i18n::{t, tf};
-use crate::plugins::{self, Question};
+use crate::plugins::{self, Other, Question};
 use crate::ui::{notice, question};
 
 /// Recebe o nome digitado; `false` mantém o diálogo aberto.
@@ -279,15 +279,21 @@ impl Workspace {
         });
     }
 
-    pub fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
+    /// Manda `path` para a lixeira. `false` se não deu, e a pessoa já sabe.
+    pub fn delete(
+        &mut self,
+        path: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let ids = self.tabs_under(path);
         // O que vai para a lixeira leva o texto mais recente.
         for id in &ids {
             if !self.save_tab(*id, window, cx) {
-                return;
+                return false;
             }
         }
-        self.trash_and_forget(path, &ids, window, cx);
+        self.trash_and_forget(path, &ids, window, cx)
     }
 
     /// Manda `path` para a lixeira e tira dele as abas, o histórico e o que mais
@@ -453,7 +459,11 @@ pub fn switch_plugin(id: &'static str, on: bool, window: &mut Window, cx: &mut A
         return;
     }
     match question_before_off(cx, id) {
-        Some(question) => ask_before_off(id, question, window, cx),
+        Some(question) => {
+            let again = move |cx: &App| plugins::question(cx, id);
+            let turn_off = Rc::new(move |_: &mut Window, cx: &mut App| plugins::turn_off(cx, id));
+            ask_first("plugin-ask", question, again, turn_off, window, cx);
+        }
         None => plugins::turn_off(cx, id),
     }
 }
@@ -490,30 +500,80 @@ fn question_before_off(cx: &App, id: &str) -> Option<Question> {
         text: tf(text, &args),
         ok: t(ok),
         strong: None,
+        other: None,
     })
 }
 
-fn ask_before_off(id: &'static str, asked: Question, window: &mut Window, cx: &mut App) {
-    let ok = asked.ok.clone();
+/// O que vem depois da resposta.
+type Go = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Faz a pergunta de um plugin e, com a resposta, segue com `go`. Voltar não
+/// muda nada, e depois de [`Other`] vem o que `again` ainda perguntar. `id` é o
+/// do diálogo nos testes.
+pub(crate) fn ask_first(
+    id: &'static str,
+    asked: Question,
+    again: impl Fn(&App) -> Option<Question> + Copy + 'static,
+    go: Go,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (ok, other) = (asked.ok.clone(), asked.other.clone());
+    // Ao lado de "parar", "Cancelar" não diz o que cancela.
+    let back = match other {
+        Some(_) => t("dialog.back"),
+        None => t("dialog.cancel"),
+    };
+    let main = other.as_ref().is_some_and(|other| other.main);
+    let other = other.map(|Other { label, first, .. }| {
+        let go = go.clone();
+        let act: Go = Rc::new(move |window, cx| {
+            first(cx);
+            // O que ele adiou vem antes de seguir, e pode não ter dado certo.
+            let go = go.clone();
+            window.defer(cx, move |window, cx| match again(cx) {
+                Some(asked) => ask_first(id, asked, again, go, window, cx),
+                None => go(window, cx),
+            });
+        });
+        (label, act)
+    });
+    let enter = match &other {
+        Some((_, act)) if main => act.clone(),
+        _ => go.clone(),
+    };
     let buttons = move |cx: &App| {
-        let cancel = question::button("plugin-ask-cancel", t("dialog.cancel"), cx)
+        let answer = |id, label: &SharedString, act: &Go, main: bool| {
+            let button = question::button(id, label.clone(), cx);
+            let button = if main {
+                button.primary().font_semibold()
+            } else {
+                button.outline().bg(cx.theme().popover)
+            };
+            let act = act.clone();
+            let button = button.on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                act(window, cx);
+            });
+            (id, button)
+        };
+        let cancel = question::button("plugin-ask-cancel", back.clone(), cx)
             .ghost()
             .text_color(cx.theme().secondary_foreground)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let ok = question::button("plugin-ask-ok", ok.clone(), cx)
-            .primary()
-            .font_semibold()
-            .on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                plugins::turn_off(cx, id);
-            });
-        vec![("plugin-ask-cancel", cancel), ("plugin-ask-ok", ok)]
+        let other = other.as_ref();
+        let other = other.map(|(label, act)| answer("plugin-ask-other", label, act, main));
+        let ok = Some(answer("plugin-ask-ok", &ok, &go, !main));
+        // A principal é a última.
+        let (before, last) = if main { (ok, other) } else { (other, ok) };
+        let cancel = Some(("plugin-ask-cancel", cancel));
+        [cancel, before, last].into_iter().flatten().collect()
     };
-    let turn_off = move |_: &mut Window, cx: &mut App| {
-        plugins::turn_off(cx, id);
+    let on_ok = move |window: &mut Window, cx: &mut App| {
+        enter(window, cx);
         true
     };
-    question::ask("plugin-ask", asked, buttons, turn_off, window, cx);
+    question::ask(id, asked, buttons, on_ok, window, cx);
 }
 
 /// O aviso de que ligar `id` ligou também o que ele precisa.

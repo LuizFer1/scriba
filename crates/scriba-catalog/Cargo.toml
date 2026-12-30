@@ -1,0 +1,21 @@
+[package]
+name = "scriba-catalog"
+description = "Monta e assina o catálogo de plugins da comunidade"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+scriba-core.workspace = true
+scriba-community.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+semver = { workspace = true, features = ["serde"] }
+jiff.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wat.workspace = true

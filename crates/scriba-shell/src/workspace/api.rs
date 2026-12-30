@@ -53,6 +53,23 @@ impl Workspace {
         }
     }
 
+    /// Cria a nota, e as pastas que faltarem, com `content`; nunca sobrescreve.
+    /// Devolve o caminho com as pastas na grafia do disco. Para avisar de uma
+    /// falha há [`Workspace::create_with`].
+    pub fn create_note(
+        &mut self,
+        path: &VaultPath,
+        content: &str,
+        cx: &mut Context<Self>,
+    ) -> Result<VaultPath, FsError> {
+        let fs = self.fs(cx).ok_or(FsError::NotFound)?;
+        let path = fs.create_note_at(path, content)?;
+        self.refresh_tree(cx);
+        self.index
+            .update(cx, |index, cx| index.note_saved(&path, content, cx));
+        Ok(path)
+    }
+
     /// Reescreve uma nota que já existe: `change` recebe o texto atual (o de
     /// [`Workspace::read_note`]) e devolve o novo, igual para não mexer em nada.
     ///

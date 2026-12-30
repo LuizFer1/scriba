@@ -1,0 +1,24 @@
+{
+  "id": "palavras-repetidas",
+  "version": "1.0.0",
+  "api": "1.0",
+  "name": { "pt-BR": "Palavras repetidas", "en": "Repeated words" },
+  "summary": {
+    "pt-BR": "Painel com as palavras que mais se repetem na nota.",
+    "en": "A panel with the words that repeat the most in the note."
+  },
+  "author": "LuizFer1",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/LuizFer1/scriba",
+  "icon": "spell-check",
+  "permissions": ["notes:read"],
+  "contributes": {
+    "panels": [
+      {
+        "id": "words",
+        "title": { "pt-BR": "Palavras repetidas", "en": "Repeated words" },
+        "place": "right"
+      }
+    ]
+  }
+}

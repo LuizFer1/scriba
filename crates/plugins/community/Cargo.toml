@@ -1,0 +1,18 @@
+[package]
+name = "scriba-plugin-community"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-channel.workspace = true
+gpui-kit.workspace = true
+jiff.workspace = true
+scriba-community.workspace = true
+scriba-core.workspace = true
+scriba-features.workspace = true
+scriba-plugin-api.workspace = true
+scriba-shell.workspace = true
+serde_json.workspace = true

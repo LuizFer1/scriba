@@ -21,12 +21,15 @@ use scriba_shell::theme::metrics::{
     AUDIO_NAME_GAP, AUDIO_NAME_TEXT, AUDIO_NOTICE_ICON, AUDIO_NOTICE_PADDING, AUDIO_PADDING_X,
     AUDIO_PADDING_Y, AUDIO_PLAY, AUDIO_PLAY_ICON, AUDIO_ROW_GAP, AUDIO_SPEED_HEIGHT,
     AUDIO_SPEED_MENU, AUDIO_SPEED_PADDING, AUDIO_SPEED_RADIUS, AUDIO_TIME_TEXT, RADIUS_LG,
-    RADIUS_MD,
+    RADIUS_MD, SPACE_1P5, TRANSCRIBE_ICON, TRANSCRIBE_NARROW, TRANSCRIBE_PADDING,
 };
 use scriba_shell::ui::notice::card_button;
 
 use crate::blocks::{Length, NowPlaying, Owner};
+use crate::labels::{file_name, name, tabular, time};
 use crate::player::PlayError;
+use crate::screens::{Spot, footer, transcribe, who_spoke};
+use crate::transcribe::Desk;
 
 const SPEEDS: [f32; 5] = [0.75, 1., 1.25, 1.5, 2.];
 /// Quanto as setas pulam na barra.
@@ -42,76 +45,27 @@ struct Audio {
     name: String,
     target: String,
     interactive: bool,
+    /// Onde ele está, se a nota está em edição: só então dá para transcrever.
+    spot: Option<Spot>,
 }
 
 pub(crate) fn audio(
     playing: Entity<NowPlaying>,
     owner: Owner,
     path: Option<PathBuf>,
+    spot: Option<Spot>,
     file: &EmbedFile,
 ) -> AnyElement {
     Audio {
         playing,
         owner,
         path,
+        spot,
         name: name(&file.target, &file.label),
         target: file.target.clone(),
         interactive: file.interactive,
     }
     .into_any_element()
-}
-
-/// O rótulo ou o nome do arquivo. O FLAC, que o Scriba grava, sem a extensão.
-fn name(target: &str, label: &str) -> String {
-    if !label.is_empty() {
-        return label.to_owned();
-    }
-    let file = file_name(target);
-    match file.rsplit_once('.') {
-        Some((stem, extension)) if extension.eq_ignore_ascii_case("flac") => stem.to_owned(),
-        _ => file.to_owned(),
-    }
-}
-
-fn file_name(target: &str) -> &str {
-    target.rsplit('/').next().unwrap_or(target)
-}
-
-/// `m:ss`, e `h:mm:ss` a partir de uma hora.
-pub(crate) fn time(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours == 0 {
-        format!("{minutes}:{seconds:02}")
-    } else {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    }
-}
-
-/// O tempo de uma gravação: `02:14`, e `1:02:14` a partir de uma hora.
-pub(crate) fn clock_time(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    if seconds < 3600 {
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
-    } else {
-        time(duration)
-    }
-}
-
-/// `12 min 40 s`.
-pub(crate) fn spelled(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
-        (0, 0, seconds) => format!("{seconds} s"),
-        (0, minutes, 0) => format!("{minutes} min"),
-        (0, minutes, seconds) => format!("{minutes} min {seconds} s"),
-        (hours, minutes, _) => format!("{hours} h {minutes} min"),
-    }
-}
-
-/// Algarismos da mesma largura, para o tempo não tremer.
-pub(crate) fn tabular() -> FontFeatures {
-    FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
 }
 
 /// `1,5×`, com o separador decimal do idioma.
@@ -184,8 +138,30 @@ fn notify_failure(error: String, window: &mut Window, cx: &mut App) {
     });
 }
 
-fn card(cx: &App) -> Div {
-    let theme = cx.theme();
+/// Se a coluna do tocador é estreita, e quem a mede e a redesenha quando isso
+/// muda.
+fn narrow(window: &mut Window, cx: &mut App) -> (bool, impl IntoElement + use<>) {
+    let state = window.use_keyed_state("narrow", cx, |_, _| false);
+    let (narrow, limit) = (*state.read(cx), zoomed(cx, TRANSCRIBE_NARROW));
+    let probe = canvas(
+        move |area, window, cx| {
+            let now = area.size.width < limit;
+            if now != narrow {
+                window.defer(cx, move |_, cx| {
+                    state.update(cx, |narrow, cx| {
+                        *narrow = now;
+                        cx.notify();
+                    });
+                });
+            }
+        },
+        |_, _, _, _| {},
+    );
+    (narrow, probe.absolute().top_0().left_0().size_full())
+}
+
+/// As partes lado a lado.
+fn row(cx: &App) -> Div {
     div()
         .w_full()
         .flex()
@@ -193,6 +169,12 @@ fn card(cx: &App) -> Div {
         .flex_wrap()
         .items_center()
         .gap(zoomed(cx, AUDIO_GAP))
+}
+
+/// A moldura de `inside`.
+fn card(inside: Div, cx: &App) -> Div {
+    let theme = cx.theme();
+    inside
         .border_1()
         .border_color(theme.border)
         .rounded(px(RADIUS_LG))
@@ -221,14 +203,16 @@ impl Audio {
             time(shown.position),
             shown.length.map_or_else(|| "–:––".to_owned(), time)
         );
-        card(cx)
-            .debug_selector(self.selector(shown.state()))
+        let footer = self.interactive.then(|| footer(path, &self.target, cx));
+        let footer = footer.flatten();
+        // Quem já está na fila tem o rodapé no lugar do botão.
+        let (narrow, probe) = narrow(window, cx);
+        let offer = footer.is_none().then(|| self.offer(narrow, cx));
+        let parts = row(cx)
+            .relative()
+            .child(probe)
             .px(zoomed(cx, AUDIO_PADDING_X))
             .py(zoomed(cx, AUDIO_PADDING_Y))
-            // Clicar no tocador não leva o cursor para a linha.
-            .when(self.interactive, |this| {
-                this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            })
             .child(self.play_button(path, shown.playing, cx))
             .child(
                 middle(cx)
@@ -238,8 +222,79 @@ impl Audio {
                     .child(self.title(times, cx))
                     .child(self.bar(path, shown, window, cx)),
             )
-            .child(self.speed(cx))
+            .children(offer.flatten())
+            .child(self.speed(cx));
+        card(div().w_full().flex().flex_col(), cx)
+            .debug_selector(self.selector(shown.state()))
+            // Clicar no tocador não leva o cursor para a linha.
+            .when(self.interactive, |this| {
+                this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            })
+            .child(parts)
+            .children(footer)
             .into_any_element()
+    }
+
+    /// O botão "Transcrever" ou, com a reunião já transcrita abaixo, "Quem
+    /// falou". `None` se a nota não está em edição ou o computador não
+    /// transcreve.
+    fn offer(&self, narrow: bool, cx: &App) -> Option<Button> {
+        let spot = self.spot.clone()?;
+        if spot.has_speeches(cx) {
+            let button = self.labeled("speakers", IconName::Users, "speakers.title", narrow, cx);
+            return Some(button.on_click(move |_, window, cx| who_spoke(&spot, window, cx)));
+        }
+        Desk::opened(cx).filter(|desk| desk.able)?;
+        let button = self.labeled(
+            "transcribe",
+            IconName::Captions,
+            "audio.transcribe",
+            narrow,
+            cx,
+        );
+        Some(button.on_click(move |_, window, cx| transcribe(&spot, window, cx)))
+    }
+
+    /// Um botão com ícone e o texto `key`; numa coluna estreita, só o ícone.
+    fn labeled(
+        &self,
+        part: &'static str,
+        icon: IconName,
+        key: &str,
+        narrow: bool,
+        cx: &App,
+    ) -> Button {
+        let label = t(key);
+        self.outlined(part, TRANSCRIBE_PADDING, cx)
+            .accessibility_label(label.clone())
+            .when(narrow, |button| button.tooltip(label.clone()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(zoomed(cx, SPACE_1P5))
+                    .text_size(zoomed(cx, AUDIO_TIME_TEXT))
+                    .text_color(cx.theme().secondary_foreground)
+                    .child(Icon::new(icon).size(zoomed(cx, TRANSCRIBE_ICON)))
+                    .when(!narrow, |this| {
+                        let selector = self.selector(&format!("{part}-label"));
+                        this.child(div().debug_selector(selector).child(label))
+                    }),
+            )
+    }
+
+    /// Um botão de contorno da altura do da velocidade.
+    fn outlined(&self, part: &'static str, padding: f32, cx: &App) -> Button {
+        Button::new(part)
+            .outline()
+            .debug_selector(self.selector(part))
+            .flex_none()
+            .h(zoomed(cx, AUDIO_SPEED_HEIGHT))
+            .px(zoomed(cx, padding))
+            .rounded(px(AUDIO_SPEED_RADIUS))
+            .border_color(cx.theme().input)
+            .bg(transparent_black())
+            .tab_stop(self.interactive)
     }
 
     fn play_button(&self, path: &std::path::Path, playing: bool, cx: &App) -> Button {
@@ -382,17 +437,9 @@ impl Audio {
     fn speed(&self, cx: &App) -> AnyElement {
         let theme = cx.theme();
         let speed = app::settings(cx).audio.speed;
-        let button = Button::new("speed")
-            .outline()
-            .debug_selector(self.selector("speed"))
-            .flex_none()
-            .h(zoomed(cx, AUDIO_SPEED_HEIGHT))
-            .px(zoomed(cx, AUDIO_SPEED_PADDING))
-            .rounded(px(AUDIO_SPEED_RADIUS))
-            .border_color(theme.input)
-            .bg(transparent_black())
+        let button = self
+            .outlined("speed", AUDIO_SPEED_PADDING, cx)
             .accessibility_label(t("audio.speed"))
-            .tab_stop(self.interactive)
             .child(
                 div()
                     .text_size(zoomed(cx, AUDIO_TIME_TEXT))
@@ -434,7 +481,7 @@ impl Audio {
 /// A linha de um arquivo que não dá para tocar.
 fn notice(text: SharedString, cx: &App) -> Div {
     let theme = cx.theme();
-    card(cx)
+    card(row(cx), cx)
         .p(zoomed(cx, AUDIO_NOTICE_PADDING))
         .text_size(zoomed(cx, AUDIO_NAME_TEXT))
         .text_color(theme.secondary_foreground)
@@ -503,31 +550,4 @@ fn speed_menu(menu: PopupMenu, now: &Entity<NowPlaying>, cx: &App) -> PopupMenu 
                 }),
         )
     })
-}
-
-#[cfg(test)]
-mod tests {
-    // Sem `*`: o `test` do GPUI tomaria o lugar do padrão.
-    use super::{Duration, clock_time, name, spelled, time};
-
-    #[test]
-    fn times_and_names_read_like_the_canvas() {
-        let at = |seconds| time(Duration::from_secs(seconds));
-        assert_eq!(at(0), "0:00");
-        assert_eq!(at(2530), "42:10");
-        assert_eq!(at(3723), "1:02:03");
-        assert_eq!(name("a/Gravação 14.30.flac", ""), "Gravação 14.30");
-        assert_eq!(name("Entrevista.mp3", ""), "Entrevista.mp3");
-        assert_eq!(name("Entrevista.mp3", "Ana"), "Ana");
-    }
-
-    #[test]
-    fn a_recording_reads_like_the_canvas() {
-        let lasting = Duration::from_secs;
-        assert_eq!(clock_time(lasting(134)), "02:14");
-        assert_eq!(clock_time(lasting(3723)), "1:02:03");
-        assert_eq!(spelled(lasting(760)), "12 min 40 s");
-        assert_eq!(spelled(lasting(40)), "40 s");
-        assert_eq!(spelled(lasting(600)), "10 min");
-    }
 }

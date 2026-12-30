@@ -196,6 +196,7 @@ pub(crate) fn ask_before_off(cx: &App) -> Option<Question> {
         text: tf("time.off.text", &[("task", &task), ("time", &time)]),
         ok: t("time.off.ok"),
         strong: Some(task.into()),
+        other: None,
     })
 }
 

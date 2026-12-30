@@ -12,6 +12,7 @@ use super::note_view::NoteView;
 use super::panels::VaultMode;
 use super::tabs::{Tab, default_note_mode};
 use crate::app;
+use crate::guests;
 use crate::settings::{PaneSession, VaultSession, WindowRect};
 
 fn session_key(root: &Path) -> String {
@@ -241,7 +242,12 @@ impl Workspace {
     }
 
     pub(super) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugins != app::settings(cx).plugins {
+        let guests = guests::revision(cx);
+        let arrived = std::mem::replace(&mut self.guests, guests) != guests;
+        if arrived || self.plugins != app::settings(cx).plugins {
+            if arrived {
+                self.forget_guests(cx);
+            }
             self.plugins = app::settings(cx).plugins.clone();
             self.plugins_changed(window, cx);
         }

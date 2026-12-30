@@ -168,7 +168,7 @@ impl BlockHost for Host {
     fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
         let index = self.0.read(cx).index.read(cx);
         let cache = OnceCell::new();
-        let base = move |body: &str| {
+        let base = move |body: &str, _: &VaultPath| {
             if index.is_ready() {
                 export(cache.get_or_init(|| rows(&index.data())), body)
             } else {

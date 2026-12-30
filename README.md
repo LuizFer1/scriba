@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.9, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 1.0.0, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -74,13 +74,14 @@
 - **Consultas e Bases.** Blocos `query` e `tasks` dentro da nota, e arquivos `.base` como tabela editável.
 - **Diagramas.** Um bloco `mermaid` vira diagrama na própria nota, com as cores do tema.
 - **Desenhos.** Um quadro no estilo do Excalidraw, com setas presas às formas, que abre e grava os arquivos `.excalidraw` e os do plugin do Obsidian.
-- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×.
+- **Notas de áudio.** Grava pelo microfone para dentro da nota e ouve ali mesmo, em qualquer velocidade de 0,75× a 2×. No Windows, grava também uma reunião, com o som do computador. Transforma a gravação em texto no próprio computador.
 - **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
 - **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins da comunidade.** Plugins de outras pessoas, isolados do computador. Cada um diz o que alcança antes de instalar.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
-- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço. O catálogo de plugins da comunidade, também no GitHub, só é consultado depois que você libera esses plugins, e um plugin só acessa os endereços que você aceitou. Um modelo de transcrição só é baixado, do Hugging Face, quando você clica em *Baixar*; o áudio e o texto ficam no seu computador.
 
 <details>
 <summary><b>Todos os recursos, em detalhe</b></summary>
@@ -132,6 +133,47 @@ Arquivos `flac`, `wav`, `mp3`, `m4a` e `ogg` embutidos com `![[arquivo]]`, sozin
 
 <img alt="Nota com dois tocadores de áudio, e a barra de status mostrando uma gravação em andamento" src="docs/readme/audio.png" width="100%">
 
+### Gravar uma reunião
+
+No Windows, o comando *Gravar reunião* grava o microfone e o som do computador ao mesmo tempo: a sua voz e a dos participantes, no Meet ou em qualquer outro programa. Ao parar, entra na nota um arquivo só, `Reunião AAAA-MM-DD HH.mm.flac`. O tocador do Scriba junta os dois lados; em outros programas, você sai no ouvido esquerdo e os participantes, no direito.
+
+- **Use fone.** Com caixas de som, o microfone também ouve os participantes, e as falas deles saem repetidas como suas.
+- **Entra tudo o que o computador toca,** também notificações e músicas. Com o Windows sem som, os participantes não são gravados.
+- **Outra saída de som.** O Scriba ouve a saída padrão do Windows. Se passar 1 minuto sem som do computador, um aviso oferece *Gravar todas* as saídas, e a gravação continua. Para ouvir sempre todas, ou uma fixa, use *Configurações → Notas de áudio → Som do computador*.
+- **Microfone mudo.** Depois de 1 minuto sem nenhum som do microfone, um aviso leva às configurações de som do Windows.
+- **Avise quem está na reunião.** O Scriba não avisa ninguém de que está gravando.
+
+### Transcrever
+
+O botão *Transcrever*, no tocador, põe na nota o texto do que foi falado, logo abaixo do áudio. A transcrição roda no seu computador, em outro processo: dá para continuar escrevendo, e Ctrl+Z desfaz. O áudio não é enviado para nenhum lugar.
+
+Na primeira vez, o Scriba pede para escolher e baixar um modelo. Depois disso, funciona sem internet:
+
+| Modelo | Download | Memória, enquanto transcreve | 10 min de áudio | Palavras erradas numa conversa |
+|---|---|---|---|---|
+| Leve | 335 MB | 700 MB | 1 a 3 min | 13 em 100 |
+| Preciso | 1,4 GB | 1,8 GB | 7 a 9 min | 10 em 100 |
+
+Os dois são do [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (Apache-2.0). O modelo, a língua do áudio, entre 14, e a opção de tirar hesitações ficam em *Configurações → Notas de áudio*. O processador precisa ter AVX2, que quase todos têm desde 2013.
+
+Numa reunião gravada pelo Scriba, cada fala vira um parágrafo, com quem falou e a posição no áudio:
+
+```
+**Eu** (0:12): Conseguiu olhar o relatório?
+
+**Participante 1** (0:15): Olhei ontem, falta só a parte de custos.
+
+**Participante 2** (0:21): Eu termino essa parte hoje.
+```
+
+<img alt="Nota de uma reunião: o tocador com o botão Quem falou e, embaixo, cada fala com o nome e o horário" src="docs/readme/reuniao.png" width="100%">
+
+- **Separar os participantes** usa mais um modelo, de 109 MB ([Nemotron 3 Diarization](https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf), OpenMDW 1.1). O Scriba pergunta na primeira reunião. São cerca de 300 MB de memória e 1 min a mais por 10 min de áudio, e até 8 vozes. Sem ele, todos saem como "Participantes".
+- **Dar nomes.** O botão *Quem falou*, no tocador, toca um trecho de cada voz e troca o nome na transcrição toda. O mesmo nome em duas linhas junta as duas.
+- **Corrigir uma fala.** Com o cursor nela, use o comando *Trocar quem falou*. O modelo às vezes erra a pessoa, mais em falas curtas ou quando duas pessoas falam juntas.
+
+<img alt="Nota com duas gravações: a primeira já tem o texto embaixo, e a segunda está sendo transcrita, em 40%" src="docs/readme/transcricao.png" width="100%">
+
 ## Desenhos
 
 *Novo desenho* cria um quadro no vault, e *Inserir desenho* cria um e o põe na nota em que você está. As ferramentas, os atalhos e o traço são os do [Excalidraw](https://excalidraw.com): formas, setas que acompanham o que ligam, traço livre, texto, imagens, camadas e grupos.
@@ -159,6 +201,19 @@ O plugin *Git* guarda o histórico do vault num repositório e o mantém igual e
 - **Vault de outra pessoa.** Um repositório pode mandar o Git executar programas. Num vault que já é um repositório, o Scriba não chama o Git até você autorizar aquele vault.
 
 O Scriba não pede nem guarda senha. Se o acesso for recusado, entre na sua conta pelo Git uma vez e tente de novo. Detalhes em [Spec.md](Spec.md) (D60).
+
+## Plugins da comunidade
+
+Outras pessoas podem escrever plugins para o Scriba: blocos de código que viram conteúdo, comandos, painéis e textos na barra de status. Eles vêm desligados. Para usar, abra *Configurações → Plugins → Comunidade* e escolha *Liberar plugins da comunidade*.
+
+- **Permissões.** Antes de instalar, você vê se o plugin lê ou altera as notas e quais endereços da internet ele acessa. Uma versão nova que pede mais só entra depois que você aceita.
+- **Isolamento.** O plugin não vê os arquivos do computador, e quem lê notas não vê as das pastas excluídas. O que ele não pediu é recusado.
+- **Desfazer.** Quando um plugin muda uma nota aberta, `Ctrl+Z` desfaz. Nas fechadas, o aviso traz *Desfazer*.
+- **Bloqueio.** Um plugin do catálogo que faz mal pode ser bloqueado: ele para de rodar, e o Scriba diz por quê.
+
+Um plugin que lê as notas e usa a internet pode mandá-las para fora. O Scriba avisa antes de instalar; instale só se confia em quem o fez.
+
+O [guia](docs/plugins-da-comunidade.md) mostra como escrever um em Rust.
 
 ## Consultas e Bases
 
@@ -256,7 +311,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você configurar nada. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. É a única conexão que o aplicativo faz sem você pedir. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 
@@ -279,7 +334,7 @@ cargo run -p scriba-core --example scriba-sign -- verify packaging/update-public
 
 A versão do Rust está em [`rust-toolchain.toml`](rust-toolchain.toml); com o [rustup](https://rustup.rs) instalado, `rustup toolchain install` na pasta do projeto a baixa.
 
-**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows.
+**Windows:** instale as ferramentas de build do Visual Studio (carga *Desenvolvimento para desktop com C++*) com o SDK do Windows, e o [CMake](https://cmake.org/download/) no `PATH`. O motor de transcrição é em C++, e a primeira compilação dele leva alguns minutos.
 
 **Linux (Debian/Ubuntu):** `sh packaging/linux/ci-deps.sh` instala os pacotes de sistema.
 
@@ -304,7 +359,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.9, que desenha num quadro no estilo do Excalidraw, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 1.0.0, que aceita plugins da comunidade, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para escrever um plugin, veja o [guia da comunidade](docs/plugins-da-comunidade.md) ou o dos [plugins nativos](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 

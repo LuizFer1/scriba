@@ -8,7 +8,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::model::{Page, Row, Section, keywords, matches, titled};
-use super::parts;
+use super::{parts, registry};
 use crate::app::zoomed;
 use crate::i18n::{t, tf};
 use crate::keycaps::keycaps;
@@ -16,11 +16,12 @@ use crate::plugins::{About, Brings, Group, With, is_new, is_on, listed, mark_see
 use crate::theme::metrics::{
     PLUGIN_BADGE, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE, PLUGIN_NEW,
     PLUGIN_NEW_PADDING, PLUGIN_OFF_LINE_HEIGHT, PLUGIN_ROW, PLUGIN_ROW_GAP, PLUGIN_ROW_ICON,
-    PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP, PLUGINS_FILTER, RADIUS_LG, RADIUS_MD,
-    SETTINGS_MENU_ITEM, SETTINGS_SUMMARY_ROW, SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_2, SPACE_2P5,
-    SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_LARGE,
-    TEXT_SMALL,
+    PLUGIN_SUMMARY_LINE, PLUGINS_ASIDE_TOP, PLUGINS_FILTER, PLUGINS_FILTER_MIN, RADIUS_LG,
+    RADIUS_MD, SETTINGS_MENU_ITEM, SETTINGS_SUMMARY_ROW, SETTINGS_TITLE_LINE, SNIPPET_LINE_HEIGHT,
+    SPACE_1, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY, TEXT_CAPTION,
+    TEXT_HEADING, TEXT_LARGE, TEXT_SMALL,
 };
+use crate::workspace::chrome::segmented;
 use crate::workspace::panel_parts::field;
 use crate::workspace::{shortcut, switch_plugin};
 
@@ -37,8 +38,10 @@ pub(crate) const GROUPS: [(Group, &str); 3] = [
 /// Uma linha que passou pelo filtro: o plugin, o ícone e as palavras da busca.
 type Found = (&'static str, IconName, Vec<SharedString>);
 
-/// O que a página guarda: o filtro e o plugin do cartão.
+/// O que a página guarda: a aba, o filtro e o plugin do cartão.
 pub(super) struct PluginsPage {
+    /// Na aba dos que não são do Scriba.
+    community: bool,
     filter: Entity<InputState>,
     selected: &'static str,
     _subscription: Subscription,
@@ -49,6 +52,7 @@ impl PluginsPage {
         let filter =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("settings.plugins.filter")));
         Self {
+            community: false,
             selected: listed(cx).first().map_or("", |&(id, _)| id),
             _subscription: cx.subscribe(&filter, |_, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -57,6 +61,11 @@ impl PluginsPage {
             }),
             filter,
         }
+    }
+
+    pub fn show_community(&mut self, community: bool, cx: &mut Context<Self>) {
+        self.community = community;
+        cx.notify();
     }
 
     fn select(&mut self, id: &'static str, cx: &mut Context<Self>) {
@@ -85,9 +94,58 @@ fn key(id: &str, part: &str) -> String {
     format!("plugin.{id}.{part}")
 }
 
+/// A página na aba escolhida. Se a busca do menu não acha nada na da comunidade,
+/// vale a dos oficiais.
+pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page {
+    let Some(tab) = registry::plugins_tab(cx) else {
+        return official(state, search, cx);
+    };
+    let community = Page {
+        title_key: TITLE,
+        icon: IconName::Blocks,
+        ..tab(cx)
+    };
+    let shown = state.read(cx).community && community.finds(search);
+    let mut page = if shown {
+        community
+    } else {
+        official(state, search, cx)
+    };
+    let (header, state) = (page.header.take(), state.clone());
+    page.header(move |window, cx| {
+        div()
+            .h_flex()
+            // Sem lugar ao lado da aba, o resto vai para a linha de baixo.
+            .flex_wrap()
+            .gap_x(zoomed(cx, SPACE_4))
+            .gap_y(zoomed(cx, SPACE_1))
+            .child(
+                div()
+                    .h_flex()
+                    .h(zoomed(cx, SETTINGS_TITLE_LINE))
+                    .child(tabs(&state, shown, cx)),
+            )
+            .children(header.map(|header| div().flex_1().child(header(window, cx))))
+    })
+}
+
+fn tabs(state: &Entity<PluginsPage>, community: bool, cx: &App) -> Stateful<Div> {
+    let names = ["official", "community"];
+    let tabs = names.map(|name| {
+        let selector = format!("plugins-tab-{name}");
+        (selector, t(&format!("settings.plugins.{name}")))
+    });
+    let state = state.clone();
+    let pick = move |tab, _: &mut Window, cx: &mut App| {
+        state.update(cx, |this, cx| this.show_community(tab == 1, cx));
+    };
+    let chosen = Some(usize::from(community));
+    segmented("plugins-tabs", tabs.to_vec(), chosen, pick, cx)
+}
+
 /// `search` é a busca do menu. Ela entra já aqui, junto do filtro, para a
 /// página saber o que sobra: qual linha é a primeira e a última, e se nenhuma.
-pub(super) fn page(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page {
+fn official(state: &Entity<PluginsPage>, search: &str, cx: &App) -> Page {
     let this = state.read(cx);
     let (filter, selected) = (this.filter.clone(), this.selected);
     let query = filter.read(cx).value();
@@ -168,7 +226,7 @@ fn header(filter: &Entity<InputState>, on: usize, total: usize, cx: &App) -> Div
             div()
                 .debug_selector(|| "plugins-filter".to_owned())
                 .flex_1()
-                .min_w_0()
+                .min_w(zoomed(cx, PLUGINS_FILTER_MIN))
                 .max_w(zoomed(cx, PLUGINS_FILTER))
                 .ml_auto()
                 .child(

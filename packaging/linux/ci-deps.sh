@@ -4,14 +4,14 @@
 #
 # fontconfig, freetype, wayland, xcb e xkbcommon são do GPUI; Vulkan com o
 # lavapipe (mesa-vulkan-drivers) dá um adaptador por software onde não há GPU.
-# A ALSA (libasound2-dev) é do áudio.
+# A ALSA (libasound2-dev) é do áudio; o CMake compila o motor de transcrição.
 set -eu
 
 sudo=""
 [ "$(id -u)" -eq 0 ] || sudo=sudo
 $sudo apt-get update
 $sudo apt-get install -y --no-install-recommends \
-    build-essential clang pkg-config \
+    build-essential clang cmake pkg-config \
     libfontconfig-dev libfreetype-dev \
     libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
     libzstd-dev libasound2-dev \

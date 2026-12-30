@@ -51,6 +51,8 @@ blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--bord
 .embed-limit { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
 .properties { font-size: 0.9em; }
 .properties th { width: 1%; white-space: nowrap; }
+.muted { opacity: 0.7; }
+.error { color: var(--callout_danger, #cf222e); }
 .unavailable { color: var(--foreground, #1f2328); opacity: 0.7; font-style: italic; }
 .drawing { margin: 1em 0; }
 .drawing svg { max-width: 100%; height: auto; }

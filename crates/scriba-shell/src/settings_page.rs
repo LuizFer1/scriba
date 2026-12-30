@@ -150,6 +150,24 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Abre a página cujo título é `title_key`, também com uma busca em curso.
+    pub fn show_page(
+        &mut self,
+        title_key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.page = title_key;
+        self.set_query("", window, cx);
+    }
+
+    /// Abre a página Plugins na aba dos que não são do Scriba.
+    pub fn show_community_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugins
+            .update(cx, |plugins, cx| plugins.show_community(true, cx));
+        self.show_page(plugins::TITLE, window, cx);
+    }
+
     /// A página à vista: a escolhida, ou a primeira que a busca deixa; `None`
     /// se a busca não acha nada.
     pub fn shown_page(&self, cx: &App) -> Option<usize> {
@@ -205,7 +223,10 @@ impl SettingsView {
             (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
-        let mut pages: Vec<_> = base.into_iter().chain(registered).collect();
+        let guests = registry::guest_pages(cx)
+            .into_iter()
+            .map(|page| (Group::Community, 0, page));
+        let mut pages: Vec<_> = base.into_iter().chain(registered).chain(guests).collect();
         pages.sort_by_key(|(group, order, _)| (*group, *order));
         pages
             .into_iter()

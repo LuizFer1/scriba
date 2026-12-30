@@ -20,6 +20,7 @@ use scriba_shell::i18n::{t, tf};
 use scriba_shell::plugins::Registrar;
 use scriba_shell::theme::metrics::*;
 use scriba_shell::workspace::Workspace;
+use scriba_shell::workspace::file_kinds::file_kinds;
 use scriba_shell::workspace::index::{IndexData, VaultIndex};
 use scriba_shell::workspace::linking::{Unresolved, unresolved_targets};
 use scriba_shell::workspace::panel_parts::{
@@ -262,7 +263,9 @@ fn source_title(id: usize, source: &VaultPath, cx: &App) -> Stateful<Div> {
                 .min_w_0()
                 .truncate()
                 .font_semibold()
-                .child(SharedString::from(source.stem().to_owned())),
+                .child(SharedString::from(
+                    file_kinds(cx).display_name(source).to_owned(),
+                )),
         )
         .child(
             div()
@@ -314,7 +317,9 @@ impl Backlinks {
                 row(("source", *next), cx)
                     .font_semibold()
                     .debug_selector(move || format!("mention-source-{index}"))
-                    .child(SharedString::from(source.stem().to_owned()))
+                    .child(SharedString::from(
+                        file_kinds(cx).display_name(source).to_owned(),
+                    ))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open(&path, first.clone(), window, cx)
                     }))
@@ -450,7 +455,7 @@ impl Render for Backlinks {
             );
             for (source, range) in uses.iter().take(5) {
                 next += 1;
-                let label = SharedString::from(source.stem().to_owned());
+                let label = SharedString::from(file_kinds(cx).display_name(source).to_owned());
                 unresolved.push(
                     link_row(
                         self.workspace.clone(),

@@ -119,6 +119,21 @@ impl VaultPath {
             None => Self::new(name),
         }
     }
+
+    /// Se é `base` ou está dentro dela, sem diferenciar maiúsculas.
+    pub fn is_under(&self, base: &Self) -> bool {
+        let base = base.0.to_lowercase();
+        let path = self.0.to_lowercase();
+        path.strip_prefix(&base)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
+
+    /// Onde este caminho fica depois que `old`, ele mesmo ou uma pasta acima,
+    /// virou `new`. `None` se não muda.
+    pub fn moved(&self, old: &Self, new: &Self) -> Option<Self> {
+        let rest = self.0.get(old.0.len()..).filter(|_| self.is_under(old))?;
+        Self::new(&format!("{new}{rest}")).ok()
+    }
 }
 
 impl fmt::Display for VaultPath {

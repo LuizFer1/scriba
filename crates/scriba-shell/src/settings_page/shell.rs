@@ -16,9 +16,9 @@ use crate::i18n::{t, tf};
 use crate::theme::metrics::{
     CANVAS_LINE_HEIGHT, EMPTY_ICON, EMPTY_ICON_BOX, RADIUS_LG, RADIUS_MD, SETTINGS_ASIDE_GAP,
     SETTINGS_ASIDE_MIN, SETTINGS_COLUMN, SETTINGS_COLUMN_MIN, SETTINGS_MENU, SETTINGS_MENU_ITEM,
-    SETTINGS_NARROW, SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SETTINGS_STRIP_SEARCH, SPACE_0P5, SPACE_1,
-    SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE, TEXT_TITLE,
-    UPDATE_DOT,
+    SETTINGS_NARROW, SETTINGS_PAGE_X, SETTINGS_PAGE_Y, SETTINGS_STRIP_SEARCH, SETTINGS_TITLE_LINE,
+    SPACE_0P5, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, TEXT_CAPTION, TEXT_LARGE,
+    TEXT_TITLE, UPDATE_DOT,
 };
 use crate::update;
 use crate::workspace::panel_parts::field;
@@ -258,6 +258,8 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
     let Section {
         title_key,
         badge,
+        help_key,
+        note_key,
         rows,
         framed,
         top,
@@ -270,7 +272,11 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
     div()
         .v_flex()
         .when_some(title_key, |this, key| {
-            this.child(parts::section_title(t(key), top, cx).children(badge))
+            let title = parts::section_title(t(key), top, cx).children(badge);
+            this.child(title.when(help_key.is_some(), |title| title.mb(zoomed(cx, SPACE_1))))
+        })
+        .when_some(help_key, |this, key| {
+            this.child(parts::caption(t(key), cx).mb(zoomed(cx, SPACE_2P5)))
         })
         .map(|this| {
             if framed {
@@ -278,6 +284,9 @@ fn section(section: Section, window: &mut Window, cx: &mut App) -> Div {
             } else {
                 this.children(rows)
             }
+        })
+        .when_some(note_key, |this, key| {
+            this.child(parts::caption(t(key), cx).mt(zoomed(cx, SPACE_2P5)))
         })
 }
 
@@ -340,17 +349,25 @@ fn page_view(page: Page, narrow: bool, window: &mut Window, cx: &mut App) -> Div
         })
 }
 
+/// O título e o que há ao lado dele, os dois na primeira linha se o segundo tiver
+/// mais de uma.
 fn title_line(title_key: &str, header: Option<AnyElement>, cx: &App) -> Div {
+    let line = zoomed(cx, SETTINGS_TITLE_LINE);
     div()
         .h_flex()
+        .items_start()
         .gap(zoomed(cx, SPACE_4))
         .child(
             div()
                 .text_size(zoomed(cx, TEXT_TITLE))
+                .line_height(line)
                 .font_semibold()
                 .child(t(title_key)),
         )
-        .children(header.map(|header| div().flex_1().min_w_0().child(header)))
+        .children(header.map(|header| {
+            let header = div().flex_1().min_w_0().child(header);
+            div().h_flex().flex_1().min_w_0().min_h(line).child(header)
+        }))
 }
 
 fn no_results(cx: &App) -> Div {
