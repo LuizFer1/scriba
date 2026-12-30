@@ -276,6 +276,24 @@ impl Vault {
         }
     }
 
+    /// O caminho como está no disco, mesmo que `path` use outro nome para ele:
+    /// outra caixa, o nome curto do Windows ou um link. O trecho que ainda não
+    /// existe fica como veio.
+    pub fn real_path(&self, path: &VaultPath) -> Result<VaultPath, VaultError> {
+        let full = self.absolute_path(path)?;
+        let existing = full
+            .ancestors()
+            .find(|part| fs::symlink_metadata(part).is_ok())
+            .unwrap_or(&self.root);
+        let real = fs::canonicalize(existing).map_err(io_error(existing))?;
+        let outside = || VaultError::OutsideVault(path.clone());
+        let inside = real.strip_prefix(&self.real_root).map_err(|_| outside())?;
+        let new = full.strip_prefix(existing).map_err(|_| outside())?;
+        let parts = inside.iter().chain(new.iter()).map(|part| part.to_str());
+        let parts: Option<Vec<&str>> = parts.collect();
+        VaultPath::new(&parts.ok_or_else(outside)?.join("/"))
+    }
+
     /// Notas, anexos e pastas, a partir da raiz.
     pub fn tree(&self) -> Result<Vec<Entry>, VaultError> {
         self.tree_sorted(TreeSort::Name)

@@ -177,7 +177,11 @@ fn ask<T: DeserializeOwned>(request: &Request) -> Result<T> {
 }
 
 /// As notas do vault aberto, pelo caminho (`pasta/nota.md`). Ler pede
-/// `notes:read`; o resto, `notes:write`. As pastas excluídas não existem aqui.
+/// `notes:read`; o resto, `notes:write`. As pastas excluídas não existem aqui, e
+/// um caminho só vale escrito como em [`notes::list`].
+///
+/// Nada muda enquanto o Scriba desenha: num bloco, num painel ou no indicador,
+/// gravar devolve [`ErrorKind::Denied`].
 pub mod notes {
     use super::{Request, Result, ask};
 
@@ -196,8 +200,9 @@ pub mod notes {
         ask(&Request::NotesSearch { query, limit })
     }
 
-    /// Cria a nota; [`super::ErrorKind::Conflict`] se ela já existe.
-    pub fn create(path: &str, text: &str) -> Result<()> {
+    /// Cria a nota e devolve o caminho dela, com as pastas escritas como já
+    /// estão no vault; [`super::ErrorKind::Conflict`] se ela já existe.
+    pub fn create(path: &str, text: &str) -> Result<String> {
         let (path, text) = (path.to_owned(), text.to_owned());
         ask(&Request::NotesCreate { path, text })
     }

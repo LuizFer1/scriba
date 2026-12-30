@@ -11,6 +11,7 @@ async-channel.workspace = true
 gpui-kit.workspace = true
 scriba-community.workspace = true
 scriba-core.workspace = true
+scriba-features.workspace = true
 scriba-plugin-api.workspace = true
 scriba-shell.workspace = true
 serde_json.workspace = true

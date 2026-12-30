@@ -1,6 +1,10 @@
 //! Mostra o conteúdo escrito em JSON no corpo do bloco, e conta o que recebeu.
+//! Um comando faz os pedidos escritos no id dele e guarda as respostas.
 
-use scriba_plugin_api::{Block, Content, Context, Event, Part, Plugin, Result, Source, plugin};
+use scriba_plugin_api::runtime::ask;
+use scriba_plugin_api::{
+    Answer, Block, Content, Context, Event, Part, Plugin, Request, Result, Source, plugin, store,
+};
 
 #[derive(Default)]
 struct Mirror {
@@ -12,6 +16,10 @@ plugin!(Mirror);
 impl Mirror {
     fn show(&self, block: &Block) -> Result<Content> {
         match block.body.trim() {
+            "pede" => {
+                let list = ask(&Request::NotesList)?;
+                Ok(Content::text(serde_json::to_string(&list)?))
+            }
             "panic" => panic!("de propósito"),
             "erro" if self.calls == 1 => Err("sem dados".to_owned().into()),
             json if json.starts_with('{') => {
@@ -23,6 +31,17 @@ impl Mirror {
 }
 
 impl Plugin for Mirror {
+    /// `id` é uma lista de pedidos, em JSON.
+    fn command(&mut self, id: &str, _: &Context) -> Result<()> {
+        let requests: Vec<Request> = serde_json::from_str(id)?;
+        let answers: Result<Vec<Answer>> = requests.iter().map(ask).collect();
+        store::set("answers", serde_json::to_value(answers?)?)
+    }
+
+    fn status(&mut self, _: &Context) -> Result<Option<String>> {
+        Ok(Some(store::get("answers")?.to_string()))
+    }
+
     fn block(&mut self, block: &Block, _: &Context) -> Result<Content> {
         self.calls += 1;
         self.show(block)

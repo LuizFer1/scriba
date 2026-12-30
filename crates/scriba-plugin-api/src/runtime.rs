@@ -73,7 +73,8 @@ pub fn report_panics() {
     }));
 }
 
-pub(crate) fn ask(request: &Request) -> Result<Answer> {
+/// Faz um pedido e devolve a resposta como veio.
+pub fn ask(request: &Request) -> Result<Answer> {
     let bytes = exchange(&serde_json::to_vec(request)?);
     Ok(serde_json::from_slice(&bytes)?)
 }

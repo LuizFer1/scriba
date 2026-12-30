@@ -7711,6 +7711,7 @@ dependencies = [
  "gpui-kit",
  "scriba-community",
  "scriba-core",
+ "scriba-features",
  "scriba-plugin-api",
  "scriba-shell",
  "serde_json",

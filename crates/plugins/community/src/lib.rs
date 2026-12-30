@@ -6,7 +6,9 @@ mod check;
 mod content;
 mod context;
 mod export;
+mod notes;
 mod service;
+mod undo;
 
 pub use blocks::Blocks;
 pub use check::{AROUND, check, explain};

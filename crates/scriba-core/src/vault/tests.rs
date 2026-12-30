@@ -646,3 +646,28 @@ fn a_flat_vault_ignores_subfolders() {
         Some(p("sub/c.md"))
     );
 }
+
+#[test]
+fn the_real_path_has_no_other_names() {
+    let (dir, vault) = vault();
+    put(&dir, "Secreta/x.md", b"");
+    let real = |path: &str| vault.real_path(&p(path)).unwrap();
+    assert_eq!(real("Secreta/x.md"), p("Secreta/x.md"));
+    assert_eq!(real("Secreta/Nova/y.md"), p("Secreta/Nova/y.md"));
+    if cfg!(windows) {
+        for alias in ["secreta/X.MD", "Secreta./x.md", "Secreta /x.md"] {
+            assert_eq!(real(alias), p("Secreta/x.md"), "{alias}");
+        }
+        assert_eq!(real("SECRETA./nova.md"), p("Secreta/nova.md"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_path_follows_links_inside_the_vault() {
+    let (dir, vault) = vault();
+    put(&dir, "Secreta/x.md", b"");
+    std::os::unix::fs::symlink(dir.path().join("Secreta"), dir.path().join("outra")).unwrap();
+    let real = vault.real_path(&p("outra/nova.md")).unwrap();
+    assert_eq!(real, p("Secreta/nova.md"));
+}

@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use scriba_plugin_api::{Answer, Error as Refusal, ErrorKind, Request};
+use scriba_plugin_api::{Answer, Error as Refusal, ErrorKind, Message, Request};
 use wasmi::{Caller, Error, Extern, Linker, Memory, StoreLimits, StoreLimitsBuilder};
 
 use super::{Failure, Host, Limits, Stop};
@@ -56,7 +56,7 @@ impl State {
         }
     }
 
-    pub fn begin(&mut self, limits: Limits) {
+    pub fn begin(&mut self, limits: Limits, message: &Message) {
         let now = Instant::now();
         self.own = now + limits.own;
         self.until = now + limits.total;
@@ -64,6 +64,7 @@ impl State {
         self.writes = 0;
         self.answer = Vec::new();
         self.failure = None;
+        self.host.begin(message);
     }
 
     pub fn check(&self, now: Instant) -> Result<(), Failure> {

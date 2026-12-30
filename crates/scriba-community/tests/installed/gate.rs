@@ -3,7 +3,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use scriba_community::{Gate, Host, Log, Store};
-use scriba_plugin_api::{Answer, ErrorKind, Method, Now, Request};
+use scriba_plugin_api::{Answer, Block, ErrorKind, Method, Now, Panel, Request};
+use scriba_plugin_api::{Event, Message, Source};
 use serde_json::{Value, json};
 
 /// O Scriba atrás da porta: diz que o pedido passou.
@@ -41,6 +42,10 @@ fn get(key: &str) -> Request {
     Request::StoreGet {
         key: key.to_owned(),
     }
+}
+
+fn command() -> Message {
+    Message::Command { id: "x".to_owned() }
 }
 
 /// Cada pedido, com o que é preciso para ele passar.
@@ -82,6 +87,7 @@ fn each_request_needs_its_permission() {
     }];
     let passes = |permissions: &[&str], requests: &[Request]| -> Vec<bool> {
         let (mut gate, _) = gate(permissions, Path::new("nada"));
+        gate.begin(&command());
         let mut answers = Vec::new();
         for request in requests {
             let answer = ask(&mut gate, request.clone());
@@ -101,6 +107,35 @@ fn each_request_needs_its_permission() {
         assert_eq!(passes(permissions, &writes), [may_write], "{permissions:?}");
         assert_eq!(passes(permissions, &free), [true]);
         assert_eq!(passes(permissions, &web), [false]);
+    }
+}
+
+/// Desenhar não muda nada: abrir uma nota com um bloco não pode gravar outra.
+#[test]
+fn a_note_changes_only_after_something_happened() {
+    let event = Event::new(Source::Block(Block::default()), "x", Value::Null);
+    let saved = Message::Saved {
+        path: "a.md".to_owned(),
+    };
+    for (message, may_write, may_open) in [
+        (command(), true, true),
+        (Message::Event(event), true, true),
+        (saved, true, false),
+        (Message::Start, true, false),
+        (Message::Block(Block::default()), false, false),
+        (Message::Panel(Panel::default()), false, false),
+        (Message::Status, false, false),
+    ] {
+        let (mut gate, _) = gate(&["notes:write"], Path::new("nada"));
+        gate.begin(&message);
+        let path = || "a.md".to_owned();
+        let trash = ask(&mut gate, Request::NotesTrash { path: path() });
+        assert_eq!(trash.is_ok(), may_write, "{message:?}");
+        let daily = ask(&mut gate, Request::NotesDaily { create: true });
+        assert_eq!(daily.is_ok(), may_write, "{message:?}");
+        assert!(ask(&mut gate, Request::NotesDaily { create: false }).is_ok());
+        let open = ask(&mut gate, Request::Open { path: path() });
+        assert_eq!(open.is_ok(), may_open, "{message:?}");
     }
 }
 

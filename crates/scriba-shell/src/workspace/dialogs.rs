@@ -279,15 +279,21 @@ impl Workspace {
         });
     }
 
-    pub fn delete(&mut self, path: &VaultPath, window: &mut Window, cx: &mut Context<Self>) {
+    /// Manda `path` para a lixeira. `false` se não deu, e a pessoa já sabe.
+    pub fn delete(
+        &mut self,
+        path: &VaultPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let ids = self.tabs_under(path);
         // O que vai para a lixeira leva o texto mais recente.
         for id in &ids {
             if !self.save_tab(*id, window, cx) {
-                return;
+                return false;
             }
         }
-        self.trash_and_forget(path, &ids, window, cx);
+        self.trash_and_forget(path, &ids, window, cx)
     }
 
     /// Manda `path` para a lixeira e tira dele as abas, o histórico e o que mais

@@ -63,7 +63,7 @@ impl Instance {
     pub fn call(&mut self, call: &Call, limits: Limits) -> Result<Reply, Failure> {
         let input = serde_json::to_vec(call).map_err(crashed)?;
         let size = u32::try_from(input.len()).map_err(crashed)?;
-        self.store.data_mut().begin(limits);
+        self.store.data_mut().begin(limits, &call.message);
         self.store.data().check(Instant::now())?;
         let address = self.run(self.alloc, size)?;
         self.memory

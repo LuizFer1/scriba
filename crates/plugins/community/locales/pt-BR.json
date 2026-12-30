@@ -31,5 +31,16 @@
   "community.svg.value": "O valor do atributo {name} do desenho não é aceito.",
   "community.svg.layers": "O desenho tem transparências demais, uma dentro da outra.",
   "community.svg.too_large": "O desenho é grande demais.",
-  "community.svg.no_size": "O desenho não diz o tamanho dele."
+  "community.svg.no_size": "O desenho não diz o tamanho dele.",
+  "community.undo": "Desfazer",
+  "community.undone": "As notas voltaram ao que eram.",
+  "community.undone.part": "Nem tudo foi desfeito",
+  "community.undone.left": "Mudaram depois e ficaram como estão: {names}",
+  "community.changed.edited": "{name} alterou uma nota",
+  "community.changed.edited_n": "{name} alterou {count} notas",
+  "community.changed.created": "{name} criou uma nota",
+  "community.changed.created_n": "{name} criou {count} notas",
+  "community.changed.trashed": "{name} mandou uma nota para a lixeira",
+  "community.changed.trashed_n": "{name} mandou {count} notas para a lixeira",
+  "community.changed.more": "{names} e mais {count}"
 }

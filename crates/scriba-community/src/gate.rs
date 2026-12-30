@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use jiff::Zoned;
-use scriba_plugin_api::{Answer, Error, ErrorKind, Now, Request, Result};
+use scriba_plugin_api::{Answer, Error, ErrorKind, Message, Now, Request, Result};
 use serde_json::Value;
 
 use crate::store::Store;
@@ -20,6 +20,18 @@ pub struct Gate {
     log: Log,
     /// Quem responde ao que passa: as notas e a janela.
     app: Box<dyn Host>,
+    turn: Turn,
+}
+
+/// O que deu motivo à chamada em curso.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    /// O Scriba está desenhando: nada muda.
+    Drawing,
+    /// O plugin ligou, ou uma nota foi gravada.
+    Happened,
+    /// A pessoa usou um comando ou clicou.
+    Asked,
 }
 
 impl Gate {
@@ -29,6 +41,7 @@ impl Gate {
             store,
             log,
             app,
+            turn: Turn::Drawing,
         }
     }
 
@@ -38,13 +51,16 @@ impl Gate {
             Request::NotesList | Request::NotesRead { .. } | Request::NotesSearch { .. } => {
                 has(Permission::ReadNotes) || has(Permission::WriteNotes)
             }
+            Request::NotesDaily { create: false } => has(Permission::WriteNotes),
             Request::NotesCreate { .. }
             | Request::NotesEdit { .. }
             | Request::NotesTrash { .. }
-            | Request::NotesDaily { .. } => has(Permission::WriteNotes),
+            | Request::NotesDaily { .. } => {
+                has(Permission::WriteNotes) && self.turn != Turn::Drawing
+            }
+            Request::Open { .. } => self.turn == Turn::Asked,
             Request::StoreGet { .. }
             | Request::StoreSet { .. }
-            | Request::Open { .. }
             | Request::Notice { .. }
             | Request::Refresh
             | Request::Log { .. }
@@ -57,6 +73,15 @@ impl Gate {
 }
 
 impl Host for Gate {
+    fn begin(&mut self, message: &Message) {
+        self.turn = match message {
+            Message::Command { .. } | Message::Event(_) => Turn::Asked,
+            Message::Start | Message::Saved { .. } => Turn::Happened,
+            _ => Turn::Drawing,
+        };
+        self.app.begin(message);
+    }
+
     fn answer(&mut self, request: Request, until: Instant) -> Answer {
         if !self.allows(&request) {
             return Answer::Error(Error::new(ErrorKind::Denied, ""));

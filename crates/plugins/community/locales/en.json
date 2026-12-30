@@ -31,5 +31,16 @@
   "community.svg.value": "The value of the drawing's attribute {name} is not accepted.",
   "community.svg.layers": "The drawing has too many transparencies, one inside the other.",
   "community.svg.too_large": "The drawing is too large.",
-  "community.svg.no_size": "The drawing does not say its size."
+  "community.svg.no_size": "The drawing does not say its size.",
+  "community.undo": "Undo",
+  "community.undone": "The notes are back to what they were.",
+  "community.undone.part": "Not everything was undone",
+  "community.undone.left": "Changed since then and left as they are: {names}",
+  "community.changed.edited": "{name} changed a note",
+  "community.changed.edited_n": "{name} changed {count} notes",
+  "community.changed.created": "{name} created a note",
+  "community.changed.created_n": "{name} created {count} notes",
+  "community.changed.trashed": "{name} moved a note to the trash",
+  "community.changed.trashed_n": "{name} moved {count} notes to the trash",
+  "community.changed.more": "{names} and {count} more"
 }

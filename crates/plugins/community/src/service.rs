@@ -10,10 +10,10 @@ use gpui_kit::component::{self, ActiveTheme as _};
 use gpui_kit::{App, AppContext as _, Entity, Global, Task};
 use scriba_community::records::data_file;
 use scriba_community::{
-    Failure, Gate, Host, Limits, LoadError, Log, Package, Record, Records, Store, Worker,
+    Failure, Gate, Limits, LoadError, Log, Package, Record, Records, Store, Worker,
 };
 use scriba_core::vault::VaultPath;
-use scriba_plugin_api::{Answer, Call, Context, Error, ErrorKind, Message, Reply, Request};
+use scriba_plugin_api::{Call, Context, Message, Reply};
 use scriba_shell::app::{self, AppState};
 use scriba_shell::guests::{self, Guest, GuestCommand, Run, Words};
 use scriba_shell::i18n::language;
@@ -25,6 +25,8 @@ use scriba_shell::workspace::store::VaultStore;
 use crate::blocks;
 use crate::check::AROUND;
 use crate::context::context;
+use crate::notes::{Door, serve};
+use crate::undo::Batch;
 
 /// O que um plugin da comunidade tem na frente do id, para nunca se passar por
 /// um do Scriba.
@@ -40,13 +42,21 @@ pub struct Community {
     refused: BTreeMap<String, Rc<LoadError>>,
     store: Option<Entity<VaultStore>>,
     loading: Option<Task<()>>,
+    /// O que cada plugin mudou, à espera de um "Desfazer".
+    pub(crate) changes: BTreeMap<String, Batch>,
 }
 
 pub struct Loaded {
     pub package: Rc<Package>,
     pub log: Log,
     /// Só existe com o plugin ligado, a partir da primeira chamada.
-    worker: OnceCell<Worker>,
+    running: OnceCell<Running>,
+}
+
+struct Running {
+    worker: Worker,
+    /// Responde aos pedidos dele. Sai junto: nenhum pedido fica para depois.
+    _asks: Task<()>,
 }
 
 struct Installed(Entity<Community>);
@@ -97,6 +107,7 @@ fn start(cx: &mut App) {
             refused: BTreeMap::new(),
             store,
             loading: None,
+            changes: BTreeMap::new(),
         }
     });
     cx.set_global(Installed(community.clone()));
@@ -105,10 +116,11 @@ fn start(cx: &mut App) {
 
 fn vault_changed(_: Option<&Path>, cx: &mut App) {
     with(cx, |community, cx| {
-        let running = community.loaded.iter();
-        let running = running.filter(|(_, loaded)| loaded.is_running());
-        for (id, _) in running {
-            community.tell(id, Message::Start, cx);
+        // Uma memória nova: o que ele fazia era do vault de antes.
+        let stop = |(id, loaded): (&String, &mut Loaded)| loaded.running.take().map(|_| id.clone());
+        let stopped: Vec<String> = community.loaded.iter_mut().filter_map(stop).collect();
+        for id in stopped {
+            community.tell(&id, Message::Start, cx);
         }
     });
 }
@@ -130,7 +142,7 @@ impl<T> Answered<T> {
 
 impl Loaded {
     pub fn is_running(&self) -> bool {
-        self.worker.get().is_some()
+        self.running.get().is_some()
     }
 }
 
@@ -193,7 +205,7 @@ impl Community {
                 let loaded = Loaded {
                     package: Rc::new(package),
                     log: Log::default(),
-                    worker: OnceCell::new(),
+                    running: OnceCell::new(),
                 };
                 self.loaded.insert(id, loaded);
             }
@@ -273,23 +285,28 @@ impl Community {
         }
         let loaded = self.loaded.get(id)?;
         let folder = self.folder.as_deref()?;
-        Some(loaded.worker.get_or_init(|| {
+        let running = loaded.running.get_or_init(|| {
+            let (asks, asked) = async_channel::unbounded();
             let gate = Gate::new(
                 loaded.package.manifest.permissions.clone(),
                 Store::new(data_file(folder, id)),
                 loaded.log.clone(),
-                Box::new(Window),
+                Box::new(Door::new(asks)),
             );
             let wasm = loaded.package.wasm.clone();
-            Worker::start(wasm, Box::new(gate), Limits::default())
-        }))
+            Running {
+                worker: Worker::start(wasm, Box::new(gate), Limits::default()),
+                _asks: serve(id.to_owned(), asked, cx),
+            }
+        });
+        Some(&running.worker)
     }
 
     /// Encerra a thread de quem foi desligado.
     fn rest(&mut self, cx: &mut gpui_kit::Context<Self>) {
         for (id, loaded) in &mut self.loaded {
             if loaded.is_running() && !is_on(cx, &guest_id(id)) {
-                loaded.worker.take();
+                loaded.running.take();
             }
         }
     }
@@ -326,14 +343,5 @@ fn guest(package: &Package) -> Guest {
         title: words(&manifest.name),
         commands: commands.collect(),
         views: Vec::new(),
-    }
-}
-
-/// O que depende das notas e da janela.
-struct Window;
-
-impl Host for Window {
-    fn answer(&mut self, _: Request, _: std::time::Instant) -> Answer {
-        Answer::Error(Error::new(ErrorKind::Unsupported, ""))
     }
 }

@@ -9,10 +9,10 @@ use scriba_plugin_community::Blocks;
 
 use super::*;
 
-const MIRROR: &str = "espelho";
+pub const MIRROR: &str = "espelho";
 
 /// Uma configuração com o plugin que mostra o que está no bloco `espelho`.
-fn mirror(permissions: &str) -> Config {
+pub fn mirror(permissions: &str) -> Config {
     let mut config = Config::with(&[]);
     let folder = config.folder(MIRROR);
     std::fs::create_dir_all(&folder).unwrap();
@@ -28,7 +28,7 @@ fn mirror(permissions: &str) -> Config {
     config
 }
 
-fn note(language: &str, body: &str) -> String {
+pub fn note(language: &str, body: &str) -> String {
     format!("# Nota\n\n```{language}\n{body}\n```\n\nfim\n")
 }
 
@@ -44,7 +44,7 @@ fn blocks<T>(
 }
 
 /// O texto de cada bloco, um por linha.
-fn shown(shell: &Shell, cx: &mut VisualTestContext) -> String {
+pub fn shown(shell: &Shell, cx: &mut VisualTestContext) -> String {
     blocks(shell, cx, |blocks, cx| {
         let texts = blocks
             .contents()
@@ -54,7 +54,7 @@ fn shown(shell: &Shell, cx: &mut VisualTestContext) -> String {
     })
 }
 
-fn wait_for(shell: &Shell, cx: &mut VisualTestContext, text: &str) {
+pub fn wait_for(shell: &Shell, cx: &mut VisualTestContext, text: &str) {
     until(cx, |cx| shown(shell, cx).contains(text));
 }
 
@@ -74,7 +74,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 }
 
 /// A nota `nota.md` com um bloco, aberta depois que os plugins carregaram.
-fn open_with<'a>(
+pub fn open_with<'a>(
     config: &Config,
     cx: &'a mut TestAppContext,
     notes: &[(&str, &str)],

@@ -20,6 +20,9 @@ const FILE: usize = 10 << 20;
 
 /// Quem responde aos pedidos do plugin.
 pub trait Host: Send + 'static {
+    /// Vai começar uma chamada: os próximos pedidos são dela.
+    fn begin(&mut self, _: &Message) {}
+
     /// Pode esperar até `until`; depois disso a chamada é encerrada.
     fn answer(&mut self, request: Request, until: Instant) -> Answer;
 }

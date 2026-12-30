@@ -95,6 +95,8 @@ Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tel
 
 - `notes:write` inclui ler. A tela de instalação diz "lê e altera".
 - `notes.edit` manda o texto que o plugin leu e o novo. Se a nota mudou no meio, devolve `conflict` e nada é gravado.
+- `notes.create` devolve o caminho criado, com as pastas na grafia do disco: é o que vale nos pedidos seguintes.
+- **Desenhar não grava.** Num bloco, num painel ou no indicador, os pedidos que gravam devolvem `denied`: abrir uma nota não pode mudar outra, e um bloco que mudasse a própria nota se desenharia sem parar. Vale gravar ao iniciar, num comando, num clique e em `saved`.
 - `notes.daily` devolve o caminho da nota do dia, na pasta e no formato do vault, e a cria se for pedido.
 - `now` traz a data local e o fuso. Ele e o `random` existem porque o relógio e o sorteio do Rust não funcionam nesse alvo.
 - `notice` aceita um aviso por chamada.
@@ -158,7 +160,7 @@ Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tel
 | **Pasta excluída lida por outro nome.** No Windows, `Secreta./x.md` abre `Secreta/x.md`, e a exclusão de hoje compara só o texto. Hoje isso não quebra promessa nenhuma, porque excluir só tira da busca; para os plugins, a tela promete que eles não veem | Um plugin só alcança um caminho idêntico a um da lista do índice, já sem as excluídas e as ocultas, e só `.md`. Para criar, vale a pasta real. O mesmo filtro cobre `saved`, a nota ativa e a gravação |
 | **Vazar notas sem ter internet** | Nenhum pedido abre um endereço da web. O link mostra o destino e espera o clique. O app não baixa imagem da rede, e a exportação já troca imagem externa por link |
 | **Vazar por uma nota gravada.** Um plugin que altera notas pode escrever nelas uma imagem externa, que outro programa baixaria ao abrir o vault | Não dá para barrar sem mexer no texto. A tela de instalação de `notes:write` diz isso, e o aviso de notas com internet vale também para ele |
-| **Ctrl+Z não desfaz tudo.** A tela aprovada diz "Ctrl+Z desfaz o que ele escrever". Isso só vale para nota aberta: uma nota fechada é gravada direto | Antes de mexer numa nota fechada, o Scriba guarda a versão anterior. O aviso "alterou 3 notas" traz "Desfazer". O texto da tela muda para dizer isso |
+| **Ctrl+Z não desfaz tudo.** A tela aprovada diz "Ctrl+Z desfaz o que ele escrever". Isso só vale para nota aberta: uma nota fechada é gravada direto | Antes de mexer numa nota fechada, o Scriba guarda a versão anterior. O aviso "alterou 3 notas" traz "Desfazer", que deixa como está a nota que mudou depois. O texto da tela muda para dizer isso |
 | **Laço de gravação.** Um plugin que grava ao receber `saved` se chamaria sem parar | Uma gravação feita por plugin não gera `saved` para nenhum plugin |
 | **Rede interna.** Um endereço permitido pode apontar para o roteador ou para a própria máquina | Endereço interno é recusado depois de resolver o nome, e a conexão usa o mesmo endereço conferido. Sem redirecionamento, e com lista de cabeçalhos permitidos, sem `Host`. Com um proxy configurado no computador, a rede dos plugins fica desligada, com um aviso, porque a conferência não valeria |
 | **Bloqueio escondido.** Alguém na rede poderia repetir um índice velho, bem assinado | O índice tem um número que só cresce e uma validade de 30 dias, os dois assinados. Vencido, nada instala nem atualiza, e a tela avisa. O CI do catálogo assina de novo toda semana |
@@ -194,7 +196,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **4. Pacote:** o manifesto, o `.zip` e `scriba plugin check <pasta>`.
 - [x] **5. Carregar de uma pasta,** ainda sem tela, com as permissões aceitas guardadas à parte (C8).
 - [x] **6. Blocos,** no Live, na Leitura e na exportação, com o SVG restrito. Provas: tempo de leitura e barras.
-- [ ] **7. Notas:** ler, buscar, criar, alterar, nota do dia e lixeira, com o filtro de caminhos e o "Desfazer" de notas fechadas.
+- [x] **7. Notas:** ler, buscar, criar, alterar, nota do dia e lixeira, com o filtro de caminhos e o "Desfazer" de notas fechadas.
 - [ ] **8. Comandos, atalhos, indicador e `saved`.** Três falhas seguidas desligam o plugin. Prova: nota ao acaso.
 - [ ] **9. Painéis e abas.** Prova: palavras repetidas.
 - [ ] **10. Rede,** com as recusas do §4. Prova: citação do dia.

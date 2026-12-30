@@ -5,11 +5,13 @@ use std::collections::BTreeSet;
 use gpui_kit::component;
 use gpui_kit::{App, Hsla, Rgba};
 use scriba_community::{API, Permission};
-use scriba_core::vault::{ExcludedFolders, VaultPath};
+use scriba_core::vault::VaultPath;
 use scriba_plugin_api::{Context, Theme};
 use scriba_shell::i18n::language;
 use scriba_shell::views::runtime::last_note;
 use scriba_shell::workspace::store::VaultStore;
+
+use crate::notes::is_visible;
 
 /// O contexto de uma chamada a um plugin com estas permissões. `note` é a nota
 /// do bloco; sem ela, vale a que está em foco. As cores são as de `look`.
@@ -29,11 +31,10 @@ pub fn context(
         .and_then(|root| Some(root.file_name()?.to_string_lossy().into_owned()));
     let reads = [Permission::ReadNotes, Permission::WriteNotes];
     if reads.iter().any(|permission| granted.contains(permission)) {
-        let excluded = ExcludedFolders::new(&store.config().excluded_folders);
         context.note = note
             .cloned()
             .or_else(|| last_note(cx))
-            .filter(|note| !excluded.contains(note))
+            .filter(|note| is_visible(note, store))
             .map(|note| note.as_str().to_owned());
     }
     context

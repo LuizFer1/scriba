@@ -22,6 +22,7 @@ mod wasm;
 mod blocks;
 mod check;
 mod loading;
+mod notes;
 
 thread_local! {
     /// A pasta de configuração do teste, que `Init` não tem como receber.
