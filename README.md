@@ -78,9 +78,10 @@
 - **Sincronizar com Git.** O vault num repositório seu, com histórico, diferença por nota e um botão para enviar e receber.
 - **Exportar.** Uma nota vira HTML num arquivo único, sem referência à rede, ou PDF.
 - **Plugins.** A base é a nota; o resto são dezoito partes que ligam e desligam na hora, em Configurações: Busca, Tags, Backlinks, Estrutura, Links de saída, Diárias e modelos, Grafo, Bases, Mermaid, Quadro, Notas de áudio, Tarefas, Calendário, Tempo por tarefa, Timers, Exportar, Git e Agentes de IA. Suas notas não mudam. Na primeira abertura, você escolhe entre só notas, tudo, ou uma a uma.
+- **Plugins da comunidade.** Plugins de outras pessoas, isolados do computador. Cada um diz o que alcança antes de instalar.
 - **Linha de comando e `scriba://`.** `scriba open`, `new` e `task add`, e links que abrem notas direto.
 - **Agentes de IA.** O servidor MCP, com acesso por vault.
-- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço. Um modelo de transcrição só é baixado, do Hugging Face, quando você clica em *Baixar*; o áudio e o texto ficam no seu computador.
+- **Privacidade.** A única conexão que o app faz por conta própria é a consulta de atualizações no GitHub. As notas só saem do computador se você ligar o Git e informar um endereço. O catálogo de plugins da comunidade, também no GitHub, só é consultado depois que você libera esses plugins, e um plugin só acessa os endereços que você aceitou. Um modelo de transcrição só é baixado, do Hugging Face, quando você clica em *Baixar*; o áudio e o texto ficam no seu computador.
 
 <details>
 <summary><b>Todos os recursos, em detalhe</b></summary>
@@ -201,6 +202,19 @@ O plugin *Git* guarda o histórico do vault num repositório e o mantém igual e
 
 O Scriba não pede nem guarda senha. Se o acesso for recusado, entre na sua conta pelo Git uma vez e tente de novo. Detalhes em [Spec.md](Spec.md) (D60).
 
+## Plugins da comunidade
+
+Outras pessoas podem escrever plugins para o Scriba: blocos de código que viram conteúdo, comandos, painéis e textos na barra de status. Eles vêm desligados. Para usar, abra *Configurações → Plugins → Comunidade* e escolha *Liberar plugins da comunidade*.
+
+- **Permissões.** Antes de instalar, você vê se o plugin lê ou altera as notas e quais endereços da internet ele acessa. Uma versão nova que pede mais só entra depois que você aceita.
+- **Isolamento.** O plugin não vê os arquivos do computador, e quem lê notas não vê as das pastas excluídas. O que ele não pediu é recusado.
+- **Desfazer.** Quando um plugin muda uma nota aberta, `Ctrl+Z` desfaz. Nas fechadas, o aviso traz *Desfazer*.
+- **Bloqueio.** Um plugin do catálogo que faz mal pode ser bloqueado: ele para de rodar, e o Scriba diz por quê.
+
+Um plugin que lê as notas e usa a internet pode mandá-las para fora. O Scriba avisa antes de instalar; instale só se confia em quem o fez.
+
+O [guia](docs/plugins-da-comunidade.md) mostra como escrever um em Rust.
+
 ## Consultas e Bases
 
 Blocos de código `query` (busca) e `tasks` (tarefas) mostram o resultado na nota, no Live e na Leitura. Arquivos `.base` abrem como tabela, com filtros, edição de célula e resumos, e podem ser embutidos numa nota com `![[arquivo.base]]`. O comando *base.new* cria uma base nova. Sem fórmulas por enquanto; cards e lista aparecem como tabela. Detalhes em [Spec.md](Spec.md) (D36 e D50).
@@ -297,7 +311,7 @@ Desinstalar, em qualquer sistema, não apaga as configurações (`%APPDATA%\Scri
 
 ## Atualizações
 
-O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. A consulta ao GitHub é a única conexão que o aplicativo faz sem você pedir. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
+O Scriba consulta o GitHub Releases deste repositório ao abrir e a cada 6 horas, baixa a versão nova em segundo plano e mostra um aviso na barra de status. Ela é aplicada quando o aplicativo reinicia. Dá para desligar em *Configurações → Atualizações*, onde também fica *Procurar agora*. É a única conexão que o aplicativo faz sem você pedir. Se o GitHub limitar as consultas ou estiver fora do ar, o Scriba diz quando vai tentar de novo e não insiste antes disso.
 
 ### Como uma atualização é conferida
 
@@ -345,7 +359,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.12, que transcreve reuniões por fala, com quem falou e o horário, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para criar um plugin nativo, veja o [guia](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 0.2.12, que transcreve reuniões por fala, com quem falou e o horário, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para escrever um plugin, veja o [guia da comunidade](docs/plugins-da-comunidade.md) ou o dos [plugins nativos](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 
