@@ -21,6 +21,9 @@ pub struct Gate {
     /// Quem responde ao que passa: as notas e a janela.
     app: Box<dyn Host>,
     turn: Turn,
+    /// O que só vale uma vez por chamada, e já foi.
+    opened: bool,
+    noticed: bool,
 }
 
 /// O que deu motivo à chamada em curso.
@@ -42,6 +45,8 @@ impl Gate {
             log,
             app,
             turn: Turn::Drawing,
+            opened: false,
+            noticed: false,
         }
     }
 
@@ -59,10 +64,11 @@ impl Gate {
                 has(Permission::WriteNotes) && self.turn != Turn::Drawing
             }
             Request::Open { .. } => self.turn == Turn::Asked,
+            // Pedir de novo no meio do desenho não acabaria nunca.
+            Request::Refresh => self.turn != Turn::Drawing,
             Request::StoreGet { .. }
             | Request::StoreSet { .. }
             | Request::Notice { .. }
-            | Request::Refresh
             | Request::Log { .. }
             | Request::Now
             | Request::Random { .. } => true,
@@ -79,12 +85,22 @@ impl Host for Gate {
             Message::Start | Message::Saved { .. } => Turn::Happened,
             _ => Turn::Drawing,
         };
+        self.opened = false;
+        self.noticed = false;
         self.app.begin(message);
     }
 
     fn answer(&mut self, request: Request, until: Instant) -> Answer {
         if !self.allows(&request) {
             return Answer::Error(Error::new(ErrorKind::Denied, ""));
+        }
+        let repeated = match request {
+            Request::Open { .. } => std::mem::replace(&mut self.opened, true),
+            Request::Notice { .. } => std::mem::replace(&mut self.noticed, true),
+            _ => false,
+        };
+        if repeated {
+            return Answer::Error(Error::new(ErrorKind::Limited, ""));
         }
         let result = match request {
             Request::StoreGet { key } => Ok(self.store.get(&key)),

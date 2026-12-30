@@ -21,6 +21,7 @@ mod wasm;
 
 mod blocks;
 mod check;
+mod events;
 mod loading;
 mod notes;
 

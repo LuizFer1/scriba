@@ -99,7 +99,10 @@ Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tel
 - **Desenhar não grava.** Num bloco, num painel ou no indicador, os pedidos que gravam devolvem `denied`: abrir uma nota não pode mudar outra, e um bloco que mudasse a própria nota se desenharia sem parar. Vale gravar ao iniciar, num comando, num clique e em `saved`.
 - `notes.daily` devolve o caminho da nota do dia, na pasta e no formato do vault, e a cria se for pedido.
 - `now` traz a data local e o fuso. Ele e o `random` existem porque o relógio e o sorteio do Rust não funcionam nesse alvo.
-- `notice` aceita um aviso por chamada.
+- `notice` aceita um aviso por chamada, com o nome do plugin no título. `open` abre uma nota por chamada.
+- `refresh` também é recusado durante um desenho: pedir outro ali não acabaria nunca.
+- `saved` pede `notes:read`, porque conta o nome da nota. Vale para o que o Scriba grava; o que chega de fora (Git, outro programa) não conta.
+- O texto do indicador tem até 40 letras.
 - Um endereço da web só abre pela parte `link`, com o clique da pessoa e o destino à vista.
 - Não há temporizador na 1.0: um plugin age ao iniciar, num comando, num desenho, num clique ou quando uma nota é gravada.
 
@@ -197,7 +200,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **5. Carregar de uma pasta,** ainda sem tela, com as permissões aceitas guardadas à parte (C8).
 - [x] **6. Blocos,** no Live, na Leitura e na exportação, com o SVG restrito. Provas: tempo de leitura e barras.
 - [x] **7. Notas:** ler, buscar, criar, alterar, nota do dia e lixeira, com o filtro de caminhos e o "Desfazer" de notas fechadas.
-- [ ] **8. Comandos, atalhos, indicador e `saved`.** Três falhas seguidas desligam o plugin. Prova: nota ao acaso.
+- [x] **8. Comandos, atalhos, indicador e `saved`.** Três falhas seguidas desligam o plugin. Prova: nota ao acaso.
 - [ ] **9. Painéis e abas.** Prova: palavras repetidas.
 - [ ] **10. Rede,** com as recusas do §4. Prova: citação do dia.
 - [ ] **11. Opções:** a página gerada a partir do manifesto. **Aqui a API fecha.**

@@ -65,6 +65,8 @@ struct Ask {
     context: api::Context,
     /// Quantas vezes o texto da nota mudou, para quem pode lê-la.
     edits: u64,
+    /// Quantas vezes o plugin pediu para se desenhar de novo.
+    refreshed: u64,
 }
 
 /// Um bloco na tela.
@@ -108,16 +110,22 @@ pub struct Blocks {
 pub(crate) fn register(cx: &mut Registrar) {
     register_blocks(cx, |context: &BlockContext, cx| {
         let community = community(cx);
-        let languages = community.map(|community| community.read(cx).languages(cx));
+        let languages = community.as_ref();
+        let languages = languages.map(|community| community.read(cx).languages(cx));
         let panel = context.panel.clone();
         Box::new(Host {
-            blocks: cx.new(|_| Blocks {
-                panel,
-                slots: Vec::new(),
-                last_key: 0,
-                frame: 0,
-                ticking: false,
-                edits: HashMap::new(),
+            blocks: cx.new(|cx| {
+                if let Some(community) = &community {
+                    cx.observe(community, |_, _, cx| cx.notify()).detach();
+                }
+                Blocks {
+                    panel,
+                    slots: Vec::new(),
+                    last_key: 0,
+                    frame: 0,
+                    ticking: false,
+                    edits: HashMap::new(),
+                }
             }),
             languages: languages.unwrap_or_default(),
         })
@@ -255,6 +263,7 @@ impl Blocks {
             block,
             // Quem não lê a nota não tem por que se refazer com ela.
             edits: context.note.as_ref().map_or(0, |_| edits),
+            refreshed: community.refreshed(&slot.plugin),
             context,
         })
     }

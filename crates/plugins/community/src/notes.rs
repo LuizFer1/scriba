@@ -18,6 +18,8 @@ use scriba_shell::workspace::fs::{FsError, VaultFs};
 use scriba_shell::workspace::store::VaultStore;
 use serde_json::{Value, json};
 
+use crate::notices;
+use crate::service::{change, quietly};
 use crate::undo::{self, Change};
 
 /// Um pedido por plugin a cada quadro: um plugin afoito não trava a janela.
@@ -97,9 +99,14 @@ async fn indexed(cx: &mut AsyncApp) {
 }
 
 fn answer(plugin: &str, request: Request, cx: &mut App) -> Result<Value> {
-    let done = host::with_workspace(cx, |workspace, window, cx| {
+    if request == Request::Refresh {
+        change(cx, |community, cx| community.refresh(plugin, cx));
+        return Ok(Value::Null);
+    }
+    let run = |workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
         let fs = workspace.fs(cx).ok_or(FsError::NotFound).map_err(refusal)?;
         let mut notes = Notes {
+            plugin,
             fs,
             workspace,
             window,
@@ -107,7 +114,8 @@ fn answer(plugin: &str, request: Request, cx: &mut App) -> Result<Value> {
         };
         let (value, change) = notes.answer(request)?;
         Ok((value, change, notes.fs.root().to_owned()))
-    });
+    };
+    let done = quietly(cx, |cx| host::with_workspace(cx, run));
     let (value, change, root) = done.unwrap_or_else(|| Err(Error::from("no window")))?;
     if let Some(change) = change {
         undo::record(plugin, root, change, cx);
@@ -138,6 +146,7 @@ fn denied() -> Error {
 type Done = (Value, Option<Change>);
 
 struct Notes<'a, 'b> {
+    plugin: &'a str,
     fs: VaultFs,
     workspace: &'a mut Workspace,
     window: &'a mut Window,
@@ -161,6 +170,15 @@ impl Notes<'_, '_> {
             Request::NotesEdit { path, before, text } => self.edit(&path, before, &text),
             Request::NotesTrash { path } => self.trash(&path),
             Request::NotesDaily { create } => self.daily(create),
+            Request::Open { path } => {
+                let path = self.known(&path)?;
+                self.workspace.open_note(&path, false, self.window, self.cx);
+                Ok((Value::Null, None))
+            }
+            Request::Notice { text } => {
+                notices::say(self.plugin, &text, self.window, self.cx);
+                Ok((Value::Null, None))
+            }
             _ => Err(Error::new(ErrorKind::Unsupported, "")),
         }
     }

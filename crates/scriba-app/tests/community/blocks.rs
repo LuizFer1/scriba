@@ -13,6 +13,10 @@ pub const MIRROR: &str = "espelho";
 
 /// Uma configuração com o plugin que mostra o que está no bloco `espelho`.
 pub fn mirror(permissions: &str) -> Config {
+    mirror_with(permissions, r#""blocks": ["espelho"]"#)
+}
+
+pub fn mirror_with(permissions: &str, contributes: &str) -> Config {
     let mut config = Config::with(&[]);
     let folder = config.folder(MIRROR);
     std::fs::create_dir_all(&folder).unwrap();
@@ -20,7 +24,7 @@ pub fn mirror(permissions: &str) -> Config {
         r#"{{"id": "espelho", "version": "1.0.0", "api": "1.0", "name": {{"en": "Espelho"}},
         "summary": {{"en": "x"}}, "author": "a", "license": "MIT",
         "repository": "https://github.com/a/b", "icon": "puzzle",
-        "permissions": [{permissions}], "contributes": {{"blocks": ["espelho"]}}}}"#
+        "permissions": [{permissions}], "contributes": {{{contributes}}}}}"#
     );
     std::fs::write(folder.join("manifest.json"), manifest).unwrap();
     write_wasm("scriba-test-mirror", &folder);

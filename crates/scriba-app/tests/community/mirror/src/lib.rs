@@ -3,7 +3,8 @@
 
 use scriba_plugin_api::runtime::ask;
 use scriba_plugin_api::{
-    Answer, Block, Content, Context, Event, Part, Plugin, Request, Result, Source, plugin, store,
+    Answer, Block, Content, Context, Event, Part, Plugin, Request, Result, Source, notes, plugin,
+    store,
 };
 
 #[derive(Default)]
@@ -20,6 +21,10 @@ impl Mirror {
                 let list = ask(&Request::NotesList)?;
                 Ok(Content::text(serde_json::to_string(&list)?))
             }
+            "guardado" => {
+                let kept = ["starts", "saved"].map(|key| store::get(key).unwrap_or_default());
+                Ok(Content::text(serde_json::to_string(&kept)?))
+            }
             "panic" => panic!("de propósito"),
             "erro" if self.calls == 1 => Err("sem dados".to_owned().into()),
             json if json.starts_with('{') => {
@@ -31,6 +36,19 @@ impl Mirror {
 }
 
 impl Plugin for Mirror {
+    fn start(&mut self, _: &Context) -> Result<()> {
+        let starts = store::get("starts")?.as_u64().unwrap_or(0);
+        store::set("starts", starts + 1)
+    }
+
+    /// Anota a nota gravada e grava outra.
+    fn saved(&mut self, path: &str, _: &Context) -> Result<()> {
+        let mut saved = store::get("saved")?.as_array().cloned().unwrap_or_default();
+        saved.push(path.into());
+        store::set("saved", saved)?;
+        notes::create(&format!("eco-{path}"), "eco").map(drop)
+    }
+
     /// `id` é uma lista de pedidos, em JSON.
     fn command(&mut self, id: &str, _: &Context) -> Result<()> {
         let requests: Vec<Request> = serde_json::from_str(id)?;

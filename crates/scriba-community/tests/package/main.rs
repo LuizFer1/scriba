@@ -222,6 +222,15 @@ fn a_block_of_scriba_is_taken() {
         at,
         What::Taken,
     );
+    // Saber de uma nota gravada é saber o nome dela.
+    one(
+        |m| {
+            m["permissions"] = json!([]);
+            m["contributes"]["saved"] = json!(true);
+        },
+        "permissions.notes:read",
+        What::Missing,
+    );
     let twice = json!(["a1", "a1"]);
     one(
         |m| m["contributes"]["blocks"] = twice,

@@ -16,7 +16,7 @@ use scriba_shell::views::host;
 use scriba_shell::workspace::Workspace;
 use scriba_shell::workspace::fs::FsError;
 
-use crate::service::{Community, community};
+use crate::service::{change, community, quietly};
 
 /// Mudanças seguidas viram um aviso só, depois desta pausa.
 const PAUSE: Duration = Duration::from_millis(300);
@@ -88,11 +88,8 @@ struct Changed;
 
 /// Guarda a mudança e avisa daqui a pouco.
 pub(crate) fn record(plugin: &str, root: PathBuf, change: Change, cx: &mut App) {
-    let Some(community) = community(cx) else {
-        return;
-    };
     let plugin = plugin.to_owned();
-    community.update(cx, |community, cx| {
+    self::change(cx, |community, cx| {
         let batch = community.changes.entry(plugin.clone()).or_default();
         if batch.root != root {
             batch.root = root;
@@ -140,20 +137,17 @@ fn undo_button(plugin: String, cx: &mut Context<Notification>) -> Button {
         notice.dismiss(window, cx);
         // Depois do clique: dentro dele a janela já está em uso.
         cx.defer(move |cx| {
-            host::with_workspace(cx, |workspace, window, cx| {
-                undo(batch, workspace, window, cx);
+            quietly(cx, |cx| {
+                host::with_workspace(cx, |workspace, window, cx| {
+                    undo(batch, workspace, window, cx);
+                });
             });
         });
     }))
 }
 
-fn change_batch<R>(cx: &mut App, change: impl FnOnce(&mut Community) -> R) -> Option<R> {
-    let community = community(cx)?;
-    Some(community.update(cx, |community, _| change(community)))
-}
-
 fn forget(plugin: &str, revision: u64, cx: &mut App) {
-    change_batch(cx, |community| {
+    change(cx, |community, _| {
         let batch = community.changes.get(plugin);
         if batch.is_some_and(|batch| batch.revision == revision) {
             community.changes.remove(plugin);
@@ -162,7 +156,7 @@ fn forget(plugin: &str, revision: u64, cx: &mut App) {
 }
 
 fn take(plugin: &str, cx: &mut App) -> Batch {
-    let batch = change_batch(cx, |community| community.changes.remove(plugin));
+    let batch = change(cx, |community, _| community.changes.remove(plugin));
     batch.flatten().unwrap_or_default()
 }
 

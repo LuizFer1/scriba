@@ -42,5 +42,7 @@
   "community.changed.created_n": "{name} criou {count} notas",
   "community.changed.trashed": "{name} mandou uma nota para a lixeira",
   "community.changed.trashed_n": "{name} mandou {count} notas para a lixeira",
-  "community.changed.more": "{names} e mais {count}"
+  "community.changed.more": "{names} e mais {count}",
+  "community.off.title": "{name} foi desligado",
+  "community.off.text": "Ele falhou três vezes seguidas. Para usar de novo, ligue-o em Configurações, Plugins."
 }

@@ -38,6 +38,8 @@ pub struct Service {
     /// No vault aberto, uma nota, arquivo ou pasta passou do primeiro caminho
     /// para o segundo. A janela está em uso.
     pub moved: fn(&Path, &VaultPath, &VaultPath, &mut App),
+    /// Uma nota foi gravada pelo Scriba no vault aberto.
+    pub saved: fn(&VaultPath, &mut App),
     /// Outro computador pode ter mudado o que há em `.scriba/`: quem o guarda na
     /// memória relê.
     pub received: fn(&mut App),
@@ -66,6 +68,7 @@ impl Service {
         woke: |_| {},
         focused: |_| {},
         moved: |_, _, _, _| {},
+        saved: |_, _| {},
         received: |_| {},
         quit: |_| {},
         off: |_| {},
@@ -203,6 +206,14 @@ pub(crate) fn moved(root: &Path, old: &VaultPath, new: &VaultPath, cx: &mut App)
     if cx.has_global::<Runtime>() {
         for service in services(cx) {
             (service.moved)(root, old, new, cx);
+        }
+    }
+}
+
+pub(crate) fn saved(path: &VaultPath, cx: &mut App) {
+    if cx.has_global::<Runtime>() {
+        for service in services(cx) {
+            (service.saved)(path, cx);
         }
     }
 }

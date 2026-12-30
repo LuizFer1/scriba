@@ -134,8 +134,31 @@ fn a_note_changes_only_after_something_happened() {
         let daily = ask(&mut gate, Request::NotesDaily { create: true });
         assert_eq!(daily.is_ok(), may_write, "{message:?}");
         assert!(ask(&mut gate, Request::NotesDaily { create: false }).is_ok());
+        assert_eq!(
+            ask(&mut gate, Request::Refresh).is_ok(),
+            may_write,
+            "{message:?}"
+        );
         let open = ask(&mut gate, Request::Open { path: path() });
         assert_eq!(open.is_ok(), may_open, "{message:?}");
+    }
+}
+
+#[test]
+fn a_call_opens_one_note_and_gives_one_notice() {
+    let (mut gate, _) = gate(&[], Path::new("nada"));
+    let open = || Request::Open {
+        path: "a.md".to_owned(),
+    };
+    let notice = || Request::Notice {
+        text: "oi".to_owned(),
+    };
+    for _ in 0..2 {
+        gate.begin(&command());
+        assert!(ask(&mut gate, open()).is_ok());
+        assert!(ask(&mut gate, notice()).is_ok());
+        assert_eq!(ask(&mut gate, open()), Err(ErrorKind::Limited));
+        assert_eq!(ask(&mut gate, notice()), Err(ErrorKind::Limited));
     }
 }
 

@@ -27,6 +27,7 @@ use scriba_core::vault::VaultPath;
 
 use super::panels::VaultMode;
 use crate::app;
+use crate::views::runtime;
 
 /// Os índices do vault aberto. As vistas observam: muda quando algo é
 /// indexado.
@@ -122,6 +123,9 @@ impl VaultIndex {
         self.data.borrow_mut().put(path, Some(content), meta);
         self.touched.insert(path.clone());
         cx.notify();
+        // Depois de quem gravou terminar: a janela está em uso.
+        let path = path.clone();
+        cx.defer(move |cx| runtime::saved(&path, cx));
     }
 
     /// Um arquivo ou pasta passou de `old` para `new`.

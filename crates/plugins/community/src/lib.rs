@@ -5,9 +5,12 @@ mod blocks;
 mod check;
 mod content;
 mod context;
+mod events;
 mod export;
 mod notes;
+mod notices;
 mod service;
+mod status;
 mod undo;
 
 pub use blocks::Blocks;

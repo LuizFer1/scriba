@@ -2,9 +2,11 @@
 //! ao shell e faz as chamadas, cada plugin na sua thread.
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use gpui_kit::component::{self, ActiveTheme as _};
 use gpui_kit::{App, AppContext as _, Entity, Global, Task};
@@ -17,33 +19,42 @@ use scriba_plugin_api::{Call, Context, Message, Reply};
 use scriba_shell::app::{self, AppState};
 use scriba_shell::guests::{self, Guest, GuestCommand, Run, Words};
 use scriba_shell::i18n::language;
-use scriba_shell::plugins::{Registrar, is_on};
+use scriba_shell::plugins::{Registrar, is_on, turn_off};
 use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
+use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::store::VaultStore;
 
-use crate::blocks;
 use crate::check::AROUND;
 use crate::context::context;
 use crate::notes::{Door, serve};
+use crate::status::Line;
 use crate::undo::Batch;
+use crate::{blocks, events, notices, status};
 
 /// O que um plugin da comunidade tem na frente do id, para nunca se passar por
 /// um do Scriba.
 const PREFIX: &str = "community.";
+/// Tantas falhas seguidas desligam o plugin.
+const FAILURES: u32 = 3;
 
 /// Os plugins instalados e o que cada um está fazendo.
 pub struct Community {
     /// A pasta de configuração; nenhuma nos testes que não a pedem.
     folder: Option<PathBuf>,
     records: Records,
-    loaded: BTreeMap<String, Loaded>,
+    pub(crate) loaded: BTreeMap<String, Loaded>,
     /// Os que não carregaram.
     refused: BTreeMap<String, Rc<LoadError>>,
-    store: Option<Entity<VaultStore>>,
+    pub(crate) store: Option<Entity<VaultStore>>,
+    index: Option<Entity<VaultIndex>>,
     loading: Option<Task<()>>,
     /// O que cada plugin mudou, à espera de um "Desfazer".
     pub(crate) changes: BTreeMap<String, Batch>,
+    /// Quem está gravando agora é um plugin, ou o "Desfazer" de um.
+    pub(crate) writing: bool,
+    /// Recebe o id de quem falhou demais.
+    broken: async_channel::Sender<String>,
 }
 
 pub struct Loaded {
@@ -51,12 +62,50 @@ pub struct Loaded {
     pub log: Log,
     /// Só existe com o plugin ligado, a partir da primeira chamada.
     running: OnceCell<Running>,
+    /// Quantas vezes ele pediu para ser desenhado de novo.
+    refreshed: u64,
+    pub(crate) status: Line,
+    /// As notas gravadas de que ele ainda não soube.
+    pub(crate) saved: BTreeSet<VaultPath>,
+    /// Se alguém já está contando a ele.
+    pub(crate) telling: bool,
 }
 
 struct Running {
     worker: Worker,
+    health: Arc<Health>,
     /// Responde aos pedidos dele. Sai junto: nenhum pedido fica para depois.
     _asks: Task<()>,
+}
+
+/// Conta as falhas de um plugin e as deixa no registro dele. Anda na thread do
+/// plugin.
+struct Health {
+    id: String,
+    log: Log,
+    in_a_row: AtomicU32,
+    broken: async_channel::Sender<String>,
+}
+
+impl Health {
+    fn note(&self, result: &Result<Reply, Failure>) {
+        match result {
+            Ok(reply) => {
+                self.in_a_row.store(0, Ordering::Relaxed);
+                if let Some(why) = &reply.error {
+                    self.log.write(why);
+                }
+            }
+            // Fomos nós que o paramos.
+            Err(Failure::Stopped) => {}
+            Err(failure) => {
+                self.log.write(&failure.to_string());
+                if self.in_a_row.fetch_add(1, Ordering::Relaxed) + 1 == FAILURES {
+                    self.broken.try_send(self.id.clone()).ok();
+                }
+            }
+        }
+    }
 }
 
 struct Installed(Entity<Community>);
@@ -80,34 +129,67 @@ pub fn register(cx: &mut Registrar) {
     let service = Service {
         start,
         vault_changed,
-        quit: |cx| with(cx, |community, _| community.loaded.clear()),
+        saved: events::saved,
+        quit: |cx| {
+            change(cx, |community, _| community.loaded.clear());
+        },
         ..Service::IDLE
     };
     register_service(cx, service);
     blocks::register(cx);
+    status::register(cx);
 }
 
-fn with(cx: &mut App, change: impl FnOnce(&mut Community, &mut gpui_kit::Context<Community>)) {
-    if let Some(community) = community(cx) {
-        community.update(cx, change);
-    }
+/// Muda o que há aqui; nada, se o serviço ainda não subiu.
+pub(crate) fn change<R>(
+    cx: &mut App,
+    change: impl FnOnce(&mut Community, &mut gpui_kit::Context<Community>) -> R,
+) -> Option<R> {
+    let community = community(cx)?;
+    Some(community.update(cx, change))
+}
+
+/// Roda `write` sem que as gravações dele cheguem aos plugins.
+pub(crate) fn quietly<R>(cx: &mut App, write: impl FnOnce(&mut App) -> R) -> R {
+    change(cx, |community, _| community.writing = true);
+    let result = write(cx);
+    // O aviso de cada gravação também fica para depois, e entrou na fila antes.
+    cx.defer(|cx| {
+        change(cx, |community, _| community.writing = false);
+    });
+    result
 }
 
 fn start(cx: &mut App) {
     let set = cx.try_global::<Folder>().map(|folder| folder.0.clone());
     let folder = set.or_else(|| app::config_folder(cx));
     let workspace = host::workspace(cx).and_then(|workspace| workspace.upgrade());
-    let store = workspace.map(|workspace| workspace.read(cx).store().clone());
+    let store = workspace.as_ref();
+    let store = store.map(|workspace| workspace.read(cx).store().clone());
+    let index = workspace.map(|workspace| workspace.read(cx).index().clone());
+    let (broken, failing) = async_channel::unbounded::<String>();
     let community = cx.new(|cx| {
-        cx.observe_global::<AppState>(Community::rest).detach();
+        cx.observe_global::<AppState>(Community::sync).detach();
+        cx.spawn(async move |_, cx| {
+            while let Ok(id) = failing.recv().await {
+                cx.update(|cx| {
+                    turn_off(cx, &guest_id(&id));
+                    notices::turned_off(&id, cx);
+                });
+            }
+        })
+        .detach();
         Community {
             records: folder.as_deref().map(Records::load).unwrap_or_default(),
             folder,
             loaded: BTreeMap::new(),
             refused: BTreeMap::new(),
             store,
+            index,
             loading: None,
             changes: BTreeMap::new(),
+            writing: false,
+            broken,
         }
     });
     cx.set_global(Installed(community.clone()));
@@ -115,13 +197,13 @@ fn start(cx: &mut App) {
 }
 
 fn vault_changed(_: Option<&Path>, cx: &mut App) {
-    with(cx, |community, cx| {
+    change(cx, |community, cx| {
         // Uma memória nova: o que ele fazia era do vault de antes.
-        let stop = |(id, loaded): (&String, &mut Loaded)| loaded.running.take().map(|_| id.clone());
-        let stopped: Vec<String> = community.loaded.iter_mut().filter_map(stop).collect();
-        for id in stopped {
-            community.tell(&id, Message::Start, cx);
+        for loaded in community.loaded.values_mut() {
+            loaded.running.take();
+            loaded.saved.clear();
         }
+        community.sync(cx);
     });
 }
 
@@ -206,8 +288,13 @@ impl Community {
                     package: Rc::new(package),
                     log: Log::default(),
                     running: OnceCell::new(),
+                    refreshed: 0,
+                    status: Line::default(),
+                    saved: BTreeSet::new(),
+                    telling: false,
                 };
                 self.loaded.insert(id, loaded);
+                self.sync(cx);
             }
             Err(why) => {
                 self.refused.insert(id, Rc::new(why));
@@ -264,28 +351,49 @@ impl Community {
         cx: &App,
     ) -> Answered<T> {
         let (tell, told) = async_channel::bounded(1);
-        if let Some(worker) = self.worker(id, cx) {
+        if let Some(Running { worker, health, .. }) = self.running(id, cx) {
+            let health = health.clone();
             worker.call(Call { message, context }, move |result| {
+                health.note(&result);
                 tell.try_send(result.map(then)).ok();
             });
         }
         Answered(told)
     }
 
-    /// Chama o plugin sem esperar nada dele.
-    fn tell(&self, id: &str, message: Message, cx: &App) {
-        if let Some(context) = self.context(id, None, cx.theme(), cx) {
-            self.call(id, message, context, drop, cx);
+    /// Chama o plugin com o que há agora em volta dele.
+    pub(crate) fn tell(&self, id: &str, message: Message, cx: &App) -> Option<Answered<Reply>> {
+        let context = self.context(id, None, cx.theme(), cx)?;
+        Some(self.call(id, message, context, |reply| reply, cx))
+    }
+
+    /// O plugin pediu para ser desenhado de novo.
+    pub(crate) fn refresh(&mut self, id: &str, cx: &mut gpui_kit::Context<Self>) {
+        if let Some(loaded) = self.loaded.get_mut(id) {
+            loaded.refreshed += 1;
+            cx.notify();
         }
     }
 
-    fn worker(&self, id: &str, cx: &App) -> Option<&Worker> {
+    pub(crate) fn refreshed(&self, id: &str) -> u64 {
+        self.loaded.get(id).map_or(0, |loaded| loaded.refreshed)
+    }
+
+    /// Muda com as notas, para quem pode lê-las; para os outros é sempre 0.
+    pub(crate) fn notes_revision(&self, id: &str, cx: &App) -> u64 {
+        let loaded = self.loaded.get(id);
+        let reads = loaded.is_some_and(|loaded| loaded.package.manifest.reads_notes());
+        let index = self.index.as_ref().filter(|_| reads);
+        index.map_or(0, |index| index.read(cx).revision())
+    }
+
+    fn running(&self, id: &str, cx: &App) -> Option<&Running> {
         if !is_on(cx, &guest_id(id)) {
             return None;
         }
         let loaded = self.loaded.get(id)?;
         let folder = self.folder.as_deref()?;
-        let running = loaded.running.get_or_init(|| {
+        Some(loaded.running.get_or_init(|| {
             let (asks, asked) = async_channel::unbounded();
             let gate = Gate::new(
                 loaded.package.manifest.permissions.clone(),
@@ -297,17 +405,31 @@ impl Community {
             Running {
                 worker: Worker::start(wasm, Box::new(gate), Limits::default()),
                 _asks: serve(id.to_owned(), asked, cx),
+                health: Arc::new(Health {
+                    id: id.to_owned(),
+                    log: loaded.log.clone(),
+                    in_a_row: AtomicU32::new(0),
+                    broken: self.broken.clone(),
+                }),
             }
-        });
-        Some(&running.worker)
+        }))
     }
 
-    /// Encerra a thread de quem foi desligado.
-    fn rest(&mut self, cx: &mut gpui_kit::Context<Self>) {
+    /// Encerra quem foi desligado e inicia quem foi ligado.
+    fn sync(&mut self, cx: &mut gpui_kit::Context<Self>) {
+        let mut starting = Vec::new();
         for (id, loaded) in &mut self.loaded {
-            if loaded.is_running() && !is_on(cx, &guest_id(id)) {
-                loaded.running.take();
+            match (is_on(cx, &guest_id(id)), loaded.is_running()) {
+                (false, true) => {
+                    loaded.running.take();
+                    loaded.status = Line::default();
+                }
+                (true, false) => starting.push(id.clone()),
+                _ => {}
             }
+        }
+        for id in starting {
+            self.tell(&id, Message::Start, cx);
         }
     }
 }
@@ -325,12 +447,7 @@ fn guest(package: &Package) -> Guest {
     };
     let commands = manifest.contributes.commands.iter().map(|command| {
         let (plugin, id) = (manifest.id.clone(), command.id.clone());
-        let run: Run = Rc::new(move |_, _, cx| {
-            let message = Message::Command { id: id.clone() };
-            with(cx, |community, cx| {
-                community.tell(&plugin, message, cx);
-            });
-        });
+        let run: Run = Rc::new(move |_, _, cx| events::command(plugin.clone(), id.clone(), cx));
         GuestCommand {
             id: command.id.clone(),
             title: words(&command.title),

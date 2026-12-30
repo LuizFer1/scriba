@@ -134,6 +134,13 @@ impl OptionSpec {
 }
 
 impl Manifest {
+    /// Alterar notas inclui ler.
+    pub fn reads_notes(&self) -> bool {
+        [Permission::ReadNotes, Permission::WriteNotes]
+            .iter()
+            .any(|permission| self.permissions.contains(permission))
+    }
+
     /// Tudo o que está errado, de uma vez, para quem escreve corrigir.
     pub fn problems(&self, around: Surroundings) -> Vec<Problem> {
         let mut check = Check::default();
@@ -148,6 +155,8 @@ impl Manifest {
             "repository",
             What::Invalid,
         );
+        let told = !self.contributes.saved || self.reads_notes();
+        check.rule(told, "permissions.notes:read", What::Missing);
         self.contributes.check(&mut check, around);
         check.found
     }

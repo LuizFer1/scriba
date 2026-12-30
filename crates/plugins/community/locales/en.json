@@ -42,5 +42,7 @@
   "community.changed.created_n": "{name} created {count} notes",
   "community.changed.trashed": "{name} moved a note to the trash",
   "community.changed.trashed_n": "{name} moved {count} notes to the trash",
-  "community.changed.more": "{names} and {count} more"
+  "community.changed.more": "{names} and {count} more",
+  "community.off.title": "{name} was turned off",
+  "community.off.text": "It failed three times in a row. To use it again, turn it on in Settings, Plugins."
 }
