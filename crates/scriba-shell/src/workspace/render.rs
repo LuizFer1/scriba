@@ -4,12 +4,12 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Workspace;
-use super::chrome::{icon_button, segmented};
+use super::chrome::{icon_button, segmented, segmented_tight};
 use super::panels::{self, Placement, ViewSpec, views};
 use super::sidebars::first_right;
 use super::tabs::Content;
@@ -45,17 +45,16 @@ impl Workspace {
                 (format!("right-{}", spec.id), label)
             })
             .collect();
-        let tabs = segmented(
-            "right-tabs",
-            items,
-            selected,
-            move |index, window, cx| {
-                workspace
-                    .update(cx, |this, cx| this.open_view(ids[index], window, cx))
-                    .ok();
-            },
-            cx,
-        );
+        let pick = move |index: usize, window: &mut Window, cx: &mut App| {
+            workspace
+                .update(cx, |this, cx| this.open_view(ids[index], window, cx))
+                .ok();
+        };
+        let tabs = if guests.is_empty() {
+            segmented("right-tabs", items, selected, pick, cx)
+        } else {
+            segmented_tight("right-tabs", items, selected, pick, cx)
+        };
         let tabs = div()
             .id("right-tabs-row")
             .flex()
@@ -108,9 +107,8 @@ impl Workspace {
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 specs.iter().fold(menu, |menu, spec| {
                     let (workspace, id) = (workspace.clone(), spec.id);
-                    let item = PopupMenuItem::new(t(spec.title_key))
-                        .icon(Icon::new(spec.icon))
-                        .checked(Some(id) == current);
+                    // Com um ícone, o menu não mostraria a marca do que está aberto.
+                    let item = PopupMenuItem::new(t(spec.title_key)).checked(Some(id) == current);
                     menu.item(item.on_click(move |_, window, cx| {
                         workspace
                             .update(cx, |this, cx| this.open_view(id, window, cx))

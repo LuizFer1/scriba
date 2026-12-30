@@ -14,7 +14,9 @@
 //! `autostart`, `obsidian-prompt`, `updates-ready`, `mermaid`, `mermaid-kinds`,
 //! `mermaid-states`, `mermaid-typing`, `community` (os plugins que estiverem na
 //! configuração, e o catálogo da pasta `catalog` dela, se houver),
-//! `community-install` (o da pasta `novo` dela). As duas pastas são
+//! `community-install` (o da pasta `novo` dela), `community-note` e
+//! `community-reading` (a nota `Plugins.md` do vault, com o painel das palavras
+//! repetidas). As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -367,6 +369,22 @@ async fn play(
                 }
             });
         }
+        "community-note" | "community-reading" => {
+            // Os plugins são lidos depois que a janela abre.
+            pause(cx, 1500).await;
+            let reading = scene == "community-reading";
+            let _ = window.update(cx, |_, window, cx| {
+                if let Ok(path) = VaultPath::new("Plugins.md") {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.open_note(&path, false, window, cx);
+                        if reading {
+                            workspace.set_mode(NoteMode::Reading, window, cx);
+                        }
+                    });
+                }
+            });
+            open("community.palavras-repetidas.words", cx);
+        }
         "query-blocks" | "base" | "base-embed" => {
             let file = match scene.as_str() {
                 "query-blocks" => "Painel.md",
@@ -583,9 +601,9 @@ fn main() {
             if scene.starts_with("mermaid") {
                 settings.plugins.insert("mermaid".into(), true);
             }
-            // Um fica desligado, para as duas aparências do interruptor.
+            // Na lista, um fica desligado, para as duas aparências do interruptor.
             for id in Records::load(&config).plugins.into_keys() {
-                let on = id != "nota-ao-acaso";
+                let on = id != "nota-ao-acaso" || scene != "community";
                 settings.plugins.insert(format!("community.{id}"), on);
             }
             let published = config.join("catalog");

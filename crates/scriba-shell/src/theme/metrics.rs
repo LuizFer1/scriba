@@ -39,6 +39,7 @@ pub const FOOTER_KEYS_DROP: f32 = 2.;
 pub const SEGMENT_HEIGHT: f32 = 22.;
 pub const SEGMENT_TEXT: f32 = 13.;
 pub const SEGMENT_PADDING: f32 = 12.;
+pub const SEGMENT_PADDING_TIGHT: f32 = 7.;
 /// Canto da caixa; o do segmento é 2 px menor, por causa da folga.
 pub const SEGMENT_RADIUS: f32 = 7.;
 /// O interruptor: trilho e botão.

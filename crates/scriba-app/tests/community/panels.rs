@@ -141,3 +141,24 @@ fn the_repeated_words_follow_what_is_written(cx: &mut TestAppContext) {
         shown(&shell, cx, WORDS).contains("milho\nbolo")
     });
 }
+
+/// O botão do menu ocupa um espaço que era das abas do Scriba: elas encolhem.
+#[gpui_kit::test]
+fn the_official_tabs_make_room_for_the_menu(cx: &mut TestAppContext) {
+    let config = mirror("");
+    let (_dir, shell, cx) = open_with(&config, cx, &[("a.md", "a")]);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_view("outline", window, cx));
+    });
+    settle(cx);
+    let tabs = |cx: &mut VisualTestContext| {
+        let first = cx.debug_bounds("right-outline").unwrap();
+        let last = cx.debug_bounds("right-pomodoro").unwrap();
+        last.right() - first.left()
+    };
+    let beside = tabs(cx);
+    cx.update(|_, cx| turn_off(cx, "community.espelho"));
+    settle(cx);
+    assert!(cx.debug_bounds("right-guests").is_none());
+    assert!(tabs(cx) - beside > gpui_kit::px(28.), "o lado do botão");
+}

@@ -7,7 +7,7 @@ use scriba_community::manifest::Place;
 use scriba_plugin_api as api;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::t;
-use scriba_shell::theme::metrics::{SPACE_3, SPACE_5, TEXT_BODY};
+use scriba_shell::theme::metrics::{SPACE_1, SPACE_2P5, SPACE_5, TEXT_BODY};
 use scriba_shell::workspace::panel_parts::header;
 use scriba_shell::workspace::panels::{PanelContext, Placement, view};
 
@@ -107,7 +107,11 @@ impl Render for PanelView {
         };
         // Uma aba já tem o título dela em cima.
         let tab = view(cx, self.view).is_some_and(|spec| spec.placement == Placement::Tab);
-        let around = if tab { SPACE_5 } else { SPACE_3 };
+        let (around, top) = if tab {
+            (SPACE_5, SPACE_5)
+        } else {
+            (SPACE_2P5, SPACE_1)
+        };
         let content = div()
             .relative()
             .w_full()
@@ -125,6 +129,7 @@ impl Render for PanelView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .p(zoomed(cx, around))
+                    .pt(zoomed(cx, top))
                     .text_size(zoomed(cx, TEXT_BODY))
                     .child(content),
             )
