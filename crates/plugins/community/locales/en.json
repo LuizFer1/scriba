@@ -104,5 +104,21 @@
   "community.label.read": "reads notes",
   "community.label.write": "reads and changes notes",
   "community.label.no_notes": "no access to notes",
-  "community.label.folder": "from a folder"
+  "community.label.folder": "from a folder",
+  "community.asks_more": "Version {version} asks for more access.",
+  "community.more.update": "Allow and update",
+  "community.more.stay": "Stay on {version}",
+  "community.refused.blocked": "The catalog blocked this version.",
+  "community.refused.blocked_for": "The catalog blocked this version: {why}",
+  "community.blocked.title": "{name} {version} was turned off",
+  "community.blocked.text": "The catalog blocked this version.",
+  "community.blocked.why": "See why",
+  "community.not_installed": "{name} was not installed",
+  "community.catalog.offline": "No connection to the catalog.",
+  "community.catalog.no_answer": "The catalog did not answer as expected. Try again later.",
+  "community.catalog.signature": "The signature does not match the catalog.",
+  "community.catalog.unread": "The catalog received does not work with this version of Scriba or is older than one already seen.",
+  "community.catalog.expired": "The catalog has expired. Nothing is installed until a new one arrives.",
+  "community.catalog.altered": "The package does not match the one in the catalog.",
+  "community.catalog.disk": "The package could not be saved: {error}"
 }

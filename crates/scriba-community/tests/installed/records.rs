@@ -1,16 +1,20 @@
+use std::fs::File;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use scriba_community::records::package_dir;
+use scriba_community::records::package_file;
 use scriba_community::{LoadError, Origin, Package, Permission, Record, Records, Surroundings};
 use serde_json::{Value, json};
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 const AROUND: Surroundings = Surroundings {
     block_taken: |_| false,
     keys_valid: |_| true,
 };
 
-/// Um plugin em `folder`; o WASM não importa aqui.
-fn write(folder: &Path, version: &str, permissions: &[&str]) -> Package {
+/// Um plugin em `place`, um `.zip` ou uma pasta; o WASM não importa aqui.
+fn write(place: &Path, version: &str, permissions: &[&str]) -> Package {
     let manifest = json!({
         "id": "prova", "version": version, "api": "1.0", "name": { "en": "Proof" },
         "summary": { "en": "Proof" }, "author": "x", "license": "MIT",
@@ -19,15 +23,30 @@ fn write(folder: &Path, version: &str, permissions: &[&str]) -> Package {
             { "id": "ppm", "type": "number", "default": 220, "title": { "en": "Speed" } },
         ] },
     });
-    std::fs::create_dir_all(folder).unwrap();
-    std::fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
-    std::fs::write(folder.join("plugin.wasm"), "x").unwrap();
-    Package::from_folder(folder, AROUND).unwrap()
+    let files = [
+        ("manifest.json", manifest.to_string()),
+        ("plugin.wasm", "x".to_owned()),
+    ];
+    if place.extension().is_some_and(|kind| kind == "zip") {
+        std::fs::create_dir_all(place.parent().unwrap()).unwrap();
+        let mut zip = ZipWriter::new(File::create(place).unwrap());
+        for (name, content) in files {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        return Package::from_zip(File::open(place).unwrap(), AROUND).unwrap();
+    }
+    std::fs::create_dir_all(place).unwrap();
+    for (name, content) in files {
+        std::fs::write(place.join(name), content).unwrap();
+    }
+    Package::from_folder(place, AROUND).unwrap()
 }
 
 fn installed(dir: &Path, origin: Origin) -> (PathBuf, Record) {
     let folder = match &origin {
-        Origin::Catalog => package_dir(dir, "prova"),
+        Origin::Catalog => package_file(dir, "prova", &"1.0.0".parse().unwrap()),
         Origin::Folder(folder) => folder.clone(),
     };
     let package = write(&folder, "1.0.0", &["notes:read"]);

@@ -1,0 +1,7 @@
+# Chave pública ed25519 que o Scriba usa para conferir o catálogo de plugins da
+# comunidade. 64 dígitos hexadecimais. É embutida no executável na compilação, e
+# é outra que não a das atualizações.
+#
+# Enquanto a linha abaixo for PLACEHOLDER, a aba Comunidade só instala de uma
+# pasta e nada é consultado.
+PLACEHOLDER

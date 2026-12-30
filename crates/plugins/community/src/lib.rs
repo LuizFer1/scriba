@@ -4,6 +4,7 @@
 mod access;
 mod ask;
 mod blocks;
+mod catalog;
 mod check;
 mod content;
 mod context;
@@ -22,6 +23,7 @@ mod tab;
 mod undo;
 
 pub use blocks::Blocks;
+pub use catalog::{install_published, use_catalog};
 pub use check::{AROUND, check, explain};
 pub use install::install_from;
 pub use panel::PanelView;

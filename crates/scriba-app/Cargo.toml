@@ -42,6 +42,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 embed-resource.workspace = true
 
 [dev-dependencies]
+zip.workspace = true
 scriba-community.workspace = true
 scriba-features.workspace = true
 scriba-plugin-audio = { workspace = true, features = ["test-support"] }

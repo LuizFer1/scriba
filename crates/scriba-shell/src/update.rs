@@ -67,16 +67,17 @@ fn state_dir() -> PathBuf {
 }
 
 /// A rede de verdade.
-struct Http(ureq::Agent);
+pub struct Http(ureq::Agent);
 
 impl Http {
-    fn new(releases_url: &str, user_agent: &str) -> Self {
+    /// Se `url` é HTTPS, nada sai dele.
+    pub fn new(url: &str, user_agent: &str) -> Self {
         let tls = ureq::tls::TlsConfig::builder()
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .build();
         let config = ureq::Agent::config_builder()
             // Um release não pode levar o download para fora do HTTPS.
-            .https_only(releases_url.starts_with("https://"))
+            .https_only(url.starts_with("https://"))
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_global(Some(Duration::from_secs(15 * 60)))
             // Um status de erro é lido, com os cabeçalhos, por quem pediu.
@@ -250,15 +251,30 @@ pub fn init(cx: &mut App, source: Option<Source>) {
 /// desenvolvimento: compilação de depuração ou configurações isoladas com
 /// [`CONFIG_DIR_VAR`].
 fn releases_url(var: impl Fn(&str) -> Option<String>, debug: bool) -> Option<String> {
+    address(URL_VAR, RELEASES_URL, var, debug)
+}
+
+/// O mesmo para outro endereço do projeto: `default`, trocado por `url_var`.
+pub fn server(url_var: &str, default: &str) -> Option<String> {
+    let var = |name: &str| std::env::var(name).ok();
+    address(url_var, default, var, cfg!(debug_assertions))
+}
+
+fn address(
+    url_var: &str,
+    default: &str,
+    var: impl Fn(&str) -> Option<String>,
+    debug: bool,
+) -> Option<String> {
     let set = |name: &str| var(name).filter(|value| !value.is_empty());
     if set(DISABLE_VAR).is_some_and(|value| value != "0") {
         return None;
     }
-    if let Some(url) = set(URL_VAR) {
+    if let Some(url) = set(url_var) {
         return Some(url);
     }
     let development = debug || set(CONFIG_DIR_VAR).is_some();
-    (!development).then(|| RELEASES_URL.to_owned())
+    (!development).then(|| default.to_owned())
 }
 
 /// [`releases_url`] deste processo.

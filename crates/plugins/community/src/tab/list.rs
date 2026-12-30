@@ -7,7 +7,7 @@ use gpui_kit::*;
 use scriba_community::manifest::Texts;
 use scriba_community::{LoadError, Origin};
 use scriba_shell::app::zoomed;
-use scriba_shell::i18n::{language, t};
+use scriba_shell::i18n::{language, t, tf};
 use scriba_shell::plugins::{is_on, turn_off, turn_on};
 use scriba_shell::settings_page::model::{Row, Section, keywords};
 use scriba_shell::settings_page::parts;
@@ -35,6 +35,8 @@ struct Entry {
     icon: IconName,
     /// As permissões, de quem carregou.
     access: Option<Div>,
+    /// Se `text` diz o que está errado, ou o que se espera da pessoa.
+    warns: bool,
     from_folder: bool,
     words: Vec<SharedString>,
 }
@@ -82,11 +84,12 @@ fn entry(community: &Community, id: &str, cx: &App) -> Entry {
             // Os erros do manifesto vêm um por linha; o cartão mostra todos.
             text: text.lines().next().unwrap_or_default().to_owned().into(),
             icon: match refused {
-                Some(LoadError::Asks(_)) => IconName::ShieldAlert,
+                Some(LoadError::Asks(_) | LoadError::Blocked(_)) => IconName::ShieldAlert,
                 Some(_) => IconName::TriangleAlert,
                 None => IconName::Puzzle,
             },
             access: None,
+            warns: true,
             from_folder,
             id,
         };
@@ -95,11 +98,16 @@ fn entry(community: &Community, id: &str, cx: &App) -> Entry {
     let both = |texts: &Texts| [language().code(), "en"].map(|code| texts.get(code).to_owned());
     let words = [both(&manifest.name), both(&manifest.summary)].concat();
     let here = |texts: &Texts| SharedString::from(texts.get(language().code()).to_owned());
+    let waiting = community.waiting(&id).map(|manifest| {
+        let args = [("version", &*manifest.version.to_string())];
+        tf("community.asks_more", &args)
+    });
     Entry {
         id,
         name: here(&manifest.name),
         from: format!("{} · {}", manifest.author, manifest.version).into(),
-        text: here(&manifest.summary),
+        warns: waiting.is_some(),
+        text: waiting.unwrap_or_else(|| here(&manifest.summary)),
         icon: icon(&manifest.icon),
         access: Some(access::labels(&manifest.permissions, cx)),
         from_folder,
@@ -177,7 +185,7 @@ fn row(entry: Entry, selected: bool, cx: &App) -> Stateful<Div> {
             div()
                 .text_size(zoomed(cx, TEXT_SMALL))
                 .line_height(zoomed(cx, PLUGIN_SUMMARY_LINE))
-                .text_color(if refused {
+                .text_color(if entry.warns {
                     theme.warning
                 } else {
                     theme.secondary_foreground

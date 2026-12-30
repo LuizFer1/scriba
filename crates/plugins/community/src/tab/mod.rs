@@ -93,8 +93,12 @@ fn page(cx: &App) -> Page {
         });
     }
     let selected = chosen(community, cx);
+    // Abrir a aba consulta o catálogo; voltar logo depois, não.
     let page = page(list::sections(community, selected.as_deref(), cx)).header(|window, cx| {
         follow(window, cx);
+        cx.defer(|cx| {
+            change(cx, |community, cx| community.look_if_old(cx));
+        });
         header(cx)
     });
     match selected {

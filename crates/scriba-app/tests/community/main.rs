@@ -20,6 +20,7 @@ use tempfile::TempDir;
 mod wasm;
 
 mod blocks;
+mod catalog;
 mod check;
 mod events;
 mod loading;

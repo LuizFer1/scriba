@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 async-channel.workspace = true
 gpui-kit.workspace = true
+jiff.workspace = true
 scriba-community.workspace = true
 scriba-core.workspace = true
 scriba-features.workspace = true

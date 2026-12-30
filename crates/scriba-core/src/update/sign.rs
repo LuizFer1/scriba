@@ -8,6 +8,10 @@
 //! <SHA-512 do pacote, em hexadecimal>
 //! ```
 //!
+//! O índice do catálogo de plugins usa a mesma rotina com outra primeira linha
+//! ([`Purpose`]), além de outra chave: uma assinatura não serve para a outra
+//! coisa.
+//!
 //! O arquivo `.sig` traz os 64 bytes da assinatura em hexadecimal. Chaves são os
 //! 32 bytes em hexadecimal.
 
@@ -20,6 +24,24 @@ use super::Error;
 
 /// O que o arquivo de configuração traz enquanto não há chave.
 pub const PLACEHOLDER: &str = "PLACEHOLDER";
+
+/// O que o texto assinado é.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    /// Um pacote de atualização do Scriba.
+    Update,
+    /// O índice do catálogo de plugins.
+    Catalog,
+}
+
+impl Purpose {
+    fn line(self) -> &'static str {
+        match self {
+            Self::Update => "scriba-update-v1",
+            Self::Catalog => "scriba-catalog-v1",
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicKey(VerifyingKey);
@@ -53,8 +75,19 @@ impl PublicKey {
     /// Confere `signature` (o texto do `.sig`) para o pacote `name` com o
     /// conteúdo lido de `package`.
     pub fn verify(&self, name: &str, package: impl Read, signature: &str) -> Result<(), Error> {
+        self.verify_as(Purpose::Update, name, package, signature)
+    }
+
+    /// O mesmo, para o que `purpose` diz.
+    pub fn verify_as(
+        &self,
+        purpose: Purpose,
+        name: &str,
+        package: impl Read,
+        signature: &str,
+    ) -> Result<(), Error> {
         let bytes: [u8; 64] = from_hex(signature.trim()).ok_or(Error::Signature)?;
-        let message = message(name, package)?;
+        let message = message(purpose, name, package)?;
         self.0
             .verify_strict(message.as_bytes(), &Signature::from_bytes(&bytes))
             .map_err(|_| Error::Signature)
@@ -84,7 +117,17 @@ impl SecretKey {
 
     /// O conteúdo do arquivo `.sig` do pacote `name`.
     pub fn sign(&self, name: &str, package: impl Read) -> Result<String, Error> {
-        let message = message(name, package)?;
+        self.sign_as(Purpose::Update, name, package)
+    }
+
+    /// O mesmo, para o que `purpose` diz.
+    pub fn sign_as(
+        &self,
+        purpose: Purpose,
+        name: &str,
+        package: impl Read,
+    ) -> Result<String, Error> {
+        let message = message(purpose, name, package)?;
         Ok(format!(
             "{}\n",
             to_hex(&self.0.sign(message.as_bytes()).to_bytes())
@@ -92,7 +135,7 @@ impl SecretKey {
     }
 }
 
-fn message(name: &str, mut package: impl Read) -> io::Result<String> {
+fn message(purpose: Purpose, name: &str, mut package: impl Read) -> io::Result<String> {
     let mut digest = Sha512::new();
     let mut buffer = vec![0; 64 * 1024];
     loop {
@@ -104,7 +147,8 @@ fn message(name: &str, mut package: impl Read) -> io::Result<String> {
         }
     }
     Ok(format!(
-        "scriba-update-v1\n{name}\n{}\n",
+        "{}\n{name}\n{}\n",
+        purpose.line(),
         to_hex(digest.finalize().as_slice())
     ))
 }

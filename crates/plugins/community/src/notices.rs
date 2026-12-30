@@ -7,6 +7,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::{App, Context, SharedString, Styled as _, Window};
 use scriba_community::Failure;
+use scriba_core::update::Version;
 use scriba_plugin_api::Reply;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::ui::notice::{card, card_button};
@@ -85,13 +86,64 @@ pub(crate) fn turned_off(plugin: &str, cx: &mut App) {
         let shown = plugin.to_owned();
         let notice = warning("plugin-off", title, t("community.off.text"), cx)
             .pr_0()
-            .action(move |_, _, cx| log_button(shown.clone(), cx));
+            .action(move |_, _, cx| log_button("community.log.show", shown.clone(), cx));
         window.push_notification(keyed(plugin, notice), cx);
     });
 }
 
-fn log_button(plugin: String, cx: &mut Context<Notification>) -> Button {
-    let label = t("community.log.show");
+/// O catálogo bloqueou a versão instalada.
+pub(crate) fn blocked(plugin: &str, name: &str, version: &Version, cx: &mut App) {
+    let args = [("name", name), ("version", &version.to_string())];
+    let title = tf("community.blocked.title", &args);
+    let text = t("community.blocked.text");
+    refused(
+        "plugin-blocked",
+        plugin,
+        title,
+        text,
+        cx,
+        Some("community.blocked.why"),
+    );
+}
+
+/// O pacote do catálogo não serviu. Nada foi gravado.
+pub(crate) fn not_from_catalog(plugin: &str, name: &str, why: String, cx: &mut App) {
+    let title = tf("community.not_installed", &[("name", name)]);
+    refused(
+        "plugin-not-from-catalog",
+        plugin,
+        title,
+        why.into(),
+        cx,
+        None,
+    );
+}
+
+/// Um aviso de perigo; `button` abre o cartão do plugin.
+fn refused(
+    selector: &'static str,
+    plugin: &str,
+    title: SharedString,
+    text: SharedString,
+    cx: &mut App,
+    button: Option<&'static str>,
+) {
+    let plugin = plugin.to_owned();
+    host::with_workspace(cx, move |_, window, cx| {
+        let color = |theme: &Theme| theme.danger;
+        let mut notice = card(selector, IconName::ShieldAlert, color, title, text, cx);
+        if let Some(label) = button {
+            let shown = plugin.clone();
+            notice = notice
+                .pr_0()
+                .action(move |_, _, cx| log_button(label, shown.clone(), cx));
+        }
+        window.push_notification(keyed(&plugin, notice), cx);
+    });
+}
+
+fn log_button(label: &'static str, plugin: String, cx: &mut Context<Notification>) -> Button {
+    let label = t(label);
     let show = cx.listener(move |notice, _, window, cx| {
         notice.dismiss(window, cx);
         // Depois do clique: dentro dele a janela já está em uso.

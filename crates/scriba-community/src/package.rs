@@ -81,7 +81,7 @@ impl Package {
 
 /// Lê o manifesto. A API vem antes do resto: o que uma versão mais nova traz de
 /// diferente não pode virar um erro que não se entende.
-fn parse(json: &[u8], around: Surroundings) -> Result<Manifest, PackageError> {
+pub(crate) fn parse(json: &[u8], around: Surroundings) -> Result<Manifest, PackageError> {
     #[derive(Deserialize)]
     struct Head {
         api: String,

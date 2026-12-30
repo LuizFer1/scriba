@@ -1,7 +1,7 @@
 //! O que está instalado: ler, ler de novo, instalar de uma pasta, aceitar mais
 //! permissões e desinstalar.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -10,19 +10,19 @@ use scriba_community::package::NAMES;
 use scriba_community::records::{data_file, package_dir};
 use scriba_community::{LoadError, Log, Manifest, Origin, Package, PackageError, Record};
 use scriba_shell::guests;
-use scriba_shell::i18n::{t, tf};
+use scriba_shell::i18n::{language, t, tf};
 use scriba_shell::plugins::{turn_off, turn_on};
 use scriba_shell::views::host;
 use scriba_shell::watch;
 
 use crate::ask;
 use crate::check::{AROUND, explain};
-use crate::service::{Community, Loaded, change, guest, guest_id};
+use crate::service::{Community, Loaded, community, guest, guest_id};
 
 impl Community {
     /// Libera ou não os plugins da comunidade. Sem a liberação, nada carrega,
     /// e o que está instalado espera.
-    pub(crate) fn allow(&mut self, allowed: bool, cx: &mut Context<Self>) {
+    pub fn allow(&mut self, allowed: bool, cx: &mut Context<Self>) {
         self.records.allowed = allowed;
         self.save();
         self.load(cx);
@@ -37,11 +37,30 @@ impl Community {
         self.reading.clear();
         self.watches.clear();
         cx.notify();
-        if self.records.allowed {
-            let ids: Vec<_> = self.records.plugins.keys().cloned().collect();
-            for id in ids {
-                self.read(&id, cx);
-            }
+        if !self.records.allowed {
+            return;
+        }
+        // Do catálogo, só depois de saber o que ele bloqueou.
+        let remembered = self.uses_catalog().then(|| self.remembered()).flatten();
+        let Some(remembered) = remembered else {
+            self.read_all(cx);
+            return;
+        };
+        let remembering = cx.spawn(async move |this, cx| {
+            let saved = cx.background_spawn(async move { remembered() }).await;
+            this.update(cx, |this, cx| {
+                this.remember(saved);
+                this.read_all(cx);
+            })
+            .ok();
+        });
+        self.remembering = Some(remembering);
+    }
+
+    fn read_all(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<_> = self.records.plugins.keys().cloned().collect();
+        for id in ids {
+            self.read(&id, cx);
         }
     }
 
@@ -52,6 +71,13 @@ impl Community {
         let (Some(record), Some(folder)) = (record, self.folder.clone()) else {
             return;
         };
+        if !self.records.allowed {
+            return;
+        }
+        if let Some(why) = self.blocked(id) {
+            self.refuse(id, why, cx);
+            return;
+        }
         let (id, name) = (id.to_owned(), id.to_owned());
         let opening = cx.background_spawn(async move {
             let started = Instant::now();
@@ -83,13 +109,21 @@ impl Community {
                 self.loaded.insert(id.clone(), Loaded::new(package, log));
                 self.sync(cx);
             }
-            Err(why) => {
-                log.problem(&reason(&why));
-                guests::leave(cx, &guest_id(&id));
-                self.refused.insert(id.clone(), Rc::new(why));
-            }
+            Err(why) => self.refuse(&id, why, cx),
         }
         self.watch(&id, cx);
+        cx.notify();
+    }
+
+    /// O plugin não carrega, ou para, por causa de `why`.
+    pub(crate) fn refuse(&mut self, id: &str, why: LoadError, cx: &mut Context<Self>) {
+        self.reading.remove(id);
+        // Sem ele, a thread do plugin para no meio do que estiver fazendo.
+        self.loaded.remove(id);
+        let log = self.logs.entry(id.to_owned()).or_default();
+        log.problem(&reason(&why));
+        guests::leave(cx, &guest_id(id));
+        self.refused.insert(id.to_owned(), Rc::new(why));
         cx.notify();
     }
 
@@ -127,7 +161,7 @@ impl Community {
             record.options = before.options;
         }
         self.records.plugins.insert(id.clone(), record);
-        self.save();
+        self.save_and_clean(id);
         self.watches.remove(id);
         turn_on(cx, &guest_id(id));
         self.read(id, cx);
@@ -139,14 +173,25 @@ impl Community {
             record.permissions.clone_from(&manifest.permissions);
             record.version = manifest.version.clone();
             record.name = manifest.name.clone();
-            self.save();
+            self.save_and_clean(&manifest.id);
             self.read(&manifest.id, cx);
+        }
+    }
+
+    /// Os pacotes das outras versões só saem quando o disco já não aponta para
+    /// eles.
+    fn save_and_clean(&self, id: &str) {
+        let record = self.records.plugins.get(id);
+        if self.save()
+            && let (Some(record), Some(folder)) = (record, &self.folder)
+        {
+            record.clean(id, folder);
         }
     }
 
     /// Tira o plugin, o que ele guardava e as opções dele. A pasta de quem o
     /// escreve não é do Scriba e fica como está.
-    pub(crate) fn uninstall(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub fn uninstall(&mut self, id: &str, cx: &mut Context<Self>) {
         self.reading.remove(id);
         self.watches.remove(id);
         self.loaded.remove(id);
@@ -187,6 +232,10 @@ pub(crate) fn reason(why: &LoadError) -> String {
             tf("community.refused.version", &[("version", &version)]).to_string()
         }
         LoadError::Asks(_) => t("community.refused.asks").to_string(),
+        LoadError::Blocked(why) => match why.get(language().code()) {
+            "" => t("community.refused.blocked").to_string(),
+            why => tf("community.refused.blocked_for", &[("why", why)]).to_string(),
+        },
     }
 }
 
@@ -223,14 +272,23 @@ pub fn install_from(folder: PathBuf, cx: &mut App) {
 
 /// Mostra o que a versão de agora pede além do que a pessoa já aceitou.
 pub(crate) fn review(id: &str, cx: &mut App) {
-    let origin = change(cx, |community, _| {
-        let record = community.records.plugins.get(id)?;
-        Some(record.origin.clone())
-    });
-    // Do catálogo, a versão instalada é a que a pessoa aceitou.
-    if let Some(Some(Origin::Folder(folder))) = origin {
-        let read = move || Package::from_folder(Path::new(&folder), AROUND);
-        then_ask(read, cx, |package, cx| ask::more(package.manifest, cx));
+    let Some(community) = community(cx) else {
+        return;
+    };
+    let community = community.read(cx);
+    match community.records().plugins.get(id).map(|it| &it.origin) {
+        Some(Origin::Folder(folder)) => {
+            let folder = folder.clone();
+            let read = move || Package::from_folder(&folder, AROUND);
+            then_ask(read, cx, |package, cx| ask::more(package.manifest, cx));
+        }
+        Some(Origin::Catalog) => {
+            if let Some(manifest) = community.waiting(id).cloned() {
+                // O clique ainda está atualizando a janela da pergunta.
+                cx.defer(|cx| ask::more(manifest, cx));
+            }
+        }
+        None => {}
     }
 }
 

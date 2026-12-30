@@ -104,5 +104,21 @@
   "community.label.read": "lê notas",
   "community.label.write": "lê e altera notas",
   "community.label.no_notes": "sem acesso às notas",
-  "community.label.folder": "de uma pasta"
+  "community.label.folder": "de uma pasta",
+  "community.asks_more": "A versão {version} pede mais acesso.",
+  "community.more.update": "Permitir e atualizar",
+  "community.more.stay": "Ficar na {version}",
+  "community.refused.blocked": "O catálogo bloqueou esta versão.",
+  "community.refused.blocked_for": "O catálogo bloqueou esta versão: {why}",
+  "community.blocked.title": "{name} {version} foi desligado",
+  "community.blocked.text": "O catálogo bloqueou esta versão.",
+  "community.blocked.why": "Ver motivo",
+  "community.not_installed": "{name} não foi instalado",
+  "community.catalog.offline": "Sem conexão com o catálogo.",
+  "community.catalog.no_answer": "O catálogo não respondeu como esperado. Tente mais tarde.",
+  "community.catalog.signature": "A assinatura não confere com a do catálogo.",
+  "community.catalog.unread": "O catálogo recebido não serve para esta versão do Scriba ou é mais antigo que o já visto.",
+  "community.catalog.expired": "O catálogo passou da validade. Nada é instalado até chegar um novo.",
+  "community.catalog.altered": "O pacote não confere com o do catálogo.",
+  "community.catalog.disk": "Não foi possível gravar o pacote: {error}"
 }

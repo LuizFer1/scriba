@@ -7555,6 +7555,7 @@ dependencies = [
  "tempfile",
  "trash",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -7570,6 +7571,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "svgtypes",
  "tempfile",
  "ureq",
@@ -7725,6 +7727,7 @@ version = "0.2.12"
 dependencies = [
  "async-channel",
  "gpui-kit",
+ "jiff 0.2.46",
  "scriba-community",
  "scriba-core",
  "scriba-features",

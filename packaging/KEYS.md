@@ -63,3 +63,9 @@ Não consultam, baixam nem aplicam nada:
 Ao abrir à mão uma compilação de release para testar, medir ou tirar capturas, defina `SCRIBA_DISABLE_UPDATES=1`.
 
 `SCRIBA_UPDATE_URL` troca a página de releases por um servidor local (`http://127.0.0.1:<porta>/releases`), e vale também em depuração. Ele responde `<url>/latest` com um 302 para `<url>/tag/v<versão>` e serve os arquivos em `<url>/download/v<versão>/`. A assinatura continua sendo exigida.
+
+## Catálogo de plugins da comunidade
+
+O índice do catálogo é assinado com **outra** chave. A pública fica em [`catalog-public-key.txt`](catalog-public-key.txt); enquanto o arquivo disser `PLACEHOLDER`, nada é consultado e só se instala de uma pasta. O texto assinado começa com `scriba-catalog-v1`, e o das atualizações com `scriba-update-v1`: uma assinatura não serve no lugar da outra.
+
+O aplicativo lê `index.signed` e os pacotes em `https://github.com/LuizFer1/scriba-plugins/releases/download/catalog/`. As mesmas execuções de desenvolvimento de cima não consultam o catálogo. `SCRIBA_CATALOG_URL` troca o endereço por um servidor local, e `SCRIBA_CATALOG_PUBLIC_KEY`, na compilação, troca a chave.

@@ -95,8 +95,9 @@ pub(crate) fn install(manifest: Manifest, origin: Origin, cx: &mut App) {
             risk,
         });
         let agree = move |cx: &mut App| {
-            change(cx, |community, cx| {
-                community.install(&manifest, origin.clone(), cx);
+            change(cx, |community, cx| match &origin {
+                Origin::Catalog => community.install_from_catalog(&manifest, cx),
+                Origin::Folder(_) => community.install(&manifest, origin.clone(), cx),
             });
         };
         ask(
@@ -134,13 +135,27 @@ pub(crate) fn more(manifest: Manifest, cx: &mut App) {
             lines: access::added(&added, &record.permissions),
             risk,
         });
+        let from_catalog = record.origin == Origin::Catalog;
+        let (ok, stay) = if from_catalog {
+            let version = record.version.to_string();
+            let stay = tf("community.more.stay", &[("version", &version)]);
+            (t("community.more.update"), stay)
+        } else {
+            (t("community.more.ok"), t("community.more.not_now"))
+        };
         let agree = move |cx: &mut App| {
-            change(cx, |community, cx| community.permit(&manifest, cx));
+            change(cx, |community, cx| {
+                if from_catalog {
+                    community.update_from_catalog(&manifest, cx);
+                } else {
+                    community.permit(&manifest, cx);
+                }
+            });
         };
         ask(
             ["plugin-asks-more", "plugin-allow-cancel", "plugin-allow-ok"],
-            question(title, text, t("community.more.ok")),
-            t("community.more.not_now"),
+            question(title, text, ok),
+            stay,
             Some(middle.into()),
             agree,
             window,

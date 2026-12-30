@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_community::{LoadError, Origin, Package};
 use scriba_shell::app::zoomed;
-use scriba_shell::i18n::{language, t};
+use scriba_shell::i18n::{language, t, tf};
 use scriba_shell::settings_page::parts;
 use scriba_shell::theme::metrics::{
     CANVAS_LINE_HEIGHT, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_ROW_GAP, SNIPPET_LINE_HEIGHT, SPACE_1,
@@ -41,11 +41,16 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
     });
     let package = community.loaded(id).map(|loaded| loaded.package.clone());
     let problem = community.refused(id).map(|why| {
-        let asks = matches!(why, LoadError::Asks(_));
-        (SharedString::from(reason(why)), asks)
+        let shield = matches!(why, LoadError::Asks(_) | LoadError::Blocked(_));
+        (SharedString::from(reason(why)), shield)
     });
     let name = community.name(id);
     let messages = community.log(id);
+    let waiting = community.waiting(id).map(|manifest| {
+        let args = [("version", &*manifest.version.to_string())];
+        tf("community.asks_more", &args)
+    });
+    let asks = matches!(community.refused(id), Some(LoadError::Asks(_)));
     let readme = package.as_deref().and_then(|package| {
         let readme = package.readme.as_ref()?;
         Some(readme_view(id, readme, window, cx))
@@ -53,8 +58,11 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
     let with_log = folder.is_some() || tab(cx).read(cx).log;
     let selector = format!("community-card-{id}");
     let head = match package.as_deref() {
-        Some(package) => known(package, cx),
-        None => parts::card([unknown(id, name, problem, cx)], cx),
+        Some(package) => known(package, waiting.map(|text| wants_more(id, text, cx)), cx),
+        None => {
+            let review = asks || waiting.is_some();
+            parts::card([unknown(id, name, problem, review, cx)], cx)
+        }
     };
     div()
         .v_flex()
@@ -80,7 +88,7 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
 }
 
 /// O nome e, embaixo, de quem é e o código.
-fn known(package: &Package, cx: &App) -> Div {
+fn known(package: &Package, waiting: Option<AnyElement>, cx: &App) -> Div {
     let theme = cx.theme();
     let manifest = &package.manifest;
     let address = manifest.repository.clone();
@@ -119,7 +127,39 @@ fn known(package: &Package, cx: &App) -> Div {
         !manifest.contributes.blocks.is_empty(),
     );
     let access = access.into_iter().map(|line| line.draw(cx));
-    parts::card(std::iter::once(head).chain(access), cx)
+    parts::card(std::iter::once(head).chain(waiting).chain(access), cx)
+}
+
+/// A versão publicada espera a pessoa; a instalada continua.
+fn wants_more(id: &str, text: SharedString, cx: &App) -> AnyElement {
+    div()
+        .h_flex()
+        .flex_wrap()
+        .px(zoomed(cx, SPACE_4))
+        .py(zoomed(cx, SPACE_2P5))
+        .gap(zoomed(cx, SPACE_3))
+        .child(
+            div()
+                .flex_grow(1.)
+                .flex_basis(zoomed(cx, PLACE))
+                .min_w_0()
+                .text_size(zoomed(cx, TEXT_BODY))
+                .line_height(relative(SNIPPET_LINE_HEIGHT))
+                .text_color(cx.theme().warning)
+                .child(text),
+        )
+        .child(review_button(id, cx))
+        .into_any_element()
+}
+
+fn review_button(id: &str, cx: &App) -> Div {
+    let plugin = id.to_owned();
+    let button = parts::button("community-review", t("community.review"), None, true, cx)
+        .on_click(move |_, _, cx| review(&plugin, cx));
+    div()
+        .debug_selector(|| "community-review".to_owned())
+        .flex_none()
+        .child(button)
 }
 
 fn heading(name: String, cx: &App) -> Div {
@@ -141,19 +181,16 @@ fn head(icon: Div, words: Div, cx: &App) -> Div {
 }
 
 /// Quem não carregou: por quê, e como seguir.
-fn unknown(id: &str, name: String, problem: Option<(SharedString, bool)>, cx: &App) -> AnyElement {
+fn unknown(
+    id: &str,
+    name: String,
+    problem: Option<(SharedString, bool)>,
+    review: bool,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.theme();
-    let (why, asks) = problem.unwrap_or_else(|| (t("community.loading"), false));
-    let plugin = id.to_owned();
-    let review = asks.then(|| {
-        let label = t("community.review");
-        let button = parts::button("community-review", label, None, true, cx)
-            .on_click(move |_, _, cx| review(&plugin, cx));
-        div()
-            .debug_selector(|| "community-review".to_owned())
-            .mt(zoomed(cx, SPACE_1P5))
-            .child(button)
-    });
+    let (why, shield) = problem.unwrap_or_else(|| (t("community.loading"), false));
+    let review = review.then(|| review_button(id, cx).mt(zoomed(cx, SPACE_1P5)));
     let words = div()
         .v_flex()
         .flex_1()
@@ -170,7 +207,7 @@ fn unknown(id: &str, name: String, problem: Option<(SharedString, bool)>, cx: &A
                 .child(why),
         )
         .children(review);
-    let icon = if asks {
+    let icon = if shield {
         IconName::ShieldAlert
     } else {
         IconName::TriangleAlert

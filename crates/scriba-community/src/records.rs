@@ -2,6 +2,7 @@
 //! pacote: um manifesto que muda não ganha permissão sozinho.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -58,6 +59,8 @@ pub enum LoadError {
     OtherVersion(Version),
     /// Pede mais do que a pessoa aceitou.
     Asks(BTreeSet<Permission>),
+    /// O catálogo bloqueou esta versão, por este motivo.
+    Blocked(Texts),
 }
 
 impl Records {
@@ -95,12 +98,13 @@ impl Record {
 
     /// Lê o plugin `id` e confere que ainda é o que a pessoa aceitou.
     pub fn open(&self, id: &str, dir: &Path, around: Surroundings) -> Result<Package, LoadError> {
-        let installed = package_dir(dir, id);
-        let folder = match &self.origin {
-            Origin::Catalog => &installed,
-            Origin::Folder(folder) => folder,
+        let package = match &self.origin {
+            Origin::Catalog => File::open(package_file(dir, id, &self.version))
+                .map_err(PackageError::Io)
+                .and_then(|zip| Package::from_zip(zip, around)),
+            Origin::Folder(folder) => Package::from_folder(folder, around),
         };
-        let package = Package::from_folder(folder, around).map_err(LoadError::Package)?;
+        let package = package.map_err(LoadError::Package)?;
         let manifest = &package.manifest;
         if manifest.id != id {
             return Err(LoadError::OtherPlugin(manifest.id.clone()));
@@ -113,6 +117,19 @@ impl Record {
             return Err(LoadError::Asks(more));
         }
         Ok(package)
+    }
+
+    /// Apaga os pacotes das outras versões de `id`.
+    pub fn clean(&self, id: &str, dir: &Path) {
+        let used = package_file(dir, id, &self.version);
+        let files = std::fs::read_dir(package_dir(dir, id))
+            .into_iter()
+            .flatten();
+        for file in files.flatten().map(|file| file.path()) {
+            if file != used {
+                std::fs::remove_file(file).ok();
+            }
+        }
     }
 
     /// O que `manifest` pede e a pessoa ainda não aceitou.
@@ -139,9 +156,15 @@ impl Record {
     }
 }
 
-/// Onde fica o pacote de um plugin do catálogo.
+/// Onde ficam os pacotes de um plugin do catálogo.
 pub fn package_dir(dir: &Path, id: &str) -> PathBuf {
     dir.join(PACKAGES).join(id)
+}
+
+/// O pacote de uma versão. Cada uma tem o seu arquivo, para a nova só valer
+/// quando o registro mudar.
+pub fn package_file(dir: &Path, id: &str, version: &Version) -> PathBuf {
+    package_dir(dir, id).join(format!("{version}.zip"))
 }
 
 /// Onde fica o que o plugin guarda.

@@ -26,6 +26,7 @@ use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::store::VaultStore;
 use serde_json::Value;
 
+use crate::catalog::Shelf;
 use crate::context::context;
 use crate::icon::icon;
 use crate::notes::{Door, serve};
@@ -53,12 +54,15 @@ pub struct Community {
     index: Option<Entity<VaultIndex>>,
     /// A leitura em curso de cada um.
     pub(crate) reading: BTreeMap<String, Task<()>>,
+    /// A leitura do último índice do catálogo, antes das outras.
+    pub(crate) remembering: Option<Task<()>>,
     /// Quem vigia a pasta de cada um dos que vieram de uma.
     pub(crate) watches: BTreeMap<String, Task<()>>,
     /// O que cada plugin mudou, à espera de um "Desfazer".
     pub(crate) changes: BTreeMap<String, Batch>,
     /// Quem está gravando agora é um plugin, ou o "Desfazer" de um.
     pub(crate) writing: bool,
+    pub(crate) shelf: Shelf,
     /// Recebe o id de quem falhou demais.
     broken: async_channel::Sender<String>,
 }
@@ -205,14 +209,19 @@ fn start(cx: &mut App) {
             index,
             logs: BTreeMap::new(),
             reading: BTreeMap::new(),
+            remembering: None,
             watches: BTreeMap::new(),
             changes: BTreeMap::new(),
             writing: false,
+            shelf: Shelf::new(cx),
             broken,
         }
     });
     cx.set_global(Installed(community.clone()));
-    community.update(cx, |community, cx| community.load(cx));
+    community.update(cx, |community, cx| {
+        community.load(cx);
+        community.keep_looking(cx);
+    });
 }
 
 fn vault_changed(_: Option<&Path>, cx: &mut App) {
@@ -298,7 +307,12 @@ impl Community {
         let loaded = self.loaded.get(id);
         let now = loaded.map(|loaded| &loaded.package.manifest.name);
         let before = || self.records.plugins.get(id).map(|record| &record.name);
-        let name = now.or_else(before).map(|name| name.get(language().code()));
+        let entry = || self.catalog()?.plugins.get(id);
+        let published = || entry().map(|entry| &entry.manifest.name);
+        let name = now
+            .or_else(before)
+            .or_else(published)
+            .map(|name| name.get(language().code()));
         name.filter(|name| !name.is_empty())
             .unwrap_or(id)
             .to_owned()
@@ -348,12 +362,16 @@ impl Community {
         cx.refresh_windows();
     }
 
-    pub(crate) fn save(&self) {
-        if let Some(folder) = &self.folder
-            && let Err(error) = self.records.save(folder)
-        {
+    /// Diz se gravou.
+    pub(crate) fn save(&self) -> bool {
+        let Some(folder) = &self.folder else {
+            return false;
+        };
+        let saved = self.records.save(folder);
+        if let Err(error) = &saved {
             eprintln!("scriba: não foi possível gravar os plugins da comunidade: {error}");
         }
+        saved.is_ok()
     }
 
     /// Chama o plugin, se está ligado. O que `then` faz com a resposta roda na
