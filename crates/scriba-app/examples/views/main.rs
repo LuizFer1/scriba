@@ -13,7 +13,8 @@
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`, `mermaid`, `mermaid-kinds`,
 //! `mermaid-states`, `mermaid-typing`, `community` (os plugins que estiverem na
-//! configuração), `community-install` (o da pasta `novo` dela). As duas pastas são
+//! configuração, e o catálogo da pasta `catalog` dela, se houver),
+//! `community-install` (o da pasta `novo` dela). As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -42,6 +43,7 @@ use scriba_plugin_graph::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_plugin_timers::timers;
 use scriba_plugin_timers::timers_panel::new_alarm_dialog;
 
+mod catalog;
 mod demo;
 use demo::*;
 
@@ -585,6 +587,12 @@ fn main() {
             for id in Records::load(&config).plugins.into_keys() {
                 let on = id != "nota-ao-acaso";
                 settings.plugins.insert(format!("community.{id}"), on);
+            }
+            let published = config.join("catalog");
+            if published.exists()
+                && let Err(error) = catalog::serve(published, cx)
+            {
+                eprintln!("sem o catálogo da cena: {error}");
             }
             scriba_app::init(cx, settings, Some(config.clone()));
             if scene == "updates-ready" {

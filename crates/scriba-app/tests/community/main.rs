@@ -23,10 +23,12 @@ mod blocks;
 mod catalog;
 mod check;
 mod events;
+mod explore;
 mod loading;
 mod notes;
 mod options;
 mod panels;
+mod published;
 mod tab;
 mod web;
 

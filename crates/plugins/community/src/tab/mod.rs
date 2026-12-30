@@ -2,6 +2,7 @@
 //! escolhido.
 
 mod card;
+mod explore;
 mod list;
 mod log;
 
@@ -31,6 +32,10 @@ const CARD_TOP: f32 = 54.;
 #[derive(Default)]
 struct Tab {
     selected: Option<String>,
+    /// Se foi escolhido entre os do catálogo.
+    explored: bool,
+    /// O que se busca no catálogo.
+    seeking: SharedString,
     /// Se o registro do escolhido está aberto.
     log: bool,
 }
@@ -53,8 +58,15 @@ fn select(id: &str, log: bool, cx: &mut App) {
     tab(cx).update(cx, |tab, cx| {
         tab.log = log || tab.log && tab.selected.as_deref() == Some(id);
         tab.selected = Some(id.to_owned());
+        tab.explored = false;
         cx.notify();
     });
+}
+
+/// Escolhe um plugin do catálogo.
+fn explore(id: &str, cx: &mut App) {
+    select(id, false, cx);
+    tab(cx).update(cx, |tab, _| tab.explored = true);
 }
 
 /// Abre a aba no registro de um plugin.
@@ -94,7 +106,12 @@ fn page(cx: &App) -> Page {
     }
     let selected = chosen(community, cx);
     // Abrir a aba consulta o catálogo; voltar logo depois, não.
-    let page = page(list::sections(community, selected.as_deref(), cx)).header(|window, cx| {
+    let explored = tab(cx).read(cx).explored;
+    let picked = |here: bool| selected.as_deref().filter(|_| here);
+    let mut sections = vec![list::section(community, picked(!explored), cx)];
+    sections.extend(explore::section(community, picked(explored), cx));
+    sections.push(list::stop_section());
+    let page = page(sections).header(|window, cx| {
         follow(window, cx);
         cx.defer(|cx| {
             change(cx, |community, cx| community.look_if_old(cx));
@@ -107,11 +124,12 @@ fn page(cx: &App) -> Page {
     }
 }
 
-/// O plugin do cartão: o escolhido, ou o primeiro.
+/// O plugin do cartão: o escolhido, ou o primeiro dos instalados.
 fn chosen(community: &Community, cx: &App) -> Option<String> {
     let installed = &community.records().plugins;
     let selected = tab(cx).read(cx).selected.clone();
-    let selected = selected.filter(|id| installed.contains_key(id));
+    let published = |id: &str| explore::offered(community).any(|entry| entry.manifest.id == id);
+    let selected = selected.filter(|id| installed.contains_key(id) || published(id));
     selected.or_else(|| installed.keys().next().cloned())
 }
 

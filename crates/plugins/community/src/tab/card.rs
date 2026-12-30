@@ -5,19 +5,19 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_community::{LoadError, Origin, Package};
+use scriba_community::{LoadError, Manifest, Origin};
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{language, t, tf};
 use scriba_shell::settings_page::parts;
 use scriba_shell::theme::metrics::{
-    CANVAS_LINE_HEIGHT, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_ROW_GAP, SNIPPET_LINE_HEIGHT, SPACE_1,
-    SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4, SPACE_5, SPACE_6, TEXT_BODY, TEXT_HEADING,
-    TEXT_SMALL,
+    CANVAS_LINE_HEIGHT, PLUGIN_BRINGS_ICON, PLUGIN_ICON, PLUGIN_ICON_BOX, PLUGIN_NAME_LINE,
+    PLUGIN_ROW_GAP, SNIPPET_LINE_HEIGHT, SPACE_1, SPACE_1P5, SPACE_2, SPACE_2P5, SPACE_3, SPACE_4,
+    SPACE_5, SPACE_6, TEXT_BODY, TEXT_HEADING, TEXT_SMALL,
 };
 use scriba_shell::workspace::note_view::still_text;
 
 use super::list::icon_box;
-use super::{log, tab};
+use super::{explore, log, tab};
 use crate::access;
 use crate::ask;
 use crate::icon::icon;
@@ -34,11 +34,14 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
         return div();
     };
     let community = community.read(cx);
-    let origin = community.records().plugins.get(id);
-    let folder = origin.and_then(|record| match &record.origin {
+    let Some(record) = community.records().plugins.get(id) else {
+        return explore::card(id, window, cx);
+    };
+    let version = record.version.to_string();
+    let folder = match &record.origin {
         Origin::Folder(folder) => Some(SharedString::from(folder.display().to_string())),
         Origin::Catalog => None,
-    });
+    };
     let package = community.loaded(id).map(|loaded| loaded.package.clone());
     let problem = community.refused(id).map(|why| {
         let shield = matches!(why, LoadError::Asks(_) | LoadError::Blocked(_));
@@ -58,10 +61,14 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
     let with_log = folder.is_some() || tab(cx).read(cx).log;
     let selector = format!("community-card-{id}");
     let head = match package.as_deref() {
-        Some(package) => known(package, waiting.map(|text| wants_more(id, text, cx)), cx),
+        Some(package) => known(
+            &package.manifest,
+            waiting.map(|text| wants_more(id, text, cx)),
+            cx,
+        ),
         None => {
             let review = asks || waiting.is_some();
-            parts::card([unknown(id, name, problem, review, cx)], cx)
+            parts::card([unknown(id, (name, version), problem, review, cx)], cx)
         }
     };
     div()
@@ -88,9 +95,8 @@ pub(super) fn card(id: &str, window: &mut Window, cx: &mut App) -> Div {
 }
 
 /// O nome e, embaixo, de quem é e o código.
-fn known(package: &Package, waiting: Option<AnyElement>, cx: &App) -> Div {
+pub(super) fn known(manifest: &Manifest, waiting: Option<AnyElement>, cx: &App) -> Div {
     let theme = cx.theme();
-    let manifest = &package.manifest;
     let address = manifest.repository.clone();
     let code = div()
         .id("community-code")
@@ -132,23 +138,31 @@ fn known(package: &Package, waiting: Option<AnyElement>, cx: &App) -> Div {
 
 /// A versão publicada espera a pessoa; a instalada continua.
 fn wants_more(id: &str, text: SharedString, cx: &App) -> AnyElement {
+    let warning = cx.theme().warning;
+    // Como as linhas do que ele alcança, que vêm embaixo.
+    let icon = Icon::new(IconName::ShieldAlert)
+        .flex_none()
+        .mt(px(2.))
+        .size(zoomed(cx, PLUGIN_BRINGS_ICON))
+        .text_color(warning);
+    let words = div()
+        .v_flex()
+        .flex_1()
+        .min_w_0()
+        .items_start()
+        .gap(zoomed(cx, SPACE_2))
+        .text_size(zoomed(cx, TEXT_BODY))
+        .line_height(zoomed(cx, PLUGIN_NAME_LINE))
+        .child(div().text_color(warning).child(text))
+        .child(review_button(id, cx));
     div()
         .h_flex()
-        .flex_wrap()
+        .items_start()
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_2P5))
         .gap(zoomed(cx, SPACE_3))
-        .child(
-            div()
-                .flex_grow(1.)
-                .flex_basis(zoomed(cx, PLACE))
-                .min_w_0()
-                .text_size(zoomed(cx, TEXT_BODY))
-                .line_height(relative(SNIPPET_LINE_HEIGHT))
-                .text_color(cx.theme().warning)
-                .child(text),
-        )
-        .child(review_button(id, cx))
+        .child(icon)
+        .child(words)
         .into_any_element()
 }
 
@@ -183,7 +197,7 @@ fn head(icon: Div, words: Div, cx: &App) -> Div {
 /// Quem não carregou: por quê, e como seguir.
 fn unknown(
     id: &str,
-    name: String,
+    (name, version): (String, String),
     problem: Option<(SharedString, bool)>,
     review: bool,
     cx: &App,
@@ -198,6 +212,10 @@ fn unknown(
         .items_start()
         .gap(zoomed(cx, SPACE_1))
         .child(heading(name, cx))
+        .child(parts::caption(
+            tf("community.version", &[("version", &version)]),
+            cx,
+        ))
         .child(
             div()
                 .w_full()
@@ -250,7 +268,7 @@ fn place(id: &str, folder: SharedString, cx: &App) -> AnyElement {
 }
 
 /// O README, só para ler: nenhuma imagem da internet nem bloco de plugin.
-fn readme_view(id: &str, text: &str, window: &mut Window, cx: &mut App) -> Div {
+pub(super) fn readme_view(id: &str, text: &str, window: &mut Window, cx: &mut App) -> Div {
     let key = SharedString::from(format!("community-readme-{id}"));
     let text = text.trim_end();
     let start = text.to_owned();

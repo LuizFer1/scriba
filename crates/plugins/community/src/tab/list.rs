@@ -26,22 +26,21 @@ use crate::service::{Community, guest_id};
 const ICON_BOX: f32 = 36.;
 
 /// O que a linha de um plugin diz.
-struct Entry {
-    id: String,
-    name: SharedString,
-    /// De quem é e a versão; vazio se ele não carregou.
-    from: SharedString,
-    text: SharedString,
-    icon: IconName,
-    /// As permissões, de quem carregou.
-    access: Option<Div>,
+pub(super) struct Entry {
+    pub name: SharedString,
+    /// De quem é e a versão; só a versão se ele não carregou.
+    pub from: SharedString,
+    pub text: SharedString,
+    pub icon: IconName,
+    /// As permissões, de quem se sabe.
+    pub access: Option<Div>,
     /// Se `text` diz o que está errado, ou o que se espera da pessoa.
-    warns: bool,
-    from_folder: bool,
-    words: Vec<SharedString>,
+    pub warns: bool,
+    pub from_folder: bool,
+    pub words: Vec<SharedString>,
 }
 
-pub(super) fn sections(community: &Community, selected: Option<&str>, cx: &App) -> Vec<Section> {
+pub(super) fn section(community: &Community, selected: Option<&str>, cx: &App) -> Section {
     let ids: Vec<&String> = community.records().plugins.keys().collect();
     let last = ids.len().saturating_sub(1);
     let mut rows: Vec<Row> = ids
@@ -50,37 +49,48 @@ pub(super) fn sections(community: &Community, selected: Option<&str>, cx: &App) 
         .map(|(at, id)| {
             let entry = entry(community, id, cx);
             let chosen = selected == Some(id);
+            let id = id.clone();
             Row::new(entry.words.clone(), move |_, cx| {
-                row(entry, chosen, cx)
-                    // O fundo não é recortado pelos cantos do cartão.
-                    .when(at == 0, |this| this.rounded_t(px(RADIUS_LG - 1.)))
-                    .when(at == last, |this| this.rounded_b(px(RADIUS_LG - 1.)))
+                let on = is_on(cx, &guest_id(&id));
+                let loaded = entry.access.is_some();
+                let flip = loaded.then(|| switch(id.clone(), on, cx).into_any_element());
+                let selector = format!("community-row-{id}");
+                rounded(row(selector, entry, chosen, on, flip, cx), at, last)
+                    .on_click(move |_, _, cx| select(&id, false, cx))
             })
         })
         .collect();
     if rows.is_empty() {
-        rows.push(Row::new(keywords("community.none", None), |_, cx| none(cx)));
+        rows.push(Row::new(keywords("community.none", None), |_, cx| {
+            empty("community-none", t("community.none"), cx)
+        }));
     }
+    Section::card("community.installed", rows).top(SPACE_5)
+}
+
+/// A linha escolhida enche o cartão, que não recorta o fundo dela nos cantos.
+pub(super) fn rounded(row: Stateful<Div>, at: usize, last: usize) -> Stateful<Div> {
+    row.when(at == 0, |this| this.rounded_t(px(RADIUS_LG - 1.)))
+        .when(at == last, |this| this.rounded_b(px(RADIUS_LG - 1.)))
+}
+
+pub(super) fn stop_section() -> Section {
     let stop = Row::new(keywords("community.disallow", None), |_, cx| stop(cx));
-    vec![
-        Section::card("community.installed", rows).top(SPACE_5),
-        Section::bare(None, vec![stop]),
-    ]
+    Section::bare(None, vec![stop])
 }
 
 fn entry(community: &Community, id: &str, cx: &App) -> Entry {
     let record = community.records().plugins.get(id);
     let origin = record.map(|record| &record.origin);
     let from_folder = matches!(origin, Some(Origin::Folder(_)));
-    let id = id.to_owned();
-    let Some(loaded) = community.loaded(&id) else {
-        let refused = community.refused(&id);
+    let Some(loaded) = community.loaded(id) else {
+        let refused = community.refused(id);
         let text = refused.map_or_else(|| t("community.loading").to_string(), reason);
-        let name = SharedString::from(community.name(&id));
+        let name = SharedString::from(community.name(id));
         return Entry {
             words: vec![name.clone()],
             name,
-            from: SharedString::default(),
+            from: record.map_or_else(SharedString::default, |it| it.version.to_string().into()),
             // Os erros do manifesto vêm um por linha; o cartão mostra todos.
             text: text.lines().next().unwrap_or_default().to_owned().into(),
             icon: match refused {
@@ -91,19 +101,14 @@ fn entry(community: &Community, id: &str, cx: &App) -> Entry {
             access: None,
             warns: true,
             from_folder,
-            id,
         };
     };
     let manifest = &loaded.package.manifest;
-    let both = |texts: &Texts| [language().code(), "en"].map(|code| texts.get(code).to_owned());
-    let words = [both(&manifest.name), both(&manifest.summary)].concat();
-    let here = |texts: &Texts| SharedString::from(texts.get(language().code()).to_owned());
-    let waiting = community.waiting(&id).map(|manifest| {
+    let waiting = community.waiting(id).map(|manifest| {
         let args = [("version", &*manifest.version.to_string())];
         tf("community.asks_more", &args)
     });
     Entry {
-        id,
         name: here(&manifest.name),
         from: format!("{} · {}", manifest.author, manifest.version).into(),
         warns: waiting.is_some(),
@@ -111,8 +116,18 @@ fn entry(community: &Community, id: &str, cx: &App) -> Entry {
         icon: icon(&manifest.icon),
         access: Some(access::labels(&manifest.permissions, cx)),
         from_folder,
-        words: words.into_iter().map(SharedString::from).collect(),
+        words: words([&manifest.name, &manifest.summary]),
     }
+}
+
+pub(super) fn here(texts: &Texts) -> SharedString {
+    texts.get(language().code()).to_owned().into()
+}
+
+/// Os textos no idioma atual e em inglês: a busca acha nos dois.
+pub(super) fn words(texts: [&Texts; 2]) -> Vec<SharedString> {
+    let both = |texts: &Texts| [language().code(), "en"].map(|code| texts.get(code).to_owned());
+    texts.into_iter().flat_map(both).map(Into::into).collect()
 }
 
 /// A caixa com o ícone de um plugin.
@@ -135,13 +150,18 @@ pub(super) fn icon_box(
         .child(Icon::new(icon).size(zoomed(cx, size)).text_color(color))
 }
 
-/// Clicar escolhe; o interruptor liga, desliga e escolhe.
-fn row(entry: Entry, selected: bool, cx: &App) -> Stateful<Div> {
+/// `lit` diz se o nome vai em destaque; `right` é o que se faz com o plugin.
+pub(super) fn row(
+    selector: String,
+    entry: Entry,
+    selected: bool,
+    lit: bool,
+    right: Option<AnyElement>,
+    cx: &App,
+) -> Stateful<Div> {
     let theme = cx.theme();
-    let guest = guest_id(&entry.id);
-    let refused = entry.access.is_none();
-    let on = is_on(cx, &guest);
-    let name_color = if on {
+    let refused = entry.warns && entry.access.is_none();
+    let name_color = if lit {
         theme.foreground
     } else {
         theme.secondary_foreground
@@ -203,10 +223,9 @@ fn row(entry: Entry, selected: bool, cx: &App) -> Stateful<Div> {
     } else {
         theme.accent
     };
-    let (picked, selector, flipped) = (entry.id.clone(), entry.id.clone(), entry.id.clone());
     div()
-        .id(SharedString::from(format!("community-row-{selector}")))
-        .debug_selector(move || format!("community-row-{selector}"))
+        .id(SharedString::from(selector.clone()))
+        .debug_selector(move || selector)
         .h_flex()
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_3))
@@ -222,11 +241,12 @@ fn row(entry: Entry, selected: bool, cx: &App) -> Stateful<Div> {
             cx,
         ))
         .child(words)
-        .when(!refused, |this| this.child(switch(flipped, guest, on, cx)))
-        .on_click(move |_, _, cx| select(&picked, false, cx))
+        .children(right)
 }
 
-fn switch(id: String, guest: String, on: bool, cx: &App) -> Stateful<Div> {
+/// Liga, desliga e escolhe.
+fn switch(id: String, on: bool, cx: &App) -> Stateful<Div> {
+    let guest = guest_id(&id);
     let selector = format!("community-switch-{id}");
     let flip = move |on: bool, _: &mut Window, cx: &mut App| {
         if on {
@@ -240,14 +260,15 @@ fn switch(id: String, guest: String, on: bool, cx: &App) -> Stateful<Div> {
         .debug_selector(move || selector)
 }
 
-fn none(cx: &App) -> Div {
+/// Uma linha que diz por que a lista está vazia.
+pub(super) fn empty(selector: &'static str, text: SharedString, cx: &App) -> Div {
     div()
-        .debug_selector(|| "community-none".to_owned())
+        .debug_selector(move || selector.to_owned())
         .px(zoomed(cx, SPACE_4))
         .py(zoomed(cx, SPACE_5))
         .text_size(zoomed(cx, TEXT_BODY))
         .text_color(cx.theme().secondary_foreground)
-        .child(t("community.none"))
+        .child(text)
 }
 
 /// Volta atrás na liberação.

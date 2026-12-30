@@ -47,7 +47,7 @@ impl Fetch for &Server {
             return Ok(status(404));
         };
         if content.len() as u64 > limit {
-            return Err(io::Error::other("grande demais"));
+            return Err(io::ErrorKind::FileTooLarge.into());
         }
         out.write_all(content)?;
         Ok(status(200))
@@ -309,7 +309,7 @@ fn a_package_that_is_not_the_one_in_the_index_is_refused() {
     assert!(matches!(attempt(&index), CatalogError::Altered));
     // Maior do que o índice diz.
     server.put("prova-1.0.0.zip", vec![0; 1 << 20]);
-    assert!(!matches!(attempt(&index), CatalogError::Altered));
+    assert!(matches!(attempt(&index), CatalogError::Altered));
     // Conferido, mas o manifesto de dentro pede mais que o do índice.
     let greedy = zipped(&manifest("1.0.0", &["notes:write"]));
     let mut other = index.clone();

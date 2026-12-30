@@ -50,7 +50,7 @@ impl Row {
 
 pub struct Section {
     pub(super) title_key: Option<&'static str>,
-    /// O que vai ao lado do título ("definido em theme.json").
+    /// O que vai ao lado do título ("definido em theme.json", um campo de busca).
     pub(super) badge: Option<Build>,
     /// O que a seção faz, sob o título.
     pub(super) help_key: Option<&'static str>,
@@ -99,7 +99,13 @@ impl Section {
         self.top(SETTINGS_EXPLAINED_TOP)
     }
 
-    pub(super) fn badge<E: IntoElement>(
+    /// Uma ressalva sob o cartão.
+    pub fn note(mut self, note_key: &'static str) -> Self {
+        self.note_key = Some(note_key);
+        self
+    }
+
+    pub fn badge<E: IntoElement>(
         mut self,
         draw: impl FnOnce(&mut Window, &mut App) -> E + 'static,
     ) -> Self {

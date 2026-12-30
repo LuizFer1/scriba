@@ -130,7 +130,14 @@ pub(crate) fn labels(permissions: &BTreeSet<Permission>, cx: &App) -> Div {
     };
     let hosts = hosts(permissions);
     let network = (!hosts.is_empty()).then(|| (IconName::Globe, hosts.into()));
-    let label = |(icon, text): (IconName, SharedString)| label(icon, text, cx);
+    let label = |(icon, text): (IconName, SharedString)| {
+        let shown = label(icon, text, cx);
+        if icon == IconName::Globe {
+            shown.debug_selector(|| "community-label-network".to_owned())
+        } else {
+            shown
+        }
+    };
     div()
         .h_flex()
         .flex_wrap()

@@ -76,6 +76,12 @@ pub struct Entry {
     readme: Option<Asset>,
 }
 
+impl Entry {
+    pub fn has_readme(&self) -> bool {
+        self.readme.is_some()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 struct Asset {
     size: u64,
@@ -275,7 +281,11 @@ impl<F: Fetch> Source<F> {
         }
         let mut content = Vec::new();
         let response = self.fetch.get(&url, limit, &mut content);
-        match response.map_err(CatalogError::Offline)?.status {
+        let response = response.map_err(|error| match error.kind() {
+            io::ErrorKind::FileTooLarge => CatalogError::Altered,
+            _ => CatalogError::Offline(error),
+        });
+        match response?.status {
             200 => Ok(content),
             404 => Err(CatalogError::NotFound),
             status => Err(CatalogError::Status(status)),

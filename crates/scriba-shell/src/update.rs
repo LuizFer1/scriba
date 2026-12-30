@@ -128,7 +128,8 @@ impl Fetch for Http {
             .as_reader()
             .take(limit.saturating_add(1));
         if io::copy(&mut reader, out)? > limit {
-            return Err(io::Error::other("a resposta passou do tamanho esperado"));
+            let why = "a resposta passou do tamanho esperado";
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, why));
         }
         Ok(head)
     }
@@ -636,7 +637,8 @@ mod tests {
         let http = Http::new(&base, "test");
         let url = format!("{base}/file");
         assert!(http.get(&url, 16, &mut Vec::new()).is_err());
-        assert!(http.get(&url, 5, &mut Vec::new()).is_err());
+        let larger = http.get(&url, 5, &mut Vec::new()).unwrap_err();
+        assert_eq!(larger.kind(), std::io::ErrorKind::FileTooLarge);
         server.join().unwrap();
     }
 

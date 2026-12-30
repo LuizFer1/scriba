@@ -65,7 +65,17 @@ pub(crate) struct Shelf {
     looking: Option<Task<()>>,
     /// Os pacotes que estão sendo baixados, pelo id.
     fetching: BTreeMap<String, Task<()>>,
+    /// Os README já pedidos, por id e versão.
+    readmes: BTreeMap<String, Readme>,
     clock: Option<Task<()>>,
+}
+
+/// O README de um plugin publicado.
+pub(crate) enum Readme {
+    Getting(#[expect(dead_code, reason = "largar a tarefa a cancela")] Task<()>),
+    Here(String),
+    /// Por que não veio.
+    Failed(String),
 }
 
 impl Shelf {
@@ -107,6 +117,56 @@ fn published(id: &str, cx: &App) -> Option<Entry> {
 impl Community {
     pub fn catalog(&self) -> Option<&Arc<Catalog>> {
         self.shelf.catalog.as_ref()
+    }
+
+    /// Se há um catálogo para consultar.
+    pub(crate) fn has_catalog(&self) -> bool {
+        self.shelf.source.is_some()
+    }
+
+    /// Por que o que se sabe do catálogo pode não ser o de agora.
+    pub(crate) fn trouble(&self) -> Option<String> {
+        let expired = || {
+            let expired = self.catalog().is_some() && !self.installs();
+            expired.then_some(&CatalogError::Expired)
+        };
+        self.shelf.trouble.as_ref().or_else(expired).map(trouble)
+    }
+
+    /// Se o índice ainda vale para instalar.
+    pub(crate) fn installs(&self) -> bool {
+        let now = jiff::Timestamp::now();
+        self.catalog().is_some_and(|catalog| catalog.is_fresh(now))
+    }
+
+    pub(crate) fn readme(&self, manifest: &Manifest) -> Option<&Readme> {
+        self.shelf.readmes.get(&readme_key(manifest))
+    }
+
+    /// Busca o README do plugin publicado `id`, uma vez por versão.
+    pub(crate) fn get_readme(&mut self, id: &str, cx: &mut Context<Self>) {
+        let entry = self.catalog().and_then(|it| it.plugins.get(id)).cloned();
+        let Some((entry, source)) = entry.zip(self.shelf.source.clone()) else {
+            return;
+        };
+        let key = readme_key(&entry.manifest);
+        if !entry.has_readme() || self.shelf.readmes.contains_key(&key) {
+            return;
+        }
+        let getting = cx.background_spawn(async move { source.readme(&entry) });
+        let place = key.clone();
+        let getting = cx.spawn(async move |this, cx| {
+            let readme = match getting.await {
+                Ok(text) => Readme::Here(text),
+                Err(why) => Readme::Failed(trouble(&why)),
+            };
+            this.update(cx, |this, cx| {
+                this.shelf.readmes.insert(place, readme);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.shelf.readmes.insert(key, Readme::Getting(getting));
     }
 
     pub fn is_looking(&self) -> bool {
@@ -199,6 +259,9 @@ impl Community {
                     Ok(catalog) => {
                         this.shelf.catalog = Some(Arc::new(catalog));
                         this.shelf.trouble = None;
+                        // O que não veio antes pode vir agora.
+                        let failed = |readme: &Readme| matches!(readme, Readme::Failed(_));
+                        this.shelf.readmes.retain(|_, readme| !failed(readme));
                         this.obey(cx);
                     }
                     Err(why) => {
@@ -355,13 +418,18 @@ impl Community {
     }
 }
 
+fn readme_key(manifest: &Manifest) -> String {
+    format!("{}-{}", manifest.id, manifest.version)
+}
+
 /// Por que o catálogo não atendeu.
 pub(crate) fn trouble(why: &CatalogError) -> String {
     let key = match why {
         CatalogError::Offline(_) => "community.catalog.offline",
         CatalogError::Status(_) | CatalogError::NotFound => "community.catalog.no_answer",
         CatalogError::Signature => "community.catalog.signature",
-        CatalogError::Unread(_) | CatalogError::Older => "community.catalog.unread",
+        CatalogError::Unread(_) => "community.catalog.unread",
+        CatalogError::Older => "community.catalog.older",
         CatalogError::Expired => "community.catalog.expired",
         CatalogError::Blocked => "community.refused.blocked",
         CatalogError::Altered => "community.catalog.altered",
