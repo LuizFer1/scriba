@@ -24,7 +24,7 @@ impl Fetch for Pretend {
         }
         assert_eq!(call.url(), "https://zenquotes.io/api/today");
         let body = r#"[{"q": "Uma frase.", "a": "Alguém"}]"#.to_owned();
-        Ok(Response { status: 200, body })
+        Ok(Response::new(200, body))
     }
 }
 

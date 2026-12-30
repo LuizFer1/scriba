@@ -14,10 +14,12 @@ pub enum Group {
     General,
     Vault,
     App,
+    /// As páginas de quem não é o Scriba ficam à parte: o título é delas.
+    Community,
 }
 
 impl Group {
-    pub(super) const ALL: [Self; 3] = [Self::General, Self::Vault, Self::App];
+    pub(super) const ALL: [Self; 4] = [Self::General, Self::Vault, Self::App, Self::Community];
 
     /// Chave do título em `locales/`.
     pub(super) fn title_key(self) -> &'static str {
@@ -25,6 +27,7 @@ impl Group {
             Self::General => "settings.section.general",
             Self::Vault => "settings.section.vault",
             Self::App => "settings.section.app",
+            Self::Community => "settings.section.community",
         }
     }
 }
@@ -39,6 +42,8 @@ pub struct SettingsPage {
     pub takes_vault_sections: bool,
 }
 
+/// Páginas que vão e vêm com o app aberto, já na ordem.
+type GuestPages = fn(&App) -> Vec<Page>;
 type VaultRow = fn(PathBuf) -> Row;
 type VaultSection = fn(&Vault) -> Section;
 
@@ -46,6 +51,7 @@ type VaultSection = fn(&Vault) -> Section;
 #[derive(Default)]
 struct Registry {
     pages: Vec<(&'static str, SettingsPage)>,
+    guest_pages: Vec<(&'static str, GuestPages)>,
     vault_rows: Vec<(&'static str, VaultRow)>,
     vault_sections: Vec<(&'static str, VaultSection)>,
 }
@@ -55,6 +61,14 @@ impl Global for Registry {}
 pub fn register_settings_page(cx: &mut Registrar, page: SettingsPage) {
     let owner = cx.owner();
     cx.default_global::<Registry>().pages.push((owner, page));
+}
+
+/// As páginas dos plugins da comunidade, que têm um grupo só delas.
+pub fn register_guest_pages(cx: &mut Registrar, pages: GuestPages) {
+    let owner = cx.owner();
+    cx.default_global::<Registry>()
+        .guest_pages
+        .push((owner, pages));
 }
 
 /// Uma linha na seção do vault aberto, na página "Arquivos".
@@ -79,6 +93,14 @@ pub(super) fn pages(cx: &App) -> impl Iterator<Item = SettingsPage> {
     cx.try_global::<Registry>()
         .into_iter()
         .flat_map(|registry| enabled(cx, &registry.pages))
+}
+
+pub(super) fn guest_pages(cx: &App) -> Vec<Page> {
+    let registry = cx.try_global::<Registry>().into_iter();
+    registry
+        .flat_map(|registry| enabled(cx, &registry.guest_pages))
+        .flat_map(|pages| pages(cx))
+        .collect()
 }
 
 /// As linhas dos donos ligados.

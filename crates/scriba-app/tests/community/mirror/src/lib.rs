@@ -60,8 +60,11 @@ impl Plugin for Mirror {
         Ok(Some(store::get("answers")?.to_string()))
     }
 
-    fn block(&mut self, block: &Block, _: &Context) -> Result<Content> {
+    fn block(&mut self, block: &Block, context: &Context) -> Result<Content> {
         self.calls += 1;
+        if block.body.trim() == "opções" {
+            return Ok(Content::text(serde_json::to_string(&context.options)?));
+        }
         self.show(block)
     }
 

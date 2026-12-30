@@ -22,7 +22,7 @@ impl Fetch for Echo {
     fn fetch(&self, call: &WebCall, _: Instant) -> scriba_plugin_api::Result<Response> {
         let headers: Vec<_> = call.headers().collect();
         let body = format!("{} {headers:?} {}", call.url(), call.body());
-        Ok(Response { status: 200, body })
+        Ok(Response::new(200, body))
     }
 }
 

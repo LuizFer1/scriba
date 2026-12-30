@@ -15,6 +15,8 @@
   "community.problem.too_long": "is too long",
   "community.problem.repeated": "is repeated",
   "community.problem.taken": "already belongs to Scriba",
+  "community.options": "Options",
+  "community.options.from": "{author} · version {version}",
   "community.retry": "Try again",
   "community.waiting": "Waiting for the plugin…",
   "community.failed.unfit": "{name} could not be loaded.",

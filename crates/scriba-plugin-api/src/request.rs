@@ -81,6 +81,7 @@ pub enum Answer {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Error {
     pub kind: ErrorKind,
     #[serde(default)]
@@ -148,14 +149,27 @@ impl From<serde_json::Error> for Error {
 }
 
 /// O que veio da rede, qualquer que seja o status.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
 pub struct Response {
     pub status: u16,
     pub body: String,
 }
 
+impl Response {
+    pub fn new(status: u16, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+        }
+    }
+}
+
 /// A hora de agora, no relógio e no fuso da pessoa.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
 pub struct Now {
     /// `2026-12-29`.
     pub date: String,

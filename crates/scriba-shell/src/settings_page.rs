@@ -216,7 +216,10 @@ impl SettingsView {
             (Group::App, 5, update_panel::page(cx)),
             (Group::App, 10, keyboard::page(&self.keyboard)),
         ];
-        let mut pages: Vec<_> = base.into_iter().chain(registered).collect();
+        let guests = registry::guest_pages(cx)
+            .into_iter()
+            .map(|page| (Group::Community, 0, page));
+        let mut pages: Vec<_> = base.into_iter().chain(registered).chain(guests).collect();
         pages.sort_by_key(|(group, order, _)| (*group, *order));
         pages
             .into_iter()

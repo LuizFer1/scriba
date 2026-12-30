@@ -2,6 +2,7 @@
   "settings.section.general": "Geral",
   "settings.section.vault": "Este vault",
   "settings.section.app": "Aplicativo",
+  "settings.section.community": "Plugins da comunidade",
   "settings.group.interface": "Idioma e tamanho",
   "settings.group.bars": "Barras",
   "settings.group.writing": "Ao escrever",

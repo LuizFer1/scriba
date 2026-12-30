@@ -99,10 +99,22 @@ pub struct Item {
     pub note: Option<String>,
 }
 
+/// O que se escolhe num campo de escolha: `value` volta no evento, `label`
+/// aparece.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Choice {
     pub value: String,
     pub label: String,
+}
+
+impl Choice {
+    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+        }
+    }
 }
 
 impl Content {

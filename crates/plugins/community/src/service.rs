@@ -24,6 +24,7 @@ use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
 use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::store::VaultStore;
+use serde_json::Value;
 
 use crate::check::AROUND;
 use crate::context::context;
@@ -31,7 +32,7 @@ use crate::icon::icon;
 use crate::notes::{Door, serve};
 use crate::status::Line;
 use crate::undo::Batch;
-use crate::{blocks, events, notices, panel, status};
+use crate::{blocks, events, notices, options, panel, status};
 
 /// O que um plugin da comunidade tem na frente do id, para nunca se passar por
 /// um do Scriba.
@@ -148,6 +149,7 @@ pub fn register(cx: &mut Registrar) {
     register_service(cx, service);
     blocks::register(cx);
     status::register(cx);
+    options::register(cx);
 }
 
 /// Muda o que há aqui; nada, se o serviço ainda não subiu.
@@ -348,6 +350,42 @@ impl Community {
         let mut context = context(&manifest.permissions, note, store, look, cx);
         context.options = self.records.plugins.get(id)?.options(manifest);
         Some(context)
+    }
+
+    /// Guarda a escolha da pessoa; a que é igual ao padrão não precisa, e segue
+    /// o de uma versão nova.
+    pub(crate) fn set_option(
+        &mut self,
+        id: &str,
+        option: &str,
+        value: Value,
+        cx: &mut gpui_kit::Context<Self>,
+    ) {
+        let options = self.loaded.get(id).into_iter();
+        let mut options = options.flat_map(|it| &it.package.manifest.contributes.options);
+        let Some(spec) = options.find(|spec| spec.id == option && spec.accepts(&value)) else {
+            return;
+        };
+        let Some(record) = self.records.plugins.get_mut(id) else {
+            return;
+        };
+        if value == spec.default {
+            record.options.remove(option);
+        } else {
+            record.options.insert(option.to_owned(), value);
+        }
+        self.save();
+        cx.notify();
+        // A página de opções não sabe deste serviço.
+        cx.refresh_windows();
+    }
+
+    fn save(&self) {
+        if let Some(folder) = &self.folder
+            && let Err(error) = self.records.save(folder)
+        {
+            eprintln!("scriba: não foi possível gravar os plugins da comunidade: {error}");
+        }
     }
 
     /// Chama o plugin, se está ligado. O que `then` faz com a resposta roda na

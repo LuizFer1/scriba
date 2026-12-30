@@ -150,10 +150,7 @@ fn an_internal_address_is_refused_before_connecting() {
 fn the_request_carries_only_what_was_asked() {
     let (address, heard) = server(page("404 Not Found\r\nSet-Cookie: a=b", "não há"));
     let net = Net::over(Fixed(vec![address]), false);
-    let expected = Response {
-        status: 404,
-        body: "não há".to_owned(),
-    };
+    let expected = Response::new(404, "não há");
     for _ in 0..2 {
         assert_eq!(fetch(&net, LONG), Ok(expected.clone()));
         let request = heard.recv().unwrap().to_lowercase();

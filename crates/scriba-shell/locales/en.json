@@ -2,6 +2,7 @@
   "settings.section.general": "General",
   "settings.section.vault": "This vault",
   "settings.section.app": "Application",
+  "settings.section.community": "Community plugins",
   "settings.group.interface": "Language and size",
   "settings.group.bars": "Bars",
   "settings.group.writing": "While writing",

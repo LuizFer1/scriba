@@ -153,13 +153,12 @@ impl Host for Gate {
 
 fn now() -> Result<Value> {
     let now = Zoned::now();
-    let time = Now {
-        date: now.date().to_string(),
-        time: now.strftime("%H:%M:%S").to_string(),
-        zone: now.time_zone().iana_name().unwrap_or("UTC").to_owned(),
-        offset_minutes: now.offset().seconds() / 60,
-        unix_ms: now.timestamp().as_millisecond(),
-    };
+    let mut time = Now::default();
+    time.date = now.date().to_string();
+    time.time = now.strftime("%H:%M:%S").to_string();
+    time.zone = now.time_zone().iana_name().unwrap_or("UTC").to_owned();
+    time.offset_minutes = now.offset().seconds() / 60;
+    time.unix_ms = now.timestamp().as_millisecond();
     Ok(serde_json::to_value(time)?)
 }
 

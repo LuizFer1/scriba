@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use scriba_plugin_api::{
-    Answer, Block, Call, Content, Context, Error, ErrorKind, Message, Part, Plugin, Reply, Request,
-    Result, answer, app, notes, testing,
+    Answer, Block, Call, Content, Context, Error, ErrorKind, Message, Now, Part, Plugin, Reply,
+    Request, Response, Result, answer, app, notes, testing,
 };
 use serde_json::{Value, json};
 
@@ -123,4 +123,13 @@ fn a_pick_stays_below_the_limit() {
     let host = |_| Answer::Ok(json!([255, 255, 255, 255, 255, 255, 255, 254]));
     let picked = testing::with_host(host, || (app::pick(10), app::pick(0)));
     assert_eq!(picked, (Ok(4), Ok(0)));
+}
+
+#[test]
+fn an_answer_with_other_fields_is_still_read() {
+    let now: Now = serde_json::from_value(json!({ "date": "2026-12-29", "week": 53 })).unwrap();
+    assert_eq!((now.date.as_str(), now.zone.as_str()), ("2026-12-29", ""));
+    let response = json!({ "status": 200, "body": "oi", "headers": {} });
+    let response: Response = serde_json::from_value(response).unwrap();
+    assert_eq!(response, Response::new(200, "oi"));
 }

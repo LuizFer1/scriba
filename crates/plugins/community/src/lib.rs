@@ -11,6 +11,7 @@ mod export;
 mod icon;
 mod notes;
 mod notices;
+mod options;
 mod panel;
 mod service;
 mod status;

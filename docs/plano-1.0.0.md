@@ -140,7 +140,8 @@ Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tel
 2. Um campo desconhecido é ignorado dos dois lados.
 3. Uma parte de conteúdo desconhecida aparece como um aviso, sem derrubar o resto.
 4. Um pedido desconhecido devolve `unsupported`. Os erros são uma lista fechada: `denied`, `not_found`, `conflict`, `invalid`, `too_large`, `offline`, `limited` e `unsupported`.
-5. Um plugin que pede uma API mais nova que a do Scriba não instala, e a tela diz por quê.
+5. Em Rust, o que o Scriba devolve pode ganhar campos. Uma parte de conteúdo que já existe não ganha: a novidade vem como parte nova.
+6. Um plugin que pede uma API mais nova que a do Scriba não instala, e a tela diz por quê.
 
 ### 3.7 Limites
 
@@ -203,7 +204,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **8. Comandos, atalhos, indicador e `saved`.** Três falhas seguidas desligam o plugin. Prova: nota ao acaso.
 - [x] **9. Painéis e abas.** Cada um também é um comando na paleta; os da direita ficam num menu ao lado das abas do Scriba, onde os títulos não caberiam. Prova: palavras repetidas.
 - [x] **10. Rede,** com as recusas do §4. O proxy que conta é o das variáveis de ambiente (`HTTPS_PROXY` e parecidas). Um pedido espera no máximo 20 s, para o plugin ainda poder dizer que não deu. Prova: citação do dia.
-- [ ] **11. Opções:** a página gerada a partir do manifesto. **Aqui a API fecha.**
+- [x] **11. Opções:** a página gerada a partir do manifesto, uma por plugin ligado, num grupo só delas nas configurações. O valor padrão não é gravado, para acompanhar o de uma versão nova. **Aqui a API fecha,** com os cinco plugins de prova funcionando.
 - [ ] **12. Aba Comunidade, parte local:** liberar, instalados, instalar de uma pasta, recarregar e ver o registro.
 - [ ] **13. Catálogo:** índice assinado, instalar, atualizar, perguntar quando a versão nova quer mais permissões, e bloquear. Testado com um servidor local.
 - [ ] **14. Aba Comunidade, parte do catálogo:** explorar, buscar, README e as perguntas do canvas.

@@ -24,6 +24,7 @@ mod check;
 mod events;
 mod loading;
 mod notes;
+mod options;
 mod panels;
 mod web;
 

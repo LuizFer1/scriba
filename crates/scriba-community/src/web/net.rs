@@ -91,10 +91,8 @@ fn send(agent: &Agent, call: &WebCall, wait: Duration) -> Result<Response, ureq:
     let mut answer = answer?;
     let body = answer.body_mut().with_config().limit(RECEIVED);
     let body = body.read_to_vec()?;
-    Ok(Response {
-        status: answer.status().as_u16(),
-        body: String::from_utf8_lossy(&body).into_owned(),
-    })
+    let body = String::from_utf8_lossy(&body);
+    Ok(Response::new(answer.status().as_u16(), body))
 }
 
 fn refusal(error: ureq::Error) -> Error {
