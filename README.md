@@ -18,7 +18,7 @@
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar_para_Windows-E8590C?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/LuizFer1/scriba/releases/latest"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar_para_Linux-232326?style=for-the-badge&logo=linux&logoColor=white"></a>
   <br>
-  <sub>Feito por uma pessoa só. Versão 0.2.12, em desenvolvimento ativo.</sub>
+  <sub>Feito por uma pessoa só. Versão 1.0.0, em desenvolvimento ativo.</sub>
 </p>
 
 > [!WARNING]
@@ -359,7 +359,7 @@ Os arquivos saem em `target/dist/`. Uma tag `v*` compila, assina e publica o rel
 
 ## Status
 
-O Scriba está na versão 0.2.12, que transcreve reuniões por fala, com quem falou e o horário, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para escrever um plugin, veja o [guia da comunidade](docs/plugins-da-comunidade.md) ou o dos [plugins nativos](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
+O Scriba está na versão 1.0.0, que aceita plugins da comunidade, e segue em desenvolvimento. A especificação completa, com as decisões tomadas, as fases previstas e os riscos, está em [Spec.md](Spec.md). Para escrever um plugin, veja o [guia da comunidade](docs/plugins-da-comunidade.md) ou o dos [plugins nativos](docs/plugins-oficiais.md). Relatos de erro e pull requests são bem-vindos.
 
 ## Licença
 

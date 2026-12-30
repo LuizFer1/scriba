@@ -7528,7 +7528,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-app"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "gpui-kit",
@@ -7560,7 +7560,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-catalog"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "jiff 0.2.46",
  "scriba-community",
@@ -7575,7 +7575,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-community"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "jiff 0.2.46",
@@ -7597,7 +7597,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-core"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -7653,7 +7653,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-features"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "jiff 0.2.46",
  "pulldown-cmark",
@@ -7671,7 +7671,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-mcp"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "jiff 0.2.46",
  "scriba-core",
@@ -7690,7 +7690,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-audio"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "async-channel",
  "flacenc",
@@ -7713,7 +7713,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-bases"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "scriba-core",
@@ -7724,7 +7724,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-calendar"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "jiff 0.2.46",
@@ -7738,7 +7738,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-community"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
@@ -7753,7 +7753,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-draw"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "gpui-kit",
@@ -7771,7 +7771,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-git"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
@@ -7785,7 +7785,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-graph"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7799,7 +7799,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-mermaid"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "merman",
@@ -7810,7 +7810,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-notes"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "scriba-core",
@@ -7821,7 +7821,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-tasks"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "jiff 0.2.46",
@@ -7832,7 +7832,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-timers"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "jiff 0.2.46",
@@ -7847,7 +7847,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-plugin-tracking"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "gpui-kit",
  "jiff 0.2.46",
@@ -7858,7 +7858,7 @@ dependencies = [
 
 [[package]]
 name = "scriba-shell"
-version = "0.2.12"
+version = "1.0.0"
 dependencies = [
  "async-channel",
  "auto-launch",
