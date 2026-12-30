@@ -2,6 +2,7 @@ use gpui_kit::*;
 use scriba_core::vault::VaultPath;
 
 use crate::settings::VaultSession;
+use crate::settings_page::SettingsView;
 use crate::theme::metrics::RIGHT_PANEL_AUTO_WIDTH;
 
 use super::Workspace;
@@ -127,6 +128,20 @@ impl Workspace {
         }
         self.remember_session(cx);
         cx.notify();
+    }
+
+    /// Abre as configurações onde `go` diz, também se é a primeira vez.
+    pub fn open_settings(
+        &mut self,
+        go: impl FnOnce(&mut SettingsView, &mut Window, &mut Context<SettingsView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_view("settings", window, cx);
+        let view = self.view("settings", window, cx);
+        if let Some(Ok(view)) = view.map(AnyView::downcast::<SettingsView>) {
+            view.update(cx, |view, cx| go(view, window, cx));
+        }
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {

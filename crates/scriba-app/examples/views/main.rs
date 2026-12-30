@@ -12,7 +12,8 @@
 //! `alarm-dialog`, `alarm-edit`, `alarm-notice`, `unfinished`, `graph`, `graph-zoom`, `graph-local`,
 //! `graph-tasks`, `query-blocks`, `base`, `base-embed`, `fields`, `fields-reading`, `background`,
 //! `autostart`, `obsidian-prompt`, `updates-ready`, `mermaid`, `mermaid-kinds`,
-//! `mermaid-states`, `mermaid-typing`. As duas pastas são
+//! `mermaid-states`, `mermaid-typing`, `community` (os plugins que estiverem na
+//! configuração), `community-install` (o da pasta `novo` dela). As duas pastas são
 //! criadas se preciso; não use um vault nem uma configuração de verdade. A
 //! faixa de baixo faz o papel da barra de status, que o shell ainda não abre às
 //! vistas.
@@ -31,9 +32,11 @@ use scriba_app::update;
 use scriba_app::views::{self, host};
 use scriba_app::workspace::Workspace;
 use scriba_app::workspace::note_view::NoteMode;
+use scriba_community::Records;
 use scriba_core::update::{Checked, Version};
 use scriba_core::vault::VaultPath;
 use scriba_plugin_calendar::event_dialog::{Target, open_event_dialog};
+use scriba_plugin_community::install_from;
 use scriba_plugin_graph::graph::GraphView;
 use scriba_plugin_graph::graph_model::{ColorBy, EdgeStyle, NodeKind};
 use scriba_plugin_timers::timers;
@@ -465,6 +468,20 @@ async fn play(
             println!("activate_window chamado: {}", done.is_ok());
         }
         // As configurações em Atualizações com uma versão já baixada.
+        "community" | "community-install" => {
+            let _ = window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.open_settings(SettingsView::show_community_plugins, window, cx);
+                });
+            });
+            if scene == "community-install" {
+                pause(cx, 800).await;
+                let folder = cx
+                    .update(|cx| app::config_folder(cx))
+                    .map(|it| it.join("novo"));
+                cx.update(|cx| install_from(folder.expect("a configuração"), cx));
+            }
+        }
         "updates-ready" => {
             let _ = window.update(cx, |_, window, cx| {
                 workspace.update(cx, |workspace, cx| {
@@ -563,6 +580,11 @@ fn main() {
             settings.run_in_background = scene == "background";
             if scene.starts_with("mermaid") {
                 settings.plugins.insert("mermaid".into(), true);
+            }
+            // Um fica desligado, para as duas aparências do interruptor.
+            for id in Records::load(&config).plugins.into_keys() {
+                let on = id != "nota-ao-acaso";
+                settings.plugins.insert(format!("community.{id}"), on);
             }
             scriba_app::init(cx, settings, Some(config.clone()));
             if scene == "updates-ready" {

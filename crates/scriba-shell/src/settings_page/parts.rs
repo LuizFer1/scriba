@@ -22,7 +22,7 @@ use crate::theme::metrics::{
 use crate::workspace::chrome::{icon_button, switch};
 
 /// O título de uma seção, acima do cartão, com `top` de margem em cima.
-pub(crate) fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
+pub fn section_title(title: SharedString, top: f32, cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .h_flex()
@@ -54,7 +54,7 @@ pub fn caption(text: impl IntoElement, cx: &App) -> Div {
 }
 
 /// A caixa dos cartões: borda, canto de 8 px e o fundo da barra lateral.
-pub(super) fn frame(cx: &App) -> Div {
+pub fn frame(cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .v_flex()
@@ -66,7 +66,7 @@ pub(super) fn frame(cx: &App) -> Div {
 }
 
 /// Um cartão com as linhas separadas por um divisor.
-pub(crate) fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
+pub fn card(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
     let border = cx.theme().border;
     frame(cx).children(rows.into_iter().enumerate().map(|(index, row)| {
         div()
@@ -371,8 +371,20 @@ pub fn button(
     content(button_box(id, outline, cx), icon, label, TEXT_BODY, cx)
 }
 
+/// O `button` com contorno do que apaga algo. O vermelho é do rótulo: no botão, a
+/// cor de quando o mouse passa o cobriria.
+pub fn danger_button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Button {
+    let text = div()
+        .text_size(zoomed(cx, TEXT_BODY))
+        .text_color(cx.theme().danger)
+        .child(label.clone());
+    button_box(id, true, cx)
+        .accessibility_label(label)
+        .child(text)
+}
+
 /// O `button` discreto e baixo, de 28 px com texto de 13 ("Procurar agora").
-pub(super) fn small_button(
+pub fn small_button(
     id: impl Into<ElementId>,
     label: SharedString,
     icon: IconName,

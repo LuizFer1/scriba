@@ -290,3 +290,14 @@ fn the_log_keeps_only_the_last_lines() {
     assert!(lines[0].text.starts_with("10 "));
     assert_eq!(lines[0].text.chars().count(), 2_000);
 }
+
+#[test]
+fn a_message_stays_in_one_line_and_errors_stand_out() {
+    let log = Log::default();
+    log.write("a\u{1b}[31m\nb\tc");
+    log.problem("quebrou");
+    let lines = log.lines();
+    assert_eq!(lines[0].text, "a [31m b c");
+    assert_eq!([lines[0].problem, lines[1].problem], [false, true]);
+    assert_eq!(log.written(), 2);
+}

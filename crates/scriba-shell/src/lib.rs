@@ -18,6 +18,7 @@ pub mod testing;
 pub mod theme;
 pub mod ui;
 pub mod update;
+pub mod watch;
 pub mod workspace;
 
 /// O que as vistas das features usam do shell.

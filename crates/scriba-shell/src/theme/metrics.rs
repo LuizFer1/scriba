@@ -478,6 +478,9 @@ pub const PLUGIN_ROW_ICON: f32 = 18.;
 pub const PLUGIN_NAME_LINE: f32 = 20.;
 pub const PLUGIN_SUMMARY_LINE: f32 = 18.;
 pub const PLUGINS_FILTER: f32 = 220.;
+pub const PLUGINS_FILTER_MIN: f32 = 160.;
+/// A linha do título de uma página das configurações.
+pub const SETTINGS_TITLE_LINE: f32 = 34.;
 /// A etiqueta "precisa de" da linha.
 pub const PLUGIN_BADGE: f32 = 20.;
 /// A etiqueta "Novo", ao lado do nome: altura e margem dos lados.

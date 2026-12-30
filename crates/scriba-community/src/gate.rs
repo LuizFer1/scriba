@@ -100,7 +100,7 @@ impl Gate {
         let call = WebCall::new(&self.granted, method, url, headers, body);
         let answer = call.and_then(|call| self.web.fetch(&call, until));
         if let Err(why) = &answer {
-            self.log.write(&format!("http: {why}"));
+            self.log.problem(&format!("http: {why}"));
         }
         Ok(serde_json::to_value(answer?)?)
     }

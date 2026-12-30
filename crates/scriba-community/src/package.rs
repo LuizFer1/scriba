@@ -16,9 +16,11 @@ use crate::manifest::{Manifest, Surroundings, runs_here};
 use crate::problem::PackageError;
 use crate::{Engine, Host, Limits, Stop};
 
-pub const MANIFEST: &str = "manifest.json";
-pub const WASM: &str = "plugin.wasm";
-pub const README: &str = "README.md";
+const MANIFEST: &str = "manifest.json";
+const WASM: &str = "plugin.wasm";
+const README: &str = "README.md";
+/// Os arquivos que se leem de uma pasta.
+pub const NAMES: &[&str] = &[MANIFEST, WASM, README];
 
 /// O nome e o tamanho máximo de cada arquivo.
 const FILES: [(&str, u64); 3] = [(MANIFEST, 256 << 10), (WASM, 10 << 20), (README, 1 << 20)];

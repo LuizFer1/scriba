@@ -69,13 +69,22 @@ const HEADING_SCALE: [f32; 6] = [
     1.05,
     1.0,
 ];
+/// O mesmo num cartão, onde o texto tem 14 px e o maior título, 16.
+const COMPACT_HEADING_SCALE: [f32; 6] = [16. / 14., 15. / 14., 1., 1., 1., 1.];
+/// A linha em branco de um cartão, em relação ao texto.
+const COMPACT_GAP: f32 = 10. / 14.;
 /// Quantas unidades de uma nota embutida são desenhadas.
 /// Folga lateral, em múltiplos do tamanho da fonte. Precisa caber um
 /// marcador de título de nível 6 pendurado.
 const GUTTER: f32 = 4.5;
 
-fn heading_scale(level: u8) -> f32 {
-    HEADING_SCALE[usize::from(level.clamp(1, 6) - 1)]
+fn heading_scale(level: u8, compact: bool) -> f32 {
+    let scale = if compact {
+        COMPACT_HEADING_SCALE
+    } else {
+        HEADING_SCALE
+    };
+    scale[usize::from(level.clamp(1, 6) - 1)]
 }
 
 impl MarkdownEditor {
@@ -473,6 +482,9 @@ impl MarkdownEditor {
 
         if !row.revealed {
             match unit.kind {
+                UnitKind::Blank if self.compact && unit.marker.is_none() => {
+                    return div().h(base * COMPACT_GAP).into_any_element();
+                }
                 UnitKind::Rule => {
                     return div()
                         .h(line)
@@ -539,7 +551,7 @@ impl MarkdownEditor {
                     1.35
                 };
                 element = element
-                    .text_size(base * heading_scale(*level))
+                    .text_size(base * heading_scale(*level, self.compact))
                     .line_height(relative(leading))
                     .text_color(crate::theme::heading(cx))
                     .font_weight(FontWeight::SEMIBOLD);
@@ -548,10 +560,15 @@ impl MarkdownEditor {
                 element = element
                     .font_family(self.mono_family(cx))
                     .text_size(base * 0.9)
-                    .bg(if self.raised {
+                    .bg(if self.compact {
+                        theme.background
+                    } else if self.raised {
                         theme.accent
                     } else {
                         theme.muted
+                    })
+                    .when(self.compact, |this| {
+                        this.border_1().border_color(theme.border)
                     })
                     .px(px(12.))
                     .py(px(8.))

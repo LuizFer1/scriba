@@ -74,3 +74,23 @@ fn a_click_or_a_key_does_nothing_in_a_still_text(cx: &mut TestAppContext) {
     assert_eq!(text(&editor, cx), TEXT);
     assert_eq!(*events.borrow(), 0);
 }
+
+#[gpui_kit::test]
+fn a_compact_text_has_card_headings_and_short_gaps(cx: &mut TestAppContext) {
+    let height = |cx: &mut VisualTestContext| cx.debug_bounds("text").unwrap().size.height;
+    let (editor, cx) = open_still(cx, "a");
+    let line = height(cx);
+    let mut measure = |text: &str, compact: bool| {
+        editor.update(cx, |editor, cx| {
+            editor.set_compact(compact, cx);
+            editor.set_text(text, cx);
+        });
+        settle(cx);
+        height(cx)
+    };
+    assert!(measure("# a", false) > line * 1.2);
+    assert!(measure("# a", true) < line * 1.1);
+    assert_eq!(measure("a\n\na", false), line * 3.);
+    let short = measure("a\n\na", true);
+    assert!(short > line * 2. && short < line * 2.6, "{short:?}");
+}

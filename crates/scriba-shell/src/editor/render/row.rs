@@ -193,7 +193,10 @@ impl MarkdownEditor {
         let unit = row.unit;
         let base = self.appearance.font_size;
         let (size, weight) = match unit.kind {
-            UnitKind::Heading(level) => (base * heading_scale(level), FontWeight::SEMIBOLD),
+            UnitKind::Heading(level) => (
+                base * heading_scale(level, self.compact),
+                FontWeight::SEMIBOLD,
+            ),
             UnitKind::Paragraph | UnitKind::Raw | UnitKind::Blank | UnitKind::CalloutTitle(_) => {
                 (base, FontWeight::NORMAL)
             }

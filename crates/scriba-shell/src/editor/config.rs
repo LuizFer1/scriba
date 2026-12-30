@@ -52,6 +52,15 @@ impl MarkdownEditor {
         self.still = true;
     }
 
+    /// Os títulos e os espaços são os de um cartão, e não os de uma nota.
+    pub fn set_compact(&mut self, compact: bool, cx: &mut Context<Self>) {
+        if compact != self.compact {
+            self.compact = compact;
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
     /// Textos que o editor mostra, vindos das traduções do app.
     pub fn set_labels(&mut self, labels: EditorLabels, cx: &mut Context<Self>) {
         if labels != self.labels {

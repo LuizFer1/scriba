@@ -26,23 +26,26 @@ mod loading;
 mod notes;
 mod options;
 mod panels;
+mod tab;
 mod web;
 
 thread_local! {
-    /// A pasta de configuração do teste, que `Init` não tem como receber.
-    static CONFIG: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
+    /// A pasta de configuração do teste, que `Init` não tem como receber. Vive
+    /// até o fim dele: um plugin cuja pasta some deixa de funcionar.
+    static CONFIG: RefCell<Option<Rc<TempDir>>> = const { RefCell::new(None) };
 }
 
 fn init(cx: &mut App, settings: Settings, dir: Option<PathBuf>) {
     scriba_app::init(cx, settings, dir);
-    use_folder(CONFIG.with_borrow(Clone::clone), cx);
+    let config = CONFIG.with_borrow(Clone::clone).unwrap();
+    use_folder(config.path().to_owned(), cx);
     // Nenhum teste sai para a internet.
     use_network(web::network, cx);
 }
 
 /// Uma pasta de configuração com os plugins de prova `ids` aceitos.
 struct Config {
-    dir: TempDir,
+    dir: Rc<TempDir>,
     records: Records,
     on: BTreeMap<String, bool>,
 }
@@ -50,7 +53,7 @@ struct Config {
 impl Config {
     fn with(ids: &[&str]) -> Self {
         let mut config = Self {
-            dir: tempfile::tempdir().unwrap(),
+            dir: Rc::new(tempfile::tempdir().unwrap()),
             records: Records {
                 allowed: true,
                 ..Records::default()
@@ -84,7 +87,7 @@ impl Config {
         vault: &Path,
     ) -> (Shell, &'a mut VisualTestContext) {
         self.records.save(self.dir.path()).unwrap();
-        CONFIG.set(self.dir.path().to_owned());
+        CONFIG.set(Some(self.dir.clone()));
         let settings = Settings {
             plugins: self.on.clone(),
             ..pt_br_settings()

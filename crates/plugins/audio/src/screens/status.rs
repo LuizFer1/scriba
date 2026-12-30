@@ -8,7 +8,6 @@ use gpui_kit::*;
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::tf;
 use scriba_shell::plugins::Registrar;
-use scriba_shell::settings_page::SettingsView;
 use scriba_shell::theme::metrics::{RECORD_NOTE_WIDTH, SPACE_2, STATUS_ICON};
 use scriba_shell::views::host::{self, StatusItem};
 
@@ -151,9 +150,10 @@ fn show_models(cx: &mut App) {
             .update(cx, |library, cx| library.failure_seen(cx));
     }
     host::with_workspace(cx, |workspace, window, cx| {
-        workspace.open_view("settings", window, cx);
-        if let Some(view) = workspace.panel::<SettingsView>("settings") {
-            view.update(cx, |view, cx| view.show_page(TITLE, window, cx));
-        }
+        workspace.open_settings(
+            |view, window, cx| view.show_page(TITLE, window, cx),
+            window,
+            cx,
+        );
     });
 }

@@ -10,7 +10,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Texts};
 use crate::{Package, PackageError, Permission, Surroundings};
 
 const FILE: &str = "community.json";
@@ -28,6 +28,9 @@ pub struct Records {
 /// Um plugin instalado.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Record {
+    /// O nome dele, para quando o pacote não carrega.
+    #[serde(default)]
+    pub name: Texts,
     pub version: Version,
     pub origin: Origin,
     /// O que a pessoa aceitou.
@@ -82,6 +85,7 @@ impl Record {
     /// O registro de quem acabou de aceitar tudo o que `manifest` pede.
     pub fn accepted(manifest: &Manifest, origin: Origin) -> Self {
         Self {
+            name: manifest.name.clone(),
             version: manifest.version.clone(),
             origin,
             permissions: manifest.permissions.clone(),

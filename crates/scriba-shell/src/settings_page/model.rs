@@ -76,7 +76,7 @@ impl Section {
         }
     }
 
-    pub(super) fn bare(title_key: Option<&'static str>, rows: Vec<Row>) -> Self {
+    pub fn bare(title_key: Option<&'static str>, rows: Vec<Row>) -> Self {
         Self {
             title_key,
             badge: None,
@@ -88,7 +88,7 @@ impl Section {
         }
     }
 
-    pub(super) fn top(mut self, top: f32) -> Self {
+    pub fn top(mut self, top: f32) -> Self {
         self.top = top;
         self
     }
@@ -179,6 +179,15 @@ impl Page {
     ) -> Self {
         self.aside = Some((top, build(draw)));
         self
+    }
+
+    /// Se a busca acha algo nela.
+    pub(super) fn finds(&self, query: &str) -> bool {
+        titled(self.title_key, query)
+            || self.sections.iter().any(|section| {
+                section.title_key.is_some_and(|key| titled(key, query))
+                    || section.rows.iter().any(|row| matches(&row.words, query))
+            })
     }
 
     /// Só as linhas que a busca acha; uma página ou seção achada pelo título

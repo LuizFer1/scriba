@@ -208,7 +208,7 @@ fn texts_need_english_and_nothing_hidden() {
         );
     }
     one(
-        |m| m["repository"] = json!("http://x.com"),
+        |m| m["repository"] = json!("https://x.com@mal.example/a"),
         "repository",
         What::Invalid,
     );

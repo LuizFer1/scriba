@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use scriba_plugin_api::API;
 use semver::Version;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Permission;
+use crate::link::site;
 use crate::problem::{Problem, What};
 
 /// O texto que todo plugin tem, e que vale para um idioma sem tradução.
@@ -33,7 +34,7 @@ pub struct Manifest {
 }
 
 /// Um texto por idioma (`pt-BR`, `en`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Texts(pub BTreeMap<String, String>);
 
@@ -151,7 +152,7 @@ impl Manifest {
         check.text("license", &self.license, 60);
         check.text("repository", &self.repository, 200);
         check.rule(
-            self.repository.starts_with("https://"),
+            site(&self.repository).is_some(),
             "repository",
             What::Invalid,
         );

@@ -513,6 +513,8 @@
   "settings.plugins.off": "Se você desligar",
   "settings.plugins.time": "Tarefas e tempo",
   "settings.plugins.with": "Com outros plugins",
+  "settings.plugins.official": "Oficiais",
+  "settings.plugins.community": "Comunidade",
   "settings.plugins.new": "Novo",
   "settings.plugins.needs": "precisa de {name}",
   "settings.plugins.state.on": "ligado",

@@ -7,7 +7,7 @@ mod gate;
 mod link;
 mod log;
 pub mod manifest;
-mod package;
+pub mod package;
 mod permission;
 mod problem;
 pub mod records;

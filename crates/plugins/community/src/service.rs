@@ -12,12 +12,12 @@ use gpui_kit::component::{self, ActiveTheme as _};
 use gpui_kit::{App, AppContext as _, Entity, Global, Task};
 use scriba_community::records::data_file;
 use scriba_community::{
-    Failure, Fetch, Gate, Limits, LoadError, Log, Net, Package, Record, Records, Store, Worker,
+    Failure, Fetch, Gate, Limits, LoadError, Log, Net, Package, Records, Store, Worker,
 };
 use scriba_core::vault::VaultPath;
 use scriba_plugin_api::{Call, Context, Message, Reply};
 use scriba_shell::app::{self, AppState};
-use scriba_shell::guests::{self, Guest, GuestCommand, GuestView, Run, Words};
+use scriba_shell::guests::{Guest, GuestCommand, GuestView, Run, Words};
 use scriba_shell::i18n::language;
 use scriba_shell::plugins::{Registrar, is_on, turn_off};
 use scriba_shell::views::host;
@@ -26,13 +26,12 @@ use scriba_shell::workspace::index::VaultIndex;
 use scriba_shell::workspace::store::VaultStore;
 use serde_json::Value;
 
-use crate::check::AROUND;
 use crate::context::context;
 use crate::icon::icon;
 use crate::notes::{Door, serve};
 use crate::status::Line;
 use crate::undo::Batch;
-use crate::{blocks, events, notices, options, panel, status};
+use crate::{blocks, events, notices, options, panel, status, tab};
 
 /// O que um plugin da comunidade tem na frente do id, para nunca se passar por
 /// um do Scriba.
@@ -43,14 +42,19 @@ const FAILURES: u32 = 3;
 /// Os plugins instalados e o que cada um está fazendo.
 pub struct Community {
     /// A pasta de configuração; nenhuma nos testes que não a pedem.
-    folder: Option<PathBuf>,
-    records: Records,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) records: Records,
     pub(crate) loaded: BTreeMap<String, Loaded>,
     /// Os que não carregaram.
-    refused: BTreeMap<String, Rc<LoadError>>,
+    pub(crate) refused: BTreeMap<String, Rc<LoadError>>,
+    /// O registro de cada um, que continua quando ele é lido de novo.
+    pub(crate) logs: BTreeMap<String, Log>,
     pub(crate) store: Option<Entity<VaultStore>>,
     index: Option<Entity<VaultIndex>>,
-    loading: Option<Task<()>>,
+    /// A leitura em curso de cada um.
+    pub(crate) reading: BTreeMap<String, Task<()>>,
+    /// Quem vigia a pasta de cada um dos que vieram de uma.
+    pub(crate) watches: BTreeMap<String, Task<()>>,
     /// O que cada plugin mudou, à espera de um "Desfazer".
     pub(crate) changes: BTreeMap<String, Batch>,
     /// Quem está gravando agora é um plugin, ou o "Desfazer" de um.
@@ -95,13 +99,13 @@ impl Health {
             Ok(reply) => {
                 self.in_a_row.store(0, Ordering::Relaxed);
                 if let Some(why) = &reply.error {
-                    self.log.write(why);
+                    self.log.problem(why);
                 }
             }
             // Fomos nós que o paramos.
             Err(Failure::Stopped) => {}
             Err(failure) => {
-                self.log.write(&failure.to_string());
+                self.log.problem(&failure.to_string());
                 if self.in_a_row.fetch_add(1, Ordering::Relaxed) + 1 == FAILURES {
                     self.broken.try_send(self.id.clone()).ok();
                 }
@@ -150,6 +154,7 @@ pub fn register(cx: &mut Registrar) {
     blocks::register(cx);
     status::register(cx);
     options::register(cx);
+    tab::register(cx);
 }
 
 /// Muda o que há aqui; nada, se o serviço ainda não subiu.
@@ -198,7 +203,9 @@ fn start(cx: &mut App) {
             refused: BTreeMap::new(),
             store,
             index,
-            loading: None,
+            logs: BTreeMap::new(),
+            reading: BTreeMap::new(),
+            watches: BTreeMap::new(),
             changes: BTreeMap::new(),
             writing: false,
             broken,
@@ -235,6 +242,18 @@ impl<T> Answered<T> {
 }
 
 impl Loaded {
+    pub(crate) fn new(package: Package, log: Log) -> Self {
+        Self {
+            package: Rc::new(package),
+            log,
+            running: OnceCell::new(),
+            refreshed: 0,
+            status: Line::default(),
+            saved: BTreeSet::new(),
+            telling: false,
+        }
+    }
+
     pub fn is_running(&self) -> bool {
         self.running.get().is_some()
     }
@@ -249,69 +268,14 @@ impl Community {
         self.loaded.get(id)
     }
 
+    /// O registro de mensagens de `id`.
+    pub fn log(&self, id: &str) -> Log {
+        self.logs.get(id).cloned().unwrap_or_default()
+    }
+
     /// Por que o plugin instalado não carregou.
     pub fn refused(&self, id: &str) -> Option<&LoadError> {
         self.refused.get(id).map(Rc::as_ref)
-    }
-
-    /// Lê de novo tudo o que está instalado. Sem a liberação, nada carrega.
-    pub fn load(&mut self, cx: &mut gpui_kit::Context<Self>) {
-        for (id, _) in std::mem::take(&mut self.loaded) {
-            guests::leave(cx, &guest_id(&id));
-        }
-        self.refused.clear();
-        cx.notify();
-        let Some(folder) = self.folder.clone() else {
-            return;
-        };
-        if !self.records.allowed || self.records.plugins.is_empty() {
-            return;
-        }
-        let records = self.records.plugins.clone();
-        let read = cx.background_executor().spawn(async move {
-            let open = |(id, record): (String, Record)| {
-                let package = record.open(&id, &folder, AROUND);
-                (id, package)
-            };
-            records.into_iter().map(open).collect::<Vec<_>>()
-        });
-        self.loading = Some(cx.spawn(async move |this, cx| {
-            let packages = read.await;
-            this.update(cx, |this, cx| {
-                for (id, package) in packages {
-                    this.receive(id, package, cx);
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
-    }
-
-    fn receive(
-        &mut self,
-        id: String,
-        package: Result<Package, LoadError>,
-        cx: &mut gpui_kit::Context<Self>,
-    ) {
-        match package {
-            Ok(package) => {
-                guests::join(cx, guest(&package));
-                let loaded = Loaded {
-                    package: Rc::new(package),
-                    log: Log::default(),
-                    running: OnceCell::new(),
-                    refreshed: 0,
-                    status: Line::default(),
-                    saved: BTreeSet::new(),
-                    telling: false,
-                };
-                self.loaded.insert(id, loaded);
-                self.sync(cx);
-            }
-            Err(why) => {
-                self.refused.insert(id, Rc::new(why));
-            }
-        }
     }
 
     /// Os plugins ligados com as linguagens de bloco de cada um. De uma que dois
@@ -330,10 +294,14 @@ impl Community {
     }
 
     /// O nome do plugin no idioma em uso.
-    pub(crate) fn name(&self, id: &str) -> String {
+    pub fn name(&self, id: &str) -> String {
         let loaded = self.loaded.get(id);
-        let name = loaded.map(|loaded| loaded.package.manifest.name.get(language().code()));
-        name.unwrap_or(id).to_owned()
+        let now = loaded.map(|loaded| &loaded.package.manifest.name);
+        let before = || self.records.plugins.get(id).map(|record| &record.name);
+        let name = now.or_else(before).map(|name| name.get(language().code()));
+        name.filter(|name| !name.is_empty())
+            .unwrap_or(id)
+            .to_owned()
     }
 
     /// O que o plugin sabe agora, com as cores de `look`. `note` é a nota do
@@ -380,7 +348,7 @@ impl Community {
         cx.refresh_windows();
     }
 
-    fn save(&self) {
+    pub(crate) fn save(&self) {
         if let Some(folder) = &self.folder
             && let Err(error) = self.records.save(folder)
         {
@@ -469,7 +437,7 @@ impl Community {
     }
 
     /// Encerra quem foi desligado e inicia quem foi ligado.
-    fn sync(&mut self, cx: &mut gpui_kit::Context<Self>) {
+    pub(crate) fn sync(&mut self, cx: &mut gpui_kit::Context<Self>) {
         let mut starting = Vec::new();
         for (id, loaded) in &mut self.loaded {
             match (is_on(cx, &guest_id(id)), loaded.is_running()) {
@@ -492,7 +460,7 @@ pub fn guest_id(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
 
-fn guest(package: &Package) -> Guest {
+pub(crate) fn guest(package: &Package) -> Guest {
     let manifest = &package.manifest;
     let words = |texts: &scriba_community::manifest::Texts| Words {
         pt_br: texts.get("pt-BR").to_owned(),

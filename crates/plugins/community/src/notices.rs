@@ -2,17 +2,19 @@
 //! nome dele vai sempre no título, para não se passar pelo Scriba.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
-use gpui_kit::{App, SharedString, Window};
+use gpui_kit::{App, Context, SharedString, Styled as _, Window};
 use scriba_community::Failure;
 use scriba_plugin_api::Reply;
 use scriba_shell::i18n::{t, tf};
-use scriba_shell::ui::notice::card;
+use scriba_shell::ui::notice::{card, card_button};
 use scriba_shell::views::host;
 
 use crate::drawing::explain;
 use crate::service::community;
+use crate::tab;
 
 /// O maior aviso de um plugin, em caracteres.
 const LONGEST: usize = 300;
@@ -50,18 +52,14 @@ pub(crate) fn say(plugin: &str, text: &str, window: &mut Window, cx: &mut App) {
     window.push_notification(keyed(plugin, notice), cx);
 }
 
-fn warn(
-    plugin: &str,
+fn warning(
     selector: &'static str,
     title: SharedString,
     text: SharedString,
-    cx: &mut App,
-) {
-    host::with_workspace(cx, |_, window, cx| {
-        let color = |theme: &Theme| theme.warning;
-        let notice = card(selector, IconName::TriangleAlert, color, title, text, cx);
-        window.push_notification(keyed(plugin, notice), cx);
-    });
+    cx: &App,
+) -> Notification {
+    let color = |theme: &Theme| theme.warning;
+    card(selector, IconName::TriangleAlert, color, title, text, cx)
 }
 
 /// O que deu errado num comando, se deu.
@@ -73,12 +71,32 @@ pub(crate) fn report(plugin: &str, result: Result<Reply, Failure>, cx: &mut App)
         Err(failure) => Some(explain(&name, &failure)),
     };
     if let Some(why) = why {
-        warn(plugin, "plugin-problem", name, why.into(), cx);
+        host::with_workspace(cx, |_, window, cx| {
+            let notice = warning("plugin-problem", name, why.into(), cx);
+            window.push_notification(keyed(plugin, notice), cx);
+        });
     }
 }
 
-/// O plugin falhou demais e foi desligado.
+/// O plugin falhou demais e foi desligado. O registro dele diz por quê.
 pub(crate) fn turned_off(plugin: &str, cx: &mut App) {
     let title = tf("community.off.title", &[("name", &name(plugin, cx))]);
-    warn(plugin, "plugin-off", title, t("community.off.text"), cx);
+    host::with_workspace(cx, |_, window, cx| {
+        let shown = plugin.to_owned();
+        let notice = warning("plugin-off", title, t("community.off.text"), cx)
+            .pr_0()
+            .action(move |_, _, cx| log_button(shown.clone(), cx));
+        window.push_notification(keyed(plugin, notice), cx);
+    });
+}
+
+fn log_button(plugin: String, cx: &mut Context<Notification>) -> Button {
+    let label = t("community.log.show");
+    let show = cx.listener(move |notice, _, window, cx| {
+        notice.dismiss(window, cx);
+        // Depois do clique: dentro dele a janela já está em uso.
+        let plugin = plugin.clone();
+        cx.defer(move |cx| tab::show_log(&plugin, cx));
+    });
+    card_button("plugin-off-log", label, cx).on_click(show)
 }

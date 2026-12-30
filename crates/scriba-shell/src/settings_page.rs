@@ -161,6 +161,13 @@ impl SettingsView {
         self.set_query("", window, cx);
     }
 
+    /// Abre a página Plugins na aba dos que não são do Scriba.
+    pub fn show_community_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugins
+            .update(cx, |plugins, cx| plugins.show_community(true, cx));
+        self.show_page(plugins::TITLE, window, cx);
+    }
+
     /// A página à vista: a escolhida, ou a primeira que a busca deixa; `None`
     /// se a busca não acha nada.
     pub fn shown_page(&self, cx: &App) -> Option<usize> {
