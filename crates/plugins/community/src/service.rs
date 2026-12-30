@@ -1,24 +1,28 @@
 //! Os plugins da comunidade no app: lê os instalados ao abrir, entrega cada um
 //! ao shell e faz as chamadas, cada plugin na sua thread.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::*;
+use gpui_kit::component::{self, ActiveTheme as _};
+use gpui_kit::{App, AppContext as _, Entity, Global, Task};
 use scriba_community::records::data_file;
 use scriba_community::{
     Failure, Gate, Host, Limits, LoadError, Log, Package, Record, Records, Store, Worker,
 };
 use scriba_core::vault::VaultPath;
-use scriba_plugin_api::{Answer, Call, Error, ErrorKind, Message, Reply, Request};
+use scriba_plugin_api::{Answer, Call, Context, Error, ErrorKind, Message, Reply, Request};
 use scriba_shell::app::{self, AppState};
 use scriba_shell::guests::{self, Guest, GuestCommand, Run, Words};
+use scriba_shell::i18n::language;
 use scriba_shell::plugins::{Registrar, is_on};
 use scriba_shell::views::host;
 use scriba_shell::views::runtime::{Service, register_service};
 use scriba_shell::workspace::store::VaultStore;
 
+use crate::blocks;
 use crate::check::AROUND;
 use crate::context::context;
 
@@ -42,7 +46,7 @@ pub struct Loaded {
     pub package: Rc<Package>,
     pub log: Log,
     /// Só existe com o plugin ligado, a partir da primeira chamada.
-    worker: Option<Worker>,
+    worker: OnceCell<Worker>,
 }
 
 struct Installed(Entity<Community>);
@@ -70,9 +74,10 @@ pub fn register(cx: &mut Registrar) {
         ..Service::IDLE
     };
     register_service(cx, service);
+    blocks::register(cx);
 }
 
-fn with(cx: &mut App, change: impl FnOnce(&mut Community, &mut Context<Community>)) {
+fn with(cx: &mut App, change: impl FnOnce(&mut Community, &mut gpui_kit::Context<Community>)) {
     if let Some(community) = community(cx) {
         community.update(cx, change);
     }
@@ -102,15 +107,30 @@ fn vault_changed(_: Option<&Path>, cx: &mut App) {
     with(cx, |community, cx| {
         let running = community.loaded.iter();
         let running = running.filter(|(_, loaded)| loaded.is_running());
-        for id in running.map(|(id, _)| id.clone()).collect::<Vec<_>>() {
-            community.call(&id, Message::Start, None, cx).detach();
+        for (id, _) in running {
+            community.tell(id, Message::Start, cx);
         }
     });
 }
 
+/// A resposta de uma chamada, que ainda vem.
+pub struct Answered<T>(async_channel::Receiver<Result<T, Failure>>);
+
+impl<T> Answered<T> {
+    pub async fn wait(self) -> Result<T, Failure> {
+        // Sem quem responda, o canal já está fechado.
+        self.0.recv().await.unwrap_or(Err(Failure::Stopped))
+    }
+
+    /// Fora da thread da interface.
+    pub(crate) fn block(self) -> Result<T, Failure> {
+        self.0.recv_blocking().unwrap_or(Err(Failure::Stopped))
+    }
+}
+
 impl Loaded {
     pub fn is_running(&self) -> bool {
-        self.worker.is_some()
+        self.worker.get().is_some()
     }
 }
 
@@ -129,7 +149,7 @@ impl Community {
     }
 
     /// Lê de novo tudo o que está instalado. Sem a liberação, nada carrega.
-    pub fn load(&mut self, cx: &mut Context<Self>) {
+    pub fn load(&mut self, cx: &mut gpui_kit::Context<Self>) {
         for (id, _) in std::mem::take(&mut self.loaded) {
             guests::leave(cx, &guest_id(&id));
         }
@@ -161,14 +181,19 @@ impl Community {
         }));
     }
 
-    fn receive(&mut self, id: String, package: Result<Package, LoadError>, cx: &mut Context<Self>) {
+    fn receive(
+        &mut self,
+        id: String,
+        package: Result<Package, LoadError>,
+        cx: &mut gpui_kit::Context<Self>,
+    ) {
         match package {
             Ok(package) => {
                 guests::join(cx, guest(&package));
                 let loaded = Loaded {
                     package: Rc::new(package),
                     log: Log::default(),
-                    worker: None,
+                    worker: OnceCell::new(),
                 };
                 self.loaded.insert(id, loaded);
             }
@@ -178,63 +203,93 @@ impl Community {
         }
     }
 
-    /// Chama o plugin, se está ligado. `note` é a nota do bloco, se é um bloco.
-    pub fn call(
-        &mut self,
-        id: &str,
-        message: Message,
-        note: Option<&VaultPath>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<Reply, Failure>> {
-        let (tell, told) = async_channel::bounded(1);
-        if let Some((call, worker)) = self.prepare(id, message, note, cx) {
-            worker.call(call, move |result| {
-                tell.try_send(result).ok();
-            });
+    /// Os plugins ligados com as linguagens de bloco de cada um. De uma que dois
+    /// desenham, fica o primeiro.
+    pub(crate) fn languages(&self, cx: &App) -> BTreeMap<String, String> {
+        let mut languages = BTreeMap::new();
+        for (id, loaded) in &self.loaded {
+            if is_on(cx, &guest_id(id)) {
+                for language in &loaded.package.manifest.contributes.blocks {
+                    let first = languages.entry(language.clone());
+                    first.or_insert_with(|| id.clone());
+                }
+            }
         }
-        // Sem quem responda, o canal já está fechado.
-        cx.background_executor()
-            .spawn(async move { told.recv().await.unwrap_or(Err(Failure::Stopped)) })
+        languages
     }
 
-    fn prepare(
-        &mut self,
+    /// O nome do plugin no idioma em uso.
+    pub(crate) fn name(&self, id: &str) -> String {
+        let loaded = self.loaded.get(id);
+        let name = loaded.map(|loaded| loaded.package.manifest.name.get(language().code()));
+        name.unwrap_or(id).to_owned()
+    }
+
+    /// O que o plugin sabe agora, com as cores de `look`. `note` é a nota do
+    /// bloco, se é um bloco.
+    pub fn context(
+        &self,
+        id: &str,
+        note: Option<&VaultPath>,
+        look: &component::Theme,
+        cx: &App,
+    ) -> Option<Context> {
+        let manifest = &self.loaded.get(id)?.package.manifest;
+        let store = self.store.as_ref()?.read(cx);
+        let mut context = context(&manifest.permissions, note, store, look, cx);
+        context.options = self.records.plugins.get(id)?.options(manifest);
+        Some(context)
+    }
+
+    /// Chama o plugin, se está ligado. O que `then` faz com a resposta roda na
+    /// thread dele: demorar ali só atrasa a ele.
+    pub fn call<T: Send + 'static>(
+        &self,
         id: &str,
         message: Message,
-        note: Option<&VaultPath>,
+        context: Context,
+        then: impl FnOnce(Reply) -> T + Send + 'static,
         cx: &App,
-    ) -> Option<(Call, &Worker)> {
+    ) -> Answered<T> {
+        let (tell, told) = async_channel::bounded(1);
+        if let Some(worker) = self.worker(id, cx) {
+            worker.call(Call { message, context }, move |result| {
+                tell.try_send(result.map(then)).ok();
+            });
+        }
+        Answered(told)
+    }
+
+    /// Chama o plugin sem esperar nada dele.
+    fn tell(&self, id: &str, message: Message, cx: &App) {
+        if let Some(context) = self.context(id, None, cx.theme(), cx) {
+            self.call(id, message, context, drop, cx);
+        }
+    }
+
+    fn worker(&self, id: &str, cx: &App) -> Option<&Worker> {
         if !is_on(cx, &guest_id(id)) {
             return None;
         }
-        let record = self.records.plugins.get(id)?;
-        let loaded = self.loaded.get_mut(id)?;
-        let manifest = &loaded.package.manifest;
-        let store = self.store.as_ref()?.read(cx);
-        let mut context = context(&manifest.permissions, note, store, cx);
-        context.options = record.options(manifest);
+        let loaded = self.loaded.get(id)?;
         let folder = self.folder.as_deref()?;
-        let worker = loaded.worker.get_or_insert_with(|| {
+        Some(loaded.worker.get_or_init(|| {
             let gate = Gate::new(
-                manifest.permissions.clone(),
+                loaded.package.manifest.permissions.clone(),
                 Store::new(data_file(folder, id)),
                 loaded.log.clone(),
                 Box::new(Window),
             );
-            Worker::start(
-                loaded.package.wasm.clone(),
-                Box::new(gate),
-                Limits::default(),
-            )
-        });
-        Some((Call { message, context }, worker))
+            let wasm = loaded.package.wasm.clone();
+            Worker::start(wasm, Box::new(gate), Limits::default())
+        }))
     }
 
     /// Encerra a thread de quem foi desligado.
-    fn rest(&mut self, cx: &mut Context<Self>) {
+    fn rest(&mut self, cx: &mut gpui_kit::Context<Self>) {
         for (id, loaded) in &mut self.loaded {
             if loaded.is_running() && !is_on(cx, &guest_id(id)) {
-                loaded.worker = None;
+                loaded.worker.take();
             }
         }
     }
@@ -256,7 +311,7 @@ fn guest(package: &Package) -> Guest {
         let run: Run = Rc::new(move |_, _, cx| {
             let message = Message::Command { id: id.clone() };
             with(cx, |community, cx| {
-                community.call(&plugin, message, None, cx).detach();
+                community.tell(&plugin, message, cx);
             });
         });
         GuestCommand {

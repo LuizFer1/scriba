@@ -14,5 +14,22 @@
   "community.problem.invalid": "is not valid",
   "community.problem.too_long": "is too long",
   "community.problem.repeated": "is repeated",
-  "community.problem.taken": "already belongs to Scriba"
+  "community.problem.taken": "already belongs to Scriba",
+  "community.retry": "Try again",
+  "community.waiting": "Waiting for the plugin…",
+  "community.failed.unfit": "{name} could not be loaded.",
+  "community.failed.time": "{name} did not answer in time.",
+  "community.failed.memory": "{name} went over the memory limit.",
+  "community.failed.crashed": "{name} stopped because of an error.",
+  "community.failed.stopped": "{name} was turned off.",
+  "community.part.unknown": "This part needs a newer Scriba.",
+  "community.part.cut": "The content is too large, and the rest was left out.",
+  "community.link.refused": "Scriba does not open this address: {target}",
+  "community.svg.invalid": "The drawing is not a valid SVG: {error}",
+  "community.svg.element": "The drawing uses {name}, which Scriba does not accept.",
+  "community.svg.attribute": "The drawing uses the attribute {name}, which Scriba does not accept.",
+  "community.svg.value": "The value of the drawing's attribute {name} is not accepted.",
+  "community.svg.layers": "The drawing has too many transparencies, one inside the other.",
+  "community.svg.too_large": "The drawing is too large.",
+  "community.svg.no_size": "The drawing does not say its size."
 }

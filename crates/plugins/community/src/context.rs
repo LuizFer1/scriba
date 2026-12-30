@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component;
 use gpui_kit::{App, Hsla, Rgba};
 use scriba_community::{API, Permission};
 use scriba_core::vault::{ExcludedFolders, VaultPath};
@@ -12,17 +12,18 @@ use scriba_shell::views::runtime::last_note;
 use scriba_shell::workspace::store::VaultStore;
 
 /// O contexto de uma chamada a um plugin com estas permissões. `note` é a nota
-/// do bloco; sem ela, vale a que está em foco.
+/// do bloco; sem ela, vale a que está em foco. As cores são as de `look`.
 pub fn context(
     granted: &BTreeSet<Permission>,
     note: Option<&VaultPath>,
     store: &VaultStore,
+    look: &component::Theme,
     cx: &App,
 ) -> Context {
     let mut context = Context::default();
     context.api = API.to_owned();
     context.language = language().code().to_owned();
-    context.theme = theme(cx);
+    context.theme = theme(look);
     context.vault = store
         .root()
         .and_then(|root| Some(root.file_name()?.to_string_lossy().into_owned()));
@@ -38,8 +39,7 @@ pub fn context(
     context
 }
 
-fn theme(cx: &App) -> Theme {
-    let ours = cx.theme();
+fn theme(ours: &component::Theme) -> Theme {
     let mut theme = Theme::default();
     theme.dark = ours.mode.is_dark();
     theme.background = hex(ours.background);

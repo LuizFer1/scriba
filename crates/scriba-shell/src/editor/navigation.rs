@@ -2,7 +2,35 @@
 
 use super::*;
 
+/// Onde o cursor fica ao clicar no desenho de um bloco: o começo do corpo do
+/// bloco `unit`; sem corpo, o fim da linha vazia dentro dele ou da que o abre.
+fn first_body_line(text: &str, unit: &Unit) -> Option<usize> {
+    let mut segments = unit.segments.iter();
+    if let Some(body) = segments.find(|segment| segment.role == preview::Role::Content) {
+        return Some(body.range.start);
+    }
+    let block = text.get(unit.range.clone())?;
+    let blank = usize::from(block.lines().count() > 2);
+    let before: usize = block.split_inclusive('\n').take(blank).map(str::len).sum();
+    let line = block.lines().nth(blank).map_or(0, str::len);
+    Some(unit.range.start + before + line)
+}
+
 impl MarkdownEditor {
+    /// Põe o cursor no bloco de código `unit`, desenhado por outro, para a
+    /// pessoa o editar.
+    pub fn enter_block(&mut self, unit: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let units = self.units.clone();
+        let Some(at) = units
+            .get(unit)
+            .and_then(|unit| first_body_line(self.text(), unit))
+        else {
+            return;
+        };
+        window.focus(&self.focus_handle, cx);
+        self.select(at..at, cx);
+    }
+
     /// A geometria da unidade, se o último quadro a desenhou com o texto atual
     /// e revelada como está agora.
     pub(super) fn leaf(

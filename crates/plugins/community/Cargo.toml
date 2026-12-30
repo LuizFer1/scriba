@@ -13,3 +13,4 @@ scriba-community.workspace = true
 scriba-core.workspace = true
 scriba-plugin-api.workspace = true
 scriba-shell.workspace = true
+serde_json.workspace = true

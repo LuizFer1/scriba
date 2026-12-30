@@ -1,15 +1,17 @@
 //! Passe sobre os eventos do pulldown-cmark que escreve o corpo em HTML.
 
+use std::cell::RefCell;
 use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Parser, Tag, TagEnd};
 
 use super::callouts::Callouts;
 use super::embed::{Pending, Scope, is_embed, render};
-use super::{LATER, results};
+use super::{Host, LATER, results};
 use scriba_core::blocks::BlockResult;
 use scriba_core::markup;
 use scriba_core::preview::parser_options;
+use scriba_core::vault::VaultPath;
 
 pub(super) fn escape(text: &str) -> String {
     let mut out = String::new();
@@ -45,6 +47,20 @@ fn markers(source: &str) -> Vec<Marker> {
             ]
         })
         .collect()
+}
+
+/// O HTML de um texto que não é do vault: nada nele abre um endereço nem puxa
+/// outra nota.
+pub(super) fn outside(text: &str) -> String {
+    struct Nobody;
+    impl Host for Nobody {}
+    let Ok(nowhere) = VaultPath::new("x.md") else {
+        return escape(text);
+    };
+    let later = RefCell::default();
+    let mut scope = Scope::root(&Nobody, &nowhere, &later);
+    scope.outside = true;
+    body(text, &scope)
 }
 
 /// Corpo HTML da nota, sem frontmatter nem comentários.
@@ -111,7 +127,7 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
                 link_type,
                 ref dest_url,
                 ..
-            }) if drops_link(link_type, dest_url) => {
+            }) if scope.outside || drops_link(link_type, dest_url) => {
                 in_internal = true;
             }
             Event::End(TagEnd::Link) if in_internal => in_internal = false,
@@ -128,7 +144,7 @@ pub(super) fn body(source: &str, scope: &Scope) -> String {
 /// Um bloco com linguagem: o resultado do Host ou o código escapado.
 fn code_block<'a>(scope: &Scope, info: CowStr<'a>, body: String, out: &mut Vec<Event<'a>>) {
     let language = info.split_whitespace().next().unwrap_or_default();
-    match scope.host.block(language, &body) {
+    match scope.host.block(language, &body, scope.from) {
         Some(BlockResult::Later(run)) => {
             scope.later.borrow_mut().push(run);
             out.push(Event::Html(LATER.into()));

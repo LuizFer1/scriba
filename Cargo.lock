@@ -7563,11 +7563,14 @@ version = "0.2.12"
 dependencies = [
  "getrandom 0.4.4",
  "jiff 0.2.46",
+ "resvg",
+ "roxmltree",
  "scriba-core",
  "scriba-plugin-api",
  "semver",
  "serde",
  "serde_json",
+ "svgtypes",
  "tempfile",
  "wasmi",
  "wat",
@@ -7591,6 +7594,13 @@ dependencies = [
  "tar",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "scriba-example-barras"
+version = "1.0.0"
+dependencies = [
+ "scriba-plugin-api",
 ]
 
 [[package]]
@@ -7703,6 +7713,7 @@ dependencies = [
  "scriba-core",
  "scriba-plugin-api",
  "scriba-shell",
+ "serde_json",
 ]
 
 [[package]]
@@ -7835,6 +7846,14 @@ dependencies = [
  "unicode-segmentation",
  "ureq",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "scriba-test-mirror"
+version = "0.0.0"
+dependencies = [
+ "scriba-plugin-api",
+ "serde_json",
 ]
 
 [[package]]

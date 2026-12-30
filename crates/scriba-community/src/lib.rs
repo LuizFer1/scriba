@@ -1,8 +1,10 @@
 //! Os plugins da comunidade: o motor que os roda isolados, o pacote, as
 //! permissões e o catálogo. Não conhece a janela.
 
+pub mod content;
 mod engine;
 mod gate;
+mod link;
 mod log;
 pub mod manifest;
 mod package;
@@ -10,10 +12,12 @@ mod permission;
 mod problem;
 pub mod records;
 mod store;
+pub mod svg;
 mod worker;
 
 pub use engine::{Engine, Failure, Host, Limits, Stop};
 pub use gate::Gate;
+pub use link::site;
 pub use log::{Line, Log};
 pub use manifest::{Manifest, Surroundings};
 pub use package::Package;

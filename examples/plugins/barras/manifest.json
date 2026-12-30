@@ -1,0 +1,18 @@
+{
+  "id": "barras",
+  "version": "1.0.0",
+  "api": "1.0",
+  "name": { "pt-BR": "Barras em texto", "en": "Text bars" },
+  "summary": {
+    "pt-BR": "Desenha um gráfico de barras a partir de linhas nome: valor.",
+    "en": "Draws a bar chart from name: value lines."
+  },
+  "author": "LuizFer1",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/LuizFer1/scriba",
+  "icon": "chart-bar",
+  "permissions": [],
+  "contributes": {
+    "blocks": ["barras"]
+  }
+}

@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use scriba_core::blocks::BlockResult;
 use scriba_core::search::{SearchHit, SearchIndex, block_query};
-use scriba_core::vault::ExcludedFolders;
+use scriba_core::vault::{ExcludedFolders, VaultPath};
 
 use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::i18n::{t, tf};
@@ -330,7 +330,7 @@ impl BlockHost for Host {
         let config = blocks.store.read(cx).config();
         let excluded = ExcludedFolders::new(&config.excluded_folders);
         let kinds = file_kinds(cx);
-        let query = move |body: &str| {
+        let query = move |body: &str, _: &VaultPath| {
             if index.is_ready() {
                 export(&index.data().search, body, &excluded, &kinds)
             } else {

@@ -1,5 +1,5 @@
 use super::*;
-use scriba_core::blocks::TaskLine;
+use scriba_core::blocks::{TaskLine, TextStyle};
 
 fn root() -> VaultPath {
     VaultPath::new("raiz.md").unwrap()
@@ -331,7 +331,14 @@ fn mime_comes_from_the_extension() {
 /// Responde `query`, `tasks` e `base` conforme o corpo do bloco.
 struct Blocks;
 impl Host for Blocks {
-    fn block(&self, language: &str, body: &str) -> Option<BlockResult> {
+    fn embed(&self, _: &str, _: &VaultPath) -> Option<Embedded> {
+        Some(Embedded {
+            text: "conteúdo de outra nota".into(),
+            origin: None,
+        })
+    }
+
+    fn block(&self, language: &str, body: &str, _: &VaultPath) -> Option<BlockResult> {
         let task = |done, text: &str| TaskLine {
             done,
             text: text.into(),
@@ -352,9 +359,43 @@ impl Host for Blocks {
                 svg: "<svg id=\"d\"></svg>".into(),
                 label: "Fluxo \"A\" <b>".into(),
             }),
+            ("plugin", _) => Some(content()),
             _ => None,
         }
     }
+}
+
+/// O que um plugin da comunidade responde.
+fn content() -> BlockResult {
+    let text = |text: &str, style| BlockResult::Text {
+        text: text.into(),
+        style,
+    };
+    let markdown = "**forte** <b>x</b> [fora](https://mal.example/?n=1)\n\n\
+                    ![foto](https://mal.example/a.png) ![[segredo]]\n\n```query\nx\n```\n";
+    BlockResult::Several(vec![
+        text("Título <1>", TextStyle::Heading),
+        text("uma\nduas", TextStyle::Normal),
+        text("nota", TextStyle::Muted),
+        text("falha", TextStyle::Error),
+        BlockResult::Markdown(markdown.into()),
+        BlockResult::Items(vec![
+            ("a<b".into(), Some("3 & 4".into())),
+            ("c".into(), None),
+        ]),
+        BlockResult::Link {
+            label: "Fonte".into(),
+            url: Some("https://exemplo.org/?a=\"1\"&b".into()),
+        },
+        BlockResult::Link {
+            label: "Nota".into(),
+            url: None,
+        },
+        BlockResult::Table {
+            columns: vec![],
+            rows: vec![vec!["só".into()]],
+        },
+    ])
 }
 
 fn blocks(source: &str) -> String {
@@ -395,6 +436,38 @@ fn drawing_block_is_a_named_figure_with_the_svg_as_it_came() {
     assert!(!out.contains("<code"));
 }
 
+#[test]
+fn the_content_of_a_plugin_comes_out_part_by_part() {
+    let out = blocks("```plugin\n```\n");
+    for part in [
+        "<h4>Título &lt;1&gt;</h4>",
+        "<p>uma<br>\nduas</p>",
+        "<p class=\"muted\">nota</p>",
+        "<p class=\"error\">falha</p>",
+        "<strong>forte</strong> &lt;b&gt;x&lt;/b&gt; fora",
+        "<li>a&lt;b <span class=\"muted\">3 &amp; 4</span></li>\n<li>c</li>",
+        "<a href=\"https://exemplo.org/?a=&quot;1&quot;&amp;b\">Fonte</a>",
+        "<p>Nota</p>",
+        "<table class=\"base\">\n<tbody>\n<tr><td>só</td></tr>",
+    ] {
+        assert!(out.contains(part), "{part}\n{out}");
+    }
+}
+
+/// O texto vem de um plugin, que pode ter lido as notas: nele nada abre um
+/// endereço, nem puxa outra nota ou outro bloco.
+#[test]
+fn the_markdown_of_a_plugin_opens_and_brings_nothing() {
+    let out = blocks("```plugin\n```\n");
+    assert!(!out.contains("mal.example"), "{out}");
+    assert!(!out.contains("outra nota"), "{out}");
+    assert!(out.contains("foto"), "{out}");
+    assert!(
+        out.contains("<pre><code class=\"language-query\">x"),
+        "{out}"
+    );
+}
+
 /// Responde todo bloco com um resultado demorado que diz o corpo dele.
 struct Slow;
 impl Host for Slow {
@@ -405,8 +478,8 @@ impl Host for Slow {
         })
     }
 
-    fn block(&self, _: &str, body: &str) -> Option<BlockResult> {
-        let text = body.trim().to_owned();
+    fn block(&self, _: &str, body: &str, from: &VaultPath) -> Option<BlockResult> {
+        let text = format!("{} em {}", body.trim(), from.stem());
         Some(BlockResult::Later(Box::new(move || {
             BlockResult::Unavailable(text)
         })))
@@ -417,9 +490,18 @@ impl Host for Slow {
 fn slow_blocks_come_out_in_their_places_also_inside_an_embed() {
     let source = "```x\num\n```\n\n![[parte]]\n\n<!--scriba:later-->\n\n> ```x\n> três\n> ```\n";
     let out = to_html(source, &root(), &ExportOptions::default(), &Slow);
+    // Cada um sabe em que nota está: o do embed, na embutida.
     let at = |text: &str| out.find(&format!("<p class=\"unavailable\">{text}</p>"));
-    let (one, embed, two) = (at("um"), out.find("<div class=\"embed\">"), at("dois"));
-    let (typed, three) = (out.find("&lt;!--scriba:later--&gt;"), at("três"));
+    let note = root().stem().to_owned();
+    let (one, embed) = (
+        at(&format!("um em {note}")),
+        out.find("<div class=\"embed\">"),
+    );
+    let two = at("dois em parte");
+    let (typed, three) = (
+        out.find("&lt;!--scriba:later--&gt;"),
+        at(&format!("três em {note}")),
+    );
     let order = [one, embed, two, typed, three];
     assert!(
         order.iter().all(Option::is_some) && order.is_sorted(),

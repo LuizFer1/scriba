@@ -9,6 +9,7 @@ use std::time::Duration;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use scriba_core::blocks::BlockResult;
+use scriba_core::vault::VaultPath;
 use scriba_shell::app;
 use scriba_shell::editor::{CodeBlock, MarkdownEditor};
 use scriba_shell::plugins::Registrar;
@@ -590,7 +591,7 @@ impl BlockHost for Host {
         let renderer = cx.svg_renderer();
         let palette = view::palette(&theme::light_theme(cx), cx);
         let count = Cell::new(0);
-        let export = move |body: &str| {
+        let export = move |body: &str, _: &VaultPath| {
             let nth = count.replace(count.get() + 1);
             let (renderer, palette, body) = (renderer.clone(), palette.clone(), body.to_owned());
             BlockResult::Later(Box::new(move || match drawn(&renderer, &body, &palette) {

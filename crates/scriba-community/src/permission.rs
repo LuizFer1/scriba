@@ -55,7 +55,7 @@ impl fmt::Display for Permission {
 
 /// Um nome de domínio, em minúsculas e ASCII: nem número de IP, nem nome de
 /// rede local, nem porta, nem `*`.
-fn is_public_name(host: &str) -> bool {
+pub(crate) fn is_public_name(host: &str) -> bool {
     let labels: Vec<&str> = host.split('.').collect();
     let letters = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     let valid = |label: &&str| {

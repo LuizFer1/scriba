@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use scriba_core::blocks::BlockResult;
+use scriba_core::vault::VaultPath;
 use scriba_shell::editor::MarkdownEditor;
 use scriba_shell::i18n::t;
 use scriba_shell::plugins::Registrar;
@@ -75,7 +76,7 @@ impl BlockHost for Host {
     fn exporters<'a>(&self, cx: &'a App) -> Vec<(&'static str, BlockExporter<'a>)> {
         let panel = self.0.read(cx).panel().clone();
         let count = Cell::new(0);
-        let run = move |body: &str| {
+        let run = move |body: &str, _: &VaultPath| {
             let nth = count.replace(count.get() + 1);
             let vault = panel.vault.read(cx).fs.as_ref();
             let data = panel.index.read(cx).data();

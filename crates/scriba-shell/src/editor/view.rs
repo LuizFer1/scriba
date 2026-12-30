@@ -17,6 +17,9 @@ fn own<A: Action>(
 
 impl Render for MarkdownEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.still {
+            return self.render_still(window, cx).into_any_element();
+        }
         let theme = cx.theme();
         let family = if self.mode == EditorMode::Source {
             self.mono_family(cx)
@@ -173,5 +176,6 @@ impl Render for MarkdownEditor {
             .children(self.render_find(cx))
             .children(self.render_hint())
             .children(self.render_completion(window, cx))
+            .into_any_element()
     }
 }

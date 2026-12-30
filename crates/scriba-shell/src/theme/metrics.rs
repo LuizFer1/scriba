@@ -639,6 +639,15 @@ pub const RECORD_LEVEL_WIDTH: f32 = 3.;
 pub const RECORD_LEVEL_GAP: f32 = 2.;
 pub const RECORD_LEVEL_HEIGHTS: [f32; 5] = [4., 6., 8., 10., 12.];
 
+/// O conteúdo de um plugin da comunidade.
+pub const PROBLEM_ICON: f32 = 16.;
+pub const PROBLEM_PADDING: f32 = 14.;
+pub const PROBLEM_BUTTON: f32 = 28.;
+/// Uma linha de lista ou de tabela de um plugin.
+pub const PART_ROW: f32 = 30.;
+pub const PART_FIELD: f32 = 240.;
+pub const PART_CHECK: f32 = 16.;
+
 /// O canvas mede em px; os passos do kit são em rem, de 15 px aqui.
 pub const SPACE_0P5: f32 = 2.;
 #[allow(dead_code)]

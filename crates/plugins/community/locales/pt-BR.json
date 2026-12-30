@@ -14,5 +14,22 @@
   "community.problem.invalid": "não é válido",
   "community.problem.too_long": "é longo demais",
   "community.problem.repeated": "está repetido",
-  "community.problem.taken": "já é do Scriba"
+  "community.problem.taken": "já é do Scriba",
+  "community.retry": "Tentar de novo",
+  "community.waiting": "Esperando o plugin…",
+  "community.failed.unfit": "{name} não pôde ser carregado.",
+  "community.failed.time": "{name} não respondeu a tempo.",
+  "community.failed.memory": "{name} passou do limite de memória.",
+  "community.failed.crashed": "{name} parou por um erro.",
+  "community.failed.stopped": "{name} foi desligado.",
+  "community.part.unknown": "Esta parte precisa de um Scriba mais novo.",
+  "community.part.cut": "O conteúdo é grande demais, e o resto ficou de fora.",
+  "community.link.refused": "O Scriba não abre este endereço: {target}",
+  "community.svg.invalid": "O desenho não é um SVG válido: {error}",
+  "community.svg.element": "O desenho usa {name}, que o Scriba não aceita.",
+  "community.svg.attribute": "O desenho usa o atributo {name}, que o Scriba não aceita.",
+  "community.svg.value": "O valor do atributo {name} do desenho não é aceito.",
+  "community.svg.layers": "O desenho tem transparências demais, uma dentro da outra.",
+  "community.svg.too_large": "O desenho é grande demais.",
+  "community.svg.no_size": "O desenho não diz o tamanho dele."
 }

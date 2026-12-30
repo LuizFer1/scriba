@@ -126,7 +126,7 @@ fn changed(cx: &mut App) {
 
 /// O texto vivo até o fim do processo, que é o que os registros guardam. Cada
 /// um é guardado uma vez, por mais que o plugin saia e volte.
-fn keep(text: &str) -> &'static str {
+pub fn keep(text: &str) -> &'static str {
     static KEPT: LazyLock<Mutex<BTreeSet<&'static str>>> = LazyLock::new(Mutex::default);
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = kept.get(text) {

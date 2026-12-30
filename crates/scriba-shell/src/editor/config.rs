@@ -46,6 +46,12 @@ impl MarkdownEditor {
         self.raised = true;
     }
 
+    /// O texto aparece inteiro, da altura dele, e parado: nada nele se edita, se
+    /// clica nem abre.
+    pub fn set_still(&mut self) {
+        self.still = true;
+    }
+
     /// Textos que o editor mostra, vindos das traduções do app.
     pub fn set_labels(&mut self, labels: EditorLabels, cx: &mut Context<Self>) {
         if labels != self.labels {

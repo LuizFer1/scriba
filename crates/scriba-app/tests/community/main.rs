@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, Entity, TestAppContext, VisualTestContext};
 use scriba_app::settings::Settings;
 use scriba_community::{Failure, Origin, Package, Record, Records};
@@ -18,6 +19,7 @@ use tempfile::TempDir;
 #[path = "../../../scriba-community/tests/support/mod.rs"]
 mod wasm;
 
+mod blocks;
 mod check;
 mod loading;
 
@@ -49,14 +51,19 @@ impl Config {
             on: BTreeMap::new(),
         };
         for id in ids {
-            let folder = config.folder(id);
-            write_example(id, &folder);
-            let package = Package::from_folder(&folder, AROUND).unwrap();
-            let record = Record::accepted(&package.manifest, Origin::Folder(folder));
-            config.records.plugins.insert((*id).to_owned(), record);
-            config.on.insert(format!("community.{id}"), true);
+            write_example(id, &config.folder(id));
+            config.accept(id);
         }
         config
+    }
+
+    /// Aceita o plugin escrito na pasta dele, e o liga.
+    fn accept(&mut self, id: &str) {
+        let folder = self.folder(id);
+        let package = Package::from_folder(&folder, AROUND).unwrap();
+        let record = Record::accepted(&package.manifest, Origin::Folder(folder));
+        self.records.plugins.insert(id.to_owned(), record);
+        self.on.insert(format!("community.{id}"), true);
     }
 
     fn folder(&self, id: &str) -> PathBuf {
@@ -87,8 +94,11 @@ fn write_example(id: &str, folder: &Path) {
     std::fs::create_dir_all(folder).unwrap();
     let manifest = example.join(id).join("manifest.json");
     std::fs::copy(manifest, folder.join("manifest.json")).unwrap();
-    let wasm = wasm::wasm(&format!("scriba-example-{id}"));
-    std::fs::write(folder.join("plugin.wasm"), wasm).unwrap();
+    write_wasm(&format!("scriba-example-{id}"), folder);
+}
+
+fn write_wasm(package: &str, folder: &Path) {
+    std::fs::write(folder.join("plugin.wasm"), wasm::wasm(package)).unwrap();
 }
 
 fn plugins(cx: &mut VisualTestContext) -> Entity<Community> {
@@ -110,13 +120,15 @@ fn until(cx: &mut VisualTestContext, mut ready: impl FnMut(&mut VisualTestContex
 /// Chama o plugin direto e espera a resposta.
 fn call(cx: &mut VisualTestContext, id: &str, message: Message) -> Result<Reply, Failure> {
     let community = plugins(cx);
-    let task = cx.update(|_, cx| {
-        community.update(cx, |community, cx| community.call(id, message, None, cx))
+    let answered = cx.update(|_, cx| {
+        let community = community.read(cx);
+        let context = community.context(id, None, cx.theme(), cx);
+        community.call(id, message, context.unwrap_or_default(), |reply| reply, cx)
     });
     let answer = Rc::new(RefCell::new(None));
     let slot = answer.clone();
     cx.update(|_, cx| {
-        cx.spawn(async move |_| *slot.borrow_mut() = Some(task.await))
+        cx.spawn(async move |_| *slot.borrow_mut() = Some(answered.wait().await))
             .detach();
     });
     until(cx, |_| answer.borrow().is_some());

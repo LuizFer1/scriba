@@ -1,10 +1,14 @@
 //! Os plugins da comunidade dentro do Scriba. O motor, o pacote e o catálogo
 //! ficam em `scriba-community`, que não conhece a janela.
 
+mod blocks;
 mod check;
+mod content;
 mod context;
+mod export;
 mod service;
 
+pub use blocks::Blocks;
 pub use check::{AROUND, check, explain};
 pub use service::{Community, community, use_folder};
 

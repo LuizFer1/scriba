@@ -62,8 +62,9 @@ pub trait Host {
         None
     }
 
-    /// O resultado do bloco de código `language`; sem resposta, sai como código.
-    fn block(&self, _language: &str, _body: &str) -> Option<BlockResult> {
+    /// O resultado do bloco de código `language` da nota `from`; sem resposta,
+    /// sai como código.
+    fn block(&self, _language: &str, _body: &str, _from: &VaultPath) -> Option<BlockResult> {
         None
     }
 }
