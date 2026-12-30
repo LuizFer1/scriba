@@ -286,7 +286,8 @@ pub(crate) fn measure(
     probe.absolute().w_full().h(px(0.))
 }
 
-/// Abre a nota que o plugin citou.
+/// Abre a nota que o plugin citou, pelo nome que ela tem no disco: por outro,
+/// uma de pasta excluída não pareceria uma.
 fn open_note(panel: &PanelContext, note: &str, window: &mut Window, cx: &mut App) {
     let Ok(path) = VaultPath::new(note) else {
         return;
@@ -294,7 +295,12 @@ fn open_note(panel: &PanelContext, note: &str, window: &mut Window, cx: &mut App
     let workspace = panel.workspace.clone();
     window.defer(cx, move |window, cx| {
         let open = |workspace: &mut Workspace, cx: &mut Context<Workspace>| {
-            workspace.open_note(&path, false, window, cx);
+            let real = workspace
+                .fs(cx)
+                .and_then(|fs| fs.vault().real_path(&path).ok());
+            if let Some(real) = real {
+                workspace.open_note(&real, false, window, cx);
+            }
         };
         workspace.update(cx, open).ok();
     });

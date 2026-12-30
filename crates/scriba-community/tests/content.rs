@@ -1,7 +1,7 @@
 //! O teto do que um plugin mostra.
 
-use scriba_community::content::{MAX_BYTES, MAX_LINES, fit};
-use scriba_plugin_api::{Content, Item, Part};
+use scriba_community::content::{MAX_BYTES, MAX_COLUMNS, MAX_LINES, fit};
+use scriba_plugin_api::{Choice, Content, Item, Part};
 
 #[test]
 fn what_fits_stays_whole() {
@@ -48,13 +48,6 @@ fn a_list_a_table_and_the_parts_are_cut_together() {
     let buttons = vec![Part::button("x", "X"); MAX_LINES + 5];
     let (content, cut) = fit(buttons.into());
     assert!(cut && content.parts.len() == MAX_LINES);
-    // Uma linha com células demais pesa pelos bytes.
-    let wide = Part::Table {
-        columns: vec![],
-        rows: vec![vec![String::new(); MAX_BYTES + 1]],
-    };
-    let (content, cut) = fit(Content::default().with(wide));
-    assert!(cut && content == Content::default());
 }
 
 #[test]
@@ -63,4 +56,27 @@ fn a_drawing_or_a_field_is_never_half() {
     let (content, cut) = fit(Content::svg(svg, "x").with(Part::text("fim")));
     assert!(cut);
     assert_eq!(content, Content::default());
+}
+
+/// Cada célula vazia pesa um byte, mas ocupa a tela toda vez que ela é pintada.
+#[test]
+fn a_wide_table_and_a_long_choice_are_cut_too() {
+    let table = |columns: usize, cells: usize| Part::Table {
+        columns: vec!["c".into(); columns],
+        rows: vec![vec![String::new(); cells], vec!["a".into()]],
+    };
+    let whole = Content::default().with(table(MAX_COLUMNS, MAX_COLUMNS));
+    assert_eq!(fit(whole.clone()), (whole.clone(), false));
+    let wide = Content::default().with(table(MAX_COLUMNS + 1, 100_000));
+    assert_eq!(fit(wide), (whole, true));
+    let select = |count: usize| Part::Select {
+        id: "x".into(),
+        label: "X".into(),
+        value: String::new(),
+        choices: vec![Choice::new("", ""); count],
+    };
+    let whole = Content::default().with(select(MAX_LINES - 1));
+    assert_eq!(fit(whole.clone()), (whole, false));
+    let long = Content::default().with(select(MAX_LINES));
+    assert_eq!(fit(long), (Content::default(), true));
 }

@@ -91,16 +91,17 @@ impl Draft {
         })
     }
 
-    /// Junta o plugin compilado em `built`, se há um, tira os que saíram da
-    /// lista e grava em `out` os arquivos novos.
+    /// Junta o plugin compilado, se há um, tira os que saíram da lista e grava em
+    /// `out` os arquivos novos. `built` diz qual foi compilado e em que pasta
+    /// está: o id do manifesto, sozinho, seria a palavra de quem o escreveu.
     pub fn update(
         mut self,
         listings: &Listings,
-        built: Option<&Path>,
+        built: Option<(&str, &Path)>,
         out: &Path,
     ) -> Result<Self, String> {
-        if let Some(built) = built {
-            let entry = self.pack(listings, built, out)?;
+        if let Some((id, folder)) = built {
+            let entry = self.pack(listings, id, folder, out)?;
             self.plugins.retain(|old| old.id() != entry.id());
             self.plugins.push(entry);
         }
@@ -110,7 +111,13 @@ impl Draft {
         Ok(self)
     }
 
-    fn pack(&self, listings: &Listings, built: &Path, out: &Path) -> Result<Entry, String> {
+    fn pack(
+        &self,
+        listings: &Listings,
+        asked: &str,
+        built: &Path,
+        out: &Path,
+    ) -> Result<Entry, String> {
         let package = Package::from_folder(built, AROUND).map_err(|error| format!("{error:?}"))?;
         let Manifest {
             id,
@@ -118,6 +125,9 @@ impl Draft {
             repository,
             ..
         } = &package.manifest;
+        if id != asked {
+            return Err(format!("{asked}: o manifesto diz que o plugin é {id}"));
+        }
         let source = listings.plugins.get(id);
         let source = source.ok_or_else(|| format!("{id} não está na lista"))?;
         if source.repository != *repository {

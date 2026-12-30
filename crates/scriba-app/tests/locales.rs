@@ -26,7 +26,7 @@ const CRATES: &[&str] = &[
 ];
 
 /// Quantas chaves há em cada idioma, somando os crates.
-const TOTAL_KEYS: usize = 2075;
+const TOTAL_KEYS: usize = 2078;
 
 const LANGS: [&str; 2] = ["pt-BR", "en"];
 

@@ -222,6 +222,25 @@ fn a_version_that_asks_for_more_waits_for_the_person(cx: &mut TestAppContext) {
     assert_eq!(record.permissions.len(), 1);
 }
 
+/// Com a internet, um bloco novo leva para fora o que se escreve nele.
+#[gpui_kit::test]
+fn a_new_block_of_who_uses_the_internet_waits_for_the_person(cx: &mut TestAppContext) {
+    let mut config = mirror("\"network:a.com\"");
+    config.records.plugins.get_mut(MIRROR).unwrap().blocks = ["outro".to_owned()].into();
+    let dir = vault(&NOTE);
+    let (shell, cx) = config.open(cx, dir.path());
+    open_tab(&shell, cx);
+    settle(cx);
+    assert!(!loaded(cx));
+    click(cx, "community-row-espelho");
+    click(cx, "community-review");
+    until(cx, |cx| has(cx, "plugin-asks-blocks"));
+    click(cx, "plugin-allow-ok");
+    until(cx, loaded);
+    let record = saved(&config).plugins.remove(MIRROR).unwrap();
+    assert!(record.blocks.contains(MIRROR));
+}
+
 #[gpui_kit::test]
 fn uninstalling_erases_what_is_the_plugins_and_not_the_folder(cx: &mut TestAppContext) {
     let config = mirror("");

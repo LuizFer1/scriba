@@ -5,7 +5,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use scriba_community::content::fit;
 use scriba_community::{LoadError, Manifest, Origin};
+use scriba_plugin_api::{Content, Part};
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{language, t, tf};
 use scriba_shell::settings_page::parts;
@@ -128,11 +130,7 @@ pub(super) fn known(manifest: &Manifest, waiting: Option<AnyElement>, cx: &App) 
         cx,
     );
     let head = head(icon, words, cx).into_any_element();
-    let access = access::all(
-        &manifest.permissions,
-        !manifest.contributes.blocks.is_empty(),
-    );
-    let access = access.into_iter().map(|line| line.draw(cx));
+    let access = access::all(manifest).into_iter().map(|line| line.draw(cx));
     parts::card(std::iter::once(head).chain(waiting).chain(access), cx)
 }
 
@@ -267,9 +265,19 @@ fn place(id: &str, folder: SharedString, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// O começo do README, se é longo demais para desenhar de uma vez.
+fn shortened(text: &str) -> String {
+    let (content, _) = fit(Content::markdown(text));
+    match content.parts.into_iter().next() {
+        Some(Part::Markdown { text }) => text,
+        _ => String::new(),
+    }
+}
+
 /// O README, só para ler: nenhuma imagem da internet nem bloco de plugin.
 pub(super) fn readme_view(id: &str, text: &str, window: &mut Window, cx: &mut App) -> Div {
     let key = SharedString::from(format!("community-readme-{id}"));
+    let text = shortened(text);
     let text = text.trim_end();
     let start = text.to_owned();
     let view = window.use_keyed_state(key, cx, move |_, cx| {
@@ -313,4 +321,21 @@ fn actions(id: &str, with_log: bool, cx: &App) -> Div {
                     .child(show),
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use scriba_community::content::MAX_LINES;
+
+    use super::shortened;
+
+    #[test]
+    fn a_long_readme_shows_only_its_start() {
+        assert_eq!(shortened("# a\n\nb\n"), "# a\n\nb\n");
+        assert_eq!(shortened(""), "");
+        assert_eq!(
+            shortened(&"a\n".repeat(MAX_LINES * 9)).lines().count(),
+            MAX_LINES
+        );
+    }
 }

@@ -3,7 +3,7 @@
 //! ```text
 //! next  --repo <pasta> [--published <index.signed> --key <chave.txt>]
 //!       o próximo plugin a compilar, em linhas para o GITHUB_OUTPUT
-//! index --repo <pasta> --out <pasta> [--published ... --key ...] [--built <pasta>]
+//! index --repo <pasta> --out <pasta> [--published ... --key ...] [--id <id> --built <pasta>]
 //!       grava o pacote compilado e o rascunho do índice
 //! sign  --out <pasta> --key <chave.txt>
 //!       troca o rascunho por index.signed, com SCRIBA_CATALOG_KEY
@@ -22,7 +22,7 @@ use scriba_core::update::sign::SecretKey;
 
 const VARIABLE: &str = "SCRIBA_CATALOG_KEY";
 const DRAFT: &str = "draft.json";
-const NAMES: [&str; 5] = ["--repo", "--out", "--published", "--key", "--built"];
+const NAMES: [&str; 6] = ["--repo", "--out", "--published", "--key", "--id", "--built"];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -100,7 +100,10 @@ fn next(paths: &Paths) -> Result<(), String> {
 fn index(paths: &Paths) -> Result<(), String> {
     let listings = Listings::read(paths.get("--repo")?)?;
     let out = paths.get("--out")?;
-    let built = paths.0.get("--built").map(PathBuf::as_path);
+    let built = match paths.0.get("--id") {
+        Some(id) => Some((&*id.to_string_lossy(), paths.get("--built")?)),
+        None => None,
+    };
     let draft = paths.published()?.update(&listings, built, out)?;
     let text = serde_json::to_vec(&draft).map_err(|error| error.to_string())?;
     write(&out.join(DRAFT), &text)

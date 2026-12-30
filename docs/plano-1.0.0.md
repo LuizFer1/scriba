@@ -47,7 +47,7 @@ Código: `target-referencia/proto-motor/` (fora do git).
 | C3 | O plugin compila para `wasm32-unknown-unknown`. Qualquer importação que não seja do módulo `scriba` é recusada. | Esse alvo não pede nada do sistema. Quem escreve só precisa do Rust e de um `rustup target add` |
 | C4 | Cada plugin roda na sua thread, uma chamada por vez. Um pedido que precisa da janela (editar, abrir) entra numa fila: um por plugin a cada quadro. | Um plugin lento atrasa a si mesmo, e não a janela |
 | C5 | Uma falha descarta a memória do plugin. A chamada seguinte começa do zero. | Não sobra estado pela metade |
-| C6 | O id é `[a-z0-9-]`, de 3 a 40 letras. Por dentro ele leva o prefixo `community.`. Uma linguagem de bloco que já é do Scriba é recusada, e um atalho sugerido só vale se estiver livre. | Um plugin da comunidade não se passa por um oficial nem toma o lugar dele |
+| C6 | O id é `[a-z0-9-]`, de 3 a 40 letras. Por dentro ele leva o prefixo `community.`. Uma linguagem de bloco que já é do Scriba, ou comum em notas (`json`, `bash`), é recusada. Um atalho sugerido começa com Ctrl, Alt ou uma tecla de função, e só vale se estiver livre. | Um plugin da comunidade não se passa por um oficial nem toma o lugar dele |
 | C7 | O endereço do catálogo e a chave pública são configuração da compilação, como na atualização. | Tudo se testa com um catálogo local e uma chave de teste, sem depender do repositório público |
 | C8 | As permissões aceitas ficam fora do pacote, com o id, a versão e a origem. São comparadas a cada carga, também na instalação por pasta. | Um manifesto alterado não ganha permissão sozinho |
 | C9 | Um plugin da comunidade sem escolha gravada fica desligado. | Hoje, nos oficiais, sem escolha quer dizer ligado |
@@ -80,7 +80,7 @@ Importa só `scriba.host_call(endereço, tamanho) -> tamanho da resposta` e `scr
 
 ### 3.3 O conteúdo
 
-Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tela), `list`, `table`, `button`, `input`, `checkbox`, `select` e `link`. O Scriba desenha com o tema em uso. Teto de 256 KB e 2.000 linhas por conteúdo; o que passa é cortado, com um aviso. O `markdown` de um plugin não desenha blocos de plugins.
+Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tela), `list`, `table`, `button`, `input`, `checkbox`, `select` e `link`. O Scriba desenha com o tema em uso. Teto de 256 KB, 2.000 linhas e 50 colunas por conteúdo; o que passa é cortado, com um aviso. O `markdown` de um plugin não desenha blocos de plugins.
 
 ### 3.4 O plugin pede ao Scriba
 
@@ -170,7 +170,8 @@ Uma lista de partes: `text`, `markdown`, `svg` (com rótulo para o leitor de tel
 | **Bloqueio escondido.** Alguém na rede poderia repetir um índice velho, bem assinado | O índice tem um número que só cresce e uma validade de 30 dias, os dois assinados. Vencido, nada instala nem atualiza, e a tela avisa. O CI do catálogo assina de novo toda semana |
 | **Plugin bloqueado que continua rodando** | Com algum plugin do catálogo instalado, a lista é consultada ao abrir o Scriba e a cada 6 h. O bloqueio encerra a chamada em curso, descarta a memória e impede religar aquela versão |
 | **Assinatura trocada de lugar.** A mesma rotina assina as atualizações do Scriba | O texto assinado do catálogo começa diferente (`scriba-catalog-v1`), além de a chave ser outra |
-| **O catálogo compila código de desconhecidos** | Compila num trabalho sem segredos. Outro, que só recebe o arquivo pronto e a soma dele, assina |
+| **O catálogo compila código de desconhecidos** | Compila num trabalho sem segredos, um plugin por vez. Dali só sai o `plugin.wasm`: compilar roda código do autor, que poderia trocar o manifesto pelo de outro plugin. O manifesto e o README vêm do commit revisado, e o id tem de ser o que se mandou compilar |
+| **Um bloco como saída.** Um plugin com internet e sem ler notas recebe o texto dos blocos dele | A pergunta diz quais blocos e para onde. Uma versão nova com outro bloco espera a pessoa |
 
 ## 5. Onde o código mora
 

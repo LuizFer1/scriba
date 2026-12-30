@@ -171,6 +171,7 @@ impl Community {
     pub(crate) fn permit(&mut self, manifest: &Manifest, cx: &mut Context<Self>) {
         if let Some(record) = self.records.plugins.get_mut(&manifest.id) {
             record.permissions.clone_from(&manifest.permissions);
+            record.blocks = manifest.contributes.blocks.iter().cloned().collect();
             record.version = manifest.version.clone();
             record.name = manifest.name.clone();
             self.save_and_clean(&manifest.id);

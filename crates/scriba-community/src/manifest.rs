@@ -142,6 +142,16 @@ impl Manifest {
             .any(|permission| self.permissions.contains(permission))
     }
 
+    /// Os blocos cujo texto pode sair pela internet. De quem lê as notas, isso já
+    /// está dito.
+    pub fn sent_blocks(&self) -> &[String] {
+        let network = |permission: &Permission| matches!(permission, Permission::Network(_));
+        if self.reads_notes() || !self.permissions.iter().any(network) {
+            return &[];
+        }
+        &self.contributes.blocks
+    }
+
     /// Tudo o que está errado, de uma vez, para quem escreve corrigir.
     pub fn problems(&self, around: Surroundings) -> Vec<Problem> {
         let mut check = Check::default();

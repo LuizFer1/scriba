@@ -26,7 +26,7 @@ pub use manifest::{Manifest, Surroundings};
 pub use package::Package;
 pub use permission::Permission;
 pub use problem::{PackageError, Problem, What};
-pub use records::{LoadError, Origin, Record, Records};
+pub use records::{LoadError, More, Origin, Record, Records};
 pub use scriba_plugin_api::API;
 pub use store::Store;
 pub use web::{Fetch, Net, WebCall};

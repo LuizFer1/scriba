@@ -64,7 +64,8 @@ Para usar, abra *Configurações → Plugins → Comunidade*, escolha **Liberar 
 - **Ids:** letras minúsculas sem acento, números e `-`. O do plugin não muda mais depois de publicado.
 - **Textos:** `en` é obrigatório; os outros idiomas são opcionais. O nome tem até 60 letras e o resumo, até 200.
 - **`icon`:** o nome de um ícone do [Lucide](https://lucide.dev/icons). Um nome desconhecido vira o ícone de plugin.
-- **`blocks`:** as linguagens de bloco de código que o plugin desenha. As do Scriba (`query`, `tasks`, `base`, `mermaid` e `excalidraw`) não podem.
+- **`blocks`:** as linguagens de bloco de código que o plugin desenha. As do Scriba (`query`, `tasks`, `base`, `mermaid` e `excalidraw`) e as que já se usam em notas, como `json`, `bash` e `text`, não podem.
+- **`keys`:** o atalho sugerido. Começa com Ctrl, Alt ou uma tecla de função, e só vale se estiver livre.
 - **`place`:** `left`, `right` ou `tab`. Cada painel também vira um comando na paleta.
 - **`options`:** `text`, `number`, `toggle` ou `choice`. A de `choice` traz `choices`, uma lista de `{ "value", "title" }`. O Scriba monta a página de configurações.
 
@@ -76,7 +77,7 @@ Para usar, abra *Configurações → Plugins → Comunidade*, escolha **Liberar 
 | `notes:write` | o mesmo, e criar, alterar e mandar para a lixeira |
 | `network:api.exemplo.com` | falar com este endereço, só por HTTPS |
 
-Peça só o que usa: a pessoa lê a lista antes de instalar. Uma versão nova que pede mais só entra depois que ela aceita. As pastas que ela excluiu nas configurações não existem para o plugin.
+Peça só o que usa: a pessoa lê a lista antes de instalar. Uma versão nova que pede mais só entra depois que ela aceita; de quem usa a internet, um bloco novo também conta. As pastas que ela excluiu nas configurações não existem para o plugin.
 
 ## 3. O código
 
@@ -103,7 +104,7 @@ A memória do plugin pode ser descartada a qualquer momento. O que precisa durar
 - **Botões e campos** têm um `id`, que volta em `event.part`. O valor vem em `event.value`.
 - **SVG:** formas, caminhos, texto e grupos. Estilo, filtro, máscara, imagem e script são recusados. Use as cores de `context.theme`.
 - **`Link`** abre uma nota, ou um endereço `https://` depois que a pessoa vê o destino e clica.
-- **Limites:** 256 KB e 2.000 linhas por conteúdo.
+- **Limites:** 256 KB, 2.000 linhas e 50 colunas por conteúdo. O que passa é cortado, com um aviso.
 
 ### O que ele pede
 
@@ -122,6 +123,7 @@ O que costuma surpreender:
 - **`notes::edit` não passa por cima da pessoa.** Se a nota mudou enquanto o plugin trabalhava, volta `Conflict` e nada é gravado.
 - **`notes::create` devolve o caminho criado.** Use esse nos pedidos seguintes: as pastas ficam escritas como já estavam no vault.
 - **O relógio e o sorteio do Rust não funcionam ali.** Use `app::now` e `app::random`.
+- **`notes::search`** aceita até 256 letras; mais que isso devolve `TooLarge`.
 - **Não há temporizador.** O plugin só age quando é chamado.
 - **`app::open` e `app::notice`** valem uma vez por chamada, e `open` só num comando ou num clique.
 - **Um `saved` nunca vem de um plugin:** gravar dentro dele não chama ninguém de novo.

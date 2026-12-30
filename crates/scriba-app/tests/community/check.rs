@@ -19,6 +19,31 @@ fn every_block_of_scriba_is_taken(cx: &mut TestAppContext) {
         }
     });
     assert!(!(AROUND.block_taken)("leitura"));
+    // Um bloco de código qualquer, já escrito nas notas, não vai para um plugin.
+    for language in ["json", "bash", "yaml", "sql", "rust", "text"] {
+        assert!((AROUND.block_taken)(language), "{language}");
+    }
+}
+
+/// Uma letra sozinha deixaria de ser escrita, e o plugin saberia o que se
+/// digita.
+#[test]
+fn a_plugin_takes_no_key_that_writes() {
+    for keys in ["ctrl-alt-l", "alt-x", "f8", "shift-f5", "ctrl-k a"] {
+        assert!((AROUND.keys_valid)(keys), "{keys}");
+    }
+    for keys in [
+        "a",
+        "shift-a",
+        "space",
+        "enter",
+        "backspace",
+        "a ctrl-k",
+        "tab",
+        "",
+    ] {
+        assert!(!(AROUND.keys_valid)(keys), "{keys}");
+    }
 }
 
 #[gpui_kit::test]
@@ -37,6 +62,6 @@ fn a_check_says_what_is_wrong(cx: &mut TestAppContext) {
     let why = check(folder.path()).unwrap_err();
     assert_eq!(
         why,
-        "O manifest.json tem erros:\n  id: não é válido\n  contributes.blocks[0]: já é do Scriba"
+        "O manifest.json tem erros:\n  id: não é válido\n  contributes.blocks[0]: já tem outro uso"
     );
 }

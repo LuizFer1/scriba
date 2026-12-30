@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use scriba_community::Permission;
+use scriba_community::{Manifest, More, Permission};
 use scriba_shell::app::zoomed;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::settings_page::parts;
@@ -25,16 +25,12 @@ pub(crate) struct Line {
     text: SharedString,
 }
 
-fn line(selector: &'static str, icon: IconName, title: SharedString, text: &str) -> Line {
+fn line(selector: &'static str, icon: IconName, title: SharedString, text: SharedString) -> Line {
     Line {
         selector,
         icon,
         title,
-        text: if text.is_empty() {
-            SharedString::default()
-        } else {
-            t(text)
-        },
+        text,
     }
 }
 
@@ -53,48 +49,62 @@ fn may_read(permissions: &BTreeSet<Permission>) -> Option<Line> {
     let reads = permissions.contains(&Permission::ReadNotes);
     if writes {
         let title = t("community.may.write");
-        let text = "community.may.write.text";
+        let text = t("community.may.write.text");
         return Some(line("plugin-may-write", IconName::Pencil, title, text));
     }
     let title = t("community.may.read");
-    let text = "community.may.read.text";
+    let text = t("community.may.read.text");
     reads.then(|| line("plugin-may-read", IconName::BookOpen, title, text))
 }
 
-fn may_connect(permissions: &BTreeSet<Permission>) -> Option<Line> {
+/// `sent` são os blocos cujo texto pode ir junto.
+fn may_connect(permissions: &BTreeSet<Permission>, sent: &[String]) -> Option<Line> {
     let hosts = hosts(permissions);
     let title = tf("community.may.connect", &[("hosts", &hosts)]);
-    let text = "community.may.connect.text";
+    let text = if sent.is_empty() {
+        t("community.may.connect.text")
+    } else {
+        tf(
+            "community.may.connect.blocks",
+            &[("blocks", &sent.join(", "))],
+        )
+    };
     (!hosts.is_empty()).then(|| line("plugin-may-connect", IconName::Globe, title, text))
 }
 
-/// Tudo o que o plugin alcança, e o que não. `blocks` diz se ele desenha
-/// blocos.
-pub(crate) fn all(permissions: &BTreeSet<Permission>, blocks: bool) -> Vec<Line> {
+/// Tudo o que o plugin alcança, e o que não.
+pub(crate) fn all(manifest: &Manifest) -> Vec<Line> {
+    let permissions = &manifest.permissions;
     let notes = may_read(permissions).unwrap_or_else(|| {
-        let text = if blocks {
-            "community.no.notes.text"
+        let blocks = manifest.contributes.blocks.join(", ");
+        let text = if blocks.is_empty() {
+            SharedString::default()
         } else {
-            ""
+            tf("community.no.notes.text", &[("blocks", &blocks)])
         };
         let title = t("community.no.notes");
         line("plugin-no-notes", IconName::ShieldCheck, title, text)
     });
     let only_reads = notes.selector == "plugin-may-read";
-    let network = may_connect(permissions).unwrap_or_else(|| {
+    let network = may_connect(permissions, manifest.sent_blocks()).unwrap_or_else(|| {
         let title = if only_reads {
             "community.no.change_or_network"
         } else {
             "community.no.network"
         };
-        let text = "community.no.network.text";
+        let text = t("community.no.network.text");
         line("plugin-no-network", IconName::ShieldCheck, t(title), text)
     });
     vec![notes, network]
 }
 
 /// Só o que ele passa a alcançar além do já aceito, em forma de pedido.
-pub(crate) fn added(new: &BTreeSet<Permission>, accepted: &BTreeSet<Permission>) -> Vec<Line> {
+pub(crate) fn added(
+    more: &More,
+    accepted: &BTreeSet<Permission>,
+    manifest: &Manifest,
+) -> Vec<Line> {
+    let new = &more.permissions;
     let notes = may_read(new).map(|line| {
         let title = if line.selector == "plugin-may-read" {
             "community.asks.read"
@@ -106,11 +116,19 @@ pub(crate) fn added(new: &BTreeSet<Permission>, accepted: &BTreeSet<Permission>)
         let title = t(title);
         Line { title, ..line }
     });
-    let network = may_connect(new).map(|line| {
+    let network = may_connect(new, manifest.sent_blocks()).map(|line| {
         let title = tf("community.asks.connect", &[("hosts", &hosts(new))]);
         Line { title, ..line }
     });
-    notes.into_iter().chain(network).collect()
+    // Com um endereço novo, a linha dele já diz todos os blocos.
+    let blocks = (network.is_none() && !more.blocks.is_empty()).then(|| {
+        let blocks: Vec<_> = more.blocks.iter().map(String::as_str).collect();
+        let title = tf("community.asks.blocks", &[("blocks", &blocks.join(", "))]);
+        let hosts = hosts(&manifest.permissions);
+        let text = tf("community.asks.blocks.text", &[("hosts", &hosts)]);
+        line("plugin-asks-blocks", IconName::Globe, title, text)
+    });
+    notes.into_iter().chain(network).chain(blocks).collect()
 }
 
 /// O aviso de quem lê as notas e usa a internet: uma coisa sem a outra não leva
@@ -242,10 +260,19 @@ fn warning(text: SharedString, cx: &App) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{BTreeSet, Permission, added, all, hosts, may_send};
+    use super::{BTreeSet, Manifest, More, Permission, added, all, hosts, may_send};
 
-    fn selectors(permissions: &[&str], blocks: bool) -> Vec<&'static str> {
-        let lines = all(&set(permissions), blocks);
+    fn manifest(permissions: &[&str], blocks: &[&str]) -> Manifest {
+        let manifest = serde_json::json!({
+            "id": "prova", "version": "1.0.0", "api": "1.0", "name": {}, "summary": {},
+            "author": "", "license": "", "repository": "",
+            "permissions": permissions, "contributes": { "blocks": blocks },
+        });
+        serde_json::from_value(manifest).unwrap()
+    }
+
+    fn selectors(permissions: &[&str], blocks: &[&str]) -> Vec<&'static str> {
+        let lines = all(&manifest(permissions, blocks));
         lines.iter().map(|line| line.selector).collect()
     }
 
@@ -258,16 +285,16 @@ mod tests {
     fn the_strongest_permission_is_the_one_that_shows() {
         let both = ["notes:read", "notes:write"];
         assert_eq!(
-            selectors(&both, false),
+            selectors(&both, &[]),
             ["plugin-may-write", "plugin-no-network"]
         );
         assert_eq!(
-            selectors(&[], true),
+            selectors(&[], &["a"]),
             ["plugin-no-notes", "plugin-no-network"]
         );
         let network = ["network:a.com", "network:b.com"];
         assert_eq!(
-            selectors(&network, true),
+            selectors(&network, &["a"]),
             ["plugin-no-notes", "plugin-may-connect"]
         );
         assert_eq!(hosts(&set(&network)), "a.com, b.com");
@@ -276,7 +303,11 @@ mod tests {
     #[test]
     fn what_is_new_reads_as_a_request() {
         let titles = |new: &[&str], accepted: &[&str]| -> Vec<String> {
-            let lines = added(&set(new), &set(accepted));
+            let more = More {
+                permissions: set(new),
+                ..More::default()
+            };
+            let lines = added(&more, &set(accepted), &manifest(new, &[]));
             lines.iter().map(|line| line.title.to_string()).collect()
         };
         let key = |key: &str| scriba_shell::i18n::t(key).to_string();
@@ -287,6 +318,34 @@ mod tests {
         );
         assert_eq!(titles(&["notes:write"], &[]), [key("community.asks.write")]);
         assert_eq!(titles(&["network:a.com"], &["notes:read"]).len(), 1);
+    }
+
+    /// O texto de um bloco com a internet já é algo que sai daqui: a linha do
+    /// endereço diz, e um bloco novo é perguntado.
+    #[test]
+    fn blocks_that_may_be_sent_are_named() {
+        let texts = |permissions: &[&str], blocks: &[&str]| -> Vec<String> {
+            let lines = all(&manifest(permissions, blocks));
+            lines.iter().map(|line| line.text.to_string()).collect()
+        };
+        let key = |key: &str| scriba_shell::i18n::t(key).to_string();
+        let network = ["network:a.com"];
+        let sent = key("community.may.connect.blocks");
+        assert_eq!(texts(&network, &["dieta"])[1], sent);
+        // Sem blocos, nada sai; de quem lê as notas, isso já está dito.
+        let plain = key("community.may.connect.text");
+        assert_eq!(texts(&network, &[])[1], plain);
+        assert_eq!(
+            texts(&["notes:read", "network:a.com"], &["dieta"])[1],
+            plain
+        );
+        let more = More {
+            blocks: ["treino".to_owned()].into(),
+            ..More::default()
+        };
+        let lines = added(&more, &set(&network), &manifest(&network, &["treino"]));
+        let selectors: Vec<_> = lines.iter().map(|line| line.selector).collect();
+        assert_eq!(selectors, ["plugin-asks-blocks"]);
     }
 
     #[test]

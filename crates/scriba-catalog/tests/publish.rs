@@ -116,12 +116,11 @@ impl Repository {
     }
 
     /// Publica o que está em `built`, ou só assina de novo.
-    fn publish(&self, built: bool, now: Timestamp) -> Result<Catalog, String> {
-        let built = built.then(|| self.at("built"));
+    fn publish(&self, built: Option<&str>, now: Timestamp) -> Result<Catalog, String> {
+        let folder = self.at("built");
+        let built = built.map(|id| (id, folder.as_path()));
         let out = self.at("published");
-        let draft = self
-            .published()
-            .update(&self.listings(), built.as_deref(), &out)?;
+        let draft = self.published().update(&self.listings(), built, &out)?;
         std::fs::write(out.join("index.signed"), sign(&draft, &key(), now)?).unwrap();
         self.seen(self.root.path()).map_err(|e| format!("{e:?}"))
     }
@@ -152,7 +151,7 @@ fn a_built_plugin_installs_from_the_index() {
     let repository = Repository::new();
     repository.list("prova", FIRST);
     repository.build("prova", "1.0.0", &["notes:read"]);
-    let catalog = repository.publish(true, now()).unwrap();
+    let catalog = repository.publish(Some("prova"), now()).unwrap();
     let published = Published(repository.at("published"));
     let source = source(&published);
     let ready = source.download(&catalog, "prova", now()).unwrap();
@@ -173,10 +172,10 @@ fn only_what_changed_is_built() {
     // Um por vez: um plugin compilado não alcança o arquivo de outro.
     assert_eq!(repository.next(), Some(("outra".into(), true)));
     repository.build("outra", "1.0.0", &[]);
-    repository.publish(true, now()).unwrap();
+    repository.publish(Some("outra"), now()).unwrap();
     assert_eq!(repository.next(), Some(("prova".into(), false)));
     repository.build("prova", "1.0.0", &[]);
-    let catalog = repository.publish(true, now()).unwrap();
+    let catalog = repository.publish(Some("prova"), now()).unwrap();
     assert_eq!(catalog.plugins.len(), 2);
     assert_eq!(repository.next(), None);
     repository.list("prova", SECOND);
@@ -191,7 +190,7 @@ fn who_reviews_sees_what_changed_since_the_last_time() {
     let tree = format!("{}/tree/{FIRST}", github("prova"));
     assert_eq!((next.review, next.permissions), (tree, None));
     repository.build("prova", "1.0.0", &["notes:read"]);
-    repository.publish(true, now()).unwrap();
+    repository.publish(Some("prova"), now()).unwrap();
     repository.list("prova", SECOND);
     let next = repository.published().next(&repository.listings()).unwrap();
     let compare = format!("{}/compare/{FIRST}...{SECOND}", github("prova"));
@@ -204,16 +203,16 @@ fn signing_again_keeps_the_plugins_and_moves_on() {
     let repository = Repository::new();
     repository.list("prova", FIRST);
     repository.build("prova", "1.0.0", &[]);
-    let first = repository.publish(true, now()).unwrap();
+    let first = repository.publish(Some("prova"), now()).unwrap();
     // Um plugin à espera de compilar não impede a assinatura da semana.
     repository.list("nova", FIRST);
     let later = now() + (24 * 7).hours();
-    let again = repository.publish(false, later).unwrap();
+    let again = repository.publish(None, later).unwrap();
     assert_eq!(again.plugins, first.plugins);
     assert!(again.is_fresh(later + (24 * 29).hours()));
     assert!(again.number > first.number);
     // Mesmo com o relógio atrasado, o número não volta.
-    let late = repository.publish(false, now()).unwrap();
+    let late = repository.publish(None, now()).unwrap();
     assert!(late.number > again.number);
 }
 
@@ -222,14 +221,14 @@ fn a_block_and_a_removal_reach_the_index() {
     let repository = Repository::new();
     repository.list("prova", FIRST);
     repository.build("prova", "1.0.0", &[]);
-    repository.publish(true, now()).unwrap();
+    repository.publish(Some("prova"), now()).unwrap();
     repository.block(json!([{ "id": "prova", "versions": ["1.0.0"], "why": { "en": "Bad" } }]));
-    let catalog = repository.publish(false, now()).unwrap();
+    let catalog = repository.publish(None, now()).unwrap();
     let why = catalog.blocked("prova", &Version::new(1, 0, 0)).unwrap();
     assert_eq!(why.get("pt-BR"), "Bad");
     // Tirar da lista não solta o bloqueio.
     std::fs::remove_file(repository.at("repo/plugins/prova.json")).unwrap();
-    let catalog = repository.publish(false, now()).unwrap();
+    let catalog = repository.publish(None, now()).unwrap();
     assert!(catalog.plugins.is_empty());
     assert!(catalog.blocked("prova", &Version::new(1, 0, 0)).is_some());
 }
@@ -239,11 +238,14 @@ fn a_package_that_is_not_the_listed_one_is_refused() {
     let repository = Repository::new();
     repository.list("prova", FIRST);
     let refused = |why: &str| {
-        let error = repository.publish(true, now()).unwrap_err();
+        let error = repository.publish(Some("prova"), now()).unwrap_err();
         assert!(error.contains(why), "{error}");
         assert!(!repository.at("published/index.signed").exists());
     };
-    repository.build("outra", "1.0.0", &[]);
+    // A compilação trocou o próprio manifesto pelo de outro plugin da lista:
+    // seria instalado, sozinho, em quem já tem o outro.
+    repository.list("outra", FIRST);
+    repository.build("outra", "9.0.0", &[]);
     refused("outra");
     // O manifesto diz outro repositório: quem instala leria outro código.
     repository.build("prova", "1.0.0", &[]);
@@ -267,15 +269,15 @@ fn new_code_needs_a_new_version() {
     let repository = Repository::new();
     repository.list("prova", FIRST);
     repository.build("prova", "1.1.0", &[]);
-    repository.publish(true, now()).unwrap();
+    repository.publish(Some("prova"), now()).unwrap();
     repository.list("prova", SECOND);
     for old in ["1.1.0", "1.0.9"] {
         repository.build("prova", old, &[]);
-        let error = repository.publish(true, now()).unwrap_err();
+        let error = repository.publish(Some("prova"), now()).unwrap_err();
         assert!(error.contains(old), "{error}");
     }
     repository.build("prova", "1.1.1", &[]);
-    repository.publish(true, now()).unwrap();
+    repository.publish(Some("prova"), now()).unwrap();
 }
 
 #[test]
@@ -320,7 +322,7 @@ fn a_listing_says_only_where_the_code_is() {
 #[test]
 fn the_published_index_is_checked_first() {
     let repository = Repository::new();
-    repository.publish(false, now()).unwrap();
+    repository.publish(None, now()).unwrap();
     let index = std::fs::read(repository.at("published/index.signed")).unwrap();
     let other = SecretKey::from_seed([1; 32]).public();
     assert!(Draft::published(&index, &other).is_err());

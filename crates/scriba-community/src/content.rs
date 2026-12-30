@@ -1,9 +1,12 @@
 //! O teto de um conteúdo: o que passa dele é cortado, e quem mostra avisa.
 
-use scriba_plugin_api::{Content, Part};
+use scriba_plugin_api::{Choice, Content, Part};
 
 pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_LINES: usize = 2_000;
+/// As colunas de uma tabela: cada célula, mesmo vazia, é pintada em toda linha à
+/// vista.
+pub const MAX_COLUMNS: usize = 50;
 
 /// O que ainda cabe.
 struct Room {
@@ -68,12 +71,18 @@ impl Room {
                 room.line(more.chain([item.text.as_str()]))
             }),
             Part::Table { columns, rows } => {
+                let widest = rows.iter().map(Vec::len).max().unwrap_or_default();
+                let narrow = widest.max(columns.len()) <= MAX_COLUMNS;
+                columns.truncate(MAX_COLUMNS);
+                rows.iter_mut().for_each(|row| row.truncate(MAX_COLUMNS));
                 let head = columns.is_empty() || self.line(columns.iter().map(String::as_str));
                 if !head {
                     columns.clear();
                     rows.clear();
                 }
-                head && self.lines(rows, |room, row| room.line(row.iter().map(String::as_str)))
+                let fits =
+                    |room: &mut Self, row: &Vec<String>| room.line(row.iter().map(String::as_str));
+                head && self.lines(rows, fits) && narrow
             }
             Part::Svg { svg, label } => self.line([svg.as_str(), label]),
             Part::Button { id, label, .. } | Part::Checkbox { id, label, .. } => {
@@ -91,8 +100,11 @@ impl Room {
                 value,
                 choices,
             } => {
-                let choices = choices.iter().flat_map(|c| [c.value.as_str(), &c.label]);
-                self.line(choices.chain([id.as_str(), label, value]))
+                let each = |choice: &Choice| {
+                    let texts = [choice.value.as_str(), &choice.label];
+                    self.line(texts)
+                };
+                choices.iter().all(each) && self.line([id.as_str(), label, value])
             }
             Part::Link { label, target } => self.line([label.as_str(), target]),
             _ => self.line([]),

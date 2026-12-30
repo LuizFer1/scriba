@@ -3,7 +3,9 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use scriba_community::records::package_file;
-use scriba_community::{LoadError, Origin, Package, Permission, Record, Records, Surroundings};
+use scriba_community::{
+    LoadError, Manifest, Origin, Package, Permission, Record, Records, Surroundings,
+};
 use serde_json::{Value, json};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -86,7 +88,7 @@ fn a_manifest_that_asks_for_more_does_not_load() {
         let Err(LoadError::Asks(more)) = record.open("prova", dir.path(), AROUND) else {
             panic!("carregou");
         };
-        let more: Vec<_> = more.into_iter().collect();
+        let more: Vec<_> = more.permissions.into_iter().collect();
         assert_eq!(more, [Permission::Network("x.com".to_owned())]);
         // Pedir menos não é problema.
         write(&folder, "1.0.0", &[]);
@@ -131,4 +133,27 @@ fn an_option_that_no_longer_fits_goes_back_to_the_default() {
     assert_eq!(record.options(&package.manifest).len(), 1);
     record.options.insert("ppm".to_owned(), json!("muito"));
     assert_eq!(ppm(&record), json!(220));
+}
+
+/// Com a internet, um bloco novo é mais um texto que pode sair daqui.
+#[test]
+fn a_new_block_with_the_internet_is_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = |permissions: &[&str], blocks: &[&str]| {
+        let mut manifest = write(dir.path(), "1.0.0", permissions).manifest;
+        manifest.contributes.blocks = blocks.iter().map(ToString::to_string).collect();
+        manifest
+    };
+    let asks = |before: &Manifest, now: &Manifest| -> Vec<String> {
+        let record = Record::accepted(before, Origin::Catalog);
+        record.not_accepted(now).blocks.into_iter().collect()
+    };
+    let one = manifest(&["network:x.com"], &["um"]);
+    let two = manifest(&["network:x.com"], &["um", "dois"]);
+    assert_eq!(asks(&one, &two), ["dois"]);
+    assert!(asks(&two, &one).is_empty());
+    // Sem internet, ou para quem já lê as notas, não muda nada.
+    assert!(asks(&manifest(&[], &["um"]), &manifest(&[], &["dois"])).is_empty());
+    let reads = ["network:x.com", "notes:read"];
+    assert!(asks(&manifest(&reads, &[]), &manifest(&reads, &["um"])).is_empty());
 }

@@ -140,6 +140,16 @@ fn table(
         .into_any_element()
 }
 
+/// O domínio, sem o começo se é longo: quem é o dono está no fim.
+fn shown_site(site: &str) -> String {
+    const LONGEST: usize = 30;
+    // Um domínio é sempre ASCII.
+    match site.len().checked_sub(LONGEST) {
+        Some(extra @ 1..) => format!("…{}", site.get(extra..).unwrap_or(site)),
+        _ => site.to_owned(),
+    }
+}
+
 impl ContentView {
     fn text(&self, text: &SharedString, style: TextStyle, cx: &App) -> AnyElement {
         let theme = cx.theme();
@@ -319,7 +329,7 @@ impl ContentView {
     fn link(&self, label: &str, target: &str, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let (link, muted) = (theme.link, theme.muted_foreground);
-        let site = site(target).map(str::to_owned);
+        let site = site(target).map(shown_site);
         let web = site.is_some();
         let note = !web && !target.contains(':');
         let row = div()
@@ -443,5 +453,18 @@ impl Render for ContentView {
             .flex_col()
             .gap(zoomed(cx, SPACE_2))
             .children(lines)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_site;
+
+    #[test]
+    fn a_long_site_shows_who_owns_it() {
+        assert_eq!(shown_site("exemplo.org"), "exemplo.org");
+        let shown = shown_site(&format!("banco.com.{}.mal.example", "a".repeat(50)));
+        assert!(shown.starts_with('…') && shown.ends_with(".mal.example"));
+        assert!(!shown.contains("banco"));
     }
 }

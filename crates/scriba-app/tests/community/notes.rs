@@ -2,9 +2,10 @@
 //! pessoa pode desfazer.
 
 use scriba_app::app::settings;
+use scriba_core::vault::VaultPath;
 use serde_json::{Value, json};
 
-use super::blocks::{MIRROR, mirror, note, open_with, shown, wait_for};
+use super::blocks::{MIRROR, click, mirror, note, open_with, shown, wait_for};
 use super::*;
 
 /// Faz os pedidos num comando do plugin e devolve as respostas: o valor, ou o
@@ -242,8 +243,8 @@ fn the_reading_time_follows_the_note(cx: &mut TestAppContext) {
     let config = Config::with(&["tempo-de-leitura"]);
     let text = note("leitura", "");
     let (_dir, shell, cx) = open_with(&config, cx, &[("nota.md", &text)]);
-    // `#`, `Nota`, as duas cercas do bloco e `fim`.
-    wait_for(&shell, cx, "5 palavras");
+    // `Nota`, a cerca com o nome do bloco e `fim`.
+    wait_for(&shell, cx, "3 palavras");
     let path = vault_path("nota.md");
     on_shell(&shell, cx, |shell, window, cx| {
         shell
@@ -251,8 +252,8 @@ fn the_reading_time_follows_the_note(cx: &mut TestAppContext) {
             .unwrap();
     });
     cx.executor().advance_clock(Duration::from_millis(300));
-    wait_for(&shell, cx, "7 palavras");
-    assert!(!shown(&shell, cx).contains("5 palavras"));
+    wait_for(&shell, cx, "5 palavras");
+    assert!(!shown(&shell, cx).contains("3 palavras"));
 }
 
 #[gpui_kit::test]
@@ -273,4 +274,31 @@ fn another_vault_starts_the_plugin_again(cx: &mut TestAppContext) {
     assert_eq!(turn(cx), json!("a #1"));
     assert_eq!(ask(cx, json!([{"ask": "notes.list"}])), [json!(["z.md"])]);
     assert!(cx.update(|_, cx| !settings(cx).plugins.is_empty()));
+}
+
+/// A busca roda na janela: uma pergunta enorme a deixaria parada.
+#[gpui_kit::test]
+fn a_search_has_a_size(cx: &mut TestAppContext) {
+    let (_dir, _shell, cx) = writer(cx, &[("a.md", "alfa")]);
+    let search = |query: String| json!({"ask": "notes.search", "query": query, "limit": 9});
+    let long = format!("alfa{}", " -zq".repeat(1000));
+    let answers = ask(cx, json!([search("alfa".into()), search(long)]));
+    assert_eq!(answers, [json!(["a.md"]), json!("too_large")]);
+}
+
+/// Aberta por outro nome, a nota de uma pasta excluída não pareceria uma.
+#[gpui_kit::test]
+fn a_link_opens_the_note_by_its_real_name(cx: &mut TestAppContext) {
+    let link = r#"{"parts": [{"type": "link", "label": "Outra", "target": "PASTA/outra.md"}]}"#;
+    let notes = [("nota.md", &*note(MIRROR, link)), ("Pasta/outra.md", "x")];
+    let (dir, shell, cx) = open_with(&mirror(""), cx, &notes);
+    // Só onde o disco aceita os dois nomes.
+    if !dir.path().join("PASTA/outra.md").exists() {
+        return;
+    }
+    wait_for(&shell, cx, "Outra");
+    settle(cx);
+    click(cx, "plugin-link");
+    let open = shell.read_with(cx, |shell, _| shell.active_path());
+    assert_eq!(open, VaultPath::new("Pasta/outra.md").ok());
 }

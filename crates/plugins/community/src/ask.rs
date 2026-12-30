@@ -91,7 +91,7 @@ pub(crate) fn install(manifest: Manifest, origin: Origin, cx: &mut App) {
         };
         let middle = cx.new(|_| Access {
             about: Some(about(&manifest)),
-            lines: access::all(permissions, !manifest.contributes.blocks.is_empty()),
+            lines: access::all(&manifest),
             risk,
         });
         let agree = move |cx: &mut App| {
@@ -132,7 +132,7 @@ pub(crate) fn more(manifest: Manifest, cx: &mut App) {
         let risk = access::may_send(&manifest.permissions);
         let middle = cx.new(|_| Access {
             about: None,
-            lines: access::added(&added, &record.permissions),
+            lines: access::added(&added, &record.permissions, &manifest),
             risk,
         });
         let from_catalog = record.origin == Origin::Catalog;

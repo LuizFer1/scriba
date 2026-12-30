@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext as _, Context, Global, Task};
 use scriba_community::catalog::Ready;
 use scriba_community::records::package_dir;
-use scriba_community::{Catalog, CatalogError, Entry, LoadError, Manifest, Origin, Source};
+use scriba_community::{Catalog, CatalogError, Entry, LoadError, Manifest, More, Origin, Source};
 use scriba_core::update::PublicKey;
 use scriba_shell::i18n::{t, tf};
 use scriba_shell::update::{self, Http};
@@ -289,7 +289,7 @@ impl Community {
     pub fn waiting(&self, id: &str) -> Option<&Manifest> {
         let record = self.records.plugins.get(id)?;
         let manifest = self.newer(id)?;
-        (!record.not_accepted(manifest).is_empty()).then_some(manifest)
+        (record.not_accepted(manifest) != More::default()).then_some(manifest)
     }
 
     /// A versão publicada, se serve no lugar da instalada.

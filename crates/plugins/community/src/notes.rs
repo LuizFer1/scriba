@@ -142,6 +142,9 @@ fn denied() -> Error {
     Error::new(ErrorKind::Denied, "")
 }
 
+/// A busca roda na janela, e cada termo percorre todas as notas.
+const LONGEST_QUERY: usize = 256;
+
 /// O valor da resposta e o que mudou numa nota que a pessoa não tem aberta.
 type Done = (Value, Option<Change>);
 
@@ -160,6 +163,9 @@ impl Notes<'_, '_> {
             Request::NotesRead { path } => {
                 let path = self.known(&path)?;
                 Ok((self.read(&path)?.into(), None))
+            }
+            Request::NotesSearch { query, .. } if query.len() > LONGEST_QUERY => {
+                Err(Error::new(ErrorKind::TooLarge, ""))
             }
             Request::NotesSearch { query, limit } => Ok((self.search(&query, limit), None)),
             Request::NotesCreate { path, text } => {

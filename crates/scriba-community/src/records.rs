@@ -36,9 +36,20 @@ pub struct Record {
     pub origin: Origin,
     /// O que a pessoa aceitou.
     pub permissions: BTreeSet<Permission>,
+    /// As linguagens de bloco da versão que ela aceitou.
+    #[serde(default)]
+    pub blocks: BTreeSet<String>,
     /// O que ela mudou nas opções.
     #[serde(default)]
     pub options: BTreeMap<String, Value>,
+}
+
+/// O que uma versão alcança além do que a pessoa aceitou.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct More {
+    pub permissions: BTreeSet<Permission>,
+    /// Os blocos cujo texto passaria a poder sair pela internet.
+    pub blocks: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +69,7 @@ pub enum LoadError {
     /// O arquivo do catálogo não é o da versão instalada.
     OtherVersion(Version),
     /// Pede mais do que a pessoa aceitou.
-    Asks(BTreeSet<Permission>),
+    Asks(More),
     /// O catálogo bloqueou esta versão, por este motivo.
     Blocked(Texts),
 }
@@ -92,6 +103,7 @@ impl Record {
             version: manifest.version.clone(),
             origin,
             permissions: manifest.permissions.clone(),
+            blocks: manifest.contributes.blocks.iter().cloned().collect(),
             options: BTreeMap::new(),
         }
     }
@@ -113,7 +125,7 @@ impl Record {
             return Err(LoadError::OtherVersion(manifest.version.clone()));
         }
         let more = self.not_accepted(manifest);
-        if !more.is_empty() {
+        if more != More::default() {
             return Err(LoadError::Asks(more));
         }
         Ok(package)
@@ -133,14 +145,16 @@ impl Record {
     }
 
     /// O que `manifest` pede e a pessoa ainda não aceitou.
-    pub fn not_accepted(&self, manifest: &Manifest) -> BTreeSet<Permission> {
+    pub fn not_accepted(&self, manifest: &Manifest) -> More {
         let writes = self.permissions.contains(&Permission::WriteNotes);
-        manifest
-            .permissions
-            .difference(&self.permissions)
-            .filter(|asked| !(writes && **asked == Permission::ReadNotes))
-            .cloned()
-            .collect()
+        let permissions = manifest.permissions.difference(&self.permissions);
+        let permissions = permissions.filter(|asked| !(writes && **asked == Permission::ReadNotes));
+        let blocks = manifest.sent_blocks().iter();
+        let blocks = blocks.filter(|language| !self.blocks.contains(*language));
+        More {
+            permissions: permissions.cloned().collect(),
+            blocks: blocks.cloned().collect(),
+        }
     }
 
     /// As opções em uso: o que a pessoa escolheu, se ainda serve, ou o padrão.

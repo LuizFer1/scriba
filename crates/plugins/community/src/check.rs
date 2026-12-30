@@ -3,16 +3,101 @@
 use std::path::Path;
 
 use scriba_community::{Failure, Package, PackageError, Problem, Surroundings, What};
-use scriba_shell::commands::is_valid_keys;
+use scriba_shell::commands::{is_valid_keys, strokes};
 use scriba_shell::i18n::{language, t, tf};
 
 /// As linguagens de bloco que o Scriba desenha, com plugin ligado ou não.
 const OURS: [&str; 5] = ["query", "tasks", "base", "mermaid", "excalidraw"];
 
+/// As que já estão em qualquer nota com código: um plugin que as desenhasse
+/// receberia o que ninguém escreveu para ele.
+const COMMON: [&str; 68] = [
+    "bash",
+    "bat",
+    "batch",
+    "c",
+    "cmd",
+    "conf",
+    "console",
+    "cpp",
+    "cs",
+    "csharp",
+    "css",
+    "csv",
+    "dart",
+    "dataview",
+    "dataviewjs",
+    "diff",
+    "docker",
+    "dockerfile",
+    "env",
+    "go",
+    "graphql",
+    "hcl",
+    "html",
+    "http",
+    "ini",
+    "java",
+    "javascript",
+    "js",
+    "json",
+    "jsonc",
+    "jsx",
+    "kotlin",
+    "latex",
+    "log",
+    "lua",
+    "make",
+    "makefile",
+    "markdown",
+    "md",
+    "nginx",
+    "perl",
+    "php",
+    "plaintext",
+    "powershell",
+    "ps1",
+    "py",
+    "python",
+    "r",
+    "rb",
+    "rs",
+    "ruby",
+    "rust",
+    "scss",
+    "sh",
+    "shell",
+    "sql",
+    "svg",
+    "swift",
+    "terminal",
+    "text",
+    "toml",
+    "ts",
+    "tsx",
+    "txt",
+    "typescript",
+    "xml",
+    "yaml",
+    "yml",
+];
+
 pub const AROUND: Surroundings = Surroundings {
-    block_taken: |language| OURS.contains(&language),
-    keys_valid: is_valid_keys,
+    block_taken: |language| OURS.contains(&language) || COMMON.contains(&language),
+    keys_valid: writes_nothing,
 };
+
+/// Se `keys` é um atalho que não rouba uma tecla de quem escreve: começa com
+/// Ctrl, Alt ou uma tecla de função.
+fn writes_nothing(keys: &str) -> bool {
+    let first = strokes(keys).and_then(|strokes| strokes.into_iter().next());
+    is_valid_keys(keys)
+        && first.is_some_and(|first| {
+            let function = first.key.strip_prefix('f').map(str::parse::<u8>);
+            let held = first.modifiers.control || first.modifiers.alt;
+            held || matches!(function, Some(Ok(1..=24)))
+        })
+}
 
 /// `scriba plugin check <pasta>`: o que dizer a quem escreve o plugin.
 pub fn check(folder: &Path) -> Result<String, String> {
