@@ -401,7 +401,7 @@ impl Community {
         let (tell, told) = async_channel::bounded(1);
         if let Some(Running { worker, health, .. }) = self.running(id, cx) {
             let health = health.clone();
-            worker.call(Call { message, context }, move |result| {
+            worker.call(Call::new(message, context), move |result| {
                 health.note(&result);
                 tell.try_send(result.map(then)).ok();
             });

@@ -154,10 +154,7 @@ impl Engine {
         if call.message == Message::Start {
             return Ok(instance);
         }
-        let start = Call {
-            message: Message::Start,
-            context: call.context.clone(),
-        };
+        let start = Call::new(Message::Start, call.context.clone());
         match instance.call(&start, self.limits) {
             Ok(_) => Ok(instance),
             Err(why) => {

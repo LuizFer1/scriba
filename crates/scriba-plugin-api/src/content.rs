@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Uma lista de partes, de cima para baixo.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Content {
     pub parts: Vec<Part>,
 }
@@ -114,6 +115,12 @@ impl Choice {
             value: value.into(),
             label: label.into(),
         }
+    }
+}
+
+impl From<Vec<Part>> for Content {
+    fn from(parts: Vec<Part>) -> Self {
+        Self { parts }
     }
 }
 

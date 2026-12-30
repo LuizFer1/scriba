@@ -64,10 +64,7 @@ impl Package {
 
     /// Carrega o WASM e o chama uma vez, com todos os pedidos negados.
     pub fn try_out(&self) -> Result<(), PackageError> {
-        let start = Call {
-            message: Message::Start,
-            context: Context::default(),
-        };
+        let start = Call::new(Message::Start, Context::default());
         Engine::new(
             &self.wasm,
             Box::new(Nobody),

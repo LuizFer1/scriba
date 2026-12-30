@@ -124,8 +124,8 @@ pub fn fit(content: Content) -> (Content, bool) {
             parts.push(part);
         }
         if !whole {
-            return (Content { parts }, true);
+            return (parts.into(), true);
         }
     }
-    (Content { parts }, false)
+    (parts.into(), false)
 }

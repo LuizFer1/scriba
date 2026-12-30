@@ -9,9 +9,16 @@ use crate::Content;
 
 /// Uma chamada: a mensagem e o que o plugin precisa saber para respondê-la.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Call {
     pub message: Message,
     pub context: Context,
+}
+
+impl Call {
+    pub fn new(message: Message, context: Context) -> Self {
+        Self { message, context }
+    }
 }
 
 /// O Scriba só manda o que o manifesto declarou, e [`Message::Start`].

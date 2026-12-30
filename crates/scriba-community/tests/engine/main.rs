@@ -56,10 +56,7 @@ fn hurried(host: &Notebook) -> Engine {
 }
 
 fn call(message: Message) -> Call {
-    Call {
-        message,
-        context: Context::default(),
-    }
+    Call::new(message, Context::default())
 }
 
 fn command(engine: &mut Engine, id: &str) -> Result<Reply, Failure> {

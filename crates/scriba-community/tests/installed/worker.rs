@@ -43,7 +43,7 @@ fn call(worker: &Worker, ids: &[&str]) -> mpsc::Receiver<Result<Reply, Failure>>
         };
         let context = Context::default();
         let done = done.clone();
-        worker.call(Call { message, context }, move |result| {
+        worker.call(Call::new(message, context), move |result| {
             done.send(result).unwrap();
         });
     }

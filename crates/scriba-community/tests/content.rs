@@ -45,10 +45,8 @@ fn a_list_a_table_and_the_parts_are_cut_together() {
             .with(items(MAX_LINES - 11))
             .with(rows(10))
     );
-    let buttons = Content {
-        parts: vec![Part::button("x", "X"); MAX_LINES + 5],
-    };
-    let (content, cut) = fit(buttons);
+    let buttons = vec![Part::button("x", "X"); MAX_LINES + 5];
+    let (content, cut) = fit(buttons.into());
     assert!(cut && content.parts.len() == MAX_LINES);
     // Uma linha com células demais pesa pelos bytes.
     let wide = Part::Table {
