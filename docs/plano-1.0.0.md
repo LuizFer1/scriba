@@ -1,6 +1,6 @@
 # Scriba 1.0.0 — Plugins da comunidade
 
-> **Estado:** aprovado pelo usuário em 2026-12-29, com a API do §3 e o motor `wasmi`. Em andamento, na branch `feature/plugins-comunidade`.
+> **Estado:** aprovado pelo usuário em 2026-12-29, com a API do §3 e o motor `wasmi`. Lançada em 2026-12-30 ([release](https://github.com/LuizFer1/scriba/releases/tag/v1.0.0)).
 > **De onde vem:** é a etapa que o [plano de plugins](plano-plugins.md) chamava de 0.3.0. O usuário a renumerou em 2026-12-29. O que ele já decidiu continua: WASM isolado, sem webview, ligar e desligar na hora. As telas são as do canvas, linha "Plugins da comunidade".
 
 **Objetivo:** qualquer pessoa publica um plugin, e instalar um não põe o vault em risco.
@@ -209,7 +209,7 @@ Cinco plugins de prova acompanham o trabalho: **tempo de leitura** (bloco), **ba
 - [x] **12. Aba Comunidade, parte local:** liberar, instalados, instalar de uma pasta, recarregar e ver o registro. Instalar já liga o plugin, e instalar por cima mantém as opções. Desinstalar apaga as opções e o que ele guardou, nunca a pasta de quem o escreve. O plugin recarrega pelo botão e quando um arquivo da pasta muda. Se passa a pedir mais, ele para e o cartão traz "Ver o que ele pede". Fora do canvas: "Desligar plugins da comunidade", a pergunta de desinstalar e as seções "Pasta" e "Registro". Revisada por outro agente contra o canvas.
 - [x] **13. Catálogo:** índice assinado, instalar, atualizar, perguntar quando a versão nova quer mais permissões, e bloquear. A versão nova que não pede mais nada se instala sozinha; a que pede espera, com a antiga funcionando. Cada versão tem o seu arquivo, e a antiga só sai do disco depois que o registro aponta para a nova. O último índice aceito fica guardado, e os bloqueios dele valem sem internet e mesmo vencido. Testado com um servidor local.
 - [x] **14. Aba Comunidade, parte do catálogo:** explorar, buscar, README e as perguntas do canvas. O README só é baixado quando a pessoa escolhe o plugin, e o pacote, só depois da resposta. Uma versão bloqueada some da lista; com o catálogo vencido, a lista aparece sem o botão de instalar. Fora do canvas: a linha que diz por que o catálogo não respondeu, com “Tentar de novo”, e os plugins que pedem um Scriba mais novo. Revisada por outro agente contra o canvas.
-- [ ] **15. Para quem escreve plugins:** repositório modelo, o guia, o CI do catálogo e dois dos plugins de prova publicados. Feito o que não depende do repositório: o [guia](plugins-da-comunidade.md), a ferramenta `scriba-catalog` e o conteúdo do `scriba-plugins` (workflow, modelo e notas de revisão). Cada passo do workflow foi rodado à mão, com um GitHub de mentira: dois plugins publicados, a assinatura semanal e a falta de resposta. No GitHub, ainda não. O estado do catálogo é o próprio índice: cada entrada diz o commit de onde veio, e só o que mudou é compilado, um plugin por vez. Falta: criar o repositório e a chave, a tag `v1.0.0` (o modelo depende dela) e listar `tempo-de-leitura` e `palavras-repetidas`.
+- [x] **15. Para quem escreve plugins:** repositório modelo, o guia, o CI do catálogo e dois dos plugins de prova publicados. Feito o que não depende do repositório: o [guia](plugins-da-comunidade.md), a ferramenta `scriba-catalog` e o conteúdo do `scriba-plugins` (workflow, modelo e notas de revisão). Cada passo do workflow foi rodado à mão, com um GitHub de mentira: dois plugins publicados, a assinatura semanal e a falta de resposta. Depois, no GitHub, o [catálogo](https://github.com/LuizFer1/scriba-plugins) publicou `tempo-de-leitura` e `palavras-repetidas`, e o código do aplicativo leu o índice, baixou e rodou os dois. O modelo compila a partir de uma cópia limpa. O estado do catálogo é o próprio índice: cada entrada diz o commit de onde veio, e só o que mudou é compilado, um plugin por vez.
 - [x] **16. Fechamento:** Spec e README, desempenho com zero e com cinco plugins, revisão de segurança, e revisão visual por outro agente. A de segurança teve nove achados, todos corrigidos. A visual aprovou o desenho e pediu os nomes dos blocos entre aspas. Os números do desempenho estão no Spec. O CI mostrou que um plugin lido antes de o vault abrir iniciava duas vezes: agora ele espera.
 
 As tarefas 1 a 14 não dependem do repositório público nem da chave.
@@ -217,9 +217,9 @@ As tarefas 1 a 14 não dependem do repositório público nem da chave.
 ## 7. O que depende do usuário
 
 1. ~~Aprovar este plano, em especial a API do §3.~~ Aprovado em 2026-12-29.
-2. Criar o repositório público `scriba-plugins`, autorizar a geração da chave do catálogo e guardá-la como segredo dele. Faz falta a partir da tarefa 15.
-3. Dizer quem revisa os plugins enviados. Sem resposta, é ele.
-4. Autorizar push, PR para a `main` e release.
+2. ~~Criar o repositório público `scriba-plugins` e a chave do catálogo.~~ Feito em 2026-12-30, com a autorização dele.
+3. ~~Dizer quem revisa os plugins enviados.~~ É ele.
+4. ~~Autorizar push, PR para a `main` e release.~~ Autorizado em 2026-12-30.
 
 ## 8. Fora da 1.0.0
 
