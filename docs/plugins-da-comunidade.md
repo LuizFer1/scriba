@@ -32,6 +32,14 @@ scriba plugin check .
 
 O `check` lista tudo o que há de errado no manifesto e experimenta o arquivo.
 
+O instalador do Windows não põe o `scriba` no `PATH`. No PowerShell, use o caminho completo; a resposta pode aparecer um instante depois, já abaixo da linha de comando:
+
+```powershell
+& "$env:LocalAppData\Programs\Scriba\scriba.exe" plugin check .
+```
+
+No Linux, se o terminal não achar o `scriba`, ele está em `~/.local/bin/scriba`.
+
 Para usar, abra *Configurações → Plugins → Comunidade*, escolha **Liberar plugins da comunidade** e depois **Instalar de uma pasta**. O Scriba recarrega o plugin quando um dos três arquivos da pasta muda: basta compilar e copiar de novo. As mensagens de `app::log` e os erros aparecem em *Registro*, no cartão do plugin.
 
 ## 2. O manifesto
