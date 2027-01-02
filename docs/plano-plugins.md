@@ -1,6 +1,6 @@
 # Scriba — Plano de plugins: 0.2.2 a 1.0.0
 
-> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. Da 0.2.2 à 0.2.12, tudo foi lançado. Falta a comunidade, que este plano chamava de 0.3.0 e o usuário renumerou para **1.0.0** em 2026-12-29.
+> **Status:** aprovado pelo usuário em 2026-12-22, com a ordem das versões revista por ele. Tudo foi lançado, da 0.2.2 à **1.0.0** (2026-12-30), a da comunidade, que este plano chamava de 0.3.0 e o usuário renumerou em 2026-12-29.
 > **Escrito em:** 2026-12-22, sobre a branch `v0.1-scaffold` no commit `f34a16c` (versão 0.2.1).
 > **Escopo:** separar o Scriba em uma base de notas e plugins oficiais, criar quatro plugins novos (Mermaid, Notas de áudio, Git, Excalidraw) e abrir para plugins da comunidade.
 > **Como foi feito:** leitura do código, do Spec e do plano anterior, e consulta aos crates candidatos no crates.io. Nada foi compilado nem medido. O que não pôde ser conferido está marcado como **a verificar**.
@@ -567,10 +567,7 @@ O pacote é um `.zip` com o manifesto, o WASM, os textos e a licença:
 
 ## 9. O que depende do usuário
 
-1. Aprovar no canvas as telas novas: página de plugins, primeira abertura, tocador de áudio, painel do Git, catálogo e quadro de desenho.
-2. Confirmar o merge na `main` da 1.0.0.
-3. Para a 1.0.0: criar o repositório público `scriba-plugins`, gerar a chave do catálogo e guardá-la como segredo do repositório.
-4. Revisar os PRs de plugins da comunidade, ou decidir quem revisa.
+Tudo o que faltava foi feito até a 1.0.0. Continua com ele: revisar os pull requests de plugins da comunidade.
 
 ## 10. Resumo
 
